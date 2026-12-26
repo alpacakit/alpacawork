@@ -7,11 +7,13 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { test, type TestContext } from 'node:test';
 import { ControlStore, type ChangeLog } from '@alpacawork/db';
-import { changeGroupsSchema, historyFilesSchema, historyListSchema, type ChangeGroup, type HistoryEntry } from '@alpacawork/contract';
+import { changeGroupsSchema, exclusionRule, historyFilesSchema, historyListSchema, type ChangeGroup, type HistoryEntry } from '@alpacawork/contract';
 import { startChangeWatch } from '@alpacawork/backend/test-dist/changes/job.js';
 import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js';
+import { exclusionTest } from '@alpacawork/backend/test-dist/changes/exclusion-rules.js';
+import { addExclusion, readExclusions, setExclusions } from '@alpacawork/backend/test-dist/control/change-exclusions.js';
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
-import { listChangeHistory, readChanges } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { hasUnreadBefore, listChangeHistory, readChanges, summarizeChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { entryFiles, readEntryFiles } from '@alpacawork/backend/test-dist/changes/entry-files.js';
 import { describePath, holdsSecret, secretText, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
@@ -54,7 +56,7 @@ function watched(t: TestContext) {
   t.after(() => watcher.close());
   const rows = (id?: number): HistoryEntry[] =>
     store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id }, held => held.paths)).entries;
-  return { ...at, group, rows, look: () => watcher.sweep(),
+  return { ...at, store, group, rows, look: () => watcher.sweep(),
     addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths })),
     read: ({ unread }: { unread?: number | null }) => store.write(db => readChanges(db, { marks: [unread!] }, () => [])),
     removeGroup: (id: number) => store.write(db => deleteGroup(db, id)),
@@ -254,6 +256,58 @@ test('a commit is counted once through a rebase, and what others committed is no
   assert.deepEqual(rows(group).map(({ target }) => target.id), before);
 });
 
+test('the rules leave files out as a .gitignore does, wherever a link to them leads', t => {
+  const { base, home } = folders(t);
+  mkdirSync(join(base, 'elsewhere/synced'), { recursive: true });
+  symlinkSync(join(base, 'elsewhere/synced'), join(home, '.claude/skills/synced'));
+  const left = (rules: string, ...paths: string[]) => { const test = exclusionTest(rules, home); return paths.map(path => test(join(base, path))); };
+  assert.deepEqual(left('~/.claude/skills/synced/', 'elsewhere/synced/a/SKILL.md', 'home/.claude/skills/release/SKILL.md'), [true, false]);
+  assert.deepEqual(left('# all tables\n*.tsv\n!keep.tsv', 'repo/a.tsv', 'repo/keep.tsv', 'repo/a.ts', 'repo/A.TSV'), [true, false, false, false]);
+  assert.deepEqual(left('cache/\ndocs/*.md', 'repo/x/cache/a', 'repo/cache', 'repo/docs/a.md', 'repo/docs/in/a.md'), [true, false, true, false]);
+  assert.deepEqual(left(`${join(home, '.claude/*/release')}`, 'home/.claude/skills/release/SKILL.md', 'repo/release/SKILL.md'), [true, false]);
+  const odd = join(base, 'repo/[id] *.txt');
+  assert.deepEqual(left(exclusionRule(odd, 'file'), 'repo/[id] *.txt', 'repo/i x.txt'), [true, false]);
+});
+
+test('what the rules leave out goes from every list and count, and is back unread when they go', async t => {
+  const { look, rows, files, write, home, store, group, addGroup } = watched(t);
+  await look();
+  mkdirSync(join(home, '.claude/skills/notes'));
+  write('home/.claude/skills/notes/SKILL.md', 'notes\n');
+  write('home/.claude/skills/release/SKILL.md', 'two\n');
+  write('home/.claude/skills/release/table.tsv', 'a\tb\n');
+  write('repo/tests/a.test.ts', 'a2\n');
+  await look();
+  const notes = addGroup([join(home, '.claude/skills/notes')]);
+  const all = rows().length, places = (held: { paths: string[] }) => held.paths;
+  assert.equal(rows().filter(({ target }) => target.kind === 'skill').length, 2);
+  const seen = () => store.read(db => ({
+    skills: listChangeHistory(db, {}).entries.filter(({ target }) => target.kind === 'skill').map(({ title, files }) => [title, files]),
+    settings: summarizeChangeHistory(db, { timeZone: 'UTC' }).settings,
+    unread: hasUnreadBefore(db, { group: notes, to: Date.now() + 1000 }, places),
+  }));
+  const before = seen();
+  assert.deepEqual([rows(group).length, before.unread], [1, true]);
+  const set = (rules: string) => store.write(db => setExclusions(db, { rules, expectedRevision: readExclusions(db).revision }));
+
+  set(`*.tsv\n${exclusionRule(join(home, '.claude/skills/notes'), 'folder')}\n*.test.ts`);
+  assert.deepEqual(seen(), { skills: [['release', 1]], settings: before.settings - 1, unread: false });
+  assert.deepEqual(rows(group), [], 'a group shows no file left out');
+  const release = rows().find(({ title }) => title === 'release')!, opened = await files(release);
+  assert.deepEqual([opened.files.map(({ name }) => name), opened.excluded], [['SKILL.md'], 1]);
+  store.write(db => readChanges(db, { list: { group: notes }, through: Number.MAX_SAFE_INTEGER }, places));
+
+  set('');
+  assert.deepEqual(seen(), before, 'nothing was lost or read while it was left out');
+  assert.equal(rows().length, all);
+
+  assert.throws(() => store.write(db => setExclusions(db, { rules: 'x', expectedRevision: 1 })), /These rules changed/);
+  store.write(db => addExclusion(db, '*.tsv'));
+  assert.equal(store.write(db => addExclusion(db, '*.tsv')).rules, '*.tsv', 'a rule that holds is not added again');
+  set('*.tsv\n!a.tsv');
+  assert.equal(store.write(db => addExclusion(db, '*.tsv')).rules, '*.tsv\n!a.tsv\n*.tsv', 'one a later rule undoes is');
+});
+
 test('a change reaches an open screen while it is being made, with what each file held', async t => {
   const { base, root, home, repo, copy, project, write } = folders(t);
   const app = await startServer(root, 0, { changeWatch: { home } });
@@ -319,6 +373,12 @@ test('a change reaches an open screen while it is being made, with what each fil
     const skill = await until(async () => (await list(builtin!.id)).find(({ target }) => target.kind === 'skill'), 'the skill row');
     assert.deepEqual(historyFilesSchema.parse(await api(`change-history/${skill.seq}/files`)).files,
       [{ path: join(home, '.claude/skills/release/SKILL.md'), name: 'SKILL.md', before: 'one\n', after: 'one\ntwo\n' }]);
+    const rules = await api('commands/change-history/exclusions/get') as { revision: number; rules: string }, told = heard;
+    assert.equal(rules.rules, '~/.claude/skills/synced/', 'the folder Claude Code fills by itself is left out from the start');
+    await api('commands/change-history/exclusions/add', 'POST', { rule: exclusionRule(skill.target.id, 'folder') });
+    assert.equal((await list(builtin!.id)).some(({ target }) => target.kind === 'skill'), false);
+    await until(async () => heard > told ? true : undefined, 'word that something was left out');
+    await api('commands/change-history/exclusions/set', 'POST', { rules: rules.rules, expectedRevision: rules.revision + 1 });
     assert.equal((await groups('POST', {}, `/${made.id}/delete`)).length, 1);
     await until(async () => (await list(builtin!.id)).length === 1 ? true : undefined, 'the uncommitted row leaving with its place');
     const before = heard;

@@ -21,6 +21,7 @@ import {
   readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
+import { shownFiles, type FileTest } from './change-exclusions.js';
 import { inPlace, placeRange } from './file-changes.js';
 import { commitUrl, pullRequestReference } from '../git-references.js';
 import { policyTextOf, readPolicy, writePolicy } from './policies.js';
@@ -85,8 +86,7 @@ const NAMED_BY_TASK = "(kind='git' AND instr(lower(task_title),lower(?))>0)";
  * The test of a file `f` being at one of the places, or in one. Every row asked about brings few files and looks them up
  * by itself, so a read costs what it returns, however much the places have collected.
  */
-type InPlaces = { test: string; params: string[] };
-const inPlaces = (places: readonly string[]): InPlaces => ({
+const inPlaces = (places: readonly string[]): FileTest => ({
   test: `(${places.map(() => inPlace('f.path')).join(' OR ') || '0'})`,
   params: places.flatMap(placeRange),
 });
@@ -98,19 +98,27 @@ export type GroupPlaces = (group: StoredGroup) => string[];
 
 /**
  * The conditions for what a read is about, shared by the list and its summary so the two count the same rows. Each scope
- * that names tasks takes their subtrees. What is not committed yet is no record, and shows only in a group.
+ * that names tasks takes their subtrees. What is not committed yet is no record, and shows only in a group. An entry about
+ * files shows while the rules of the history leave one of them in. `shown` tests one file of an entry that is shown.
  */
 function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: string; group?: number }, placesOf: GroupPlaces = () => []) {
   const where: string[] = [];
   const params: Array<string | number> = [];
-  let inside: InPlaces | null = null;
+  const left = shownFiles(db);
+  let shown = left;
   if (scope.group === undefined) where.push("action<>'uncommitted'");
   else {
     const group = readGroup(db, scope.group);
-    inside = inPlaces(placesOf(group));
-    where.push(`(kind IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${inside.test})
-      OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=${GIT_KEY} AND ${inside.test}))`);
-    params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), ...inside.params, ...inside.params);
+    const inside = inPlaces(placesOf(group));
+    shown = left ? { test: `${inside.test} AND ${left.test}`, params: [...inside.params, ...left.params] } : inside;
+    where.push(`(kind IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${shown.test})
+      OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=${GIT_KEY} AND ${shown.test}))`);
+    params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), ...shown.params, ...shown.params);
+  }
+  if (left) for (const [files, at] of [['change_files', 'f.seq=h.seq'], ['git_ref_files', `f.ref=${GIT_KEY}`]] as const) {
+    const some = (test: string) => `EXISTS (SELECT 1 FROM ${files} f WHERE ${at} AND ${test})`;
+    where.push(`(${files === 'git_ref_files' ? "kind<>'git' OR action='uncommitted' OR " : ''}NOT ${some('1')} OR ${some(left.test)})`);
+    params.push(...left.params);
   }
   // A group is the workspace's, so what belongs to no project shows in it whichever project is chosen.
   if (scope.project !== undefined) { where.push(scope.group === undefined ? 'project=?' : '(project=? OR project IS NULL)'); params.push(scope.project); }
@@ -124,16 +132,16 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
     where.push('task IN (SELECT value FROM json_each(?))');
     params.push(JSON.stringify(taskTreeIds(db, roots)));
   }
-  return { where, params, inside };
+  return { where, params, shown };
 }
 
 const NAMES = 3;
-/** Which files each entry is about: in a group, those the group shows. */
-function withFiles(db: DatabaseSync, entries: HistoryEntry[], inside: InPlaces | null): HistoryEntry[] {
-  const { test, params } = inside ?? { test: '1', params: [] };
+/** Which of the files that are shown each entry is about. Those of a commit are told in a group, which picked it for them. */
+function withFiles(db: DatabaseSync, entries: HistoryEntry[], shown: FileTest | null, inGroup: boolean): HistoryEntry[] {
+  const { test, params } = shown ?? { test: '1', params: [] };
   const own = db.prepare(`SELECT count(*) AS total FROM change_files f WHERE f.seq=? AND ${test}`);
   const names = db.prepare(`SELECT path FROM change_files f WHERE f.seq=? AND ${test} ORDER BY path LIMIT ?`);
-  const git = inside && {
+  const git = inGroup && {
     own: db.prepare(`SELECT count(*) AS total FROM git_ref_files f WHERE f.ref=? AND ${test}`),
     names: db.prepare(`SELECT path FROM git_ref_files f WHERE f.ref=? AND ${test} ORDER BY path LIMIT ?`),
   };
@@ -183,7 +191,7 @@ export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryIn
 export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, placesOf: GroupPlaces = () => [],
   canRead: CanReadHistory = () => false): HistoryList {
   const parsed = parseInput(historyListInputSchema, input);
-  const { where, params, inside } = historyScope(db, parsed, placesOf);
+  const { where, params, shown } = historyScope(db, parsed, placesOf), inGroup = parsed.group !== undefined;
   const query = parsed.q;
   if (query) {
     if ([...query].length >= 3 && !query.includes('\0')) {
@@ -208,10 +216,10 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput, pla
   const rows = db.prepare(sql).all(...params, parsed.limit + 1);
   const hasMore = rows.length > parsed.limit;
   const page = hasMore ? rows.slice(0, parsed.limit) : rows;
-  const entries = mapEntries(db, page).map((entry, index) => ({ ...entry, reason: inside && reasonStart(db, page[index]!.reason_id, canRead) }));
+  const entries = mapEntries(db, page).map((entry, index) => ({ ...entry, reason: inGroup ? reasonStart(db, page[index]!.reason_id, canRead) : null }));
   const last = entries.at(-1);
   const newest = db.prepare('SELECT max(mark) AS mark FROM change_unread').get()!.mark;
-  return { entries: withFiles(db, entries, inside), nextBefore: hasMore ? changeCursor(last!) : null, through: newest === null ? null : Number(newest) };
+  return { entries: withFiles(db, entries, shown, inGroup), nextBefore: hasMore ? changeCursor(last!) : null, through: newest === null ? null : Number(newest) };
 }
 
 /** What a list holds that is unread: read from the marks, which are few however long the history is. */
@@ -428,7 +436,7 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
   const entry = readHistoryEntry(db, Number(seq), canRead), row = historyRow(db, entry.seq);
   const kind = entry.target.kind;
   // A change to files is undone in the files.
-  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], null)[0]!, changes: [], canUndo: false, canRestorePoint: false };
+  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], canUndo: false, canRestorePoint: false };
   const capabilities = {
     canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
     canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),

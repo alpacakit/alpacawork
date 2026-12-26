@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 /** alpacawork's own records a group can show. A skill or an instruction file is found where agents read it. */
 export const changeGroupRecordSchema = z.enum(['policy', 'check', 'automation', 'model-rule', 'skill', 'instructions']);
+/**
+ * The person's own instruction files an agent reads at every start, relative to HOME, which the record `instructions` is
+ * about: they steer it as skills do, and no commit holds them. A work folder's own instruction files are in its commit.
+ */
+export const PERSONAL_INSTRUCTIONS = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.agents/AGENTS.md'] as const;
 export type ChangeGroupRecord = z.infer<typeof changeGroupRecordSchema>;
 export const CHANGE_GROUP_NAME_LIMIT = 40;
 export const CHANGE_GROUP_PATHS_LIMIT = 50;
@@ -38,5 +43,5 @@ export const changeGroupsSchema = z.object({ groups: z.array(changeGroupSchema) 
 
 /** The event of /api/events that says the change history has something new. */
 export const CHANGES_EVENT = 'changes';
-/** What it says changed: the entries, and so whatever is read from them; only which of them are read; or what is kept of the groups. */
-export type ChangesEventData = 'entries' | 'read' | 'groups';
+/** What it says changed: the entries, and so whatever is read from them; only which of them are read; what is kept of the groups; or the rules for what is left out. */
+export type ChangesEventData = 'entries' | 'read' | 'groups' | 'exclusions';

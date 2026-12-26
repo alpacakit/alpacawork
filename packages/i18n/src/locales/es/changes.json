@@ -211,7 +211,10 @@
     "moreFiles_other": "{{count}} archivos más",
     "earlierTimes_one": "{{count}} vez antes",
     "earlierTimes_many": "{{count}} veces antes",
-    "earlierTimes_other": "{{count}} veces antes"
+    "earlierTimes_other": "{{count}} veces antes",
+    "excluded_one": "{{count}} archivo no se muestra por «{{setting}}»",
+    "excluded_many": "{{count}} archivos no se muestran por «{{setting}}»",
+    "excluded_other": "{{count}} archivos no se muestran por «{{setting}}»"
   },
   "diff": {
     "empty": "(ninguno)",
@@ -310,24 +313,29 @@
     "add": "Crear un grupo",
     "newName": "Grupo nuevo",
     "name": "Nombre",
-    "records": "Qué muestra",
-    "instructions": "AGENTS.md y similares",
-    "paths": "Otros archivos y carpetas",
+    "records": "Cambios que muestra este grupo",
+    "instructions": "AGENTS.md y CLAUDE.md",
+    "paths": "Otros archivos y carpetas que mostrar",
     "pathLabel": "Ruta de un archivo o carpeta",
-    "pathPlaceholder": "Escribe una ruta",
+    "pathPlaceholder": "Ejemplo: ~/project/AGENTS.md",
     "pathInvalid": "Escribe una ruta que empiece por / o ~/",
     "addPath": "Añadir",
-    "removePath": "Quitar {{path}}",
+    "removePath": "Sacar {{path}} de este grupo",
     "pathNote": {
       "git": "También se muestran los commits anteriores de los agentes",
       "files": "Los cambios se registran desde que lo añades",
       "missing": "Ahora no existe; se registrará cuando se cree",
       "large": "Tiene muchas carpetas, así que los cambios en algunas aparecen más tarde"
     },
-    "widget": "Mostrar una tarjeta en el resumen",
+    "widget": "Mostrar los cambios de este grupo como tarjeta en el Resumen de una tarea",
     "remove": "Eliminar este grupo",
     "removed": "Se eliminó {{name}}",
-    "undoRemove": "Deshacer"
+    "undoRemove": "Deshacer",
+    "use": "Un grupo es una lista con solo los cambios que quieres ver juntos. Se abre desde el menú de la parte superior del historial de cambios.",
+    "useBuiltin": "«{{name}}» es el grupo que existe desde el principio: reúne los cambios en lo que decide cómo trabajan los agentes, como las políticas y las skills.",
+    "about": "Para qué sirven los grupos",
+    "instructionsAbout": "Archivos incluidos",
+    "instructionsProject": "No incluye los AGENTS.md que están dentro de un proyecto. Para verlos, añade su ruta abajo."
   },
   "card": {
     "empty": "Sin cambios",
@@ -352,5 +360,22 @@
     "unread": "Sin leer",
     "told": "<did/> por <who/>"
   },
-  "openScreen": "Abrir la pantalla del historial de cambios"
+  "openScreen": "Abrir la pantalla del historial de cambios",
+  "exclusions": {
+    "title": "Archivos excluidos del historial de cambios",
+    "note": "Uno por línea, escritos como en un .gitignore. Dejan de verse en todos los grupos y en Todos los cambios. Se siguen registrando, así que al borrar una línea vuelven a verse.",
+    "examples": "Ejemplos",
+    "example": {
+      "name": "Todos los archivos cuyo nombre termina en .tsv",
+      "folder": "Todo lo que hay en las carpetas llamadas cache",
+      "place": "Todo lo que hay en la carpeta de esa ruta",
+      "keep": "Muestra este archivo aunque una línea anterior lo excluya"
+    },
+    "exclude": {
+      "file": "Excluir este archivo del historial de cambios",
+      "folder": "Excluir esta skill del historial de cambios"
+    },
+    "done": "{{name}} se ha excluido del historial de cambios",
+    "undo": "Deshacer"
+  }
 }

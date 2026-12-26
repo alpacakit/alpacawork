@@ -203,7 +203,9 @@
     "moreFiles_one": "{{count}} more file",
     "moreFiles_other": "{{count}} more files",
     "earlierTimes_one": "{{count}} earlier time",
-    "earlierTimes_other": "{{count}} earlier times"
+    "earlierTimes_other": "{{count}} earlier times",
+    "excluded_one": "{{count}} file is not shown because of “{{setting}}”",
+    "excluded_other": "{{count}} files are not shown because of “{{setting}}”"
   },
   "diff": {
     "empty": "(none)",
@@ -292,24 +294,29 @@
     "add": "Create a group",
     "newName": "New group",
     "name": "Name",
-    "records": "What it shows",
-    "instructions": "AGENTS.md and similar",
-    "paths": "Other files and folders",
+    "records": "Changes this group shows",
+    "instructions": "AGENTS.md and CLAUDE.md",
+    "paths": "More files and folders to show",
     "pathLabel": "Path of a file or folder",
-    "pathPlaceholder": "Enter a path",
+    "pathPlaceholder": "Example: ~/project/AGENTS.md",
     "pathInvalid": "Enter a path that starts with / or ~/",
     "addPath": "Add",
-    "removePath": "Remove {{path}}",
+    "removePath": "Take {{path}} out of this group",
     "pathNote": {
       "git": "Earlier commits made by agents are shown too",
       "files": "Changes are recorded from when you add it",
       "missing": "Not there now; recording starts once it is created",
       "large": "It has many folders, so changes in some of them appear later"
     },
-    "widget": "Show a card in the Overview",
+    "widget": "Show this group's changes as a card in a task's Overview",
     "remove": "Delete this group",
     "removed": "Deleted {{name}}",
-    "undoRemove": "Undo"
+    "undoRemove": "Undo",
+    "use": "A group is a list of only the changes you want to see together. Open it from the menu at the top of the change history.",
+    "useBuiltin": "{{name}} is the group that is there from the start: changes to what decides how agents work, such as policies and skills.",
+    "about": "What groups are for",
+    "instructionsAbout": "Files covered",
+    "instructionsProject": "An AGENTS.md inside a project is not covered. To see one, add its path below."
   },
   "card": {
     "empty": "No changes",
@@ -332,5 +339,22 @@
     "unread": "Unread",
     "told": "<did/> by <who/>"
   },
-  "openScreen": "Open the change history screen"
+  "openScreen": "Open the change history screen",
+  "exclusions": {
+    "title": "Files to leave out of the change history",
+    "note": "One per line, written as in a .gitignore. They no longer show in any group or in All changes. They are still recorded, so deleting a line shows them again.",
+    "examples": "Examples",
+    "example": {
+      "name": "Every file whose name ends in .tsv",
+      "folder": "Everything in folders named cache",
+      "place": "Everything in the folder at this place",
+      "keep": "Shows this file although a line above leaves it out"
+    },
+    "exclude": {
+      "file": "Leave this file out of the change history",
+      "folder": "Leave this skill out of the change history"
+    },
+    "done": "{{name}} is left out of the change history",
+    "undo": "Undo"
+  }
 }

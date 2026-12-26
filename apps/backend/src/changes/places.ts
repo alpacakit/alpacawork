@@ -7,9 +7,9 @@ import { lstatSync, readFileSync, readdirSync, realpathSync, type BigIntStats, t
 import { opendir } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { hasCode } from '@alpacawork/core';
-import type { ChangeGroupRecord } from '@alpacawork/contract';
+import { PERSONAL_INSTRUCTIONS, type ChangeGroupRecord } from '@alpacawork/contract';
 import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
-import { PERSONAL_INSTRUCTIONS, PROJECT_SKILL_FOLDERS } from '../runs/conditions.js';
+import { PROJECT_SKILL_FOLDERS } from '../runs/conditions.js';
 
 export const slashed = (path: string) => process.platform === 'win32' ? path.replaceAll('\\', '/') : path;
 /** Whether `path` is `place` or lies in it. */

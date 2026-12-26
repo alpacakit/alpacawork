@@ -195,7 +195,8 @@
       "secret": "文件包含机密信息，因此不显示也不保存内容"
     },
     "moreFiles_other": "另有 {{count}} 个文件",
-    "earlierTimes_other": "此前 {{count}} 次"
+    "earlierTimes_other": "此前 {{count}} 次",
+    "excluded_other": "有 {{count}} 个文件因“{{setting}}”的设置而未显示"
   },
   "diff": {
     "empty": "（无）",
@@ -274,24 +275,29 @@
     "add": "创建分组",
     "newName": "新分组",
     "name": "名称",
-    "records": "显示内容",
-    "instructions": "AGENTS.md 等",
-    "paths": "其他文件和文件夹",
+    "records": "此分组显示的变更",
+    "instructions": "AGENTS.md 和 CLAUDE.md",
+    "paths": "另外显示的文件和文件夹",
     "pathLabel": "文件或文件夹的路径",
-    "pathPlaceholder": "输入路径",
+    "pathPlaceholder": "例如：~/project/AGENTS.md",
     "pathInvalid": "请输入以 / 或 ~/ 开头的路径",
     "addPath": "添加",
-    "removePath": "移除 {{path}}",
+    "removePath": "从此分组中移除 {{path}}",
     "pathNote": {
       "git": "也会显示代理此前的提交",
       "files": "从添加时起记录变更",
       "missing": "当前不存在；创建后开始记录",
       "large": "文件夹较多，部分变更会延迟显示"
     },
-    "widget": "在概览中显示卡片",
+    "widget": "在任务的“概览”中以卡片显示此分组的变更",
     "remove": "删除此分组",
     "removed": "已删除“{{name}}”",
-    "undoRemove": "撤销"
+    "undoRemove": "撤销",
+    "use": "分组是只汇集你想一起查看的变更的列表，可从变更历史顶部的选择框打开。",
+    "useBuiltin": "“{{name}}”是默认自带的分组，汇集准则、技能等决定 AI 工作方式的内容的变更。",
+    "about": "分组的用途",
+    "instructionsAbout": "包含的文件",
+    "instructionsProject": "不包含项目内的 AGENTS.md 等文件。如需查看，请在下方添加其路径。"
   },
   "card": {
     "empty": "没有变更",
@@ -312,5 +318,22 @@
     "unread": "未读",
     "told": "由 <who/> 进行<did/>"
   },
-  "openScreen": "打开变更历史页面"
+  "openScreen": "打开变更历史页面",
+  "exclusions": {
+    "title": "从变更历史中排除的文件",
+    "note": "每行一条，写法与 .gitignore 相同。被排除的文件不会显示在任何分组或“全部变更”中。变更仍会记录，删除该行后会重新显示。",
+    "examples": "写法示例",
+    "example": {
+      "name": "名称以 .tsv 结尾的所有文件",
+      "folder": "名为 cache 的文件夹中的所有内容",
+      "place": "此位置的文件夹中的所有内容",
+      "keep": "上面的行会排除的文件中，仍显示这一个"
+    },
+    "exclude": {
+      "file": "从变更历史中排除此文件",
+      "folder": "从变更历史中排除此技能"
+    },
+    "done": "已从变更历史中排除 {{name}}",
+    "undo": "撤销"
+  }
 }

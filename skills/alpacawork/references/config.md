@@ -24,6 +24,7 @@ After making a change, say what changed and name the tab and section, or the pro
 | Language, theme, when notifications reach you | The server's personal settings | [Personal settings](#personal-settings) |
 | Which task notifications are sent, how long a Run of an owner or member may take, how many automatic requests an agent takes, whether a saved automation edit waits for a person | The workspace, and any project that decides its own | [Settings a project can decide](#settings-a-project-can-decide) |
 | The snippets: texts the user calls in the input with `;` and a key, or the start of the text | One list per server | `snippet set`, `snippet delete` (only the user and the coordinator; read `snippet list` first), or "Settings → Snippets" on the screen |
+| The files the change history leaves out | One list per server, written as in a `.gitignore` | `change-history exclusions add` or `set` (only the user and the coordinator; read `change-history exclusions get` first), or "Leave this file out of the change history" on a change, or a group's settings on the screen |
 | The port, the name for opening the screen from other devices | Decided at installation | [Setup](setup.md#install) |
 | API keys, `PATH`, proxy | The environment the server was started with | "Environment variables" below |
 

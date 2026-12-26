@@ -8,6 +8,7 @@ import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-st
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { ChangeGroupSettings } from "../src/features/change-history/ChangeGroupSettings";
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
@@ -15,6 +16,7 @@ import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
+import { Toaster } from "../src/components/ui/toaster";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -370,10 +372,39 @@ describe("ChangeHistoryFace screen behavior", () => {
     const read: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
-      return jsonResponse({ files: [], more: 0, times: [], unread: 7 });
+      return jsonResponse({ files: [], more: 0, excluded: 0, times: [], unread: 7 });
     });
     render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
     await waitFor(() => expect(read).toEqual([{ marks: [7] }]));
+  });
+
+  test("a file left out from its own change is taken back by the rule alone, and rules typed are saved when the dialog closes", async () => {
+    const written: [string, unknown][] = [];
+    const path = "/w/notes/a.tsv";
+    let rules = { revision: 3, rules: "*.log" };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.includes("/exclusions/")) {
+        const change = JSON.parse(String(init.body)) as { rule?: string; rules?: string };
+        written.push([url.split("/").at(-1)!, change]);
+        rules = { revision: rules.revision + 1, rules: change.rules ?? `${rules.rules}\n${change.rule}` };
+        return jsonResponse(rules);
+      }
+      if (url.includes("/exclusions")) return jsonResponse(rules);
+      return jsonResponse({ files: [{ path, name: "a.tsv", before: "1", after: "2" }], more: 0, excluded: 2, times: [], unread: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={sampleEntries[0]!} group={undefined} /><Toaster /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector("[data-change-files-excluded]")?.textContent).toMatch(/2/));
+    fireEvent.click(document.querySelector(`[data-change-exclude="${path}"]`)!);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(written).toEqual([["add", { rule: path }], ["set", { rules: "*.log", expectedRevision: 4 }]]));
+    cleanup();
+
+    const settings = render(<TestWorkspace data={makeWorkspace()}><ChangeGroupSettings groups={[]} first={1} onClose={() => {}} /></TestWorkspace>);
+    const field = await waitFor(() => { const box = document.querySelector<HTMLTextAreaElement>('[name="change-exclusions"]'); expect(box?.value).toBe("*.log"); return box!; });
+    fireEvent.change(field, { target: { value: "*.log\ncache/" } });
+    settings.unmount();
+    await waitFor(() => expect(written.at(-1)).toEqual(["set", { rules: "*.log\ncache/", expectedRevision: 5 }]));
   });
 
   test("a card that cannot tell whether an earlier day is unread says so and asks again", async () => {

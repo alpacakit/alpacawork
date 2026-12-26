@@ -10,7 +10,7 @@ import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { agentProfilesFor, agentProfilesKey, changeFilesKey, changeGroupsKey, changeHistoryKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { agentProfilesFor, agentProfilesKey, changeExclusionsKey, changeFilesKey, changeGroupsKey, changeHistoryKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -29,6 +29,7 @@ export type Connection = {
 /** What is read again for each thing the server says changed of the change history. */
 const CHANGES_READ: Record<ChangesEventData, readonly (readonly string[])[]> = {
   entries: [changeHistoryKey, changeFilesKey], read: [changeHistoryKey], groups: [changeGroupsKey],
+  exclusions: [changeExclusionsKey, changeHistoryKey, changeFilesKey],
 };
 
 const liveMessage = () => i18n.t("workspace.live");
@@ -205,7 +206,7 @@ export function useWorkspace() {
             throw new ApiError(() => i18n.t("workspace.invalidStream"), "invalid_response");
           setServerBuild(response.headers.get(WEB_BUILD_HEADER));
           // What changed while nothing was listening was told to nobody.
-          for (const queryKey of [changeGroupsKey, changeHistoryKey, changeFilesKey]) void queryClient.invalidateQueries({ queryKey });
+          for (const queryKey of [changeGroupsKey, changeExclusionsKey, changeHistoryKey, changeFilesKey]) void queryClient.invalidateQueries({ queryKey });
         },
         onmessage(event) {
           if (controller.signal.aborted || retired || !onlineManager.isOnline()) return;
