@@ -3436,7 +3436,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // Gone on its way, or while its move waits, it is drawn where it was seen, not where it was to land. One scrolled
       // past above the column's view is not drawn going: what comes in above the view would carry it back into sight.
       const top = spot.top + drawnOff(offsets, key, spot.within);
-      if (seen(top) && top + spot.height + screen > viewTop) gone.set(spot.item, { ...spot, top });
+      if (seen(top) && top + spot.height + screen >= viewTop) gone.set(spot.item, { ...spot, top });
     }
     // An item gone inside another that has gone goes with it.
     for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
