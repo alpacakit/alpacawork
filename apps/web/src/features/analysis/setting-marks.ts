@@ -13,7 +13,10 @@ export function marksFor(read: { data: Read & { head: Shown } | undefined; isErr
   if (of && of.project === head.project && of.period.from === head.period.from && of.period.to === head.period.to) return read.data!;
   return read.isError ? "failed" : "reading";
 }
-/** The harness's settings but the skills: a skill's change is told from the Runs that read it, never held by the history. */
+/**
+ * The harness's settings whose edits this read ties to the change history. The history also follows the files of skills
+ * and instructions (AGENTS.md); a day on which only those changed has no mark.
+ */
 const MARKED = ["policy", "check", "automation", "model-rule"] as const;
 /**
  * The days a chart marks for these changes, as the server's zone has them. Only changes the history holds: a mark opens
