@@ -112,17 +112,17 @@ alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-p
 
 ### 修正して試してから新しい版を保存する
 
-稼働中の自動化は、`save` で保存すると同時に新しい版へ切り替わります。保存する前に、手元のフォルダを指定してプレビューで試します。出力の `preview` が `null` のときは何も試されていません。
+稼働中の自動化は、`save` で保存すると同時に新しい版へ切り替わります。保存する前に、`--automation` と `--dir` を両方指定し、手元のフォルダの内容をプレビューで試します。出力の `preview` が `null` のときは何も試されていません。
 
 ```sh
 # 定期実行のとき
-alpacawork automation preview --dir ./my-automation-pull --under P1 --run
+alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automation-pull --run
 
 # 定期実行以外のとき
-alpacawork automation preview --dir ./my-automation-pull --under P1 --run --event-file ./event.json
+alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automation-pull --run --event "$EVENT_REF"
 ```
 
-定期実行以外で過去の候補イベントを使うときは、`--event-file ./event.json` の代わりに `--event "$EVENT_REF"` を渡します（用意の仕方は [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき)）。
+`EVENT_REF` の調べ方と、過去の候補が無いときに代わりに渡す `--event-file` は [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき) にあります。
 
 `preview.outcome` の `summary` と `report` が想定どおりなら、最新の `automation.hash` を取得し、`save` で新しい版を保存します（以下のコマンド例には `jq` が要ります）。
 

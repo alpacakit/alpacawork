@@ -33,7 +33,7 @@
 
 | コマンド | 必須オプション | 任意オプション | 実行できる主体 | 成功時の主な JSON | 説明 |
 | --- | --- | --- | --- | --- | --- |
-| `automation preview` | `--automation <id>` または（`--dir <path>` / `--files <json>`） | `--under <projectId>`・`--run`・`--event <ref>`・`--event-file <path>` | 人・コーディネーター・AI | `{ events, preview }` | 候補イベントの一覧取得（`preview: null`）、または `condition`（`--run` 指定時は `run` も）をプレビューする（`--automation` と `--under` は併用不可、`--event` と `--event-file` も併用不可、`--dir` と `--files` を両方渡すと `--dir` を使う） |
+| `automation preview` | `--automation <id>` または（`--dir <path>` / `--files <json>`） | `--under <projectId>`・`--run`・`--event <ref>`・`--event-file <path>` | 人・コーディネーター・AI | `{ events, preview }` | 候補イベントの一覧取得（`preview: null`）、または `condition`（`--run` 指定時は `run` も）をプレビューする（`--automation` と `--dir` を両方渡すと、保存した版の代わりに手元のフォルダの内容を試す。`--automation` と `--under` は併用不可、`--event` と `--event-file` も併用不可、`--dir` と `--files` を両方渡すと `--dir` を使う） |
 | `automation try` | `--automation <id>`・`--preview-hash <hash>` | `--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 確認済みのプレビューを使ってテストとして 1 回実行する（最新版に対する 7 日以内の完了済みプレビューで `condition` を通過したものの `hash` が必要。`--run` なしでも可。イベント省略時はプレビュー時のイベントを使う） |
 | `automation run now` | `--automation <id>` | `--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 有効な自動化を上限の範囲内で今すぐ 1 回実行する（`schedule` 以外は `--event` か `--event-file` のどちらか一方が必須） |
 | `automation run list` | なし | `--automation <id>`・`--task <taskId>`・`--under <projectId>`・`--limit <1..200>`・`--cursor <token>`・`--before <number>` | 人・コーディネーター・AI | `{ runs, nextCursor }` | 実行履歴を新しい順に取得する（既定 `limit` 50。`--before` は `--automation` が必須で `--cursor` と併用不可） |
