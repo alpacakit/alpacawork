@@ -11,7 +11,7 @@ import type { Head } from "./contract";
 import { duration, format, partOf, shareOf, shortSpan, unitOf, word, type Kind } from "./format";
 import { LINE, MarkRoom, OpenMark, PRESS_ROW } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
-import { BarChart, barPeak, ChartGroup, ChartMarks, DayAxis, drawnPast, LineLanes, Parts, Row, useScale, type Bin, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
+import { BarChart, barPeak, ChartGroup, ChartChanges, DayAxis, drawnPast, LineLanes, Parts, Row, useScale, type Bin, type DayList, type LineScale, type RowSay, type DayChanges } from "./rows";
 
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
@@ -138,9 +138,9 @@ const dayDrill = (drill: DrilldownSelection, from: string, to: string): DayList 
  * One subject: its name and numbers on the left, its charts of the same days on the right. Lines stand over the bars in
  * charts of their own, never on a second scale of the same chart. Without bars a day's total is its first line's value.
  */
-export function MetricTrend({ name, head, daily, series, lines = [], kind = "plain", headline, info, marks, dated, selection, open, children }: {
+export function MetricTrend({ name, head, daily, series, lines = [], kind = "plain", headline, info, changes, dated, selection, open, children }: {
   name: string; head: Head; daily: readonly { day: string }[]; series: ChartSeries[]; lines?: LineGroup[];
-  kind?: Kind; headline?: ReactNode; info?: ReactNode; marks?: SettingMarks;
+  kind?: Kind; headline?: ReactNode; info?: ReactNode; changes?: DayChanges;
   /** It stands beside charts of other days: its own are said under its name. */
   dated?: boolean;
   /** What a press on a day opens: every chart leads to its tasks. */
@@ -183,7 +183,7 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
       <DayAxis />
     </Row>
   </ChartGroup>;
-  return marks === undefined ? group : <ChartMarks value={marks}>{group}</ChartMarks>;
+  return changes === undefined ? group : <ChartChanges value={changes}>{group}</ChartChanges>;
 }
 
 /** The days a chart is drawn over; where the chosen ones are a part of them, that they are the framed ones. */
