@@ -61,7 +61,7 @@ const scaleOf = tokenStep;
  */
 const hourValue = (hours: number) => { const tenth = Math.round(hours * 10) / 10; return tenth >= 10 ? whole(hours) : fixed(tenth, 1); };
 
-/** Dollars at public prices: cents under ten, one place under a hundred, whole from there, by the value as it rounds. */
+/** Dollars at model prices: cents under ten, one place under a hundred, whole from there, by the value as it rounds. */
 const moneyText = (value: number) => {
   const places = Math.round(value * 100) / 100 < 10 ? 2 : Math.round(value * 10) / 10 < 100 ? 1 : 0;
   return `$${fixed(value, places)}`;

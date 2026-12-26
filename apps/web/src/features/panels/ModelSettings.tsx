@@ -538,6 +538,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     </SettingList>}
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
+      <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
     </div>
   </div>;
@@ -916,7 +917,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </SettingList>}
         <section aria-labelledby={worksHeading} className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
             <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
               className="@max-xl/model-table:order-last @xl/model-table:w-56"
@@ -943,6 +944,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
                 </PopoverContent>
               </Popover>
             </div>
+            <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>
           </div>
           {showDeleted && (
             <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}

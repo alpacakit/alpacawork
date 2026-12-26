@@ -434,7 +434,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at public prices, by model, role and week)');
+const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at model prices with the tokens it was for, by model and role, and its cost by week)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -450,7 +450,7 @@ const definitions = {
     { output: analysisRebuildSchema, mcp: false, runTimeoutMs: ANALYSIS_REBUILD_WAIT_MS }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: check verdicts, revisions and decisions by owners; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at public prices, by role'),
+    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: check verdicts, revisions and decisions by owners; check: one check in depth; waiting: current waiting and calendar; cost: what the accepted tasks cost at model prices, by role'),
     text('check', 'Check key from analysis compare --by check'),
     text('cursor', 'Cursor from the preceding check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema,
@@ -466,7 +466,7 @@ const definitions = {
     text('by', `Breakdown (used: ${analysisUsageGroups}. Other sets: ${analysisTaskGroups})`),
     text('key', 'Key from the selected row. Omit for skill, tool or MCP totals since collection began. Tool and MCP keys are JSON arrays [provider, name]'),
     text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Judged: ${analysisJudgmentValues.join(', ')}; stops include holds; omit for all judgments. WaitingForUser: filter by ${analysisWaitingValues.join(', ')}; omit for all waiting tasks. Value is elapsed wait in milliseconds. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Wasted tokens reflect the current state of each Run's task and its ancestors in the analysis unit: wastedStopped for stopped tasks, wastedStalled for tasks on hold or awaiting review, and wasted for both. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
-    text('order', 'Order of the tasks, the most first: value (default; what the list is of), day (when it ended) or cost (at public prices: with --set used, what the Runs counted in the period cost, except in the drilldowns runFailures and turnActivity; otherwise what the task and those under it cost from its request to its acceptance or so far)'),
+    text('order', 'Order of the tasks, the most first: value (default; what the list is of), day (when it ended) or cost (at model prices: with --set used, what the Runs counted in the period cost, except in the drilldowns runFailures and turnActivity; otherwise what the task and those under it cost from its request to its acceptance or so far)'),
     text('text', 'Only tasks with this text in their ID or title'),
     text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
     text('view', 'drilldown: list recorded evidence for a selected metric'),
@@ -531,7 +531,7 @@ const definitions = {
     text('cursor', 'cursor from the previous page'), number('limit', 'Rows per page, 1–100 (default 20)'),
   ], { output: z.union([analysisCompareViewSchema, analysisCompareChoicesSchema]), help: help(
     'good counts the tasks accepted with no correction asked for or, with --check, the items OK at the first verdict. cost is the median of what ' +
-    'every Run of the task spent by its acceptance, at public prices; a task with a Run that has no price has none, and counted.unrecorded tasks cost more than shown. relativeCost is the ' +
+    'every Run of the task spent by its acceptance, at model prices; a task with a Run that has no price has none, and counted.unrecorded tasks cost more than shown. relativeCost is the ' +
     'median of each cost over the usual cost of work of its size.',
     'quality and costDifference compare with the base, or used with unused: few means fewer than 10 on a side, unclear that chance could make ' +
     'the difference, not that they are the same. costDifference compares only work of the same size.',
