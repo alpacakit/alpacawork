@@ -12,10 +12,10 @@ afterEach(() => {
   for (const layer of document.querySelectorAll("[data-motion-gone]")) layer.remove();
 });
 
-function List({ rows }: { rows: string[] }) {
+function List({ rows, contain }: { rows: string[]; contain?: string }) {
   const box = useRef<HTMLDivElement>(null);
   useListMotion(box, [rows.join()]);
-  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} style={{ contain }}><span /></div>)}</div>;
 }
 /** A list in a column whose width is drawn as told (a scrollbar coming and going). */
 function Column({ rows, wide }: { rows: string[]; wide: number }) {
@@ -441,6 +441,20 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
   }
 });
 
+
+test("a row that clips itself opens by moving over what it holds, not by a clip edge that trails the rows under it", () => {
+  const { at } = stubMotion();
+  const drawn: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push(...frames.flatMap(frame => Object.keys(frame).filter(key => key === "translate" || key === "clipPath")));
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "b"]} contain="paint" />);
+  at(2000);
+  rerender(<List rows={["new", "a", "b"]} contain="paint" />);
+  expect([...new Set(drawn)]).toEqual(["translate"]);
+});
 
 test("a row that goes fades in the list's box, placed against it, so whatever moves the list moves it too", () => {
   const { at } = stubMotion();
