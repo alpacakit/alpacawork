@@ -2310,8 +2310,18 @@ function revealFrames(closing: number, gap: number, changed: number, draw: (off:
   const offsets = [...new Set([0, ...turns.filter(at => at > 0 && at < 1), 1])].sort((a, b) => a - b);
   return offsets.map(offset => ({ offset, ...draw(off(offset)) }));
 }
+/** Whether `box` draws nothing past itself (paint containment, as History's rows in or near sight have). */
+const clipsItself = (box: HTMLElement) => /paint|content|strict/.test(getComputedStyle(box).contain);
 /**
- * How a foot drawn `off` from where it stands is drawn. Grown, the new part under it is clipped: an item's past where
+ * A box that clips itself shows its new part by moving: itself up (`way` -1) and what it holds back down (1), so its foot
+ * is cut on the compositor with what it holds standing still, as a disclosure's fold does. A `clip-path` edge is drawn
+ * by the main thread and trails the rows gliding under it, leaving a blank band over a tall arrival.
+ */
+const liftDrawn = (way: 1 | -1) => (off: number): Keyframe => ({ translate: `0px ${way * off}px` });
+/** How far a lifted box's foot is drawn above where it stands, now. */
+const liftOff = (box: HTMLElement) => -(Number.parseFloat(getComputedStyle(box).translate.split(" ")[1] ?? "") || 0);
+/**
+ * How a foot drawn `off` from where it stands is drawn, in a box that is not lifted. Grown, the new part under it is clipped: an item's past where
  * it reaches (REVEAL_ROOM), a ground's at its sides, its corners rounded as its own are. Shrunk, a ground is drawn on
  * past its foot by a block of its colour under it (`footUnder`), moved that much lower.
  */
@@ -2568,8 +2578,11 @@ const seenAt = ({ top, begun }: Spot) => top + begun;
  * as coming into it: the card gives way to what was moving through it when it left.
  */
 function foldAway(picture: HTMLElement, height: number, timing: KeyframeAnimationOptions, crossed = false) {
-  const out = -REVEAL_ROOM, foot = (off: number) => ({ clipPath: `inset(${out}px ${out}px ${off}px ${out}px)` });
-  picture.animate([foot(0), foot(height)], { ...timing, fill: "both" });
+  // Folded by lifting it under a clip that stands still on it: what comes up under it moves on the compositor, and so
+  // must its foot (`liftDrawn`).
+  picture.style.clipPath = `inset(-${REVEAL_ROOM}px -${REVEAL_ROOM}px 0px)`;
+  for (const [box, way] of [[picture, -1], ...[...picture.children].map(child => [child, 1] as const)] as const)
+    box.animate([liftDrawn(way)(0), liftDrawn(way)(height)], { ...timing, fill: "both", composite: way > 0 ? "add" : "replace" });
   return picture.animate([{ opacity: 1 }, { opacity: 0 }], crossed
     ? { ...half(timing), easing: "linear", fill: "forwards" }
     : { ...timing, easing: easing("in"), fill: "both" });
@@ -2639,8 +2652,11 @@ function pictureOf(item: HTMLElement): HTMLElement {
 /** `column`: where a column keeping what is read stood then (`ColumnSeen`). */
 type Painted = { frame: number; column: ColumnSeen; known: Map<string, HTMLElement>; was: Map<string, Spot> | null; width: number; tall: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
   hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
-/** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
-type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
+/** An item still showing its new part: the key of the item under it, and the box's frames, as it runs. */
+type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation;
+  /** A lifted box's way back for what it holds (`liftDrawn`): its frames, and each child's run of them. */
+  inner: { frames: Keyframe[]; animations: Animation[] } | null };
+const revealAnimations = ({ animation, inner }: Reveal) => [animation, ...inner?.animations ?? []];
 /** Quiet window after passive resize or settling mutations before re-measuring spots once. */
 const RESIZE_SETTLE_MS = 120;
 /** Reads an observed box's border height and width without forcing synchronous layout. */
@@ -3002,7 +3018,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     clipAgain();
     carrying.current?.end();
     carrying.current = null;
-    for (const { animation } of reveals.values()) animation.cancel();
+    for (const animation of [...reveals.values()].flatMap(revealAnimations)) animation.cancel();
     reveals.clear();
     commitSpots(null);
     knownKeys.current = new Map();
@@ -3209,11 +3225,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // One whose item and the item under it land where they did goes on with their moves.
     const hiding = new Map<string, number>(), revealsOn = new Map<string, Reveal & { started: Animation["startTime"] }>();
     for (const [key, reveal] of reveals) {
-      const off = reveal.animation.playState === "finished" ? 0 : footOff(reveal.box);
+      const off = reveal.animation.playState === "finished" ? 0 : (reveal.inner ? liftOff : footOff)(reveal.box);
       for (const each of [key, ...keysOf(reveal.item)]) hiding.set(each, off);
       if (reveal.animation.playState !== "finished") revealsOn.set(key, { ...reveal, started: reveal.animation.startTime });
     }
-    for (const { animation } of reveals.values()) animation.cancel();
+    for (const animation of [...reveals.values()].flatMap(revealAnimations)) animation.cancel();
     reveals.clear();
     const holding = held.current(root);
     const still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
@@ -3484,7 +3500,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const leader = disclosureLeader(root);
     const feet = new Map(grows.map(([item, grown]) => {
       const ground = groundOf(item);
-      return [item, footDrawn(ground ?? item, ground !== null, grown)] as const;
+      return [item, { clipped: footDrawn(ground ?? item, ground !== null, grown), lifts: grown > 0 && !ground && clipsItself(item) }] as const;
     }));
     // One change, one clock: with a disclosure folding in it, the list moves over that fold's time and curve too, so an
     // item both of them move goes one way.
@@ -3520,14 +3536,23 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // attaching a second `clip-path` animation on the container itself so interactive rows inside stay hit-testable.
       const ground = groundOf(item), shrunk = goesOn ? goesOn.shrunk : Math.max(0, -grown);
       if (!shrunk && ground && activeClipBoxes.has(ground)) continue;
-      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, feet.get(item)!);
+      // What a fold not yet seen moves them by is part of their way too (`flowsIn`): the item under rides it and the list's move.
+      const closing = start(own) + spot.begun - start(below) - now.get(underKey)!.begun;
+      const { clipped, lifts } = feet.get(item)!;
+      // Lifted only where nothing else moves it by `translate`, whose place the lift would take.
+      const lifted = goesOn ? !!goesOn.inner : lifts && !moversOf(item).translate;
+      const frames = goesOn ? goesOn.frames : revealFrames(closing, gap, grown, lifted ? liftDrawn(-1) : clipped);
+      const back = goesOn ? goesOn.inner?.frames : lifted ? revealFrames(closing, gap, grown, liftDrawn(1)) : null;
       const box = !frames ? null : !shrunk ? ground ?? item : ground ? footUnder(item, ground, shrunk) : null;
       if (!frames || !box) continue;
       const held = goesOn ?? clock, pace = held?.timing ?? timing, started = held ? held.started : since;
       const animation = box.animate(frames, { ...pace, id: REVEAL });
-      if (started !== null) animation.startTime = started;
+      const inner = back ? { frames: back, animations: [...box.children].map(child =>
+        child.animate(back, { ...pace, id: REVEAL, composite: moversOf(child as HTMLElement).translate ? "add" : "replace" })) } : null;
+      const reveal = { item, box, shrunk, under: underKey, frames, timing: pace, animation, inner };
+      if (started !== null) for (const each of revealAnimations(reveal)) each.startTime = started;
       if (shrunk) { const gone = () => box.parentElement?.remove(); void animation.finished.then(gone, gone); }
-      reveals.set(key, { item, box, shrunk, under: underKey, frames, timing: pace, animation });
+      reveals.set(key, reveal);
     }
     // A ground's foot put in its item is no change to plan for.
     watcher.current?.takeRecords();
@@ -3570,7 +3595,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (start.by) move(moves, item, start, timing, since);
     }
     followDisclosure(leader, [...moves.values()].flatMap(({ animation, ground }) => ground ? [animation, ground] : [animation])
-      .concat([...reveals.values()].map(({ animation }) => animation),
+      .concat([...reveals.values()].flatMap(revealAnimations),
         [...root.querySelectorAll(`[${GONE}]`)].flatMap(pictures => pictures.getAnimations?.({ subtree: true }) ?? [])));
   };
   useLayoutEffect(() => {
