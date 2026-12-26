@@ -323,7 +323,7 @@ test('the recipient hint follows the first distinct draft label and its language
   await waitFor(() => expect(hintText()).toBe('Instructions or questions about T1 and others'));
   const saved = input.entry.values.doc;
   await act(() => i18n.changeLanguage('ja'));
-  await waitFor(() => expect(hintText()).toBe('T1ほか 関連の指示・質問'));
+  await waitFor(() => expect(hintText()).toBe('T1 ほか 関連の指示・質問'));
   expect(input.entry.values.doc).toBe(saved);
   expect(current().getJSON()).toEqual(doc);
   act(() => current().commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [other] }] }));

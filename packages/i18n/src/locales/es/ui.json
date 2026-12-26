@@ -59,16 +59,16 @@
     "earlierMore": "Cargar anteriores",
     "earlierReading": "Cargando…",
     "error": {
-      "attachment": "No se pudo leer el archivo adjunto",
+      "attachment": "No se pudo cargar el archivo adjunto",
       "attachmentSave": "No se pudieron guardar los archivos adjuntos de la respuesta",
-      "config": "No se pudo leer la configuración de los agentes",
+      "config": "No se pudo cargar la configuración de los agentes",
       "conversationBusy": "La conversación está en uso",
       "exit": "El agente se cerró antes de terminar",
       "internal": "Hubo un problema durante el procesamiento",
       "interrupted": "Interrumpido",
       "launch": "No se pudo iniciar el agente",
       "output": "No se pudo leer la respuesta",
-      "server": "No se pudo leer la conexión con el servidor",
+      "server": "No se pudo cargar la información de conexión del servidor",
       "timeout": "Se detuvo al alcanzar el límite de tiempo",
       "tooLarge": "La respuesta es demasiado grande",
       "unreadable": "La respuesta está dañada"
@@ -124,15 +124,15 @@
     "popOutHint": "Abrir en una ventana aparte (queda por encima de las demás apps)",
     "posting": "Enviando…",
     "queuedLocally": "En cola",
-    "readerConfirmed": "Enviado a “{{tasks}}”.",
+    "readerConfirmed": "Enviado a «{{tasks}}».",
     "readerTargetSeparator": ", ",
-    "readerUnconfirmed": "No se pudo confirmar si el mensaje para “{{tasks}}” llegó. Compruébalo.",
+    "readerUnconfirmed": "No se pudo confirmar si el mensaje para «{{tasks}}» llegó. Compruébalo.",
     "reattachFiles_one": "Vuelve a adjuntar {{count}} archivo.",
     "reattachFiles_many": "Vuelve a adjuntar {{count}} archivos.",
     "reattachFiles_other": "Vuelve a adjuntar {{count}} archivos.",
     "reattachNamedFiles": "Vuelve a adjuntar {{names}}.",
     "refused": "No enviado ({{reason}})",
-    "refusedKept": "No enviado ({{reason}}). Sigue en el chat.",
+    "refusedKept": "No enviado ({{reason}}). Sigue en la conversación.",
     "refusedRestored": "No enviado ({{reason}}). Volvió al cuadro de texto.",
     "removeContext": "Quitar {{id}}",
     "removeTask": "Quitar {{id}}",
@@ -163,7 +163,7 @@
         "recovered": "se volvió a la IA principal",
         "unresumable": "no se pudo continuar la conversación anterior"
       },
-      "unknown": "No se sabe si se reinició el coordinador."
+      "unknown": "No se pudo confirmar si se reinició el coordinador."
     },
     "restore": "Restaurar el tamaño de la conversación",
     "retry": "Reenviar",
@@ -189,7 +189,7 @@
       "examples": {
         "policy": {
           "label": "Añadir una regla permanente a la política",
-          "words": "Añade esta regla a la política del proyecto: \"Los informes empiezan por la conclusión, en 3 líneas.\""
+          "words": "Añade esta regla a la política del proyecto: «Los informes empiezan por la conclusión, en 3 líneas.»"
         },
         "research": {
           "label": "Pedir que se investiguen y comparen opciones",
@@ -238,7 +238,7 @@
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",
   "defaultField": {
     "conclusion": {
-      "hint": "Lo que la tarea superior y la lista necesitan saber, en 3 frases: qué se encontró, qué se decidió, la recomendación y si se espera una respuesta. Los detalles de pantalla y las cifras van en las notas o en los entregables. No repitas lo que ya dice una pregunta.",
+      "hint": "Lo que la tarea superior y la lista necesitan saber, en un máximo de 3 frases: qué se encontró, qué se decidió, la recomendación y si se espera una respuesta. Los detalles de pantalla y las cifras van en las notas o en los entregables. No repitas lo que ya dice una pregunta.",
       "title": "Conclusión"
     },
     "decide": {
@@ -296,7 +296,7 @@
       "title": "Política"
     },
     "project_summary": {
-      "hint": "Una frase sobre para qué es este proyecto: el tipo de trabajo que va en él. Se muestra junto al nombre del proyecto en la lista, donde se lee para elegir en qué proyecto va una nueva petición, y va encima de la política del proyecto en las instrucciones de cada trabajo de este proyecto. Cómo se hace el trabajo va en la política del proyecto.",
+      "hint": "Una frase sobre para qué es este proyecto: el tipo de trabajo que va en él. Se muestra junto al nombre del proyecto en la lista, donde se lee para elegir en qué proyecto va una nueva solicitud, y va encima de la política del proyecto en las instrucciones de cada trabajo de este proyecto. Cómo se hace el trabajo va en la política del proyecto.",
       "title": "Resumen del proyecto"
     },
     "remaining": {
@@ -315,7 +315,7 @@
       "textList_other": "Alrededor de {{chars}} caracteres cada uno, hasta {{count}} elementos."
     },
     "user_instructions": {
-      "hint": "En la tarea de primer nivel, las indicaciones y decisiones del usuario que siguen vigentes, como `<fecha hh:mm> “palabras originales”` (hora local del usuario, formato de 24 horas; p. ej. `2026-11-11 09:06 “…”`). Reúne el mismo punto en su versión más reciente y añade cómo se llegó a ella, como “(3 opciones → B → opción 1)”. De una indicación larga, cita solo la parte clave. Omite las indicaciones reemplazadas, las opciones intermedias, los comandos y las descripciones de archivos adjuntos (el original queda en el Historial). Pasa a las instrucciones de inicio de todas las tareas inferiores.",
+      "hint": "En la tarea de primer nivel, las indicaciones y decisiones del usuario que siguen vigentes, como `<fecha hh:mm> «palabras originales»` (hora local del usuario, formato de 24 horas; p. ej. `2026-11-11 09:06 «…»`). Reúne el mismo punto en su versión más reciente y añade cómo se llegó a ella, como «(3 opciones → B → opción 1)». De una indicación larga, cita solo la parte clave. Omite las indicaciones reemplazadas, las opciones intermedias, los comandos y las descripciones de archivos adjuntos (el original queda en el Historial). Pasa a las instrucciones de inicio de todas las subtareas.",
       "title": "Instrucciones del usuario"
     }
   },
@@ -330,7 +330,7 @@
     "noMatches": "Ningún elemento coincide",
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
-    "placeholder": "Pide trabajo o cambios de ajustes aquí",
+    "placeholder": "Pide trabajo o cambios de configuración aquí",
     "placeholderAutomation": "Instrucciones o preguntas para {{id}} (p. ej.: cambia el horario a las 8:30)",
     "placeholderAutomations": "Describe una automatización para crear o editar (p. ej.: crea una automatización para informar tareas pendientes de revisión cada mañana a las 9)",
     "placeholderResult": "Pide más o pregunta",
@@ -348,7 +348,7 @@
     "shrink": "Reducir el cuadro de texto",
     "skillLimitReached": "Este agente admite una skill por mensaje. Quita la skill seleccionada para elegir otra.",
     "skillReasons": {
-      "invocation": "Este agente no puede invocar skills por nombre desde el campo de entrada",
+      "invocation": "Este agente no puede invocar skills por nombre desde el cuadro de texto",
       "launch": "Este perfil de inicio no admite listas de skills",
       "limit": "La lista de skills supera el límite de lectura",
       "managed": "No se puede verificar la configuración de skills de la organización",
@@ -369,7 +369,7 @@
     "snippetsAll": "Todos",
     "snippetsManage": "Gestionar",
     "snippetsNew": "Insertar un fragmento (hay nuevos)",
-    "snippetsUnread": "No se pudieron leer los fragmentos",
+    "snippetsUnread": "No se pudieron cargar los fragmentos",
     "storageUnavailable": "No se pudo guardar el borrador. El envío está en pausa para evitar duplicados. Copia tu texto antes de cerrar.",
     "tasks": "Insertar una tarea o un proyecto",
     "touchEnterHint": "Enter para una línea nueva · Usa el botón para enviar (⌘/Ctrl+Enter también envía)",
@@ -379,7 +379,7 @@
   "loading": "Cargando",
   "resume": {
     "autoResumed": "Siguió automáticamente",
-    "exhausted": "Siguió automáticamente {{tries}} veces y cada vez se volvió a detener por el límite. Para seguir, pulsa “Seguir con la misma IA”.",
+    "exhausted": "Siguió automáticamente {{tries}} veces y cada vez se volvió a detener por el límite. Para seguir, pulsa «Seguir con la misma IA».",
     "scheduled": "Seguirá automáticamente con la misma IA ({{when}})."
   },
   "role": {
@@ -388,7 +388,7 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "No se pudo arrancar el ejecutable de la IA. Continúa con otra IA, vuelve a intentarlo o detén el trabajo",
+      "agentUnavailable": "No se pudo arrancar el ejecutable de la IA. Continúa con otra IA, vuelve a intentarlo o detén la tarea",
       "modelCapacity": "El modelo estaba al límite de su capacidad, así que la ejecución falló. Sigue con la misma IA más tarde, sigue con otra IA, o detén la tarea",
       "modelLimit": "El agente alcanzó el límite de uso de su modelo, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "sessionLimit": "El agente alcanzó su límite de uso de 5 horas, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
@@ -430,7 +430,7 @@
       "depth": "Se alcanzó el límite de profundidad de las solicitudes. Revisa el resultado y envía una nueva instrucción si hace falta",
       "failed": "La ejecución del agente se detuvo con un error o terminó sin informe. Elige si seguir o detener",
       "limit_one": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
-      "limit_many": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
+      "limit_many": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "limit_other": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "noProfile": "El agente de la tarea no tiene un perfil de inicio.",
       "notResumable": "La conversación anterior del agente no se puede continuar. Envía una instrucción para iniciar una conversación nueva",
@@ -441,7 +441,7 @@
     "retry": "Seguir con la misma IA",
     "stop": "Detener",
     "switch": "Seguir con otra IA",
-    "taskSettings": "Configuración de IA de tareas"
+    "taskSettings": "Configuración de la IA asignada"
   },
   "undo": {
     "offer": {
@@ -475,7 +475,7 @@
     "fieldRead": "Consultando la configuración de los campos…",
     "runRead": "Consultando el resultado de una ejecución…",
     "runStop": "Deteniendo una ejecución…",
-    "taskComment": "Añadiendo una nota a una tarea…",
+    "taskComment": "Añadiendo un registro a una tarea…",
     "taskMove": "Moviendo una tarea…",
     "taskNew": "Creando una tarea…",
     "taskRead": "Consultando tareas…",
@@ -494,7 +494,7 @@
     "runRead": "Consulta de ejecución",
     "runStop": "Detención de ejecución",
     "search": "Búsqueda de archivos",
-    "taskComment": "Nota de tarea",
+    "taskComment": "Registro en la tarea",
     "taskMove": "Movimiento de tarea",
     "taskNew": "Nueva tarea",
     "taskRead": "Consulta de tareas",
@@ -547,7 +547,7 @@
       "historyUpdated": "Novedades en Historial",
       "close": "Cerrar {{name}}",
       "checklistTab": "Historial de comprobación",
-      "emptyCheck": "No se encontró el elemento",
+      "emptyCheck": "No se encontró el elemento de comprobación",
       "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)",
       "add": "Añadir pestaña",
       "shown": "Abierta",
@@ -557,7 +557,7 @@
       "scope": {
         "task": "Esta tarea"
       },
-      "wholeApp": "Toda la aplicación",
+      "wholeApp": "Toda la app",
       "opened": "Pestañas abiertas"
     },
     "page": {
@@ -568,7 +568,7 @@
       "pin": "Fijar panel",
       "unpin": "Desfijar"
     },
-    "emptyHint": "Selecciona una tarea de la lista para abrirla. Usa el campo inferior para escribir al coordinador en cualquier momento.",
+    "emptyHint": "Selecciona una tarea de la lista para abrirla. Usa el cuadro de texto inferior para escribir al coordinador en cualquier momento.",
     "chatHeightEdge": "Cambiar la altura de la conversación",
     "columnEdge": {
       "left": "Cambiar el ancho de la lista",
@@ -586,7 +586,7 @@
       "more": "{{n}} más",
       "okMore": "OK {{n}}",
       "collapse": "Mostrar menos",
-      "children": "Subtareas {{done}}/{{n}} hechas",
+      "children": "Subtareas {{done}}/{{n}} completadas",
       "noRecord": "Sin registro",
       "nothing": "Aún no hay materiales",
       "role": {
@@ -620,7 +620,7 @@
     "emptyTitle": "Selecciona una tarea para ver su historial",
     "onlyThisTask": {
       "label": "Esta tarea",
-      "hint": "Mostrar solo esta tarea y las inferiores"
+      "hint": "Mostrar solo esta tarea y sus subtareas"
     },
     "strip": {
       "failed": "Con error: {{n}}",

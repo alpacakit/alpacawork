@@ -38,7 +38,7 @@
     "path": "Caminho atual",
     "placeholder": "Nome da pasta",
     "problem": {
-      "dots": "O nome não pode ser \".\" nem \"..\".",
+      "dots": "O nome não pode ser “.” nem “..”.",
       "long": "O nome é longo demais (máximo de 255 bytes).",
       "slash": "O nome não pode conter /.",
       "taken": "Já existe uma pasta com este nome."
@@ -96,7 +96,7 @@
     "legend": "Responsável por esta tarefa",
     "model": "Modelo",
     "newPerson": "Novo agente",
-    "noProfiles": "Nenhum agente está ativado. Instale uma IA e faça login nela; depois, ative-a em Configurações → IA",
+    "noProfiles": "Nenhuma IA está ativada. Instale uma IA e faça login nela; depois, ative-a em Configurações → IA",
     "promote": "{{name}} assume a tarefa",
     "replaceNote": "{{name}} deixa de ser responsável e fica no Histórico, sem se tornar membro",
     "taskUnavailable": "Esta tarefa não está mais disponível. Este formulário foi fechado.",

@@ -16,7 +16,7 @@
     "missing": "The {{command}} command was not found. Install it to use this agent",
     "noneOn": "Enable at least one agent.",
     "noneOnTitle": "No agent is enabled",
-    "noneReady": "Install an agent or sign in to one, then choose “Check again”.",
+    "noneReady": "Install an agent or sign in to one, then choose \"Check again\".",
     "noneReadyTitle": "No agent is ready yet",
     "off": "Off",
     "on": "On",

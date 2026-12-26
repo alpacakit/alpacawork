@@ -17,9 +17,9 @@
     "confirmExitTitle": "Encerrar o tutorial?",
     "continue": "Continuar",
     "end": "Encerrar",
-    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre \"Hello\" em duas fontes e me pergunte qual é melhor.",
+    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre “Hello” em duas fontes e me pergunte qual é melhor.",
     "moreExample": "Faça mais uma versão para eu poder comparar.",
-    "next": "Próximo",
+    "next": "Avançar",
     "openNotifications": "Configurar notificações",
     "openSteps": "Abrir os passos",
     "over": "O tutorial foi concluído. Você pode mostrá-lo novamente em {{settings}} → {{tab}}, em “{{guide}}”.",
@@ -33,7 +33,7 @@
       "accept": "Se estiver bom, <b>encerre a tarefa com este botão ({{finish}}).</b> Para pedir mais, envie outra instrução em vez de encerrar.",
       "answer": "A IA que cuida da tarefa (o responsável) tem uma pergunta. Clique em uma opção para colocar a resposta no campo de mensagem abaixo. <b>Envie a resposta como está.</b> Se preferir, envie uma resposta com suas próprias palavras sem escolher uma opção.",
       "detail": "Neste painel, <b>você pode conferir o andamento e os resultados de cada tarefa.</b>",
-      "label": "Esta etiqueta indica à IA <b>de qual tarefa ou projeto você fala</b>. Sem ela, a IA entende pela conversa. Experimente removê-la e enviar seu pedido.",
+      "label": "Esta etiqueta indica à IA <b>de qual tarefa ou projeto você fala</b>. Sem ela, a IA entende pela conversa. Experimente removê-la e enviar sua solicitação.",
       "more": "Depois de conferir o relatório, <b>você pode continuar pedindo.</b> Experimente pedir mais uma versão para comparar.",
       "openRow": "<b>Clique nesta linha para abrir os detalhes da tarefa.</b> Experimente.",
       "phone": "<b>Também recomendamos usar pelo celular.</b> Você pode enviar instruções de qualquer lugar e responder a uma pergunta só escolhendo e deslizando. O passo a passo está em {{settings}}, em “{{apps}}”.",
@@ -44,7 +44,7 @@
       "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Clique nesta linha para abrir a tarefa.",
       "received": "<b>A IA da recepção (o coordenador)</b> recebeu sua mensagem. É com ela que você conversa, e ela responde a perguntas curtas aqui mesmo. Se você pedir um trabalho, <b>ela cria uma tarefa e a repassa para a IA responsável.</b>",
       "result": "<b>Chegou um relatório.</b> A IA responsável terminou o trabalho. Clique nesta linha para abrir a tarefa.",
-      "send": "Este é o único campo de mensagem; todos os pedidos e instruções vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para experimentar o fluxo.</b>",
+      "send": "Este é o único campo de mensagem; todas as solicitações e instruções vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para experimentar o fluxo.</b>",
       "sendAnswer": "Use este botão para <b>enviar sua resposta para o coordenador.</b>",
       "sendReady": "Envie com este botão.",
       "stop": "Para parar a IA, escolha <b>“{{stop}}”</b> aqui ou peça no campo de mensagem. Ali você também pode solicitar alterações nas configurações.",
@@ -80,7 +80,7 @@
   },
   "sent": {
     "pending": "Instrução enviada",
-    "stateChange": "Mudança de status enviada"
+    "stateChange": "Alteração de status enviada"
   },
   "shelved": {
     "name": "Arquivadas",
@@ -161,12 +161,12 @@
       "output": "Saída",
       "scope": "Apenas execuções concluídas.",
       "total": "Total",
-      "unknown_one": "Mais {{count}} execução sem contagem.",
-      "unknown_many": "Mais {{count}} execuções sem contagem.",
-      "unknown_other": "Mais {{count}} execuções sem contagem.",
-      "unknownOnly_one": "{{count}} execução sem contagem.",
-      "unknownOnly_many": "{{count}} execuções sem contagem.",
-      "unknownOnly_other": "{{count}} execuções sem contagem."
+      "unknown_one": "Mais {{count}} execução sem contagem de tokens.",
+      "unknown_many": "Mais {{count}} execuções sem contagem de tokens.",
+      "unknown_other": "Mais {{count}} execuções sem contagem de tokens.",
+      "unknownOnly_one": "{{count}} execução sem contagem de tokens.",
+      "unknownOnly_many": "{{count}} execuções sem contagem de tokens.",
+      "unknownOnly_other": "{{count}} execuções sem contagem de tokens."
     },
     "turn": {
       "children": "Limite de solicitações",
@@ -198,8 +198,8 @@
     "picture": {
       "listed": "As tarefas entram na lista e perguntas ou relatórios vão para <b>“{{section}}”</b>",
       "own": "<b>A IA responsável</b> trabalha na tarefa e a divide em subtarefas quando preciso",
-      "send": "Envie um <b>pedido</b> pelo campo de mensagem",
-      "split": "<b>O coordenador</b> organiza o pedido em tarefas"
+      "send": "Envie uma <b>solicitação</b> pelo campo de mensagem",
+      "split": "<b>O coordenador</b> organiza a solicitação em tarefas"
     },
     "title": "Boas-vindas ao alpacawork"
   }

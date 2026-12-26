@@ -344,7 +344,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   const size = () => document.querySelector("[data-field-size]")!.textContent;
   expect(size()).toContain("About 100 characters."); expect(size()).toContain("130 characters");
   fireEvent.change(document.querySelector("#field-def-new-chars")!, { target: { value: "60" } });
-  expect(size()).toContain("“About 60 characters.”"); expect(size()).toContain("78 characters");
+  expect(size()).toContain("\"About 60 characters.\""); expect(size()).toContain("78 characters");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   // A shipped field reads in the screen's language (agents read the shipped English); only whether it is required changes.
   expect(row("goal").querySelector("button")!.textContent).toContain("Goal");

@@ -945,7 +945,7 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared an
   opened("A20");
   const { unmount } = windowOn(data, "A20");
   expect(text('[data-automation-band="before-on"] [data-automation-coordinator-access]'))
-    .toBe("Reads the coordinator’s memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).");
+    .toBe("Reads the coordinator's memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).");
   unmount();
 
   opened("A21");
@@ -1251,7 +1251,7 @@ test("when it runs is said from the events, actions and actors the configuration
   expect(said(["request"])).toBe("When an AI is asked to work");
   expect(said(["request", { by: ["user", "coordinator"] }])).toBe("When an AI is asked to work (by you or the coordinator)");
   expect(said(["request", { by: "ai", to: "member" }])).toContain("by an AI");
-  expect(said(["comment", { by: "ai", role: "owner" }])).toBe("When a comment is added (the owner’s AI only)");
+  expect(said(["comment", { by: "ai", role: "owner" }])).toBe("When a note is added (the owner only)");
   expect(said(["question", { action: "asked", askedTo: "user" }])).toBe("When an AI asks a question (to you)");
   expect(said(["report", { action: ["accepted", "sent_back"] }])).toBe("When one of these happens: result accepted or result sent back");
   expect(said(["task", { action: "archived" }])).toBe("When a task is archived");
@@ -1260,7 +1260,7 @@ test("when it runs is said from the events, actions and actors the configuration
   expect(said(["task", { action: ["created", "done"] }])).toBe("When a task becomes Done, or when a task is created");
   // What narrows it holds for both.
   expect(said(["task", { action: ["created", "done"], by: "user" }], ["comment"]))
-    .toBe("When a task becomes Done (by you), or when a task is created (by you), or when a comment is added");
+    .toBe("When a task becomes Done (by you), or when a task is created (by you), or when a note is added");
   // With several events, a condition belongs to its own event.
   expect(said(["question", { action: "asked" }], ["task", { action: "waiting", userRequestedOnly: true }]))
     .toBe("When an AI asks a question, or when a task becomes Awaiting review (only tasks you requested)");
