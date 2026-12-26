@@ -50,7 +50,7 @@ alpacawork automation new --under P1 --name "確認待ちの一覧" --dir ./my-a
 
 `config.uses.destinations` に宣言した送信先を使うときは、手順 2 と同じプロジェクトに送信先を登録してからプレビューします（[送信先の登録](outgoing-webhook.md#送信先の登録)）。
 
-手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。出力の `preview` が `null` のときは何も試されていないため、`preview.outcome` の `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。
+手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。出力の `preview.outcome` にある `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。`preview` が `null` のときは何も試されていません。
 
 ### 定期実行のとき
 
