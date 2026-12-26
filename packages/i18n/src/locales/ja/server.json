@@ -89,6 +89,11 @@
     },
     "withReport": "{{label}}: {{reportTitle}}"
   },
+  "roleName": {
+    "owner": "責任者",
+    "member": "作業者",
+    "agent": "エージェント"
+  },
   "serviceCommands": {
     "alreadyRunning": "alpacawork はすでに稼働中です。",
     "conflict": "保存したサーバーの設定と一致しません。alpacawork setup で修復してください。",
