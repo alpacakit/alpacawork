@@ -17,8 +17,8 @@ import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
 import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
-import { AudioTile, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
-import { viewerButton, viewerPill, videoControlRowHeight } from "./VideoControls";
+import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, returnVideo, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
+import { viewerButton, videoControlRowHeight } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
@@ -48,8 +48,12 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
 }) {
   const { t } = useTranslation("reader");
   const dialog = useRef<HTMLDivElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const videoPositions = useRef(new Map<string, number>());
+  const image = images[active]!;
+  const playing = mediaKind(image.path) === "video" && image.showable !== false;
+  // Opened from a body's player: its video goes on here from the same moment, and there again once this closes.
+  const [from] = useState(() => openedVideo(image.src));
+  const goesOn = useRef(!!from?.playing);
+  const videoPositions = useRef(new Map(from ? [[from.src, from.time]] : []));
   const [brokenSrc, setBrokenSrc] = useState<ReadonlySet<string>>(() => new Set());
   const [embla, setEmbla] = useState<EmblaCarouselType>();
   const multiple = images.length > 1;
@@ -73,7 +77,6 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     setEmbla(created);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one carousel per open viewer; `active` is only where it starts
   }, []);
-  const image = images[active]!;
   useEscapeLayer(true, ESCAPE_LAYER.image, () => { if (!viewerInFullscreen(dialog.current)) close(); });
   // Over what opened it, in that window (the coordinator's own window too).
   const at = useSurfaceDocument();
@@ -94,10 +97,25 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "hidden"] });
     return () => { observer.disconnect(); at.removeEventListener("focusin", remember); };
   }, [at]);
-  useEffect(() => { closeButton.current?.focus(); }, []);
+  // The viewer itself, not Close: Space plays the video rather than closing what was just opened.
+  useEffect(() => { dialog.current?.focus({ preventScroll: true }); }, []);
   const leaving = useLeaveMotion("viewer");
   useEffect(() => { pauseTaskMedia(); }, [active]);
-  useEffect(() => () => { pauseTaskMedia(); }, []);
+  const shown = useRef(image.src);
+  useLayoutEffect(() => {
+    shown.current = image.src;
+    if (image.src !== from?.src) goesOn.current = false;
+  }, [from, image.src]);
+  useLayoutEffect(() => {
+    if (!from) return;
+    const root = dialog.current!;
+    // Runs before the slide's own cleanup, which stops its video.
+    return () => {
+      const video = shown.current === from.src ? root.querySelector<HTMLVideoElement>("[data-image-slider-current] video") : null;
+      if (video?.readyState) returnVideo(video.currentTime, !video.paused && !video.ended);
+      else returnVideo(videoPositions.current.get(from.src), false);
+    };
+  }, [from]);
   useEffect(() => {
     if (!embla) return;
     const follow = () => { if (embla.selectedScrollSnap() !== active) select(embla.selectedScrollSnap()); };
@@ -121,8 +139,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   useEffect(() => { if (embla && embla.selectedScrollSnap() !== active) embla.scrollTo(active, true); }, [embla, active]);
   useEffect(() => {
     const onArrow = (event: KeyboardEvent) => {
+      // Over a video the arrows move in it (videoKey); with Shift they move between the items there too.
       if (!multiple || viewerInFullscreen(dialog.current) || (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isComposingKey(event) ||
+        (playing && !event.shiftKey) || event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event) ||
         within(event.target, `${input},${player}`)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -130,7 +149,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     };
     at.addEventListener("keydown", onArrow, true);
     return () => at.removeEventListener("keydown", onArrow, true);
-  }, [embla, multiple, at]);
+  }, [embla, multiple, playing, at]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation(); // Portals still bubble through the opener's React tree (forms and expandable reports).
     if (event.key !== "Tab" || !dialog.current || viewerInFullscreen(dialog.current)) return;
@@ -147,8 +166,10 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       event.preventDefault(); first.focus();
     }
   };
+  // An image a tab can show opens there; any other file, or one that failed here, saves its original.
+  const link: FileLink = image.showable !== false && !brokenSrc.has(image.src) && showsInTab(image.path) ? { href: image.src, saves: false } : savedFileLink(image.src);
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim/80 text-white"
+  return createPortal(<div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
@@ -158,17 +179,36 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       onKeyDown={onKeyDown} onClickCapture={event => {
         // Only a person's click: the one handed to Embla after a wheel leaves focus where it was.
         if (event.nativeEvent.isTrusted && !within(event.target, "button,a,video,audio,input,[data-video-controls]")) dialog.current?.focus();
-      }} className="flex h-full w-full flex-col items-center overflow-clip py-4 outline-none [--slide-width:min(72vw,1400px)] narrow:[--slide-width:calc(100vw-40px)] [touch-action:pan-y_pinch-zoom]">
-      <div className="flex w-full justify-end px-4 pb-3"><Button ref={closeButton} data-image-slider-close variant="quiet" size="icon"
-        aria-label={mixed ? t("imageSlider.closeMedia") : t("imageSlider.closeImage")} className={cn(viewerButton, "border border-white/30 bg-scrim/50")}
-        onClick={close}><Icon name="close" /></Button></div>
+      }} onMouseDown={event => { if (within(event.target, "button")) event.preventDefault(); }}
+      className="flex h-full w-full flex-col items-center overflow-clip py-4 outline-none [--slide-width:min(72vw,1400px)] narrow:[--slide-width:calc(100vw-40px)] [touch-action:pan-y_pinch-zoom]">
+      {/* One line for the viewer's own things, so the picture has the rest: what this is, where it stands among the others, and Close. */}
+      <div className="flex w-full flex-none items-center gap-2 px-4 pb-3 narrow:px-2">
+        <div data-image-slider-details className="flex min-w-0 flex-1 text-sm">
+          {image.source !== undefined ? <span data-image-slider-caption className="inline-flex min-h-11 min-w-0 items-center px-2"><span className="min-w-0 truncate">{image.alt}</span></span>
+            : <a data-image-slider-caption href={link.href} {...link.saves ? { download: "" } : { target: "_blank", rel: "noreferrer noopener" }}
+              aria-label={link.saves ? t("imageSlider.saveOriginal", { name: image.alt || image.path }) : t("imageSlider.openOriginalInNewTab", { name: image.alt || image.path })}
+              className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-control px-2 text-white focus-visible:outline-white [&::after]:hidden">
+              <span className="min-w-0 truncate">{image.alt}</span><span aria-hidden="true" className="flex-none">{link.saves ? "↓" : "↗"}</span>
+            </a>}
+        </div>
+        {multiple && <div data-image-slider-pager className="flex flex-none items-center text-sm">
+          <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.previousMedia") : t("imageSlider.previousImage")}
+            disabled={active === 0} onClick={() => embla?.scrollPrev(instant())}
+            className={viewerButton}><Icon name="left" /></Button>
+          <span data-image-slider-count className="min-w-12 text-center tabular-nums">{t("imageSlider.position", { current: active + 1, total: images.length })}</span>
+          <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.nextMedia") : t("imageSlider.nextImage")}
+            disabled={active === images.length - 1} onClick={() => embla?.scrollNext(instant())}
+            className={viewerButton}><Icon name="right" /></Button>
+        </div>}
+        <div className="flex flex-1 justify-end narrow:flex-none"><Button data-image-slider-close variant="quiet" size="icon"
+          aria-label={mixed ? t("imageSlider.closeMedia") : t("imageSlider.closeImage")} className={viewerButton}
+          onClick={close}><Icon name="close" /></Button></div>
+      </div>
       <div data-image-slider-track className="flex min-h-0 w-full flex-1 gap-3 narrow:gap-2">
         {images.map((item, index) => {
           const current = index === active;
           const kind = mediaKind(item.path);
           const unavailable = item.showable === false || brokenSrc.has(item.src);
-          // An image a tab can show opens there; any other file, or one that failed here, saves its original.
-          const link: FileLink = !unavailable && showsInTab(item.path) ? { href: item.src, saves: false } : savedFileLink(item.src);
           const broken = () => setBrokenSrc(previous => new Set(previous).add(item.src));
           // Only the selected image and the two beside it load; the rest are empty slots until they come near.
           if (Math.abs(index - active) > 1) return <div key={item.id} className="h-full w-(--slide-width) flex-none" />;
@@ -182,9 +222,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                 ? <span {...neighbor} className={cn("text-center text-sm", look)}>{current ? mediaUnavailable(t, kind, item.alt || item.path) : item.alt}</span>
                 : item.source !== undefined
                 ? <span className="contents [&_[data-diagram-failed]]:text-center [&_[data-diagram-failed]]:text-white"><MermaidImage {...neighbor} data-image-slider-large={current ? "" : undefined} source={item.source} alt={current ? item.alt : ""}
-                    enlarge={2} fit="(100dvh - 200px)"
-                    className={cn("block h-auto min-h-0 max-h-[calc(100dvh-200px)] w-auto max-w-full object-contain", look)}
-                    fallback={<CodeFrame className="mt-2 mb-type-block max-h-[calc(100dvh-240px)] max-w-full overflow-auto text-ink">
+                    enlarge={2} fit="(100dvh - 88px)"
+                    className={cn("block h-auto min-h-0 max-h-[calc(100dvh-88px)] w-auto max-w-full object-contain", look)}
+                    fallback={<CodeFrame className="mt-2 mb-type-block max-h-[calc(100dvh-128px)] max-w-full overflow-auto text-ink">
                       <CodeCopy text={item.source} className="float-end -me-1 -mt-1 ms-2 size-7 min-h-7" />
                       <Pre className="m-0 border-0 bg-transparent p-0">{item.source}</Pre></CodeFrame>} /></span>
                 : kind === "audio"
@@ -195,38 +235,22 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                 ? current
                   ? <TaskVideo viewer data-image-slider-large src={item.src} aria-label={item.alt || item.path}
                       startAt={videoPositions.current.get(item.src)}
+                      goOn={goesOn.current} poster={from?.src === item.src ? from.frame : undefined}
                       onPositionChange={time => videoPositions.current.set(item.src, time)}
                       onError={broken}
-                      className="block h-auto min-h-0 max-h-[calc(100dvh-252px)] w-auto max-w-full rounded-box object-contain" />
-                  : <><span {...neighbor} data-video-poster className={cn("block max-h-[calc(100dvh-252px)] max-w-full overflow-hidden rounded-box", look)}>
-                      <VideoPoster src={item.src} className="max-h-[calc(100dvh-252px)] max-w-full" badge={false} />
+                      className="block h-auto min-h-0 max-h-[calc(100dvh-140px)] w-auto max-w-full rounded-box object-contain" />
+                  : <><span {...neighbor} data-video-poster className={cn("block max-h-[calc(100dvh-140px)] max-w-full overflow-hidden rounded-box", look)}>
+                      <VideoPoster src={item.src} className="max-h-[calc(100dvh-140px)] max-w-full" badge={false} />
                     </span><div aria-hidden="true" className={cn("mt-2 flex-none", videoControlRowHeight)} /></>
                 : current && item.annotations?.length
                 ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />
                 : <img {...neighbor} data-image-slider-large={current ? "" : undefined} src={item.src} alt={current ? item.alt : ""} draggable={false}
                   onError={broken}
-                  className={cn("block h-auto min-h-0 max-h-[calc(100dvh-200px)] w-auto max-w-full object-contain", look)} />}
-              {/* Every slide keeps the caption's height, so an image does not shift up as it becomes the selected one. */}
-              {current ? <figcaption data-image-slider-details className="mt-2 flex w-full justify-center text-center text-sm text-white">
-                {item.source !== undefined ? <span data-image-slider-caption className="inline-flex min-h-11 items-center px-2">{item.alt}</span> : <a data-image-slider-caption href={link.href} {...link.saves ? { download: "" } : { target: "_blank", rel: "noreferrer noopener" }}
-                  aria-label={link.saves ? t("imageSlider.saveOriginal", { name: item.alt || item.path }) : t("imageSlider.openOriginalInNewTab", { name: item.alt || item.path })}
-                  className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-control px-2 text-white focus-visible:outline-white [&::after]:hidden">
-                  <span className="min-w-0 truncate">{item.alt}</span><span aria-hidden="true" className="flex-none">{link.saves ? "↓" : "↗"}</span>
-                </a>}
-              </figcaption> : <div aria-hidden="true" className="mt-2 h-11" />}
+                  className={cn("block h-auto min-h-0 max-h-[calc(100dvh-88px)] w-auto max-w-full object-contain", look)} />}
             </figure>
           </div>;
         })}
       </div>
-      {multiple && <div data-image-slider-pager className={cn(viewerPill, "mt-3")}>
-        <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.previousMedia") : t("imageSlider.previousImage")}
-          disabled={active === 0} onClick={() => embla?.scrollPrev(instant())}
-          className={viewerButton}><Icon name="left" /></Button>
-        <span data-image-slider-count className="min-w-14 text-center tabular-nums">{t("imageSlider.position", { current: active + 1, total: images.length })}</span>
-        <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.nextMedia") : t("imageSlider.nextImage")}
-          disabled={active === images.length - 1} onClick={() => embla?.scrollNext(instant())}
-          className={viewerButton}><Icon name="right" /></Button>
-      </div>}
     </div>
   </div>, container ?? at.body);
 }
@@ -261,7 +285,7 @@ function SliderAnnotatedImage({
   // stage, or larger than natural dimensions) so percentage annotations stay aligned on landscape and portrait images.
   const boxStyle = natural
     ? {
-        width: `min(100%, ${natural.w}px, calc((100dvh - 200px) * ${natural.w / natural.h}))`,
+        width: `min(100%, ${natural.w}px, calc((100dvh - 88px) * ${natural.w / natural.h}))`,
         aspectRatio: `${natural.w} / ${natural.h}`,
       }
     : undefined;
@@ -270,7 +294,7 @@ function SliderAnnotatedImage({
     <div
       data-image-slider-large=""
       style={boxStyle}
-      className={cn("relative max-h-[calc(100dvh-200px)] max-w-full", className)}
+      className={cn("relative max-h-[calc(100dvh-88px)] max-w-full", className)}
     >
       <img
         ref={imgRef}
@@ -286,7 +310,7 @@ function SliderAnnotatedImage({
         onError={onError}
         className={cn(
           "block object-contain",
-          natural ? "h-full w-full" : "h-auto min-h-0 max-h-[calc(100dvh-200px)] w-auto max-w-full",
+          natural ? "h-full w-full" : "h-auto min-h-0 max-h-[calc(100dvh-88px)] w-auto max-w-full",
         )}
       />
       <ImageAnnotationsOverlay natural={natural} annotations={annotations} />
