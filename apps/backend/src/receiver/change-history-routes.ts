@@ -55,6 +55,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   /** Whose files a group's skills and instructions are. */ home: string;
   /** A list was opened: files that changed unnoticed are looked for behind it. */ opened: () => void;
   /** What the groups show changed. */ regrouped: () => void;
+  /** Changes were put back, each an entry of its own. */ restored: () => void;
   /** Entries were read, which every screen shows. */ readSome: () => void;
 }) {
   const placesOf = (group: StoredGroup) => groupPlaces(group,
@@ -120,6 +121,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
         store.close();
       }
     });
+    options.restored();
     return c.json(result, 200, headers);
   });
 

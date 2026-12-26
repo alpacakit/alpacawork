@@ -65,6 +65,7 @@ import { DeliverableTurnList } from "./DeliverableTurnList";
 import type { Kind, TabRef } from "./tab-kinds";
 import {
   addInboxTab,
+  closeOpenedChange,
   openInboxChanges,
   openInboxCheck,
   openInboxCheckCatalog,
@@ -703,10 +704,10 @@ export const Widgets = memo(function Widgets({
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
     const appWide = { taskId: task.id, card, label, phone, actionBelow: below };
-    if (group !== undefined) return <AppWideCard {...appWide} action={<OnlyThisTask content={groupTabPlace(group)} />} gear={<ChangesCardGear group={group} />}>
+    if (group !== undefined) return <AppWideCard {...appWide} action={<OnlyThisTask content={groupTabPlace(group)} onSwitch={() => closeOpenedChange(task.id, groupTabPlace(group))} />} gear={<ChangesCardGear group={group} />}>
       <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
     </AppWideCard>;
-    if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "changes") return <AppWideCard {...appWide} action={<OnlyThisTask content="changes" onSwitch={() => closeOpenedChange(task.id, "changes")} />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
     if (card.key === "automations") return <AppWideCard {...appWide} action={<OnlyThisTask content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.key === "policy") {
       return <PolicyWidgetCard task={task} card={card} label={label} phone={phone} />;

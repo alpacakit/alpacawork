@@ -25,17 +25,19 @@ export function Maker({ maker, linked = false, brief = false }: { maker: LineMak
   const icon = maker.by === "automation" ? "automation" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
   const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title
     : maker.by === "app" ? reasonText(t, { source: "system", text: maker.why }) : formatActor(maker.id, t, "maker");
-  const said = <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
+  // What is opened to be read says a name whole; a row keeps to its line.
+  if (linked && maker.by === "task") return <span data-change-maker className="flex min-w-0"><TaskLink id={maker.id} title={maker.title} /></span>;
+  return <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
     {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
-    {!(brief && maker.by === "task") && <span dir="auto" className="truncate">{name}</span>}
+    {!(brief && maker.by === "task") && <span dir="auto" className={linked ? "wrap-anywhere" : "truncate"}>{name}</span>}
   </span>;
-  return linked && maker.by === "task" ? <TaskLink task={maker.id}>{said}</TaskLink> : said;
 }
 
-export function TaskLink({ task, children }: { task: string; children: ReactNode }) {
-  return <Button type="button" variant="ref" data-change-task-link={task} className="touch-target max-w-full min-w-0 [--touch-room-y:--spacing(4)]"
-    onClick={() => useViewStore.getState().openTask(task, { reader: true })}>{children}</Button>;
+/** A task by its ID and its name, read and pressed as one link. Back returns to the change also from the task it covered. */
+export function TaskLink({ id, title }: { id: string; title: string | null }) {
+  return <Button type="button" variant="ref" data-change-task-link={id} className="touch-target inline max-w-full tabular-nums wrap-anywhere [--touch-room-y:--spacing(4)]"
+    onClick={() => useViewStore.getState().openTask(id, { reader: true })}>{[id, title].filter(Boolean).join(" ")}</Button>;
 }
 
 /** How many more changed a line's thing, beside the name of the one who did what it says. An automation among them shows its figure. */

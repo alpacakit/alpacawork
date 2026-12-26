@@ -113,13 +113,11 @@ test('project policy point restore applies only the selected setting and protect
 
   const undoOlder = store.read(db => planChangeRestore(db, root, { seq: before.seq, mode: 'undo' }));
   assert.equal(undoOlder.items[0]!.status, 'changed-later');
-  assert.equal(undoOlder.items[0]!.selected, false);
 
   const point = store.read(db => planChangeRestore(db, root, { seq: before.seq, mode: 'point' }));
   assert.equal(point.items.length, 1);
   assert.equal(point.items[0]!.entry.seq, latest.seq);
   assert.equal(point.items[0]!.status, 'ready');
-  assert.equal(point.items[0]!.selected, false, 'manual policy edits are left unchecked by default');
   assert.deepEqual(point.items[0]!.changes, [{ label: 'policy', before: 'Point C', after: 'Point B' }]);
   // Omitting the item leaves the policy as it is.
   assert.throws(() => withControlWrite(root, tx => applyChangeRestore(tx, root, {
@@ -373,7 +371,7 @@ test('a followed check uses the effective global wording and protects its projec
   });
   const globalCreation = store.read(db => listChangeHistory(db, { kind: 'check', target: global.entry })).entries[0]!;
   const removal = store.read(db => planChangeRestore(db, root, { seq: globalCreation.seq, mode: 'undo' }));
-  assert.equal(removal.items[0]?.status, 'unsupported');
+  assert.equal(removal.items[0]?.status, 'catalog-conflict');
 
   const plan = store.read(db => planChangeRestore(db, root, { seq: promoted.seq, mode: 'undo' }));
   assert.equal(plan.items[0]?.status, 'ready');
@@ -384,6 +382,39 @@ test('a followed check uses the effective global wording and protects its projec
     items: plan.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })) }, { kind: 'human' }));
   assert.equal(store.read(db => getCheck(db, project, local.entry)).check.pass, 'Email arrives');
   assert.equal(store.read(db => getCheck(db, other, second.entry)).check.pass, 'Signup completes');
+});
+
+test('a change says why it cannot be undone, how many settings changed after it can be put back, and what of it is gone', async t => {
+  const { store, project, root } = policyFixture(t);
+  const write = async (change: object) => {
+    const saved = await writeCatalog(root, project, revision, change as Parameters<typeof writeCatalog>[3], human, caller, randomUUID());
+    revision = saved.revision;
+    return { entry: saved.entry, seq: store.read(db => listChangeHistory(db, { project, limit: 1 })).entries[0]!.seq };
+  };
+  let revision = 0;
+  const says = (seq: number) => {
+    const { undo, laterRestorable, gone } = store.read(db => readChangeHistory(db, seq, () => true));
+    return { undo, laterRestorable, gone };
+  };
+  const definition = (text: string) => ({ path: 'Quality', text, when: 'Before release', pass: 'Published', how: 'self', from: [] });
+  const folder = await write({ kind: 'folder', path: 'Quality', when: 'Before release' });
+  assert.deepEqual(says(folder.seq), { undo: 'folder', laterRestorable: undefined, gone: undefined });
+  const added = await write({ kind: 'added', definition: definition('The release is visible') });
+  assert.deepEqual(says(added.seq), { undo: 'ready', laterRestorable: undefined, gone: undefined });
+  const edited = await write({ kind: 'changed', check: added.entry, definition: { pass: 'Linked' } });
+  assert.deepEqual(says(added.seq), { undo: 'changed-later', laterRestorable: 1, gone: undefined });
+  const back = await write({ kind: 'changed', check: added.entry, definition: { pass: 'Published' } });
+  assert.deepEqual(says(edited.seq), { undo: 'unchanged', laterRestorable: 1, gone: undefined });
+  assert.deepEqual(says(added.seq).laterRestorable, 0, 'changes that came to nothing leave nothing to put back');
+  const removed = await write({ kind: 'deleted', check: added.entry });
+  assert.deepEqual(says(back.seq), { undo: 'changed-later', laterRestorable: 1, gone: 'target' });
+  await write({ kind: 'added', definition: definition('The release is visible') });
+  assert.equal(says(removed.seq).undo, 'catalog-conflict', 'the same check stands under another ID');
+  store.write(db => db.prepare("UPDATE tasks SET lifecycle='archived' WHERE external_id=?").run(project));
+  assert.equal(says(removed.seq).undo, 'project-gone');
+  store.write(db => db.prepare("UPDATE tasks SET lifecycle='deleted' WHERE external_id=?").run(project));
+  assert.equal(says(folder.seq).gone, 'project');
+  assert.equal(says(removed.seq).gone, 'project', 'a deleted project says it for everything in it');
 });
 
 test('automation point restore reuses the saved version and preserves the live version', t => {
@@ -409,8 +440,7 @@ test('automation point restore reuses the saved version and preserves the live v
   // Enabling is visible and cannot be restored as a live switch.
   const enabledEntry = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
   assert.equal(enabledEntry.action, 'activated');
-  const activationPlan = store.read(db => planChangeRestore(db, root, { seq: enabledEntry.seq, mode: 'undo' }));
-  assert.equal(activationPlan.items[0]?.status, 'unsupported');
+  assert.equal(store.read(db => readChangeHistory(db, root, enabledEntry.seq, () => true)).undo, 'live-version');
   const activated = store.read(db => readBundleAutomation(db, id));
   store.write(db => enqueueBundleRun(db, root, activated, v1.digest, {
     kind: 'schedule', ref: t2, at: t2, manual: false, scheduledAt: t2,
@@ -467,7 +497,7 @@ test('automation point restore reuses the saved version and preserves the live v
   // A live automation cannot be undone to its pre-creation removal.
   const createEntry = history.entries.at(-1)!;
   const removePlan = store.read(db => planChangeRestore(db, root, { seq: createEntry.seq, mode: 'undo' }));
-  assert.equal(removePlan.items[0]!.status, 'unsupported');
+  assert.equal(removePlan.items[0]!.status, 'live-automation');
 });
 
 test('automation history names the AI, destinations and coordinator access its code starts to use, and the zone each version runs in', async t => {

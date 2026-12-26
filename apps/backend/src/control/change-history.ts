@@ -6,7 +6,7 @@ import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
   type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
-  type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
+  type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryUndoState, type HistoryValue,
 } from '@alpacawork/contract';
 import {
   bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
@@ -15,7 +15,7 @@ import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
 import { automationMadeTaskIds, automationsBehind } from '../automations/automation-task-records.js';
 import { readGroup, RECORD_KINDS, type StoredGroup } from './change-groups.js';
-import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
+import { appendRestoredChecks, checkRestoreCatalog, checkStanding } from './check-catalog.js';
 import { checkFieldsReader, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Folder, type Scope } from './check-catalog-state.js';
 import {
   readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, saveChangeReason, validateChangeReason,
@@ -345,6 +345,10 @@ function effectiveProjects(db: DatabaseSync, project: string | null): string[] {
   return rows.map(row => String(row.external_id));
 }
 
+/** Whether a project (null: all of them) has not been deleted. */
+const projectExists = (db: DatabaseSync, project: string | null) =>
+  project === null || !!db.prepare(`SELECT 1 FROM tasks WHERE external_id=? AND lifecycle<>'deleted'`).get(project);
+
 function historyReasonDetails(db: DatabaseSync, row: Row, canRead: CanReadHistory) {
   const reasonId = versionIdValue(row.reason_id);
   const reason = readStoredChangeReason(db, reasonId, canRead);
@@ -444,33 +448,58 @@ function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
   return { type: 'pr', url: pullRequestUrl(), status: row.action === 'merged' ? 'merged' : 'open' };
 }
 
-const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
+/** What of a change's kind no restore here puts back, whatever stands now. */
+function undoNever(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry): HistoryUndoState | null {
+  const { kind, id } = entry.target;
+  switch (kind) {
+    case 'skill': case 'file': return 'files';
+    case 'model-rule': case 'automation-approval': return 'settings';
+    case 'check': return isFolder(id) ? 'folder' : null;
+    // How an automation's new versions are approved is a setting too, and which version runs is switched on the automation.
+    case 'automation': {
+      const [label, ...others] = new Set(entryChanges(db, root, row, entry).map(change => change.label));
+      return others.length > 0 ? null : label === 'editApproval' ? 'settings' : label === 'liveVersion' ? 'live-version' : null;
+    }
+    default: return null;
+  }
+}
+
+/** Whether a change can be undone by itself, or why not. */
+function undoState(db: DatabaseSync, root: string, entry: HistoryEntry): HistoryUndoState {
+  const { never, items } = computePlan(db, root, { seq: entry.seq, mode: 'undo' });
+  return never ?? items[0]?.auto.status ?? 'unchanged';
+}
+
+/** How many settings changed after an entry can be put back to it; undefined where none changed. */
+function laterRestorable(db: DatabaseSync, root: string, entry: HistoryEntry): number | undefined {
+  const ready = computePlan(db, root, { seq: entry.seq, mode: 'point' }).items.filter(({ auto }) => auto.status === 'ready').length;
+  if (ready > 0) return ready;
+  return db.prepare(`SELECT 1 FROM change_history WHERE project IS ? AND (at,seq)>(?,?)
+    AND kind IN ('check','automation','policy','model-rule','automation-approval') LIMIT 1`).get(entry.project, entry.at, entry.seq) && 0;
+}
 
 export function readChangeHistory(db: DatabaseSync, root: string, seq: number, canRead: CanReadHistory): HistoryDetail {
   const entry = readHistoryEntry(db, Number(seq), canRead), row = historyRow(db, entry.seq);
   const kind = entry.target.kind;
   // A change to files is undone in the files.
-  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], canUndo: false, canRestorePoint: false };
-  const capabilities = {
-    canUndo: hasSelectableRestoreItem(computePlan(db, root, { seq: entry.seq, mode: 'undo' })),
-    canRestorePoint: hasSelectableRestoreItem(computePlan(db, root, { seq: entry.seq, mode: 'point' })),
+  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], undo: 'files' };
+  const later = laterRestorable(db, root, entry), restorable = later === undefined ? {} : { laterRestorable: later };
+  if (kind === 'git') return { entry, changes: [], ...restorable, git: gitDetail(db, row) };
+  const standing = kind === 'check' && !isFolder(entry.target.id) ? checkStanding(db, entry.project, entry.target.id) : null;
+  const targetGone = kind === 'automation' ? readBundleAutomation(db, entry.target.id).deleted
+    : standing ? !standing.exists : false;
+  const gone = !projectExists(db, entry.project) ? 'project' as const : targetGone ? 'target' as const : undefined;
+  const detail = {
+    entry, changes: entryChanges(db, root, row, entry), undo: undoState(db, root, entry), ...restorable, ...(gone ? { gone } : {}),
+    ...historyReasonDetails(db, row, canRead),
   };
-  if (kind === 'git') return { entry, changes: [], ...capabilities, git: gitDetail(db, row) };
-  const reasons = historyReasonDetails(db, row, canRead);
-  const changes = entryChanges(db, root, row, entry);
-  if (kind === 'model-rule')
-    return { entry, changes, ...capabilities, modelKey: modelRuleKeySchema.parse(JSON.parse(entry.target.id)), ...reasons };
+  if (kind === 'model-rule') return { ...detail, modelKey: modelRuleKeySchema.parse(JSON.parse(entry.target.id)) };
   if (kind === 'policy') {
     const affectedProjects = effectiveProjects(db, entry.project)
       .filter(project => canRead({ kind, targetId: project, project }));
-    return { entry, changes, ...capabilities, ...reasons, ...(affectedProjects.length ? { affectedProjects } : {}) };
+    return { ...detail, ...(affectedProjects.length ? { affectedProjects } : {}) };
   }
-  if (kind === 'automation') {
-    const current = readBundleAutomation(db, entry.target.id);
-    const live = automationVersionLabels(db, current.uuid)(current.live);
-    return { entry, changes, ...capabilities, liveVersion: live ? String(live.number) : null, ...reasons };
-  }
-  return { entry, changes, ...capabilities, ...reasons };
+  return { ...detail, ...(standing?.auto ? { auto: standing.auto } : {}) };
 }
 
 /** One entry its reader may read. */
@@ -520,6 +549,8 @@ type InternalItem = InternalCheck | InternalPolicy | InternalAutomation;
 type Planned = { auto: PlanItem; internal: InternalItem };
 type ComputedPlan = {
   request: { seq: number; mode: 'undo' | 'point' };
+  /** Why the change is of a kind no restore puts back. */
+  never?: HistoryUndoState;
   items: Planned[];
   git: HistoryEntry[];
 };
@@ -533,12 +564,6 @@ function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind']
 const policyWritable = (db: DatabaseSync, project: string | null) => project === null ||
   db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project) !== undefined;
 
-function defaultSelected(mode: 'undo' | 'point', status: PlanItem['status'], entry: HistoryEntry): boolean {
-  if (status !== 'ready') return false;
-  if (mode === 'undo') return true;
-  return !entry.minor && entry.actor !== null && entry.actor !== 'human';
-}
-
 function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
   targetCheck: { scope: Scope; snapshot: CheckSnapshot }, entry: HistoryEntry, latestSeq: number): Planned | null {
   const { scope, snapshot } = targetCheck;
@@ -550,12 +575,12 @@ function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo'
   const changes = checkFieldsChanges(currentFields ?? null, targetFields ?? null);
   const problem = catalog.problem(scope, entryId, snapshot);
   let status: PlanItem['status'];
-  if (problem !== null) status = 'unsupported';
+  if (problem !== null) status = problem === 'project_missing' ? 'project-gone' : 'catalog-conflict';
   else if (mode === 'undo' && latestSeq !== entry.seq) status = 'changed-later';
   else status = 'ready';
-  if (status !== 'unsupported' && changes.length === 0) return null;
+  if (problem === null && changes.length === 0) return null;
   const auto: PlanItem = {
-    entry, changes, status, selected: defaultSelected(mode, status, entry), expected: latestSeq,
+    entry, changes, status, expected: latestSeq,
   };
   return {
     auto,
@@ -570,12 +595,12 @@ function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetVa
   const changes: HistoryValue[] = currentValue === targetValue ? [] : [{ label: 'policy', before: currentValue, after: targetValue }];
   const affectedProjects = writable ? effectiveProjects(db, project) : [];
   let status: PlanItem['status'];
-  if (!writable) status = 'unsupported';
+  if (!writable) status = 'project-gone';
   else if (mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
   else status = 'ready';
-  if (status !== 'unsupported' && changes.length === 0) return null;
+  if (writable && changes.length === 0) return null;
   const auto: PlanItem = {
-    entry, changes, status, selected: defaultSelected(mode, status, entry), expected: latestSeq,
+    entry, changes, status, expected: latestSeq,
     ...(affectedProjects.length ? { affectedProjects } : {}),
   };
   return {
@@ -596,14 +621,15 @@ function planAutomation(db: DatabaseSync, root: string, mode: 'undo' | 'point', 
     const change = automationVersionChange('liveVersion', live, versions(wantedDeleted ? null : targetState.live));
     if (!change) return null;
     changes.push(change);
-    status = 'unsupported';
+    status = 'live-version';
   }
-  if (wantedDeleted && (current.live !== null || current.builtin !== null)) status = 'unsupported';
-  if (status !== 'unsupported' && mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
+  if (wantedDeleted && current.builtin !== null) status = 'builtin-automation';
+  else if (wantedDeleted && current.live !== null) status = 'live-automation';
+  if (status === 'ready' && mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
   const { name, latest } = targetState ?? current;
   const target = { name, latest, deleted: wantedDeleted };
   const auto: PlanItem = {
-    entry, changes, status, selected: defaultSelected(mode, status, entry), expected: latestSeq,
+    entry, changes, status, expected: latestSeq,
     liveVersion: live ? String(live.number) : null,
   };
   return {
@@ -646,12 +672,8 @@ function computePlan(db: DatabaseSync, root: string, request: { seq: number; mod
     if (boundaryEntry.target.kind === 'git') {
       return { request, items: [], git: [boundaryEntry] };
     }
-    if (boundaryEntry.target.kind === 'model-rule' ||
-        boundaryEntry.target.kind === 'automation-approval' ||
-        boundaryEntry.target.kind === 'skill' || boundaryEntry.target.kind === 'file' ||
-        boundaryEntry.target.kind === 'check' && boundaryEntry.target.id.startsWith('/')) {
-      return { request, items: [], git: [] };
-    }
+    const never = undoNever(db, root, boundary, boundaryEntry);
+    if (never) return { request, never, items: [], git: [] };
     const latest = latestHistoryRow(db, boundaryEntry.target.kind, boundaryEntry.target.id);
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
     const items = planTargets(db, root, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
@@ -713,7 +735,7 @@ function planToken(plan: ComputedPlan): string {
     v: 1,
     request: plan.request,
     items: plan.items.map(({ auto, internal }) => ({
-      seq: auto.entry.seq, expected: auto.expected, status: auto.status, selected: auto.selected,
+      seq: auto.entry.seq, expected: auto.expected, status: auto.status,
       changes: auto.changes,
       ...(auto.affectedProjects === undefined ? {} : { affectedProjects: auto.affectedProjects }),
       ...(auto.liveVersion === undefined ? {} : { liveVersion: auto.liveVersion }),

@@ -3,7 +3,8 @@ import { startTime } from '@/features/telemetry/count';
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { navigate } from "@/lib/history";
+import { ownDeskHistory } from "@/features/inbox/desk-tabs";
+import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
@@ -311,15 +312,15 @@ const queryEdit = (state: Pick<ViewState, "navigationReady" | "queryEditedBefore
  * one intent of the history's (`navigate`, lib/history.ts), applied now or once the page's own move is there, and written
  * into the URL as it applies. A `bound` one acts on what the reader shows when it is called.
  */
-function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolean | ((...args: NoInfer<A>) => boolean) = false) {
-  return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args) });
+function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolean | ((...args: NoInfer<A>) => boolean) = false, write?: Write) {
+  return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args), write });
 }
 
 /** Moving to another face or task leaves the settings, which ask first about unsaved changes. */
 export const leaveSettingsFace = (move: () => void) => useDialogStore.getState().leaveSettings(move);
 
-function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean) {
-  const move = intent(change, bound);
+function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean, write?: Write) {
+  const move = intent(change, bound, write);
   return (...args: A) => leaveSettingsFace(() => move(...args));
 }
 
@@ -406,6 +407,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
     if (reader) endReaderInput(id);
+    // On the desk that is this task's own already, its History is what an opening naming no pane leads to.
+    const showOwn = reader && requestedPane === undefined ? ownDeskHistory(id) : undefined;
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
@@ -427,7 +430,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
           : state.reader.open ? closedReader(state.reader) : state.reader,
       };
     });
-  }, (_id, options?) => !!options?.turnSequence),
+    showOwn?.();
+  }, (_id, options?) => !!options?.turnSequence, "open"),
   closeDetail: intent((id?: string) => {
     // What the detail shows: the task named, or by default the one selected, or the one the reader waits for.
     const state = get();

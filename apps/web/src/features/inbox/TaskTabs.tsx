@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
+import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -388,8 +388,10 @@ export function OpenTaskTabBody(props: TabBodyProps) {
   const filesView = useViewStore(state => onFiles ? state.view : null);
   // Another point of the same check is the check's own to go on to (CheckStage).
   const point = activeTab.kind === "check-catalog" ? `${activeTab.check ?? ""}:${activeTab.path ?? ""}` : "";
+  const desk = useContext(DeskTabsContext);
+  const takesKeys = useDeskTabTakesKeys(desk, activeTab), current = takesKeys || !!props.inPanel;
   return <OpenedPlace id={`${task}:${tabId(activeTab)}:${point}`} within={task}>
-    <TabBody {...props} fileEntry={fileEntry} filesPath={filesPath} filesView={filesView} />
+    <TabBody {...props} current={current} fileEntry={fileEntry} filesPath={filesPath} filesView={filesView} />
   </OpenedPlace>;
 }
 
@@ -406,7 +408,8 @@ const TabBody = memo(function TabBody({
   fileEntry,
   filesPath,
   filesView,
-}: TabBodyProps & { fileEntry: ReturnType<typeof useViewerEntry>; filesPath?: string; filesView: string | null }) {
+  current,
+}: TabBodyProps & { /** The tab a key is meant for. */ current: boolean; fileEntry: ReturnType<typeof useViewerEntry>; filesPath?: string; filesView: string | null }) {
   const desk = useContext(DeskTabsContext);
   if (activeTab.kind === "file") {
     const { view } = tabAddress(task, activeTab);
@@ -502,24 +505,32 @@ const TabBody = memo(function TabBody({
   }
 
   const id = tabId(activeTab);
-  if (activeTab.kind === "app-changes" || activeTab.kind === "app-automations") {
-    const { Surface } = activeTab.kind === "app-changes" ? taskChangesSurface : taskAutomationsSurface;
+  const change = <K extends ItemKind>(tab: TabRef<K>, changes: Partial<TabRef<K>>, before: ChangeHistoryPlace, after: ChangeHistoryPlace) => {
+    const write = changeHistoryMoved(before, after) ? "step" : "over";
+    if (inPanel) changePhoneTab(task, tab, changes, write);
+    else if (desk) changeDeskTab(desk, tab, changes, write);
+  };
+  if (activeTab.kind === "app-automations") {
+    const { Surface } = taskAutomationsSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "app-changes") {
+    const { Surface } = taskChangesSurface;
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}>
+      <Surface task={task} seq={activeTab.seq} current={current} onMove={({ seq }) => change(activeTab, { seq }, { seq: activeTab.seq }, { seq })} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "app-group") {
     const { Surface } = taskGroupSurface;
-    return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}><Surface task={task} group={activeTab.group} /></DeskTabReading>;
+    return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}>
+      <Surface task={task} group={activeTab.group} seq={activeTab.seq} current={current} onMove={(to) => change(activeTab, to, { group: activeTab.group, seq: activeTab.seq }, { group: activeTab.group, seq: activeTab.seq, ...to })} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "change-list") {
     const { Surface } = changeListSurface;
-    const update = (changes: ChangeHistoryPlace) => {
-      const write = changeHistoryMoved(activeTab.changes, changes) ? "step" : "over";
-      if (inPanel) changePhoneTab(task, activeTab, { changes }, write);
-      else if (desk) changeDeskTab(desk, activeTab, { changes }, write);
-    };
-    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} onChange={update} /></DeskTabReading>;
+    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} current={current}
+      onChange={(changes) => change(activeTab, { changes }, activeTab.changes, changes)} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);
