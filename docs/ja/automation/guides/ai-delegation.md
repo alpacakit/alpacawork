@@ -66,7 +66,8 @@ AI が作成・依頼したタスクも `limits.tasksPerRun` に数えられ、�
 
 `tasks.createAndRequest`・`tasks.request` は依頼の受付までで返り、`coordinator.run` はコーディネーター役の返答まで待ちます（作られたタスクの完了は待ちません）。自動化の中でタスクの完了を待って結果を読むときは、`tasks.wait` と `runs.get` を使います。
 
-外部呼び出し（`signal`）の自動化で、[`config.uses.ai` とフォールバック配列](#configusesai-とフォールバック配列) に定義した `worker` を使ってタスクを依頼する例です。AI が質問したときは答えを待たずに終えます。
+- 時間切れになっても依頼先の作業は続きます。長くかかる仕事は、待たずにタスクの完了で動く別の自動化（[タスク（`task`）](../reference/triggers.md#タスクtask)、`includeAutomated: true`）で結果を受け取ります。
+- 外部呼び出し（`signal`）の自動化の `run` 関数内で、[`config.uses.ai` とフォールバック配列](#configusesai-とフォールバック配列) に定義した `worker` を使ってタスクを依頼する例です。AI が質問したときは答えを待たずに終えます。`AlpacaworkError` はファイル先頭で `import type { AlpacaworkError } from 'alpacawork';` として読み込みます。
 
 ```ts
 const { taskId } = await aw.tasks.createAndRequest({
@@ -79,7 +80,13 @@ const { taskId } = await aw.tasks.createAndRequest({
 // プレビューでは仮のタスクがすぐ返るため、待つ前に終える
 if (aw.preview) return { summary: `Previewed task creation (${taskId}).` };
 
-const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000 });
+const waited = await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000 }).catch((error: AlpacaworkError) => {
+  if (error.code === 'timeout') return null;
+  throw error;
+});
+if (waited === null) return { summary: `${taskId} is still running.`, notify: true };
+
+const { task } = waited;
 if (task.state !== 'done' && task.waitingFor !== 'review') {
   return { summary: `${task.id} ended in ${task.state} (${task.waitingFor ?? 'none'}).`, notify: true };
 }
@@ -93,7 +100,7 @@ return { summary: `Finished ${task.id}.`, report: reply };
 ```
 
 - 依頼直後の `runId` ではなく `task.lastRun.id` を `runs.get` に渡すと、最終的な返答を読めます。
-- `tasks.wait` が `timeout` や `aborted` で終了しても、依頼先タスクの作業は続きます。
+- `tasks.wait` が `aborted` で終了した場合も、依頼先タスクの作業は続きます。
 
 ## 実行枠と制限時間
 

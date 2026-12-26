@@ -6,11 +6,11 @@ HTTP の受信 URL（受信 Webhook）で外部呼び出し（`signal`）の自�
 
 ### 1. 受信 URL を作る
 
-`signal` の自動化で受信 URL を作成します（まだ無いときの最小の `main.ts` は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む) にあります）。有効にする前でも作成できます。
+`signal` の自動化で受信 URL を作成します（有効にする前でも作成できます）。まだ `signal` の自動化が無いときは、[外部呼び出し（`signal`）のとき](cli-workflow.md#外部呼び出しsignalのとき) の `main.ts` を登録します。
 
-画面から作るときは、その自動化の詳細画面の「概要」タブで「CLI の呼び出し方法」を開き、「受信 URL を作成」を押します。作成後は「受信 URL と呼び出し方法」からコピーや再発行ができます。
-
-CLI から作るときは、次のコマンドで受信 URL を作り（`hook new`、最初の 1 回だけ）、URL を表示します（`hook get`）。自分の端末で実行し、`A3` は対象の自動化 ID に置き換えます（このページの CLI 例には `jq` が要ります）。
+- 画面から作るとき: その自動化の詳細画面の「概要」タブで「CLI の呼び出し方法」を開き、「受信 URL を作成」を押します。作成後は「受信 URL と呼び出し方法」からコピーや再発行ができます。
+- CLI から作るとき: 次のコマンドで受信 URL を作り（`hook new`、最初の 1 回だけ）、URL を表示します（`hook get`）。自分の端末で実行し、`A3` は対象の自動化 ID に置き換えます。このページの CLI 例には `jq` が要ります。
+- 受信 URL を知る人は誰でも実行できるため、秘密として扱います。
 
 ```sh
 AUTOMATION_ID=A3
@@ -19,7 +19,6 @@ alpacawork automation hook new --automation "$AUTOMATION_ID" --expected-hash "$H
 alpacawork automation hook get --automation "$AUTOMATION_ID" | jq -er '.url'
 ```
 
-- 受信 URL を知る人は誰でも実行できるため、秘密として扱います。
 - 初めて作成するときは、保存した最新の版のトリガーが `signal` である必要があります。初回作成で `automation.hash` が変わるため、続けて有効化するときは `automation get` で取り直します。
 - `hook get` は `--public-host` が設定済みならその HTTPS URL、未設定なら接続先のホストを付けた URL を返します。先頭のオリジンだけを設定済みの HTTPS アドレスに差し替えて使うこともできます。
 
@@ -102,6 +101,7 @@ alpacawork automation hook rotate --automation "$AUTOMATION_ID" --expected-hash 
 削除するときは `hook delete` を使います。失効するのは受信 URL だけで、自動化の稼働版は維持されます。
 
 ```sh
+AUTOMATION_ID=A3
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation hook delete --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```

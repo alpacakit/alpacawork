@@ -4,11 +4,11 @@ CLI や AI ツール（MCP クライアント）から自動化を呼び出す�
 
 ## CLI からの実行
 
-`automation signal` には有効な `signal` の自動化、`automation run now` には有効な自動化が必要です（まだ無ければ [CLI での作成と更新](cli-workflow.md) で作ります）。
+`automation signal` には有効な `signal` の自動化（まだ無ければ [外部呼び出し（`signal`）のとき](cli-workflow.md#外部呼び出しsignalのとき) の手順で作ります）、`automation run now` には有効な自動化（[CLI での作成と更新](cli-workflow.md)）が必要です。
 
 ### 外部呼び出し（`automation signal`）
 
-有効な `signal` 自動化へ呼び出しを送信します。
+有効な `signal` 自動化へ呼び出しを送信します。`5499` は既定の番号です。違うときは `alpacawork status` に出る URL に置き換えます。
 
 ```sh
 # 同じ PC での例。別の PC では接続できる HTTPS のアドレスに置き換える
@@ -47,7 +47,7 @@ console.log(reply.receipt.status, reply.receipt.runNumber);
 有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行され、自分の端末（人）からのみ呼べます。定期実行以外で渡す `ref` やイベント JSON の用意の仕方は [定期実行以外のとき](cli-workflow.md#定期実行以外のとき) にあります。
 
 ```sh
-AUTOMATION_ID=A2
+AUTOMATION_ID=A3
 
 # 定期実行のとき
 alpacawork automation run now --automation "$AUTOMATION_ID"
@@ -77,7 +77,7 @@ alpacawork setup --mcp on
 
 有効にすると、MCP クライアントは次のいずれかで接続できます。
 
-- HTTP: クライアントの MCP 設定の接続先 URL に `http://127.0.0.1:5499/mcp`（別の PC からは [リモート接続の設定](remote-connection.md) で設定した HTTPS アドレスの `/mcp`）を指定する
+- HTTP: クライアントの MCP 設定の接続先 URL に `http://127.0.0.1:5499/mcp` を指定する（`5499` は既定の番号。違うときは `alpacawork status` に出る URL の後ろに `/mcp` を付ける。別の PC からは [リモート接続の設定](remote-connection.md) で設定した HTTPS アドレスの `/mcp`）
 - 標準入出力の中継: クライアントの MCP 設定で、起動コマンドに `alpacawork`、引数に `mcp` を指定する
 
 ### 公開ツールと呼び出し方
@@ -111,7 +111,7 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 ### MCP からは使えないコマンド
 
-外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。これらは自分の端末の CLI で実行します（`run now`・`try`・`enable`・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
+外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。次のコマンドは自分の端末の CLI で実行します（`run now`・`try`・`enable`・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
 - `automation run now`

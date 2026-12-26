@@ -91,7 +91,7 @@
 | 権限と設定 | 通常の外部クライアント（印なし）はあなた（人）として読むため専用設定は不要 |
 | 主な失敗 `code` | `invalid`（`options` 不正）・`forbidden`（タスク Run の資格情報など読み取り権限のない環境）・`temporary`・`timeout`・`aborted` |
 
-`messages` にはメモ以降のあなたの発言のうち最新 8 件かつ本文合計 8 KiB 以内に収まるものが古い順に入り、収まらない発言は丸ごと省かれて `truncated: true` になります（各フィールドの詳細は [`CoordinatorContext`](../reference/context.md#coordinatorcontext)）。
+`messages` にはメモ以降のあなたの発言のうち最新 8 件かつ本文合計 8 KiB 以内に収まるものが古い順に入り、収まらない発言は丸ごと省かれて `truncated: true` になります（各フィールドの詳細は [`CoordinatorContext`](../reference/context.md#coordinatorcontext)）。例の `5499` は既定の番号で、違うときは `alpacawork status` に出る URL に置き換えます。
 
 ```ts
 import { AlpacaworkClient, type CoordinatorContext } from '@alpacakit/alpacawork-sdk';
@@ -358,7 +358,7 @@ try {
 
 ### 呼び出し側が送り直すときの重複防止
 
-- タスクの書く操作（`opId` を使う）: 呼び出し前に重複防止の操作 ID（1〜256 文字の可視 ASCII、例 UUID）を保存して第 2 引数 `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で送り直せば前の結果が返り二重作成されません。ただしサーバーをバックアップから復元した後は前の書き込みとの照合は保証されないため、復元後は `tasks.list` などで結果を確認してから送り直してください。送信に使った ID は `error.opId` でも確認でき、CLI で状態を確認できます。
+- タスクの書く操作（`opId` を使う）: 呼び出し前に重複防止の操作 ID（1〜256 文字の可視 ASCII、例 UUID）を保存して第 2 引数 `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で送り直せば前の結果が返り二重作成されません。ただしサーバーをバックアップから復元した後は前の書き込みとの照合は保証されないため、復元後は `tasks.list` などで結果を確認してから送り直してください。送信に使った ID は `error.opId` でも確認でき、CLI で状態を確認できます（`5499` は既定の番号で、違うときは `alpacawork status` に出る URL に置き換えます）。
 
 ```sh
 SERVER=http://127.0.0.1:5499

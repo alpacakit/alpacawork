@@ -10,7 +10,7 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 ## 必要なもの
 
 - Node.js 22 以上、ESM（`import`）専用です。CommonJS とブラウザは対象外です。
-- 自動化に対応した版の alpacawork サーバーが動いている必要があります（`alpacawork --server <サーバーの URL> automation list` で一覧が返れば対応しています）。本体の `alpacawork` npm パッケージは不要で、型定義も SDK に含まれます。
+- 自動化に対応した版の alpacawork サーバーが動いている必要があります（`alpacawork --server <サーバーの URL> automation list` で一覧が返れば対応しています）。SDK で呼ぶだけなら本体の `alpacawork` npm パッケージは不要で、型定義も SDK に含まれます。自動化を作って有効にするのは、alpacawork を動かす PC の画面か CLI で行います。
 
 ## インストール
 
@@ -72,7 +72,7 @@ TypeScript で型検査するときは `npm install -D typescript @types/node` �
 
 ### つながらないとき・時間切れのとき
 
-`example.mts` を次のコードに置き換えます。
+`example.mts` を次のコードに置き換えます（`server` と `projectId` は自分の環境に合わせます。`5499` は既定の番号で、違うときは `alpacawork status` に出る URL に置き換えます）。
 
 ```ts
 import { AlpacaworkClient, AlpacaworkError } from '@alpacakit/alpacawork-sdk';
@@ -166,24 +166,9 @@ const { taskId } = await aw.tasks.createAndRequest({
 
 ## 自動化を呼び出して結果を読む
 
-トリガーが外部呼び出し（`signal`）で有効な自動化が必要です。まだ無いときは、画面から「外部呼び出しで動く自動化を作って」と頼むか、次の `main.ts` を [CLI での作成と更新](../guides/cli-workflow.md) の手順で登録・有効化します。
+トリガーが外部呼び出し（`signal`）で有効な自動化が必要です。まだ無いときは、画面から「外部呼び出しで動く自動化を作って」と頼むか、[外部呼び出し（`signal`）のとき](../guides/cli-workflow.md#外部呼び出しsignalのとき) の `main.ts` を [CLI での作成と更新](../guides/cli-workflow.md) の手順で登録・有効化します。
 
-```ts
-import type { Config, RunHandler } from 'alpacawork';
-
-export const config = {
-  on: { event: 'signal' },
-  limits: { perDay: 20 },
-} satisfies Config;
-
-/** Return received signal data as a report. */
-export const run: RunHandler<typeof config> = async (event) => ({
-  summary: `Received ${event.count} signal(s)`,
-  report: JSON.stringify(event.items.map(item => item.data), null, 2),
-});
-```
-
-準備ができたら、次のコードを `signal.mts` として保存し、`server` を自分の環境に合わせて `AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.mts` で実行します。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。
+準備ができたら、次のコードを `signal.mts` として保存し、`server` を自分の環境に合わせて `AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.mts` で実行します（`5499` は既定の番号で、違うときは `alpacawork status` に出る URL に置き換えます）。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。実行が失敗・中止・スキップで終わったときは終了コードを `1` にするため、CI のステップも失敗になります。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
@@ -220,6 +205,7 @@ console.log({
   reason: run.reason,
   error: run.error,
 });
+if (run.state !== 'done') process.exitCode = 1;
 ```
 
 `receipt.runNumber` や、まとめられたスキップ回の扱いは [呼び出し（`automations.signal`）](reference.md#呼び出しautomationssignal) と [実行履歴の取得と完了待ち](reference.md#実行履歴の取得と完了待ち) にあります。
@@ -228,7 +214,11 @@ console.log({
 
 `AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 URL の作成と送信](../guides/incoming-webhook.md#受信-url-の作成と送信)）へ JSON を送る例です。別の PC や CI から呼ぶときは、先に [リモート接続の設定](../guides/remote-connection.md) を済ませます。
 
-次のコードを `send-hook.mts` として保存し、発行した受信 URL を `ALPACAWORK_HOOK_URL`、出来事ごとに変える文字列を `DELIVERY_KEY` に渡して実行します。手元では `ALPACAWORK_HOOK_URL='…' DELIVERY_KEY=local-1 node send-hook.mts` のように渡します。自動化が有効で、前の受付記録が残っている間（その回の終了から 7 日、[重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持)）に同じキーと同じ `data` を送り直すと、新しく動かず前の結果が返ります。GitHub Actions では `DELIVERY_KEY` に `${{ github.run_id }}-${{ github.run_attempt }}` を渡します。
+次のコードを `send-hook.mts` として保存し、環境変数を渡して実行します。
+
+- `ALPACAWORK_HOOK_URL`: 発行した受信 URL
+- `DELIVERY_KEY`: 出来事ごとに変える文字列（GitHub Actions では `${{ github.run_id }}-${{ github.run_attempt }}`）
+- 手元での実行例: `ALPACAWORK_HOOK_URL='…' DELIVERY_KEY=local-1 node send-hook.mts`
 
 ```ts
 import { sendHook } from '@alpacakit/alpacawork-sdk';
@@ -248,6 +238,9 @@ if (!delivered.automationEnabled) {
   if (receipt.status === 'skipped') process.exitCode = 1;
 }
 ```
+
+- 自動化が有効で、前の受付記録が残っている間（その回の終了から 7 日、[重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持)）に同じキーと同じ `data` を送り直すと、新しく動かず前の結果が返ります。
+- 自動化が無効、または受付時にスキップされたときは終了コードを `1` にします。
 
 ## 長く動くアプリでの利用
 

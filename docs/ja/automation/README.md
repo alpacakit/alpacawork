@@ -8,6 +8,7 @@
 | --- | --- |
 | 画面から言葉で頼んで自動化を作る | [はじめての自動化（チュートリアル）](tutorial.md) |
 | 自分で `main.ts` を書いて CLI で登録する | [CLI での作成と更新](guides/cli-workflow.md) |
+| 端末やシェルスクリプトから自動化を呼ぶ | [CLI・MCP からの実行](guides/cli-and-mcp.md) |
 | 外の Node.js プログラムや CI から呼ぶ | [SDK のはじめ方](sdk/README.md) |
 
 ## リファレンスとガイド
@@ -28,7 +29,7 @@
 | --- | --- |
 | 自動化から AI に仕事を任せる方法を選ぶ | [AI に仕事を任せる](guides/ai-delegation.md) |
 | CI や外部ツールから実行する方法を選ぶ・結果を追う | [外部からの実行](guides/external-calls.md) |
-| CLI・MCP から自動化を実行する | [CLI・MCP からの実行](guides/cli-and-mcp.md) |
+| AI ツール（MCP クライアント）から自動化を実行する | [CLI・MCP からの実行](guides/cli-and-mcp.md#mcp-からの実行) |
 | HTTP 受信 URL（受信 Webhook）で実行する | [受信 Webhook（HTTP 受信 URL）](guides/incoming-webhook.md) |
 | 外部の HTTPS サービスへ送信する（送信先登録・送信 Webhook） | [送信 Webhook（外部への送信）](guides/outgoing-webhook.md) |
 | 別の PC や CI から alpacawork へ接続する | [リモート接続の設定](guides/remote-connection.md) |

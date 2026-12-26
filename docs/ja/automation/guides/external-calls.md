@@ -20,12 +20,13 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 外部から `signal` で実行できるのは、トリガーが外部呼び出し（`signal`）の自動化です。
 
-1. `signal` の自動化を作り、有効にします（[チュートリアル](../tutorial.md)・[CLI での作成と更新](cli-workflow.md)。`signal` の最小の `main.ts` は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む) にあります）。
+1. `signal` の自動化を作り、有効にします（[チュートリアル](../tutorial.md)・[CLI での作成と更新](cli-workflow.md)。`signal` の最小の `main.ts` は [外部呼び出し（`signal`）のとき](cli-workflow.md#外部呼び出しsignalのとき) にあります）。
 2. HTTP（`curl`）または SDK の `sendHook` で呼ぶ場合は、受信 URL を作成して控えます（[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信)）。CLI や `AlpacaworkClient` では受信 URL は不要です。
 3. 同じ PC や、すでに alpacawork へ接続できるランナーでは設定不要です。別の PC や CI から呼ぶ場合は、接続できるランナーを用意します（[リモート接続の設定](remote-connection.md)）。
 4. 受信 URL への POST、SDK（`sendHook`・`aw.automations.signal`）、CLI（`automation signal`）、または MCP（`alpacawork_write`）で呼び出します。
    - 受信 URL へ送る場合は、受信 URL を CI のシークレットとして渡します。
-   - 重複防止キー（`Idempotency-Key`・`--key`・`key`）には、出来事ごとに一意で再送時に変わらない値を渡します。GitHub Actions でジョブの再実行を別呼び出しにしたいときは `${{ github.run_id }}-${{ github.run_attempt }}` を使います。
+   - 重複防止キー（`Idempotency-Key`・`--key`・`key`）には、出来事ごとに一意で再送時に変わらない値を渡します。
+   - GitHub Actions でジョブの再実行を別呼び出しにしたいときは `${{ github.run_id }}-${{ github.run_attempt }}` を使います。
 5. 応答の受付結果を確認し、実行回を追跡します（[受付結果と対応する回の追跡](#受付結果と対応する回の追跡)）。
 
 1 日の上限や実行間隔（[config.limits](../reference/program.md#configlimits)）により、外部呼び出しも待機またはスキップになります。
@@ -58,7 +59,21 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 ### 実行回の追跡
 
-CLI では、新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡します（`jq` が要ります）。`--key` は出来事ごとに変えます。すでに HTTP などで送って `receipt.runNumber` を持っているときは、`AUTOMATION_ID` と `RUN_NUMBER` にその値を入れて最後の行だけを実行します。
+呼んだ直後の `run get` は `state: "running"` を返すことがあります。`run.finishedAt` に時刻が入るまで `run get` を繰り返し、終わったら `run.summary` と `run.report` で結果を読みます。
+
+#### すでに送った呼び出しを追う
+
+CLI・HTTP・SDK のどれで送った呼び出しでも、控えた自動化 ID と `receipt.runNumber` を入れて `run get` を実行します。
+
+```sh
+AUTOMATION_ID=A3
+RUN_NUMBER=ここにreceipt.runNumberを入れる
+alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
+```
+
+#### 新しく送って追う
+
+CLI で新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡す例です（`jq` が要ります）。`--key` は出来事ごとに変えます。
 
 ```sh
 AUTOMATION_ID=A3
@@ -66,8 +81,6 @@ RUN_NUMBER=$(alpacawork automation signal --automation "$AUTOMATION_ID" \
   --key build-42 --data '{"status":"failed"}' | jq -er '.receipt.runNumber')
 alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
 ```
-
-呼んだ直後の `run get` は `state: "running"` を返すことがあります。`run.finishedAt` に時刻が入るまで `run get` を繰り返し、終わったら `run.summary` と `run.report` で結果を読みます。
 
 Node.js SDK では `aw.automations.runs.wait({ automationId, runNumber: sent.receipt.runNumber }, { timeoutMs })` で完了まで待てます（例は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む)）。
 
