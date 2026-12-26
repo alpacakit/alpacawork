@@ -2,7 +2,7 @@ import { useTaskReport } from './use-task-report';
 import { countUse } from '@/features/telemetry/count';
 import { hasNext, useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { fingerMoved } from "@/lib/later";
+import { afterDrawn, fingerMoved } from "@/lib/later";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { setOff, settleDeparture } from "./departure";
 import { cardCover, carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
@@ -260,12 +260,9 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       clearTimeout(telling);
       const stop = setOff(aside, released.kind, veil, next?.sheet ?? null);
       const home = () => { drawn = stop() ?? drawn; back(speed); };
-      let task: number | undefined;
-      const send = () => {
-        if (sending !== send) return;
+      // A press or a key meanwhile finds the card answered already.
+      sending = afterDrawn(() => {
         sending = null;
-        cancelAnimationFrame(frame); clearTimeout(task);
-        window.removeEventListener('pointerdown', send, true); window.removeEventListener('keydown', send, true);
         // Eligibility may have changed since the finger came down (recording, upload, sending, task update). Another
         // card's actions are not this one's: its own, as let go, check again for themselves.
         const current = latest.current.identity === identity ? latest.current[side] : released;
@@ -281,12 +278,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         }
         // As the button and Enter count, only a swipe that was taken; one refused is swipe.refused's.
         if (admission !== 'rejected') countUse(SWIPE_USE[current.kind]);
-      };
-      sending = send;
-      // A frame's callbacks run before it is painted; a task queued from them runs after. A press or a key meanwhile
-      // finds the card answered already.
-      const frame = requestAnimationFrame(() => { task = window.setTimeout(send); });
-      window.addEventListener('pointerdown', send, true); window.addEventListener('keydown', send, true);
+      });
     };
     const cancel = (event: PointerEvent) => {
       if (!start || event.pointerId !== start.id) return;

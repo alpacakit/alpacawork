@@ -8,6 +8,7 @@ import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { afterDrawn } from '@/lib/later';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
@@ -70,6 +71,8 @@ const EXPAND_ROOM = '[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-
 /** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
  * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
  * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
+/** Pressed to be sent, what was written is not seen for the frame before it goes (pressSend). */
+const SENDING = 'data-sending:[&_[data-one-input]>*]:invisible data-sending:[&_[data-attachments]]:invisible';
 const CARDS_ROOM = '[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0 narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1';
 
 /**
@@ -276,6 +279,27 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     return local;
   };
   /**
+   * A press of the input's own button or key. What is written leaves the field in the first frame; sending it, which
+   * draws the conversation, the list and the rest again, follows, checked then against what is so then.
+   */
+  const form = useRef<HTMLFormElement>(null);
+  const sending = useRef<(() => void) | null>(null);
+  useEffect(() => () => sending.current?.(), []);
+  const pressSend = (by: 'button' | 'key') => {
+    const at = form.current;
+    if (!at || sending.current) return;
+    at.setAttribute('data-sending', '');
+    // The button took the focus from the words. An input that stays open gets it back within the press, which is what
+    // keeps a phone's keyboard up.
+    if (!swipesOnSend() && useConversation.getState().open) at.querySelector<HTMLElement>('[data-one-input]')?.focus({ preventScroll: true });
+    sending.current = afterDrawn(() => {
+      sending.current = null;
+      latestSend.current('input', by);
+      // Not gone, what is written shows again.
+      at.removeAttribute('data-sending');
+    });
+  };
+  /**
    * An intent pressed in the reader (reader-send's sendIntent): its one line (`text`) and the intent go as a message of
    * their own, fixed and sent as the draft is, while what is written in the input stays there.
    */
@@ -364,7 +388,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     {/* What stands over the words is what lasts about them (a draft that cannot be kept, notify.ts); a send that did not
         go is said by its toast (sendError), as a failed read is (coordinator.ts). */}
     {storageUnavailable && <FieldError className="mt-0 mb-1 text-xs">{t('input.storageUnavailable')}</FieldError>}
-    <form className="flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void send(); }}>
+    <form ref={form} className={cn('flex min-h-0 flex-col', SENDING)} onSubmit={e => { e.preventDefault(); pressSend('button'); }}>
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read
           in (reading-column.ts), so a line written and a line read are one measure. */}
       <div data-composer-frame data-input-long={long || undefined} className={cn(COMPOSER_FRAME_CLASS, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
@@ -372,7 +396,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
         {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-control bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
-        <DeferredLabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} triggerRef={trigger} activateWhen={listen || recording} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
+        <DeferredLabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => pressSend('key')} tall={tall} onLong={setLong} editorRef={editor} triggerRef={trigger} activateWhen={listen || recording} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
         {recording ? <div data-voice-recording data-voice-state={voice.state} className={row}>
           <button type="submit" data-ask-send disabled aria-label={t('coordinatorCard.send')} className="sr-only" />
           <button type="button" className={tool} aria-label={t('input.cancelVoice')} onClick={voice.cancel}><Icon name="close" className="size-4" /></button>

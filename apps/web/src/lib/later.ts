@@ -14,6 +14,27 @@ export function later(work: () => void, { priority = 'user-visible' as Priority,
   else if (orNow) work();
   else setTimeout(work, 0);
 }
+/** What shows the person has moved on: another press or key, words typed, or the page left. */
+const MOVED_ON = ['pointerdown', 'keydown', 'beforeinput', 'pagehide', 'visibilitychange'] as const;
+/**
+ * Runs `work` once what was just changed on the page is drawn, so the answer to a press is seen before what the press
+ * sets going holds the page; at once, ahead of it, when the person moves on. It runs once; returns what runs it now, for
+ * a caller that is going away.
+ */
+export function afterDrawn(work: () => void) {
+  let done = false, timer: ReturnType<typeof setTimeout> | undefined;
+  const run = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(frame); clearTimeout(timer);
+    for (const type of MOVED_ON) window.removeEventListener(type, run, true);
+    work();
+  };
+  // A frame's callbacks run before it is painted; a task queued from them runs after.
+  const frame = requestAnimationFrame(() => { timer = setTimeout(run); });
+  for (const type of MOVED_ON) window.addEventListener(type, run, true);
+  return run;
+}
 /** How long the finger is still before what waited for it is drawn. */
 const STILL_MS = 150;
 let movingUntil = 0;

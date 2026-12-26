@@ -297,8 +297,8 @@ test('a successful check GET from another generation settles admission without d
   const id = setup(), errors = vi.spyOn(notify, 'error');
   fetcher(() => Promise.reject(new TypeError('reply lost')), () => new Response(JSON.stringify({ ...conversationSnapshot(conv([turn(id)])), generation: 'restarted-serve' })));
   mount(); fireEvent.click(document.querySelector('[data-ask-send]')!);
-  await waitFor(() => expect(useOutbox.getState().live.size).toBe(0));
-  expect(outgoing(useDraftStore.getState().entries, root)[0]?.stage).toBe('accepted');
+  await waitFor(() => expect(outgoing(useDraftStore.getState().entries, root)[0]?.stage).toBe('accepted'));
+  expect(useOutbox.getState().live.size).toBe(0);
   expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false);
   expect(useConversation.getState().conversation?.turns).toEqual([]);
   expect(errors.mock.calls.some(([text]) => String(text).includes('分かりません'))).toBe(false);
