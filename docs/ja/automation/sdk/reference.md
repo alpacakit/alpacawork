@@ -312,9 +312,9 @@ class AlpacaworkError extends Error {
 | `forbidden` | 見えるが操作が許されていない | [実行環境による権限の違い](#実行環境による権限の違い) を見直す |
 | `conflict` | 今の状態ではできない（問いが閉じた、`expectedRunVersion` 不一致、重複キーに別本文など） | 読み直して決め直す |
 | `limit` | 上限に達した | 上限を確認し、時間をおく |
-| `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'busy'` など） | 時間をおいてやり直す |
+| `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'busy'`・`'no_answer'`・`'invalid_answer'` など） | URL とサーバーの起動を確かめ、時間をおいてやり直す |
 | `unknown_result` | 書く操作を送ったが結果が分からない（送信後の時間切れ・中断・切断、結果未確定後の拒否・3xx を含む） | 同じ `opId`（`sendHook` は同じ `key`）と同じ引数で送り直す |
-| `timeout` | `timeoutMs` が過ぎた | `tasks.wait`・`automations.runs.wait` なら処理は継続中。待ち直すか停止する |
+| `timeout` | `timeoutMs` が過ぎた | `tasks.wait`・`automations.runs.wait` なら処理は継続中。同じ `taskId`（または `runNumber`）で待ち直すか、停止する |
 | `aborted` | `abortSignal` で中断した | 何もしない（`tasks.wait`・`automations.runs.wait` なら処理は継続中） |
 
 ```ts

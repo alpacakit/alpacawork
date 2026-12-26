@@ -24,15 +24,15 @@ export const config = {
 
 /** 確認待ちのタスクを一覧にする。 */
 export const run: RunHandler<typeof config> = async (_event, aw) => {
-  const { tasks } = await aw.tasks.list({ state: 'waiting' });
+  const { tasks, nextCursor } = await aw.tasks.list({ state: 'waiting', limit: 100 });
   return {
-    summary: `確認待ちは ${tasks.length} 件です`,
+    summary: `確認待ちは ${tasks.length}${nextCursor ? ' 件以上' : ' 件'}です`,
     report: tasks.map(task => `- ${task.id} ${task.title}`).join('\n') || 'なし',
   };
 };
 ```
 
-`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。
+`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。ほかのトリガーの書き方は [トリガーと event](../reference/triggers.md)、報告と通知の返し方は [結果の届き方](../reference/program.md#結果の届き方) にあります。
 
 ## 2. 下書きとして登録する
 
@@ -46,12 +46,14 @@ alpacawork automation new --under P1 --name "確認待ちの一覧" --dir ./my-a
 
 ## 3. プレビューする
 
-`--run` を付けてプレビューし、出力の `preview.hash` を控えます。定期実行では `--event` を省くと次の予定時刻でプレビューします。
+手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューして出力の `preview.hash` を控えます。定期実行では `--event` を省くと次の予定時刻でプレビューします。
 
 ```sh
-AUTOMATION_ID=A2
+AUTOMATION_ID=ここに手順2のautomation.idを入れる
 alpacawork automation preview --automation "$AUTOMATION_ID" --run
 ```
+
+定期実行以外のトリガーをプレビューする方法は [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき) にあります。
 
 ## 4. テストとして 1 回実行する
 
@@ -62,7 +64,7 @@ PREVIEW_HASH=ここにpreview.hashを入れる
 alpacawork automation try --automation "$AUTOMATION_ID" --preview-hash "$PREVIEW_HASH"
 ```
 
-出力の `run.number` を控え、CLI または画面の「実行履歴」タブで結果を確認します。
+`try` は実行の終わりを待たずに返ります。出力の `run.number` を控え、`run.finishedAt` に時刻が入るまで `run get` を繰り返して結果を確認します（画面の「実行履歴」タブでも確認できます）。
 
 ```sh
 RUN_NUMBER=1
@@ -82,6 +84,8 @@ HASH=ここにautomation.hashを入れる
 alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
+有効にすると、次の予定時刻は `automation get` の `automation.nextAt`（UTC）で確認でき、報告はタスク一覧の「自動化」タブに出ます。
+
 ## 定期実行以外のトリガーや送信先を使うとき
 
 定期実行以外の自動化をプレビューするときは、まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
@@ -97,13 +101,32 @@ alpacawork automation preview --automation "$AUTOMATION_ID" --run --event L123
 
 ## 稼働中の自動化の取り出しと更新
 
-### ソースを手元に取り出す
+### 最新の保存版を取り出す
 
-空のフォルダを指定して取り出します。`--version` を省略すると最新の保存版が取り出されます。
+空のフォルダを指定して、編集用の最新の保存版を取り出します。
 
 ```sh
 alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-pull
 ```
+
+### 修正して試してから新しい版を保存する
+
+稼働中の自動化は、`save` で保存すると同時に新しい版へ切り替わります。保存する前に、手元のフォルダを指定してプレビューで試します。
+
+```sh
+alpacawork automation preview --dir ./my-automation-pull --under P1 --run
+```
+
+問題が無ければ最新の `automation.hash` を取得し、`save` で新しい版を保存します。
+
+```sh
+HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
+alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
+```
+
+権限や送信先が増える版と、「新しい版の確認」を `manual` にした自動化の版は保存時に切り替わらないため、手順 3〜5（プレビュー → テスト → 有効化）で切り替えます。
+
+### 稼働中の版・過去の版を取り出して戻す
 
 稼働中の版を取り出すときは `automation.live.digest` を、過去の版を取り出すときは `alpacawork automation versions --automation "$AUTOMATION_ID"` で確認した `digest` を `--version` に渡します。
 
@@ -112,16 +135,7 @@ LIVE_DIGEST=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '
 alpacawork automation pull --automation "$AUTOMATION_ID" --version "$LIVE_DIGEST" --dir ./my-automation-live
 ```
 
-### 修正して新しい版を保存する
-
-最新の `automation.hash` を取得し、`save` で新しい版を保存します。
-
-```sh
-HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
-alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
-```
-
-稼働中の自動化は、保存と同時に新しい版へ切り替わります。権限や送信先が増える版と、「新しい版の確認」を `manual` にした自動化の版は切り替わらないため、手順 3〜5（プレビュー → テスト → 有効化）で切り替えます。過去の版を戻すときは `restore` を実行してから有効化します。
+過去の版を最新版へ戻すときは `restore` を実行してから有効化します。
 
 ```sh
 DIGEST=ここにversionsで確認したdigestを入れる

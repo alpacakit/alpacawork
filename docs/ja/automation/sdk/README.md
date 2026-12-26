@@ -25,7 +25,7 @@ npm install @alpacakit/alpacawork-sdk@beta
    alpacawork status
    ```
 
-   別の PC や CI から接続するときは、`https://work.example.ts.net` のような HTTPS オリジンを指定します（[リモート接続の設定](../guides/remote-connection.md)）。
+   別の PC や CI から接続するには、先に [リモート接続の設定](../guides/remote-connection.md) を済ませてから、設定した HTTPS オリジン（例 `https://work.example.ts.net`）を指定します。
 2. タスクを作るプロジェクトの ID（例 `P1`）を確認します。
 
    ```sh
@@ -36,7 +36,7 @@ SDK は環境変数 `ALPACAWORK_SERVER` を自動では読みません。環境�
 
 ## 最小の例: タスクを作って結果を読む
 
-次のコードを `example.ts` として保存し、`projectId` と `server` を自分の環境に合わせて `node example.ts` で実行します。
+次のコードを `example.mts` として保存し、`projectId` と `server` を自分の環境に合わせて `node example.mts` で実行します。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
@@ -61,8 +61,37 @@ if (task.waitingFor === 'answer') {
 }
 ```
 
-- Node.js 22.18 以上は `.ts` をそのまま実行できます。22.18 より前の Node.js 22 では、`example.mjs` として保存し `node example.mjs` で実行してください。この例は型注釈が無いため `.mjs` でも動きます。
+- Node.js 22.18 以上は `.mts` を `package.json` の設定に関係なくそのまま実行できます。22.18 より前の Node.js 22 では、`example.mjs` として保存し `node example.mjs` で実行してください。この例は型注釈が無いため `.mjs` でも動きます。
 - 実行すると、まず `T12 に依頼しました` のようにタスク ID が出ます。AI の作業が終わると報告のタイトルと本文が出力され、AI から質問が来たときは質問のタイトルが出力されます。
+
+### つながらないとき・時間切れのとき
+
+最小の例の `import` に `AlpacaworkError` を足し（`import { AlpacaworkClient, AlpacaworkError } from '@alpacakit/alpacawork-sdk';`）、呼び出しを `try / catch` で囲みます。
+
+```ts
+let taskId: string | undefined;
+try {
+  ({ taskId } = await aw.tasks.createAndRequest({
+    projectId: 'P1',
+    title: 'README の誤字を探す',
+    instruction: 'README を読み、誤字があれば場所と直し方を報告してください。',
+  }));
+  const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000 });
+  console.log(task.report?.title);
+} catch (error) {
+  if (!(error instanceof AlpacaworkError)) throw error;
+  if (error.code === 'timeout') {
+    console.error(`まだ終わっていません。${taskId} の作業は続いています`);
+  } else if (error.code === 'temporary') {
+    console.error('サーバーにつながりません。URL と起動しているかを確認してください:', error.message);
+  } else {
+    console.error(error.code, error.message);
+  }
+  process.exitCode = 1;
+}
+```
+
+時間切れになっても AI の作業は続くため、同じ `taskId` で `tasks.wait` をもう一度呼びます（スクリプトを頭から動かすと別のタスクがもう 1 件できます）。すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
 
 ### 質問への回答・追加の依頼・`ai` の指定
 
@@ -115,7 +144,7 @@ const { taskId } = await aw.tasks.createAndRequest({
 
 ## 自動化を呼び出して結果を読む
 
-トリガーが外部呼び出し（`signal`）で有効な自動化を呼び、完了を待って結果を読む例です。次のコードを `signal.ts` として保存し、`AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.ts` で実行します。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。
+トリガーが外部呼び出し（`signal`）で有効な自動化を呼び、完了を待って結果を読む例です。次のコードを `signal.mts` として保存し、`AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.mts` で実行します。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
@@ -143,6 +172,7 @@ const { run } = await aw.automations.runs.wait(
 );
 
 console.log({
+  duplicate: sent.duplicate,
   number: run.number,
   state: run.state,
   summary: run.summary,
@@ -174,14 +204,14 @@ export const run: RunHandler<typeof config> = async (event) => ({
 
 ## 受信 URL へ送る（`sendHook`）
 
-`AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 Webhook](../guides/incoming-webhook.md)）へ JSON を送る例です。別の PC や CI から呼ぶときは、先にサーバーへ `--public-host` を設定します（[リモート接続の設定](../guides/remote-connection.md)）。
+`AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 URL の作成と送信](../guides/incoming-webhook.md#受信-url-の作成と送信)）へ JSON を送る例です。次のコードを `send-hook.mts` として保存し、環境変数を渡して `node send-hook.mts` で実行します。別の PC や CI から呼ぶときは、先に [リモート接続の設定](../guides/remote-connection.md) を済ませます。
 
 ```ts
 import { sendHook } from '@alpacakit/alpacawork-sdk';
 
 const delivered = await sendHook({
   url: process.env.ALPACAWORK_HOOK_URL!,
-  key: `deploy-${process.env.GITHUB_SHA!}`,
+  key: `ci-${process.env.GITHUB_RUN_ID!}-${process.env.GITHUB_RUN_ATTEMPT!}`,
   data: { status: 'failed' },
 });
 
