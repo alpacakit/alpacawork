@@ -115,8 +115,8 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis compare --by model --period 28d` | Accepted tasks compared by the model that made them: share accepted without a correction, cost, and whether the difference from the most used model is beyond chance. `--by reviewer`, `skill`, `check` and `rule` compare the reviewing model, a skill used or not, each check, and each model rule |
 | `alpacawork analysis compare --by check --key <K ID>` | One of those rows with its details; `--size`, `--folder`, `--check`, `--model`, `--skill` and `--since` hold the other conditions still |
 | `alpacawork analysis compare --view choices --period 28d` | What each of those conditions can be set to in the period, with the accepted tasks each holds |
-| `alpacawork analysis tasks --view cost --period 28d` | What the accepted tasks cost at model prices, by day and by owner, member and review |
-| `alpacawork analysis usage --view cost --period 28d` | What every launch cost at model prices, by model, role and week |
+| `alpacawork analysis tasks --view cost --period 28d` | What the accepted tasks cost at model prices, by day and by owner, member and review, and what one of them took by day, week and month: the median cost, AI time and tokens, and each model's share of the cost |
+| `alpacawork analysis usage --view cost --period 28d` | What every launch cost at model prices, by model, role and week, and the tokens each model used, by day |
 | `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it. `--kind` and `--target` narrow it to one setting, and `--state` to those whose results are still coming in (`waiting`), clearly differ (`different`), do not clearly differ (`unclear`), are too few (`too-few`) or have no other side (`not-comparable`) |
 | `alpacawork analysis change-results --period 7d --view dates` | Only which setting changed when, without the results |
 | `alpacawork analysis change-results --change <id>` | One of those changes: what was edited and the cases behind its counts |

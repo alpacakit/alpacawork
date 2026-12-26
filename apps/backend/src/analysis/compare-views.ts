@@ -131,9 +131,9 @@ export function skillDetail(work: readonly Work[], skill: string, medians: Media
 
 const WEEKS_SHOWN = 8;
 /** Whole weeks back from the period's last day: those it holds, and always the last two, so that a share has one to be read against. */
-export function weeksOf(period: AnalysisDays) {
+export function weeksOf(period: AnalysisDays, most = WEEKS_SHOWN) {
   const weeks: AnalysisDays[] = [];
-  for (let to = period.to; weeks.length < WEEKS_SHOWN; to = addAnalysisDays(weeks[0]!.from, -1)) {
+  for (let to = period.to; weeks.length < most; to = addAnalysisDays(weeks[0]!.from, -1)) {
     const from = addAnalysisDays(to, -6);
     if (weeks.length >= 2 && from < period.from) break;
     weeks.unshift({ from, to });

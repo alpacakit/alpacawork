@@ -3,7 +3,7 @@ import type { AnalysisCompareInput } from '@alpacawork/contract/analysis-compare
 import { countedProject, readChangeResults } from './change-result-reads.js';
 import { readCompareChoices, readComparison, runFigures } from './compare.js';
 import { acceptedCosts, modelCosts } from './cost-metrics.js';
-import { metricsStart } from './daily-metrics.js';
+import { perTaskStart } from './per-task-trend.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
 import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
@@ -715,7 +715,7 @@ class ScopedAnalysis {
   }
 
   async acceptedCost(db: DatabaseSync, root: string, input: AnalysisTasksInput, slices: Slices) {
-    const head = this.head(input), accepted = await this.acceptedIn({ period: { from: metricsStart(head), to: head.period.to } }, slices);
+    const head = this.head(input), accepted = await this.acceptedIn({ period: { from: perTaskStart(head), to: head.period.to } }, slices);
     return acceptedCosts(head, accepted, await runFigures(db, root, this.facts, this.models), slices);
   }
 

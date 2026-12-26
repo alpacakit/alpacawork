@@ -248,7 +248,9 @@
       "skillModels": "Compara, dentro do mesmo modelo, as tarefas que usaram a skill e as que não usaram, sem misturar diferenças entre modelos.",
       "skillChanges": "Mudanças nesta skill no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
       "checkChanges": "Mudanças nesta verificação no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
-      "modelSpend": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas. Um azul mais escuro é um valor maior."
+      "modelSpend": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas. Um azul mais escuro é um valor maior.",
+      "perTaskModels": "O custo de cada tarefa dividido por modelo e depois a média entre as tarefas, para que uma tarefa grande não pese mais que uma pequena.",
+      "modelTokens": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas e tokens lidos do cache. A média é o que o modelo usou no período, dividido pelas tarefas em que trabalhou nele; o que usou fora do período não conta."
     },
     "infoLabel": "Abrir explicação de {{name}}",
     "layer": {
@@ -256,13 +258,13 @@
       "cost": "Custo",
       "time": "Tempo",
       "questions": "Perguntas",
-      "usage": "Uso"
+      "usage": "Uso",
+      "perTask": "Evolução por tarefa"
     },
     "metric": {
       "accepted": "Aceitas",
       "ai": "Decisões da IA",
       "aiMs": "Tempo de trabalho da IA",
-      "aiMsAverage": "Tempo da IA (média)",
       "aiMsTotal": "Tempo de trabalho da IA",
       "all": "Adesão à recomendação (incl. desconhecidas)",
       "answered": "Respondidas",
@@ -354,9 +356,7 @@
       "withoutQuestionsOneSubmission": "Sem nenhuma pergunta, aceita de primeira",
       "withoutVersions": "Sem versões registradas",
       "zero": "0 vezes",
-      "rollingAiMs": "Trabalho da IA por tarefa (média de 7 dias)",
       "rollingWait": "À sua espera por tarefa (média de 7 dias)",
-      "rollingMedian": "Custo por tarefa (mediana de 7 dias)",
       "quickResponseMedian": "Mediana de resposta (até 30 min)",
       "multipleTokenShare": "Tokens adicionais por 2 ou mais devoluções",
       "multipleAiShare": "Tempo adicional por 2 ou mais devoluções",
@@ -370,7 +370,8 @@
       "withSubject": "Versão alvo registrada",
       "extraTokens": "Total de tokens adicionais",
       "extraTime": "Total de tempo adicional da IA",
-      "withoutHistory": "Não contadas: sem registro de versões"
+      "withoutHistory": "Não contadas: sem registro de versões",
+      "aiMsMedian": "Tempo da IA (mediana)"
     },
     "noFirstViewed": "O horário em que você abriu a pergunta não é registrado, então o tempo é medido da criação até a resposta.",
     "questionCorrection": {
@@ -410,7 +411,9 @@
       "sendBacks": "Devoluções",
       "tokens": "Tokens por tarefa",
       "checkBy": "De onde vêm os NG",
-      "modelSpend": "Detalhamento por modelo"
+      "modelSpend": "Detalhamento por modelo",
+      "perTaskModels": "Parte do custo por modelo",
+      "modelTokens": "Tokens por modelo"
     },
     "runState": {
       "cancelled": "Cancelada",
@@ -456,7 +459,6 @@
       "owner": "A IA responsável pela tarefa, incluindo as próprias verificações do resultado.",
       "worker": "IAs às quais o responsável pediu trabalho. Também contam aqui as revisões respondidas só por escrito, sem veredito na lista de verificação.",
       "reviewer": "IAs membro que deram OK ou NG a um item de revisão da lista de verificação, mesmo sendo do mesmo modelo que fez o trabalho.",
-      "aiMsAverage": "O tempo médio em que a IA esteve em execução por tarefa aceita.",
       "aiMsTotal": "O tempo em que a IA esteve em execução.",
       "thisTaskWaitMs": "O tempo à espera da sua revisão ou resposta. Não inclui quando você estava fora (30 minutos ou mais sem ação) nem em outras tarefas.",
       "replaced": "Você enviou uma nova instrução em vez de responder.",
@@ -485,6 +487,7 @@
       "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas.",
       "fix": "O resultado foi mantido e uma parte corrigida.",
       "redo": "O trabalho foi refeito e o resultado substituído.",
+      "aiMsMedian": "O valor central do tempo em que a IA esteve em execução por tarefa aceita.",
       "costOneItem": "O que custou uma tarefa com a verificação escolhida até o último veredito dela: os tokens de toda a IA que trabalhou nela até então, sem as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
       "spentTokens": "O número esmaecido sob cada custo: entrada, cache e saída juntos, sem o que não tem preço conhecido.",
       "medianTokens": "O número esmaecido sob cada custo: a mediana de entrada, cache e saída juntos de uma tarefa, sem o que não tem preço conhecido.",
@@ -666,7 +669,17 @@
     "compareModels": "Comparar na aba Modelos",
     "last7": "Últimos 7 dias",
     "costMedian": "Custo por tarefa (mediana)",
-    "until7": "7 dias até {{day}}"
+    "until7": "7 dias até {{day}}",
+    "perTaskNote": "Tarefas aceitas. Custo, tempo e tokens: mediana por tarefa",
+    "perTaskNoteDay": "Cada dia abrange as tarefas aceitas nos 7 dias até ele. Custo, tempo e tokens: mediana por tarefa",
+    "previousWeek": "Semana anterior",
+    "previousMonth": "Mês anterior",
+    "gapFrom": "Mudança em relação a: {{before}}",
+    "perTaskAverage": "Média por tarefa",
+    "fewerModels": "Mostrar só os principais",
+    "moreModels_one": "Mostrar mais {{count}} modelo",
+    "moreModels_many": "Mostrar mais {{count}} modelos",
+    "moreModels_other": "Mostrar mais {{count}} modelos"
   },
   "compare": {
     "role": {

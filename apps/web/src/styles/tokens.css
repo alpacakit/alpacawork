@@ -197,10 +197,10 @@
   --scrim: #000;
   /* The column of the day pointed at, through every chart of the analysis: plain to find again at a glance. */
   --day-band: color-mix(in oklab, var(--ink) 10%, transparent);
-  /* The analysis's series (features/analysis): models in a fixed order of five hues and a grey for the rest, told apart
+  /* The analysis's series (features/analysis): models in a fixed order of six hues and a grey for the rest, told apart
      for colour-blind readers too (each neighbour pair checked); amounts of one kind and the parts of one whole, as the
      efforts, in one hue, a step for each in their order. */
-  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4;
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #4a3aa7;
   --series-other: oklch(72% 0.01 260);
   --step-1: #b7d3f6; --step-2: #86b6ef; --step-3: #5598e7; --step-4: #256abf; --step-5: #184f95; --step-6: #0d366b;
   --effort-none: oklch(84% 0.008 260);
@@ -318,7 +318,7 @@
   --control-off: var(--soft);
   --scrim: #000;
   --day-band: color-mix(in oklab, var(--ink) 14%, transparent);
-  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #9085e9;
   --series-other: oklch(52% 0.01 260);
   --step-1: #184f95; --step-2: #256abf; --step-3: #3987e5; --step-4: #86b6ef; --step-5: #b7d3f6; --step-6: #e6f0fc;
   /* Dark theme keeps even the lightest cache-read step distinctly above --well. */
@@ -503,7 +503,7 @@
   --color-span-band: color-mix(in oklab, var(--ink) 4%, transparent);
   --color-day-band: var(--day-band);
   --color-series-1: var(--series-1); --color-series-2: var(--series-2); --color-series-3: var(--series-3);
-  --color-series-4: var(--series-4); --color-series-5: var(--series-5); --color-series-other: var(--series-other);
+  --color-series-4: var(--series-4); --color-series-5: var(--series-5); --color-series-6: var(--series-6); --color-series-other: var(--series-other);
   --color-wait-age-1: var(--wait-age-1); --color-wait-age-2: var(--wait-age-2);
   --color-wait-age-3: var(--wait-age-3); --color-wait-age-4: var(--wait-age-4);
   --color-step-1: var(--step-1); --color-step-2: var(--step-2); --color-step-3: var(--step-3);
