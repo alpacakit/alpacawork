@@ -192,12 +192,12 @@ export function useChangeList(project: string | null, span: Span, query: ChangeQ
 }
 
 /**
- * When the settings changed in the days (`analysis change-results --view dates`). The pages are read on
+ * When the settings of these kinds changed in the days (`analysis change-results --view dates`). The pages are read on
  * to the last: a chart's marks need the whole. Until then the read has no answer.
  */
-export function useChangeDates(project: string | null, span: Span): PartRead<AllChanges> {
+export function useChangeDates(project: string | null, span: Span, kind: readonly SettingKind[]): PartRead<AllChanges> {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisChangeDates(root, { ...scope(project, span), limit: "100" });
+  const options = resources.analysisChangeDates(root, { ...scope(project, span), kind, limit: "100" });
   const query = useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
   const { data, hasNextPage, isFetching, isError, isFetchNextPageError, isPlaceholderData, fetchNextPage, refetch, error } = query;
   useEffect(() => { if (hasNextPage && !isFetching && !isError && !isPlaceholderData) void fetchNextPage(); },

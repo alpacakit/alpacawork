@@ -13,6 +13,8 @@ export function marksFor(read: { data: Read & { head: Shown } | undefined; isErr
   if (of && of.project === head.project && of.period.from === head.period.from && of.period.to === head.period.to) return read.data!;
   return read.isError ? "failed" : "reading";
 }
+/** The harness's settings but the skills: a skill's change is told from the Runs that read it, never held by the history. */
+const MARKED = ["policy", "check", "automation", "model-rule"] as const;
 /**
  * The days a chart marks for these changes, as the server's zone has them. Only changes the history holds: a mark opens
  * its day there, and one from before the history would open empty.
@@ -22,8 +24,8 @@ export function markedDays(changes: Pick<Read["changes"][number], "editsInHistor
   const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   return [...new Set(changes.flatMap(change => change.editsInHistory.map(at => day.format(new Date(at)))))];
 }
-/** The days on which any of the harness changed, as the charts' marks. */
+/** The days on which the harness's settings changed, as the charts' marks. */
 export function useSettingMarks(project: string | null, span: Span, head: Head): SettingMarks {
-  const read = marksFor(useChangeDates(project, span), head);
+  const read = marksFor(useChangeDates(project, span, MARKED), head);
   return useMemo(() => typeof read === "string" ? read : markedDays(read.changes, head.timeZone), [read, head.timeZone]);
 }

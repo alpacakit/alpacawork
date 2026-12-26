@@ -613,7 +613,7 @@ test("a period with more changes than one page holds has all of them", async () 
       changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
   }));
   const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
-  function Count() { return <output>{useChangeDates(null, { period: "7d" }).data?.changes.length}</output>; }
+  function Count() { return <output>{useChangeDates(null, { period: "7d" }, ["policy"]).data?.changes.length}</output>; }
   const view = render(<Surface client={client} store={store} data={data}><Count /></Surface>);
   await view.findByText("101");
 });
