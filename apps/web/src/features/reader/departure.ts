@@ -286,9 +286,11 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     if (now() > go) clock.currentTime = go;
     for (const each of resting) { each.currentTime = at; each.play(); }
     follow();
-    // Read only now: a time line that ran out while the card was being drawn has just been moved back.
+    // One that ran out during the drawing has just been moved back: its end is still to come.
     void clock.finished.then(remove, () => {});
   };
+  /** The next card is being drawn: what is left of the flight waits for that, however long it takes. */
+  const drawing = () => held && shown;
   /** The next card can be seen: it takes presses and keys again. */
   const release = () => {
     clearTimeout(timer);
@@ -316,8 +318,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     clearTimeout(timer); clearTimeout(deadline);
     const wait = () => { const rest = seen - now(); if (rest > 0) timer = setTimeout(wait, rest); else if (!held) release(); };
     wait();
-    // A drawing that outlasted the whole leaves the rest still to go.
-    deadline = setTimeout(() => held && shown ? goAhead() : remove(), Math.max(0, end - now()) + slow);
+    deadline = setTimeout(() => drawing() ? goAhead() : remove(), Math.max(0, end - now()) + slow);
   };
   const flight: NonNullable<typeof flying> = {
     untilShown: () => Math.max(0, seen - now()),
@@ -365,6 +366,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // A frame's callbacks run before it is painted; a task queued from them runs after.
   requestAnimationFrame(() => setTimeout(show, Math.max(0, drawnBy - now())));
   void clock.ready?.then(() => { if (!removed && flying === flight) follow(); }, () => {});
+  void clock.finished.then(() => { if (!drawing()) remove(); }, () => {});
   return flight;
 }
 /**
