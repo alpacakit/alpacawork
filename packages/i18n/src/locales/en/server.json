@@ -41,7 +41,7 @@
     "disk": "{{gigabytes}} GB disk free",
     "heaviest_one": "Heaviest: {{tasks}} ({{count}} run)",
     "heaviest_other": "Heaviest: {{tasks}} ({{count}} runs)",
-    "memory": "{{percent}}% memory free for {{minutes}} minutes",
+    "memory": "Memory at {{percent}}% for {{minutes}} minutes",
     "noRuns": "No runs in progress",
     "partSeparator": "; ",
     "taskSeparator": ", ",

@@ -42,7 +42,7 @@
     "heaviest_one": "Mayor carga: {{tasks}} ({{count}} ejecución)",
     "heaviest_many": "Mayor carga: {{tasks}} ({{count}} ejecuciones)",
     "heaviest_other": "Mayor carga: {{tasks}} ({{count}} ejecuciones)",
-    "memory": "{{percent}}% de memoria libre durante {{minutes}} min",
+    "memory": "Memoria al {{percent}}% durante {{minutes}} min",
     "noRuns": "No hay ejecuciones en curso",
     "partSeparator": "; ",
     "taskSeparator": ", ",

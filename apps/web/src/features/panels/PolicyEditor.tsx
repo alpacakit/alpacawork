@@ -9,31 +9,30 @@ import type { PolicyNotSaved } from "@/data/policies";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeHistoryPlace } from "@/features/change-history/place";
 import { SavedElsewhere } from "@/features/forms/SavedElsewhere";
-import { cn } from "@/lib/utils";
 
 /** Why a policy's last save was not made: serve's words for a refusal, or what `PolicyNotSaved` found. */
 export type PolicyProblem = string | PolicyNotSaved;
 
 /**
- * The box one policy is written in, global (`project` null) or a project's own, with its length and the way to its
- * changes under it. `length` is null where the policy is not read yet: the box is then only shown. After a save not
+ * The box one policy is written in, global (`project` null) or a project's own, as tall as what is written, so there is
+ * no second thing to scroll; under it its length, what that length costs, and the way to its changes. `length` is null where the policy is not read yet: the box is then only shown. After a save not
  * made, `problem` says why under the box, beside the policy as saved elsewhere, which `onTakeSaved` puts in the box.
  */
-export function PolicyEditor({ id, project, length, problem, onTakeSaved, className, ...field }: Omit<ComponentProps<typeof Textarea>, "id"> & {
+export function PolicyEditor({ id, project, length, problem, onTakeSaved, ...field }: Omit<ComponentProps<typeof Textarea>, "id" | "className"> & {
   id: string; project: string | null; length: number | null; problem?: PolicyProblem; onTakeSaved: () => void;
 }) {
   const { t } = useTranslation("panels");
   const saved = typeof problem === "object" ? problem.current : null;
   return <div className="flex min-w-0 flex-col gap-2">
-    <Textarea id={id} dir="auto" aria-invalid={!!problem} aria-describedby={problem ? policyProblemId(id) : length === null ? undefined : `${id}-count`} className={cn("whitespace-pre-wrap", className)} {...field} />
-    <div className="flex items-center justify-between gap-2">
+    <Textarea id={id} dir="auto" aria-invalid={!!problem} aria-describedby={problem ? policyProblemId(id) : length === null ? undefined : `${id}-count`} className="min-h-32 whitespace-pre-wrap [field-sizing:content]" {...field} />
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       {length !== null && <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="gap-1.5 text-xs narrow:min-h-11"
         onClick={() => openChangeHistory(changeHistoryPlace({ kind: "policy", target: policyKey(project) }))}>
         <Icon name="changeHistory" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>
       </Button>}
-      <FieldHint id={`${id}-count`} className="ms-auto mt-0 text-end tabular-nums" aria-hidden={length === null}>
-        {length === null ? "\u00a0" : t("project.policyCount", { count: length })}
+      <FieldHint id={`${id}-count`} className="mt-0 tabular-nums [word-break:auto-phrase]" aria-hidden={length === null}>
+        {length === null ? "\u00a0" : `${t("project.policyCount", { count: length })} · ${t("project.policyCost")}`}
       </FieldHint>
     </div>
     {problem && <div className="flex min-w-0 flex-col items-start gap-2">

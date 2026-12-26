@@ -87,7 +87,7 @@
     "diagnostics": "状況を見る",
     "hostCpu": "CPU {{value}}",
     "hostDisk": "ディスクの空き {{value}}",
-    "hostMemory": "メモリの空き {{value}}",
+    "hostMemory": "メモリ {{value}}",
     "hostMinutes_other": "{{count}}分",
     "hostOpen": "見る",
     "hostTight": "PC の負荷が高い",

@@ -37,7 +37,7 @@ test("numbers keep small shares readable and lines break where a value is missin
   expect(formatGigabytes(0.3 * GB, "pt-BR")).toBe("0,3 GB");
   for (const locale of ["en", "ja"]) expect(formatGigabytes(1863 * GB, locale)).toBe("1863 GB");
   const shape = sparkShape([{ at: 0, value: 95 }, { at: 10, value: null }, { at: 20, value: 50 }, { at: 30, value: 60 }],
-    { from: 0, to: 30 }, 90, false, 30, 10, 10);
+    { from: 0, to: 30 }, 90, 30, 10, 10);
   expect(shape.paths).toHaveLength(2);
   expect(shape.bands).toHaveLength(1);
 });
@@ -50,9 +50,12 @@ test("the tab shows this machine, the heaviest Runs with a way to their Task, an
   expect(await screen.findByText(i18n.t("panels:host.calm"))).toBeTruthy();
   expect(screen.getByText(i18n.t("panels:host.facts", { hostname: "workstation", cores: 52, memory: "125 GB" }))).toBeTruthy();
   const heavy = screen.getByRole("region", { name: i18n.t("panels:host.heavy") });
-  const rows = [...heavy.querySelectorAll("[data-host-run], [data-host-outside], [data-host-more]")].map(row => row.firstElementChild!.textContent);
+  const rows = [...heavy.querySelectorAll("[data-host-run], [data-host-outside], [data-host-more]")].map(row => (row as HTMLElement).dataset.hostRun ?? (row.matches("[data-host-outside]") ? "outside" : "more"));
   expect(rows, "heaviest first, with what runs outside alpacawork in the same order")
-    .toEqual(["T1Task 1", i18n.t("panels:host.outside"), "T1Task 2", "T1Task 3", i18n.t("panels:host.moreRuns", { count: 2 })]);
+    .toEqual(["R1", "outside", "R2", "R3", "more"]);
+  const more = within(heavy).getByRole("button", { name: i18n.t("panels:host.moreRuns", { count: 2 }) });
+  fireEvent.click(more);
+  expect([...heavy.querySelectorAll("[data-host-more] [data-host-run]")], "the rest are listed in place").toHaveLength(2);
   expect(screen.getByText(`opus · ${i18n.t("panels:host.worker")}`)).toBeTruthy();
   expect(screen.getByText(i18n.t("panels:host.outsideNames", { names: "chrome-headless · Xorg" }))).toBeTruthy();
   expect(document.querySelector("[data-host-gpu]"), "no GPU, no GPU frame").toBeNull();
@@ -60,12 +63,12 @@ test("the tab shows this machine, the heaviest Runs with a way to their Task, an
   const episode = screen.getByRole("button", { expanded: false });
   fireEvent.click(episode);
   await waitFor(() => expect(request).toHaveBeenCalledWith("host/episode?id=7", expect.anything(), expect.anything()));
-  const detail = episode.parentElement!;
+  const detail = document.getElementById(episode.getAttribute("aria-controls")!)!;
   expect(within(detail).getByText(i18n.t("panels:host.episodeRuns"))).toBeTruthy();
   expect(within(detail).getByText(`opus · vitest ×4 · ${i18n.t("panels:host.whole", { minutes: 10 })}`)).toBeTruthy();
 
   useDialogStore.getState().open("settings", { tab: "host" });
-  fireEvent.click(screen.getByText("Task 1", { selector: "[data-host-run] span" }));
+  fireEvent.click(within(heavy).getByText("Task 1", { selector: "[data-host-run] span" }));
   expect(useDialogStore.getState().dialog).toBeNull();
 });
 
