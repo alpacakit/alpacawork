@@ -59,20 +59,48 @@ test('what is read while the finger carries the card is drawn once the finger is
   expect(draw).toHaveBeenCalledOnce();
 });
 
+/** Past the frame that shows the card let go on its way, when it is answered. */
+const drawn = () => act(() => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve))));
+
+test('a card let go to answer is on its way before it is answered, and is answered once however it is interrupted', async () => {
+  const moved = vi.spyOn(Element.prototype, 'animate');
+  const view = render(<Swipe />);
+  pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointerup', 210);
+  expect(moved.mock.contexts).toContain(document.querySelector('aside'));
+  expect(run).not.toHaveBeenCalled();
+  await drawn();
+  expect(run).toHaveBeenCalledOnce();
+  for (const interrupt of [
+    () => { vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); document.dispatchEvent(new Event('visibilitychange')); },
+    () => window.dispatchEvent(new Event('pagehide')),
+    () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    () => view.rerender(<Swipe identity="two" />),
+  ]) {
+    run.mockClear();
+    pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointerup', 210);
+    act(() => { interrupt(); });
+    expect(run).toHaveBeenCalledOnce();
+    await drawn();
+    expect(run).toHaveBeenCalledOnce();
+  }
+});
+
 for (const admission of ['retained', 'retired'] as const)
-test(`local ${admission} submission captures the release pose then cleans the live panel immediately`, () => {
+test(`local ${admission} submission captures the release pose then cleans the live panel immediately`, async () => {
   let pose = '';
   run.mockImplementationOnce(() => { pose = document.querySelector('aside')!.style.transform; return admission; });
   const back = vi.spyOn(Element.prototype, 'animate');
   render(<Swipe />);
   pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointerup', 210);
+  const set = back.mock.calls.length;
+  await drawn();
   expect(run).toHaveBeenCalledOnce();
   expect(pose).toContain('translateX(160px)');
   const card = document.querySelector('aside')!;
   expect(card.style.transform).toBe('');
   expect(card.hasAttribute('data-carried')).toBe(false);
-  // A card still on screen springs back from the release pose; a retired one has its copy leave instead.
-  expect(back.mock.calls.length > 0).toBe(admission !== 'retired');
+  // A card still on screen springs back; a retired one has its copy leave instead.
+  expect(back.mock.calls.length > set).toBe(admission !== 'retired');
 });
 
 test('transferring implicit capture from a choice to the content keeps the gesture', () => {
@@ -234,7 +262,7 @@ test.each([['another card comes', true], ['it is the last', false]])('a carried 
   expect(card.style.backgroundColor).toBe('');
 });
 
-test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
+test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', async () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
   render(<Swipe />);
   pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointercancel', 210);
@@ -243,6 +271,7 @@ test('a card caught on its way back goes on from where it is, and only the finge
   expect(document.querySelector('aside')!.style.transform).toContain('translateX(175px)');
   // 20px of the finger, flicked or not, is short of answering, though the card is drawn past the line.
   pointer('pointermove', 120); pointer('pointerup', 120);
+  await drawn();
   expect(run).not.toHaveBeenCalled();
 });
 
@@ -251,12 +280,13 @@ for (const [name, to, answers] of [
   ['short of the line', [180, 180], false],
   ['back a little from the line', [210, 206], true],
   ['back further from the line', [210, 180], false],
-] as const) test(`a finger let go ${name} ${answers ? 'answers' : 'takes nothing'}`, () => {
+] as const) test(`a finger let go ${name} ${answers ? 'answers' : 'takes nothing'}`, async () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
   render(<Swipe />);
   pointer('pointerdown', 50); for (const x of to) pointer('pointermove', x);
   pointerClock += 400; // Held still before it is let go.
   pointer('pointerup', to[1]);
+  await drawn();
   expect(run).toHaveBeenCalledTimes(answers ? 1 : 0);
 });
 

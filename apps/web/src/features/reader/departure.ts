@@ -1,5 +1,5 @@
 import { duration, easing, reducedMotion, stillCopy } from "@/lib/motion";
-import { behindPose, coverCard, OUT_OF_FOCUS, paperOf, putAway, takeNextCard } from "./next-card";
+import { behindPose, behindTransform, cardCover, coverCard, OUT_OF_FOCUS, paperOf, putAway, takeNextCard } from "./next-card";
 import { unnameReader } from "./reader-copy";
 import type { Answer } from "./next-question";
 import { LINE_OPEN, stampDrawn, stampLabel, stampPlace } from "./stamp";
@@ -36,6 +36,67 @@ export const departureRelease = (): Release | undefined => {
 /** How far past the screen's edge a carried card goes, its shadow included. */
 const AWAY_PAST = 8;
 
+/** The card as it stands: what it is drawn with, how far a finger has carried it, and where it is laid out. */
+function poseOf(card: HTMLElement) {
+  const style = getComputedStyle(card);
+  const transform = style.transform || "none";
+  const carried = transform === "none" ? 0 : new DOMMatrix(transform).m41;
+  // As laid out, fractions of a pixel included: a rounded copy would shift what stands in its middle and at its right edge.
+  const width = Number.parseFloat(style.width) || card.offsetWidth, height = Number.parseFloat(style.height) || card.offsetHeight;
+  // Laid out where it is drawn, less what moves it (all about its middle): the copy moves by the same.
+  const rect = card.getBoundingClientRect();
+  const [tx = 0, ty = 0] = !style.translate || style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
+  const box = { left: rect.left + (rect.width - width) / 2 - carried - tx, top: rect.top + (rect.height - height) / 2 - ty };
+  return { style, transform, carried, width, height, box };
+}
+
+/**
+ * How a card let go by a finger leaves, from the moment it is let go: on off the screen the way it was carried where it
+ * spans it (`away`), else fading where it was let go, beside other panes and with reduced motion.
+ */
+function goingOff(answer: Answer, { carried, width, box }: ReturnType<typeof poseOf>) {
+  const reduced = reducedMotion(), left = (carried || (answer === "hold" ? -1 : 1)) < 0;
+  if (reduced || width < innerWidth - 1)
+    return { away: false, frames: [{ opacity: 0 }], time: duration(reduced ? "fast" : "fling"), curve: easing("in-out") };
+  const to = left ? -(box.left + width + AWAY_PAST) : innerWidth - box.left + AWAY_PAST;
+  return { away: true, frames: [{ transform: `translateX(${carried}px)` }, { transform: `translateX(${to}px)` }], time: duration("fling"), curve: "linear" };
+}
+
+/** The card a finger has let go of, on its way while what answers it waits for that to be drawn. */
+let setting: { card: HTMLElement; running: Animation[] } | null = null;
+
+/** Ends what setOff has going on `card`, and says since when it has gone (null: not drawn yet, or nothing was set off). */
+function takeOver(card: HTMLElement) {
+  if (setting?.card !== card) return null;
+  const since = setting.running[0]?.startTime ?? null;
+  for (const each of setting.running) each.cancel();
+  setting = null;
+  return since;
+}
+
+/**
+ * Sends a card a finger has let go of on its way at once, as its departure then carries on (flyAway): answering and
+ * copying it take longer than a frame on a phone, and it would stand where it was let go meanwhile. `veil` lies on it
+ * and goes with it; `sheet`, of the stand-in behind, comes nearer as it goes. Returns what stops this for a card that
+ * was not answered after all, saying how far it has gone (null: its departure has taken it over).
+ */
+export function setOff(card: HTMLElement, answer: Answer, veil: HTMLElement | null, sheet: HTMLElement | null) {
+  const pose = poseOf(card), off = goingOff(answer, pose);
+  const timing: KeyframeAnimationOptions = { duration: off.time, easing: off.curve, fill: "forwards" };
+  const cover = cardCover(card);
+  const running = [card, veil, cover?.hidden ? null : cover].flatMap(each => each ? [each.animate(off.frames, timing)] : []);
+  if (sheet) running.push(sheet.animate([{ transform: behindTransform(Math.min(1, Math.abs(pose.carried) / pose.width)) },
+    { transform: behindTransform(1) }], { duration: duration("fling"), easing: "linear", fill: "forwards" }));
+  for (const each of running) void each.finished.catch(() => {});
+  setting = { card, running };
+  return () => {
+    if (setting?.card !== card) return null;
+    const at = poseOf(card).carried;
+    takeOver(card);
+    return at;
+  };
+}
+
 /**
  * The answered card gives way to the next in one rhythm (motion.css, Stamp): the stamp is made whole and rests, still in
  * the middle, over a card out of focus (next-card.tsx); then it goes and the next card rises from behind. The real reader
@@ -54,19 +115,11 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const card = document.querySelector<HTMLElement>("aside[data-reader-mode]");
   if (!card) return null;
   flying?.settle();
+  const since = takeOver(card);
   if (document.visibilityState === 'hidden') return null;
   // Everything is read before anything is placed on the page: a read after that would lay out the copy in the middle of
   // starting the departure.
-  const style = getComputedStyle(card);
-  const viewWidth = innerWidth;
-  const transform = style.transform || "none";
-  const carried = transform === "none" ? 0 : new DOMMatrix(transform).m41;
-  // As laid out, fractions of a pixel included: a rounded copy would shift what stands in its middle and at its right edge.
-  const width = Number.parseFloat(style.width) || card.offsetWidth, height = Number.parseFloat(style.height) || card.offsetHeight;
-  // Laid out where it is drawn, less what moves it (all about its middle): the copy moves by the same.
-  const rect = card.getBoundingClientRect();
-  const [tx = 0, ty = 0] = !style.translate || style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
-  const box = { left: rect.left + (rect.width - width) / 2 - carried - tx, top: rect.top + (rect.height - height) / 2 - ty };
+  const pose = poseOf(card), { style, transform, carried, width, height, box } = pose;
   const reduced = reducedMotion(), paper = paperOf(card);
   // The overview beside it tells of the same card, so it goes over to the next one with it, not under the stamp.
   const beside = reduced ? null : [...document.querySelectorAll<HTMLElement>("[data-widget-right]")].find(each => !card.contains(each) && each.offsetWidth) ?? null;
@@ -129,6 +182,8 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     running.push(animation);
     return animation;
   };
+  /** What setOff has begun goes on from where it has got to, not from the start again. */
+  const goOn = (animation: Animation) => { if (since !== null) animation.startTime = since; };
   const part = (name: string) => mark.querySelector(`[data-stamp-${name}]`)!;
   if (coming > 0) play(ghost, [{ opacity: ghost.style.opacity || 1, translate: ghost.style.translate || "none", scale: style.scale || "none" },
     { opacity: 1, translate: "none", scale: "none" }], 0, coming, outCurve);
@@ -147,16 +202,16 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     play(part("glyph"), [{ strokeDashoffset: LINE_OPEN }, { strokeDashoffset: 0 }], fast * 0.75, draw, turnCurve);
   }
   play(veil, [{ opacity: from?.veil ?? 0 }, { opacity: 1 }], 0, letGo ? fling / 3 : fast, outCurve);
-  const away = letGo && !reduced && width >= viewWidth - 1 ? (carried || (answer === "hold" ? -1 : 1)) < 0 ? -(box.left + width + AWAY_PAST) : viewWidth - box.left + AWAY_PAST : 0;
-  const left = away ? play(ghost, [{ transform }, { transform: `translateX(${away}px)` }], 0, fling, "linear")
-    : play(ghost, [{ opacity: 0 }], letGo ? 0 : go, reduced ? fast : letGo ? fling : base, turnCurve, false);
+  const off = letGo ? goingOff(answer, pose) : null, away = off?.away;
+  const left = off ? play(ghost, off.frames, 0, off.time, off.curve, off.away) : play(ghost, [{ opacity: 0 }], go, reduced ? fast : base, turnCurve, false);
+  goOn(left);
   play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
   if (told) play(told.copy, [{ opacity: 1 }, { opacity: 0 }], up, fast, "linear", false);
   for (const each of covers) play(each, [{ opacity: 1 }, { opacity: 0 }], up, reduced ? fast : rise * 0.8, reduced ? "linear" : riseCurve, false);
   if (next && sheet) {
     const start = behindPose(Math.min(1, Math.abs(carried) / width)), waits = behindPose(1);
     for (const each of [card, sheet]) {
-      play(each, letGo ? [start, waits] : [waits, waits], 0, fling, "linear");
+      goOn(play(each, letGo ? [start, waits] : [waits, waits], 0, fling, "linear"));
       play(each, [waits, { translate: "0px 0px", scale: "1" }], up, rise, riseCurve, false);
     }
     play(next.behind, [{ opacity: 1 }, { opacity: 0 }], up, rise * 2 / 3, turnCurve, false);
