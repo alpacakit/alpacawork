@@ -193,7 +193,7 @@ describe("deliverable media slider", () => {
   test("DeliverableStage and CheckStage open the shared slider across media parts and NG/OK pairs", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
     const calls = mockDeliverableTransport();
-    const stageView = render(<TestWorkspace><DeliverableStage target={{ kind: "deliverable", id: "D1", version: 2, mode: "whole" }} /></TestWorkspace>);
+    const stageView = render(<TestWorkspace><DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D1", version: 2, mode: "whole" }} /></TestWorkspace>);
     await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))).toBe(true));
     await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))!.answer(FRAME_D1_V2));
 
@@ -310,7 +310,7 @@ describe("deliverable media slider", () => {
     };
     const view = render(
       <TestWorkspace>
-        <DeliverableStage target={{ kind: "deliverable", id: "D1", version: 2, mode: "compare", against: 1 }} />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D1", version: 2, mode: "compare", against: 1 }} />
       </TestWorkspace>,
     );
     await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))).toBe(true));
@@ -350,7 +350,7 @@ describe("deliverable media slider", () => {
     const part = { label: "phone", role: "whole" as const, kind: "file" as const, path: "phone.png", ref: null };
     const { container } = render(
       <TestWorkspace>
-        <DeliverablePartCompare id="D1" fromVersion={1} toVersion={2} toVerdictBadge="ng"
+        <DeliverablePartCompare onFollow={() => {}} id="D1" fromVersion={1} toVersion={2} toVerdictBadge="ng"
           pair={{ label: "phone", status: "unchanged", from: part, to: part, diff: null }} />
       </TestWorkspace>,
     );
@@ -389,7 +389,7 @@ describe("deliverable media slider", () => {
     const calls = mockDeliverableTransport();
     const { container } = render(
       <TestWorkspace>
-        <DeliverableStage target={{ kind: "deliverable", id: "D1", version: 2, mode: "whole" }} />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D1", version: 2, mode: "whole" }} />
       </TestWorkspace>,
     );
     const request = (predicate: (url: string) => boolean) => waitFor(() => {
@@ -425,7 +425,7 @@ describe("deliverable media slider", () => {
     const labels = [...Array.from({ length: 23 }, (_, index) => `item-${String(index + 1).padStart(2, "0")}`), "last-item"];
     const { container } = render(
       <TestWorkspace>
-        <DeliverableStage target={{ kind: "deliverable", id: "D1" }} />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D1" }} />
       </TestWorkspace>,
     );
     await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))).toBe(true));
@@ -470,7 +470,7 @@ describe("deliverable media slider", () => {
     const labels = [...Array.from({ length: 23 }, (_, index) => `item-${String(index + 1).padStart(2, "0")}`), "last-item"];
     const { container } = render(
       <TestWorkspace>
-        <DeliverableStage presentation="panel" target={{ kind: "deliverable", id: "D1" }} />
+        <DeliverableStage onFollow={() => {}} presentation="panel" target={{ kind: "deliverable", id: "D1" }} />
       </TestWorkspace>,
     );
     await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))).toBe(true));
@@ -625,7 +625,7 @@ describe("deliverable media slider", () => {
 
     const { container } = render(
       <TestWorkspace>
-        <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 4, mode: "compare" }} />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D2", version: 4, mode: "compare" }} />
       </TestWorkspace>,
     );
 
@@ -742,7 +742,7 @@ describe("deliverable media slider", () => {
 
     render(
       <TestWorkspace data={data}>
-        <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 1 }} presentation="panel" />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D2", version: 1 }} presentation="panel" />
       </TestWorkspace>,
     );
 
@@ -760,7 +760,7 @@ describe("deliverable media slider", () => {
     const calls = mockDeliverableTransport();
     const { container } = render(
       <TestWorkspace>
-        <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 1 }} />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D2", version: 1 }} />
       </TestWorkspace>,
     );
 

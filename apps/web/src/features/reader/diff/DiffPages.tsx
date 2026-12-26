@@ -13,6 +13,7 @@ import { taskFilesLink } from "@/data/task-file-url";
 import type { TaskFile } from "@/domain/task-files";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { CodeBlock, SMALL_MARK } from "../CodeBlock";
 import { ExternalLinkLine } from "../ExternalLinkLine";
@@ -93,8 +94,6 @@ export function SummaryCounts({ summary, className, quiet }: { summary: DiffSumm
       <DiffLineCounts added={summary.added} deleted={summary.deleted} /></span></span>;
 }
 
-const ignoreFollow = () => {};
-
 /** A deliverable or comparison displays its saved file changes in patch order. */
 export function UnifiedFileDiff({
   diff,
@@ -104,7 +103,7 @@ export function UnifiedFileDiff({
   showSource,
   full = true,
   textHighlight,
-  onFollow = ignoreFollow,
+  onFollow,
 }: {
   diff: string;
   parsedDiff?: ReadDiff;
@@ -113,7 +112,7 @@ export function UnifiedFileDiff({
   showSource: boolean;
   full?: boolean;
   textHighlight?: DiffTextHighlight | null;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
 }) {
   const parsed = useMemo(() => parsedDiff ?? readDiff(diff), [parsedDiff, diff]);
   const renderProse = useMemo(
