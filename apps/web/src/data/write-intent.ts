@@ -137,6 +137,14 @@ function finish(key: string, attempt: string, status: WriteIntent["status"], err
 /** A write still under way: waiting to go, going, or gone without a known result. Nothing else may start beside it. */
 export const isLiveWrite = (status: WriteIntent["status"] | undefined) => status === "waiting" || status === "pending" || status === "unconfirmed";
 
+/** Whether a write about this Task has gone out and has not been answered yet. */
+export function sendingOnTask(entries: Record<string, WriteIntent>, root: string, task: string): boolean {
+  return Object.entries(entries).some(([key, entry]) => {
+    const parts = intentKeyParts(key);
+    return entry.status === "pending" && parts.root === root && parts.about === task;
+  });
+}
+
 export function busyOnTask(entries: Record<string, WriteIntent>, key: string): boolean {
   const { root, about: task } = intentKeyParts(key);
   if (task === null) return false;

@@ -13,6 +13,7 @@ import { answersIn,documentSchema } from "../src/features/coordinator/editor/doc
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useDialogStore } from "../src/state/dialog-store";
+import { intentKey, useWriteIntentStore, type WriteIntent } from "../src/data/write-intent";
 import { Reader } from "../src/features/reader/Reader";
 import { useHistoryEvent } from "../src/state/history-event";
 import { TaskAbout } from "../src/features/reader/TaskAbout";
@@ -237,6 +238,32 @@ test.each(["is read", "fails"])("a Task's new state waits for the History read o
   // Never one without the other.
   expect(drawn).not.toContain("true true");
   expect(drawn).not.toContain("false false");
+});
+
+test("a Task's new state after the person's own write is drawn without waiting for History", async () => {
+  queryClient.clear();
+  onTestFinished(() => { queryClient.clear(); useWriteIntentStore.setState({ entries: {} }); });
+  const events = historyFixture([{ id: "Lreview", kind: "review", state: "waiting", title: "Done" }]);
+  const data = screenData(tree({ history: { T1: events } })), index = indexOf(tree({}));
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const waiting = () => document.querySelector('[data-report-key="log:T1:Lreview"] [data-rail-line].bg-current');
+  const view = (task: (typeof data.tasks)[number]) => <TestWorkspace data={data}>
+    <LiveReportFeed task={task} people={data.people} onFollow={() => {}} />
+  </TestWorkspace>;
+  const screenOf = render(view(data.tasks[0]!));
+  expect(waiting()).toBeNull();
+
+  // The write goes out and is answered; the record it changed arrives, History not yet.
+  const key = intentKey(index.root, "task/report", "T1");
+  act(() => useWriteIntentStore.setState({ entries: { [key]: { status: "pending" } as WriteIntent } }));
+  act(() => useWriteIntentStore.setState({ entries: {} }));
+  act(() => {
+    receivePatch(queryClient, serverPatch(index, [], { view: ["T1"], history: ["T1"] }));
+    screenOf.rerender(view({ ...data.tasks[0]!, state: "waiting", ball: userBall("review", "Lreview", at), hash: "b".repeat(64) }));
+  });
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(waiting()).not.toBeNull();
 });
 
 /** For one test; the language goes back after it. */

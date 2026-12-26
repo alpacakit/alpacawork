@@ -43,6 +43,7 @@ import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, use
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { TaskDetail } from "@/data/types";
+import { sendingOnTask, useWriteIntentStore } from "@/data/write-intent";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents, type EndAgent, type EndAgentName } from "@/domain/end-agent";
@@ -328,8 +329,10 @@ function drawnRows<T>(shown: T[], now: T[], key: (row: T) => string): T[] {
  * The record, its Runs and History arrive one after another, and one event drawn as each arrives moves the column
  * several times. While the History the record asks for is on its way, what is drawn stays whole (but for drawnRows);
  * it is then let go in one. A feed just opened, shown again or with no History yet waits for nothing.
+ * Nor does anything wait after the person's own write (`sending`): what they did is shown as it arrives, whichever of
+ * the answer, the record and History comes first, for as long as anything is ever held.
  */
-function useDrawnTogether(current: FeedFacts, waiting: boolean): FeedFacts {
+function useDrawnTogether(current: FeedFacts, waiting: boolean, sending: boolean): FeedFacts {
   const [overdue, setOverdue] = useState(false);
   useEffect(() => {
     if (!waiting) return;
@@ -337,8 +340,15 @@ function useDrawnTogether(current: FeedFacts, waiting: boolean): FeedFacts {
     return () => { clearTimeout(timer); setOverdue(false); };
   }, [waiting]);
   const [shown, setShown] = useState(current);
+  const [wrote, setWrote] = useState(sending);
+  if (sending && !wrote) setWrote(true);
+  useEffect(() => {
+    if (sending || !wrote) return;
+    const timer = setTimeout(() => setWrote(false), HISTORY_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [sending, wrote]);
   let next = current;
-  if (waiting && !overdue && shown.pages && shown.reveal === current.reveal && shown.historyQuery === current.historyQuery
+  if (waiting && !sending && !wrote && !overdue && shown.pages && shown.reveal === current.reveal && shown.historyQuery === current.historyQuery
     && shown.task.id === current.task.id) {
     const runs = drawnRows(shown.runs, current.runs, placementOf), work = drawnRows(shown.work, current.work, childOf);
     next = runs === shown.runs && work === shown.work ? shown : { ...shown, runs, work };
@@ -360,7 +370,8 @@ function Feed({ task, people, waiting, ...rest }: FeedSourceProps) {
   const everyone = usePeopleFor(taskId, true), status = usePeopleStatusFor(taskId), turnStart = useLiveTurnStart(taskId);
   const current = useMemo((): FeedFacts => ({ task, people, status, turnStart, runs: working(taskId, everyone), work: childWork(taskId, everyone),
     pages: heldPages, reveal, historyQuery }), [task, people, status, turnStart, taskId, everyone, heldPages, reveal, historyQuery]);
-  const together = useDrawnTogether(current, waiting);
+  const sending = useWriteIntentStore(state => sendingOnTask(state.entries, root, taskId));
+  const together = useDrawnTogether(current, waiting, sending);
   const deferred = useDeferredValue(together);
   // Ordinary updates can draw later. Install live-work changes and reveal catch-up synchronously.
   const drawn = together.pages && deferred.pages && deferred.reveal === together.reveal && deferred.historyQuery === together.historyQuery

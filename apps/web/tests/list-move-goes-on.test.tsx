@@ -819,6 +819,47 @@ test("a row arriving under a card at the same time is neither held behind an emp
   expect(move("foot", "transform")).toBeUndefined();
 });
 
+/** A card that hands its place to a taller row, over a row that the change pushes down. */
+function Handoff({ done }: { done: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [done]);
+  return <div ref={box}>
+    {done ? <div key="report" data-motion-key="report"><div data-fold-surface=""><p>words</p></div></div>
+      : <div key="card" data-motion-key="card" style={{ position: "relative" }}><div data-motion-ground>work</div></div>}
+    <div data-motion-key="row" />
+  </div>;
+}
+
+test("a row taking a card's place shows its surface at once and only its words later, over a card that fades unfolded", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let pushed = 30, now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const [top, height] = this.matches("[data-motion-key=row]") ? [pushed, 30] : this.matches("[data-motion-key]") ? [0, pushed] : [0, 0];
+    return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const drawn: { on: Element; frames: Keyframe[] }[] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push({ on: this, frames });
+    return { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}),
+      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
+  } as Element["animate"];
+  const view = render(<Handoff done={false} />);
+  drawn.splice(0);
+  pushed = 100;
+  now += 2000;
+  view.rerender(<Handoff done />);
+  const faded = drawn.filter(each => each.frames[0]!.opacity === 0).map(each => each.on);
+  expect(faded).toContain(view.container.querySelector("p"));
+  expect(faded.filter(on => on.matches("[data-motion-key=report], [data-fold-surface]"))).toEqual([]);
+  // The card's picture stays where it stands: nothing under it closes up.
+  const lifts = drawn.flatMap(each => each.frames.flatMap(frame => frame.translate ?? []));
+  expect(lifts.length).toBeGreaterThan(0);
+  expect(new Set(lifts)).toEqual(new Set(["0px 0px"]));
+});
+
 test("continuous ResizeObserver ticks during a height transition skip per-frame measurement and settle once on transitionend", () => {
   vi.useFakeTimers();
   onTestFinished(() => { vi.useRealTimers(); });

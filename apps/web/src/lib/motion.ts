@@ -2305,6 +2305,11 @@ const REVEAL = "list-reveal";
  * part show at once over that room, and its old foot go at once when it shrinks). A ground draws nothing past its sides.
  */
 const groundOf = (item: HTMLElement) => item.querySelector<HTMLElement>(":scope > [data-motion-ground]");
+/** What a box says apart from the surfaces in it (`data-fold-surface`, a box with a ground of its own): all of it where
+ * there is none. */
+const wordsOf = (box: Element): Element[] => box.querySelector("[data-fold-surface]")
+  ? [...box.children].flatMap(child => child.matches("[data-fold-surface]") ? [...child.children].flatMap(wordsOf) : wordsOf(child))
+  : [box];
 /** How far an item's drawn foot stands above where it is (its clip `inset(top sides foot …)`), or below it (a ground drawn on past it, `footUnder`), now. */
 const footOff = (box: HTMLElement) => {
   const style = getComputedStyle(box);
@@ -2603,19 +2608,20 @@ type Spot = { begun: number; top: number; height: number; stuck: boolean; item: 
 /** Where an item is drawn as the frame's change is made, before the list moves it. */
 const seenAt = ({ top, begun }: Spot) => top + begun;
 /**
- * A picture of a card or a card's row that has gone folds up from its foot on the step and curve of what closes up under
- * it, so its edge and they move as one, and fades over the whole of that move. With something coming into its place
- * (`crossed`), it has faded by half of it instead, so the two words are not read over each other. What stands out of its
- * sides or top (a mark on the rail) stays drawn until the fold reaches it. An item already drawn over its place counts
- * as coming into it: the card gives way to what was moving through it when it left.
+ * A picture of a card or a card's row that has gone moves its foot with what stands under it: it folds up by as much as
+ * that closes up (`closes`, not at all where that stays or is pushed down), on the same step and curve, so its edge and
+ * what is under it move as one and no empty place opens between them. It fades over the whole of that move. With
+ * something coming into its place (`crossed`), it has faded by half of it instead, so the two words are not read over
+ * each other. What stands out of its sides or top (a mark on the rail) stays drawn until the fold reaches it. An item
+ * already drawn over its place counts as coming into it: the card gives way to what was moving through it when it left.
  */
-function foldAway(picture: HTMLElement, height: number, timing: KeyframeAnimationOptions, crossed = false) {
+function foldAway(picture: HTMLElement, closes: number, timing: KeyframeAnimationOptions, crossed = false) {
   // Folded by lifting it under a clip that stands still on it: what comes up under it moves on the compositor, and so
   // must its foot (`liftDrawn`).
   picture.style.clipPath = LIFT_CUT;
   // Added to a translation of its own only: an added one is drawn off the compositor, behind the foot it is to hold against.
   for (const [box, way] of [[picture, -1], ...[...picture.children].map(child => [child, 1] as const)] as const)
-    box.animate([liftDrawn(way)(0), liftDrawn(way)(height)],
+    box.animate([liftDrawn(way)(0), liftDrawn(way)(closes)],
       { ...timing, fill: "both", composite: way > 0 && moversOf(box as HTMLElement).translate ? "add" : "replace" });
   return picture.animate([{ opacity: 1 }, { opacity: 0 }], crossed
     ? { ...half(timing), easing: "linear", fill: "forwards" }
@@ -2628,14 +2634,15 @@ const isGone = (node: Node) => node instanceof Element && node.hasAttribute(GONE
 const half = (timing: KeyframeAnimationOptions): KeyframeAnimationOptions => ({ ...timing, duration: Number(timing.duration) / 2 });
 /**
  * The items that have gone from the list, each drawn where it stood and going as the items under it close up, so they
- * do not glide up through an empty place: a card (an item on a ground) folds away (`foldAway`, on `move`), a row fades.
+ * do not glide up through an empty place: a card (an item on a ground) folds by what closes up (`foldAway`, on `move`)
+ * and fades, a row fades.
  * Each is a picture only: no key, no pointer, unseen by assistive technology. The pictures stand in what the item stood
  * in (`holds`: the positioned item around it, or else the list) and are placed from its top left corner, so whatever
  * moves that (a scroll, a section above unfolding, a card's own move) takes them along. They stand in a box of no size
  * whose overflow is only drawn (`contain: layout`): one reaching past the list's foot lengthens no scroll.
  */
 function fadeOut(gone: Map<HTMLElement, Spot>, holds: (spot: Spot) => { place: HTMLElement; top: number; left: number },
-    timing: KeyframeAnimationOptions, move: KeyframeAnimationOptions, crossed: boolean) {
+    timing: KeyframeAnimationOptions, move: KeyframeAnimationOptions, crossed: boolean, closes: (spot: Spot) => number) {
   const boxes = new Map<HTMLElement, HTMLElement>();
   const boxIn = (place: HTMLElement) => {
     const made = boxes.get(place);
@@ -2661,7 +2668,7 @@ function fadeOut(gone: Map<HTMLElement, Spot>, holds: (spot: Spot) => { place: H
     // A row is gone in the first half of the move, so its words and those coming into its place are seldom drawn over
     // each other; a card's foot is cut where they come, so it is seen folding all the way.
     const card = groundOf(item);
-    const going = card ? foldAway(item, spot.height, move, crossed)
+    const going = card ? foldAway(item, closes(spot), move, crossed)
       : item.animate([{ opacity: 1 }, { opacity: 0 }], { ...half(timing), fill: "forwards" });
     // A card stays until it has folded, not only faded.
     const done = card ? Promise.all(item.getAnimations().map(each => each.finished)) : going.finished;
@@ -3596,13 +3603,23 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
     // A ground's foot put in its item is no change to plan for.
     watcher.current?.takeRecords();
-    // Where something is drawn going. What appears does so at once, except there: it waits until that has gone, so one
-    // set of words is never drawn over another.
+    // Where something is drawn going. What appears fades in whole, except there: its ground stands at once, so no empty
+    // place is seen, and its words wait until those going have gone, so one set of words is never drawn over another.
     let went: readonly Spot[] = [];
     const appear = (item: HTMLElement) => {
       const to = now.get(keysOf(item)[0]!)!;
       const over = went.some(spot => to.top < spot.top + spot.height - 1 && to.top + to.height > spot.top + 1);
-      item.animate([{ opacity: 0 }, { opacity: 1 }], over ? { ...fade, delay: Number(half(timing).duration), fill: "backwards" } : fade);
+      if (!over) item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+      else for (const words of wordsOf(item))
+        words.animate([{ opacity: 0 }, { opacity: 1 }], { ...half(fade), delay: Number(half(timing).duration), fill: "backwards" });
+    };
+    // How far what stood under a place closes up: the first item that was below it and stays, or the list's own foot
+    // where none does.
+    const closes = (spot: Spot) => {
+      let under: { top: number; to: Spot } | null = null;
+      for (const { top, to } of ways.values())
+        if (!to.stuck && to.within[0] === spot.within[0] && top >= spot.top + spot.height - 1 && (!under || top < under.top)) under = { top, to };
+      return Math.min(spot.height, Math.max(0, under ? under.top - seenAt(under.to) : tall - root.offsetHeight));
     };
     // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
     // of what moved too far to be seen going.
@@ -3620,7 +3637,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
           if (!holder) return { place: root, top: spot.top, left: spot.left };
           const { item } = holder;
           return { place: item, top: spot.top - drawnFrom(item) - item.clientTop, left: spot.left - holder.left - item.clientLeft };
-        }, fade, timing, crossed);
+        }, fade, timing, crossed, closes);
         for (const item of unfolded) appear(item);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
