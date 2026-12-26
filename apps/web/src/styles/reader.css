@@ -285,7 +285,7 @@
   .flow-seat[data-live] { color: var(--flow-working); }
   button.flow-seat {
     border-radius: var(--radius-control);
-    transition: background var(--motion-base) var(--ease-out), color var(--motion-base) var(--ease-out);
+    transition: color var(--motion-base) var(--ease-out);
   }
   @media (hover: hover) {
     button.flow-seat:hover { color: var(--ink); }

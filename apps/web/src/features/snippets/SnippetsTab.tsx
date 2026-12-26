@@ -107,7 +107,7 @@ function Rows({ children }: { children: ReactNode }) {
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
   return <li className="col-span-full grid grid-cols-subgrid">
     <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
-      className="col-span-full grid grid-cols-subgrid focus:bg-hover">
+      className="col-span-full grid grid-cols-subgrid focus:[--row-ground:var(--hover)]">
       <SnippetFace snippet={snippet} shown={shown} />
     </SettingLinkRow>
   </li>;

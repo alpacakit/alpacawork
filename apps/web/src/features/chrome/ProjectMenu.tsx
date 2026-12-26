@@ -245,7 +245,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
       </button>
     );
     return <div key={value ?? "all"} role="none"
-      className={cn("flex items-center rounded-control", hasSlot && "pe-1 narrow:pe-0", current ? "bg-tint" : "hover:bg-hover")}>
+      className={cn("flex items-center rounded-inner", hasSlot && "pe-1 narrow:pe-0", current ? "bg-tint" : "hover:bg-hover")}>
       {settings ? <>
         {itemBtn()}
         {/* Fixed trailing slot in normal flow shared by every row so counts never shift when selection changes. */}

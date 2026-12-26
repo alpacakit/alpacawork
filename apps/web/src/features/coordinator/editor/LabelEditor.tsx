@@ -625,14 +625,14 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
 
   // The gear that opens the snippets in Settings, as the gear in other heads opens theirs.
   const manage = menu?.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-    onClick={() => manageSnippets(menu)} className={byFinger ? 'ml-auto' : '-mr-2'}><Icon name="settings" className="size-3.5" /></Button>;
+    onClick={() => manageSnippets(menu)} className={cn('rounded-inner', byFinger ? 'ml-auto' : '-mr-2')}><Icon name="settings" className="size-3.5" /></Button>;
 
   return <div ref={frame} className={EDITOR_FRAME_CLASS}>
     <div data-label-editor className={EDITOR_SCROLL_CLASS} style={{ maxHeight: editorMaxHeight(tall, yielding) }}>
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className={LABEL_LAYER_CLASS} />
     </div>
-    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-box border border-lit-line surface-raised p-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
+    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) frame-box-1 frame-lined border-lit-line surface-raised text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
           the first row below, its name centred on it. By finger the rows take the head's room: the gear stands at the foot. */}
       {!byFinger && <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}{manage}</div>}
@@ -650,7 +650,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
       <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto pointer-coarse:max-h-none', SNIPPET_COLUMNS) : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('min-h-(--control) w-full items-center gap-2 rounded-control px-2 py-1.5 text-left aria-selected:bg-tint pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('min-h-(--control) w-full items-center gap-2 rounded-inner px-2 py-1.5 text-left aria-selected:bg-tint pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
       {(!!menu.categories?.length || byFinger && manage && !menu.query) && <div className="mt-1 flex flex-none items-center border-t border-line pt-1">
         {!!menu.categories?.length && <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps} className={cn(chipRowProps.className, 'min-w-0 flex-1')}>

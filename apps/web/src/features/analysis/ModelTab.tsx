@@ -76,8 +76,8 @@ function RuleResults({ project, span, size, read, note }: Place & { size?: strin
         rowKey={row => row.key} sort="total" name={row => <>{row.label ?? t("panels:models.default")}{!project && row.project && <small className="text-xs font-normal text-soft">{projects.get(row.project)}</small>}</>}
         note={row => order(row.order)}
         detail={row => <RuleDetail project={project} span={span} size={size} rule={row} />} />
-      {rows.length > SHOWN_RULES && <MoreLine open={all} onClick={() => setAll(!all)}
-        label={all ? t("work.fewer") : t("work.more", { count: rows.length - SHOWN_RULES })} />}
+      {rows.length > SHOWN_RULES && <div className="mt-1"><MoreLine open={all} onClick={() => setAll(!all)}
+        label={all ? t("work.fewer") : t("work.more", { count: rows.length - SHOWN_RULES })} /></div>}
       <LinkButton onClick={() => setFilters({ change: undefined }, "change")}>{t("rules.changes")}</LinkButton>
     </>;
   }}</ReadPart></Section>;
@@ -156,7 +156,7 @@ function Makers({ project, span, query, read, filtered }: Place & { query: Compa
       <Note className="mb-3 text-sm [overflow-wrap:anywhere]">{base && enough.length > 1 ? t("compare.baseNote", { count: counted.all, model: base }) : t("compare.of", { count: counted.all })}</Note>
       {points.length > 1 && <Scatter points={points} left={enough.filter(row => !points.some(point => point.key === row.key)).map(row => row.key)} yName={good} xName={relative} open={openRow} />}
       {tableOf(enough.length ? enough : rest)}
-      {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && tableOf(rest)}</>}
+      {enough.length > 0 && rest.length > 0 && <><div className="mt-1"><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} /></div>{few && tableOf(rest)}</>}
     </>;
   }}</ReadPart>;
 }

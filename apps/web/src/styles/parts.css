@@ -17,19 +17,26 @@
   &:focus-visible { outline-offset: var(--focus-offset); }
 }
 
+/* The keyboard's ring drawn along the inside of what stands for the focused element (its ::after). */
+@utility ring-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
 /* A press stretched over its whole row (the nearest positioned box): the keyboard's ring goes round the row, not round
-   the words that take the focus. What else in the row is pressed or pointed at stands over it (`relative z-1`). */
+   the words that take the focus, where the row's ground stands (`row-ground`). What else in the row is pressed or
+   pointed at stands over it (`relative z-1`). */
 @utility focus-cover {
   &::after {
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: var(--radius-control);
+    @apply rounded-inner;
   }
   &:focus-visible { outline-style: none; }
   :root[data-input="keyboard"] &:focus-visible::after {
-    outline: var(--focus-ring-width) solid var(--focus-ring);
-    outline-offset: calc(-1 * var(--focus-ring-width));
+    inset-block: var(--row-room, 0px);
+    @apply ring-within;
   }
 }
 
@@ -89,16 +96,53 @@
     pointer-events: none;
   }
 }
-/* A row pressed as a whole, the one look of it: the row's room, and a menu row's rounded ground under the pointer. */
-@utility row-press {
-  @apply row-inset focus-inset;
-  /* A button takes its content's width otherwise. */
-  width: 100%;
-  border-radius: var(--radius-control);
+/* The frame round a settings list's rows: its room is at its sides only, as each row keeps its own over and under it. */
+@utility row-frame {
+  @apply frame-box-1 frame-lined;
+  --row-inset: --spacing(2);
+  padding-block: 0;
+}
+/* A menu's frame whose groups of rows keep the 4px themselves, so the line between two groups runs from edge to edge. */
+@utility group-frame {
+  @apply frame-box-1 frame-lined;
+  padding: 0;
+}
+/* The ground of a row between lines, lit by --row-ground. It keeps as far from the lines over and under the row as a
+   settings list's frame keeps it from its sides, so its corners follow the frame's (`rounded-inner`) in the first and
+   the last row and clear the straight lines in every other. The press is still the whole row. */
+@property --row-ground { syntax: "*"; inherits: false; }
+@utility row-ground {
+  --row-room: --spacing(1);
+  :where(&) { position: relative; }
+  isolation: isolate;
+  &::after {
+    --row-ground: inherit;
+    content: "";
+    position: absolute;
+    inset: var(--row-room) 0;
+    z-index: -1;
+    @apply rounded-inner;
+    background-color: var(--row-ground, transparent);
+    pointer-events: none;
+    @apply transition-hover;
+  }
+}
+/* A press that is a row between lines, whatever sets its sides (`hang`, `row-press`): its ground under the pointer, and
+   its ring where the ground stands. */
+@utility row-lit {
+  @apply row-ground;
   cursor: pointer;
   @variant hover {
-    background-color: var(--hover);
+    --row-ground: var(--hover);
   }
+  &:focus-visible { outline-style: none; }
+  :root[data-input="keyboard"] &:focus-visible::after { @apply ring-within; }
+}
+/* A row of a settings list pressed as a whole: the row's own room at its sides, lit as every such row is. */
+@utility row-press {
+  @apply row-inset row-lit;
+  /* A button takes its content's width otherwise. */
+  width: 100%;
 }
 
 /* Words boxed from their capitals to their baseline, so a row that centres its items (items-center, place-items-center)

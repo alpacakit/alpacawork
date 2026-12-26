@@ -8,7 +8,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { decimalText, format, share } from "./format";
 import { KeptIn, useKept } from "./kept";
-import { ModelName, OpenMark, PRESS_ROW, TIP_NEAREST, tipOpens } from "./parts";
+import { ModelName, OpenMark, LINED_ROW, TIP_NEAREST, tipOpens } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
@@ -144,7 +144,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
       const look = cn(grid, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
       return <div key={key} role="rowgroup" className="border-b border-line">
         {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
-          onClick={act} className={cn(look, "focus-inset narrow:min-h-11", PRESS_ROW)}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
+          onClick={act} className={cn(look, "narrow:min-h-11", LINED_ROW)}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
         {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3"><KeptIn name={key}>{detail(row)}</KeptIn></div></DisclosureBody>}
       </div>;
     })}

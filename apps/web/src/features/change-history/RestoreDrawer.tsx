@@ -248,7 +248,7 @@ export function RestoreDrawer({
                       <DisclosureRow
                         open={minorOpen}
                         onClick={() => setMinorOpen((openState) => !openState)}
-                        className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11"
+                        className="hang row-lit min-h-9 text-xs text-muted active:[--row-ground:var(--press)] narrow:min-h-11"
                       >
                         <span>
                           {t("restore.minorToggle", {

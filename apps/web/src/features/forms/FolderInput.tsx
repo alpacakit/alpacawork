@@ -329,7 +329,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     }
     go(to);
   };
-  const row = "flex min-h-(--control) w-full items-center gap-2 rounded-control px-2 text-left text-sm hover:bg-hover narrow:min-h-11 narrow:text-md";
+  const row = "flex min-h-(--control) w-full items-center gap-2 rounded-inner px-2 text-left text-sm hover:bg-hover narrow:min-h-11 narrow:text-md";
 
   // The field, Choose and the list are one control: it is left (onBlur) only when the focus goes outside all of them.
   return <div className={cn("flex flex-col gap-1.5", className)}
@@ -364,7 +364,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
       {/* Hidden, not removed, when the field is left: a node removed while the focus is between two elements makes
           the dialog take the focus back to itself (Radix FocusScope), so Tab would not reach the next control. */}
       {offered.length > 0 && <ul id={`${id}-offered`} role="listbox" hidden={!offering} aria-label={t("folderInput.offered")}
-        className="absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-[13.5rem] list-none overflow-auto rounded-box border border-lit-line surface-raised p-1 shadow-float">
+        className="absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-[13.5rem] list-none overflow-auto frame-box-1 frame-lined border-lit-line surface-raised shadow-float">
       {offered.map((name, at) => <li key={name} id={`${id}-offered-${at}`} role="option" aria-selected={at === active}
         onMouseDown={(event) => event.preventDefault()} onClick={() => take(name)}
         className={cn(row, "cursor-pointer", at === active && "bg-tint hover:bg-tint")}>

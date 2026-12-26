@@ -8,7 +8,7 @@ import { ColumnName, usd } from "./CompareParts";
 import { PageTail, RowId } from "./DetailRows";
 import { instant } from "./format";
 import { ARRANGED, NOT_ARRANGED, SEARCHED, useKept, type Arranged } from "./kept";
-import { OpenMark, PRESS_ROW } from "./parts";
+import { OpenMark, LINED_ROW } from "./parts";
 import type { Reading } from "./swap";
 import { Shown } from "./today";
 
@@ -60,7 +60,7 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
         <Shown current={!query.isPlaceholderData && !query.behind} className={line}><ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
           <button type="button" data-unit-row={row.id}
             onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
-            className={cn(line, PRESS_ROW, "min-h-(--control) items-baseline gap-y-0.5 py-1.5 text-sm")}>
+            className={cn(line, LINED_ROW, "min-h-(--control) items-baseline gap-y-0.5 py-1.5 text-sm")}>
             <RowId id={row.id} />
             <span className="min-w-0 text-base @max-pane-sm/list:order-first @max-pane-sm/list:col-span-full">
               <span dir="auto" className="block truncate">{row.title}</span>

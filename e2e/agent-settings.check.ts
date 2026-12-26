@@ -81,6 +81,18 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await page.getByRole('tab', { name: 'Models' }).click();
   const unchanged = page.getByRole('button', { name: 'Edit "Default"', exact: true });
   const available = await unchanged.innerText();
+  // The ground under a pointed row keeps one room to its frame, and its corner is the frame's less that room.
+  const pointed = page.locator('[data-model-order]:visible').first();
+  await pointed.hover();
+  const corner = await pointed.evaluate(element => {
+    const frame = element.closest('[data-slot="setting-list"]')!, row = element.closest('.row-ground')!;
+    const outer = frame.getBoundingClientRect(), box = row.getBoundingClientRect(), ground = getComputedStyle(row, '::after');
+    return { painted: ground.backgroundColor !== 'rgba(0, 0, 0, 0)', side: box.left + parseFloat(ground.left) - outer.left, top: box.top + parseFloat(ground.top) - outer.top,
+      radius: parseFloat(ground.borderTopLeftRadius), frame: parseFloat(getComputedStyle(frame).borderTopLeftRadius) };
+  });
+  expect(corner.painted).toBe(true);
+  expect(corner.top).toBeCloseTo(corner.side, 0);
+  expect(corner.radius).toBeCloseTo(corner.frame - corner.side, 0);
   // The Models tab's bar stands at all times, and says so once everything is saved.
   await expect(save(page)).toBeDisabled();
   await page.getByRole('button', { name: 'Edit "Coordinator AI"', exact: true }).click();

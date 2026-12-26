@@ -84,11 +84,11 @@ function PopoverAnchor({ ref, virtualRef, asChild, ...props }: Omit<React.Compon
  * What a popover's box keeps round what it holds.
  * - default: its words on the menu's line (`pane-menu`), for a note or a small form
  * - menu:    4px, for rows that pad themselves, so their ground stands 4px in from the edge
- * - groups:  none, for groups of rows that pad themselves and are ruled off from edge to edge
+ * - groups:  none, for a menu in groups that keep the 4px themselves and are ruled off from edge to edge
  * - card:    16px, for a headed card of words and figures; 12px over a heading that holds a button, as that line is as
  *            high as the button and the title then stands as far from the top as from the side
  */
-const PAD = { default: "px-pane py-3", menu: "p-1", groups: "p-0", card: "p-4 has-[>h2_button]:pt-3" } as const;
+const PAD = { default: "px-pane py-3", menu: "frame-box-1 frame-lined", groups: "group-frame", card: "p-4 has-[>h2_button]:pt-3" } as const;
 export type PopoverPad = keyof typeof PAD;
 
 function PopoverContent({

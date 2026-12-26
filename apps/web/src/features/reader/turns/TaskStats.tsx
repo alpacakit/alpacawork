@@ -140,9 +140,8 @@ function roleLabel(role: TaskRunStats["models"][number]["role"], t: ReturnType<t
 
 /** A figure's row, pressed to open what it is made of; without `open` it has nothing more to say. */
 function StatsRow({ open, onToggle, children }: { open?: boolean; onToggle: () => void; children: ReactNode }) {
-  const row = "flex w-full py-3 text-left";
-  return open === undefined ? <div className={row}>{children}</div>
-    : <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); onToggle(); }} className={`group/row ${row} focus-inset hover:bg-hover narrow:min-h-11`}>{children}</button>;
+  return open === undefined ? <div className="flex py-3">{children}</div>
+    : <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); onToggle(); }} className="hang row-lit group/row flex py-3 text-left active:[--row-ground:var(--press)] narrow:min-h-11">{children}</button>;
 }
 
 function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; most: number }) {
