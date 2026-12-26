@@ -1,5 +1,5 @@
 import { exclusionText } from "@/domain/model-exclusion";
-import { GLOBAL_POLICY, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
+import { GLOBAL_POLICY, isCommitRef, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
@@ -51,18 +51,32 @@ export function modelRuleTargetLabel(
   return [project, row, target].filter(Boolean).join(" › ");
 }
 
-/** Readable target name for history rows, translating scope-level entries and resolving project titles. */
+/** What an entry is about where its kind stands beside the name ("alpacawork", "Policy updated"); alone it is `historyEntryTitle`. */
+export function historyEntryName(entry: NamedEntry, t: TFunction<"changes">, projects: ReadonlyMap<string, string>): string {
+  if (entry.target.kind === "policy") return entry.target.id === GLOBAL_POLICY ? t("line.globalPolicy") : entry.title;
+  if (entry.target.kind === "model-rule") return modelRuleName(entry, t);
+  return historyEntryTitle(entry, t, projects);
+}
+
+type NamedEntry = Pick<HistoryEntry, "target" | "project" | "title" | "taskTitle">;
+
+function modelRuleName({ target, title }: NamedEntry, t: TFunction<"changes">): string {
+  const key = modelRuleKeySchema.parse(JSON.parse(target.id));
+  return key.kind === "row" || key.work !== null ? title : t(key.coordinator ? "panels:models.coordinator" : "panels:models.default");
+}
+
+/** The name of what an entry is about, standing alone: it says its kind where the name by itself would be taken for another thing. */
 export function historyEntryTitle(
-  entry: Pick<HistoryEntry, "target" | "project" | "title" | "taskTitle">,
+  entry: NamedEntry,
   t: TFunction<"changes">,
   projects: ReadonlyMap<string, string>,
 ): string {
-  if (entry.target.kind === "git") return entry.taskTitle ?? entry.title;
+  // A bare SHA does not say it is one.
+  if (entry.target.kind === "git") return entry.taskTitle ?? (isCommitRef(entry.target.id) ? t("git.commit", { id: entry.title }) : entry.title);
   if (entry.target.kind === "policy") return entry.target.id === GLOBAL_POLICY ? t("panels:settings.policy.global") : t("line.policyOf", { name: entry.title });
   if (entry.target.kind === "model-rule") {
-    const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
-    if (key.kind === "row") return entry.title;
-    return t("line.modelOf", { name: key.work !== null ? entry.title : t(key.coordinator ? "panels:models.coordinator" : "panels:models.default") });
+    const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id)), name = modelRuleName(entry, t);
+    return key.kind === "row" ? name : t("line.modelOf", { name });
   }
   if (entry.target.kind === "automation-approval") {
     if (entry.target.id === "global" || entry.project === null) return t("scope.global");
@@ -71,7 +85,7 @@ export function historyEntryTitle(
   return entry.title;
 }
 
-/** What a task changed in Git: a lone pull request by its name, the rest by their number, as a bare SHA says nothing here. */
+/** How many references there are of each form, a lone pull request by its name, as a bare SHA says nothing here. */
 function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
   const pulls = refs.filter((ref) => gitForm(ref) === "pull");
   const commits = refs.filter((ref) => gitForm(ref) === "commit");
@@ -80,6 +94,25 @@ function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): s
     pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
     commits.length > 0 && t("git.commits", { count: commits.length }),
   ].filter(Boolean).join(" · ");
+}
+
+/** What became of a reference. A commit is new work however it came to be recorded. */
+const gitDone = (ref: HistoryEntry) => gitForm(ref) === "commit" ? "committed"
+  : (["created", "merged", "uncommitted"] as const).find((done) => done === ref.action) ?? "referenced";
+
+/**
+ * What a Git line says beside its name, as a setting's does. Named by its task, it tells of its foremost reference and
+ * those the same became of ("2 PRs merged"); named by that reference, of it alone ("PR merged"). `beside`: the others.
+ */
+function gitDeed(t: TFunction<"changes">, { entry, refs }: Pick<HistoryLine, "entry" | "refs">): Pick<LineEffect, "did" | "from"> & { beside: string } {
+  const form = gitForm(entry), done = gitDone(entry);
+  const told = entry.taskTitle ? refs.filter((ref) => gitForm(ref) === form && gitDone(ref) === done) : [entry];
+  const thing = told.length > 1 ? gitRefsLabel(t, told) : entry.taskTitle && form === "pull" ? entry.title : t(`git.thing.${form === "pull" ? "pull" : "commit"}`);
+  const rest = refs.filter((ref) => !told.includes(ref));
+  return {
+    did: t(`git.did.${done}`, { thing }), from: done === "created" ? done : "changed",
+    beside: rest.length > 0 ? t("git.besides", { refs: gitRefsLabel(t, rest) }) : "",
+  };
 }
 
 /** The references a Git line's title does not name. Without a task's name the title is the first reference. */
@@ -101,11 +134,15 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
 
 /** What a line's changes came to: whether the thing came, went or changed, and who did that. */
 export type LineEffect = {
-  /** In one word, which reads as what `by` did; for Git, its references and files. */
+  /** The kind of thing and what became of it, read on from its name ("alpacawork", "Skill updated"). */
   did: string;
+  /** What else a Git line stands for: its other references, and how many files. */
+  beside?: string;
   tone: "added" | "removed" | "changed" | "plain";
   /** Of several who did it, an automation, as its changes come unasked. */
   by: HistoryMaker;
+  /** What `by` is said to have done, on the label its name follows. */
+  from: "created" | "updated" | "removed" | "changed";
 };
 
 /** How many files a line is about; null where its references may repeat one. */
@@ -114,29 +151,34 @@ function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): nu
   return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
 }
 
-export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): LineEffect {
+/** `changing`: its newest change may still be going on, which is told in place of what the line came to. */
+export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">, changing = false): LineEffect {
   const { entry, entries } = line;
   if (entry.target.kind === "git") {
-    const files = lineFiles(line), text = [gitRefsLabel(t, refsBesideTitle(line)), files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
-    return { did: text, tone: "plain", by: entry };
+    const { beside, ...deed } = gitDeed(t, line), files = lineFiles(line);
+    return {
+      ...deed, ...changing && { did: t("git.did.changing") }, tone: "plain", by: entry,
+      beside: [beside, files !== null && t("live.files", { count: files })].filter(Boolean).join(" · "),
+    };
   }
+  if (changing) return { did: t("line.what.changing", { thing: thingName(t, entry) }), by: entry, tone: "changed", from: "updated" };
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
   const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;
   // A deed of one is not said of the others: what several did to it apart comes to a change.
   const apart = action !== "removed" && action !== "created" && deeds.some((deed) => deed.action !== action && !sameMaker(deed.maker, entry));
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
-  const said = (did: string, tone: LineEffect["tone"]): LineEffect => ({ did, tone, by });
-  if (action === "removed") return said(t("line.removed"), "removed");
-  if (action === "created") return said(t("line.added"), "added");
-  return said(apart || action === "updated" ? t("line.changed") : actionLabel(t, action), "changed");
+  const deed = apart ? "updated" : action;
+  return {
+    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), by,
+    tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
+    from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
+  };
 }
 
-/** The words beside a line's mark: the kind of thing it is, and the folder a check is in. */
-export function lineKindName(t: TFunction<"changes">, entry: Pick<HistoryEntry, "target" | "action" | "check">): string {
-  if (entry.target.kind === "git") return t(gitForm(entry) === "pull" ? "line.pull" : "line.commit");
-  return [t(entry.target.kind === "model-rule" ? "line.model" : `kind.${entry.target.kind}`), entry.check?.folder].filter(Boolean).join(" · ");
-}
+/** What kind of thing an entry is about, as a line's words name it. */
+export const thingName = (t: TFunction<"changes">, { target }: Pick<HistoryEntry, "target">): string =>
+  t(`line.thing.${target.kind === "check" && target.id.startsWith("/") ? "checkFolder" : target.kind}`);
 
 export const reasonText = (t: TFunction<"changes">, { source, text }: { source: "user" | "system"; text: string }): string =>
   source === "system" ? t(`detail.systemReasons.${text}`, { defaultValue: t("detail.systemReason") }) : text;
@@ -302,58 +344,63 @@ export function resolveDiffValue(
 /** The task or the automation whose changes a list shows, which its lines do not name again. */
 export type ListedFor = { inTask?: string; inAutomation?: string };
 
-/** Who or what made a change: the automation behind its task, or else the task, or else a person or alpacawork itself. */
+/** Who or what made a change: the automation behind its task, or else the task, or else a person. Where alpacawork did it by itself nobody did, so `why` stands for them. */
 export type LineMaker =
   | { by: "automation"; id: string; name: string }
   | { by: "task"; id: string; title: string | null }
+  | { by: "app"; id: null; why: string }
   | { by: "actor"; id: string | null };
 
-/** null where the list, or the title of a Git line, names it already. */
-export function makerOf({ madeBy, task, taskTitle, actor }: HistoryMaker, git: boolean, { inTask, inAutomation }: ListedFor): LineMaker | null {
+/** null where the list names it already. */
+export function makerOf({ madeBy, task, taskTitle, actor, reason }: HistoryMaker & Partial<Pick<HistoryEntry, "reason">>, { inTask, inAutomation }: ListedFor): LineMaker | null {
   if (task !== null && task === inTask) return null;
   if (madeBy && madeBy.automationId !== inAutomation) return { by: "automation", id: madeBy.automationId, name: madeBy.name };
+  // An update replaces the files of alpacawork's own skills as it does its other defaults, and records no reason with them.
+  if (task === null && (actor === "system" || actor === "deploy")) return { by: "app", id: null, why: actor === "deploy" ? "builtin_update" : reason?.text ?? "" };
   if (task === null) return { by: "actor", id: actor };
-  return git ? null : { by: "task", id: task, title: taskTitle };
+  return { by: "task", id: task, title: taskTitle };
 }
 
 export const sameMaker = (a: Pick<HistoryMaker, "actor" | "task">, b: Pick<HistoryMaker, "actor" | "task">) => a.actor === b.actor && a.task === b.task;
 const makersIn = (entries: readonly HistoryEntry[]): HistoryMaker[] => entries.flatMap((entry) => [entry, ...entry.writers]);
 
-/** The one of the entries' makers that a time names by ID, with its titles. */
-export const makerAt = (entries: readonly HistoryEntry[], time: Pick<HistoryMaker, "actor" | "task">): HistoryMaker =>
-  makersIn(entries).find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null };
+/** Who changed the entries at one of their times: the entry's own maker where the time is one of them, else the one it names by ID. */
+export function makerAt(entries: readonly HistoryEntry[], time: Pick<HistoryMaker, "actor" | "task">): LineMaker {
+  const makers = makersIn(entries);
+  return makerOf(makers.find((maker) => maker === time) ?? makers.find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null }, {})!;
+}
 
 /** Whether more than one made the entries, so that each time says by whom. */
 export const severalMakers = (entries: readonly HistoryEntry[]) => makersIn(entries).some((maker, _, [first]) => !sameMaker(maker, first!));
 
 /**
- * The tasks behind the entries that no maker's name stands for: those of an automation, and those that title a Git line.
- * A name that is a task's own opens it (Maker), so only these need a line of their own.
+ * The tasks behind the entries that no maker's name stands for: those of an automation. A name that is a task's own opens
+ * it (Maker), so only these need a line of their own.
  */
 export function tasksUnnamed(entries: readonly HistoryEntry[]): { id: string; title: string | null }[] {
-  const git = entries[0]?.target.kind === "git";
-  const behind = makersIn(entries).filter((maker) => maker.task !== null && makerOf(maker, git, {})?.by !== "task");
-  return [...new Map(behind.map(({ task, taskTitle }) => [task!, { id: task!, title: git ? null : taskTitle }])).values()];
+  const behind = makersIn(entries).filter((maker) => maker.task !== null && makerOf(maker, {})?.by !== "task");
+  return [...new Map(behind.map(({ task, taskTitle }) => [task!, { id: task!, title: taskTitle }])).values()];
 }
 
 /** Who did what a line says, and who else changed the thing, each once. */
-export function lineMakers({ entry, entries }: Pick<HistoryLine, "entry" | "entries">, by: HistoryMaker, listedFor: ListedFor): { doer: LineMaker | null; others: LineMaker[] } {
-  const named = (maker: HistoryMaker) => makerOf(maker, entry.target.kind === "git", listedFor), key = (maker: LineMaker | null) => maker && `${maker.by} ${maker.id}`;
+export function lineMakers({ entries }: Pick<HistoryLine, "entries">, by: HistoryMaker, listedFor: ListedFor): { doer: LineMaker | null; others: LineMaker[] } {
+  const named = (maker: HistoryMaker) => makerOf(maker, listedFor), key = (maker: LineMaker | null) => maker && `${maker.by} ${maker.id}`;
   const doer = named(by);
   const others = new Map(lineDeeds(entries).flatMap((deed) => {
     const maker = named(deed.maker);
     return maker && key(maker) !== key(doer) ? [[key(maker), maker] as const] : [];
   }));
-  return { doer, others: [...others.values()] };
+  // "And one more" follows a name, even one the list gives.
+  return { doer: others.size > 0 ? doer ?? makerOf(by, {}) : doer, others: [...others.values()] };
 }
 
-/** A person, an AI or alpacawork itself: on its own, or as the maker in the sentence "line.told". */
-export function formatActor(actor: string | null, t: TFunction<"changes">, form: "actor" | "maker" = "actor"): string {
+/** A person, an AI or alpacawork itself. `as`: named alone, or as the `maker` a label leads to ("Updated by you"). */
+export function formatActor(actor: string | null, t: TFunction<"changes">, as: "actor" | "maker" = "actor"): string {
   switch (actor) {
-    case null: return t(`${form}.unknown`);
-    case "human": return t(`${form}.user`);
-    case "system": return "alpacawork";
-    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`${form}.${actor}`);
+    case null: return t(`${as}.unknown`);
+    case "human": return t(`${as}.user`);
+    case "user": case "run": case "coordinator": case "automation": return t(`${as}.${actor}`);
+    case "deploy": case "system": return t(`actor.${actor}`);
     default: return actor;
   }
 }

@@ -19,8 +19,8 @@
     "file": "File"
   },
   "action": {
-    "created": "Added",
-    "updated": "Changed",
+    "created": "Created",
+    "updated": "Updated",
     "removed": "Removed",
     "restored": "Change undone",
     "activated": "Activated",
@@ -80,8 +80,8 @@
     "coordinator": "the coordinator",
     "run": "an agent",
     "automation": "an automation",
-    "deploy": "an alpacawork update",
-    "more": "+{{others}} more"
+    "more": "+{{others}} more",
+    "moreChanged": "+{{others}} more changed it"
   },
   "actor": {
     "unknown": "Unknown source",
@@ -89,6 +89,7 @@
     "run": "Agent",
     "coordinator": "Coordinator",
     "automation": "Automation",
+    "system": "The app (automatic)",
     "deploy": "alpacawork update"
   },
   "day": {
@@ -148,11 +149,11 @@
     "body": "Changes to checks, automations, policies, model rules, skills, the files you add, and Git references will appear here.",
     "filteredTitle": "No matching changes",
     "filteredBody": "Searched titles, IDs, task names and branch names.",
-    "task": "No changes recorded yet for this task or the tasks below it"
+    "task": "No changes are linked to this task.",
+    "taskGroup": "No {{name}} changes are linked to this task."
   },
   "detail": {
     "failed": "Could not load change details",
-    "actor": "Changed by",
     "id": "ID",
     "project": "Project",
     "liveVersion": "Running: {{version}}",
@@ -162,17 +163,18 @@
     "relatedTitle_one": "{{count}} related entry in the same task",
     "relatedTitle_other": "{{count}} related entries in the same task",
     "reason": "Reason for the change",
-    "systemReason": "The system updated this setting",
+    "systemReason": "The app changed it automatically",
     "systemReasons": {
-      "seed_model_recommendations": "Added the recommended model settings",
-      "consecutive_failures": "Stopped after consecutive run failures",
-      "program_contract_changed": "Stopped because the automation contract changed",
+      "seed_model_recommendations": "Recommended settings come with the app",
+      "consecutive_failures": "Its runs kept failing",
+      "program_contract_changed": "The automation contract changed",
       "program_disabled": "The automation program requested a stop",
-      "ai_unavailable": "Stopped because AI was unavailable",
-      "builtin_install": "Added a built-in automation",
-      "builtin_update": "Updated a built-in automation to a new version",
-      "builtin_enable": "Enabled a built-in automation",
-      "auto_apply_edit": "Applied automatically without review"
+      "ai_unavailable": "AI was unavailable",
+      "builtin_install": "It comes with the app",
+      "builtin_update": "An app update changed the default",
+      "builtin_language": "The display language changed",
+      "builtin_enable": "It is on by default",
+      "auto_apply_edit": "New versions apply without review"
     },
     "reasonEmpty": "Not recorded",
     "reasonRestricted": "Change reason hidden due to access restrictions",
@@ -188,7 +190,6 @@
     "openOnGitHub": "Open on GitHub",
     "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
-    "at": "Time",
     "day": "Whole day",
     "updates": "Changes",
     "filesFailed": "Could not load the differences",
@@ -261,15 +262,28 @@
     }
   },
   "git": {
+    "besides": "and {{refs}}",
+    "commit": "Commit {{id}}",
     "pulls_one": "{{count}} PR",
     "pulls_other": "{{count}} PRs",
     "commits_one": "{{count}} commit",
     "commits_other": "{{count}} commits",
     "summary_one": "{{count}} Git change",
-    "summary_other": "{{count}} Git changes"
+    "summary_other": "{{count}} Git changes",
+    "thing": {
+      "pull": "PR",
+      "commit": "Commit"
+    },
+    "did": {
+      "created": "{{thing}} created",
+      "merged": "{{thing}} merged",
+      "referenced": "{{thing}} referenced",
+      "committed": "{{thing}} added",
+      "uncommitted": "Uncommitted changes",
+      "changing": "Uncommitted changes underway"
+    }
   },
   "live": {
-    "changing": "Changing",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files"
   },
@@ -314,7 +328,8 @@
     "autosave": "Changes are saved as you make them."
   },
   "card": {
-    "empty": "No changes",
+    "all": "See all",
+    "empty": "No changes.",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "git_one": "{{count}} PR or commit",
@@ -323,16 +338,36 @@
   "line": {
     "policyOf": "Policy of {{name}}",
     "modelOf": "Models: {{name}}",
-    "removed": "Removed",
-    "added": "Added",
-    "changed": "Changed",
-    "pull": "PR",
-    "commit": "Commit",
-    "model": "Models",
     "unread": "Unread",
-    "told": "<did/> by <who/>",
-    "times_one": "{{count}} time",
-    "times_other": "{{count}} times"
+    "from": {
+      "created": "Created by",
+      "updated": "Updated by",
+      "removed": "Removed by",
+      "changed": "Changed by",
+      "reason": "Reason"
+    },
+    "globalPolicy": "Global",
+    "thing": {
+      "check": "Check",
+      "checkFolder": "Check folder",
+      "automation": "Automation",
+      "policy": "Policy",
+      "model-rule": "Model rules",
+      "automation-approval": "Automation review policy",
+      "skill": "Skill",
+      "file": "File"
+    },
+    "what": {
+      "created": "{{thing}} created",
+      "updated": "{{thing}} updated",
+      "removed": "{{thing}} removed",
+      "restored": "{{thing}} change undone",
+      "activated": "{{thing}} activated",
+      "deactivated": "{{thing}} deactivated",
+      "changing": "{{thing}} changing"
+    },
+    "times_one": "{{count}} change",
+    "times_other": "{{count}} changes"
   },
   "openScreen": "Open the change history screen",
   "exclusions": {

@@ -124,7 +124,7 @@ export const historyEntrySchema = z.object({
   files: z.number().int().nonnegative().nullable(),
   /** The names of the first of them; empty where the row is itself a file. */
   fileNames: z.array(z.string()),
-  /** The start of why it was made, in a group's list; null elsewhere, and where none is recorded or may be read. */
+  /** Why it was made: the code of alpacawork's own reason, or in a group's list the start of any other. Null elsewhere, and where none is recorded or may be read. */
   reason: z.object({ source: z.enum(['user', 'system']), text: z.string() }).nullable(),
 });
 

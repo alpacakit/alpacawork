@@ -42,6 +42,7 @@ export const AUTOMATION_SYSTEM_REASONS = {
   aiUnavailable: 'ai_unavailable',
   builtinInstall: 'builtin_install',
   builtinUpdate: 'builtin_update',
+  builtinLanguage: 'builtin_language',
   builtinEnable: 'builtin_enable',
   autoApplyEdit: 'auto_apply_edit',
 } as const;

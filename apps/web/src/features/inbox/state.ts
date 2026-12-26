@@ -302,9 +302,9 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
   else openItem(taskId, tab, null, undefined, { at });
 }
 
-/** Opens the change history beside a task: on one change where `seq` names it, else on the list, narrowed to `kind` where it is given. */
+/** Opens the change history beside a task: on one change where `seq` names it, else on the whole list, or that of `kind`. */
 export function openInboxChanges(taskId: string, seq?: number, kind?: ChangeHistoryKind) {
-  updateTabPlace(taskId, CHANGES_TAB, seq !== undefined ? { seq } : { seq, kind, target: undefined, day: undefined, q: undefined });
+  updateTabPlace(taskId, CHANGES_TAB, seq !== undefined ? { seq } : { group: undefined, kind, target: undefined, q: undefined, day: undefined, seq });
   addInboxTab(taskId, "app-changes");
 }
 

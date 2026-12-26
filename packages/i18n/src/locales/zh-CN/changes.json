@@ -19,8 +19,8 @@
     "file": "文件"
   },
   "action": {
-    "created": "新增",
-    "updated": "变更",
+    "created": "创建",
+    "updated": "更新",
     "removed": "删除",
     "restored": "撤销",
     "activated": "启用",
@@ -80,8 +80,8 @@
     "coordinator": "协调员",
     "run": "智能体",
     "automation": "自动化",
-    "deploy": "alpacawork 更新",
-    "more": "另有 {{others}} 方"
+    "more": "另有 {{others}} 方",
+    "moreChanged": "另有 {{others}} 方也做了更改"
   },
   "actor": {
     "unknown": "未知来源",
@@ -89,6 +89,7 @@
     "run": "智能体",
     "coordinator": "协调员",
     "automation": "自动化",
+    "system": "应用（自动）",
     "deploy": "alpacawork 更新"
   },
   "day": {
@@ -143,11 +144,11 @@
     "body": "检查、自动化、准则、模型表、技能、你添加的文件以及 Git 变更将按时间顺序显示在这里。",
     "filteredTitle": "没有符合条件的变更",
     "filteredBody": "已在标题、编号、任务名和分支名中搜索。",
-    "task": "此任务及子任务尚无变更记录"
+    "task": "没有与此任务相关的变更。",
+    "taskGroup": "没有与此任务相关的{{name}}变更。"
   },
   "detail": {
     "failed": "无法加载变更详情",
-    "actor": "来源",
     "id": "ID",
     "project": "项目",
     "liveVersion": "运行版本：{{version}}",
@@ -156,17 +157,18 @@
     "affected": "影响范围",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "变更原因",
-    "systemReason": "系统已更新此设置",
+    "systemReason": "应用自动进行了更改",
     "systemReasons": {
-      "seed_model_recommendations": "已添加推荐的模型设置",
-      "consecutive_failures": "因连续运行失败而停止",
-      "program_contract_changed": "因自动化运行规范变更而停止",
+      "seed_model_recommendations": "应用自带推荐设置",
+      "consecutive_failures": "连续运行失败",
+      "program_contract_changed": "自动化运行规范已变更",
       "program_disabled": "自动化程序请求停止",
-      "ai_unavailable": "因 AI 不可用而停止",
-      "builtin_install": "已添加内置自动化",
-      "builtin_update": "已将内置自动化更新到新版本",
-      "builtin_enable": "已启用内置自动化",
-      "auto_apply_edit": "按免确认设置自动切换"
+      "ai_unavailable": "AI 不可用",
+      "builtin_install": "应用自带的自动化",
+      "builtin_update": "应用更新更改了默认内容",
+      "builtin_language": "显示语言已切换",
+      "builtin_enable": "默认启用的自动化",
+      "auto_apply_edit": "已设置为新版本免确认生效"
     },
     "reasonEmpty": "无记录",
     "reasonRestricted": "由于访问权限限制，无法显示变更原因",
@@ -182,7 +184,6 @@
     "openOnGitHub": "在 GitHub 中打开",
     "openOnHost": "在 {{host}} 中打开",
     "gitRefs": "该任务的 PR 和提交",
-    "at": "时间",
     "day": "全天",
     "updates": "变更",
     "filesFailed": "无法加载差异",
@@ -248,12 +249,25 @@
     }
   },
   "git": {
+    "besides": "另有 {{refs}}",
+    "commit": "提交 {{id}}",
     "pulls_other": "{{count}} 个 PR",
     "commits_other": "{{count}} 个提交",
-    "summary_other": "Git 变更 {{count}} 项"
+    "summary_other": "Git 变更 {{count}} 项",
+    "thing": {
+      "pull": "PR",
+      "commit": "提交"
+    },
+    "did": {
+      "created": "{{thing}} 创建",
+      "merged": "{{thing}} 合并",
+      "referenced": "{{thing}} 引用",
+      "committed": "{{thing}}添加",
+      "uncommitted": "未提交的变更",
+      "changing": "未提交的变更进行中"
+    }
   },
   "live": {
-    "changing": "变更中",
     "files_other": "{{count}} 个文件"
   },
   "group": {
@@ -296,22 +310,43 @@
     "autosave": "更改后会立即保存。"
   },
   "card": {
-    "empty": "没有变更",
+    "all": "查看全部",
+    "empty": "没有变更。",
     "more_other": "还有 {{count}} 项",
     "git_other": "{{count}} 个 PR 和提交"
   },
   "line": {
     "policyOf": "{{name}} 的准则",
     "modelOf": "模型：{{name}}",
-    "removed": "删除",
-    "added": "新增",
-    "changed": "变更",
-    "pull": "PR",
-    "commit": "提交",
-    "model": "模型",
     "unread": "未读",
-    "told": "由 <who/> 进行<did/>",
-    "times_other": "{{count}} 次"
+    "from": {
+      "created": "创建者",
+      "updated": "更新者",
+      "removed": "删除者",
+      "changed": "变更者",
+      "reason": "原因"
+    },
+    "globalPolicy": "全局",
+    "thing": {
+      "check": "检查",
+      "checkFolder": "检查文件夹",
+      "automation": "自动化",
+      "policy": "准则",
+      "model-rule": "模型表",
+      "automation-approval": "自动化确认设置",
+      "skill": "技能",
+      "file": "文件"
+    },
+    "what": {
+      "created": "{{thing}}创建",
+      "updated": "{{thing}}更新",
+      "removed": "{{thing}}删除",
+      "restored": "{{thing}}变更已撤销",
+      "activated": "{{thing}}启用",
+      "deactivated": "{{thing}}停用",
+      "changing": "{{thing}}更新中"
+    },
+    "times_other": "变更 {{count}} 次"
   },
   "openScreen": "打开变更历史页面",
   "exclusions": {

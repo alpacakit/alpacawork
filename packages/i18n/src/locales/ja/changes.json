@@ -19,8 +19,8 @@
     "file": "ファイル"
   },
   "action": {
-    "created": "追加",
-    "updated": "変更",
+    "created": "作成",
+    "updated": "更新",
     "removed": "削除",
     "restored": "戻した",
     "activated": "有効化",
@@ -75,13 +75,13 @@
     "coordinator": "コーディネーターの権限"
   },
   "maker": {
-    "unknown": "不明な変更元",
+    "unknown": "不明",
     "user": "あなた",
     "coordinator": "コーディネーター",
     "run": "エージェント",
     "automation": "自動化",
-    "deploy": "alpacawork のアップデート",
-    "more": "ほか{{others}}名"
+    "more": "ほか{{others}}件",
+    "moreChanged": "ほかの変更元{{others}}件"
   },
   "actor": {
     "unknown": "不明な変更元",
@@ -89,6 +89,7 @@
     "run": "エージェント",
     "coordinator": "コーディネーター",
     "automation": "自動化",
+    "system": "アプリ（自動）",
     "deploy": "alpacawork のアップデート"
   },
   "day": {
@@ -143,11 +144,11 @@
     "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
-    "task": "このタスクと配下の変更は、まだ記録されていません"
+    "task": "このタスクに紐づく変更はありません。",
+    "taskGroup": "このタスクに紐づく{{name}}の変更はありません。"
   },
   "detail": {
     "failed": "変更の詳細を読み込めませんでした",
-    "actor": "変更元",
     "id": "ID",
     "project": "プロジェクト",
     "liveVersion": "稼働版: {{version}}",
@@ -155,18 +156,19 @@
     "affectedProjects": "影響するプロジェクト: {{projects}}",
     "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
-    "reason": "変更理由",
-    "systemReason": "システムが設定を更新しました",
+    "reason": "理由",
+    "systemReason": "アプリが自動で変更したため",
     "systemReasons": {
-      "seed_model_recommendations": "おすすめのモデル設定を追加しました",
-      "consecutive_failures": "実行が連続で失敗したため停止",
-      "program_contract_changed": "自動化の実行仕様が変わったため停止",
-      "program_disabled": "自動化プログラムが停止を指定",
-      "ai_unavailable": "AI を利用できないため停止",
-      "builtin_install": "標準の自動化を追加",
-      "builtin_update": "標準の自動化を新版に更新",
-      "builtin_enable": "標準の自動化を有効化",
-      "auto_apply_edit": "確認なしの設定により自動で切り替え"
+      "seed_model_recommendations": "おすすめの設定が標準で入るため",
+      "consecutive_failures": "実行が続けて失敗したため",
+      "program_contract_changed": "自動化の実行仕様が変わったため",
+      "program_disabled": "自動化のプログラムが停止を指定したため",
+      "ai_unavailable": "AI を利用できないため",
+      "builtin_install": "標準の自動化のため",
+      "builtin_update": "アップデートで標準の内容が変わったため",
+      "builtin_language": "表示言語が切り替わったため",
+      "builtin_enable": "標準で有効になる自動化のため",
+      "auto_apply_edit": "新しい版を確認なしで使う設定のため"
     },
     "reasonEmpty": "記録なし",
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
@@ -182,7 +184,6 @@
     "openOnGitHub": "GitHub で開く",
     "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
-    "at": "時刻",
     "day": "1日分",
     "updates": "変更",
     "filesFailed": "差分を読み込めませんでした",
@@ -248,12 +249,25 @@
     }
   },
   "git": {
+    "besides": "ほか {{refs}}",
+    "commit": "コミット {{id}}",
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件",
-    "summary_other": "Git の変更 {{count}}件"
+    "summary_other": "Git の変更 {{count}}件",
+    "thing": {
+      "pull": "PR",
+      "commit": "コミット"
+    },
+    "did": {
+      "created": "{{thing}}の作成",
+      "merged": "{{thing}}のマージ",
+      "referenced": "{{thing}}の参照",
+      "committed": "{{thing}}の追加",
+      "uncommitted": "コミット前の変更",
+      "changing": "コミット前の変更中"
+    }
   },
   "live": {
-    "changing": "変更中",
     "files_other": "{{count}}ファイル"
   },
   "group": {
@@ -296,22 +310,43 @@
     "autosave": "変えるとすぐ保存されます。"
   },
   "card": {
-    "empty": "変更はありません",
+    "all": "すべて見る",
+    "empty": "変更はありません。",
     "more_other": "ほか {{count}}件",
     "git_other": "PR・コミット {{count}}件"
   },
   "line": {
     "policyOf": "{{name}} の方針",
     "modelOf": "{{name}}のモデル",
-    "removed": "削除",
-    "added": "追加",
-    "changed": "変更",
-    "pull": "PR",
-    "commit": "コミット",
-    "model": "モデル",
     "unread": "未読",
-    "told": "<who/> が<did/>",
-    "times_other": "{{count}}回"
+    "from": {
+      "created": "作成元",
+      "updated": "更新元",
+      "removed": "削除元",
+      "changed": "変更元",
+      "reason": "理由"
+    },
+    "globalPolicy": "グローバル",
+    "thing": {
+      "check": "チェック",
+      "checkFolder": "チェックのフォルダ",
+      "automation": "自動化",
+      "policy": "方針",
+      "model-rule": "モデル表",
+      "automation-approval": "自動化の確認設定",
+      "skill": "スキル",
+      "file": "ファイル"
+    },
+    "what": {
+      "created": "{{thing}}の作成",
+      "updated": "{{thing}}の更新",
+      "removed": "{{thing}}の削除",
+      "restored": "{{thing}}の変更の取り消し",
+      "activated": "{{thing}}の有効化",
+      "deactivated": "{{thing}}の停止",
+      "changing": "{{thing}}を更新中"
+    },
+    "times_other": "変更{{count}}回"
   },
   "openScreen": "変更履歴の画面を開く",
   "exclusions": {

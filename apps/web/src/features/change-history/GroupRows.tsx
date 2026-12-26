@@ -47,8 +47,8 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
-    {shown.map((line) => <li key={line.id} data-motion-key={line.id}>
-      <LineRow line={line} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+    {shown.map((line, index) => <li key={line.id} data-motion-key={line.id}>
+      <LineRow line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
@@ -81,7 +81,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       <DisclosureBody open={ownOpen} release>{rows(ownLines, true)}</DisclosureBody>
-      {count === 0 && <CardGuide say={only || back ? t("card.empty")
+      {count === 0 && <CardGuide say={only || back ? t(only ? "empty.task" : "card.empty")
         : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}
   </div>;

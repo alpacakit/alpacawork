@@ -18,6 +18,7 @@ import {
   actionLabel,
   formatEntryClock,
   formatVersionNumber,
+  makerOf,
   reasonText,
   severalMakers,
   tasksUnnamed,
@@ -31,9 +32,9 @@ import { GitRefName, LineRow, TaskLink } from "./LineRow";
 /** One line of the opened change's name and value table. */
 type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
 
-/** The tasks behind a change that no name on it opens. */
-function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[]): Fact[] {
-  const tasks = tasksUnnamed(entries);
+/** The tasks behind a change that no name on it opens, but for the one it is listed for. */
+function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[], inTask: string | undefined): Fact[] {
+  const tasks = tasksUnnamed(entries).filter(({ id }) => id !== inTask);
   return tasks.length === 0 ? [] : [{ name: t("detail.task"), value: tasks.map(({ id, title }) => <div key={id}>
     <TaskLink task={id}><span className="truncate tabular-nums">{[id, title].filter(Boolean).join(" ")}</span></TaskLink>
   </div>) }];
@@ -78,7 +79,10 @@ function LineMembers({ entry, members, day, onSelectEntry }: {
           data-change-git-ref-option={member.seq}
           onClick={() => { day?.choose(false); onSelectEntry(member.seq); }}
         >
-          {git ? <GitRefName entry={member} /> : `${formatEntryClock(member.at)} ${actionLabel(t, member.action)}`}
+          {git && <GitRefName entry={member} />}
+          <span className={git ? "font-normal text-soft tabular-nums" : undefined}>
+            {[formatEntryClock(member.at), member.action !== "referenced" && actionLabel(t, member.action)].filter(Boolean).join(" ")}
+          </span>
         </Button>
       ))}
     </span>
@@ -86,15 +90,17 @@ function LineMembers({ entry, members, day, onSelectEntry }: {
 }
 
 /** What a row that follows files opens onto: who changed them and when, and the files, rewritten as they change on. */
-export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
+export function FollowedRowDetail({ entry, members, group, inTask, onSelectEntry }: {
   entry: HistoryEntry;
   members: readonly HistoryEntry[];
   group: number | undefined;
+  /** The task whose changes are listed. */
+  inTask?: string;
   onSelectEntry: (seq: number) => void;
 }) {
   const { kind, id } = entry.target;
   const { t } = useTranslation("changes");
-  const shown = useChangeFiles(entry.seq, group).data?.files.length, tasks = tasksFact(t, [entry]);
+  const shown = useChangeFiles(entry.seq, group).data?.files.length, tasks = tasksFact(t, [entry], inTask);
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
       {(kind === "skill" || kind === "file") && <div className="flex flex-col gap-1">
@@ -113,6 +119,7 @@ export function ChangeHistoryRowDetail({
   members,
   day,
   group,
+  inTask,
   relatedEntries,
   onSelectEntry,
   onRequestRestore,
@@ -127,6 +134,8 @@ export function ChangeHistoryRowDetail({
   day?: DayView;
   /** The group it is seen through. */
   group?: number;
+  /** The task whose changes are listed. */
+  inTask?: string;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
@@ -227,8 +236,11 @@ export function ChangeHistoryRowDetail({
             ? t("detail.openModelSettings")
             : t("detail.openDeliverable");
 
-  const reason = detail.reason;
-  const reasons = [...new Set(details.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
+  const reasonsOf = (of: typeof details) => [...new Set(of.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
+  // Why alpacawork did something by itself is told in the times of several makers, or else by the heading where it is one reason.
+  const timed = whole && severalMakers(shown), byApp = (each: typeof detail) => makerOf(each.entry, {})?.by === "app";
+  const untold = timed || details.every(byApp) && reasonsOf(details).length <= 1 ? details.filter((each) => !byApp(each)) : details;
+  const reasons = reasonsOf(untold), reason = untold.at(-1)?.reason;
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
@@ -246,15 +258,6 @@ export function ChangeHistoryRowDetail({
         {whole && details.some((each) => each.canUndo || each.canRestorePoint && !scoped) && <p data-change-day-hint className="mt-1.5 mb-0 text-xs text-muted">{t("detail.dayHint")}</p>}
       </>,
     });
-    // A Git line's references are named by what they are, not by when they were made.
-    if (entry.target.kind === "git") facts.push({
-      name: t("detail.at"),
-      "data-change-git-at": true,
-      value: [formatEntryClock(entry.at), entry.action !== "referenced" && actionLabel(t, entry.action)].filter(Boolean).join(" "),
-    });
-  } else if (entry.target.kind === "git" && entry.taskTitle) {
-    // Without a task to name it, the row is already titled by the reference.
-    facts.push({ name: t("kind.git"), "data-change-git-ref": true, value: <GitRefName entry={entry} /> });
   }
   if (git && git.status !== "unknown") {
     facts.push({ name: t("field.status"), "data-change-git-status": true, value: gitStatusLabel(t, git.status) });
@@ -262,8 +265,7 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  // What stands under the title says who made it, but not who made which.
-  if (whole && severalMakers(shown)) facts.push({ name: t("detail.actor"), value: <ChangeTimes entries={shown} times={shown} /> });
+  if (timed) facts.push({ name: t("line.from.changed"), value: <ChangeTimes entries={shown} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
@@ -279,7 +281,7 @@ export function ChangeHistoryRowDetail({
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
     }
   }
-  facts.push(...tasksFact(t, shown));
+  facts.push(...tasksFact(t, shown, inTask));
   if (detail.liveVersion) {
     facts.push({
       name: t("field.liveVersion"),
@@ -306,7 +308,7 @@ export function ChangeHistoryRowDetail({
       ) : <EntryFiles key={entry.seq} entry={entry} group={group} />}
 
       {/* Git entries carry no reason. */}
-      {entry.target.kind !== "git" && (
+      {entry.target.kind !== "git" && untold.length > 0 && (
         <div data-change-reason={reasons.length > 0 ? "recorded" : reason?.status ?? "missing"}>
           <h3 className="m-0 mb-1 text-xs font-normal text-soft">{t("detail.reason")}</h3>
           {reasons.length > 0 ? <p data-change-reason-text className="m-0 whitespace-pre-wrap wrap-anywhere">{reasons.join("\n")}</p>
@@ -395,10 +397,11 @@ function LinkedEntries({
     <div className="flex flex-col gap-1">
       <h4 className="m-0 text-xs font-medium text-muted">{title}</h4>
       <ul className="m-0 list-none p-0">
-        {lines.map((line) => (
+        {lines.map((line, index) => (
           <li key={line.id}>
             <LineRow
               line={line}
+              above={lines[index - 1]}
               dated
               inTask={inTask}
               data-change-related-entry={line.entry.seq}
