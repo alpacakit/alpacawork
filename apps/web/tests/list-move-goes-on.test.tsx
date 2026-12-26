@@ -444,16 +444,20 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
 
 test("a row that clips itself opens by moving over what it holds, not by a clip edge that trails the rows under it", () => {
   const { at } = stubMotion();
-  const drawn: string[] = [];
+  const drawn: Keyframe[][] = [];
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
-    drawn.push(...frames.flatMap(frame => Object.keys(frame).filter(key => key === "translate" || key === "clipPath")));
+    drawn.push(frames);
     return animate.call(this, frames, timing);
   } as Element["animate"];
   const { rerender } = render(<List rows={["a", "b"]} contain="paint" />);
   at(2000);
   rerender(<List rows={["new", "a", "b"]} contain="paint" />);
-  expect([...new Set(drawn)]).toEqual(["translate"]);
+  expect(drawn.some(frames => frames.some(frame => frame.translate !== undefined))).toBe(true);
+  // A cut there may be, at the same place on every frame: its own, for when the row's containment is taken off.
+  const cuts = drawn.filter(frames => frames.some(frame => frame.clipPath !== undefined));
+  expect(cuts.length).toBeGreaterThan(0);
+  for (const frames of cuts) expect(new Set(frames.map(frame => frame.clipPath)).size).toBe(1);
 });
 
 test("a row that goes fades in the list's box, placed against it, so whatever moves the list moves it too", () => {
