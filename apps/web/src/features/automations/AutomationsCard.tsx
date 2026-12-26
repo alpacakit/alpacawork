@@ -4,6 +4,7 @@ import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { CardGuide } from "@/features/inbox/CardGuide";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxAutomationRun } from "@/features/inbox/state";
@@ -22,7 +23,8 @@ export function AutomationsCardBody({ task }: { task: string }) {
   const { automations, latestRuns, error, retry } = useAutomationsBeside(task, only);
   const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? `${ref.automationId}:${ref.runNumber ?? ""}` : undefined);
   if (!automations || !latestRuns) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={6} />;
-  if (!automations.length) return <p data-widget-meta className="m-0 py-1">{t(only ? "taskTab.empty" : "empty.title")}</p>;
+  if (!automations.length) return only ? <CardGuide say={t("taskTab.empty")} />
+    : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: typeof automations) => <ul className="m-0 list-none p-0">{shown.map(automation =>
     <AutomationLine key={automation.id} automation={automation} active={open === `${automation.id}:`} onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>;
   return <>
@@ -36,7 +38,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
     {latestRuns.length ? <ul className="m-0 list-none p-0">{latestRuns.map(run =>
       <RunLine key={`${run.automationId}:${run.number}`} run={run} name={names.get(run.automationId) ?? run.automationId} active={open === `${run.automationId}:${run.number}`}
         onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />)}</ul>
-      : <p data-widget-meta className="m-0 py-1">{t(only ? "taskTab.noRuns" : "runs.empty")}</p>}
+      : <p data-widget-meta data-card-words className="mt-0 pt-1">{t(only ? "taskTab.noRuns" : "runs.empty")}</p>}
   </>;
 }
 

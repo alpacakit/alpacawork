@@ -334,6 +334,11 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
         ? (operation.target ? t("operation.stopFailed", { task: operation.target }) : t("operation.stopNewFailed"))
       : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
       : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
+      : operation.name === "tasks.comment"
+        ? (operation.target ? t("operation.commentFailed", { task: operation.target }) : t("operation.commentNewFailed"))
+      : operation.name === "folder.put" || operation.name === "folder.edit" ? t("operation.folderFailed")
+      : operation.name === "coordinator.run" ? t("operation.runCoordinatorFailed")
+      : operation.name === "automation.disable" ? t("operation.disableFailed")
       : t("operation.otherFailed", { name: operation.name });
     return why ? `${what}${t("colon")}${why}` : what;
   }
@@ -363,6 +368,7 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     const id = typeof result.taskId === "string" ? result.taskId : operation.target;
     return t("operation.stop", { task: id });
   }
+  if (operation.name === "coordinator.run" && operation.replaced) return t("operation.wouldRunCoordinator");
   if (operation.name === "agent.run" || operation.name === "coordinator.run") {
     const answer = typeof result.reason === "string" ? result.reason
       : typeof result.reply === "string" ? result.reply : "";
@@ -374,7 +380,9 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   if (operation.name === "destinations.get") return t("operation.read", { host: operation.target ?? "" });
   if (operation.name === "tasks.comment") return operation.target === null ? t("operation.commentNew")
     : operation.replaced ? t("operation.wouldComment", { task: operation.target }) : t("operation.comment", { task: operation.target });
-  if (operation.name === "automation.disable") return t("operation.disable");
+  if (operation.name === "folder.put" || operation.name === "folder.edit")
+    return t(operation.replaced ? "operation.wouldWriteFolder" : "operation.wroteFolder");
+  if (operation.name === "automation.disable") return t(operation.replaced ? "operation.wouldDisable" : "operation.disable");
   return t("operation.other", { name: operation.name });
 }
 

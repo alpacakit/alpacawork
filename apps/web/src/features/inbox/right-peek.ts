@@ -13,7 +13,7 @@ const PANEL = "[data-inbox-right-panel]";
 const PIN = "[data-inbox-right-pin]";
 const FOCUSABLE = ":is(button, a[href], input, select, textarea, [tabindex]):not(:disabled):not([tabindex='-1'])";
 /** What opens a tab of the desk, or names the one already in sight there. */
-const SHOWS_TAB = ":is([data-active], [data-widget-open], [data-widget-body-open])";
+const SHOWS_TAB = ":is([data-active], [data-widget-open], [data-widget-body-open], [data-card-set-up])";
 type ExitCause = "pointer-leave" | "dismiss";
 type PeekState =
   | { phase: "closed"; instant?: boolean }

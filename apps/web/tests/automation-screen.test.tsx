@@ -256,7 +256,8 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     { automation: "A2", trial: true, version: fine.latest.digest, event: "s1" },
   ]);
   const execute = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
-  expect(execute.textContent).toContain("write to the automation folder (automations/A2)");
+  expect(text('[data-automation-try-result] [data-automation-intent="folder.edit"]')).toBe("Write to the automation folder");
+  expect(document.querySelector("[data-automation-try-real]")).not.toBeNull();
   const writes = () => sent.filter(call => call.path.endsWith("automation/try"));
   const reads = () => sent.filter(call => /automation\/(list|get|run\/list)\?/.test(call.path));
   const before = reads().length;
@@ -424,6 +425,17 @@ test("a scheduled automation previews a run now without asking for an event", as
   expect(document.querySelector("[data-automation-try-event], [data-automation-try-write]")).toBeNull();
 });
 
+test.each([
+  ["a draft", draft],
+  ["one turned off, then given a new version", automation({ id: "A5", enabled: false, live: null, awaitingEnable: true })],
+])("%s opened as a tab offers its trial, which leaves it off", (_state, off) => {
+  const data = screenData();
+  seedAutomations(data, listOf([off]));
+  render(<TestWorkspace data={data}><AutomationWindow id={off.id} mode="embedded" inTab /></TestWorkspace>);
+  fireEvent.click(document.querySelector("[data-automation-try]")!);
+  expect(document.querySelector("[data-automation-try-dialog] [data-automation-try-stays-off]")).not.toBeNull();
+});
+
 test("direct outside effects are listed in the before-on band", () => {
   const sweep = automation({ id: "A13", enabled: false, everEnabled: false, live: null,
     latest: version({ direct: [{ kind: "file", text: "node:fs/promises" }, { kind: "network", text: "fetch" }] }) });
@@ -585,55 +597,6 @@ test("a task named in the overview's words opens when pressed", () => {
   windowOn(data, "A1");
   fireEvent.click(document.querySelector('[data-automation-stage="run"] [data-task-reference="T1"]')!);
   expect(useViewStore.getState()).toMatchObject({ selected: "T1", reader: { open: true } });
-});
-
-test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {
-  const scenarios = [
-    {
-      intents: [
-        { name: "tasks.create", target: null, input: { title: "New work", instruction: null, ai: null }, request: false, httpStatus: null, code: null, outcome: "done" },
-        { name: "tasks.request", target: { task: "preview-1", name: null, host: null }, input: { title: null, instruction: "Run it", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
-      ],
-      expectInclude: ["create tasks and assign to AI · 1"],
-      expectExclude: ["create tasks and assign to AI · 2", "request on existing tasks", "stop tasks"],
-    },
-    {
-      intents: [
-        { name: "tasks.request", target: { task: "T12", name: null, host: null }, input: { title: null, instruction: "Continue", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
-        { name: "tasks.stop", target: { task: "T13", name: null, host: null }, input: { title: null, instruction: null, ai: null }, request: null, httpStatus: null, code: null, outcome: "done" },
-      ],
-      expectInclude: ["request on existing tasks · 1", "stop tasks · 1"],
-      expectExclude: ["create tasks"],
-    },
-  ];
-  for (const scenario of scenarios) {
-    const data = screenData(tree());
-    seedAutomations(data, listOf([fine]), { A2: [] });
-    vi.spyOn(api, "request").mockImplementation(async (path: string) => {
-      if (path.includes("automation/trial-candidates")) return { candidates: [serverCandidate("s1")], example: { service: "api" }, trial: { directEffects: false } };
-      if (path.includes("automation/preview")) return { trial: { directEffects: false }, preview: serverPreview("s1", "passes", scenario.intents, "done") };
-      return new Promise(() => {});
-    });
-    opened("A2");
-    windowOn(data, "A2");
-    fireEvent.click(document.querySelector("[data-automation-try]")!);
-    const radio = await waitFor(() => {
-      const input = document.querySelector('[data-automation-try-event="s1"] input');
-      expect(input).not.toBeNull();
-      return input!;
-    });
-    fireEvent.click(radio);
-    const execute = await waitFor(() => {
-      const button = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
-      expect(button.disabled).toBe(false);
-      return button;
-    });
-    for (const part of scenario.expectInclude) expect(execute.textContent).toContain(part);
-    for (const part of scenario.expectExclude) expect(execute.textContent).not.toContain(part);
-    cleanup();
-    vi.restoreAllMocks();
-    queryClient.clear();
-  }
 });
 
 test("approvalChoices includes the inherited source and effective value for global, project, and fallback cases", () => {

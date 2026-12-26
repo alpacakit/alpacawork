@@ -124,7 +124,7 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
     </>;
   }
 
-  return <div data-automation-status={on ? "on" : "off"} className="inline-flex items-center gap-2">
+  return <div data-automation-status={on ? "on" : "off"} className="inline-flex min-h-control-xs items-center gap-2">
     <Switch
       id={switchId}
       size="sm"

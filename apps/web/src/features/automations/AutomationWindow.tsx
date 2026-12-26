@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
@@ -60,7 +59,6 @@ import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
-import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
@@ -125,7 +123,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
       </div>
     </header>
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
-        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} phone={mode === "sheet"} inTab={inTab && !preview} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
         <SheetScrollRoom />
@@ -133,8 +131,8 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
   </aside>;
 }
 
-function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
-  automation: Automation; pane: AutomationPane; setPane: (pane: AutomationPane) => void; phone: boolean; inTab: boolean; onDeleted?: () => void;
+function Opened({ automation, pane, setPane, inTab, onDeleted }: {
+  automation: Automation; pane: AutomationPane; setPane: (pane: AutomationPane) => void; inTab: boolean; onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
@@ -179,11 +177,10 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
   return <>
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
       <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
-      <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read}
+      <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)}
         banded={pane === "about" && (beforeOn || !!automation.live)} />
       <PaneTabs pane={pane} setPane={choosePane} />
     </div>
-    {!inTab && <AutomationActions phone={phone} onTry={() => setTrying(true)} />}
     <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
@@ -205,21 +202,29 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
 }
 
 /** `banded`: a band below already says a new version waits, so no tag says it again. */
-function AutomationMetaTags({ automation, beforeOn, banded, onRead }: { automation: Automation; beforeOn: boolean; banded: boolean; onRead: () => void }) {
+function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
+  automation: Automation; beforeOn: boolean; banded: boolean; onRead: () => void; onTry: () => void;
+}) {
   const { t } = useTranslation("automations");
   const showAwaiting = !beforeOn && !banded && automation.awaitingEnable;
-  const hasSecondaryTags = showAwaiting || automation.project === null || Boolean(automation.builtin);
-  return <div data-automation-meta className="mb-2 flex flex-wrap items-center gap-2">
-    {beforeOn
-      ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
-      : <>
-        <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
-        <ResultChoice automation={automation} />
-        {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line" />}
-        {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
-      </>}
-    {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
-    {automation.builtin && <BuiltinMark />}
+  return <div data-automation-meta className="mb-2 flex items-start gap-2">
+    <div className="flex min-h-control-xs min-w-0 flex-1 flex-wrap items-center gap-2">
+      {beforeOn
+        ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
+        : <>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
+            <ResultChoice automation={automation} />
+          </div>
+          {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
+        </>}
+      {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
+      {automation.builtin && <BuiltinMark />}
+    </div>
+    {/* A trial needs no turning on: it keeps this corner in every state, and the marks wrap beside it. */}
+    <Button variant="outline" size="small" data-automation-try className="flex-none" onClick={onTry}>
+      <Icon name="trial" className="size-4" />{t("try.open")}
+    </Button>
   </div>;
 }
 
@@ -233,21 +238,6 @@ function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: Aut
       <TabLabel>{t(`pane.${each}`)}</TabLabel>
     </button>)}
   </div>;
-}
-
-function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void }) {
-  const { t } = useTranslation("automations");
-  const slot = useTaskActionSlot(state => state.element);
-  const labels = useTaskActionSlot(state => state.words) === 'all' && !phone;
-  const tool = cn(useRowTool(), !labels && markTool);
-  const tryLabel = t("try.open");
-  return slot && createPortal(<>
-    <button type="button" data-automation-try aria-label={tryLabel} title={tryLabel} className={tool}
-      onClick={event => { event.stopPropagation(); onTry(); }}>
-      <Icon name="preview" className="size-4 flex-none" />
-      {labels && <span className="cap-box">{tryLabel}</span>}
-    </button>
-  </>, slot);
 }
 
 function DeleteSection({ automation, onDeleted }: { automation: Automation; onDeleted?: () => void }) {

@@ -26,8 +26,9 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
   const name = choices.find(({ value }) => value === choice)!.name;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="quiet" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
-        className="flex-none text-xs text-muted">
+      <Button type="button" variant="quiet" size="note" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
+        // Its face hangs past its words, so they keep the row's left edge where the choice wraps under the switch.
+        className="-ml-2 flex-none">
         {t("results.choice.button", { choice: name })}
         <Icon name="down" aria-hidden className="size-3" />
       </Button>
