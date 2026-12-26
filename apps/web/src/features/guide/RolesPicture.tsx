@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { GuideRole } from "./guide-definition";
@@ -22,7 +23,7 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
   const sent = lit === "sent";
   // Where what is sent has got to, in order (1 first), on the way it goes; none when it is not played.
   const at = (step: number) => sent ? step : undefined;
-  const owner = (step?: number) => <Box c={c} lit={lit === "owner"} title={name("self")} flow={step} />;
+  const owner = (step?: number) => <Box c={c} lit={lit === "owner"} title={name("self")} flow={step} owner />;
   // You over the coordinator, with an unseen copy under it, so the line on to the Tasks leaves the coordinator's middle.
   const you = (hidden: boolean) => <div className={cn("flex flex-col items-center", hidden && "invisible")}>
     {hidden && <span className={cn("h-3 border-l", c.line)} />}
@@ -72,13 +73,13 @@ export const TONES: Record<"balloon" | "page", Tone> = {
 };
 
 /** A role's box; with `flow`, a lit copy over it lights at that step of the way what is sent goes (RolesPicture). */
-export function Box({ c, title, under, lit = false, dashed = false, flow }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean; flow?: number }) {
+export function Box({ c, title, under, lit = false, dashed = false, flow, owner = false }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean; flow?: number; owner?: boolean }) {
   const shape = "flex flex-none flex-col items-center rounded-control border px-2 py-0.5 text-center";
   const words = (on: boolean) => <>
     <span className="text-sm font-semibold whitespace-nowrap">{title}</span>
     {under && <span className={cn("max-w-[7em] text-balance", on ? c.litUnder : c.under)}>{under}</span>}
   </>;
-  return <span className={cn(shape, "relative", dashed && "border-dashed", lit ? c.lit : c.box)}>
+  return <span data-roles-owner={owner || undefined} className={cn(shape, "relative", dashed && "border-dashed", lit ? c.lit : c.box)}>
     {words(lit)}
     {flow !== undefined && <span data-roles-flow={flow} className={cn(shape, "absolute -inset-px", c.lit)}>{words(true)}</span>}
   </span>;
@@ -105,14 +106,32 @@ function Line({ c, dashed = false, grow = false, flow, className }: { c: Tone; d
 }
 
 /**
- * A Task on the line the coordinator's splits into: a tick to its middle, and the upright from the first Task's middle to
- * the last's (each draws its half, across half the gap between them).
+ * A Task on the line the coordinator's splits into: a tick level with the middle of its owner's box (the first one in
+ * it), and the upright from the first Task's tick to the last's (each draws its half, across half the gap between them).
  */
 function Branch({ c, at, flow, children }: { c: Tone; at: "first" | "last"; flow?: number; children: React.ReactNode }) {
   const across = flow !== undefined ? flow + 1 : undefined;
-  return <div className="relative grid ps-3">
-    <span data-roles-flow-line={across} data-roles-flow-way="right" className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)}>{flowDot(across)}</span>
-    <span data-roles-flow-line={flow} data-roles-flow-way="up" className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)}>{flowDot(flow)}</span>
+  const branch = useRef<HTMLDivElement>(null);
+  const [tick, setTick] = useState<number>();
+  // Measured, so it holds wherever a Task comes to hold its owner, in any language and width.
+  useLayoutEffect(() => {
+    const outer = branch.current, owner = outer?.querySelector<HTMLElement>("[data-roles-owner]");
+    if (!outer || !owner) return;
+    const measure = () => {
+      const whole = outer.getBoundingClientRect(), box = owner.getBoundingClientRect();
+      // In the branch's own pixels: the card it stands in may be drawn scaled while it opens.
+      if (whole.height) setTick((box.top + box.height / 2 - whole.top) * outer.offsetHeight / whole.height);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(outer);
+    watch.observe(owner);
+    return () => watch.disconnect();
+  });
+  return <div ref={branch} className="relative grid ps-3" style={tick === undefined ? undefined : { "--tick": `${tick}px` } as CSSProperties}>
+    <span data-roles-flow-line={across} data-roles-flow-way="right" className={cn("absolute start-0 top-[calc(var(--tick,50%)-0.5px)] w-3 border-t", c.line)}>{flowDot(across)}</span>
+    <span data-roles-flow-line={flow} data-roles-flow-way="up" className={cn("absolute start-0 border-s",
+      at === "first" ? "top-[calc(var(--tick,50%)-0.5px)] -bottom-1" : "-top-1 bottom-[calc(100%-var(--tick,50%)-0.5px)]", c.line)}>{flowDot(flow)}</span>
     {children}
   </div>;
 }
