@@ -277,7 +277,7 @@ test("the way to a Task an open row names is followed as a reference: Back reope
   expect(param("event")).toBe("log:T1:Lold");
   readTo(89);
   const tag = () => document.querySelector<HTMLElement>('[data-report-key="log:T2:Lkid"] [data-row-ways] [data-task-reference="T2"]')!;
-  expect(tag().getAttribute("aria-label")).toBe("Open “T2 Destination”");
+  expect(tag().getAttribute("aria-label")).toBe("Open \"T2 Destination\"");
   fireEvent.click(tag()); await flush();
   expect(param("task")).toBe("T2");
   await pressBack(); await flush();

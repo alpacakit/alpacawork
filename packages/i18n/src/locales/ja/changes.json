@@ -65,10 +65,10 @@
     "savedVersion": "保存版",
     "liveVersion": "稼働版",
     "modelOrder": "AI の優先順",
-    "modelRow": "作業の行",
+    "modelRow": "モデル表の行",
     "modelState": "適用期間",
     "modelExpiry": "有効期限",
-    "modelTrial": "試行のレビュー担当",
+    "modelTrial": "試用のレビュー担当",
     "modelReturnVersion": "復帰先の版",
     "editApproval": "新しい版の確認",
     "ai": "AI",
@@ -78,18 +78,18 @@
     "unknown": "不明な担当",
     "user": "あなた",
     "coordinator": "コーディネーター",
-    "run": "担当AI",
+    "run": "担当 AI",
     "automation": "自動化",
-    "deploy": "alpacawork の更新",
+    "deploy": "alpacawork のアップデート",
     "more": "ほか{{others}}名"
   },
   "actor": {
     "unknown": "不明な担当",
     "user": "あなた",
-    "run": "担当AI",
+    "run": "担当 AI",
     "coordinator": "コーディネーター",
     "automation": "自動化",
-    "deploy": "alpacawork の更新"
+    "deploy": "alpacawork のアップデート"
   },
   "day": {
     "todayWithDate": "今日（{{date}}）",
@@ -106,7 +106,7 @@
     "summary_other": "細かい変更 {{count}}件"
   },
   "filters": {
-    "searchPlaceholder": "題・番号・タスク名",
+    "searchPlaceholder": "タイトル・番号・タスク名",
     "searchLabel": "変更履歴を検索",
     "kindLabel": "表示する変更を選ぶ",
     "kindAll": "すべての変更",
@@ -142,7 +142,7 @@
     "title": "まだ変更履歴はありません",
     "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
-    "filteredBody": "題・番号・タスク名・枝の名前で探しました。",
+    "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
     "task": "このタスクと配下の変更は、まだ記録されていません"
   },
   "detail": {
@@ -191,7 +191,7 @@
       "secret": "秘密の情報を含むファイルのため、中身は表示も保存もしません"
     },
     "moreFiles_other": "ほか {{count}}ファイル",
-    "earlierTimes_other": "これより前に {{count}}回",
+    "earlierTimes_other": "これより前に{{count}}回",
     "excluded_other": "{{count}}ファイルは表示していません（「{{place}}」の「{{setting}}」で指定）",
     "dayHint": "戻すには、上で1回分を選んでください。"
   },
@@ -221,7 +221,7 @@
     "itemsHeading": "戻す対象のアプリ設定",
     "current": "現在",
     "afterRestore": "戻した後",
-    "pointSelectHint": "戻す設定にチェックを入れてください。利用者自身の変更や細かい変更は既定では外しています。",
+    "pointSelectHint": "戻す設定にチェックを入れてください。あなた自身の変更や細かい変更は既定では外しています。",
     "noneSelectedSummary": "戻す設定を選択してください",
     "automationSavedOnlyNote": "保存版だけを戻します。稼働版（{{version}}）は変わりません。",
     "effect": {
@@ -283,7 +283,7 @@
     "pathNote": {
       "git": "追加する前のコミットも表示します",
       "files": "追加した後の変更から記録します",
-      "missing": "今はありません。作られると記録が始まります",
+      "missing": "今はありません。作られると記録が始まります。",
       "large": "フォルダが多いため、一部の変更は遅れて表示されます"
     },
     "widget": "タスクの「概要」に、このグループの変更をカードで表示する",
@@ -325,10 +325,10 @@
     "examples": "書き方の例",
     "example": {
       "name": "名前が .tsv で終わるファイルを、すべて表示しません",
-      "keep": "上の行に当てはまるファイルのうち、keep.tsv だけは表示します。フォルダごと指定した中のファイルには使えません",
+      "keep": "上の行に当てはまるファイルのうち、keep.tsv だけは表示します。フォルダごと指定した中のファイルには使えません。",
       "folder": "cache という名前のフォルダの中を、すべて表示しません",
-      "within": "docs という名前のフォルダのすぐ下にある .md ファイルを表示しません。フォルダの場所は問いません",
-      "place": "この場所のフォルダの中を、すべて表示しません。~/ はホームフォルダ、先頭の / はディスクの一番上を表します"
+      "within": "docs という名前のフォルダのすぐ下にある .md ファイルを表示しません。フォルダの場所は問いません。",
+      "place": "この場所のフォルダの中を、すべて表示しません。~/ はホームフォルダ、先頭の / はディスクの一番上を表します。"
     },
     "exclude": {
       "file": "このファイルの変更を表示しない",

@@ -216,16 +216,21 @@ for (const width of [1440, 320]) {
       await expect(listed).toHaveCount(titles.length);
       for (const [offset, title] of [...titles].reverse().entries()) {
         await expect(listed.nth(offset)).toContainText(title);
-        await expect(listed.nth(offset).locator('[data-turn-check-counts]')).toBeVisible();
+        await expect(listed.nth(offset).locator('[data-turn-check-counts]').first()).toBeVisible();
       }
       if (after || gaps.length) await expect(report).toHaveCount(0);
-      await listed.last().click();
+      await listed.last().locator('[data-turn-jump]').click();
       await atHistoryTop(report);
       if (after || gaps.length) await keepShot(page, `long-history-jump-${task}-${width}`);
       if (gaps.length) {
         await report.locator('[data-history-turn-trigger]').click();
-        await expect(listed.last()).toHaveAttribute('aria-current', 'location');
-        await listed.nth(1).click();
+        await expect(listed.last().locator('[aria-current="location"]')).toBeVisible();
+        // Its last check too, and not behind what stands over the list's end on a phone.
+        await expect.poll(() => listed.last().locator('[data-turn-check-row]').last().evaluate(row => {
+          const { left, bottom, width } = row.getBoundingClientRect();
+          return row.contains(document.elementFromPoint(left + width / 2, bottom - 2));
+        })).toBe(true);
+        await listed.nth(1).locator('[data-turn-jump]').click();
         const second = page.locator(`[data-report-key="log:${task}:${task}-result-2"]`);
         await atHistoryTop(second);
         await keepShot(page, `long-history-next-turn-${width}`);

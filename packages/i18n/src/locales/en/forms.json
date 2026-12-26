@@ -96,7 +96,7 @@
     "legend": "Owner of this task",
     "model": "Model",
     "newPerson": "New agent",
-    "noProfiles": "No agents are enabled. Install and sign in to an AI, then enable it in Settings → AI",
+    "noProfiles": "No AI is enabled. Install and sign in to an AI, then enable it in Settings → AI",
     "promote": "{{name}} takes over",
     "replaceNote": "{{name}} stops being the owner and stays in History without becoming a member",
     "taskUnavailable": "This task is no longer available. This form was closed.",
@@ -110,7 +110,7 @@
     "noLongerAvailable": "This run can no longer be closed. This form was closed."
   },
   "writeFailure": {
-    "checkWhich": "Could not confirm the result of “{{subject}}”",
+    "checkWhich": "Could not confirm the result of \"{{subject}}\"",
     "conflict": "Nothing was saved. Review the latest content before continuing.",
     "operationUnconfirmed": "Could not confirm the result. Sending again reuses the same ID: if it has not arrived, it runs now; an operation already received will not run twice.",
     "readLatest": "Load the latest",

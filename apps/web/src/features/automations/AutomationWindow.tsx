@@ -207,7 +207,6 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
 }) {
   const { t } = useTranslation("automations");
   const showAwaiting = !beforeOn && !banded && automation.awaitingEnable;
-  const hasSecondaryTags = showAwaiting || automation.project === null || Boolean(automation.builtin);
   return <div data-automation-meta className="mb-2 flex items-start gap-2">
     <div className="flex min-h-control-xs min-w-0 flex-1 flex-wrap items-center gap-2">
       {beforeOn
@@ -217,7 +216,6 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
             <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
             <ResultChoice automation={automation} />
           </div>
-          {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line narrow:hidden" />}
           {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
         </>}
       {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}

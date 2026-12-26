@@ -30,12 +30,12 @@
     "followProject": "«{{project}}» ({{value}})",
     "globalHint": "Cuando la IA edita una automatización o una actualización de alpacawork trae una versión nueva, la anterior sigue en ejecución hasta que revises la nueva. Aunque esté desactivada, las versiones que añaden permisos o destinos siguen requiriendo revisión.",
     "globalLabel": "Revisar la versión nueva de las automatizaciones antes de cambiar",
-    "inherit": "Igual que el ajuste superior",
+    "inherit": "Igual que la configuración superior",
     "manual": "Revisar antes",
     "permissionRequired": "Esta edición añade permisos o destinos, por lo que requiere revisión.",
     "projectLabel": "Revisión de la versión nueva en automatizaciones",
     "rowLabel": "Revisión de la versión nueva",
-    "globalDialogTitle": "¿Cambiar la revisión de automatizaciones?",
+    "globalDialogTitle": "¿Cambiar la revisión de versiones nuevas de automatizaciones?",
     "dialogTitle": "¿Cambiar la revisión de la versión nueva de {{id}} «{{name}}»?",
     "dialogConfirm": "Cambiar",
     "projectHint": "Cuando la IA edita una automatización o una actualización de alpacawork trae una versión nueva, la anterior sigue en ejecución hasta que revises la nueva. Aunque elijas «Sin revisión», las versiones que añaden permisos o destinos siguen requiriendo revisión."
@@ -56,7 +56,7 @@
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeNewTitle": "Antes de activar la versión nueva",
     "beforeTitle": "Antes de activarla",
-    "checkAi": "Revisa los ajustes de IA o cambia a otra IA.",
+    "checkAi": "Revisa la configuración de IA o cambia a otra IA.",
     "checkDelivery": "Comprueba si llegó al destino antes de volver a intentarlo.",
     "checkDestination": "Comprueba la configuración del destino y si está respondiendo antes de volver a intentarlo.",
     "checkProgram": "Revisa el paso que falló en el Historial y pide al coordinador que lo corrija si hace falta.",
@@ -155,7 +155,7 @@
   },
   "empty": {
     "title": "Aún no hay automatizaciones",
-    "lead": "Describe lo que quieres automatizar en el campo de entrada. Las automatizaciones pueden ejecutarse por horario, eventos de tareas o llamadas externas.",
+    "lead": "Describe lo que quieres automatizar en el cuadro de texto. Las automatizaciones pueden ejecutarse por horario, eventos de tareas o llamadas externas.",
     "examplesTitle": "Ejemplos",
     "examples": {
       "schedule": "Crea una automatización para resumir las tareas en curso cada lunes a las 9:00",
@@ -196,7 +196,7 @@
     "remake": "Volver a generar",
     "remakeBody": "Genera una URL nueva e invalida la actual de inmediato. Úsalo si la URL se filtró o cambia quien llama.",
     "remakeCaller": "«{{name}}» no se ejecutará por HTTP hasta que quien llama actualice a la URL nueva.",
-    "remakeCallerAt": "Última llamada HTTP a las {{time}}. «{{name}}» no se ejecutará por HTTP hasta que quien llama actualice a la URL nueva.",
+    "remakeCallerAt": "Última llamada HTTP: {{time}}. «{{name}}» no se ejecutará por HTTP hasta que quien llama actualice a la URL nueva.",
     "remakeTitle": "Volver a generar la URL de recepción",
     "secret": "Cualquiera con esta URL puede ejecutarla; no la pegues en conversaciones ni repositorios. Solo es accesible dentro de la VPN (servicios externos como GitHub no pueden llegar a ella).",
     "show": "Mostrar",
@@ -268,8 +268,8 @@
   },
   "operation": {
     "ask": "Ejecutó {{model}}: {{answer}}",
-    "comment": "Añadió una nota en {{task}}",
-    "commentNew": "Añadir una nota a la tarea nueva",
+    "comment": "Añadió un registro en {{task}}",
+    "commentNew": "Añadir un registro a la tarea nueva",
     "create": "Creó la tarea {{task}}",
     "createAsk": "Creó la tarea {{task}} y la asignó a {{ai}}",
     "createAskDefault": "Creó la tarea {{task}} y la asignó a la IA",
@@ -278,7 +278,7 @@
     "other": "{{name}}",
     "otherFailed": "{{name}} falló",
     "read": "Leyó desde {{host}}",
-    "readFailed": "No se pudo leer desde {{host}}",
+    "readFailed": "No se pudo cargar desde {{host}}",
     "request": "Envió una solicitud a {{task}}",
     "requestAi": "Envió una solicitud a {{task}} ({{ai}})",
     "requestFailed": "No se pudo enviar la solicitud a {{task}}",
@@ -288,7 +288,7 @@
     "stop": "Detuvo la tarea {{task}}",
     "stopFailed": "No se pudo detener la tarea {{task}}",
     "stopNewFailed": "No se pudo detener la tarea nueva",
-    "wouldComment": "Añadir una nota en {{task}}",
+    "wouldComment": "Añadir un registro en {{task}}",
     "wouldCreate": "Crear la tarea «{{title}}»",
     "wouldCreateAsk": "Crear la tarea «{{title}}» y asignarla a {{ai}}",
     "wouldCreateAskDefault": "Crear la tarea «{{title}}» y asignarla a la IA",
@@ -349,14 +349,14 @@
     "judged": "Llamada a la IA",
     "noLine": "—",
     "output": "Final de la salida",
-    "pending_many": "{{count}} llamadas externas en espera para ejecutarse juntas una vez",
-    "pending_one": "{{count}} llamada externa en espera para ejecutarse cuando esté lista",
+    "pending_many": "{{count}} llamadas externas en espera; se ejecutarán juntas en una sola ejecución cuando esté lista.",
+    "pending_one": "{{count}} llamada externa en espera; se ejecutará cuando esté lista.",
     "pending_other": "{{count}} llamadas externas en espera; se ejecutarán juntas en una sola ejecución cuando esté lista.",
     "reason": {
       "aborted": "La operación se canceló",
       "ai_unavailable": "La IA asignada no estaba disponible (Configuración → IA)",
       "answered": "El destino devolvió HTTP {{status}}",
-      "automation_expired": "Pasó su fecha límite",
+      "automation_expired": "Había vencido su plazo de vigencia",
       "cancelled": "Detenida manualmente",
       "conflict": "La tarea no podía aceptar esta acción en su estado actual",
       "cooldown": "Demasiado pronto tras la ejecución anterior",
@@ -376,20 +376,20 @@
       "off": "Se desactivó antes de ejecutarse",
       "other": "No se pudo ejecutar",
       "previous_run_active": "La ejecución anterior seguía en curso",
-      "previous_task_active": "La tarea de la ejecución anterior sigue en curso",
-      "previous_task_failed": "La tarea de la ejecución anterior sigue fallida",
+      "previous_task_active": "La tarea de la ejecución anterior seguía en curso",
+      "previous_task_failed": "La tarea de la ejecución anterior seguía fallida",
       "program_contract_changed": "Dejó de ser compatible tras actualizar alpacawork",
       "program_failed": "El programa terminó con un error",
       "program_no_result": "El programa terminó sin devolver resultado",
       "program_start_failed": "No se pudo iniciar el programa",
       "program_timeout": "Se detuvo al alcanzar el límite de tiempo",
-      "program_unavailable": "Este equipo no pudo ejecutar el programa",
-      "run_cancelled": "Se detuvo por desactivación, cambio o cancelación",
+      "program_unavailable": "No se pudo ejecutar el programa en este entorno",
+      "run_cancelled": "Se detuvo porque la automatización se desactivó, se modificó o se canceló",
       "schedule_expired": "Ya había pasado la hora prevista",
       "signal_expired": "Caducó tras esperar 7 días",
-      "skill_usage_unavailable": "No se pudieron confirmar las skills usadas (el análisis no terminó a tiempo)",
+      "skill_usage_unavailable": "No se pudieron confirmar las skills usadas (el análisis aún no ha terminado)",
       "start_wait_expired": "Se superó el tiempo de espera para iniciar",
-      "task_not_active": "Su proyecto está archivado (Configuración → Proyectos)",
+      "task_not_active": "El proyecto de destino está archivado (Configuración → Proyectos)",
       "temporary": "Falló por un error temporal",
       "unknown": "No se pudo crear la tarea",
       "unknown_result": "No se pudo confirmar el resultado (comprueba en el destino si llegó)",
@@ -419,9 +419,9 @@
     "daySkipped_many": "{{count}} omitidas",
     "daySkipped_one": "{{count}} omitida",
     "daySkipped_other": "{{count}} omitidas",
-    "dayDone_many": "{{count}} hechas",
-    "dayDone_one": "{{count}} hecha",
-    "dayDone_other": "{{count}} hechas",
+    "dayDone_many": "{{count}} completadas",
+    "dayDone_one": "{{count}} completada",
+    "dayDone_other": "{{count}} completadas",
     "dayRunning_many": "{{count}} en curso",
     "dayRunning_one": "{{count}} en curso",
     "dayRunning_other": "{{count}} en curso",
@@ -440,9 +440,9 @@
     "betweenMinutes_many": "Cada {{count}} minutos de {{from}} a {{to}}",
     "betweenMinutes_one": "Cada minuto de {{from}} a {{to}}",
     "betweenMinutes_other": "Cada {{count}} minutos de {{from}} a {{to}}",
-    "custom": "En horarios fijos ({{cron}})",
+    "custom": "Personalizado ({{cron}})",
     "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
-    "daily": "Todos los días {{times}}",
+    "daily": "Todos los días, {{times}}",
     "everyHours_many": "Cada {{count}} horas, en el minuto {{minute}}",
     "everyHours_one": "Cada hora, en el minuto {{minute}}",
     "everyHours_other": "Cada {{count}} horas, en el minuto {{minute}}",
@@ -458,9 +458,9 @@
     "monthly_one": "Cada mes el día {{day}}, {{times}}",
     "monthly_other": "Cada mes los días {{day}}, {{times}}",
     "partsJoin": ", ",
-    "weekdays": "Días laborables {{times}}",
-    "weekends": "Fines de semana {{times}}",
-    "weekly": "Cada {{days}} {{times}}",
+    "weekdays": "Días laborables, {{times}}",
+    "weekends": "Fines de semana, {{times}}",
+    "weekly": "Cada {{days}}, {{times}}",
     "yearly": "Cada año el {{dates}}, {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
@@ -493,10 +493,10 @@
       "user": "ti",
       "coordinator": "el coordinador",
       "ai": "una IA",
-      "owner": "la IA responsable",
-      "member": "la IA de un miembro",
+      "owner": "el responsable",
+      "member": "un miembro",
       "automation": "una automatización",
-      "task": "la IA de otra tarea"
+      "task": "el responsable de otra tarea"
     },
     "when": {
       "request": {
@@ -514,7 +514,7 @@
         "sent_back": "Cuando se devuelve un resultado"
       },
       "comment": {
-        "added": "Cuando se añade un comentario"
+        "added": "Cuando se añade un registro"
       },
       "run": {
         "started": "Cuando se inicia una ejecución de IA",
@@ -546,7 +546,7 @@
         "sent_back": "resultado devuelto"
       },
       "comment": {
-        "added": "comentario"
+        "added": "registro"
       },
       "run": {
         "started": "ejecución iniciada",
@@ -592,7 +592,7 @@
     "startFailed": "No se pudo iniciar la prueba.",
     "which": "Evento de prueba",
     "willAsk": "crear tareas y asignarlas a la IA · {{number}}",
-    "willComment": "añadir una nota a una tarea",
+    "willComment": "añadir un registro a una tarea",
     "willCreate": "crear tareas · {{number}}",
     "willDisable": "desactivar la automatización",
     "willRequest": "solicitar en tareas existentes · {{number}}",
@@ -635,7 +635,7 @@
     "changed": "El código de esta automatización se ha editado. Las versiones nuevas de las actualizaciones de alpacawork no incluyen tus cambios. La versión editada se conserva en «Código», donde puedes volver a ella.",
     "edited": "Editada",
     "configureAi": "Activa un agente en la configuración de IA y luego activa esta automatización.",
-    "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobaciones."
+    "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobación."
   },
   "home": {
     "failedCount_many": "{{count}} fallidas",
@@ -671,20 +671,20 @@
       "request": "Solicitudes",
       "question": "Preguntas y respuestas",
       "report": "Informes y decisiones",
-      "comment": "Comentarios",
-      "run": "Actividad de IA",
+      "comment": "Registros",
+      "run": "Ejecuciones de IA",
       "task": "Cambios en la tarea",
       "signal": "Llamada externa"
     },
     "triggerHint": {
       "schedule": "A una hora programada",
-      "request": "Cuando tú o una IA piden trabajo a una IA",
+      "request": "Cuando se pide trabajo a una IA, ya sea por ti o por otra IA",
       "question": "Cuando una IA pregunta o recibe respuesta",
       "report": "Al informar del progreso o del final, aceptar o devolver",
-      "comment": "Cuando se añade un comentario a una tarea",
+      "comment": "Cuando se añade un registro a una tarea",
       "run": "Al empezar o terminar una ejecución de IA",
       "task": "Cuando una tarea se crea, cambia de estado, se pone en pausa, se archiva, etc.",
-      "signal": "Por URL o comando"
+      "signal": "Al recibir una llamada por HTTP o CLI"
     },
     "from": "Desde",
     "to": "Hasta",
@@ -712,14 +712,14 @@
     "action": {
       "tasks": "Crear tareas",
       "ai": "Ejecutar IA",
-      "send": "Llamar a una URL",
+      "send": "Comunicación HTTP",
       "local": "Solo local",
-      "report": "Informar o comentar"
+      "report": "Informar o registrar"
     },
     "actionHint": {
       "send": "Envía datos a un destino o los lee",
-      "local": "No usa tareas, IA ni destinos",
-      "report": "Hubo informes o comentarios en los últimos 7 días"
+      "local": "No crea tareas, no usa IA ni se comunica con el exterior",
+      "report": "Hubo informes o registros en tareas en los últimos 7 días"
     },
     "result": {
       "ran": "Ejecutadas",
@@ -768,7 +768,7 @@
     "label": "Ayuda de automatizaciones"
   },
   "docs": {
-    "overview": "Funcionamiento y ajustes",
+    "overview": "Funcionamiento y configuración",
     "tutorial": "Tutorial",
     "japaneseLabel": "{{label}} (en japonés)",
     "japaneseNote": "La documentación está disponible actualmente en japonés."
@@ -782,8 +782,8 @@
     "done": "Finalizar",
     "tryExample": "Insertar ejemplo",
     "steps": {
-      "create": "<b>Crea automatizaciones con lenguaje natural desde el campo de entrada.</b> Describe qué debe ejecutarse por horario, eventos de tareas o llamadas externas y envíalo.",
-      "examples": "<b>Empieza rápido con un ejemplo.</b> Al elegir un ejemplo se rellena el campo de entrada para que puedas ajustarlo y enviarlo.",
+      "create": "<b>Crea automatizaciones con lenguaje natural desde el cuadro de texto.</b> Describe qué debe ejecutarse por horario, eventos de tareas o llamadas externas y envíalo.",
+      "examples": "<b>Empieza rápido con un ejemplo.</b> Al elegir un ejemplo se rellena el cuadro de texto para que puedas ajustarlo y enviarlo.",
       "filters": "<b>Cambia entre Lista e Historial y filtra por criterios.</b> Filtra por disparador, condición o acción y consulta los resultados en Historial.",
       "control": "<b>Activa o desactiva automatizaciones desde la lista.</b> Abre una fila para ver Info, Código, Historial y pruebas. Los borradores y versiones nuevas se revisan en el panel de detalle antes de activarlos.",
       "safeStart": "<b>Revisa las automatizaciones antes de activarlas.</b> Las nuevas empiezan como borrador para que revises el código y hagas una prueba primero."
@@ -811,22 +811,22 @@
     "title_many": "Las llamadas a la IA de todas las automatizaciones juntas alcanzaron el límite diario ({{count}}).",
     "title_one": "Las llamadas a la IA de todas las automatizaciones juntas alcanzaron el límite diario ({{count}}).",
     "title_other": "Las llamadas a la IA de todas las automatizaciones juntas alcanzaron el límite diario ({{count}}).",
-    "body": "Las automatizaciones no pueden llamar a la IA hasta el {{time}}. Las automatizaciones que no usan IA y la IA que trabaja en las tareas siguen funcionando."
+    "body": "Las automatizaciones no pueden llamar a la IA hasta {{time}}. Las automatizaciones que no usan IA y la IA que trabaja en las tareas siguen funcionando."
   },
   "changes": {
     "made": "Realizados",
-    "settings": "De ajustes",
+    "settings": "De configuración",
     "run": "Cambios de la ejecución n.º {{number}}",
     "allRuns": "Ver todas las ejecuciones",
     "emptyMade": "No hay cambios de las tareas que creó esta automatización",
     "emptyRun": "No hay cambios de las tareas que creó esta ejecución",
-    "emptySettings": "No hay cambios de ajustes",
+    "emptySettings": "No hay cambios de configuración",
     "ofRun_one": "{{count}} cambio de esta ejecución",
     "ofRun_many": "{{count}} cambios de esta ejecución",
     "ofRun_other": "{{count}} cambios de esta ejecución"
   },
   "taskTab": {
-    "empty": "Ninguna automatización se relaciona con esta tarea ni con las inferiores",
+    "empty": "Ninguna automatización se relaciona con esta tarea ni con sus subtareas",
     "back": "Todas las automatizaciones",
     "latestRuns": "Últimas ejecuciones",
     "noRuns": "Sin ejecuciones en esta tarea"
