@@ -30,7 +30,7 @@
   },
   "context": {
     "because": {
-      "another_ai": "otra IA",
+      "another_ai": "a otra IA",
       "asked": "solicitado",
       "directory_gone": "trabajo anterior cerrado",
       "handoff": "punto de corte",
@@ -38,13 +38,13 @@
     },
     "change": {
       "compacted": "Compactación",
-      "new": "Nuevo comienzo"
+      "new": "Conversación nueva"
     },
     "compacted": "La conversación acaba de compactarse. La próxima respuesta dirá cuánto se usa.",
     "conversations": "Conversaciones de esta tarea",
     "cutLabel": "Tokens quitados por compactación (total)",
     "cutTokens": "{{tokens}} tokens",
-    "help": "Sobre las compactaciones y los nuevos comienzos",
+    "help": "Sobre las compactaciones y las conversaciones nuevas",
     "helpCompacted": "Cuando una conversación se alarga, la IA resume lo dicho y sigue con la versión corta.",
     "helpFigures": "Un % es cuánto del límite de la conversación se usaba; el número de la derecha son los tokens que quitó esa compactación.",
     "helpNew": "No se arrastra lo hablado; la conversación vuelve a empezar desde los registros de la tarea (lo que muestra su pestaña Contexto). Una conversación que perdió el rumbo suele ir mejor si se empieza de nuevo con lo establecido, según un estudio.",
@@ -95,7 +95,7 @@
       "subtree_one": "Según {{count}} estimación. Informe previsto {{time}}",
       "subtree_many": "La más tardía de {{count}} estimaciones. Informe previsto {{time}}",
       "subtree_other": "La más tardía de {{count}} estimaciones. Informe previsto {{time}}",
-      "subtreeOver": "Superó en {{length}} la estimación más tardía de esta tarea y las inferiores ({{time}})"
+      "subtreeOver": "Superó en {{length}} la estimación más tardía de esta tarea y sus subtareas ({{time}})"
     },
     "overBy": {
       "days_one": "~{{count}} día",
@@ -153,7 +153,7 @@
         "unknown": "Resultado desconocido"
       },
       "unknown": "No se pudo leer el registro de finalización, por lo que no se puede confirmar si este paso tuvo éxito",
-      "unreadable": "No se pudieron leer los pasos",
+      "unreadable": "No se pudieron cargar los pasos",
       "unreadableOne": "No se pudieron cargar los detalles de este paso"
     },
     "toolEvent": "{{tool}}: {{kind}}"

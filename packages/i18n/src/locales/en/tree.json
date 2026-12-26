@@ -2,18 +2,18 @@
   "awaitedCount": "{{word}} ({{count}})",
   "guide": {
     "again": {
-      "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with “{{finish}}”.",
+      "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with \"{{finish}}\".",
       "answer": "The AI on the task kept working and sent you another question. Send your answer as before.",
       "question": "<b>The AI on the task has a question for you.</b> Press this row to open it.",
       "received": "The front-desk AI has it, and is passing it to the AI on the task.",
       "result": "<b>The AI on the task sent a report.</b> Press this row to open it.",
       "sendAnswer": "Send your answer with this button.",
-      "working": "The AI on the task has your instructions and is continuing. When a question or report arrives, the task moves back to “{{section}}”."
+      "working": "The AI on the task has your instructions and is continuing. When a question or report arrives, the task moves back to \"{{section}}\"."
     },
     "close": "End the tutorial",
-    "closed": "The tutorial has ended. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
+    "closed": "The tutorial has ended. You can show it again from {{settings}} → {{tab}}, under \"{{guide}}\".",
     "closedPhone": "The tutorial has ended.",
-    "confirmExitDescription": "You can show it again from the beginning in {{settings}} → {{tab}}, under “{{guide}}”.",
+    "confirmExitDescription": "You can show it again from the beginning in {{settings}} → {{tab}}, under \"{{guide}}\".",
     "confirmExitTitle": "End the tutorial?",
     "continue": "Continue",
     "end": "End",
@@ -22,7 +22,7 @@
     "next": "Next",
     "openNotifications": "Open notification settings",
     "openSteps": "Open the steps",
-    "over": "The tutorial is complete. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
+    "over": "The tutorial is complete. You can show it again from {{settings}} → {{tab}}, under \"{{guide}}\".",
     "reopen": "Undo",
     "roles": {
       "task": "Task",
@@ -36,25 +36,25 @@
       "label": "This label tells the AI <b>which task or project you mean</b>. Without it, the AI works it out from the conversation. Try removing it and sending your request.",
       "more": "Once you have looked over the report, <b>you can keep asking.</b> Try having it make one more version to compare.",
       "openRow": "<b>Pressing this row opens the task details.</b> Try opening it.",
-      "phone": "<b>We also recommend using it from your phone.</b> You can send instructions from anywhere, and answer a question by picking an option and swiping. The steps are in {{settings}} under “{{apps}}”.",
+      "phone": "<b>We also recommend using it from your phone.</b> You can send instructions from anywhere, and answer a question by picking an option and swiping. The steps are in {{settings}} under \"{{apps}}\".",
       "phoneGrip": "Drag the handle up or down to change the height.",
       "phoneNotify": "Notifications are off on this phone. Turn them on to be notified when a question or a report arrives.",
-      "phoneQuestion": "Choose an answer, then swipe right to send it, or left for “{{hold}}”. Bring your finger back partway and nothing happens.",
-      "phoneResult": "Swipe right for “{{finish}}”, left for “{{hold}}”. Bring your finger back partway and nothing happens.",
+      "phoneQuestion": "Choose an answer, then swipe right to send it, or left for \"{{hold}}\". Bring your finger back partway and nothing happens.",
+      "phoneResult": "Swipe right for \"{{finish}}\", left for \"{{hold}}\". Bring your finger back partway and nothing happens.",
       "question": "<b>Your turn.</b> The AI on the task has a question. Press this row to open it.",
       "received": "<b>The front-desk AI (the coordinator)</b> received your message. It is the AI you chat with, and it answers short questions right here. For work requests, <b>it creates a task and assigns an AI as its owner.</b>",
       "result": "<b>A report arrived.</b> It means the AI on the task has finished its work. Press this row to open it.",
       "send": "This is the only input box, where every request and instruction goes to the front-desk AI (the coordinator). <b>Start by pressing the button below to insert a demo prompt, then send it to try the flow.</b>",
       "sendAnswer": "Press this button to <b>send your answer to the coordinator.</b>",
       "sendReady": "Send it with this button.",
-      "stop": "To stop the AI, choose <b>“{{stop}}”</b> here, or ask in the input box. You can ask there to change settings, too.",
-      "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>"
+      "stop": "To stop the AI, choose <b>\"{{stop}}\"</b> here, or ask in the input box. You can ask there to change settings, too.",
+      "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to \"{{section}}\".</b>"
     },
     "tryExample": "Insert a demo prompt"
   },
   "home": {
     "awaited": "Waiting",
-    "created": "“{{title}}” created",
+    "created": "\"{{title}}\" created",
     "finished": "Done",
     "held": "On hold",
     "restFold_one": "Show only {{count}}",
@@ -64,7 +64,7 @@
     "rest_one": "{{count}} more",
     "rest_other": "{{count}} more",
     "running": "In progress",
-    "started": "“{{title}}” started",
+    "started": "\"{{title}}\" started",
     "todo": "Not started",
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",
@@ -184,7 +184,7 @@
     "guideOnComputer": "The tutorial is shown on a wider screen, such as a computer's.",
     "lead": "Run multiple AIs from one chat",
     "picture": {
-      "listed": "Tasks are listed, and questions and reports appear under <b>“{{section}}”</b>",
+      "listed": "Tasks are listed, and questions and reports appear under <b>\"{{section}}\"</b>",
       "own": "<b>The AI on each task</b> works on it and splits it into subtasks when needed",
       "send": "Send a <b>request</b> from the input box",
       "split": "<b>The coordinator</b> turns it into tasks"

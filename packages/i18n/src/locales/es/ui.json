@@ -58,16 +58,16 @@
     "earlierMore": "Cargar anteriores",
     "earlierReading": "Cargando…",
     "error": {
-      "attachment": "No se pudo leer el archivo adjunto",
+      "attachment": "No se pudo cargar el archivo adjunto",
       "attachmentSave": "No se pudieron guardar los archivos adjuntos de la respuesta",
-      "config": "No se pudo leer la configuración de los agentes",
+      "config": "No se pudo cargar la configuración de los agentes",
       "conversationBusy": "La conversación está en uso",
       "exit": "El agente se cerró antes de terminar",
       "internal": "Hubo un problema durante el procesamiento",
       "interrupted": "Interrumpido",
       "launch": "No se pudo iniciar el agente",
       "output": "No se pudo leer la respuesta",
-      "server": "No se pudo leer la conexión con el servidor",
+      "server": "No se pudo cargar la información de conexión del servidor",
       "timeout": "Se detuvo al alcanzar el límite de tiempo",
       "tooLarge": "La respuesta es demasiado grande",
       "unreadable": "La respuesta está dañada"
@@ -123,9 +123,9 @@
     "popOutHint": "Abrir en una ventana aparte (queda por encima de las demás apps)",
     "posting": "Enviando…",
     "queuedLocally": "En cola",
-    "readerConfirmed": "Enviado a “{{tasks}}”.",
+    "readerConfirmed": "Enviado a «{{tasks}}».",
     "readerTargetSeparator": ", ",
-    "readerUnconfirmed": "No se pudo confirmar si el mensaje para “{{tasks}}” llegó. Compruébalo.",
+    "readerUnconfirmed": "No se pudo confirmar si el mensaje para «{{tasks}}» llegó. Compruébalo.",
     "reattachFiles_one": "Vuelve a adjuntar {{count}} archivo.",
     "reattachFiles_many": "Vuelve a adjuntar {{count}} archivos.",
     "reattachFiles_other": "Vuelve a adjuntar {{count}} archivos.",
@@ -188,7 +188,7 @@
       "examples": {
         "policy": {
           "label": "Añadir una regla permanente a la política",
-          "words": "Añade esta regla a la política del proyecto: \"Los informes empiezan por la conclusión, en 3 líneas.\""
+          "words": "Añade esta regla a la política del proyecto: «Los informes empiezan por la conclusión, en 3 líneas.»"
         },
         "research": {
           "label": "Pedir que se investiguen y comparen opciones",
@@ -237,7 +237,7 @@
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",
   "defaultField": {
     "conclusion": {
-      "hint": "Lo que la tarea superior y la lista necesitan saber, en 3 frases: qué se encontró, qué se decidió, la recomendación y si se espera una respuesta. Los detalles de pantalla y las cifras van en las notas o en los entregables. No repitas lo que ya dice una pregunta.",
+      "hint": "Lo que la tarea superior y la lista necesitan saber, en un máximo de 3 frases: qué se encontró, qué se decidió, la recomendación y si se espera una respuesta. Los detalles de pantalla y las cifras van en las notas o en los entregables. No repitas lo que ya dice una pregunta.",
       "title": "Conclusión"
     },
     "decide": {
@@ -314,7 +314,7 @@
       "textList_other": "Alrededor de {{chars}} caracteres cada uno, hasta {{count}} elementos."
     },
     "user_instructions": {
-      "hint": "En la tarea de primer nivel, las indicaciones y decisiones del usuario que siguen vigentes, como `<fecha hh:mm> “palabras originales”` (hora local del usuario, formato de 24 horas; p. ej. `2026-11-11 09:06 “…”`). Reúne el mismo punto en su versión más reciente y añade cómo se llegó a ella, como “(3 opciones → B → opción 1)”. De una indicación larga, cita solo la parte clave. Omite las indicaciones reemplazadas, las opciones intermedias, los comandos y las descripciones de archivos adjuntos (el original queda en el Historial). Pasa a las instrucciones de inicio de todas las tareas inferiores.",
+      "hint": "En la tarea de primer nivel, las indicaciones y decisiones del usuario que siguen vigentes, como `<fecha hh:mm> «palabras originales»` (hora local del usuario, formato de 24 horas; p. ej. `2026-11-11 09:06 «…»`). Reúne el mismo punto en su versión más reciente y añade cómo se llegó a ella, como «(3 opciones → B → opción 1)». De una indicación larga, cita solo la parte clave. Omite las indicaciones reemplazadas, las opciones intermedias, los comandos y las descripciones de archivos adjuntos (el original queda en el Historial). Pasa a las instrucciones de inicio de todas las subtareas.",
       "title": "Instrucciones del usuario"
     }
   },
@@ -368,7 +368,7 @@
     "snippetsAll": "Todos",
     "snippetsManage": "Gestionar",
     "snippetsNew": "Insertar un fragmento (hay nuevos)",
-    "snippetsUnread": "No se pudieron leer los fragmentos",
+    "snippetsUnread": "No se pudieron cargar los fragmentos",
     "storageUnavailable": "No se pudo guardar el borrador. El envío está en pausa para evitar duplicados. Copia tu texto antes de cerrar.",
     "tasks": "Insertar una tarea o un proyecto",
     "touchEnterHint": "Enter para una línea nueva · Usa el botón para enviar (⌘/Ctrl+Enter también envía)",
@@ -378,7 +378,7 @@
   "loading": "Cargando",
   "resume": {
     "autoResumed": "Siguió automáticamente",
-    "exhausted": "Siguió automáticamente {{tries}} veces y cada vez se volvió a detener por el límite. Para seguir, pulsa “Seguir con la misma IA”.",
+    "exhausted": "Siguió automáticamente {{tries}} veces y cada vez se volvió a detener por el límite. Para seguir, pulsa «Seguir con la misma IA».",
     "scheduled": "Seguirá automáticamente con la misma IA ({{when}})."
   },
   "role": {
@@ -440,7 +440,7 @@
     "retry": "Seguir con la misma IA",
     "stop": "Detener",
     "switch": "Seguir con otra IA",
-    "taskSettings": "Configuración de IA de tareas"
+    "taskSettings": "Configuración de la IA asignada"
   },
   "undo": {
     "offer": {
@@ -474,7 +474,7 @@
     "fieldRead": "Consultando la configuración de los campos…",
     "runRead": "Consultando el resultado de una ejecución…",
     "runStop": "Deteniendo una ejecución…",
-    "taskComment": "Añadiendo una nota a una tarea…",
+    "taskComment": "Añadiendo un registro a una tarea…",
     "taskMove": "Moviendo una tarea…",
     "taskNew": "Creando una tarea…",
     "taskRead": "Consultando tareas…",
@@ -493,7 +493,7 @@
     "runRead": "Consulta de ejecución",
     "runStop": "Detención de ejecución",
     "search": "Búsqueda de archivos",
-    "taskComment": "Nota de tarea",
+    "taskComment": "Registro en la tarea",
     "taskMove": "Movimiento de tarea",
     "taskNew": "Nueva tarea",
     "taskRead": "Consulta de tareas",
@@ -585,7 +585,7 @@
       "more": "{{n}} más",
       "okMore": "OK {{n}}",
       "collapse": "Mostrar menos",
-      "children": "Subtareas {{done}}/{{n}} hechas",
+      "children": "Subtareas {{done}}/{{n}} completadas",
       "noRecord": "Sin registro",
       "nothing": "Aún no hay materiales",
       "role": {
@@ -605,7 +605,7 @@
     "emptyTitle": "Selecciona una tarea para ver su historial",
     "onlyThisTask": {
       "label": "Esta tarea",
-      "hint": "Mostrar solo esta tarea y las inferiores"
+      "hint": "Mostrar solo esta tarea y sus subtareas"
     },
     "strip": {
       "failed": "Con error: {{n}}",

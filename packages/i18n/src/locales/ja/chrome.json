@@ -41,13 +41,13 @@
     "barReset": "AI の利用上限: {{agent}} の上限はリセット済み（新しい使用量はまだ読んでいません）",
     "barStopped": "AI の利用上限: {{agent}} は{{state}}",
     "barUnknown": "AI の利用上限: {{agent}} の上限を取得できません",
-    "barUnlimited": "AI の利用上限: {{agent}} にいまかかっている上限はありません",
+    "barUnlimited": "AI の利用上限: {{agent}} に今かかっている上限はありません",
     "columns": {
       "reset": "リセット",
       "usage": "使用率",
       "window": "期間"
     },
-    "none": "いまかかっている上限はありません",
+    "none": "今かかっている上限はありません",
     "openStack": "設定の「{{title}}」を開く",
     "readAgo_other": "{{count}}分前に更新",
     "readNow": "たった今更新",
@@ -64,13 +64,13 @@
       "inMinutes_other": "あと{{count}}分でリセット",
       "inWholeHours": "あと{{hours}}時間でリセット"
     },
-    "stale": "読み直せませんでした。{{time}} 時点の値です",
+    "stale": "読み直せませんでした。{{time}} 時点の値です。",
     "stopped": "停止中",
     "stoppedUntil": "{{when}} まで停止",
     "stoppedUntilShort": "{{when}} まで",
     "stoppedUntilTimeShort": "{{when}} まで",
     "title": "AI の利用上限",
-    "unavailable": "取得できません。サインイン状態を確認してください",
+    "unavailable": "取得できません。サインイン状態を確認してください。",
     "unsupported": "上限情報の取得に対応していません",
     "window": {
       "allModels": "{{period}}（全モデル）",
@@ -140,7 +140,7 @@
     "empty": "一致するタスクはありません。",
     "emptyHint": "言葉を変えて検索してください。",
     "failedFirst": "検索できませんでした。",
-    "failedWhat": "検索の続きを読めませんでした。",
+    "failedWhat": "検索の続きを読み込めませんでした。",
     "loading": "検索中…",
     "more": "続きを表示"
   },

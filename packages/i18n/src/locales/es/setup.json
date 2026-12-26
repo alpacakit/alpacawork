@@ -16,7 +16,7 @@
     "missing": "No se encontró el comando {{command}}. Instálalo para usar este agente",
     "noneOn": "Activa al menos un agente.",
     "noneOnTitle": "No hay ningún agente activado",
-    "noneReady": "Instala un agente o inicia sesión en uno y luego elige “Comprobar de nuevo”.",
+    "noneReady": "Instala un agente o inicia sesión en uno y luego elige «Comprobar de nuevo».",
     "noneReadyTitle": "Aún no hay ningún agente listo",
     "off": "Desactivado",
     "on": "Activado",

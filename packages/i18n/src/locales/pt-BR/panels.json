@@ -162,7 +162,7 @@
       "cancel": "Cancelar",
       "insideGeneral": "O que estava dentro e foi arquivado separadamente continua arquivado depois da restauração.",
       "keeps": "Mantido",
-      "keepsValue": "Status, notas, histórico de execuções, arquivos e código",
+      "keepsValue": "Status, registros, histórico de execuções, arquivos e código",
       "leaves": "Removido da lista",
       "leavesValue": "Este projeto e tudo o que há nele",
       "pending": "Arquivando…",
@@ -181,7 +181,7 @@
       "insideDeleted": "Dentro de um projeto excluído.",
       "restore": "Restaurar",
       "restoring": "Restaurando…",
-      "loadError": "Não foi possível ler os projetos arquivados."
+      "loadError": "Não foi possível carregar os projetos arquivados."
     },
     "notice": {
       "archived": "Arquivado",
@@ -208,7 +208,7 @@
     "section": {
       "action": "Arquivar…",
       "dirty": "Primeiro, salve ou descarte suas alterações.",
-      "note": "Remove o projeto da lista, junto com tudo o que está dentro dele. Notas, arquivos e código são mantidos.",
+      "note": "Remove o projeto da lista, junto com tudo o que está dentro dele. Registros, arquivos e código são mantidos.",
       "title": "Arquivar projeto"
     }
   },
@@ -261,7 +261,7 @@
       "permissions": "Outros usuários podem ler ou alterar o arquivo. Execute chmod 600 nele para que só você possa.",
       "unreadable": "Não foi possível ler. Ele precisa ser um texto em UTF-8 que o usuário do servidor consiga ler."
     },
-    "loadError": "Não foi possível ler o status do arquivo de ambiente."
+    "loadError": "Não foi possível carregar o status do arquivo de ambiente."
   },
   "fields": {
     "add": "Adicionar campo",
@@ -314,7 +314,7 @@
     "remove": "Remover",
     "removeHint": "Remover (o que foi escrito é mantido e volta se você adicionar o campo novamente)",
     "system": "Todo projeto precisa deste campo, então ele não pode ser removido",
-    "loadError": "Não foi possível ler os campos."
+    "loadError": "Não foi possível carregar os campos."
   },
   "host": {
     "automationPreview": "Prévia da automação",
@@ -335,7 +335,7 @@
     "heavy": "Detalhamento de carga",
     "lineCpu": "CPU · linha de 90%",
     "lineMemory": "Memória livre · linha de 10%",
-    "loadError": "Não foi possível ler o status deste PC.",
+    "loadError": "Não foi possível carregar o status deste PC.",
     "memory": "Memória livre",
     "memoryColumn": "Memória",
     "moreRuns_one": "Mais {{count}} execução",
@@ -398,10 +398,10 @@
     },
     "settingsTitle": "Configurações do projeto",
     "summary": "Resumo",
-    "summaryEmpty": "Se ficar vazio, o coordenador o escreve no próximo pedido",
-    "summaryHint": "Uma frase sobre o que este projeto trata. O coordenador a lê para escolher onde um pedido entra, e os agentes ao trabalhar aqui.",
+    "summaryEmpty": "Se ficar vazio, o coordenador o escreve na próxima solicitação",
+    "summaryHint": "Uma frase sobre o que este projeto trata. O coordenador a lê para escolher onde uma solicitação entra, e os agentes ao trabalhar aqui.",
     "title": "Novo projeto",
-    "inheritedError": "Não foi possível ler “{{title}}”.",
+    "inheritedError": "Não foi possível carregar “{{title}}”.",
     "tabs": {
       "basic": "Básico",
       "models": "Modelos",
@@ -432,12 +432,12 @@
     "unsubscribe": "Parar de receber neste dispositivo",
     "unsubscribeFailed": "Não foi possível parar as notificações neste dispositivo",
     "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início).",
-    "devicesError": "Não foi possível ler os dispositivos registrados."
+    "devicesError": "Não foi possível carregar os dispositivos registrados."
   },
   "settings": {
     "ask": {
       "label": "Exemplos",
-      "placeholder": "Peça ou consulte ajustes aqui quando quiser",
+      "placeholder": "Tire dúvidas ou peça mudanças nas configurações aqui",
       "ai": {
         "setup": {
           "label": "Consultar combinação de IA",
@@ -454,8 +454,8 @@
       },
       "snippets": {
         "review": {
-          "label": "Padronizar pedido de revisão",
-          "words": "Crie o trecho `review` para pedidos de revisão, com espaços para o alvo e os pontos de foco, pedindo local, impacto e sugestão de correção. Se a chave já existir, mostre as diferenças antes de salvar."
+          "label": "Padronizar solicitação de revisão",
+          "words": "Crie o trecho `review` para solicitações de revisão, com espaços para o alvo e os pontos de foco, pedindo local, impacto e sugestão de correção. Se a chave já existir, mostre as diferenças antes de salvar."
         }
       },
       "notifications": {
@@ -485,7 +485,7 @@
         }
       },
       "project": {
-        "placeholder": "Peça ajustes · {{project}}",
+        "placeholder": "Peça mudanças nas configurações · {{project}}",
         "policy": {
           "label": "Rascunho de política",
           "words": "Revise o objetivo e a política atual de \"{{project}}\" ({{id}}), pergunte o que faltar e monte um rascunho sobre como conduzir o trabalho e quais ações exigem confirmação."
@@ -554,10 +554,10 @@
       "data": "Dados",
       "server": "Este servidor",
       "behavior": "Comportamento",
-      "behaviorNote": "As alterações são salvas automaticamente e passam a ser o padrão de todos os projetos. Cada projeto pode alterá-las em suas configurações › Comportamento."
+      "behaviorNote": "As alterações são salvas automaticamente e passam a ser o padrão de todos os projetos. Cada projeto pode alterá-las em suas configurações → Comportamento."
     },
     "global": {
-      "readError": "Não foi possível ler as configurações do projeto."
+      "readError": "Não foi possível carregar as configurações do projeto."
     },
     "leave": {
       "description": "Se você sair agora, as alterações não salvas serão perdidas.",
@@ -606,7 +606,7 @@
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
       "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
-      "pushStopped": "Quando uma tarefa é parada",
+      "pushStopped": "Quando uma tarefa é interrompida",
       "pushTiming": "Não perturbe",
       "quiet": "Horário de silêncio diário",
       "quietFrom": "Hora de início",
@@ -620,7 +620,7 @@
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",
       "timeZone": "Fuso horário",
-      "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações › Notificações.",
+      "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Notificações.",
       "pushThisPc": "Este PC"
     },
     "policy": {
@@ -628,7 +628,7 @@
       "global": "Política global",
       "globalExample": "Por exemplo:\nRelatórios: começar pela conclusão, em palavras simples\nNunca: enviar algo para fora sem aprovação",
       "globalNote": "É passada, tal como está, a todos os agentes de todos os projetos. Se divergir da política de um projeto, vale a do projeto.",
-      "loadError": "Não foi possível ler as políticas.",
+      "loadError": "Não foi possível carregar as políticas.",
       "projectsNote": "É passada, tal como está, a todos os agentes do projeto e dos projetos dentro dele.",
       "savedEmpty": "Não há nada escrito",
       "savedNow": "Política salva atualmente",
@@ -736,7 +736,7 @@
       },
       "waiting": "Aguardando",
       "withApp": "Atualizada com o alpacawork",
-      "loadError": "Não foi possível ler as skills recomendadas.",
+      "loadError": "Não foi possível carregar as skills recomendadas.",
       "groups": {
         "update": "Atualizações disponíveis",
         "install": "Não instaladas",
@@ -779,7 +779,7 @@
       "uncategorized": "Sem categoria",
       "undo": "Desfazer",
       "addShort": "Adicionar",
-      "loadError": "Não foi possível ler os trechos."
+      "loadError": "Não foi possível carregar os trechos."
     },
     "status": {
       "dirty": "Alterações não salvas",
@@ -867,7 +867,7 @@
     "deleteFailed": "Não foi possível excluir os dados enviados.",
     "deleteKeepSending": "Se você continuar enviando, os dados a partir de agora serão enviados com o mesmo ID.",
     "deletePage": "Página de exclusão",
-    "deleteRequest": "Pedido para excluir os dados enviados",
+    "deleteRequest": "Solicitação de exclusão dos dados enviados",
     "empty": "Ainda não há dados de uso prontos para envio.",
     "example": "ex.: {{value}}",
     "fields": {
@@ -926,7 +926,7 @@
       "noResponse": "Sem resposta (pode ter chegado)",
       "notAccepted": "Não aceito"
     },
-    "readFailed": "Não foi possível ler a configuração dos dados de uso.",
+    "readFailed": "Não foi possível carregar a configuração dos dados de uso.",
     "reaskAdded": "Estes campos foram acrescentados aos dados de uso. Se concordar, o envio continua incluindo-os. Se não, o envio para. Nada é enviado até você responder.",
     "reaskChanged": "Os dados enviados ou o método de envio mudaram. Se concordar, o envio continua da nova forma. Se não, o envio é interrompido. Nada é enviado até você responder.",
     "reaskNote": "Você pode ver o que é enviado a qualquer momento em Configurações → Geral. Mais detalhes:",
@@ -964,9 +964,9 @@
     },
     "automaticFailed": "Não foi possível alterar a atualização automática. Tente novamente.",
     "card": {
-      "afterRunsBody_many": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de pausa: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",
-      "afterRunsBody_one": "Esta versão só é instalada depois que o agente em execução parar. Envie ao coordenador a instrução de pausa: ele pede ao agente que pare em um ponto seguro, ou o interrompe se o agente não puder receber instruções enquanto trabalha.",
-      "afterRunsBody_other": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de pausa: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",
+      "afterRunsBody_many": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de parada: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",
+      "afterRunsBody_one": "Esta versão só é instalada depois que o agente em execução parar. Envie ao coordenador a instrução de parada: ele pede ao agente que pare em um ponto seguro, ou interrompe o agente se ele não puder receber instruções enquanto trabalha.",
+      "afterRunsBody_other": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de parada: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",
       "applying": "Trocando para a nova versão…",
       "applyingBody": "A tela fica indisponível por um momento e volta ao terminar.",
       "attention": "A troca foi interrompida antes de concluir",
@@ -987,15 +987,15 @@
       },
       "latest": "Você está na versão mais recente",
       "overdue": "Atualização aguardando há mais de 24 horas",
-      "overdueRuns_one": "Ainda há um agente em execução. Copie a instrução de pausa e envie-a ao coordenador para atualizar quando ele parar.",
-      "overdueRuns_many": "Ainda há {{count}} agentes em execução. Copie a instrução de pausa e envie-a ao coordenador para atualizar quando pararem.",
-      "overdueRuns_other": "Ainda há {{count}} agentes em execução. Copie a instrução de pausa e envie-a ao coordenador para atualizar quando pararem.",
+      "overdueRuns_one": "Ainda há um agente em execução. Copie a instrução de parada e envie-a ao coordenador para atualizar quando ele parar.",
+      "overdueRuns_many": "Ainda há {{count}} agentes em execução. Copie a instrução de parada e envie-a ao coordenador para atualizar quando pararem.",
+      "overdueRuns_other": "Ainda há {{count}} agentes em execução. Copie a instrução de parada e envie-a ao coordenador para atualizar quando pararem.",
       "preparing": "Preparando a nova versão…",
       "recovering": "Desfazendo a troca…",
       "runsActive": "Não é possível trocar enquanto agentes trabalham",
-      "runsActiveBody_many": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de pausa e tente novamente quando pararem. Você pode continuar usando esta versão.",
-      "runsActiveBody_one": "A troca poderá ser feita quando o trabalho terminar (há um agente em execução). Envie ao coordenador a instrução de pausa e tente novamente quando ele parar. Você pode continuar usando esta versão.",
-      "runsActiveBody_other": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de pausa e tente novamente quando pararem. Você pode continuar usando esta versão.",
+      "runsActiveBody_many": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de parada e tente novamente quando pararem. Você pode continuar usando esta versão.",
+      "runsActiveBody_one": "A troca poderá ser feita quando o trabalho terminar (há um agente em execução). Envie ao coordenador a instrução de parada e tente novamente quando ele parar. Você pode continuar usando esta versão.",
+      "runsActiveBody_other": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de parada e tente novamente quando pararem. Você pode continuar usando esta versão.",
       "withdrawn": "A versão {{version}} foi retirada, então você continua na versão atual."
     },
     "changed": "O status da atualização mudou. Verifique o que ele mostra agora.",
@@ -1018,7 +1018,7 @@
     },
     "continue": "Continuar",
     "continueFailed": "Não foi possível continuar. Tente novamente em alguns instantes.",
-    "copyPause": "Copiar a instrução de pausa",
+    "copyPause": "Copiar a instrução de parada",
     "failed": "Não foi possível iniciar a atualização. Tente novamente em alguns instantes.",
     "held": {
       "unread": "Aguardando a troca de versão.",
@@ -1026,20 +1026,20 @@
     },
     "notes": "Notas da versão",
     "page": {
-      "app": "alpacawork (o aplicativo)",
+      "app": "alpacawork (o app)",
       "appSkill": "A skill para usar o alpacawork",
       "handEdits": "Se você editou alguma dessas skills manualmente, a nova versão substitui suas edições.",
       "targets": "Itens atualizados",
       "targetsNote": "O alpacawork e as skills incluídas são atualizados juntos para a nova versão. Não é necessário atualizar cada skill separadamente."
     },
-    "pauseInstruction": "Atualizando o alpacawork para a versão {{version}}. Adie as tarefas que têm agentes em execução e peça a esses agentes que parem em um ponto seguro. Pare os agentes que não podem receber instruções enquanto trabalham.",
+    "pauseInstruction": "Vou atualizar o alpacawork para a versão {{version}}. Adie as tarefas que têm agentes em execução e peça a esses agentes que parem em um ponto seguro. Pare os agentes que não podem receber instruções enquanto trabalham.",
     "reload": "Recarregar",
-    "resumeHint": "Se você pausou agentes para atualizar, peça ao coordenador que os retome.",
+    "resumeHint": "Se você parou agentes para atualizar, peça ao coordenador que os retome.",
     "retry": "Tentar novamente",
     "start": "Atualizar",
     "startNow": "Atualizar agora",
     "unavailable": "Não é possível iniciar a atualização agora. Tente novamente em alguns instantes.",
-    "loadError": "Não foi possível ler o status da atualização."
+    "loadError": "Não foi possível carregar o status da atualização."
   },
   "workspaceStop": {
     "failed": "Não foi possível mostrar a tela.",
@@ -1061,7 +1061,7 @@
     "global": "Global",
     "default": "Padrão",
     "defaultHint": "Usado quando um trabalho não tem uma ordem própria ou nenhum de seus candidatos está disponível.",
-    "coordinatorHint": "Recebe pedidos pelo campo de entrada, trata do andamento e distribui tarefas.",
+    "coordinatorHint": "Recebe solicitações pelo campo de entrada, responde a consultas e distribui o trabalho.",
     "works": "Regras de modelos",
     "name": "Nome da linha",
     "editOrder": "Editar “{{name}}”",
@@ -1141,7 +1141,7 @@
     "childCount_other": "{{count}} linhas internas",
     "childCount_many": "{{count}} linhas internas",
     "childRows": "Linhas internas",
-    "loadError": "Não foi possível ler as configurações de modelos.",
+    "loadError": "Não foi possível carregar as configurações de modelos.",
     "deleted": "Linhas excluídas",
     "noDeleted": "Nenhuma linha excluída.",
     "deletedLoadError": "Não foi possível carregar as linhas excluídas.",
@@ -1219,7 +1219,7 @@
     "olderVersions_one": "Mostrar {{count}} versão anterior",
     "olderVersions_other": "Mostrar {{count}} versões anteriores",
     "olderVersions_many": "Mostrar {{count}} versões anteriores",
-    "lead": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações › Modelos.",
+    "lead": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Modelos.",
     "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas.",
     "worksHint": "Escolha os modelos que cada tipo de trabalho usa."
   }

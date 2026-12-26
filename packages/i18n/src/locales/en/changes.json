@@ -65,7 +65,7 @@
     "savedVersion": "Saved version",
     "liveVersion": "Live version",
     "modelOrder": "AI priority order",
-    "modelRow": "Work row",
+    "modelRow": "Model rules row",
     "modelState": "Duration",
     "modelExpiry": "Active until",
     "modelTrial": "Trial reviewer",
@@ -203,8 +203,8 @@
     "moreFiles_other": "{{count}} more files",
     "earlierTimes_one": "{{count}} earlier time",
     "earlierTimes_other": "{{count}} earlier times",
-    "excluded_one": "{{count}} file is not shown (set in “{{setting}}” under “{{place}}”)",
-    "excluded_other": "{{count}} files are not shown (set in “{{setting}}” under “{{place}}”)"
+    "excluded_one": "{{count}} file is not shown (set in \"{{setting}}\" under \"{{place}}\")",
+    "excluded_other": "{{count}} files are not shown (set in \"{{setting}}\" under \"{{place}}\")"
   },
   "diff": {
     "empty": "(none)",
@@ -363,7 +363,7 @@
       "changed": "The rules were changed elsewhere first, so what you typed is not saved yet.",
       "failed": "What you typed is not saved yet."
     },
-    "kept": "What you typed is still in “{{place}}”.",
+    "kept": "What you typed is still in \"{{place}}\".",
     "replace": "Replace them with what I typed",
     "again": "Save again",
     "savedNow": "The rules as saved now",

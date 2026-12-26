@@ -182,7 +182,7 @@ test('declining, in either language, changes nothing', async t => {
     const out = await f.uninstall(answer);
     assert.ifError(out.error); assert.deepEqual(out.result, { uninstalled: false, reason });
     assert.match(out.shown, /alpacawork をこの PC から外します/); assert.match(out.shown, /消す +自動起動 +.*alpacawork\.service（止めてから登録を外す）/);
-    assert.match(out.shown, new RegExp(`残す +データ +${literal(f.paths.workspace)}（タスクと履歴。要らなくなったら手で消せます）`));
+    assert.match(out.shown, new RegExp(`残す +データ +${literal(f.paths.workspace)}（タスクと履歴。不要になったら手で消せます）`));
     assert.match(out.shown, /止めました。何も変えていません。/);
     assert.deepEqual(snapshot(f.home), before);
   }

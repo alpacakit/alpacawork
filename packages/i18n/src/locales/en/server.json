@@ -45,7 +45,7 @@
     "noRuns": "No runs in progress",
     "partSeparator": "; ",
     "taskSeparator": ", ",
-    "title": "This machine is under heavy load"
+    "title": "This PC is under heavy load"
   },
   "push": {
     "automationConsecutiveFailures": "Turned off after failing 3 times in a row.",

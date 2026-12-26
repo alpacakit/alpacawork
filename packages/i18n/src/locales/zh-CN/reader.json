@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "报告后添加",
-    "beforeTurns": "更早的成果物",
+    "beforeTurns": "更早的交付物",
     "history": "版本历史",
     "older": "显示更早的版本",
     "import": "迁移时导入的版本",
@@ -49,9 +49,9 @@
     "countUnchanged_other": "未变更 {{count}}",
     "noFileChanges": "无文件变更",
     "noVersion": "尚无版本",
-    "list": "成果",
+    "list": "交付物",
     "version": "第 {{n}} 版",
-    "checksEmpty": "尚无检查验证过此成果的版本",
+    "checksEmpty": "尚无检查验证过此交付物的版本",
     "addressedByNg": "修正此 NG 后的版本",
     "nextChecked": "下一次检查的版本",
     "evidence": "依据",
@@ -60,7 +60,7 @@
     "verdictNg": "NG",
     "restart": "从这里重做",
     "restartPromptHeading": "请从“{{name}}”的第 {{n}} 版重新开始。",
-    "restartPromptBoundCommits": "在此版本（第 {{n}} 版）绑定的提交：",
+    "restartPromptBoundCommits": "此版本（第 {{n}} 版）绑定的提交：",
     "restartPromptCarried": "从之前版本沿用的提交与链接（不一定对应此版本的文件或图片）：",
     "restartPromptCarriedFrom": "自第 {{n}} 版沿用",
     "restartPromptUnrestorable": "没有保存文件或提交、无法还原当时状态的部件：",
@@ -73,22 +73,22 @@
     "itemChanged": "已更改",
     "itemAdded": "新增",
     "itemRemoved": "移除",
-    "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
+    "viewingPastVerdict": "正在查看历史判定（第 {{n}} 次 {{what}}）",
     "viewingPastState": "正在查看当时的状态（{{state}}）",
-    "latestVerdict": "最新：第{{n}}次 {{what}}",
+    "latestVerdict": "最新：第 {{n}} 次 {{what}}",
     "compareAgainst": "对比版本",
     "comparePrevious": "上一版（第 {{n}} 版）",
     "compareInitial": "最初版本（第 1 版）",
-    "subjects": "检查的成果",
+    "subjects": "检查的交付物",
     "thumbnails": "缩略图",
-    "none": "没有成果"
+    "none": "没有交付物"
   },
   "answer": {
     "chosen": "已选择",
     "other": "其他",
     "question": "提问 {{n}}/{{total}}",
-    "stop": "停止",
-    "stopMark": "选择后将停止任务",
+    "stop": "中止",
+    "stopMark": "选择后将中止任务",
     "write": "填写回答",
     "yourAnswer": "你的回答"
   },
@@ -299,10 +299,10 @@
       "done": "已完成",
       "hold": "已搁置",
       "send": "已发送",
-      "stop": "已停止"
+      "stop": "已中止"
     },
     "sent": "$t(reader:swipe.send)",
-    "stopped": "停止"
+    "stopped": "中止"
   },
   "order": {
     "history": {
@@ -323,10 +323,10 @@
   },
   "overview": {
     "contextHelpLabel": "关于上下文",
-    "contextHelpLead": "AI 会将任务的目标、方针和当前进展自动整理在这里，即使更换其他 AI 或模型，或重新开启对话，也能顺畅衔接工作。",
+    "contextHelpLead": "AI 会将任务的目标、准则和当前进展自动整理在这里，即使更换其他 AI 或模型，或重新开启对话，也能顺畅衔接工作。",
     "contextHelpOthersBody": "开始新工作时传入。子任务会将其作为父任务的内容收到。",
     "contextHelpOthersTitle": "成员（协助的 AI）与子任务",
-    "contextHelpOwnerBody": "每次发送请求时，都会一并传入当时的内容。",
+    "contextHelpOwnerBody": "每次发送委托时，都会一并传入当时的内容。",
     "contextHelpOwnerTitle": "此任务的负责人 AI",
     "contextHelpUserNote": "顶层任务的“用户指示”会传给其下所有任务的 AI。",
     "createdAt": "创建于 {{time}}",
@@ -363,21 +363,21 @@
     "confirmedHold": "已搁置<subject>“<title>{{title}}</title>”</subject>",
     "confirmedRestore": "已将<subject>“<title>{{title}}</title>”</subject>恢复为待验收",
     "confirmedSend": "已发送给<subject>“<title>{{title}}</title>”</subject>",
-    "confirmedStop": "已将<subject>“<title>{{title}}</title>”</subject>标记为已停止",
+    "confirmedStop": "已将<subject>“<title>{{title}}</title>”</subject>标记为已中止",
     "latest": "打开",
-    "notCarriedOut": "没有记录显示所请求的操作已执行。请查看任务的状态和协调员的回复。",
+    "notCarriedOut": "没有记录显示所委托的操作已执行。请查看任务的状态和协调员的回复。",
     "pending_one": "正在确认 {{count}} 项结果",
     "pending_other": "正在确认 {{count}} 项结果",
     "refusedDone": "无法将<subject>“<title>{{title}}</title>”</subject>标记为已完成",
     "refusedHold": "无法搁置<subject>“<title>{{title}}</title>”</subject>",
     "refusedRestore": "无法将<subject>“<title>{{title}}</title>”</subject>恢复为待验收",
     "refusedSend": "给<subject>“<title>{{title}}</title>”</subject>的指示未能送达",
-    "refusedStop": "无法停止<subject>“<title>{{title}}</title>”</subject>",
+    "refusedStop": "无法中止<subject>“<title>{{title}}</title>”</subject>",
     "unknownDone": "无法确认将<subject>“<title>{{title}}</title>”</subject>标记为已完成的操作是否已保存",
     "unknownHold": "无法确认搁置<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
     "unknownRestore": "无法确认恢复<subject>“<title>{{title}}</title>”</subject>的操作是否已保存",
     "unknownSend": "无法确认给<subject>“<title>{{title}}</title>”</subject>的指示是否已送达",
-    "unknownStop": "无法确认停止<subject>“<title>{{title}}</title>”</subject>的操作是否已保存"
+    "unknownStop": "无法确认中止<subject>“<title>{{title}}</title>”</subject>的操作是否已保存"
   },
   "reportFeed": {
     "childWorking": {
@@ -387,7 +387,7 @@
     "copy": "复制",
     "empty": {
       "unassigned": {
-        "next": "从输入框发送请求即可开始此任务。",
+        "next": "从输入框发送委托即可开始此任务。",
         "title": "尚未开始"
       }
     },
@@ -414,7 +414,7 @@
         "closed": {
           "expired": "因接收方变更而失效",
           "invalidated": "已恢复工作",
-          "stopped": "因任务停止而关闭",
+          "stopped": "因任务中止而关闭",
           "withdrawn": "未获回答即撤回"
         },
         "confirmed": "{{who}} 已验收 · {{at}}",
@@ -513,9 +513,9 @@
     },
     "tag": "第 {{n}} 回合",
     "after": {
-      "asked": "已请求修改",
+      "asked": "已委托修改",
       "label": "之后",
-      "later": "下一次请求的 {{at}}",
+      "later": "下一次委托的 {{at}}",
       "report": "{{at}} 修改后的报告",
       "reported": "已收到修改后的报告",
       "result": "{{at}} 修改后的结果"
@@ -525,7 +525,7 @@
     "answerNotReceived": "尚未收到",
     "because": {
       "another_ai": "（换由另一个 AI）",
-      "asked": "（按请求）",
+      "asked": "（按委托）",
       "askedBy": "（由{{who}}指定）",
       "directory_gone": "（之前的工作已收尾）",
       "handoff": "（工作的节点）",
@@ -562,10 +562,10 @@
         "unchecked": "未检查"
       },
       "timeline": {
-        "nthResult": "第{{n}}次 {{what}}",
+        "nthResult": "第 {{n}} 次 {{what}}",
         "unread": "无法加载补充经过记录（检查结果仍正常显示）"
       },
-      "title": "本次请求的检查",
+      "title": "本次委托的检查",
       "turn": {
         "ok": "通过 {{n}}"
       },
@@ -606,7 +606,7 @@
     "compacted": "对话压缩",
     "compactedBy": {
       "agent": "（由 AI 自动）",
-      "asked": "（按请求）"
+      "asked": "（按委托）"
     },
     "end": {
       "adopted": "采用",
@@ -629,14 +629,14 @@
       "byParticipant": "按{{name}}筛选",
       "clear": "恢复全部显示",
       "clearParticipant": "取消按{{name}}筛选",
-      "count": "{{shown}}/{{total}}条",
+      "count": "{{shown}}/{{total}} 条",
       "empty": "没有符合条件的记录",
-      "jobs": "仅请求和结果",
+      "jobs": "仅委托和结果",
       "label": "显示范围"
     },
     "flow": {
-      "again": "再次请求",
-      "assignee": "负责者",
+      "again": "再次委托",
+      "assignee": "担当者",
       "compactionCount_other": "会话压缩 {{count}} 次",
       "contextShare": "（占上限的 {{before}}% → {{after}}%）",
       "continuation": "后续",
@@ -645,21 +645,21 @@
       "gap": "{{duration}}后",
       "handoff": "交接报告：{{title}}",
       "handoffFrom": "继续处理{{name}}的报告",
-      "held": "暂缓",
+      "held": "搁置",
       "judgedBy": "{{judge}}：{{result}}",
       "member": "成员 {{number}}",
-      "nextTurn": "后续见下次请求",
+      "nextTurn": "后续见下次委托",
       "now": "现在",
       "participants": "参与者",
       "previous": "上次",
       "previousReport": "{{at}}的报告",
       "status": "状态",
-      "usage": "使用的工具"
+      "usage": "使用的功能"
     },
     "head": {
-      "since": "自请求起 {{time}}",
-      "toQuestion": "从请求到提问 {{time}}",
-      "toReport": "从请求到报告 {{time}}",
+      "since": "自委托起 {{time}}",
+      "toQuestion": "从委托到提问 {{time}}",
+      "toReport": "从委托到报告 {{time}}",
       "working": "工作中"
     },
     "list": {
@@ -688,13 +688,13 @@
         "none_other": "<b>不采用</b> {{count}} 份报告"
       },
       "failed_other": "<b>运行中出错 {{count}} 次</b>",
-      "jobs_other": "（{{count}} 项请求）"
+      "jobs_other": "（{{count}} 项委托）"
     },
     "live": {
-      "asked": "请求",
-      "askedAgain": "修改请求",
+      "asked": "委托",
+      "askedAgain": "修改委托",
       "exchanges": "交互记录",
-      "flow": "自 {{at}} 请求以来的记录",
+      "flow": "自 {{at}} 委托以来的记录",
       "reports_other": "{{count}} 份报告",
       "reportsFailed_other": "（{{count}} 份出错）"
     },
@@ -753,9 +753,9 @@
         "out": "向{{who}}报告"
       },
       "request": {
-        "between": "{{from}}向{{who}}请求",
-        "in": "来自{{who}}的请求",
-        "out": "向{{who}}请求"
+        "between": "{{from}}委托{{who}}",
+        "in": "来自{{who}}的委托",
+        "out": "委托{{who}}"
       },
       "verdict": {
         "between": "{{from}}<b>{{took}}</b>{{who}}的结果",
@@ -787,8 +787,8 @@
     "slip": {
       "answer": "回答已发送给 {{task}}",
       "ownAnswer": "回答已发送给负责人",
-      "ownTo": "请求已发送给负责人",
-      "to": "请求已发送给 {{task}}"
+      "ownTo": "委托已发送给负责人",
+      "to": "委托已发送给 {{task}}"
     },
     "stats": {
       "checksUnrecorded": "未记录用时：",
@@ -829,7 +829,7 @@
     },
     "took": {
       "adopted": "采用",
-      "continue": "请求继续",
+      "continue": "继续委托",
       "dropped": "不采用",
       "fix": "退回",
       "later": "暂缓决定",
@@ -844,8 +844,8 @@
     },
     "triggerOf": "{{fields}}变更的理由",
     "unread": "无法读取全文",
-    "untilLast": "从请求到最后的工作 {{time}}",
-    "untilResult": "从请求到结果 {{time}}",
+    "untilLast": "从委托到最后的工作 {{time}}",
+    "untilResult": "从委托到结果 {{time}}",
     "verdict": {
       "onCompletion": "在完成报告中",
       "question": "问题“{{title}}”"
@@ -863,7 +863,7 @@
       "compacted": "压缩了对话",
       "anew": "开始了新对话",
       "live": "仍在工作",
-      "handover": "交出了请求、回答等",
+      "handover": "交出了委托、回答等",
       "report": "做了报告",
       "question": "提了问题",
       "record": "留下了记录或决定",

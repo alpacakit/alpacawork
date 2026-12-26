@@ -31,7 +31,7 @@
   "context": {
     "because": {
       "another_ai": "其他 AI",
-      "asked": "请求指定",
+      "asked": "委托指定",
       "directory_gone": "之前的工作已收尾",
       "handoff": "工作的节点",
       "unresumable": "无法继续"
@@ -69,7 +69,7 @@
   },
   "duration": {
     "days_other": "{{count}} 天",
-    "hours": "{{hours}}小时{{minutes}}分",
+    "hours": "{{hours}} 小时 {{minutes}} 分",
     "minutes_other": "{{count}} 分钟",
     "underMinute": "不到 1 分钟"
   },

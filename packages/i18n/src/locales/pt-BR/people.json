@@ -48,14 +48,14 @@
     "helpCompacted": "Quando uma conversa fica longa, a IA resume o que foi dito e continua com a versão curta.",
     "helpFigures": "A porcentagem indica quanto do limite da conversa estava em uso; o número à direita mostra os tokens reduzidos nessa compactação.",
     "helpNew": "O histórico da conversa anterior não é mantido; a nova conversa começa a partir dos registros da tarefa (o conteúdo da aba Contexto). Segundo um estudo, quando uma conversa perde o rumo, recomeçar com os pontos principais resumidos costuma dar resultados melhores.",
-    "label": "Contexto da conversa {{figure}} (usado {{used}} / limite {{window}})",
+    "label": "Uso do contexto {{figure}} (usado {{used}} / limite {{window}})",
     "more_one": "Mais {{count}} no histórico",
     "more_many": "Mais {{count}} no histórico",
     "more_other": "Mais {{count}} no histórico",
     "noWindow": "Não definido",
     "setWindow": "Informe um limite em Limites de contexto, nas configurações do agente, para ver uma porcentagem.",
     "source": "Laban et al. (2025)",
-    "title": "Contexto da conversa",
+    "title": "Uso do contexto",
     "tokens_one": "{{tokens}} token",
     "tokens_many": "{{tokens}} tokens",
     "tokens_other": "{{tokens}} tokens",
@@ -153,7 +153,7 @@
         "unknown": "Resultado desconhecido"
       },
       "unknown": "Não foi possível ler o registro de conclusão desta etapa, por isso não é possível confirmar se ela teve sucesso",
-      "unreadable": "Não foi possível ler as etapas",
+      "unreadable": "Não foi possível carregar as etapas",
       "unreadableOne": "Não foi possível carregar os detalhes desta etapa"
     },
     "toolEvent": "{{tool}}: {{kind}}"

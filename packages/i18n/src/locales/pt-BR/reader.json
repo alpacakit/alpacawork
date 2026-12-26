@@ -11,7 +11,7 @@
   },
   "deliverable": {
     "afterReport": "Adicionado após o relatório",
-    "beforeTurns": "Entregas anteriores a estes turnos",
+    "beforeTurns": "Entregáveis anteriores a estes turnos",
     "history": "Histórico de versões",
     "older": "Mostrar versões anteriores",
     "import": "Importada na migração",
@@ -27,7 +27,7 @@
     "gitCommit": "Commit",
     "gitOpen": "Abrir as alterações em uma aba",
     "gitUnavailable": "Não há alterações disponíveis para esta versão.",
-    "itemList": "Itens da entrega",
+    "itemList": "Itens do entregável",
     "itemTotal_one": "{{count}} item",
     "itemTotal_many": "{{count}} itens",
     "itemTotal_other": "{{count}} itens",
@@ -53,9 +53,9 @@
     "countUnchanged_other": "{{count}} sem alterações",
     "noFileChanges": "Sem alterações nos arquivos",
     "noVersion": "Ainda não há versões",
-    "list": "Entregas",
+    "list": "Entregáveis",
     "version": "Versão {{n}}",
-    "checksEmpty": "Nenhuma verificação inspecionou uma versão desta entrega ainda",
+    "checksEmpty": "Nenhuma verificação inspecionou uma versão deste entregável ainda",
     "addressedByNg": "Versão corrigida após este NG",
     "nextChecked": "Próxima versão verificada",
     "evidence": "Evidência",
@@ -70,7 +70,7 @@
     "restartPromptUnrestorable": "Partes sem arquivo nem commit salvo (não é possível restaurar o estado daquela época):",
     "restartPromptReason": "Motivo para refazer: ",
     "allVersions": "Todas",
-    "verdictOnly": "Apenas com avaliação",
+    "verdictOnly": "Apenas com veredito",
     "intermediateVersions_one": "{{count}} versão intermediária",
     "intermediateVersions_other": "{{count}} versões intermediárias",
     "intermediateVersions_many": "{{count}} versões intermediárias",
@@ -79,15 +79,15 @@
     "itemChanged": "Alterado",
     "itemAdded": "Novo",
     "itemRemoved": "Removido",
-    "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
+    "viewingPastVerdict": "Vendo veredito anterior (#{{n}} {{what}})",
     "viewingPastState": "Vendo um estado anterior ({{state}})",
     "latestVerdict": "Mais recente: #{{n}} {{what}}",
     "compareAgainst": "Comparar com",
     "comparePrevious": "Anterior (Versão {{n}})",
     "compareInitial": "Inicial (Versão 1)",
-    "subjects": "Entregas verificadas",
+    "subjects": "Entregáveis verificados",
     "thumbnails": "Miniaturas",
-    "none": "Não há entregas"
+    "none": "Não há entregáveis"
   },
   "answer": {
     "chosen": "Escolhida",
@@ -194,7 +194,7 @@
     "renamedOnly": "Apenas renomeado (antes {{from}})",
     "tooLarge": "Grande demais para exibir: {{name}}",
     "unchanged": "Sem mudanças (0 arquivos)",
-    "unreadable": "Não foi possível ler o diff: {{name}}"
+    "unreadable": "Não foi possível carregar o diff: {{name}}"
   },
   "entries": {
     "dependencies": "Dependências",
@@ -265,7 +265,7 @@
       "output": "Não foi possível ler a saída do agente.",
       "scope_invalidated": "O escopo da tarefa mudou depois que a solicitação foi aceita, por isso este trabalho terminou sem começar.",
       "stopped": "Interrompido antes de concluir.",
-      "stopped_before_start": "Foi parado antes de começar.",
+      "stopped_before_start": "Foi interrompido antes de começar.",
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
     }
@@ -359,7 +359,7 @@
   },
   "overview": {
     "contextHelpLabel": "Sobre o contexto",
-    "contextHelpLead": "A IA reúne aqui automaticamente o objetivo, as diretrizes e a situação atual da tarefa, permitindo que o trabalho continue sem atrito mesmo ao trocar de IA ou modelo ou começar uma nova conversa.",
+    "contextHelpLead": "A IA reúne aqui automaticamente o objetivo, a política e a situação atual da tarefa, permitindo que o trabalho continue sem atrito mesmo ao trocar de IA ou modelo ou começar uma nova conversa.",
     "contextHelpOthersBody": "É passado ao começar um trabalho novo. As subtarefas o recebem como contexto da tarefa pai.",
     "contextHelpOthersTitle": "Membros (IAs de apoio) e subtarefas",
     "contextHelpOwnerBody": "Vai junto com o conteúdo atual sempre que uma solicitação é enviada.",
@@ -431,9 +431,9 @@
       }
     },
     "jumpToLatest": "Ir para o mais recente",
-    "questionsUnavailable": "Não foi possível ler as perguntas",
+    "questionsUnavailable": "Não foi possível carregar as perguntas",
     "received": "Recebido por esta tarefa",
-    "reviewsUnavailable": "Não foi possível ler os itens que aguardam revisão",
+    "reviewsUnavailable": "Não foi possível carregar os itens que aguardam revisão",
     "row": {
       "answerTo": "Pergunta: {{question}}",
       "between": "De {{from}} para {{to}}",
@@ -453,7 +453,7 @@
         "closed": {
           "expired": "Expirou quando o destinatário mudou",
           "invalidated": "De volta ao trabalho",
-          "stopped": "Encerrada quando a tarefa foi parada",
+          "stopped": "Encerrada quando a tarefa foi interrompida",
           "withdrawn": "Retirada sem resposta"
         },
         "confirmed": "{{who}} revisou · {{at}}",
@@ -472,8 +472,8 @@
       },
       "kind": {
         "answer": "Resposta",
-        "changed": "Mudança",
-        "comment": "Nota",
+        "changed": "Alteração",
+        "comment": "Registro",
         "confirm": "Revisão",
         "done": "Concluída",
         "error": "Erro",
@@ -518,7 +518,7 @@
       "others_one": "mais {{count}}",
       "others_many": "mais {{count}}",
       "others_other": "mais {{count}}",
-      "tookOver": "assumiu de {{agent}}, parado por {{reason}}"
+      "tookOver": "assumiu de {{agent}}, que parou por {{reason}}"
     }
   },
   "ruleTab": {
@@ -556,7 +556,7 @@
     "after": {
       "asked": "correção solicitada",
       "label": "Depois",
-      "later": "no pedido seguinte às {{at}}",
+      "later": "na solicitação seguinte às {{at}}",
       "report": "relatório corrigido às {{at}}",
       "reported": "relatório corrigido recebido",
       "result": "resultado corrigido às {{at}}"
@@ -578,7 +578,7 @@
       "follows": "Segue a verificação global {{check}}",
       "how": {
         "review": "Revisão por outra IA",
-        "self": "Autoverificação da IA responsável",
+        "self": "Autoverificação da IA que fez o trabalho",
         "test": "Execução de teste"
       },
       "howLabel": "Método de verificação",
@@ -621,9 +621,9 @@
         "toResolve": "A resolver {{n}}",
         "newCount": "Novas {{n}}",
         "noneInTurn": "Nenhuma adicionada ou resolvida",
-        "tagNgOk": "Falha→Aprovada",
-        "tagNgTimesOk": "{{n}} falhas→Aprovada",
-        "tagNgNth": "Falha nº {{n}}",
+        "tagNgOk": "Reprovada→Aprovada",
+        "tagNgTimesOk": "{{n}}× reprovada→Aprovada",
+        "tagNgNth": "{{n}}ª reprovação",
         "tagRecheck": "Reverificar",
         "turnLabel": "Turno {{n}} ({{k}})",
         "workingLabel": "Verificações do turno {{n}}",
@@ -678,8 +678,8 @@
       "label": "Filtro de exibição"
     },
     "flow": {
-      "again": "Novo pedido",
-      "assignee": "Responsável",
+      "again": "Nova solicitação",
+      "assignee": "Agente",
       "compactionCount_one": "Conversa compactada uma vez",
       "compactionCount_other": "Conversa compactada {{count}} vezes",
       "contextShare": " (de {{before}}% para {{after}}% do limite)",
@@ -689,15 +689,15 @@
       "gap": "{{duration}} depois",
       "handoff": "Relatório de passagem: {{title}}",
       "handoffFrom": "Continuação do relatório de {{name}}",
-      "held": "Em espera",
+      "held": "Adiada",
       "judgedBy": "{{judge}}: {{result}}",
       "member": "Membro {{number}}",
-      "nextTurn": "Continuação no próximo pedido",
+      "nextTurn": "Continuação na próxima solicitação",
       "now": "Agora",
       "participants": "Participantes",
       "previous": "Anterior",
       "previousReport": "Relatório das {{at}}",
-      "status": "Estado",
+      "status": "Status",
       "usage": "Ferramentas usadas",
       "compactionCount_many": "Conversa compactada {{count}} vezes"
     },
@@ -845,18 +845,18 @@
       "cancelled": "Cancelado antes de começar",
       "failed": "Ocorreu um erro durante a execução",
       "launch": "Não foi possível iniciar o agente",
-      "replaced": "passado a outro responsável",
+      "replaced": "agente substituído",
       "stopped": {
         "child": "O responsável da subtarefa parou",
         "coordinator": "O coordenador parou",
         "member": "Um membro parou",
-        "other": "Foi parado a partir de outra tarefa",
+        "other": "Foi interrompido a partir de outra tarefa",
         "parent": "O responsável da tarefa pai parou",
         "self": "O responsável desta tarefa parou",
         "unknown": "Interrompido antes de concluir",
         "you": "Você parou"
       },
-      "stoppedBeforeStart": "Parado antes de começar",
+      "stoppedBeforeStart": "Interrompido antes de começar",
       "timeout": "Parou ao atingir o tempo definido",
       "unconfirmed": "Não foi possível confirmar que o agente recebeu"
     },
@@ -909,7 +909,7 @@
       "tokensUnknown_many": "{{count}} execuções sem registro de tokens.",
       "tokensUnknown_other": "{{count}} execuções sem registro de tokens.",
       "total": "Total",
-      "unread": "Não foi possível ler os números",
+      "unread": "Não foi possível carregar os números",
       "usesUnknown_one": "{{count}} execução sem registro de skills e MCP.",
       "usesUnknown_many": "{{count}} execuções sem registro de skills e MCP.",
       "usesUnknown_other": "{{count}} execuções sem registro de skills e MCP."
@@ -944,7 +944,7 @@
       "refine": "Apenas a redação"
     },
     "triggerOf": "Por que mudou {{fields}}:",
-    "unread": "Não foi possível ler o texto completo",
+    "unread": "Não foi possível carregar o texto completo",
     "untilLast": "Da solicitação ao último trabalho: {{time}}",
     "untilResult": "Da solicitação ao resultado: {{time}}",
     "verdict": {
@@ -953,7 +953,7 @@
     },
     "within": " ({{what}})",
     "work": "Detalhes do trabalho",
-    "workUnread": "Não foi possível ler os detalhes do trabalho",
+    "workUnread": "Não foi possível carregar os detalhes do trabalho",
     "you": "você",
     "legend": {
       "label": "Sobre os agentes, as linhas e os símbolos",
@@ -964,7 +964,7 @@
       "compacted": "Conversa compactada",
       "anew": "Começou em uma conversa nova",
       "live": "Ainda trabalhando",
-      "handover": "Entregou um pedido, uma resposta etc.",
+      "handover": "Entregou uma solicitação, uma resposta etc.",
       "report": "Relatou",
       "question": "Fez uma pergunta",
       "record": "Deixou um registro ou uma decisão",

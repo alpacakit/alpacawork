@@ -33,7 +33,7 @@
     "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
     "coordinator": "The AI you interact with in the input box. Turns requests into tasks and assigns them to an owner.",
     "hide": "Hide from the menu",
-    "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
+    "hideHint": "Show it again from {{settings}} → {{tab}}, under \"{{name}}\".",
     "member": "A member called by the owner as needed. Returns its results to the owner.",
     "owner": "The owner assigned to each task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",
     "title": "Agent roles"
@@ -50,7 +50,7 @@
       "window": "Window"
     },
     "none": "No limits apply now",
-    "openStack": "Open “{{title}}” in settings",
+    "openStack": "Open \"{{title}}\" in settings",
     "readAgo_one": "Updated {{count}} min ago",
     "readAgo_other": "Updated {{count}} min ago",
     "readNow": "Updated just now",
@@ -97,7 +97,7 @@
     "hostMinutes_one": "{{count}} min",
     "hostMinutes_other": "{{count}} min",
     "hostOpen": "View",
-    "hostTight": "This machine is under heavy load",
+    "hostTight": "This PC is under heavy load",
     "migrationOpen": "Start normal use",
     "migrationOpenCancel": "Cancel",
     "migrationOpenConfirmBody": "Writes, automations, and Runs will start again, and you will no longer be able to revert with `npx alpacawork@0.2.0 migrate back`.",

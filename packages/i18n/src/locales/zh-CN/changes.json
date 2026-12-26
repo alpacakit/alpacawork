@@ -6,7 +6,7 @@
     "global": "全局"
   },
   "tabs": {
-    "backToTimeline": "返回更改记录"
+    "backToTimeline": "返回变更历史"
   },
   "kind": {
     "check": "检查",
@@ -53,7 +53,7 @@
     "destinations": "发送目标",
     "policy": "准则",
     "summary": "摘要",
-    "cwd": "工作目录",
+    "cwd": "工作文件夹",
     "fields": "字段",
     "status": "状态",
     "branch": "分支",
@@ -65,7 +65,7 @@
     "savedVersion": "已保存版本",
     "liveVersion": "运行版本",
     "modelOrder": "AI 优先顺序",
-    "modelRow": "工作行",
+    "modelRow": "模型表的行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",
     "modelTrial": "试用审查人",
@@ -77,8 +77,8 @@
   "maker": {
     "unknown": "未知来源",
     "user": "你",
-    "coordinator": "协调者",
-    "run": "代理",
+    "coordinator": "协调员",
+    "run": "负责的 AI",
     "automation": "自动化",
     "deploy": "alpacawork 更新",
     "more": "另有 {{others}} 方"
@@ -86,8 +86,8 @@
   "actor": {
     "unknown": "未知",
     "user": "你",
-    "run": "代理",
-    "coordinator": "协调者",
+    "run": "负责的 AI",
+    "coordinator": "协调员",
     "automation": "自动化",
     "deploy": "alpacawork 更新",
     "unknownWriter": "不清楚由谁更改"
@@ -155,7 +155,7 @@
     "task": "任务",
     "affectedProjects": "受影响的项目：{{projects}}",
     "affected": "影响范围",
-    "relatedTitle_other": "同一任务中的关联记录（{{count}} 项）",
+    "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "起因",
     "systemReason": "系统已更新此设置",
     "systemReasons": {
@@ -283,7 +283,7 @@
     "addPath": "添加",
     "removePath": "从此分组中移除 {{path}}",
     "pathNote": {
-      "git": "也会显示代理此前的提交",
+      "git": "也会显示添加之前的提交",
       "files": "从添加时起记录变更",
       "missing": "当前不存在；创建后开始记录",
       "large": "文件夹较多，部分变更会延迟显示"

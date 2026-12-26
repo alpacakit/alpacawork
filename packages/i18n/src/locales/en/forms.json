@@ -110,7 +110,7 @@
     "noLongerAvailable": "This run can no longer be closed. This form was closed."
   },
   "writeFailure": {
-    "checkWhich": "Could not confirm the result of “{{subject}}”",
+    "checkWhich": "Could not confirm the result of \"{{subject}}\"",
     "conflict": "Nothing was saved. Review the latest content before continuing.",
     "operationUnconfirmed": "Could not confirm the result. Sending again reuses the same ID: if it has not arrived, it runs now; an operation already received will not run twice.",
     "readLatest": "Load the latest",

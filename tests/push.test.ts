@@ -166,7 +166,7 @@ describe('serve', () => {
       const fixture = noticeFixture('review', 'T2', at, '報告の題 / Report title');
       await store.observe([fixture.task], fixture.balls, settings, now);
       await store.tick(now, { state: 'away', until: null }, null, 'ja');
-      assert.deepEqual(delivered, [{ title: 'T2 Task T2', body: '要確認：報告の題 / Report title', url: '/?task=T2', tag: 'T2:LT2' }]);
+      assert.deepEqual(delivered, [{ title: 'T2 Task T2', body: '要確認: 報告の題 / Report title', url: '/?task=T2', tag: 'T2:LT2' }]);
     } finally { await store.close(); }
   });
 

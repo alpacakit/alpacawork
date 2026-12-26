@@ -44,7 +44,7 @@
     "barLabel": "Límites de uso de la IA: {{agent}}, {{window}}: {{percent}} usado",
     "barReset": "Límites de uso de la IA: el límite de {{agent}} se ha restablecido; aún no se ha leído el nuevo uso",
     "barStopped": "Límites de uso de la IA: {{agent}}: {{state}}",
-    "barUnknown": "Límites de uso de la IA: no se pudieron leer los límites de {{agent}}",
+    "barUnknown": "Límites de uso de la IA: no se pudieron obtener los límites de {{agent}}",
     "barUnlimited": "Límites de uso de la IA: ningún límite afecta ahora a {{agent}}",
     "columns": {
       "reset": "Se restablece",
@@ -74,13 +74,13 @@
       "inMinutes_other": "Se restablece en {{count}} min",
       "inWholeHours": "Se restablece en {{hours}} h"
     },
-    "stale": "No se pudo volver a leer: valores de {{time}}",
+    "stale": "No se pudo actualizar: valores de {{time}}",
     "stopped": "Detenido",
     "stoppedUntil": "Detenido hasta el {{when}}",
     "stoppedUntilShort": "Hasta el {{when}}",
     "stoppedUntilTimeShort": "Hasta las {{when}}",
     "title": "Límites de uso de la IA",
-    "unavailable": "No se pudo leer. Comprueba el inicio de sesión",
+    "unavailable": "No se pudieron obtener. Comprueba el inicio de sesión",
     "unsupported": "No se pueden obtener los límites",
     "window": {
       "allModels": "{{period}} (todos)",
@@ -158,7 +158,7 @@
     "empty": "Ninguna tarea coincide.",
     "emptyHint": "Prueba con otras palabras.",
     "failedFirst": "No se pudo buscar.",
-    "failedWhat": "No se pudieron leer más resultados de la búsqueda.",
+    "failedWhat": "No se pudieron cargar más resultados de la búsqueda.",
     "loading": "Buscando…",
     "more": "Mostrar más"
   },

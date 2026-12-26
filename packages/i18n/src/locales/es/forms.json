@@ -38,7 +38,7 @@
     "path": "Ruta actual",
     "placeholder": "Nombre de la carpeta",
     "problem": {
-      "dots": "El nombre no puede ser \".\" ni \"..\".",
+      "dots": "El nombre no puede ser «.» ni «..».",
       "long": "El nombre es demasiado largo (255 bytes como máximo).",
       "slash": "El nombre no puede contener /.",
       "taken": "Ya existe una carpeta con este nombre."
@@ -92,7 +92,7 @@
     "choiceUnavailable": "El agente o el perfil de inicio seleccionado ya no está disponible. Este formulario se cerró.",
     "decide": "Asignar",
     "effort": "Esfuerzo",
-    "fast": "Velocidad",
+    "fast": "Modo rápido",
     "legend": "Responsable de esta tarea",
     "model": "Modelo",
     "newPerson": "Nuevo agente",
@@ -110,14 +110,14 @@
     "noLongerAvailable": "Esta ejecución ya no se puede cerrar. Este formulario se cerró."
   },
   "writeFailure": {
-    "checkWhich": "No se pudo confirmar el resultado de “{{subject}}”",
+    "checkWhich": "No se pudo confirmar el resultado de «{{subject}}»",
     "conflict": "No se guardó nada. Revisa el contenido más reciente antes de continuar.",
     "operationUnconfirmed": "No se pudo confirmar el resultado. Al reenviar se reutiliza el mismo ID: si no había llegado, se ejecuta ahora; una operación ya recibida no se ejecuta dos veces.",
-    "readLatest": "Leer lo más reciente",
+    "readLatest": "Cargar lo más reciente",
     "unconfirmed": "No se pudo confirmar si se envió. El reenvío está en pausa para evitar duplicados. Cierra conservando lo que escribiste y luego comprueba el contenido más reciente o los registros de ejecución.",
     "unproven": "Reenviarlo podría ejecutarlo dos veces, así que no se enviará. Copia lo que necesites y continúa en una pestaña nueva."
   },
   "writeResult": {
-    "confirmed": "{{subject}}: la operación ya se completó."
+    "confirmed": "«{{subject}}»: la operación ya se completó."
   }
 }

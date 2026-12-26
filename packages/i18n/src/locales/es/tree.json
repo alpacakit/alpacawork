@@ -145,9 +145,9 @@
     },
     "requesting": "Solicitando",
     "running": "En curso",
-    "runningRuns_one": "{{count}} agente en ejecución (incluidas las tareas inferiores)",
-    "runningRuns_many": "{{count}} agentes en ejecución (incluidas las tareas inferiores)",
-    "runningRuns_other": "{{count}} agentes en ejecución (incluidas las tareas inferiores)",
+    "runningRuns_one": "{{count}} agente en ejecución (incluidas las subtareas)",
+    "runningRuns_many": "{{count}} agentes en ejecución (incluidas las subtareas)",
+    "runningRuns_other": "{{count}} agentes en ejecución (incluidas las subtareas)",
     "tip": {
       "elapsed": "Transcurrido",
       "report": "Informe previsto"
@@ -156,17 +156,17 @@
       "cache": "Caché (contexto releído)",
       "cacheRead": "Lecturas",
       "cacheWrite": "Escrituras",
-      "heading": "Tokens usados (con las tareas inferiores)",
+      "heading": "Tokens usados (con las subtareas)",
       "input": "Entrada",
       "output": "Salida",
       "scope": "Solo ejecuciones terminadas.",
       "total": "Total",
-      "unknown_one": "{{count}} ejecución más no tiene recuento.",
-      "unknown_many": "{{count}} ejecuciones más no tienen recuento.",
-      "unknown_other": "{{count}} ejecuciones más no tienen recuento.",
-      "unknownOnly_one": "{{count}} ejecución no tiene recuento.",
-      "unknownOnly_many": "{{count}} ejecuciones no tienen recuento.",
-      "unknownOnly_other": "{{count}} ejecuciones no tienen recuento."
+      "unknown_one": "{{count}} ejecución más no tiene recuento de tokens.",
+      "unknown_many": "{{count}} ejecuciones más no tienen recuento de tokens.",
+      "unknown_other": "{{count}} ejecuciones más no tienen recuento de tokens.",
+      "unknownOnly_one": "{{count}} ejecución no tiene recuento de tokens.",
+      "unknownOnly_many": "{{count}} ejecuciones no tienen recuento de tokens.",
+      "unknownOnly_other": "{{count}} ejecuciones no tienen recuento de tokens."
     },
     "turn": {
       "children": "Límite de solicitudes",
@@ -189,7 +189,7 @@
       "minutes_other": "{{count}} min",
       "own": "Solo esta tarea",
       "separator": ", ",
-      "subtree": "Con las tareas inferiores"
+      "subtree": "Con las subtareas"
     }
   },
   "welcome": {

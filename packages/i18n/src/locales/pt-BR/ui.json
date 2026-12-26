@@ -237,7 +237,7 @@
   "copyFailed": "Não foi possível copiar. Selecione o texto exibido e copie.",
   "defaultField": {
     "conclusion": {
-      "hint": "O que a tarefa pai e a lista precisam saber, em 3 frases: o que foi encontrado, o que foi decidido, a recomendação e se há uma resposta pendente. Detalhes de tela e números vão nas notas ou nas entregas. Não repita o que uma pergunta já diz.",
+      "hint": "O que a tarefa pai e a lista precisam saber, em até 3 frases: o que foi encontrado, o que foi decidido, a recomendação e se há uma resposta pendente. Detalhes de tela e números vão nas notas ou nos entregáveis. Não repita o que uma pergunta já diz.",
       "title": "Conclusão"
     },
     "decide": {
@@ -295,7 +295,7 @@
       "title": "Política"
     },
     "project_summary": {
-      "hint": "Uma frase sobre para que serve este projeto: o tipo de trabalho que cabe nele. Aparece ao lado do nome do projeto na lista, onde é lido para escolher em qual projeto um novo pedido entra, e vai acima da política do projeto nas instruções de todo trabalho deste projeto. Como o trabalho é feito vai na política do projeto.",
+      "hint": "Uma frase sobre para que serve este projeto: o tipo de trabalho que cabe nele. Aparece ao lado do nome do projeto na lista, onde é lido para escolher em qual projeto uma nova solicitação entra, e vai acima da política do projeto nas instruções de todo trabalho deste projeto. Como o trabalho é feito vai na política do projeto.",
       "title": "Resumo do projeto"
     },
     "remaining": {
@@ -329,7 +329,7 @@
     "noMatches": "Nenhum item encontrado",
     "openProject": "Ver na lista",
     "openTask": "Abrir",
-    "placeholder": "Peça trabalho ou mudanças de ajustes aqui",
+    "placeholder": "Peça trabalho ou mudanças nas configurações aqui",
     "placeholderAutomation": "Instruções ou perguntas para {{id}} (ex.: altere o horário para 8:30)",
     "placeholderAutomations": "Descreva uma automação para criar ou editar (ex.: crie uma automação para relatar tarefas aguardando revisão toda manhã às 9h)",
     "placeholderResult": "Peça mais ou pergunte",
@@ -368,7 +368,7 @@
     "snippetsAll": "Todos",
     "snippetsManage": "Gerenciar",
     "snippetsNew": "Inserir um trecho (há novos)",
-    "snippetsUnread": "Não foi possível ler os trechos",
+    "snippetsUnread": "Não foi possível carregar os trechos",
     "storageUnavailable": "Não foi possível salvar o rascunho. O envio está pausado para evitar duplicatas. Copie seu texto antes de fechar.",
     "tasks": "Inserir uma tarefa ou um projeto",
     "touchEnterHint": "Enter para nova linha · Use o botão para enviar (⌘/Ctrl+Enter também envia)",
@@ -474,7 +474,7 @@
     "fieldRead": "Verificando as configurações dos campos…",
     "runRead": "Verificando o resultado de uma execução…",
     "runStop": "Parando uma execução…",
-    "taskComment": "Adicionando uma nota a uma tarefa…",
+    "taskComment": "Adicionando um registro a uma tarefa…",
     "taskMove": "Movendo uma tarefa…",
     "taskNew": "Criando uma tarefa…",
     "taskRead": "Verificando tarefas…",
@@ -493,7 +493,7 @@
     "runRead": "Verificação de resultado",
     "runStop": "Parada de execução",
     "search": "Busca em arquivos",
-    "taskComment": "Nota na tarefa",
+    "taskComment": "Registro na tarefa",
     "taskMove": "Movimentação de tarefa",
     "taskNew": "Nova tarefa",
     "taskRead": "Verificação de tarefas",
@@ -511,7 +511,7 @@
       "changes": "Histórico de alterações"
     },
     "otherHeading": "Outras tarefas",
-    "searchClose": "Fechar pesquisa",
+    "searchClose": "Fechar busca",
     "moreActions": "Mais ações",
     "right": {
       "ok": "OK {{n}}",
@@ -556,7 +556,7 @@
       "scope": {
         "task": "Esta tarefa"
       },
-      "wholeApp": "Todo o aplicativo",
+      "wholeApp": "Todo o app",
       "opened": "Abas abertas"
     },
     "page": {
@@ -577,7 +577,7 @@
     "widgets": {
       "card": {
         "checklist": "Verificações",
-        "artifacts": "Entregas",
+        "artifacts": "Entregáveis",
         "automations": "Automações",
         "stats": "Estatísticas",
         "context": "Contexto"

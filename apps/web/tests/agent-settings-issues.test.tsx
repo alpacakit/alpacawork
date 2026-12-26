@@ -11,7 +11,7 @@ test('every displayed agent error category has Japanese and English wording, inc
     for (const kind of ['withoutModel', 'withoutParam', 'withoutDuplicate'] as const) {
       const text = catalog.agentSettings.errors[kind];
       expect(text).toContain(catalog.settings.discard);
-      expect(text).not.toMatch(/再読込|Load the latest/);
+      expect(text).not.toMatch(/再読み込み|Load the latest/);
     }
   }
   expect(agentDraftIssueKind({ field: 'values', message: 'an unfamiliar contract error' })).toBe('invalidValue');

@@ -117,9 +117,9 @@
     "popOutHint": "Open in a separate window (stays on top of other apps)",
     "posting": "Sending…",
     "queuedLocally": "Queued",
-    "readerConfirmed": "Sent to “{{tasks}}”.",
+    "readerConfirmed": "Sent to \"{{tasks}}\".",
     "readerTargetSeparator": ", ",
-    "readerUnconfirmed": "Could not confirm whether the message to “{{tasks}}” arrived. Please check.",
+    "readerUnconfirmed": "Could not confirm whether the message to \"{{tasks}}\" arrived. Please check.",
     "reattachFiles_one": "Reattach {{count}} attachment.",
     "reattachFiles_other": "Reattach {{count}} attachments.",
     "reattachNamedFiles": "Reattach {{names}}.",
@@ -228,7 +228,7 @@
   "copyFailed": "Could not copy. Select the text shown and copy it.",
   "defaultField": {
     "conclusion": {
-      "hint": "What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
+      "hint": "What the parent and the list need to know, in 3 sentences or fewer: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
       "title": "Conclusion"
     },
     "decide": {
@@ -366,7 +366,7 @@
   "loading": "Loading",
   "resume": {
     "autoResumed": "Continued automatically",
-    "exhausted": "Continued automatically {{tries}} times, and each time it stopped on the limit again. To go on, press “Continue with the same AI”.",
+    "exhausted": "Continued automatically {{tries}} times, and each time it stopped on the limit again. To go on, press \"Continue with the same AI\".",
     "scheduled": "Continues automatically with the same AI at {{when}}."
   },
   "role": {
@@ -375,7 +375,7 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "The AI’s executable could not start. Continue with another AI, retry, or stop",
+      "agentUnavailable": "The AI's executable could not start. Continue with another AI, retry, or stop",
       "modelCapacity": "The model was at capacity, so the run failed. Continue with the same AI later, continue with another AI, or stop",
       "modelLimit": "The agent hit its model's usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
       "sessionLimit": "The agent hit its 5-hour usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
@@ -383,7 +383,7 @@
       "weeklyLimit": "The agent hit its weekly usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop"
     },
     "causeReason": {
-      "agentUnavailable": "The AI’s executable could not start",
+      "agentUnavailable": "The AI's executable could not start",
       "modelCapacity": "The model is at capacity",
       "modelLimit": "Model usage limit reached",
       "sessionLimit": "5-hour usage limit reached",
