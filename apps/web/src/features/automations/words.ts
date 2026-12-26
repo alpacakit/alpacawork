@@ -65,15 +65,12 @@ function daysText(t: T, days: ScheduleDays, scheduled: ScheduleTimes): string {
   }) : text;
 }
 
-/** A zone by its name; null for code that names none, which follows whatever the setting is when it runs. */
-const zoneText = (t: T, timezone: string | null) => timezone ?? t("schedule.settingZone");
-
 /** When a schedule runs: "Every day 9:00", "Weekdays 9:00", "Every 30 minutes"… */
-export function scheduleText(t: T, cron: string, timezone: string | null): string {
+export function scheduleText(t: T, cron: string, timezone: string): string {
   const shape = scheduleShape(cron);
   // A schedule the screen has no words for is said by the cron it keeps, so two of them can be compared.
   const text = shape ? either(t, shape.days.map(days => daysText(t, days, shape.times))) : t("schedule.custom", { cron: cron.trim() });
-  return timezone === screenZone() ? text : t("schedule.zone", { text, zone: zoneText(t, timezone) });
+  return timezone === screenZone() ? text : t("schedule.zone", { text, zone: timezone });
 }
 
 const listOf = (value: unknown): string[] => typeof value === "string" ? [value] : Array.isArray(value) ? value.filter(item => typeof item === "string") : [];
@@ -118,7 +115,7 @@ function either(t: T, texts: string[]): string {
 }
 
 /** What one trigger starts on, a sentence for each: the state a task came to, and what else happened to it. */
-function triggerTexts(t: T, { event, where }: Trigger, timezone: string | null): string[] {
+function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string[] {
   if (event === "schedule") return [t("trigger.schedule", { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) })];
   if (event === "signal") return [t("trigger.signal")];
   if (!automationEventKindSchema.safeParse(event).success) return [t("trigger.other", { event })];
@@ -141,7 +138,7 @@ function triggerTexts(t: T, { event, where }: Trigger, timezone: string | null):
  * When it runs, as one sentence, from what `config` starts on: a schedule, a signal, or what happens on tasks. What
  * narrows one trigger stands with each sentence it takes; with several, so does what else must hold, since it holds for that one only.
  */
-export function whenText(t: T, when: Facts["when"], timezone: string | null, compact = false): string {
+export function whenText(t: T, when: Facts["when"], timezone: string, compact = false): string {
   if (compact && when.on[0]?.event === "signal") return t("trigger.signalShort");
   return either(t, when.on.flatMap(trigger => {
     const notes = [...narrowing(t, trigger.where), ...when.on.length > 1 ? conditionsOf(t, trigger.where).map(inside) : []];
@@ -173,10 +170,9 @@ export type LimitItem = { key: string; label: string; value: string };
 
 /**
  * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
- * and AI call limits are immediately distinguishable and no configured setting is silently omitted. The change history
- * passes a null zone where the code names none.
+ * and AI call limits are immediately distinguishable and no configured setting is silently omitted.
  */
-export function limitItems(t: T, facts: { limits: Omit<Facts["limits"], "timezone"> & { timezone: string | null } }): LimitItem[] {
+export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   const { limits } = facts;
   const items: LimitItem[] = [
     { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },
@@ -193,7 +189,8 @@ export function limitItems(t: T, facts: { limits: Omit<Facts["limits"], "timezon
     items.push({ key: "cooldownMinutes", label: t("limits.label.cooldown"), value: t("limits.cooldown", { span: minutesText(t, limits.cooldownMinutes) }) });
   if (limits.until)
     items.push({ key: "until", label: t("limits.label.until"), value: t("limits.until", { date: limits.until }) });
-  items.push({ key: "timezone", label: t("limits.label.timezone"), value: zoneText(t, limits.timezone) });
+  if (limits.timezone)
+    items.push({ key: "timezone", label: t("limits.label.timezone"), value: limits.timezone });
   return items;
 }
 

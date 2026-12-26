@@ -466,7 +466,6 @@
     "monthly_one": "Cada mes el día {{day}}, {{times}}",
     "monthly_other": "Cada mes los días {{day}}, {{times}}",
     "partsJoin": ", ",
-    "settingZone": "zona horaria de Configuración",
     "weekdays": "Días laborables, {{times}}",
     "weekends": "Fines de semana, {{times}}",
     "weekly": "Cada {{days}}, {{times}}",

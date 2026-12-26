@@ -384,7 +384,7 @@ export function bundleWhen(config: AutomationConfig, filter: string | null) {
 const DEFAULT_TIMEOUT_MINUTES = 10;
 
 /** The limits a saved version runs under, with the defaults of the ones its config leaves out. */
-export function bundleLimits<Zone extends string | null>({ limits, timezone }: Pick<AutomationConfig, 'limits'> & { timezone: Zone }) {
+export function bundleLimits({ limits, timezone }: RunnableConfig): AutomationVersion['facts']['limits'] {
   return { perDay: limits.perDay, cooldownMinutes: limits.cooldownMinutes ?? 0, waitForPrevious: limits.waitForPrevious ?? true,
     until: limits.until ?? null, timeoutMinutes: limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
     aiCallsPerDay: limits.aiCallsPerDay ?? 20, tasksPerRun: limits.tasksPerRun ?? 0, timezone };

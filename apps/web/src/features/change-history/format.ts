@@ -182,8 +182,7 @@ const triggerSchema = z.object({
   // A signal has nothing to narrow it by.
   when: factsSchema.shape.when.extend({ on: z.array(factsSchema.shape.when.shape.on.element
     .extend({ where: z.record(z.string(), z.unknown()).nullable().transform((where) => where ?? {}) })) }),
-  // Null while the code names no zone: it follows the setting.
-  timezone: z.string().nullable(),
+  timezone: z.string(),
 });
 const aiListSchema = z.array(factsSchema.shape.ai.element.pick({ agent: true, model: true, effort: true }));
 
@@ -206,7 +205,7 @@ function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw
       ? [whenText(t, trigger.data.when, trigger.data.timezone), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
   }
   if (label === "limits") {
-    const limits = factsSchema.shape.limits.extend({ timezone: z.string().nullable() }).safeParse(value);
+    const limits = factsSchema.shape.limits.safeParse(value);
     return limits.success
       ? limitItems(t, { limits: limits.data }).map((item) => `${item.label}: ${item.value}`).join("\n") : raw;
   }
