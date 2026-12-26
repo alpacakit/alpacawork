@@ -93,7 +93,7 @@
     "diagnostics": "View status",
     "hostCpu": "CPU {{value}}",
     "hostDisk": "{{value}} disk free",
-    "hostMemory": "{{value}} memory free",
+    "hostMemory": "Memory {{value}}",
     "hostMinutes_one": "{{count}} min",
     "hostMinutes_other": "{{count}} min",
     "hostOpen": "View",

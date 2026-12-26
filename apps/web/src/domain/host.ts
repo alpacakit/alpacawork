@@ -21,13 +21,16 @@ function gigabytes(gb: number, locale: string, digits: number, unit: boolean): s
     minimumFractionDigits: digits, maximumFractionDigits: digits }).format(gb);
 }
 
+/** What of a share free is in use: this tab says every share as what is taken, whatever way round it is measured. */
+export const usedPercent = (free: number | null) => free === null ? null : 100 - free;
+
 /** Whole minutes, at least one, for a stretch shown as "12m". */
 export const spanMinutes = (from: number, to: number) => Math.max(1, Math.round((to - from) / 60_000));
 
 /** What was tight and how far, in the order the measures were recorded. */
 export function episodeReasons(episode: HostEpisode, locale: string): { kind: HostEpisode["kinds"][number]; value: string }[] {
   return episode.kinds.map((kind) => ({ kind,
-    value: kind === "cpu" ? formatPercent(episode.peak.cpu, locale) : kind === "memory" ? formatPercent(episode.peak.memoryFreePercent, locale)
+    value: kind === "cpu" ? formatPercent(episode.peak.cpu, locale) : kind === "memory" ? formatPercent(usedPercent(episode.peak.memoryFreePercent), locale)
       : formatGigabytes(episode.peak.diskFreeBytes, locale) }));
 }
 
@@ -43,12 +46,11 @@ export function gpuModels(gpus: readonly { name: string }[]): string {
 
 export type SparkPoint = { at: number; value: number | null };
 /**
- * One line over a fixed time window (0–100 on the value axis), the dashed line at `line`, and the stretches on the
- * tight side of it shaded. Points without a value break the line. Each piece of line also has an area that closes it
- * toward the side that is taken (the bottom for a share in use, the top for a share free), and `last` is the newest
- * point drawn. Coordinates are in a `width`×`height` box.
+ * One line of a share in use over a fixed time window (0–100 on the value axis), the dashed line at `line`, and the
+ * stretches at or over it shaded. Points without a value break the line. Each piece of line also has the area under it,
+ * and `last` is the newest point drawn. Coordinates are in a `width`×`height` box.
  */
-export function sparkShape(points: readonly SparkPoint[], window: { from: number; to: number }, line: number, tightBelow: boolean,
+export function sparkShape(points: readonly SparkPoint[], window: { from: number; to: number }, line: number,
   width: number, height: number, step: number) {
   const span = Math.max(1, window.to - window.from);
   const x = (at: number) => ((at - window.from) / span) * width;
@@ -59,15 +61,14 @@ export function sparkShape(points: readonly SparkPoint[], window: { from: number
   for (const point of points) {
     if (point.value === null || point.at < window.from) { if (current.length) pieces.push(current); current = []; continue; }
     current.push({ x: x(point.at), y: y(point.value) });
-    if (tightBelow ? point.value < line : point.value >= line) {
+    if (point.value >= line) {
       const left = Math.max(0, x(point.at - step));
       bands.push({ x: left, width: Math.max(1, x(point.at) - left) });
     }
   }
   if (current.length) pieces.push(current);
   const draw = (piece: readonly { x: number; y: number }[]) => piece.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("");
-  const edge = tightBelow ? 0 : height;
-  const areas = pieces.map((piece) => `${draw(piece)}L${piece[piece.length - 1]!.x.toFixed(1)} ${edge}L${piece[0]!.x.toFixed(1)} ${edge}Z`);
+  const areas = pieces.map((piece) => `${draw(piece)}L${piece[piece.length - 1]!.x.toFixed(1)} ${height}L${piece[0]!.x.toFixed(1)} ${height}Z`);
   return { paths: pieces.map(draw), areas, bands, lineY: y(line), last: pieces[pieces.length - 1]?.at(-1) ?? null };
 }
 

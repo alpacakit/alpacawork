@@ -15,6 +15,8 @@ import { useProjects, useWriteDisabled } from "@/data/queries";
 import { isAppFailure, problemText } from "@/features/forms/problem-text";
 import { useHoldReload } from "@/features/update/reload-holds";
 import { notify } from "@/lib/notify";
+import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
+import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem, type PolicyProblem } from "./PolicyEditor";
 import { useSettingsDraft } from "./settings-leave";
 
@@ -22,8 +24,8 @@ import { useSettingsDraft } from "./settings-leave";
 type Draft = { text: string; over: Policy; problem?: PolicyProblem };
 
 /**
- * The policy agents follow, all of it in one place: the global one, then every listed project's own under it, each in
- * a box to write in. One save writes those that changed, each against its own revision, so one refused stays as typed
+ * The policy agents follow, all of it in one place: the global one in a box to write in, then every listed project's
+ * own, each a row that opens its box. One save writes those that changed, each against its own revision, so one refused stays as typed
  * while the others are saved.
  */
 export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) {
@@ -35,7 +37,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const status = useDraftStatus();
-  // The first policy the last save refused: its box is brought into view, since the boxes run past the screen.
+  // The first policy the last save refused: its row opens and its box is brought into view.
   const [refused, setRefused] = useState<{ project: string | null } | null>(null);
   useShowPolicyProblem(refused && `policy-${policyKey(refused.project)}`, refused);
   const changed = [null, ...projects.map(({ id }) => id)].flatMap(project => {
@@ -70,18 +72,24 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     if (!failed) setReason("");
   };
 
+  const sharedHeading = { id: "policy-global-heading", title: t("settings.policy.global"), note: t("settings.policy.globalNote") };
+  const projectsHeading = { id: "policy-projects-heading", title: t("project.policy"), note: t("settings.policy.projectsNote") };
   if (!query.data) return query.isError
     ? <SettingFailure what={t("settings.policy.loadError")} error={query.error} retry={() => void query.refetch()} />
-    : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>;
+    : [{ ...sharedHeading, rows: 3 }, { ...projectsHeading, rows: projects.length }].map(({ rows, ...heading }) => rows > 0 &&
+      <SettingSection key={heading.id} {...heading} spaced><SettingPlaceholder><RegionSkeleton shape="settingRows" rows={rows} /></SettingPlaceholder></SettingSection>);
 
-  const editor = (policy: Policy, labelledBy: string, example: string, className: string) => {
-    const key = policyKey(policy.project), held = drafts[key];
+  const draftOf = (policy: Policy) => {
+    const held = drafts[policyKey(policy.project)];
     // Only space around it typed is no draft to keep over a policy saved elsewhere since.
-    const draft = held && (held.over.revision >= policy.revision || policyChanged(held.over.text, held.text)) ? held : undefined;
-    const text = draft?.text ?? policy.text;
+    return held && (held.over.revision >= policy.revision || policyChanged(held.over.text, held.text)) ? held : undefined;
+  };
+  const textOf = (policy: Policy) => draftOf(policy)?.text ?? policy.text;
+  const editor = (policy: Policy, labelledBy: string, example: string) => {
+    const key = policyKey(policy.project), draft = draftOf(policy), text = textOf(policy);
     return <PolicyEditor id={`policy-${key}`} project={policy.project} length={[...text].length} aria-labelledby={labelledBy}
       problem={draft?.problem} onTakeSaved={() => put(policy.project, null)}
-      placeholder={example} className={className} value={text}
+      placeholder={example} value={text}
       // What was saved elsewhere stays in sight while it is worked into the words typed.
       onChange={({ target }) => { const over = draft?.over ?? policy;
         put(policy.project, target.value === over.text ? null : { text: target.value, over,
@@ -90,21 +98,24 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
   const shared = policyOf(null)!;
   return <div data-settings-policy>
     <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
-      <SettingSection id="policy-global-heading" title={t("settings.policy.global")} note={t("settings.policy.globalNote")} spaced>
-        {editor(shared, "policy-global-heading", t("settings.policy.globalExample"), "min-h-56")}
+      <SettingSection {...sharedHeading} spaced>
+        <PolicyVersusAgentsMd />
+        {editor(shared, sharedHeading.id, t("settings.policy.globalExample"))}
       </SettingSection>
-      {projects.length > 0 && <SettingSection id="policy-projects-heading" title={t("project.policy")} note={t("settings.policy.projectsNote")} spaced>
-        {projects.map(({ id, title, color, depth }) => {
-          const policy = policyOf(id);
+      {projects.length > 0 && <SettingSection {...projectsHeading}>
+        {projects.map(project => {
+          const { id, title, color, depth } = project, policy = policyOf(id);
           // Made since the policies were read: its own come with the read under way.
-          return policy && <div key={id} data-policy-project={id} className="flex min-w-0 flex-col gap-2"
-            style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
-            <h3 id={`policy-${id}-name`} className="m-0 flex min-w-0 items-center gap-2 text-base font-normal">
-              <ProjectTile name={title} color={color} size={24} />
-              <span dir="auto" title={title} className="min-w-0 cap-truncate">{title}</span>
-              <span className="flex-none text-sm text-soft tabular-nums">{id}</span>
-            </h3>
-            {editor(policy, `policy-${id}-name`, t("project.policyExample"), "min-h-32 max-h-[min(24rem,45dvh)] [field-sizing:content]")}
+          return policy && <div key={id} data-policy-project={id}>
+            <PolicyRow title={title} length={[...textOf(policy)].length} problem={refused?.project === id && refused}
+              name={<span id={`policy-${id}-name`} className="flex min-w-0 items-center gap-3" style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
+                <ProjectTile name={title} color={color} size={24} />
+                <span dir="auto" title={title} className="min-w-0 cap-truncate">{title}</span>
+                <span className="flex-none text-sm text-soft tabular-nums">{id}</span>
+              </span>}>
+              {editor(policy, `policy-${id}-name`, t("project.policyExample"))}
+              <InheritedPolicies project={project} projects={projects} />
+            </PolicyRow>
           </div>;
         })}
       </SettingSection>}

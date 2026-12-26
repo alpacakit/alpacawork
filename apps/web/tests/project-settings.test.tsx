@@ -50,6 +50,8 @@ const configCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
 const save = () => within(document.querySelector<HTMLElement>("[data-project-save]")!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
 const body = () => document.getElementById("project-summary") as HTMLTextAreaElement;
 const policy = () => document.getElementById("project-policy") as HTMLTextAreaElement;
+/** The policy is a row that opens its box. */
+const openPolicy = () => fireEvent.click(screen.getByRole("button", { name: "Expand Text" }));
 const reasonField = () => document.getElementById("project-reason") as HTMLInputElement | null;
 
 function serve(updates: (Response | (() => Response))[], view = () => goalView("# Goal\n", OPEN)) {
@@ -83,6 +85,7 @@ test("name, colour and summary are saved with one task update, the policy agains
   fireEvent.click(document.querySelector('#project-color [data-swatch="teal"]')!);
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
   expect(reasonField()).toBeNull();
+  openPolicy();
   fireEvent.change(policy(), { target: { value: "Ask first\n" } });
   expect(reasonField()).not.toBeNull();
   fireEvent.change(reasonField()!, { target: { value: "  Align the goal  " } });
@@ -179,6 +182,7 @@ test("discarding clears an entered policy reason and a non-policy edit never ask
   expect(reasonField()).toBeNull();
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
   expect(reasonField()).toBeNull();
+  openPolicy();
   fireEvent.change(policy(), { target: { value: "# Changed\n" } });
   fireEvent.change(reasonField()!, { target: { value: "Temporary reason" } });
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-project-save]")!).getByRole("button", { name: "Discard changes" }));
@@ -243,6 +247,7 @@ test("a goal changed elsewhere keeps the draft; Load the latest reads the projec
 test("a policy whose save got no answer stays as typed and is saved again; one changed elsewhere is shown beside it and taken when asked", async () => {
   const fetcher = serve([refusal(404)]);
   await openProject();
+  openPolicy();
   fireEvent.change(policy(), { target: { value: "Mine" } });
   fetcher.policies.lose = "before";
   // Pressed on another tab, the save not made comes back to the box that says why.
