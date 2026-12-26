@@ -200,6 +200,9 @@ function appContent<K extends "app-changes" | "app-automations">(content: "chang
   };
 }
 
+/** Whether this build has the tab's kind: a saved tab can come from another build. */
+export const isKnownTab = (ref: { kind: string }): ref is TabRef => Object.hasOwn(kinds, ref.kind);
+
 export const kindNames = Object.keys(kinds) as Kind[];
 export const fixedKinds = kindNames.filter(isFixedKind);
 
