@@ -86,23 +86,11 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Snippets
 
-A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, add a snippet for it, or update an existing one where that serves better, without asking, and say so in the same reply. In an outside conversation, which cannot write the Coordinator memo, save or change a snippet only when asked. Add one the user asked for with `--source instruction`; one you add by the third-time rule goes without it, and the lists mark it as added by an AI.
+A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). Add, change or delete one only when the user asks. Pass `--source instruction` when you add it; without it, the lists mark the snippet as added by an AI.
 
-- **What to save**: how to do, check or report work. Leave out:
-  - what holds for one task only
-  - a few words as quick to type as to call (an answer, "go ahead")
-  - secrets and personal details
-  - what should always hold: it goes where [Where lasting rules go](../SKILL.md#where-lasting-rules-go) says
-- **How to count**: once per piece of work, by what is asked, however it is worded. Earlier pieces of work are usually out of sight by the third (another session, a reset), so keep the count in the Coordinator memo under "Snippet candidates".
-  - Write one line per instruction: a few words for what it asks, then the tasks (`report plainly and briefly: T12, T31`).
-  - Do not count an instruction that a snippet in the memo already covers.
-  - Whenever the user's words about a task hold an instruction that could be given to another task as it stands, whether you relay them or answer them yourself, add the task to its line.
-  - If it has no line, first search once with `task list --text "<distinctive words>" --limit 10` and start the line with the tasks whose excerpt shows the user asking for it; the memo is empty after the user clears the conversation.
-  - When a line holds three tasks, save the snippet and remove the line. Keep at most five lines; to add a sixth, drop the one that has waited longest.
-- **New or existing**: before saving, look for a snippet with the same purpose: `snippet list` (`--text` searches), then `snippet get --snippet <ID>` for the full text. If one already says it, save nothing. If its text, changed or given a `{{name}}`, would serve both its use so far and this instruction, update that text (`snippet set --snippet <ID>`) and keep its key. Otherwise add a new one. Delete a snippet only when the user asks.
-- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that differed. In an update, keep the rest of the text as it is. Give a new one a short key, and a category already in use if one fits.
+- **New or existing**: before saving, look for a snippet with the same purpose: `snippet list` (`--text` searches), then `snippet get --snippet <ID>` for the full text. If one already says it, save nothing and tell the user which. If its text, changed or given a `{{name}}`, would serve both its use so far and this instruction, update that text (`snippet set --snippet <ID>`) and keep its key. Otherwise add a new one.
+- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that changes from use to use, and no secrets or personal details. In an update, keep the rest of the text as it is. Give a new one a short key, and a category already in use if one fits.
 - **What to say**: whether you added or updated it, its key and text, for an update also the text before, and that the user can change or delete it in Settings → Snippets.
-- **What to remember**: in the Coordinator memo, the key and purpose of each snippet you added or updated, and what the user told you not to save. Do not save again what the user told you not to, or what is in the memo but no longer in `snippet list`.
 
 ## Upkeep
 
@@ -147,7 +135,7 @@ Before an action, read Access in the command's `-h`. Also when you relay the wit
   - When you create a project for the user, pass the summary to `task new --kind project --values-file` in the same way and do not ask for it.
   - Change a summary that is already written only when the user asks; the user edits it in the project's settings.
 - To create several tasks together as siblings, use `--plan-file -` (`[{"title": "…", "values": {…}}]`; `values` has the same form as `--values-file`).
-- When you create a top task, write the user's original words in the "User instructions" value (for how to keep them, see how `field get` says to write the field). After creating it, assign an owner, choosing its work row (`--work`) and AI as [the request procedure](request.md) says (`--placed-as default` when the model rules decide the launch), and make the request with `task request`. Then count any instruction in the words that could be given to another task toward a snippet ([Snippets](#snippets)).
+- When you create a top task, write the user's original words in the "User instructions" value (for how to keep them, see how `field get` says to write the field). After creating it, assign an owner, choosing its work row (`--work`) and AI as [the request procedure](request.md) says (`--placed-as default` when the model rules decide the launch), and make the request with `task request`.
 
 ## Relaying the user's words
 
@@ -160,7 +148,6 @@ The screen records the acceptance of a result awaiting review directly with `tas
 
   Mark your reading of unclear words as yours. Do not restate the words as a purpose, done conditions or a way of working, in the request text or in the task's values; the owner sets those.
 - Start the text with the user's words as a Markdown quote (`> `), with no label, name or date before it: History shows who said them and when. Put what you add below the quote. In an answer saved with `task answer`, keep the answer line (`T3（title） 1-choice1`) first and unquoted, since that line is read as the choices picked, and put no label before it either.
-- When the words you send to a task include an instruction on how to do, check or report work that could be given to another task as it stands, count it toward a snippet before you end the reply ([Snippets](#snippets)).
 - You can quote only the user's current message and the scope of delegation written in the project policy. Put those words in `--quote` verbatim (if they are long, cut out the part that is the basis without changing a character). Which original words you quote, and how far an approval reaches, are governed by this skill's rules; keep to them yourself. Do not put an earlier message, your own judgment, or words from another conversation in `--quote`.
 - Do not answer a question addressed to the user on your own judgment. Do not accept a task awaiting review on your own judgment. If there are no words you can quote, show the question or the report to the user and ask.
 
@@ -268,7 +255,7 @@ To continue with another AI after a failure:
 
 ## Coordinator memo
 
-In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, and unanswered questions. For snippets ([Snippets](#snippets)), include the candidates you are counting, the ones you added or updated, and what the user told you not to save. Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
+In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, and unanswered questions. Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
 
 Read it with `alpacawork coordinator memo get`. Replace it with `alpacawork coordinator memo set --text-file <absolute-path>` or pass `--text-file -` to read from stdin.
 
