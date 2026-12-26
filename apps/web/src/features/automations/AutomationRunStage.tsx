@@ -22,7 +22,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { AutomationMark } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
-import { askText, fieldWords } from "./RunParts";
+import { askText, fieldWords, RunReport } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, statsDurationText, usd } from "./words";
 
@@ -379,7 +379,9 @@ function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, ou
           )}
         </div>
       )}
-      {run.summary && <p data-run-summary className="m-0 mb-2 text-sm text-ink">{run.summary}</p>}
+      {run.summary && <div data-run-summary className="mb-2 min-w-0 text-sm text-ink [overflow-wrap:anywhere]">
+        <MarkdownBody variant="note" text={run.summary} task={null} onFollow={openTaskLink} />
+      </div>}
       {runAsks.length > 0 && (
         <div className="mb-2 flex flex-col gap-2">
           {runAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
@@ -410,7 +412,7 @@ function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, ou
           <DisclosureRow data-run-report-toggle open={reportOpen} onClick={() => setReportOpen(!reportOpen)}
             className="hang min-h-6 text-xs font-medium text-muted hover:text-ink narrow:min-h-8">{t("runs.report")}</DisclosureRow>
           <DisclosureBody open={reportOpen} release>
-            <p className="m-0 mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{run.report}</p>
+            <div className="mt-1 text-sm"><RunReport text={run.report} onFollow={openTaskLink} /></div>
           </DisclosureBody>
         </div>
       )}

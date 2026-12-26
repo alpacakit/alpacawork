@@ -13,6 +13,7 @@ import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
+import type { FollowLink } from "@/state/bootstrap";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useAutomationChangeSummary, useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
@@ -44,10 +45,10 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   </span>;
 }
 
-/** A run's report as Markdown, through the reader's renderer. */
-export function RunReport({ text }: { text: string }) {
-  return <div data-run-report-body className="min-w-0 text-base [overflow-wrap:anywhere]">
-    <MarkdownBody variant="note" text={text} task={null} onFollow={followTask} />
+/** A run's report as Markdown, through the reader's renderer, at the text size of where it stands. */
+export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLink }) {
+  return <div data-run-report-body className="min-w-0 [overflow-wrap:anywhere]">
+    <MarkdownBody variant="note" text={text} task={null} onFollow={onFollow} />
   </div>;
 }
 
@@ -139,7 +140,7 @@ function RunOpened({ automation, run, facts, onShowChanges }: {
       : !detail.data ? <PendingRegion pending shape="rows" />
       : !detail.data.report ? <RunFacts run={detail.data} facts={facts} />
       : <>
-        <RunReport text={detail.data.report} />
+        <div className="text-base"><RunReport text={detail.data.report} onFollow={followTask} /></div>
         <Disclosure data-automation-run-more summary={t("runs.details")} className="mt-2"
           rowClassName="w-fit min-h-(--control) text-sm text-muted">
           <RunFacts run={detail.data} facts={facts} />
