@@ -26,7 +26,7 @@
     "auto": "No review",
     "followGlobal": "Use global ({{value}})",
     "followProject": "“{{project}}” ({{value}})",
-    "globalHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even when off, edits that add permissions or destinations still need review.",
+    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even when off, versions that add permissions or destinations still need review.",
     "globalLabel": "Review new versions of automations before switching",
     "inherit": "Same as parent setting",
     "manual": "Review first",
@@ -36,7 +36,7 @@
     "globalDialogTitle": "Change automation review setting?",
     "dialogTitle": "Change new version review for {{id}} “{{name}}”?",
     "dialogConfirm": "Change",
-    "projectHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even with “No review”, edits that add permissions or destinations still need review."
+    "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even with “No review”, versions that add permissions or destinations still need review."
   },
   "ai": {
     "agent": "Agent run: {{ai}}",
@@ -104,7 +104,11 @@
     "running": "Running",
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
-    "versionsFailed": "Could not load versions"
+    "versionsFailed": "Could not load versions",
+    "change": "What changed: {{text}}",
+    "switch": "Switch",
+    "switchTitle": "Switch to version {{number}}?",
+    "switchTo": "Switch to this version"
   },
   "colon": ": ",
   "delete": "Delete",
@@ -587,7 +591,7 @@
     "about": "This automation comes with alpacawork.",
     "notice": "Added the built-in automation “Propose rules from repeated instructions”.",
     "dismiss": "Dismiss",
-    "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
+    "changed": "This automation’s code has been edited. When an alpacawork update brings a new version, it switches to that version. The edited version stays under Code, where you can switch back to it.",
     "configureAi": "Enable an agent in AI settings, then turn on this automation.",
     "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
   },

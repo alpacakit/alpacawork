@@ -17,7 +17,7 @@ import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/r
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
-import { postScopedSettings } from './helpers/scoped-settings.ts';
+import { postScopedSettings, setScopedSettings } from './helpers/scoped-settings.ts';
 import { scopedSettingsResultSchema } from '@alpacawork/contract';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -182,6 +182,7 @@ test('trigger commands share the receipt limit and replay saved operations at ca
 
 test('the calendar shows the active schedule and past runs, then hides them when disabled', async t => {
   const f = await fixture(t);
+  setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
   const hourInTokyo = (new Date().getUTCHours() + 6 + 9) % 24;
   const daily: AutomationConfig = { ...schedule, on: { event: 'schedule', where: { cron: `0 ${hourInTokyo} * * *` } }, timezone: 'Asia/Tokyo' };
   const clock = await f.enable(await f.create('Daily check', summaryBundle(daily, 'Checked')));
@@ -270,6 +271,7 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
 
 test('a state-change event is dispatched once across save, off and on, and restart', { timeout: 25_000 }, async t => {
   const f = await fixture(t);
+  setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
   const initial = await f.enable(await f.create('Follow up completion', summaryBundle(completed, 'First version')));
   const completedTask = await f.complete('Completed during first activation');
   const beforeSave = await eventually(() => f.runs(initial.id), entries => entries[0]?.state === 'done');
@@ -304,6 +306,7 @@ test('a state-change event is dispatched once across save, off and on, and resta
 
 test('saving changes the draft and an in-flight run finishes on its original version', { timeout: 20_000 }, async t => {
   const f = await fixture(t);
+  setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
   const started = join(f.root, 'program-started');
   const release = join(f.root, 'allow-finish');
   const initial = await f.enable(await f.create('Versioned report', bundle(schedule, `
@@ -671,6 +674,7 @@ test('preview and trial reject versions saved with an older SDK contract', async
 
 test('needsBeforeEnable stays consistent across list and detail through pause, resume, and new versions', async t => {
   const f = await fixture(t);
+  setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
   const listEntry = async (id: string) => {
     const listed = await f.request('list', undefined, { under: f.project }) as {
       automations: Array<{ id: string; needsBeforeEnable: boolean; awaitingEnable: boolean; attention: Array<{ kind: string }> }>;
@@ -708,8 +712,9 @@ test('needsBeforeEnable stays consistent across list and detail through pause, r
   assert.equal(listedPaused?.attention.some(item => item.kind === 'awaiting_enable'), false);
 });
 
-test('edits require a person by default, and automatic setting applies only a running latest edit', async t => {
+test('edits wait for a person where review is chosen, and automatic setting applies only a running latest edit', async t => {
   const f = await fixture(t);
+  setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
   const v1 = await f.create('Apply edits', summaryBundle(schedule, 'v1'));
   assert.deepEqual(v1.editApproval, {
     setting: null, effective: 'manual',

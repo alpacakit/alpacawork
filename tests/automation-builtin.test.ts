@@ -2,13 +2,16 @@ import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { automationProgramPreviewResultSchema } from '@alpacawork/contract/automation-program';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
+import { lastChange } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/change.js';
+import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
-import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
+import { automationBundleDigest, bundleLifecycle, bundleVersion, bundleVersionSummaries, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
   saveBundleAutomation, setBundleEditApproval } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -27,7 +30,7 @@ import { setScopedSettings } from './helpers/scoped-settings.ts';
 const human = { kind: 'human' } as const;
 const system = { kind: 'system' } as const;
 
-test('bundled definition installs once globally using workspace default AI, upgrades legacy system versions, keeps off and edited copies, and does not duplicate on new projects', async t => {
+test('bundled definition installs once globally using workspace default AI, upgrades every copy to a new release only, keeps off copies off and edits in the version list, and does not duplicate on new projects', async t => {
   const cleanup: (() => void)[] = [];
   t.after(() => { for (const remove of cleanup.reverse()) remove(); });
   const flow = await taskFlow({ after: remove => cleanup.push(remove) });
@@ -79,7 +82,6 @@ console.log('2.1.330');
     /** Legacy run. */
     export const run = async () => ({ summary: 'legacy' });
   ` }];
-  setScopedSettings(flow.root, { 'automations.edit_approval': 'auto' });
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
     const reason = systemChangeReason('synthetic_legacy');
@@ -175,19 +177,45 @@ console.log('2.1.330');
   assert.equal(findGlobal().name, instructionLessonsWords.en.name);
   assert.equal(findGlobal().enabled, false, 'Disabled state is preserved across updates');
 
-  // Re-enable, then edit as a user; subsequent reinstall does not overwrite user edits.
-  flow.store(store => store.write(() => {
-    const db = store.connection, now = new Date();
-    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now);
-    const original = version();
-    const files = original.files.map(file => ({ ...file, source: file.source + '\n// A user edit.\n' }));
-    saveBundleAutomation(db, flow.root, findGlobal(), prepareAutomationVersion(flow.root, files), human, now, 'Synthetic edit');
-  }));
+  // A person's edit is kept until a release that is new to the automation, which replaces it and leaves it in the list.
+  const edit = (change: (db: DatabaseSync, now: Date) => void) => flow.store(store => store.write(() => change(store.connection, new Date())));
+  const variant = (note: string) => prepareAutomationVersion(flow.root,
+    version().files.map(file => ({ ...file, source: `${file.source}\n// ${note}\n` })), new Date(), false);
+  edit((db, now) => { bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now); });
+  const mine = variant('A user edit.');
+  edit((db, now) => { saveBundleAutomation(db, flow.root, findGlobal(), mine, human, now, 'Synthetic edit'); });
   const custom = findGlobal();
+  assert.equal(custom.live, mine.digest);
   await person.set('language', 'ja', person.get().revision);
   install();
-  assert.equal(findGlobal().latest, custom.latest, 'User edits are preserved');
-  assert.equal(findGlobal().live, custom.live);
+  assert.equal(findGlobal().hash, custom.hash, 'Neither a restart nor a language change touches the edit');
+
+  // Another release was installed in between, so the one shipped now is new, though its content was saved before.
+  edit((db, now) => {
+    saveBundleAutomation(db, flow.root, findGlobal(), variant('Another release.'), system, now, systemChangeReason('synthetic_update'),
+      undefined, { name: findGlobal().name, change: 'Counts twice as fast' });
+    const back = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: mine.digest }, 'Synthetic restore', human, now);
+    bundleLifecycle(db, flow.root, bundleLifecycle(db, flow.root, back, { kind: 'enabled' }, 'Synthetic enable', human, now),
+      { kind: 'renamed', name: 'My rules' }, 'Synthetic rename', human, now);
+  });
+  assert.equal(findGlobal().live, mine.digest);
+  install();
+  const replaced = findGlobal();
+  assert.equal(replaced.latest, localized.latest, 'A new release replaces the edit');
+  assert.equal(replaced.live, replaced.latest);
+  assert.equal(replaced.name, 'My rules', 'The name a person gave stays');
+  const saved = flow.store(({ connection: db }) => bundleVersionSummaries(db, replaced.uuid));
+  assert.equal(saved.find(each => each.digest === mine.digest)?.change, null);
+  assert.deepEqual(saved.flatMap(each => each.change ?? []), ['Counts twice as fast']);
+
+  // Switching back to the edit holds across restarts.
+  edit((db, now) => {
+    const back = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: mine.digest }, 'Synthetic restore', human, now);
+    bundleLifecycle(db, flow.root, back, { kind: 'enabled' }, 'Synthetic enable', human, now);
+  });
+  install();
+  assert.equal(findGlobal().live, mine.digest);
+  assert.equal(findGlobal().latest, mine.digest);
 
   const server = await startServer(flow.root, 0, { installBuiltinAutomations: true });
   try {
@@ -225,14 +253,15 @@ test('built-in installation enables on first install, while updates follow edit 
   const viewOf = () => flow.store(store => bundleAutomationView(store.connection, flow.root, findGlobal(), new Date()));
   const person = createPersonSettings(flow.root);
 
-  // First installation enables immediately under the default global manual policy.
+  // First installation enables immediately, also where a person chose to review new versions everywhere.
+  setScopedSettings(flow.root, { 'automations.edit_approval': 'manual' });
   installBuiltins(flow.root);
   const initial = findGlobal();
   assert.equal(initial.enabled, true);
   assert.equal(initial.live, initial.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'system' });
 
-  // Under global default manual policy, a system update leaves the new version awaiting approval while live keeps running.
+  // Under a global manual policy, a system update leaves the new version awaiting approval while live keeps running.
   await person.set('language', 'ja', person.get().revision);
   installBuiltins(flow.root);
   const manualPending = findGlobal();
@@ -303,6 +332,11 @@ test('built-in installation enables on first install, while updates follow edit 
   assert.equal(stopped.enabled, false);
   assert.equal(stopped.live, null);
   assert.equal(stopped.name, instructionLessonsWords.en.name);
+});
+
+test('a changed built-in program comes with a line saying what changed', () => {
+  assert.equal(automationBundleDigest(instructionLessons('en').files), lastChange.digest,
+    'The program changed: rewrite the line in instruction-lessons/change.ts and set its digest');
 });
 
 async function a1Fixture(t: TestContext) {

@@ -82,13 +82,13 @@ test('a save applies only to the revision it read, and an unchanged one changes 
 
 test('a Run reads the settings that decide its own work, for its own project; the edit approval is a person\'s to change', async t => {
   const { flow, root, parent, other, read, save } = await scopes(t);
-  save({ 'automations.edit_approval': 'auto' }, parent);
+  save({ 'automations.edit_approval': 'manual' }, parent);
   const seat = await flow.work(await flow.task('Read as a Run'));
   const run = { kind: 'run', runId: seat.runId, placementId: seat.placementId, taskId: seat.id, role: 'owner', responsible: true } as const;
   const asRun = (project?: string) => readControl(root, db => readScopedSettings(db, run, project));
   assert.deepEqual(Object.keys(asRun(parent).settings).sort(), ['automations.edit_approval', 'limits.automatic_per_placement', 'limits.run_minutes']);
-  assert.equal(asRun(parent).settings['automations.edit_approval']!.effective, 'auto');
-  assert.equal(asRun().settings['automations.edit_approval']!.effective, 'manual');
+  assert.equal(asRun(parent).settings['automations.edit_approval']!.effective, 'manual');
+  assert.equal(asRun().settings['automations.edit_approval']!.effective, 'auto');
   assert.throws(() => asRun(other), /Project does not exist/);
   assert.equal(Object.keys(read(other).settings).length, 8, 'whoever speaks for the user reads every setting');
 

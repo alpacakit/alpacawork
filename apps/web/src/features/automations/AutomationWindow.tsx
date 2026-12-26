@@ -50,7 +50,7 @@ import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
-import type { Automation, Doc, Run, Version } from "./shape";
+import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -62,7 +62,7 @@ import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
-import { addsAccess, AutomationToggle, missingDestination, needsBefore } from "./AutomationToggle";
+import { AutomationToggle } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
 import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
@@ -724,6 +724,9 @@ function CodePane({ automation }: { automation: Automation }) {
   const digest = shown?.digest ?? version ?? latest.digest;
   const baseline = live?.digest !== digest ? live?.digest : undefined;
   const files = useVersionFiles(automation.id, digest, true);
+  const act = useAutomationAct({ errorToast: false });
+  const writeDisabled = useWriteDisabled(), busy = useAutomationBusy(automation.id);
+  const [switching, setSwitching] = useState(false);
   const path = files.data?.some(each => each.path === file) ? file : files.data?.[0]?.path;
   const text = files.data?.find(each => each.path === path)?.text;
   const now = Date.now();
@@ -747,6 +750,13 @@ function CodePane({ automation }: { automation: Automation }) {
         </NativeSelect>
         {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
           className="ml-auto flex-none" onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
+        {shown && digest !== latest.digest && digest !== live?.digest && <Button variant="outline" data-automation-switch className="flex-none"
+          disabled={writeDisabled || busy} onClick={() => { act.reset(); setSwitching(true); }}>{t("code.switchTo")}</Button>}
+        {shown?.change && <p data-version-change className="m-0 basis-full text-sm text-muted">{t("code.change", { text: shown.change })}</p>}
+        {switching && shown && <ChangeReasonDialog title={t("code.switchTitle", { number: shown.number })} confirmLabel={t("code.switch")}
+          cancelLabel={t("cancel")} pending={busy} error={act.error ? problemText(act.error) : undefined}
+          confirmData={{ "data-automation-switch-yes": "" }} onCancel={() => setSwitching(false)}
+          onConfirm={reason => act.mutate({ act: "switch", automation, version: digest, reason }, { onSuccess: () => setSwitching(false) })} />}
       </div>}
     {baseline && <DisclosureBody open={compare} release>
       <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>
