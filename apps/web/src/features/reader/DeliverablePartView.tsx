@@ -11,6 +11,7 @@ import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { useNarrow } from "@/state/view-store";
 import {
   AnnotatedDocument,
@@ -198,7 +199,7 @@ export function DeliverableChangeStack({
   parts: readonly StoredPart[];
   full?: boolean;
   titlePrefix: string;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
   textHighlight?: TextHighlight | null;
@@ -290,7 +291,7 @@ export function DeliverablePartView({
   part: StoredPart;
   full?: boolean;
   title?: string;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   imageAnnotations?: readonly MediaAnnotation[];
   imageCrop?: MediaCrop | null;
   onOpenMedia?: (from: HTMLElement | null) => void;
@@ -405,7 +406,7 @@ export function DeliverablePartView({
       if (kind === "markdown") {
         return (
           <div className={cn(!full && "max-h-80 overflow-auto")}>
-            <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
+            <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow} />
           </div>
         );
       }
@@ -495,7 +496,7 @@ export function DeliverablePartCompare({
   /** Controlled split state (managed by DeliverableStage's top bar); omitted in inline frames. */
   split?: boolean;
   full?: boolean;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   onCompareWholeChange?: (showWhole: boolean) => void;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;

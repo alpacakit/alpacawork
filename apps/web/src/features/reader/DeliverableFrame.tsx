@@ -9,6 +9,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { deliverableMediumId } from "@/domain/markdown";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { expandMobileSheetIfNarrow, openInboxCheck, openInboxDeliverable } from "../inbox/state";
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
@@ -40,6 +41,7 @@ type Props = {
   /** The writer's words for this embed (a Markdown image's alt text): what tells it apart from the frames beside it. */
   caption?: string;
   size: "inline" | "card";
+  onFollow: FollowLink;
   /** The space around the frame, the text it stands in decides (MarkdownBody's flow). */
   className?: string;
   /** Gallery key of the Markdown body containing this embed (report key or `"body"`). */
@@ -302,6 +304,7 @@ export function DeliverableFrame(props: Props) {
         {isComparing && current && base && pair ? (
           <DeliverablePartCompare
             id={id}
+            onFollow={props.onFollow}
             title={lead ?? name}
             fromVersion={base}
             toVersion={current.number}
@@ -328,6 +331,7 @@ export function DeliverableFrame(props: Props) {
         ) : mode === "change" && current && visibleChangeParts.length > 0 ? (
           <DeliverableChangeStack
             id={id}
+            onFollow={props.onFollow}
             version={current.number}
             parts={visibleChangeParts}
             titlePrefix={lead ?? name}
@@ -338,6 +342,7 @@ export function DeliverableFrame(props: Props) {
         ) : current && part ? (
           <DeliverablePartView
             id={id}
+            onFollow={props.onFollow}
             version={current.number}
             part={part}
             title={lead ?? name}

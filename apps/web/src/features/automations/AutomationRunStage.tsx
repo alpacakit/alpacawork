@@ -26,8 +26,6 @@ import { askText, fieldWords } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, statsDurationText, usd } from "./words";
 
-const noop = () => {};
-
 const STATUS_TAG: Record<Run["state"], Pick<ComponentProps<typeof Tag>, "tone" | "className">> = {
   done: { tone: "ok-tint" },
   failed: { tone: "error-tint" },
@@ -234,7 +232,7 @@ function RunOverview({ taskId, automation, version }: {
       <h3 className="m-0 mb-1 text-xs font-semibold text-muted">{t("runTab.summary")}</h3>
       <p className="m-0 mb-2 text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>
       <div data-run-overview-summary className="min-w-0 text-sm">
-        <MarkdownBody variant="note" text={summary} task={null} onFollow={noop} />
+        <MarkdownBody variant="note" text={summary} task={null} onFollow={openTaskLink} />
       </div>
     </section>
   );

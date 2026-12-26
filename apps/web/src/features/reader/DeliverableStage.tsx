@@ -14,6 +14,7 @@ import { deliverableAddress, type DeliverableMode, type DeliverableViewerTarget,
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { useNarrow } from "@/state/view-store";
 import { DeliverableTabLink } from "./DeliverableTabLink";
 import { useDeliverableDeskView } from "./deliverable-desk-view";
@@ -124,7 +125,7 @@ const STAGE_SURFACE_POLICY: Record<StagePresentation, StageSurfacePolicy> = {
 
 type DeliverableStageProps = {
   target: DeliverableViewerTarget;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
 } & (
   | { presentation: "embedded"; checkOverlay?: CheckSubjectOverlay; onViewChange?: (changes: DeliverableView) => void }
   | { presentation?: "pane" | "panel"; checkOverlay?: undefined; onViewChange?: (changes: DeliverableView) => void }
@@ -818,7 +819,7 @@ function DeliverableStageContent({
   showChangeNote: boolean;
   metadata: boolean;
   ngVerdicts: ReviewState["review"]["ngVerdicts"];
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   onOpenSlide: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   annotationsFor: FrameState["annotationsFor"];
   fromAnnotationsFor: (label: string) => readonly MediaAnnotation[];

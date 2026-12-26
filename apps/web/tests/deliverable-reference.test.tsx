@@ -62,10 +62,10 @@ test("a history reference only links to a tab showing the same version and view"
     <TestWorkspace data={data}>
       <DeskTabsContext value={ANALYSIS_DESK}>
         <div data-reference="">
-          <DeliverableFrame deliverable={id} version={requested.version} against={requested.against}
+          <DeliverableFrame onFollow={() => {}} deliverable={id} version={requested.version} against={requested.against}
             show={requested.mode} part={requested.part} inHistory size="inline" />
         </div>
-        <div data-tab-body=""><DeliverableStage target={shown} /></div>
+        <div data-tab-body=""><DeliverableStage onFollow={() => {}} target={shown} /></div>
       </DeskTabsContext>
     </TestWorkspace>
   );

@@ -44,12 +44,10 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   </span>;
 }
 
-const noFollow = () => {};
-
 /** A run's report as Markdown, through the reader's renderer. */
 export function RunReport({ text }: { text: string }) {
   return <div data-run-report-body className="min-w-0 text-base [overflow-wrap:anywhere]">
-    <MarkdownBody variant="note" text={text} task={null} onFollow={noFollow} />
+    <MarkdownBody variant="note" text={text} task={null} onFollow={followTask} />
   </div>;
 }
 
