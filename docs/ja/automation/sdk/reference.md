@@ -176,7 +176,7 @@ for (const message of ctx.messages) {
 - `runs.list` の絞り込みと失敗: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。存在しない `automationId` は `not_found` です。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれ、存在しない `projectId` を渡しても `not_found` にならず全プロジェクト向けの履歴（なければ空配列）が返ります。
 - `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 - `runs.wait` は `run.state` が `'waiting'` でも `'running'` でもなくなるまで `automations.runs.get` をポーリングし、`{ run }` を返します（すでに終了していれば即座に返します）。待機中の `temporary` や 1 回の試行の時間切れは `timeoutMs` の範囲内で再試行し、`abortSignal` で中断すると `aborted` を投げます（自動化の実行自体は止まりません）。
-- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
+- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。テスト実行や「今すぐ 1 回実行」で始めた回は、まとめられません。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 
@@ -188,6 +188,7 @@ for (const message of ctx.messages) {
 | `number`・`version` | `number` | 実行番号と版番号（`automations.runs.stop` の `expectedRunVersion` に渡す） |
 | `digest`・`activationRevision` | `string` / `number \| null` | 実行した版のダイジェストと有効化リビジョン |
 | `event` | `{ kind: AutomationEventKind; action: string \| null; ref: string; manual: boolean }` | きっかけになったイベントの参照。`action` は `schedule` と `signal` では `null` |
+| `startedBy` | `{ kind: 'user' } \| { kind: 'coordinator'; runId: string \| null } \| { kind: 'ai'; runId: string; taskId: string; role: 'owner' \| 'member' } \| null` | テスト実行や「今すぐ 1 回実行」を始めた相手。AI なら、作業していたタスク・役割・Run の ID。コーディネーターなら、画面で返答していた Run の ID（外部の会話では `null`）。トリガーで始まった回は `null` |
 | `mode` | `'live' \| 'trial'` | 本番実行かテスト実行か |
 | `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
 | `at`・`lastAt` | `string` | 受付または最初の発生時刻と、最新のまとめ時刻（ISO 8601、UTC） |

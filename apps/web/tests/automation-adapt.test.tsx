@@ -182,7 +182,7 @@ test("an operation's target is said in the person's words: a destination by name
   const t = i18n.getFixedT("en", "automations") as never;
   const { operationText } = await import("../src/features/automations/words");
   const run = toRunDetail("A6", {
-    number: 1, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null, event: { kind: "signal", action: null, ref: "s1", manual: false }, mode: "live", state: "failed",
+    number: 1, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null, event: { kind: "signal", action: null, ref: "s1", manual: false }, startedBy: null, mode: "live", state: "failed",
     phase: null, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z", startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1,
     reasonKind: "temporary", reason: null, condition: null, summary: null, report: null, notify: false, delivery: null, error: { code: "temporary", message: null, file: null, line: null }, output: [],
     operations: [

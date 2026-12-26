@@ -1451,12 +1451,26 @@ export const automationRunDeliverySchema = z.enum(['list', 'urgent', 'task']);
 export type AutomationRunDelivery = z.infer<typeof automationRunDeliverySchema>;
 export const automationResultChoiceSchema = z.enum(['urgent', 'list', 'history']);
 export type AutomationResultChoice = z.infer<typeof automationResultChoiceSchema>;
+export const automationRunStarterSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('user').describe('Started by the user.') }),
+  z.strictObject({
+    kind: z.literal('coordinator').describe('Started by the coordinator.'),
+    runId: runIdSchema.nullable().describe('Run ID of the coordinator’s reply on the screen, or null in an outside conversation.'),
+  }),
+  z.strictObject({
+    kind: z.literal('ai').describe('Started by an AI working on a task.'),
+    runId: runIdSchema.describe('Run ID the AI was working in.'),
+    taskId: taskIdSchema.describe('ID of the task the AI was working on.'),
+    role: automationAiRoleSchema.describe('Role the AI had on that task.'),
+  }),
+]).describe('Who started a run by hand.');
 export const automationProgramRunSchema = z.strictObject({
   number: positive.describe('Run number within its automation (starting at 1).'),
   version: positive.describe('Run record version; pass this as expectedRunVersion to automations.runs.stop.'),
   digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
   activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
   event: automationEventReferenceSchema,
+  startedBy: automationRunStarterSchema.nullable().describe('Who started this run by hand (a test run or a run now), or null when its trigger started it.'),
   mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
   state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
   phase: z.enum(['condition','run','stopping']).nullable()

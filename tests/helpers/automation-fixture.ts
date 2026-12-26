@@ -330,7 +330,7 @@ export async function automationOperatorFixture(
     const run = flow.store(store => store.write(() => {
       const db = store.connection;
       const fresh = readBundleAutomation(db, automation.id);
-      const admitted = enqueueBundleRun(db, fresh, fresh.latest, event, runOptions.trial ? 'trial' : 'live', now);
+      const admitted = enqueueBundleRun(db, fresh, fresh.latest, event, runOptions.trial ? 'trial' : 'live', now, null, null, event.manual ? { kind: 'user' } : null);
       db.prepare('UPDATE automation_runs SET started_at=?, phase_started_at=?, run_started_at=?, phase=? WHERE automation_id=? AND number=?')
         .run(now.toISOString(), now.toISOString(), now.toISOString(), 'run', fresh.uuid, admitted.number);
       return admitted;

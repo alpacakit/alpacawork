@@ -23,7 +23,7 @@ import {
   bundleRunScope, sqlOperationList,
 } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun, type RunStarter,
 } from './bundle-runs.js';
 import { reachedAiLimit, workspaceDay } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
@@ -49,6 +49,15 @@ function caller(context: Context): Caller {
 function actor(context: Context) {
   if (!context.actor) throw new Error('Automation command must authorize its actor');
   return context.actor;
+}
+function starter(context: Context): RunStarter {
+  const by = caller(context);
+  switch (by.kind) {
+    case 'human': return { kind: 'user' };
+    case 'coordinator': return { kind: 'coordinator', ...by.source === 'screen' && { runId: by.runId } };
+    case 'run': return { kind: 'ai', runId: by.runId };
+    default: throw new Error('An automation cannot start another automation');
+  }
 }
 function runtime(context: Context) {
   if (!context.bundleRuntime) throw new Problem(PROBLEM_CODE.unavailable, 'Automation runtime is not available', undefined,
@@ -390,7 +399,7 @@ export const bundleCommands = {
             { reason: { kind: 'automation_preview_outdated' } });
         }
       }
-      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot);
+      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot, starter(context));
       return input.receipt === 'start' ? { number: admitted.number }
         : { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
@@ -404,7 +413,7 @@ export const bundleCommands = {
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
         { reason: { kind: 'automation_event_required' } });
-      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now));
+      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now), null, starter(context));
       return { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },

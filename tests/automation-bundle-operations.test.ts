@@ -279,7 +279,7 @@ export async function run(_event, context) {
   } finally { await f.close(); }
 });
 
-test('the coordinator tests an automation, and a Run of the task it created cannot start one', async t => {
+test('the coordinator and a Run test an automation, and a Run of the task it created cannot start one', async t => {
   const f = await operationFixture(t);
   try {
     const automation = await f.enable('Create a follow-up', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
@@ -294,6 +294,14 @@ export async function run(_event, context) {
     const { run } = await f.json(f.post('try', { automation, previewHash: preview.hash }, coordinator));
     const { run: ended } = await f.finished(automation, run.number);
     assert.deepEqual([ended.mode, ended.state], ['trial', 'done'], ended.reason ?? undefined);
+    assert.deepEqual(ended.startedBy, { kind: 'coordinator', runId: null });
+
+    const next = await f.json(f.post('preview', { automation, run: true }, coordinator));
+    const seat = await f.work(await f.task('Try the follow-up'));
+    const asRun = { Authorization: `Alpacawork-Run ${seat.runId}:${issueRunCredential(f.root, seat.runId)}` };
+    const tried = await f.json(f.post('try', { automation, previewHash: next.preview.hash }, asRun));
+    assert.deepEqual((await f.finished(automation, tried.run.number)).run.startedBy,
+      { kind: 'ai', runId: seat.runId, taskId: seat.id, role: 'owner' });
 
     const startAs = (taskId: string) => {
       const store = new ControlStore(f.root);
@@ -484,7 +492,7 @@ export function run() { return { summary: 'Ready' }; }
       const owner = readBundleAutomation(db, automation);
       const snapshot = JSON.parse(String(db.prepare("SELECT result FROM automation_previews WHERE json_extract(result,'$.hash')=?")
         .get(second.hash)!.result)).folderSnapshot;
-      return enqueueBundleRun(db, owner, version, event, 'trial', new Date(), null, snapshot);
+      return enqueueBundleRun(db, owner, version, event, 'trial', new Date(), null, snapshot, { kind: 'user' });
     });
     writeFileSync(file, 'changed while queued');
     const stopped = await f.finished(automation, queued.number);

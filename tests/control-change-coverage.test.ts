@@ -197,14 +197,14 @@ export async function run(event, context) {
     await step('record and group refused runs', () => write(db => {
       const automation = readBundleAutomation(db, id);
       for (const reason of ['audit_daily_limit', 'audit_daily_limit']) {
-        enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), { kind: reason, reason: 'Synthetic refusal' });
+        enqueueBundleRun(db, automation, automation.latest, { ...syntheticEvent(), manual: false }, 'live', date(), { kind: reason, reason: 'Synthetic refusal' });
       }
     }));
     await step('record and resolve an automation failure', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      const failed = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const failed = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
       settleBundleRun(db, automation, failed.number, date(), { state: 'failed', failedPhase: 'run', reason: 'Synthetic failure' });
-      const recovered = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const recovered = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
       settleBundleRun(db, automation, recovered.number, date(), { state: 'done', summary: 'Available again' });
     }));
     await step('read an automation result', () => bundleCommands['automation/result/read'].run(root, { automation: id, number: 1 }, context()));
@@ -221,7 +221,7 @@ export async function run(event, context) {
     }));
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
       const nowIso = date().toISOString();
       const pendingFolderOp = randomUUID();
       db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)

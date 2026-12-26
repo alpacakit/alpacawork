@@ -14,7 +14,7 @@ export const mcpFlagGuide = 'CLI flags become input keys: --foo-bar is fooBar, -
 export const mcpGuideName = z.enum([
   'SKILL.md', 'references/coordinator.md', 'references/owner.md', 'references/member.md',
   'references/config.md', 'references/setup.md', 'references/request.md', 'references/lifecycle.md', 'references/troubleshoot.md',
-  'references/checklist.md', 'references/automation-test.md',
+  'references/checklist.md', 'references/automation.md',
 ]);
 export const mcpFileReadOptions = z.object({
   offset: z.number().int().nonnegative().optional(),
