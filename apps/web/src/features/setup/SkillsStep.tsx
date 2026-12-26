@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SKILL_OFFERS, canSelectSkill, type SkillJob, type SkillName } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field";
+import { FieldError, FieldHint } from "@/components/ui/field";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Bar } from "@/components/ui/skeleton";
 import { CapCentred } from "@/components/ui/text-mark";
@@ -41,7 +41,9 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   }, [install]);
   const selectable = (name: SkillName) => { const status = catalog?.skills.find(each => each.name === name); return !!status && canSelectSkill(status); };
   // A row the last job did not finish (waiting, installing or failed) is not done, even when its files are already there.
-  const done = (name: SkillName) => !!catalog?.skills.find(status => status.name === name)?.installed
+  // Nor is one that Claude Code cannot see: installing it again links it.
+  const linkOf = (name: SkillName) => catalog?.skills.find(status => status.name === name)?.claudeLink;
+  const done = (name: SkillName) => !!catalog?.skills.find(status => status.name === name)?.installed && linkOf(name) !== "missing"
     && (job?.items.find(each => each.name === name)?.state ?? "done") === "done";
   const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && !done(name) && selectable(name));
   const showInstall = toInstall.length > 0 || installing;
@@ -52,7 +54,8 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     <ul className="m-0 list-none p-0">
       {SKILL_OFFERS.map(offer => {
         const item = job?.items.find(each => each.name === offer.name);
-        const finished = done(offer.name);
+        const finished = done(offer.name), status = catalog?.skills.find(each => each.name === offer.name);
+        const standing = status?.claudeLink === "conflict" ? "conflict" : status?.installed && status.claudeLink === "missing" ? "unlinked" : null;
         return <li key={offer.name} data-setup-skill={offer.name} className="group grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 border-b border-line">
           <label className={cn("col-span-2 grid grid-cols-subgrid items-baseline py-3 group-first:pt-0",
             catalog && !finished && !installing && selectable(offer.name) && "cursor-pointer")}>
@@ -67,6 +70,8 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
                 : item?.state === "installing" && installing ? <span className="ml-auto text-sm whitespace-nowrap text-muted">{t("skills.installing")}</span> : null} />
           </label>
           {/* Under the row's words, outside its label: a failure is read, not part of what the checkbox names. */}
+          {standing && item?.state !== "failed" && !installing && <FieldHint className="col-start-2 mt-0 mb-3 text-warn [word-break:auto-phrase]">
+            {t(`settings.skills.standing.${standing}`, { ns: "panels" })}</FieldHint>}
           {item?.state === "failed" && <FieldError className="col-start-2 mb-3 [overflow-wrap:anywhere]">
             {t("skills.failed", { reason: t(`skills.reason.${item.reason}`) })}
             {/* Only a cause without words of its own carries the installer's (English) detail. */}
@@ -84,7 +89,7 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
         ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || installing} className="narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
       {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-next={catalog && !showInstall ? "" : undefined}
         className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
-        disabled={!catalog || installing} onClick={showInstall ? () => void start(toInstall) : onNext}>
+        disabled={!catalog || installing} onClick={showInstall ? () => void start({ names: toInstall }) : onNext}>
         {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("next")}
       </StepAction>}
     </StepButtons>

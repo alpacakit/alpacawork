@@ -700,32 +700,23 @@
         "updated_other": "Updated {{count}} skills",
         "updating": "Updating skills ({{done}} / {{total}} done)"
       },
-      "install": "Install",
-      "installing": "Installing",
       "retry": "Retry",
-      "update": "Update",
       "updateAll": "Update all",
-      "updateFailed": "Could not update. {{reason}}",
       "updateFailedIncomplete": "The update stopped partway through, so this skill may not work properly until updated. {{reason}}",
-      "updateFailedRequest": "Could not start the update.",
       "updateReason": {
         "npm": "Check your network connection, then try again.",
         "other": "Try again.",
         "timeout": "The update timed out. Try again."
       },
-      "updating": "Updating",
       "upToDate": "Up to date",
       "versions": {
         "checking": "Checking for the latest…",
-        "day": "{{date}} version",
         "incomplete": "Update incomplete",
         "installed": "Installed: {{version}}",
         "latest": "Latest: {{version}}",
-        "unchecked": "Could not check for the latest",
-        "unknownInstalled": "Installed version unknown"
+        "changes": "Open the list of changes on GitHub"
       },
       "waiting": "Waiting",
-      "withApp": "Updated with alpacawork",
       "loadError": "Could not read the recommended skills.",
       "groups": {
         "update": "Updates available",
@@ -739,11 +730,58 @@
         "source": "Source",
         "version": "Version",
         "tool": "Added tool",
-        "update": "Updates"
+        "update": "Updates",
+        "remove": "Removal"
       },
-      "finished": {
-        "install": "Installed “{{name}}”",
-        "update": "Updated “{{name}}”"
+      "press": {
+        "install": {
+          "label": "Install",
+          "running": "Installing",
+          "finished": "Installed “{{name}}”",
+          "failed": "Could not install. {{reason}}",
+          "notStarted": "Could not start the installation."
+        },
+        "connect": {
+          "label": "Reconnect",
+          "running": "Reconnecting",
+          "finished": "Reconnected “{{name}}” to Claude Code",
+          "failed": "Could not reconnect to Claude Code. {{reason}}",
+          "notStarted": "Could not start reconnecting."
+        },
+        "update": {
+          "label": "Update",
+          "running": "Updating",
+          "finished": "Updated “{{name}}”",
+          "failed": "Could not update. {{reason}}",
+          "notStarted": "Could not start the update."
+        },
+        "takeOver": {
+          "label": "Include in updates",
+          "running": "Including in updates",
+          "finished": "“{{name}}” now updates with alpacawork",
+          "failed": "Could not include it in updates. {{reason}}",
+          "notStarted": "Could not start including it in updates."
+        }
+      },
+      "standing": {
+        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills)",
+        "unlinked": "Not connected to Claude Code",
+        "unread": "Could not check for the latest",
+        "undated": "No record of when it was installed",
+        "apart": "Not updated with alpacawork",
+        "withApp": "Updated with alpacawork"
+      },
+      "remove": {
+        "notAlone": "Once installed, this skill cannot be removed on its own.",
+        "putBack": "If you delete its folder, the next update puts it back.",
+        "folders": "To remove it, delete:"
+      },
+      "takeOver": {
+        "title": "Include “{{name}}” in updates?",
+        "body": "Updating alpacawork will then update this skill too. Once included, it cannot be removed on its own.",
+        "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the version that comes with alpacawork. Any edits you made there are lost.",
+        "cancel": "Cancel",
+        "confirm": "Replace and include"
       }
     },
     "snippets": {

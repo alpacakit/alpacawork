@@ -690,32 +690,23 @@
         "updated_other": "{{count}} 件のスキルを更新しました",
         "updating": "スキルを更新中（{{done}} / {{total}} 件完了）"
       },
-      "install": "インストール",
-      "installing": "インストール中",
       "retry": "再試行",
-      "update": "更新する",
       "updateAll": "すべて更新",
-      "updateFailed": "更新できませんでした。{{reason}}",
       "updateFailedIncomplete": "更新が途中で止まり、そのままでは正しく動かない場合があります。{{reason}}",
-      "updateFailedRequest": "更新を始められませんでした。",
       "updateReason": {
         "npm": "ネットワーク接続を確認して、もう一度お試しください。",
         "other": "もう一度お試しください。",
         "timeout": "タイムアウトしました。もう一度お試しください。"
       },
-      "updating": "更新中",
       "upToDate": "最新",
       "versions": {
         "checking": "最新版を確認中…",
-        "day": "{{date}} 版",
         "incomplete": "更新未完了",
         "installed": "現在 {{version}}",
         "latest": "最新 {{version}}",
-        "unchecked": "最新版を確認できませんでした",
-        "unknownInstalled": "現在の版は不明"
+        "changes": "GitHub で変更の一覧を開く"
       },
       "waiting": "待機中",
-      "withApp": "alpacawork と一緒に更新",
       "loadError": "推奨スキルを読めませんでした。",
       "groups": {
         "update": "更新あり",
@@ -729,11 +720,58 @@
         "source": "入手元",
         "version": "版",
         "tool": "追加ツール",
-        "update": "更新"
+        "update": "更新",
+        "remove": "消し方"
       },
-      "finished": {
-        "install": "「{{name}}」をインストールしました",
-        "update": "「{{name}}」を更新しました"
+      "press": {
+        "install": {
+          "label": "インストール",
+          "running": "インストール中",
+          "finished": "「{{name}}」をインストールしました",
+          "failed": "インストールできませんでした。{{reason}}",
+          "notStarted": "インストールを始められませんでした。"
+        },
+        "connect": {
+          "label": "つなぎ直す",
+          "running": "つなぎ直し中",
+          "finished": "「{{name}}」を Claude Code につなぎ直しました",
+          "failed": "Claude Code につなぎ直せませんでした。{{reason}}",
+          "notStarted": "つなぎ直しを始められませんでした。"
+        },
+        "update": {
+          "label": "更新",
+          "running": "更新中",
+          "finished": "「{{name}}」を更新しました",
+          "failed": "更新できませんでした。{{reason}}",
+          "notStarted": "更新を始められませんでした。"
+        },
+        "takeOver": {
+          "label": "更新の対象に入れる",
+          "running": "更新の対象に入れています",
+          "finished": "「{{name}}」を更新の対象に入れました",
+          "failed": "更新の対象に入れられませんでした。{{reason}}",
+          "notStarted": "更新の対象に入れる処理を始められませんでした。"
+        }
+      },
+      "standing": {
+        "conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に、同じ名前の別の物があります",
+        "unlinked": "Claude Code につながっていません",
+        "unread": "最新版を確認できませんでした",
+        "undated": "入れた時期の記録がありません",
+        "apart": "alpacawork と一緒には更新されません",
+        "withApp": "alpacawork と一緒に更新"
+      },
+      "remove": {
+        "notAlone": "入れた後は、このスキルだけを外すことはできません。",
+        "putBack": "フォルダを消しても、次の更新でまた置かれます。",
+        "folders": "消すときは、次のフォルダを消します。"
+      },
+      "takeOver": {
+        "title": "「{{name}}」を更新の対象に入れますか？",
+        "body": "alpacawork を更新すると、このスキルも一緒に新しくなります。入れた後は、このスキルだけを外すことはできません。",
+        "replaces": "<folder>{{folder}}</folder> の中身を、alpacawork に付属する物に置き換えます。手で直した内容は消えます。",
+        "cancel": "キャンセル",
+        "confirm": "置き換えて入れる"
       }
     },
     "snippets": {

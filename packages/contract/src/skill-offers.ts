@@ -39,6 +39,8 @@ export const skillStatusSchema = z.object({
   claudeLink: z.enum(['ok', 'missing', 'conflict', 'none']),
   /** Committer date of the repository version installed on this machine. */
   installedAt: skillVersionDateSchema,
+  /** The installation record lists it, so an update of alpacawork replaces its files. False for one placed by hand or fetched from GitHub. */
+  updatesWithApp: z.boolean(),
 }).strict();
 export type SkillStatus = z.infer<typeof skillStatusSchema>;
 export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'npm', 'timeout', 'other']);
@@ -60,8 +62,20 @@ export const skillsLatestResponseSchema = z.object({
     .length(REPOSITORY_SKILL_OFFERS.length).refine(uniqueNames),
 }).strict();
 export type SkillsLatestResponse = z.infer<typeof skillsLatestResponseSchema>;
-export const skillInstallRequestSchema = z.object({ names: z.array(skillNameSchema).min(1).max(SKILL_OFFERS.length).refine(names => new Set(names).size === names.length) }).strict();
+const bundledNames: ReadonlySet<SkillName> = new Set(SKILL_OFFERS.filter(offer => offer.from.kind === 'bundled').map(offer => offer.name));
+/**
+ * `takeOver` replaces bundled skills placed by hand with this release's files and records them, so updates of alpacawork
+ * reach them from then on. Without it, bundled files that are already there stay as they are: only the links are made.
+ */
+export const skillInstallRequestSchema = z.object({
+  names: z.array(skillNameSchema).min(1).max(SKILL_OFFERS.length).refine(names => new Set(names).size === names.length),
+  takeOver: z.literal(true).optional(),
+}).strict().refine(request => !request.takeOver || request.names.every(name => bundledNames.has(name)), 'Only bundled skills can be taken over');
+export type SkillInstallRequest = z.infer<typeof skillInstallRequestSchema>;
 export const skillInstallResponseSchema = z.object({ job: skillJobSchema }).strict();
-/** Remote offers are selectable without probing their origin; only an explicit install may fetch them. */
-export const canSelectSkill = (status: SkillStatus): boolean => status.installed ||
-  SKILL_OFFERS.some(offer => offer.name === status.name && (offer.from.kind === 'repo' || status.available === 'yes'));
+/**
+ * Whether installing it (again) can work: nothing else stands in its place, and its files are there to copy. Remote
+ * offers are selectable without probing their origin; only an explicit install may fetch them.
+ */
+export const canSelectSkill = (status: SkillStatus): boolean => status.claudeLink !== 'conflict' && (status.installed ||
+  SKILL_OFFERS.some(offer => offer.name === status.name && (offer.from.kind === 'repo' || status.available === 'yes')));

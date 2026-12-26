@@ -690,32 +690,23 @@
         "updated_other": "已更新 {{count}} 个技能",
         "updating": "正在更新技能（已完成 {{done}} / {{total}}）"
       },
-      "install": "安装",
-      "installing": "正在安装",
       "retry": "重试",
-      "update": "更新",
       "updateAll": "全部更新",
-      "updateFailed": "无法更新。{{reason}}",
       "updateFailedIncomplete": "更新中途中断，完成更新前此技能可能无法正常工作。{{reason}}",
-      "updateFailedRequest": "无法开始更新。",
       "updateReason": {
         "npm": "请检查网络连接，然后重试。",
         "other": "请重试。",
         "timeout": "更新超时。请重试。"
       },
-      "updating": "正在更新",
       "upToDate": "已是最新",
       "versions": {
         "checking": "正在检查最新版本…",
-        "day": "{{date}} 版",
         "incomplete": "更新未完成",
         "installed": "当前 {{version}}",
         "latest": "最新 {{version}}",
-        "unchecked": "无法检查最新版本",
-        "unknownInstalled": "当前版本未知"
+        "changes": "在 GitHub 上打开更改列表"
       },
       "waiting": "等待中",
-      "withApp": "随 alpacawork 一起更新",
       "loadError": "无法读取推荐技能。",
       "groups": {
         "update": "有可用更新",
@@ -729,11 +720,58 @@
         "source": "来源",
         "version": "版本",
         "tool": "附加工具",
-        "update": "更新"
+        "update": "更新",
+        "remove": "卸载方法"
       },
-      "finished": {
-        "install": "已安装“{{name}}”",
-        "update": "已更新“{{name}}”"
+      "press": {
+        "install": {
+          "label": "安装",
+          "running": "正在安装",
+          "finished": "已安装“{{name}}”",
+          "failed": "无法安装。{{reason}}",
+          "notStarted": "无法开始安装。"
+        },
+        "connect": {
+          "label": "重新连接",
+          "running": "正在重新连接",
+          "finished": "已将“{{name}}”重新连接到 Claude Code",
+          "failed": "无法重新连接到 Claude Code。{{reason}}",
+          "notStarted": "无法开始重新连接。"
+        },
+        "update": {
+          "label": "更新",
+          "running": "正在更新",
+          "finished": "已更新“{{name}}”",
+          "failed": "无法更新。{{reason}}",
+          "notStarted": "无法开始更新。"
+        },
+        "takeOver": {
+          "label": "纳入更新",
+          "running": "正在纳入更新",
+          "finished": "“{{name}}”将随 alpacawork 一起更新",
+          "failed": "无法纳入更新。{{reason}}",
+          "notStarted": "无法开始纳入更新。"
+        }
+      },
+      "standing": {
+        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容",
+        "unlinked": "未连接到 Claude Code",
+        "unread": "无法检查最新版本",
+        "undated": "没有安装时间的记录",
+        "apart": "不随 alpacawork 一起更新",
+        "withApp": "随 alpacawork 一起更新"
+      },
+      "remove": {
+        "notAlone": "安装后，无法单独移除此技能。",
+        "putBack": "即使删除文件夹，下次更新时也会重新放回。",
+        "folders": "要移除时，请删除："
+      },
+      "takeOver": {
+        "title": "要将“{{name}}”纳入更新吗？",
+        "body": "更新 alpacawork 时，此技能也会一起更新。纳入后，无法单独移除此技能。",
+        "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。您在其中所做的修改会丢失。",
+        "cancel": "取消",
+        "confirm": "替换并纳入"
       }
     },
     "snippets": {

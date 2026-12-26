@@ -710,32 +710,23 @@
         "updated_other": "{{count}} skills atualizadas",
         "updating": "Atualizando skills ({{done}} / {{total}} concluídas)"
       },
-      "install": "Instalar",
-      "installing": "Instalando",
       "retry": "Tentar novamente",
-      "update": "Atualizar",
       "updateAll": "Atualizar tudo",
-      "updateFailed": "Não foi possível atualizar. {{reason}}",
       "updateFailedIncomplete": "A atualização foi interrompida e esta skill pode não funcionar corretamente até ser atualizada. {{reason}}",
-      "updateFailedRequest": "Não foi possível iniciar a atualização.",
       "updateReason": {
         "npm": "Verifique sua conexão de rede e tente novamente.",
         "other": "Tente novamente.",
         "timeout": "A atualização atingiu o tempo limite. Tente novamente."
       },
-      "updating": "Atualizando",
       "upToDate": "Atualizada",
       "versions": {
         "checking": "Verificando a mais recente…",
-        "day": "versão de {{date}}",
         "incomplete": "Atualização incompleta",
         "installed": "Instalada: {{version}}",
         "latest": "Mais recente: {{version}}",
-        "unchecked": "Não foi possível verificar a mais recente",
-        "unknownInstalled": "Versão instalada desconhecida"
+        "changes": "Abrir a lista de alterações no GitHub"
       },
       "waiting": "Aguardando",
-      "withApp": "Atualizada com o alpacawork",
       "loadError": "Não foi possível ler as skills recomendadas.",
       "groups": {
         "update": "Atualizações disponíveis",
@@ -749,11 +740,58 @@
         "source": "Origem",
         "version": "Versão",
         "tool": "Ferramenta adicional",
-        "update": "Atualização"
+        "update": "Atualização",
+        "remove": "Como remover"
       },
-      "finished": {
-        "install": "“{{name}}” foi instalada",
-        "update": "“{{name}}” foi atualizada"
+      "press": {
+        "install": {
+          "label": "Instalar",
+          "running": "Instalando",
+          "finished": "“{{name}}” foi instalada",
+          "failed": "Não foi possível instalar. {{reason}}",
+          "notStarted": "Não foi possível iniciar a instalação."
+        },
+        "connect": {
+          "label": "Reconectar",
+          "running": "Reconectando",
+          "finished": "“{{name}}” foi reconectada ao Claude Code",
+          "failed": "Não foi possível reconectar ao Claude Code. {{reason}}",
+          "notStarted": "Não foi possível iniciar a reconexão."
+        },
+        "update": {
+          "label": "Atualizar",
+          "running": "Atualizando",
+          "finished": "“{{name}}” foi atualizada",
+          "failed": "Não foi possível atualizar. {{reason}}",
+          "notStarted": "Não foi possível iniciar a atualização."
+        },
+        "takeOver": {
+          "label": "Incluir nas atualizações",
+          "running": "Incluindo nas atualizações",
+          "finished": "“{{name}}” agora é atualizada com o alpacawork",
+          "failed": "Não foi possível incluir nas atualizações. {{reason}}",
+          "notStarted": "Não foi possível começar a incluir nas atualizações."
+        }
+      },
+      "standing": {
+        "conflict": "Há outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills)",
+        "unlinked": "Não conectada ao Claude Code",
+        "unread": "Não foi possível verificar a mais recente",
+        "undated": "Sem registro de quando foi instalada",
+        "apart": "Não é atualizada com o alpacawork",
+        "withApp": "Atualizada com o alpacawork"
+      },
+      "remove": {
+        "notAlone": "Depois de instalada, esta skill não pode ser removida separadamente.",
+        "putBack": "Se você excluir a pasta, a próxima atualização a coloca de volta.",
+        "folders": "Para remover, exclua:"
+      },
+      "takeOver": {
+        "title": "Incluir “{{name}}” nas atualizações?",
+        "body": "Ao atualizar o alpacawork, esta skill também será atualizada. Depois de incluída, ela não pode ser removida separadamente.",
+        "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão que acompanha o alpacawork. As alterações feitas ali são perdidas.",
+        "cancel": "Cancelar",
+        "confirm": "Substituir e incluir"
       }
     },
     "snippets": {

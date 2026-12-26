@@ -240,3 +240,21 @@ test('a skill that drives a command installs the command first and counts as ins
   assert.deepEqual(calls, ['npm install --global agent-desktop']);
   assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-desktop')?.installed, false);
 });
+
+test('files placed by hand stay out of the app\'s updates until they are taken over, which alone replaces them', async t => {
+  const f = await fixture(t); mkdirSync(join(f.home, '.claude'));
+  const name = 'alpacawork-betterquality', file = join(f.root, name, 'SKILL.md');
+  mkdirSync(join(f.root, name)); writeFileSync(file, 'edited by hand');
+  const service = new FirstRunSkills({ ...f, run: async () => { throw new Error('No process is needed'); } });
+  t.after(() => service.close());
+  const read = async () => (await service.status()).skills.find(skill => skill.name === name)!;
+  assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp], ['missing', false]);
+  // Installing again only links it.
+  service.install({ names: [name] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp, readFileSync(file, 'utf8')], ['ok', false, 'edited by hand']);
+  service.install({ names: [name], takeOver: true });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp, readFileSync(file, 'utf8')], ['ok', true, name]);
+  assert.throws(() => service.install({ names: ['agent-browser'], takeOver: true }), { status: 400 });
+});

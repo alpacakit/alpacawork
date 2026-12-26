@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { skillInstallRequestSchema, skillInstallResponseSchema, skillJobSchema, skillsLatestResponseSchema, skillsResponseSchema,
-  type SkillJob, type SkillName } from "@alpacawork/contract";
+  type SkillInstallRequest, type SkillJob, type SkillName } from "@alpacawork/contract";
 import { ApiError, retryOf } from "./client";
 import { workspaceWriteBasis } from "./connection";
 import { useWorkspaceInfo } from "./queries";
@@ -54,7 +54,7 @@ export function useSkillInstall() {
   const [install, setInstall] = useState<SkillInstall>({ phase: "idle" });
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const sent = useRef<{ names: SkillName[]; opId: string } | null>(null);
+  const sent = useRef<{ asked: SkillInstallRequest; opId: string } | null>(null);
 
   const follow = async (first: SkillJob) => {
     let job = first;
@@ -79,22 +79,23 @@ export function useSkillInstall() {
     }
     if (live.current) setInstall({ phase: "finished", job });
   };
-  const start = async (names: SkillName[]) => {
-    const same = sent.current && sent.current.names.join() === names.join() ? sent.current : null;
-    const request = same ?? { names: [...names], opId: crypto.randomUUID() };
+  const start = async (asked: SkillInstallRequest) => {
+    const { names } = asked;
+    const same = sent.current && JSON.stringify(sent.current.asked) === JSON.stringify(asked) ? sent.current : null;
+    const request = same ?? { asked, opId: crypto.randomUUID() };
     sent.current = request;
-    setInstall({ phase: "sending", names: request.names });
+    setInstall({ phase: "sending", names });
     let job: SkillJob;
     try {
       ({ job } = await api.request("skills/install", skillInstallResponseSchema, undefined,
-        skillInstallRequestSchema.parse({ names: request.names }), request.opId, workspaceWriteBasis()));
+        skillInstallRequestSchema.parse(request.asked), request.opId, workspaceWriteBasis()));
     } catch (error) {
       const running = error instanceof ApiError && error.code === "busy"
         && skillJobSchema.safeParse((error.detail as { job?: unknown } | undefined)?.job);
       if (!running || !running.success) {
         // Only an answer that never came is sent again as it was; a refusal starts afresh.
         if (retryOf(error) !== "check") sent.current = null;
-        if (live.current) setInstall({ phase: "failed", error, names: request.names });
+        if (live.current) setInstall({ phase: "failed", error, names });
         return;
       }
       job = running.data;

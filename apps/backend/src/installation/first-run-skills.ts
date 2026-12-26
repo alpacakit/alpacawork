@@ -3,7 +3,8 @@ import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type RepositorySkillOffer, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
+import { isDeepStrictEqual } from 'node:util';
+import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
@@ -28,7 +29,7 @@ export function skillInstallCommand(raw: unknown, sha?: string): string[] {
 export class FirstRunSkills {
   private job: SkillJob | null = null;
   private work: Promise<void> | undefined;
-  private request: { opId: string; names: SkillName[] } | undefined;
+  private request: { opId: string; asked: SkillInstallRequest } | undefined;
   private readonly abort = new AbortController();
   readonly root: string;
   private readonly env: NodeJS.ProcessEnv;
@@ -59,21 +60,26 @@ export class FirstRunSkills {
     return links.some(link => link.action === 'conflict') ? 'conflict' : links.length === 0 ? 'none'
       : links.every(link => link.action === 'keep') ? 'ok' : 'missing';
   }
+  /** The skills an update of alpacawork replaces: those its installation record lists. */
+  private recorded(): ReadonlySet<string> {
+    const receipt = statSync(this.root, { throwIfNoEntry: false }) ? new InstalledSkillsStore(this.root).read()?.receipt : null;
+    return new Set(receipt?.skills.map(skill => skill.name));
+  }
   async status(): Promise<SkillsResponse> {
-    const versions = this.installedVersions.read();
+    const versions = this.installedVersions.read(), recorded = this.recorded();
     const skills = SKILL_OFFERS.map(({ name, from }): SkillStatus => {
       const installed = this.installed(name);
       return { name, installed, installedAt: installed && from.kind === 'repo' ? versions[name] ?? null : null,
         available: from.kind === 'bundled' ? statSync(join(this.input.release ?? appRoot(import.meta.url), 'skills', name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? 'yes' : 'no' : 'unknown',
-        claudeLink: this.linkStatus(name) };
+        claudeLink: this.linkStatus(name), updatesWithApp: from.kind === 'bundled' && recorded.has(name) };
     });
     return { skills, place: this.root, job: this.job ? structuredClone(this.job) : null };
   }
   latest() { return this.repositoryVersions.latest(); }
   install(raw: unknown, opId?: string): { job: SkillJob } {
-    const { names } = parseInput(skillInstallRequestSchema, raw);
+    const asked = parseInput(skillInstallRequestSchema, raw), { names } = asked;
     if (opId && this.request?.opId === opId && this.job) {
-      if (JSON.stringify(this.request.names) !== JSON.stringify(names)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to another skill selection', undefined,
+      if (!isDeepStrictEqual(this.request.asked, asked)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to another skill selection', undefined,
         { reason: { kind: 'operation_id_has_different_input' } });
       return { job: structuredClone(this.job) };
     }
@@ -82,9 +88,9 @@ export class FirstRunSkills {
     if (this.abort.signal.aborted) throw new Problem(PROBLEM_CODE.unavailable, 'Server is closing', undefined,
       { reason: { kind: 'server_closing' } });
     this.job = { id: randomUUID(), items: names.map(name => ({ name, state: 'waiting' })), finished: false };
-    this.request = opId ? { opId, names: [...names] } : undefined;
+    this.request = opId ? { opId, asked } : undefined;
     const response = { job: structuredClone(this.job) };
-    this.work = this.perform(this.job).catch(() => {
+    this.work = this.perform(this.job, asked.takeOver ?? false).catch(() => {
       for (let at = 0; at < this.job!.items.length; at++) {
         const item = this.job!.items[at]!;
         if (item.state !== 'done' && item.state !== 'failed') this.job!.items[at] = { name: item.name, state: 'failed', reason: 'other', detail: 'Skill installation could not acquire or use the shared installation lock.' };
@@ -93,7 +99,7 @@ export class FirstRunSkills {
     });
     return response;
   }
-  private async perform(job: SkillJob) {
+  private async perform(job: SkillJob, takeOver: boolean) {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     await new InstalledSkillsStore(this.root).session(async session => {
       for (let at = 0; at < job.items.length; at++) {
@@ -116,7 +122,7 @@ export class FirstRunSkills {
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
             await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 });
             installedAt = [repository.name, revision?.date ?? null];
-          } else if (!this.installed(name)) {
+          } else if (takeOver || !this.installed(name)) {
             // An offer this release carries is copied from it, after the alpacawork skill it adds to.
             const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
             if (bundled && (!session.current?.receipt.skills.some(skill => skill.name === 'alpacawork') ||
