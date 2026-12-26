@@ -10,6 +10,7 @@ import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
+import { useFocusBeforeOn } from "../src/features/automations/open";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -1120,6 +1121,10 @@ test("a paused automation says when its new version came and what it changes; ea
   fireEvent.click(document.querySelector('[data-automation-pane="about"]')!);
   await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
   expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')!.dataset.asked).toBeUndefined();
+  // Its row's switch, pressed while the window is on another tab, leads to the band as well.
+  fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
+  act(() => useFocusBeforeOn.setState("A9", true));
+  await waitFor(() => expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
 });
 
 test("top-bar help menu starts the opt-in guide (switching from history to list) and links to overview and tutorial docs", () => {

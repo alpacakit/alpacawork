@@ -175,15 +175,15 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
   // Opened to turn it on, the band takes the focus instead.
   useEffect(() => { if (!inTab && pressed && shown && !focusBeforeOn && !reading) title.current?.focus({ preventScroll: true }); },
     [automation.id, pressed, inTab, shown, focusBeforeOn, reading]);
-  useEffect(() => {
-    if (!focusBeforeOn) return;
-    setReading({ digest: automation.latest.digest });
-    clearFocusBeforeOn();
-  }, [focusBeforeOn, automation.latest.digest]);
   const read = () => {
     setPane("about");
     setReading({ digest: automation.latest.digest });
   };
+  useEffect(() => {
+    if (!focusBeforeOn) return;
+    read();
+    clearFocusBeforeOn();
+  }, [focusBeforeOn, automation.latest.digest]);
   // Never on, or off with a new version waiting: what turning on would do is said before it is asked for. With no AI to
   // run it, turning on is not offered.
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
