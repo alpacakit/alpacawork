@@ -5,6 +5,7 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
@@ -116,7 +117,8 @@ export async function run(event, context) {
 }
 ` }];
   const ordered = async <T>(work: () => T | Promise<T>) => work();
-  const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered);
+  const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered,
+    { saveSettings: choices => createPersonSettings(root).save(choices, null) });
   const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, opId: randomUUID() });
   const date = () => new Date();
   const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,
@@ -168,7 +170,7 @@ export async function run(event, context) {
       return runtime.preview('P1', automation, version, syntheticEvent(), human, 'run', human);
     });
     const signal = (data: { n: number } | { hold: true }) =>
-      write(db => acceptSignal(db, readBundleAutomation(db, id), data, { kind: 'user' }, randomUUID(), date(), null));
+      write(db => acceptSignal(db, root, readBundleAutomation(db, id), data, { kind: 'user' }, randomUUID(), date(), null));
     await step('receive and group delivered signals', () => {
       for (let n = 1; n <= 21; n++) signal({ n });
     });
@@ -187,7 +189,7 @@ export async function run(event, context) {
       write(db => {
         const automation = readBundleAutomation(db, id);
         const active = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0]!;
-        stopBundleRun(db, automation, active.number, active.version, date());
+        stopBundleRun(db, root, automation, active.number, active.version, date());
       });
       const result = await awaitRun(id, true);
       assert.equal(result.state, 'stopped');
@@ -197,15 +199,15 @@ export async function run(event, context) {
     await step('record and group refused runs', () => write(db => {
       const automation = readBundleAutomation(db, id);
       for (const reason of ['audit_daily_limit', 'audit_daily_limit']) {
-        enqueueBundleRun(db, automation, automation.latest, { ...syntheticEvent(), manual: false }, 'live', date(), { kind: reason, reason: 'Synthetic refusal' });
+        enqueueBundleRun(db, root, automation, automation.latest, { ...syntheticEvent(), manual: false }, 'live', date(), { kind: reason, reason: 'Synthetic refusal' });
       }
     }));
     await step('record and resolve an automation failure', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      const failed = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
-      settleBundleRun(db, automation, failed.number, date(), { state: 'failed', failedPhase: 'run', reason: 'Synthetic failure' });
-      const recovered = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
-      settleBundleRun(db, automation, recovered.number, date(), { state: 'done', summary: 'Available again' });
+      const failed = enqueueBundleRun(db, root, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
+      settleBundleRun(db, root, automation, failed.number, date(), { state: 'failed', failedPhase: 'run', reason: 'Synthetic failure' });
+      const recovered = enqueueBundleRun(db, root, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
+      settleBundleRun(db, root, automation, recovered.number, date(), { state: 'done', summary: 'Available again' });
     }));
     await step('read an automation result', () => bundleCommands['automation/result/read'].run(root, { automation: id, number: 1 }, context()));
     await step('choose how an automation tells its results', () =>
@@ -221,7 +223,7 @@ export async function run(event, context) {
     }));
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
+      const queued = enqueueBundleRun(db, root, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
       const nowIso = date().toISOString();
       const pendingFolderOp = randomUUID();
       db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)

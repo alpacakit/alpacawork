@@ -12,9 +12,9 @@ import { taskTreeIds } from '../control/task-store.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
-  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleAccessFromFacts, bundleAddsAccess, bundleEditApplication,
+  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleEditApplication,
   bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView,
-  listedBundleVersions, resolveAutomationEditApproval, type BundleAutomation,
+  listedBundleVersions, resolveAutomationEditApproval, runnableConfig, type BundleAutomation, type RunnableConfig,
 } from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
@@ -85,7 +85,7 @@ export function bundleDailyUsage(
   };
 }
 
-export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, config: AutomationConfig & { timezone: string }, now: Date): BundleRefusal | null {
+export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, config: RunnableConfig, now: Date): BundleRefusal | null {
   const { limits, timezone } = config;
   const day = automationLocalDay(timezone, now);
   if (limits.until && day > limits.until) return { kind: 'automation_expired', reason: 'The last day for this automation has passed' };
@@ -197,7 +197,7 @@ export function runProject(db: DatabaseSync, automation: BundleAutomation, event
   return automation.projectUuid ?? ('task' in event ? bundleTaskProject(db, event.task.id)?.uuid ?? null : null);
 }
 
-export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
+export function enqueueBundleRun(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
   mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null, starter: RunStarter | null = null) {
   if (event.manual !== (starter !== null)) throw new Error('A run started by hand must name who started it');
   const number = nextRunNumber(db, automation), at = now.toISOString();
@@ -207,20 +207,20 @@ export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation,
     starter?.kind ?? null, starter?.runId ? runNumber(starter.runId) : null, at, at, runProject(db, automation, event))!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
-    const settled = settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
+    const settled = settleBundleRun(db, root, automation, number, now, { state: 'skipped', ...refusal });
     return { ...settled, folded: settled.number !== number };
   }
   touchBundleRun(db, automation, number);
   return { number, version: Number(row.version), folded: false };
 }
 
-export function appendBundleSignal(db: DatabaseSync, automation: BundleAutomation, kind: AutomationEventKind, id: string, item:
+export function appendBundleSignal(db: DatabaseSync, root: string, automation: BundleAutomation, kind: AutomationEventKind, id: string, item:
   Extract<ProgramAutomationEvent, { kind: 'signal' }>['items'][number], now: Date) {
   const at = now.toISOString();
   let row = db.prepare("SELECT number,count,trigger_ref,expires_at FROM automation_runs WHERE automation_id=? AND state='waiting'")
     .get(automation.uuid);
   if (row && String(row.expires_at) <= at) {
-    settleBundleRun(db, automation, Number(row.number), now, { state: 'skipped', kind: 'signal_expired', reason: 'The pending signal expired' });
+    settleBundleRun(db, root, automation, Number(row.number), now, { state: 'skipped', kind: 'signal_expired', reason: 'The pending signal expired' });
     row = undefined;
   }
   const number = row ? Number(row.number) : nextRunNumber(db, automation);
@@ -258,8 +258,8 @@ export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlemen
   };
 }
 
-export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, requestedNumber: number, now: Date,
-  result: BundleSettlement, root?: string) {
+export function settleBundleRun(db: DatabaseSync, root: string, automation: BundleAutomation, requestedNumber: number, now: Date,
+  result: BundleSettlement) {
   let number = requestedNumber;
   let row = bundleRunRow(db, { uuid: automation.uuid, number });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
@@ -275,7 +275,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
   // A run started by hand keeps its own row, so whoever asked can read it by its number.
   const day = outcome.state === 'skipped' && live && !wroteFolder && row.started_by === null
-    ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
+    ? automationLocalDay(runnableConfig(root, bundleVersion(db, automation.uuid, String(row.digest)).config).timezone, now) : null;
   if (live && automation.activationEpoch === row.activation_epoch) {
     for (const phase of [...(outcome.resolveCondition ? ['condition'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
       const resolved = db.prepare(`UPDATE automation_runs SET resolved_at=?,version=version+1 WHERE automation_id=? AND activation_epoch=?
@@ -323,7 +323,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   }
   settleBundleSignalReceipts(db, key, at);
   touchBundleRun(db, automation, savedNumber);
-  if (live && root && outcome.state === 'failed' && automation.activationEpoch === row.activation_epoch && automation.enabled) {
+  if (live && outcome.state === 'failed' && automation.activationEpoch === row.activation_epoch && automation.enabled) {
     const recent = db.prepare(`SELECT state,resolved_at FROM automation_runs WHERE automation_id=? AND activation_epoch=?
       AND mode='live' AND state IN ('failed','done') ORDER BY finished_at DESC,number DESC LIMIT 3`)
       .all(automation.uuid, automation.activationEpoch);
@@ -790,11 +790,10 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   return {
     ...base, results: automationResults(db, ids, read).get(a.uuid)!, editApproval, latest, live,
     lastEnabledDigest,
-    editStatus: bundleEditApplication(db, a, editApproval, latest, live, lastEnabledDigest),
+    editStatus: bundleEditApplication(db, a, editApproval, lastEnabledDigest),
     needsBeforeEnable: bundleNeedsBeforeEnable({
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
       missingDestinations: latest.missingDestinations,
-      addsAccess: bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)),
     }),
     day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: storedReference(run) } : null,
@@ -808,7 +807,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
   if (!automations.length) return [];
   const ids = JSON.stringify(automations.map(a => a.uuid));
   const read = bundleRunScope(readScope);
-  const versions = listedBundleVersions(db, ids), states = bundleReadStates(db, ids, read);
+  const versions = listedBundleVersions(db, root, ids), states = bundleReadStates(db, ids, read);
   const days = recentBundleDays(db, ids, now, read), actions = recentBundleActions(db, ids, now, read);
   const keys = [...states.values()].filter(row => row.last_run_number !== null).map(row => [row.id!, row.last_run_number!] as const);
   const lastRuns = db.prepare(`SELECT r.automation_id,r.number,r.state,r.at,r.last_at
@@ -818,7 +817,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
-    const latest = saved.get(a.latest)!, liveEntry = a.live ? saved.get(a.live)! : null, live = liveEntry?.view ?? null;
+    const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
     const { when, timezone } = live ?? latest.view;
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
@@ -828,9 +827,6 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
       needsBeforeEnable: bundleNeedsBeforeEnable({
         latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
         missingDestinations,
-        addsAccess: bundleAddsAccess(liveEntry
-          ? { coordinator: liveEntry.coordinator, destinations: liveEntry.destinations }
-          : null, { coordinator: latest.coordinator, destinations: latest.destinations }),
       }),
       day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },

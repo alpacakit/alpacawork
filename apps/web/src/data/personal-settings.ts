@@ -140,8 +140,7 @@ const controls = createStore<PersonControl>((set) => {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const started = captureResourceRead(queryClient, resources.personalSettings(root).queryKey);
-          const delivery = submitWriteIntent(writeKey, () => ({ key, value, expectedRevision,
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }), input =>
+          const delivery = submitWriteIntent(writeKey, () => ({ key, value, expectedRevision }), input =>
             api.request(commandRoute('settings/set'), personalSettingsResponseSchema, undefined, input, undefined, readWriteBasis(resources.personalSettings(root).queryKey, expectedRevision)), undefined, undefined, { path: 'settings/set', response: 'personal', label: key });
           if (!delivery) return false;
           const next = await delivery;

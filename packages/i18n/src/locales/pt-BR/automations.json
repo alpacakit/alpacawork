@@ -21,41 +21,40 @@
     "stats": "Execuções até agora"
   },
   "actions": {
-    "disable": "Desligar"
+    "disable": "Desativar"
   },
   "approval": {
     "alwaysSkip": "Dispensar a revisão das próximas versões desta automação",
     "auto": "Sem revisão",
     "followGlobal": "Usar global ({{value}})",
     "followProject": "“{{project}}” ({{value}})",
-    "globalHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com esta opção desativada, versões que adicionam permissões ou destinos ainda exigem revisão.",
+    "globalHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova.",
     "globalLabel": "Revisar a nova versão das automações antes de trocar",
     "inherit": "Igual à configuração acima",
     "manual": "Revisar antes",
-    "permissionRequired": "Esta edição adiciona permissões ou destinos, por isso precisa de revisão.",
     "projectLabel": "Revisão da nova versão para automações",
     "rowLabel": "Revisão da nova versão",
-    "globalDialogTitle": "Alterar a revisão de automações?",
+    "globalDialogTitle": "Alterar a revisão de novas versões de automações?",
     "dialogTitle": "Alterar a revisão da nova versão de {{id}} “{{name}}”?",
     "dialogConfirm": "Alterar",
-    "projectHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com “Sem revisão”, versões que adicionam permissões ou destinos ainda exigem revisão."
+    "projectHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova."
   },
   "ai": {
     "agent": "Execução de agente: {{ai}}",
     "coordinator": "Execução do coordenador: {{ai}}",
-    "ownerOrDefault": "IA atribuída; se não houver, {{ai}}",
+    "ownerOrDefault": "responsável pela tarefa; se não houver, {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "Solicitação de tarefa: {{ai}}"
   },
   "attention": {
-    "failedOff": "Desligada por falhas",
+    "failedOff": "Desativada por falhas",
     "stopping": "Parando"
   },
   "band": {
     "aiUnavailable": "Não foi possível usar {{ai}}.",
     "awaitingTitle": "Nova versão disponível ({{time}})",
-    "beforeNewTitle": "Antes de ligar a nova versão",
-    "beforeTitle": "Antes de ligar",
+    "beforeNewTitle": "Antes de ativar a nova versão",
+    "beforeTitle": "Antes de ativar",
     "checkAi": "Confira as configurações de IA ou mude para outra IA.",
     "checkDelivery": "Verifique se chegou ao destino antes de tentar novamente.",
     "checkDestination": "Verifique as configurações do destino e se ele está respondendo antes de tentar novamente.",
@@ -63,19 +62,19 @@
     "checkTimeout": "Peça ao coordenador para encurtar o processo ou aumentar o limite de tempo.",
     "coordinator": "Coordenador",
     "coordinatorNote": "Lê as notas e mensagens do coordenador e cria e solicita tarefas como coordenador (escolhendo entre os agentes de IA habilitados).",
-    "destinationsMissing": "Configure o destino para poder ligar.",
+    "destinationsMissing": "Configure o destino para poder ativar.",
     "diff": "Ver alterações",
     "direct": "Operações diretas",
     "directNote": "Operações executadas diretamente pelo programa não podem ser interrompidas.",
     "discard": "Descartar",
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
-    "madeByAsk": "Pedido: “{{words}}”",
+    "madeByAsk": "Solicitação: “{{words}}”",
     "readRuns": "Ver histórico",
     "switchVersion": "Usar nova versão",
     "tried": "Resultado do teste",
-    "turnOn": "Ligar",
-    "updateProgram": "Peça ao coordenador para atualizá-la e depois ligue a nova versão."
+    "turnOn": "Ativar",
+    "updateProgram": "Peça ao coordenador para atualizá-la e depois ative a nova versão."
   },
   "cancel": "Cancelar",
   "calendar": {
@@ -95,8 +94,8 @@
     "today": "Hoje",
     "truncated": "Algumas execuções estão ocultas. Escolha um período mais curto.",
     "week": "Semana",
-    "scopeWithInactive": "Automações agendadas ligadas: {{active}} ({{inactive}} em rascunho ou desligadas excluídas)",
-    "scope": "Automações agendadas ligadas: {{active}}"
+    "scopeWithInactive": "Automações agendadas ativadas: {{active}} ({{inactive}} em rascunho ou desativadas excluídas)",
+    "scope": "Automações agendadas ativadas: {{active}}"
   },
   "code": {
     "compare": "Comparar",
@@ -112,7 +111,7 @@
     "switch": "Trocar",
     "switchTitle": "Trocar para a versão {{number}}?",
     "switchTo": "Trocar para esta versão",
-    "next": "Será usada ao ligar"
+    "next": "Será usada ao ativar"
   },
   "colon": ": ",
   "delete": "Excluir",
@@ -127,7 +126,7 @@
     "header": "Cabeçalho de autorização",
     "headerExample": "X-API-Key: abc123",
     "missing": "Não configurado",
-    "note": "O URL e o cabeçalho de autorização ficam ocultos depois de salvar.",
+    "note": "A URL e o cabeçalho de autorização ficam ocultos depois de salvar.",
     "reenter": "Alterar",
     "save": "Salvar",
     "url": "URL de destino",
@@ -155,7 +154,7 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Descreva o que deseja automatizar no campo de entrada. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
+    "lead": "Descreva o que deseja automatizar no campo de mensagem. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
     "examplesTitle": "Exemplos",
     "examples": {
       "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
@@ -176,16 +175,16 @@
     "task": "Tarefa",
     "to": "Depois",
     "action": "Evento",
-    "requestTo": "Pedido para",
+    "requestTo": "Solicitação para",
     "askedTo": "Pergunta para"
   },
   "group": {
     "attention": "Requer atenção",
-    "on": "Ligadas",
-    "rest": "Rascunhos e desligadas"
+    "on": "Ativadas",
+    "rest": "Rascunhos e desativadas"
   },
   "hook": {
-    "cli": "Você também pode acioná-la pela CLI nesta máquina ({{command}}).",
+    "cli": "Você também pode acioná-la pela CLI neste computador ({{command}}).",
     "copy": "Copiar URL de recebimento",
     "example": "Exemplo de chamada (a URL é lida de um segredo)",
     "exampleCopy": "Copiar exemplo de chamada",
@@ -258,8 +257,8 @@
   "mark": {
     "awaiting": "Nova versão",
     "draft": "Rascunho",
-    "off": "Desligada",
-    "on": "Ligada"
+    "off": "Desativada",
+    "on": "Ativada"
   },
   "next": {
     "other": "{{date}} {{time}}",
@@ -268,27 +267,32 @@
   },
   "operation": {
     "ask": "Executou {{model}}: {{answer}}",
-    "comment": "Adicionou uma nota em {{task}}",
-    "commentNew": "Adicionar uma nota à nova tarefa",
+    "comment": "Adicionou um registro em {{task}}",
+    "commentNew": "Adicionar um registro à nova tarefa",
     "create": "Criou a tarefa {{task}}",
     "createAsk": "Criou a tarefa {{task}} e atribuiu a {{ai}}",
     "createAskDefault": "Criou a tarefa {{task}} e atribuiu à IA",
     "createFailed": "Não foi possível criar a tarefa “{{title}}”",
-    "disable": "Desligou esta automação",
+    "disable": "Desativou esta automação",
     "other": "{{name}}",
     "otherFailed": "{{name}} falhou",
     "read": "Leu de {{host}}",
-    "readFailed": "Não foi possível ler de {{host}}",
+    "readFailed": "Não foi possível carregar de {{host}}",
     "request": "Enviou uma solicitação para {{task}}",
     "requestAi": "Enviou uma solicitação para {{task}} ({{ai}})",
     "requestFailed": "Não foi possível enviar a solicitação para {{task}}",
     "requestNewFailed": "Não foi possível enviar a solicitação para a nova tarefa",
     "sendFailed": "Não foi possível enviar para {{host}}",
     "sent": "Enviou para {{host}}",
-    "stop": "Interrompeu a tarefa {{task}}",
-    "stopFailed": "Não foi possível interromper a tarefa {{task}}",
-    "stopNewFailed": "Não foi possível interromper a nova tarefa",
-    "wouldComment": "Adicionar uma nota em {{task}}",
+    "stop": "Parou a tarefa {{task}}",
+    "stopFailed": "Não foi possível parar a tarefa {{task}}",
+    "stopNewFailed": "Não foi possível parar a nova tarefa",
+    "folderFailed": "Não foi possível gravar na pasta da automação",
+    "runCoordinatorFailed": "Não foi possível executar o coordenador",
+    "disableFailed": "Não foi possível desativar esta automação",
+    "commentFailed": "Não foi possível adicionar um registro em {{task}}",
+    "commentNewFailed": "Não foi possível adicionar um registro à nova tarefa",
+    "wouldComment": "Adicionar um registro em {{task}}",
     "wouldCreate": "Criar a tarefa “{{title}}”",
     "wouldCreateAsk": "Criar a tarefa “{{title}}” e atribuir a {{ai}}",
     "wouldCreateAskDefault": "Criar a tarefa “{{title}}” e atribuir à IA",
@@ -297,8 +301,15 @@
     "wouldRequestNew": "Atribuir a nova tarefa à IA",
     "wouldRequestNewAi": "Atribuir a nova tarefa a {{ai}}",
     "wouldSend": "Enviar para {{host}}",
-    "wouldStop": "Interromper a tarefa {{task}}",
-    "wouldStopNew": "Interromper a nova tarefa"
+    "wouldStop": "Parar a tarefa {{task}}",
+    "wouldStopNew": "Parar a nova tarefa",
+    "wouldDisable": "Desativar esta automação",
+    "settings": "Alterou as configurações",
+    "wouldSettings": "Alterar as configurações",
+    "settingsFailed": "Não foi possível alterar as configurações",
+    "wroteFolder": "Gravou na pasta da automação",
+    "wouldWriteFolder": "Gravar na pasta da automação",
+    "wouldRunCoordinator": "Executar o coordenador, que cria e solicita as tarefas necessárias"
   },
   "origin": {
     "chip": "Auto",
@@ -345,8 +356,8 @@
     "judged": "Chamada à IA",
     "noLine": "—",
     "output": "Final da saída",
-    "pending_many": "{{count}} chamadas externas aguardando para executar juntas uma vez",
-    "pending_one": "{{count}} chamada externa aguardando para executar quando estiver pronta",
+    "pending_many": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
+    "pending_one": "{{count}} chamada externa aguardando; será executada quando possível.",
     "pending_other": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
     "reason": {
       "aborted": "A operação foi cancelada",
@@ -369,21 +380,21 @@
       "limitAsk": "Atingiu o limite diário de chamadas à IA",
       "limitTasks": "Atingiu o limite de tarefas por execução",
       "not_found": "O item não foi encontrado",
-      "off": "Foi desligada antes de executar",
+      "off": "Foi desativada antes de executar",
       "other": "Não pôde executar",
       "previous_run_active": "A execução anterior ainda estava em andamento",
-      "previous_task_active": "A tarefa da execução anterior ainda está em andamento",
-      "previous_task_failed": "A tarefa da execução anterior continua com falha",
+      "previous_task_active": "A tarefa da execução anterior ainda estava em andamento",
+      "previous_task_failed": "A tarefa da execução anterior continuava com falha",
       "program_contract_changed": "Ficou incompatível após atualizar o alpacawork",
       "program_failed": "O programa terminou com erro",
       "program_no_result": "O programa terminou sem retornar resultado",
       "program_start_failed": "Não foi possível iniciar o programa",
-      "program_timeout": "Parada ao atingir o limite de tempo",
-      "program_unavailable": "Esta máquina não conseguiu executar o programa",
-      "run_cancelled": "Parada por desligamento, alteração ou cancelamento",
+      "program_timeout": "Interrompida ao atingir o limite de tempo",
+      "program_unavailable": "Não foi possível executar o programa neste ambiente",
+      "run_cancelled": "Interrompida por desativação, alteração ou cancelamento",
       "schedule_expired": "O horário previsto já havia passado",
       "signal_expired": "Expirou após aguardar 7 dias",
-      "skill_usage_unavailable": "Não foi possível confirmar as skills usadas (a análise não terminou a tempo)",
+      "skill_usage_unavailable": "Não foi possível confirmar as skills usadas (a contagem da análise ainda não terminou)",
       "start_wait_expired": "Tempo de espera para iniciar excedido",
       "task_not_active": "O projeto está arquivado (Configurações → Projetos)",
       "temporary": "Falhou por um erro temporário",
@@ -489,10 +500,10 @@
       "user": "você",
       "coordinator": "o coordenador",
       "ai": "uma IA",
-      "owner": "a IA responsável",
-      "member": "a IA de um membro",
+      "owner": "o responsável",
+      "member": "um membro",
       "automation": "uma automação",
-      "task": "a IA de outra tarefa"
+      "task": "o responsável por outra tarefa"
     },
     "when": {
       "request": {
@@ -510,7 +521,7 @@
         "sent_back": "Quando um resultado é devolvido"
       },
       "comment": {
-        "added": "Quando um comentário é adicionado"
+        "added": "Quando um registro é adicionado"
       },
       "run": {
         "started": "Quando uma execução de IA começa",
@@ -528,7 +539,7 @@
     },
     "what": {
       "request": {
-        "sent": "pedido"
+        "sent": "solicitação"
       },
       "question": {
         "asked": "pergunta",
@@ -542,7 +553,7 @@
         "sent_back": "resultado devolvido"
       },
       "comment": {
-        "added": "comentário"
+        "added": "registro"
       },
       "run": {
         "started": "execução iniciada",
@@ -567,8 +578,6 @@
     "declined": "O evento não atende à condição e não será executado.",
     "directEffects": "O programa grava dados ou faz solicitações diretamente. Use a CLI para testá-lo.",
     "do": "Executar",
-    "doWith": "Executar ({{effects}})",
-    "effectsJoin": ", ",
     "fullText": "Ver texto completo",
     "hideText": "Ocultar texto completo",
     "intent": "Ações previstas",
@@ -583,23 +592,17 @@
     "previewAi": "A verificação usa IA e pode ter um custo.",
     "previewCost": "A verificação usa IA e custa cerca de US$ {{usd}}.",
     "previewFailed": "Não foi possível verificar o que vai acontecer.",
-    "scheduleNow": "O teste será executado uma vez agora, antes do horário agendado.",
+    "realEffects": "Mesmo em um teste, as ações acima são realizadas de verdade.",
+    "scheduleNow": "Executa uma vez agora, sem esperar o horário agendado.",
+    "staysOff": "Esta automação continuará desativada.",
     "startFailed": "Não foi possível iniciar o teste.",
     "which": "Evento de teste",
-    "willAsk": "criar tarefas e atribuir à IA · {{number}}",
-    "willComment": "adicionar uma nota a uma tarefa",
-    "willCreate": "criar tarefas · {{number}}",
-    "willDisable": "desligar a automação",
-    "willRequest": "solicitar em tarefas existentes · {{number}}",
-    "willStop": "interromper tarefas · {{number}}",
-    "willWriteFolder": "gravar na pasta da automação ({{path}})",
-    "willSend": "enviar para {{names}}",
     "write": "Inserir JSON manualmente",
     "writeLabel": "Dados de teste (JSON)"
   },
   "toggleDialog": {
-    "enableTitle": "Ligar {{id}} \"{{name}}\"?",
-    "disableTitle": "Desligar {{id}} \"{{name}}\"?"
+    "enableTitle": "Ativar {{id}} “{{name}}”?",
+    "disableTitle": "Desativar {{id}} “{{name}}”?"
   },
   "weekday": {
     "0": "domingo",
@@ -628,8 +631,8 @@
     "dismiss": "Fechar",
     "changed": "O código desta automação foi editado. As novas versões das atualizações do alpacawork não incluem suas alterações. A versão editada continua em “Código”, onde você pode voltar a ela.",
     "edited": "Editada",
-    "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
-    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações."
+    "configureAi": "Ative um agente nas configurações de IA e depois ative esta automação.",
+    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificação."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",
@@ -662,12 +665,12 @@
     },
     "trigger": {
       "schedule": "Agendamento",
-      "request": "Pedidos",
+      "request": "Solicitações",
       "question": "Perguntas e respostas",
       "report": "Relatórios e decisões",
-      "comment": "Comentários",
-      "run": "Atividade de IA",
-      "task": "Mudanças na tarefa",
+      "comment": "Registros",
+      "run": "Execuções de IA",
+      "task": "Alterações na tarefa",
       "signal": "Chamada externa"
     },
     "triggerHint": {
@@ -675,17 +678,17 @@
       "request": "Quando você ou uma IA pede trabalho a uma IA",
       "question": "Quando uma IA pergunta ou recebe resposta",
       "report": "Ao informar andamento ou conclusão, aceitar ou devolver",
-      "comment": "Quando um comentário é adicionado a uma tarefa",
+      "comment": "Quando um registro é adicionado a uma tarefa",
       "run": "Quando uma execução de IA começa ou termina",
       "task": "Quando uma tarefa é criada, muda de estado, é adiada, arquivada etc.",
-      "signal": "Por URL ou comando"
+      "signal": "Quando chamada por HTTP ou CLI"
     },
     "from": "De",
     "to": "Para",
     "fromMenu": "Estado anterior",
     "toMenu": "Novo estado",
     "anyState": "Qualquer estado",
-    "by": "Pedido por",
+    "by": "Solicitado por",
     "whose": "Executado por",
     "scheduleView": "Visualização do agendamento",
     "actor": {
@@ -706,14 +709,14 @@
     "action": {
       "tasks": "Criar tarefas",
       "ai": "Executar IA",
-      "send": "Chamar uma URL",
+      "send": "Comunicação HTTP",
       "local": "Apenas local",
-      "report": "Relatar ou comentar"
+      "report": "Relatar ou registrar"
     },
     "actionHint": {
       "send": "Envia dados a um destino ou lê dados dele",
-      "local": "Não usa tarefas, IA nem destinos",
-      "report": "Houve relatos ou comentários nos últimos 7 dias"
+      "local": "Não cria tarefas, não usa IA nem se comunica com o exterior",
+      "report": "Houve relatórios ou registros em tarefas nos últimos 7 dias"
     },
     "result": {
       "ran": "Executadas",
@@ -776,10 +779,10 @@
     "done": "Concluir",
     "tryExample": "Inserir exemplo",
     "steps": {
-      "create": "<b>Crie automações em linguagem natural pelo campo de entrada.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
-      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo para você ajustar e enviar.",
+      "create": "<b>Crie automações em linguagem natural pelo campo de mensagem.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
+      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo de mensagem para você ajustar e enviar.",
       "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
-      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
+      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
       "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
     }
   },
@@ -809,12 +812,12 @@
   },
   "changes": {
     "made": "Feitas",
-    "settings": "De ajustes",
+    "settings": "De configurações",
     "run": "Alterações da execução #{{number}}",
     "allRuns": "Ver todas as execuções",
     "emptyMade": "Nenhuma alteração das tarefas criadas por esta automação",
     "emptyRun": "Nenhuma alteração das tarefas criadas por esta execução",
-    "emptySettings": "Nenhuma alteração de ajustes",
+    "emptySettings": "Nenhuma alteração de configurações",
     "ofRun_one": "{{count}} alteração desta execução",
     "ofRun_many": "{{count}} alterações desta execução",
     "ofRun_other": "{{count}} alterações desta execução"

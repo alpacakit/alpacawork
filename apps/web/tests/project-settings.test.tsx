@@ -7,7 +7,6 @@ import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
 import { ProjectStep } from "../src/features/setup/ProjectStep";
-import { SettingsHost } from "../src/features/shell/DialogHost";
 import { Workbench } from "../src/features/shell/Workbench";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
@@ -344,7 +343,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   const size = () => document.querySelector("[data-field-size]")!.textContent;
   expect(size()).toContain("About 100 characters."); expect(size()).toContain("130 characters");
   fireEvent.change(document.querySelector("#field-def-new-chars")!, { target: { value: "60" } });
-  expect(size()).toContain("“About 60 characters.”"); expect(size()).toContain("78 characters");
+  expect(size()).toContain("\"About 60 characters.\""); expect(size()).toContain("78 characters");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   // A shipped field reads in the screen's language (agents read the shipped English); only whether it is required changes.
   expect(row("goal").querySelector("button")!.textContent).toContain("Goal");
@@ -360,23 +359,6 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   const fieldSet = await waitFor(() => { const call = fetcher.mock.calls.find(([url]: unknown[]) => String(url).includes("/api/commands/field/set")); expect(call).toBeTruthy(); return call!; });
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).toMatchObject({ field: "goal", required: true });
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).not.toHaveProperty("title");
-});
-
-test("a project opened from Settings' Projects goes back to that list with Back; × closes both; opened on its own it has no Back", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
-  act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
-  expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-  await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
-  act(() => useDialogStore.getState().openProject(PROJECT_TASK));
-  await screen.findByRole("button", { name: "Close" });
-  expect(document.querySelector("[data-dialog-back]")).toBeNull();
 });
 
 test("the name menu opens the settings of the project in view", async () => {

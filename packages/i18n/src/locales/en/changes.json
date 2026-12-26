@@ -63,10 +63,10 @@
     "howText": "Verification instructions",
     "code": "Code",
     "savedVersion": "Saved version",
-    "liveVersion": "Live version",
+    "liveVersion": "Running version",
     "modelOrder": "AI priority order",
-    "modelRow": "Work row",
-    "modelState": "Duration",
+    "modelRow": "Model rules row",
+    "modelState": "Effective period",
     "modelExpiry": "Active until",
     "modelTrial": "Trial reviewer",
     "modelReturnVersion": "Return version",
@@ -155,7 +155,7 @@
     "actor": "Changed by",
     "id": "ID",
     "project": "Project",
-    "liveVersion": "Live: {{version}}",
+    "liveVersion": "Running: {{version}}",
     "task": "Task",
     "affectedProjects": "Affects projects: {{projects}}",
     "affected": "Affects",
@@ -200,20 +200,14 @@
     "moreFiles_other": "{{count}} more files",
     "earlierTimes_one": "{{count}} earlier time",
     "earlierTimes_other": "{{count}} earlier times",
-    "excluded_one": "{{count}} file is not shown (set in “{{setting}}” under “{{place}}”)",
-    "excluded_other": "{{count}} files are not shown (set in “{{setting}}” under “{{place}}”)",
+    "excluded_one": "{{count}} file is not shown (set in \"{{setting}}\" under \"{{place}}\")",
+    "excluded_other": "{{count}} files are not shown (set in \"{{setting}}\" under \"{{place}}\")",
     "dayHint": "To undo a change, choose one of them above."
   },
   "diff": {
     "empty": "(none)",
     "sameAfterDay": "The day began and ended with the same content.",
-    "noFieldChanges": "No field-level diff recorded for this entry.",
-    "codeLines_one": "{{count}} line",
-    "codeLines_other": "{{count}} lines",
-    "showCodeDiff": "Show diff",
-    "hideCodeDiff": "Hide diff",
-    "showCode": "Show code",
-    "hideCode": "Hide code"
+    "noFieldChanges": "No field-level diff recorded for this entry."
   },
   "restore": {
     "titleUndo": "Undo this change",
@@ -228,7 +222,7 @@
     "planFailed": "Could not work out what to undo",
     "nothingTitle": "Nothing to undo",
     "nothingBody": "This selection has no app setting changes that can be undone here.",
-    "itemsHeading": "App settings in scope",
+    "itemsHeading": "App settings to undo",
     "current": "Current",
     "afterRestore": "After undoing",
     "pointSelectHint": "Select the settings to undo. Changes you made yourself and minor changes start unchecked.",
@@ -236,7 +230,7 @@
     "automationSavedOnlyNote": "Undoes the change to the saved version only. The running version ({{version}}) stays active.",
     "effect": {
       "removeTag": "Removes item",
-      "removeCheck": "Undoing creation removes this check from the catalog. Past task results stay.",
+      "removeCheck": "Undoing creation removes this check from the list of checks. Past task results stay.",
       "removeAutomation": "Undoing creation deletes this automation. Tasks it created stay.",
       "clearPolicyTag": "Clears policy",
       "clearPolicy": "Clears the policy text.",
@@ -262,7 +256,7 @@
     "statusHint": {
       "changed-later": "A newer change exists for this item, so it is left untouched.",
       "unsupported": "This item was removed or cannot be undone from the app.",
-      "liveOnly": "Only the running version changed. Open the automation to turn it off or switch versions.",
+      "liveOnly": "Switching the running version cannot be undone from here. Open the automation to turn it off or switch versions.",
       "removeLiveAutomation": "This automation is active and cannot be deleted from here. Open the automation to turn it off first."
     }
   },
@@ -300,7 +294,7 @@
     "addPath": "Add",
     "removePath": "Take {{path}} out of this group",
     "pathNote": {
-      "git": "Earlier commits made by agents are shown too",
+      "git": "Commits made before you added it are shown too",
       "files": "Changes are recorded from when you add it",
       "missing": "Not there now; recording starts once it is created",
       "large": "It has many folders, so changes in some of them appear later"
@@ -362,7 +356,7 @@
       "changed": "The rules were changed elsewhere first, so what you typed is not saved yet.",
       "failed": "What you typed is not saved yet."
     },
-    "kept": "What you typed is still in “{{place}}”.",
+    "kept": "What you typed is still in \"{{place}}\".",
     "replace": "Replace them with what I typed",
     "again": "Save again",
     "savedNow": "The rules as saved now",

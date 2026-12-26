@@ -83,13 +83,12 @@ export type Action =
   | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.run.list' | 'automation.run.get' |
       'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
-      'automation.new' | 'automation.enable' | 'automation.approval.set' |
+      'automation.new' | 'automation.enable' | 'automation.disable' | 'automation.approval.set' |
       'automation.result.set' | 'automation.result.read' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
   | { name: 'sdk.write' }
-  | { name: 'automation.disable'; automation?: string }
   /** One Task: task get, task returns, a question's text, a file read; run get reads its Run's Task. */
   | { name: 'task.read' }
   /** The tree (task list): a Run reads its own project's. */
@@ -175,7 +174,7 @@ export const ACTIONS = {
   'automation.pull': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.versions': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.destination.list': { grants: [['run','same_project'], ['automation_ai', 'same_project'], ['user']], whileHeld: true },
-  'automation.save': { grants: [['user']] },
+  'automation.save': { grants: [['run', 'same_project'], ['user']] },
   'automation.rename': { grants: [['user']] },
   'automation.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
@@ -184,14 +183,14 @@ export const ACTIONS = {
   'automation.run.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.preview': { grants: [['run'], ['user']], whileHeld: true },
   'automation.try': { grants: [['run', 'same_project'], ['user']] },
-  'automation.new': { grants: [['user']] },
-  'automation.enable': { grants: [['human']] },
-  /** Who decides whether one automation's saved edits need a person: only a person, never an edit's author or the coordinator. */
+  'automation.new': { grants: [['run', 'same_project'], ['user']] },
+  'automation.enable': { grants: [['run', 'same_project'], ['user']] },
+  /** Whether an automation's new versions wait for a person to enable them: only a person decides, never an edit's author or the coordinator. */
   'automation.approval.set': { grants: [['human']] },
   'automation.result.set': { grants: [['user']] },
   /** Only the person opening a result reads it. */
   'automation.result.read': { grants: [['human']] },
-  'automation.disable': { grants: [['user']] },
+  'automation.disable': { grants: [['run', 'same_project'], ['user']] },
   'automation.restore': { grants: [['user']] },
   'automation.delete': { grants: [['user']] },
   'automation.destination.set': { grants: [['human']] },
@@ -203,7 +202,7 @@ export const ACTIONS = {
   'automation.signal': { grants: [['run', 'same_project'], ['user']] },
   'automation.input': { grants: [['run', 'same_project'], ['automation_ai', 'same_project'], ['user']], whileHeld: true },
   'automation.run.stop': { grants: [['user']] },
-  'automation.run.now': { grants: [['user']] },
+  'automation.run.now': { grants: [['run', 'same_project'], ['user']] },
   /** A Run reads its own project, and the projects above it whose policies its launches carry. */
   'task.read': { grants: [['run', 'same_project'], ['run', 'project_above'], ['automation_ai', 'same_project'], ['automation_ai', 'project_above'], ['user']], whileHeld: true },
   'task.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },

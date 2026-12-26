@@ -4,7 +4,7 @@ import { validateHeaderName, validateHeaderValue } from 'node:http';
 import { validateChangeReason } from '../control/change-history-record.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
-import type { Caller } from '@alpacawork/contract/command-access';
+import type { Action, Caller } from '@alpacawork/contract/command-access';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationOnEvent, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
@@ -12,7 +12,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
 import { sourceMessage } from '../coordinator/messages.js';
-import type { Context, ServerCommand } from '../entries.js';
+import type { Context, ServerCommand, WriteReading } from '../entries.js';
 import { restoreId } from '../release/journal.js';
 import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { AlpacaworkError } from './bundle-ipc.js';
@@ -25,20 +25,21 @@ import {
 import {
   bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun, type RunStarter,
 } from './bundle-runs.js';
-import { reachedAiLimit, workspaceDay } from './bundle-operation-ledger.js';
+import { reachedAiLimit } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
+  automationLocalDay, bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
   bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
-  resolveAutomationEditApproval, saveBundleAutomation,
+  resolveAutomationEditApproval, runnableConfig, saveBundleAutomation,
   setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
+import { savedTimeZone } from '../receiver/person-state.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
 import { chooseAutomationResults, readAutomationResults } from './results.js';
-import { receiveSignal, recordTriggerReceipt, startTarget } from './signals.js';
+import { automationTarget, receiveSignal, recordTriggerReceipt } from './signals.js';
 
 const bodyLimit = 4 * 1024 * 1024;
 type AutomationCommands = Extract<import('@alpacawork/contract/commands').CommandName, `automation/${string}`>;
@@ -64,6 +65,9 @@ function runtime(context: Context) {
     { reason: { kind: 'automation_runtime_unavailable' } });
   return context.bundleRuntime;
 }
+/** Decides an act on one automation by its project ({@link automationTarget}). */
+const onAutomation = <Name extends Action['name']>(name: Name) => (input: { automation: string }, { db, caller }: WriteReading) =>
+  ({ action: { name }, task: automationTarget(db, readBundleAutomation(db, input.automation).project, caller, name) });
 const includeSource = (context: Context) => caller(context).kind === 'human';
 const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context, scope: string | null = null) =>
   ({ automation: bundleAutomationView(db, root, a, new Date(), includeSource(context), scope) });
@@ -232,10 +236,10 @@ export const bundleCommands = {
     run: () => ({ declarations: automationDeclarations, examples: automationExamples }),
   },
   'automation/new': {
-    act: () => ({ action: { name: 'automation.new' }, task: null }), journaled: true, limit: bodyLimit, run: saved,
+    act: (input, { db, caller }) => ({ action: { name: 'automation.new' }, task: automationTarget(db, input.under ?? null, caller, 'automation.new') }), journaled: true, limit: bodyLimit, run: saved,
   },
   'automation/save': {
-    act: () => ({ action: { name: 'automation.save' }, task: null }), journaled: true, limit: bodyLimit, run: saved,
+    act: onAutomation('automation.save'), journaled: true, limit: bodyLimit, run: saved,
   },
   'automation/get': {
     run: (root, input, context) => automationRead(root, context, 'automation.get', input.automation, (db, a, scope) => view(db, root, a, context, scope)),
@@ -261,7 +265,8 @@ export const bundleCommands = {
       const ids = checkpoint?.ids;
       const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
       const entries = bundleListEntries(db, root, automations, now, readScope);
-      const aiLimit = reachedAiLimit(db, now);
+      const timezone = savedTimeZone(root);
+      const aiLimit = reachedAiLimit(db, now, timezone);
       if (checkpoint && ids !== undefined) {
         const found = new Set(entries.map(entry => entry.id));
         return { automations: entries, aiLimit, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
@@ -273,7 +278,7 @@ export const bundleCommands = {
         WHERE o.workspace_day=? AND o.name IN (${sqlOperationList([...AUTOMATION_AI_CALL_OPERATIONS, ...AUTOMATION_DESTINATION_OPERATIONS])})
         ${readScope !== null ? 'AND ' + read.operation('o')
           : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
-        .get(read.params, workspaceDay(now), ...(readScope === null && project !== null ? [project] : [])) : undefined;
+        .get(read.params, automationLocalDay(timezone, now), ...(readScope === null && project !== null ? [project] : [])) : undefined;
       const counts = {
         enabled: entries.filter(v => v.enabled).length,
         draft: entries.filter(v => !v.everEnabled && !v.disabledReason).length,
@@ -286,7 +291,7 @@ export const bundleCommands = {
   'automation/calendar': {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.calendar' }, { task: null, quote: null });
-      return bundleCalendar(db, input, readScope, new Date());
+      return bundleCalendar(db, root, input, readScope, new Date());
     }),
   },
   'automation/run/list': {
@@ -304,7 +309,7 @@ export const bundleCommands = {
   'automation/trial-candidates': {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { automation, project, canReadCount } = trialAutomation(db, context, input.automation, input.version);
-      const { config, directEffects } = bundleTrialSettings(db, automation.uuid, automation.latest);
+      const { config, directEffects } = bundleTrialSettings(db, root, automation.uuid, automation.latest);
       const now = new Date();
       return { ...bundleTrialCandidates(db, root, config, project, automation, now), trial: {
         directEffects, ...(canReadCount && { dailyLimit: bundleDailyLimitReached(db, automation.uuid, config, now) }),
@@ -323,8 +328,8 @@ export const bundleCommands = {
       if (input.trial) {
         const { automation, project, choice, trial } = bundleNowRead(root, db => {
           const { automation, project, canReadCount } = trialAutomation(db, context, input.automation!, input.version!);
-          const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
-          const { config, directEffects } = bundleTrialSettings(db, automation.uuid, automation.latest);
+          const version = bundleRunnableVersion(db, root, automation.uuid, automation.latest);
+          const { config, directEffects } = bundleTrialSettings(db, root, automation.uuid, automation.latest);
           const now = new Date(), scheduled = automationOnEvent(config.on).candidates === 'next';
           const trial = { directEffects, ...(scheduled && canReadCount && { dailyLimit: bundleDailyLimitReached(db, automation.uuid, config, now) }) };
           if (directEffects) return { automation, project, trial, choice: null };
@@ -342,7 +347,8 @@ export const bundleCommands = {
         });
         return { trial, preview };
       }
-      const prepared = input.files && prepareAutomationVersion(root, input.files);
+      const draft = input.files && prepareAutomationVersion(root, input.files);
+      const prepared = draft && { ...draft, config: runnableConfig(root, draft.config) };
       const { automation, project, version, event, events } = bundleNowRead(root, db => {
         const { readScope } = authorize(db, caller(context), { name: 'automation.preview' }, { task: null, quote: null });
         const automation = input.automation ? readBundleAutomation(db, input.automation, readScope) : null;
@@ -350,7 +356,7 @@ export const bundleCommands = {
         if (readScope !== null && project !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist', undefined,
           { reason: { kind: 'automation_does_not_exist' } });
         if (project !== null) bundleProject(db, project);
-        const version = prepared || bundleRunnableVersion(db, automation!.uuid, automation!.latest);
+        const version = prepared || bundleRunnableVersion(db, root, automation!.uuid, automation!.latest);
         const now = new Date();
         const byClock = automationOnEvent(version.config.on).candidates === 'next';
         const events = bundleEventCandidates(db, root, version.config, project, automation, now);
@@ -363,11 +369,11 @@ export const bundleCommands = {
     },
   },
   'automation/try': {
-    act: (input, context) => ({ action: { name: 'automation.try' }, task: startTarget(context.db, input.automation, context.caller, 'automation.try') }), limit: bodyLimit,
+    act: onAutomation('automation.try'), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted', undefined,
         { reason: { kind: 'automation_does_not_exist' } });
-      const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
+      const version = bundleRunnableVersion(db, root, automation.uuid, automation.latest);
       const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
@@ -399,21 +405,21 @@ export const bundleCommands = {
             { reason: { kind: 'automation_preview_outdated' } });
         }
       }
-      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot, starter(context));
+      const admitted = enqueueBundleRun(db, root, automation, automation.latest, event, 'trial', now, null, snapshot, starter(context));
       return input.receipt === 'start' ? { number: admitted.number }
         : { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },
   'automation/run/now': {
-    act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
+    act: onAutomation('automation.run.now'), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it', undefined,
         { reason: { kind: 'automation_not_enabled' } });
-      const version = bundleRunnableVersion(db, automation.uuid, automation.live);
+      const version = bundleRunnableVersion(db, root, automation.uuid, automation.live);
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
         { reason: { kind: 'automation_event_required' } });
-      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now), null, starter(context));
+      const admitted = enqueueBundleRun(db, root, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now), null, starter(context));
       return { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },
@@ -421,13 +427,13 @@ export const bundleCommands = {
     act: () => ({ action: { name: 'automation.run.stop' }, task: null }),
     run: (root, input) => bundleNowWrite(root, db => {
       const automation = readBundleAutomation(db, input.automation);
-      const settled = stopBundleRun(db, automation, input.number, input.expectedRunVersion, new Date());
+      const settled = stopBundleRun(db, root, automation, input.number, input.expectedRunVersion, new Date());
       const run = readBundleRun(db, automation, settled?.number ?? input.number);
       return { automation: { id: automation.id, project: automation.project }, run };
     }),
   },
   'automation/enable': {
-    act: () => ({ action: { name: 'automation.enable' }, task: null }),
+    act: onAutomation('automation.enable'),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
       editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled' },
       validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
@@ -463,7 +469,7 @@ export const bundleCommands = {
     }),
   },
   'automation/disable': {
-    act: input => ({ action: { name: 'automation.disable', automation: input.automation }, task: null }),
+    act: onAutomation('automation.disable'),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
       readBundleAutomation(db, input.automation), { kind: 'disabled' }, validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
@@ -529,9 +535,9 @@ export const bundleCommands = {
   },
   'automation/signal': {
     automationIngress: ({ automation }) => automation,
-    act: (input, context) => ({ action: { name: 'automation.signal' }, task: startTarget(context.db, input.automation, context.caller, 'automation.signal') }),
+    act: onAutomation('automation.signal'),
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now, opId) =>
-      receiveSignal(db, automation, input, caller(context), opId, now)),
+      receiveSignal(db, root, automation, input, caller(context), opId, now)),
     limit: bodyLimit,
   },
   'automation/input': {

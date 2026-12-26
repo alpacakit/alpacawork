@@ -5,16 +5,18 @@ import {
   firstFlowInView,
   flowView,
   FOLD_CLIP_ID,
+  FOLD_HELD_ID,
   elapsed,
   glideFlowAround,
+  listPace,
   reducedMotion,
   syncStartTimes,
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
-import { askedFor, scheduleFrame, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
+import { forgetReading, readingKeeper } from "@/lib/keep-reading";
+import { askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
-const FOLD_HELD_ID = "fold-held";
 const FOLD_SIBLING_ID = "fold-sibling";
 const FOLD_SURFACE_ID = "fold-surface";
 
@@ -54,6 +56,8 @@ type FoldSession = {
   time: number;
   finalHeight: string;
   shrinks: boolean;
+  /** A person turned it, rather than what it holds having changed. */
+  turned: boolean;
   /** It is about to be turned or sent on (`holdFold`): it draws on, and stands at its end until then. */
   held: boolean;
   finished: boolean;
@@ -237,6 +241,8 @@ function commitFolds(sessions: FoldSession[]): void {
     const { body, finalHeight } = session;
     session.cancel();
     body.style.height = finalHeight;
+    // What a person opens or closes goes where the fold takes it: a kept column is read as it then stands.
+    if (session.turned) forgetReading(body);
     const anchor = findFoldAnchor(body);
     if (anchor) hosts.add(anchor.host);
   }
@@ -290,6 +296,8 @@ export function startFold({
   lead = TAKE_OVER_MS,
   carries = false,
   since = performance.now(),
+  swapped = false,
+  taken = 0,
   finalHeight,
 }: {
   body: HTMLElement;
@@ -301,12 +309,16 @@ export function startFold({
   lead?: number;
   /** When the work on it began, for a caller that measured for it first. */
   since?: number;
+  /** What an open body holds changed (`swap`), with no press: it grows or shrinks as a list's items move (`listPace`). */
+  swapped?: boolean;
   /** How far in px the scroller went back as a close started, taken off its content's place (`scrollBack`). */
   contentShift?: number;
   /** While it moves, how far in px `body` is drawn up over what stands above it (a line it folds back into, `useHandOver`). */
   over?: number;
   /** Whether something fades along with it, so it runs its time even where the height stays the same. */
   carries?: boolean;
+  /** How far in px layout has already taken the scroller back for this close: given back before the frame is drawn. */
+  taken?: number;
   /** Inline `style.height` to apply once the fold completes (`""` for open/auto, `"0px"` or `"<least>px"` for closed). */
   finalHeight: string;
 }): FoldSession | null {
@@ -331,8 +343,13 @@ export function startFold({
   const landsOutOfView = !!seen && !grows && body.getBoundingClientRect().top + to < seen.top;
   const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
   if (kept) anchor?.host.keepRow(kept);
-  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
+  // What changes by itself above what a kept column is read from is not drawn moving: it lands at once, and the column's
+  // keeper holds what is read below it.
+  const read = swapped && !anchor && scrollRoot ? readingKeeper(scrollRoot)?.first() : null;
+  const landsAbove = !!read && isBelow(body, read);
+  if (!carries && Math.abs(to - from) < 1 || landsOutOfView || landsAbove || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
     body.style.height = finalHeight;
+    if (!swapped) forgetReading(body);
     anchor?.host.onHeightCommit();
     return null;
   }
@@ -343,10 +360,18 @@ export function startFold({
   // Keep layout at the height this move was measured against. The content can resize before its observer retargets
   // the fold, but the clip, surface and following rows must keep the same reference height until then.
   const laidOut = grows ? to : from;
+  const scroller = !grows && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
+  const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
+  const moveTo = (top: number) => { if (owner) owner.moveTo(top); else scroller!.scrollTop = top; };
+  const scrolled = scroller && taken ? scroller.scrollTop + taken : null;
   body.style.height = `${laidOut}px`;
   if (over) body.style.marginTop = `${-over}px`;
   trackOwnHeight(body, drawn);
-  if (grows) anchor?.host.onHeightCommit();
+  if (grows) {
+    // Laid out at its new height from the start, what follows gliding there from where it was.
+    if (!swapped) forgetReading(body);
+    anchor?.host.onHeightCommit();
+  }
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
   // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
   const below = seen ? Math.min(0, seen.bottom - body.getBoundingClientRect().bottom) : 0;
@@ -359,8 +384,11 @@ export function startFold({
     anchor?.host.onHeightCommit();
     return null;
   }
+  // With the height it had laid out again, the scroller stands where it was seen.
+  if (scrolled !== null) moveTo(scrolled);
+  const pace = swapped ? listPace() : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
   const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
-    : { time: unfoldTime(distance, duration("unfold"), duration("slow")), curve: easing("unfold"), ease: easeOf(easing("unfold")) };
+    : { time: pace.duration, curve: pace.easing, ease: easeOf(pace.easing) };
 
   const clipFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${y}px, 0px)` }));
   const heldFrames: Keyframe[] = [edge.from, edge.to].map(y => ({ transform: `translate3d(0px, ${-y - contentShift}px, 0px)` }));
@@ -370,7 +398,11 @@ export function startFold({
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
+  const shrink = from - to;
+  // With a row held below the body, its owner takes the whole height back as it goes: nothing is carried meanwhile.
+  const back = (shorter: number) => owner?.lost(body, shorter) ?? (pinnedBelow ? 0 : scrollLost(scroller!, shorter));
   const flow = glideFlowAround(body, edge, {
+    scrolls: scroller ? Math.max(0, back(shrink)) : 0,
     duration: time,
     easing: curve,
     fill,
@@ -403,6 +435,7 @@ export function startFold({
     time,
     finalHeight,
     shrinks: !grows,
+    turned: !swapped,
     held: false,
     finished: false,
     cancel() {
@@ -424,28 +457,15 @@ export function startFold({
 
   // A close near the foot of its scroller leaves it less to scroll than where it stands, so what is above comes down:
   // carried back along the fold's own curve, rather than at once as the height goes.
-  const scroller = !grows && scrollRoot && scrollRoot !== body.ownerDocument.body ? scrollRoot : null;
   if (scroller && scroller.scrollTop > 0) {
-    const owner = anchor && scroller === anchor.scope ? anchor.host.footScroll : undefined;
-    const shrink = from - to;
-    let done = 0;
-    const follow = () => {
-      if (session.finished) return;
+    carryScroll(session, scroller, {
+      shrink,
       // The animation's own time: nothing has moved on screen while it waits to start.
-      const progress = ease(Number(session.clipAnimation.currentTime ?? 0) / time);
-      // Asked on every frame, and from where it stands then: what the scroller holds may be laid out or let go while
-      // the fold moves, and it may be scrolled by hand.
-      const left = owner?.lost(body, shrink)
-        ?? scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
-      if (left >= 1 && progress > done) {
-        const at = scroller.scrollTop - left * Math.min(1, (progress - done) / (1 - done));
-        if (owner) owner.moveTo(at);
-        else scroller.scrollTop = at;
-      }
-      done = progress;
-      if (progress < 1) scheduleFrame(session, "write", follow);
-    };
-    scheduleFrame(session, "write", follow);
+      progress: () => ease(Number(session.clipAnimation.currentTime ?? 0) / time),
+      left: back,
+      moveTo,
+      live: () => !session.finished,
+    });
   }
 
   // Told after the scroll above has moved, so what draws from the frame reads where things stand in it.

@@ -26,7 +26,7 @@
     "unavailable": "Could not update the model list. Using the built-in list.",
     "bundled": "Built-in list",
     "duplicateTitle": "Duplicate {{name}} to edit?",
-    "duplicateNote": "The duplicate’s list of models, effort, and other options will no longer update automatically. {{name}} will stay as it is and continue to update automatically.",
+    "duplicateNote": "The duplicate's list of models, effort, and other options will no longer update automatically. {{name}} will stay as it is and continue to update automatically.",
     "duplicateRules_one": "{{count}} row in Model rules uses {{name}} and will keep using it.",
     "duplicateRules_other": "{{count}} rows in Model rules use {{name}} and will keep using it.",
     "nameRequired": "Enter a name.",
@@ -49,11 +49,11 @@
       "first": "Primary",
       "issue": {
         "missing": "There is no agent named {{agent}}. Choose another agent or remove this row.",
-        "value": "{{row}} “{{value}}” is not a value of {{agent}}. Choose again."
+        "value": "{{row}} \"{{value}}\" is not a value of {{agent}}. Choose again."
       },
       "remove": "Remove {{role}}",
       "repeated": "Same as {{role}}, so this row is never used.",
-      "excluded": "Not used, because it is in “AIs not to use”.",
+      "excluded": "Not used, because it is in \"AIs not to use\".",
       "showRow": "Go to the row",
       "title": "Default AI",
       "valueFor": "{{role}}: {{row}}",
@@ -100,7 +100,7 @@
     "envPlaceholder": "e.g. ANTHROPIC_API_KEY",
     "errors": {
       "contextModel": "A context limit names a model this agent no longer lists. Clear that field.",
-      "dashFirst": "“-” can only go first. Move it to the start.",
+      "dashFirst": "\"-\" can only go first. Move it to the start.",
       "duplicateAgent": "{{name}} already exists. Choose another name.",
       "duplicateEnv": "{{name}} appears more than once. Keep one copy.",
       "duplicateKey": "{{name}} already exists. Choose another key.",
@@ -116,13 +116,13 @@
       "invalidValue": "This value cannot be used.",
       "missingBase": "Could not get the version of the default launch options, so edited launch options cannot be saved yet.",
       "processEnv": "alpacawork passes {{name}} itself, so it cannot be listed here.",
-      "requiredValue": "{{name}} is required to launch. Provide a nonempty first value and remove “-”.",
+      "requiredValue": "{{name}} is required to launch. Provide a nonempty first value and remove \"-\".",
       "unknownVariable": "A variable is not in any row of available values. Check the key name.",
       "unsupportedVariable": "A variable cannot be passed for this adapter or conversation. Check the launch options.",
-      "withoutDuplicate": "Model “{{name}}” has a repeated exception. Exceptions cannot be edited here. Choose “Discard changes” and close settings. Fix the duplicate entries in without under agents in config.yaml, then reopen settings.",
-      "withoutModel": "Model “{{name}}” has an exception. Restore it to the model values. To fix the file instead, choose “Discard changes” and close settings. Remove its entry from without under agents in config.yaml, then reopen settings. Exceptions cannot be edited here.",
-      "withoutParam": "The model-specific exception for {{name}} does not match the rows and launch options. Exceptions cannot be edited here. Choose “Discard changes” and close settings. Fix without under agents in config.yaml, then reopen settings.",
-      "yaml": "Cannot read agents in config.yaml. Fix the file, then choose “Load the latest”."
+      "withoutDuplicate": "Model \"{{name}}\" has a repeated exception. Exceptions cannot be edited here. Choose \"Discard changes\" and close settings. Fix the duplicate entries in without under agents in config.yaml, then reopen settings.",
+      "withoutModel": "Model \"{{name}}\" has an exception. Restore it to the model values. To fix the file instead, choose \"Discard changes\" and close settings. Remove its entry from without under agents in config.yaml, then reopen settings. Exceptions cannot be edited here.",
+      "withoutParam": "The model-specific exception for {{name}} does not match the rows and launch options. Exceptions cannot be edited here. Choose \"Discard changes\" and close settings. Fix without under agents in config.yaml, then reopen settings.",
+      "yaml": "Cannot read agents in config.yaml. Fix the file, then choose \"Load the latest\"."
     },
     "executable": "Executable",
     "expand": "Expand {{name}}",
@@ -135,7 +135,7 @@
     "name": "Name",
     "notFound": "Executable not found:",
     "notFoundShort": "Not found",
-    "noVersion": "Version could not be read",
+    "noVersion": "Could not load the version",
     "openErrors": "Expand to see the errors",
     "otherPlace": "Other location",
     "paramValues": "Available values for {{key}}",
@@ -143,7 +143,7 @@
     "remove": "Delete {{name}}",
     "removeRow": "Delete the {{key}} row",
     "reset": "Restore defaults",
-    "resetDescription": "Remove the edited launch options and use this adapter’s defaults. Available value rows and additional environment variable names will remain.",
+    "resetDescription": "Remove the edited launch options and use this adapter's defaults. Available value rows and additional environment variable names will remain.",
     "resetTitle": "Restore default launch options for {{name}}?",
     "restoreDefault": "Restore default",
     "restoreDefaultFor": "Restore the default for {{name}}",
@@ -169,7 +169,7 @@
       "restore": "To restore",
       "restoreValue": "Settings → Projects",
       "submit": "Archive",
-      "title": "Archive “{{title}}”?"
+      "title": "Archive \"{{title}}\"?"
     },
     "empty": {
       "open": "Open the project list",
@@ -177,11 +177,11 @@
     },
     "list": {
       "empty": "No projects.",
-      "inside": "Archived separately. Restore “{{title}}” first.",
+      "inside": "Archived separately. Restore \"{{title}}\" first.",
       "insideDeleted": "Inside a deleted project.",
       "restore": "Restore",
       "restoring": "Restoring…",
-      "loadError": "Could not read the archived projects."
+      "loadError": "Could not load the archived projects."
     },
     "notice": {
       "archived": "Archived",
@@ -189,17 +189,17 @@
       "inArchived": "This is inside an archived project. Restore the project to open it here.",
       "inDeleted": "This is inside a deleted project.",
       "open": "Open the project list",
-      "projectDeleted": "“{{title}}” is inside a deleted project",
-      "projectTitle": "“{{title}}” is archived",
-      "restore": "Restore “{{title}}”",
-      "restoreFirst": "Restore “{{title}}” first",
+      "projectDeleted": "\"{{title}}\" is inside a deleted project",
+      "projectTitle": "\"{{title}}\" is archived",
+      "restore": "Restore \"{{title}}\"",
+      "restoreFirst": "Restore \"{{title}}\" first",
       "restoring": "Restoring…"
     },
     "refused": {
       "close": "Close",
       "description": "Tasks inside are still running. Archive it after they finish or you stop them.",
       "runs": "Unfinished Runs: {{runs}}",
-      "title": "“{{title}}” cannot be archived yet"
+      "title": "\"{{title}}\" cannot be archived yet"
     },
     "restore": {
       "note": "Archived. Restoring it returns it to the list as it was.",
@@ -260,7 +260,7 @@
       "permissions": "Other users can read or write it. Run chmod 600 on it so that only you can.",
       "unreadable": "It could not be read. It must be UTF-8 text that the server's user can read."
     },
-    "loadError": "Could not read the environment file status."
+    "loadError": "Could not load the environment file status."
   },
   "fields": {
     "add": "Add a field",
@@ -288,13 +288,13 @@
       "required": "Required",
       "requiredHelp": "When on, the agent cannot send its final report while this field is empty.",
       "save": "Save for every project",
-      "savedAll": "Saved “{{title}}” for every project",
+      "savedAll": "Saved \"{{title}}\" for every project",
       "shared": "Changes here apply to every project that uses this field.",
       "sharedBy_one": "Changes here apply to the {{count}} project that uses this field.",
       "sharedBy_other": "Changes here apply to all {{count}} projects that use this field.",
       "sharedNew": "Other projects can add the field you create, too.",
       "shipped": "This field comes with the app, so only whether it is required can be changed. To use other wording or sizes, add your own field.",
-      "sizeHelp": "The writing instructions given to agents start with this size: “{{note}}” Up to about 1.3× that can be saved ({{limits}}).",
+      "sizeHelp": "The writing instructions given to agents start with this size: \"{{note}}\" Up to about 1.3× that can be saved ({{limits}}).",
       "title": "Heading"
     },
     "inherit": "Stop using project-specific fields",
@@ -310,7 +310,7 @@
     "remove": "Remove",
     "removeHint": "Remove (what was written stays and returns if you add the field again)",
     "system": "Every project needs this field, so it cannot be removed",
-    "loadError": "Could not read the fields."
+    "loadError": "Could not load the fields."
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -331,7 +331,7 @@
     "heavy": "Load breakdown",
     "lineCpu": "CPU · 90% line",
     "lineMemory": "Memory free · 10% line",
-    "loadError": "Could not read this machine's status.",
+    "loadError": "Could not load this PC's status.",
     "memory": "Memory free",
     "memoryColumn": "Memory",
     "moreRuns_one": "{{count}} more run",
@@ -352,7 +352,7 @@
     "span": "{{from}} – {{to}} · {{minutes}} min",
     "tight": "Under heavy load",
     "today": "Today",
-    "unsupported": "This machine ({{platform}}) cannot be measured yet.",
+    "unsupported": "This PC ({{platform}}) cannot be measured yet.",
     "unsupportedHint": "Supported on Linux, macOS and Windows.",
     "updated": "Updates every 10 seconds · {{time}}",
     "vram": "VRAM",
@@ -394,7 +394,7 @@
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
     "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
     "title": "New project",
-    "inheritedError": "Could not read “{{title}}”.",
+    "inheritedError": "Could not load \"{{title}}\".",
     "tabs": {
       "basic": "Basics",
       "models": "Models",
@@ -402,8 +402,8 @@
       "behavior": "Behavior"
     },
     "scoped": {
-      "fix": "Fix “{{name}}” in {{tab}} to save",
-      "fixHere": "Fix “{{name}}” to save"
+      "fix": "Fix \"{{name}}\" in {{tab}} to save",
+      "fixHere": "Fix \"{{name}}\" to save"
     },
     "within": "In {{title}}"
   },
@@ -414,7 +414,7 @@
     "desktopSubscribed": "This PC gets notifications while the app window is open. Click a task notification to open it.",
     "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
     "devices": "Registered devices",
-    "hint": "Notifies you of the changes chosen under “{{events}}”, even when the screen is closed.",
+    "hint": "Notifies you of the changes chosen under \"{{events}}\", even when the screen is closed.",
     "none": "None",
     "remove": "Remove",
     "subscribe": "Receive on this device",
@@ -425,7 +425,7 @@
     "unsubscribe": "Stop receiving on this device",
     "unsubscribeFailed": "Could not stop notifications on this device",
     "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first).",
-    "devicesError": "Could not read the registered devices."
+    "devicesError": "Could not load the registered devices."
   },
   "settings": {
     "ask": {
@@ -507,11 +507,11 @@
     "desktopConnection": {
       "change": "Change",
       "label": "Connection",
-      "openFailed": "Couldn’t open connection settings. Try again."
+      "openFailed": "Couldn't open connection settings. Try again."
     },
     "apps": {
-      "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
-      "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill’s setup guide (references/setup.md: “Connect”, and the part for this PC’s OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
+      "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input box on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
+      "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill's setup guide (references/setup.md: \"Connect\", and the part for this PC's OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
       "askReady": "Ready",
       "askTitle": "Create a URL for your phone",
       "checking": "Checking the configured URL…",
@@ -521,7 +521,7 @@
       "installIos": "iPhone and iPad",
       "installIosBody": "Share menu → <ui>Add to Home Screen</ui> (keep <ui>Open as Web App</ui> on)",
       "installTitle": "Add it to the Home Screen",
-      "keepAwake": "While you use it, don’t let the PC sleep, and keep Tailscale connected on both the PC and the phone.",
+      "keepAwake": "While you use it, don't let the PC sleep, and keep Tailscale connected on both the PC and the phone.",
       "manualBody": "Create an HTTPS URL on the PC that reaches this app, for example with Tailscale Serve. Then set the host in that URL with this command.",
       "manualHost": "For <host>, use the URL without https:// and the trailing slash.",
       "manualLink": "How to set up Tailscale Serve",
@@ -535,7 +535,7 @@
       "scanBody": "Open it in Safari on an iPhone or iPad, or in Chrome on Android.",
       "scanLater": "Once the URL is ready, reopen Settings to see the QR code here.",
       "scanTitle": "Scan the QR code with your camera",
-      "vpnBody": "It is a VPN app that connects only your own devices to each other. Get it from the app store on your phone, and sign in with the same account, such as Google, on both. Connected devices open alpacawork without a password, so don’t add anyone else’s.",
+      "vpnBody": "It is a VPN app that connects only your own devices to each other. Get it from the app store on your phone, and sign in with the same account, such as Google, on both. Connected devices open alpacawork without a password, so don't add anyone else's.",
       "vpnLink": "Get Tailscale",
       "vpnTitle": "Install Tailscale on your PC and phone"
     },
@@ -547,7 +547,7 @@
       "data": "Data",
       "server": "This server",
       "behavior": "Behavior",
-      "behaviorNote": "Changes are saved automatically and become the default for all projects. Each project can change them under its settings › Behavior."
+      "behaviorNote": "Changes are saved automatically and become the default for all projects. Each project can change them under its settings → Behavior."
     },
     "global": {
       "readError": "Could not load project settings."
@@ -566,7 +566,7 @@
       "guideHelp": "Shows the first-use tutorial again, from the beginning.",
       "guideShow": "Show again",
       "howItWorks": "Roles",
-      "howItWorksHelp": "Shows “Roles” in the menu that opens from the project name. Applies to this browser only.",
+      "howItWorksHelp": "Shows \"Roles\" in the menu that opens from the project name. Applies to this browser only.",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",
         "error": "Could not save. Try again.",
@@ -595,7 +595,7 @@
       "pushDone": "When a task is done",
       "pushEvents": "Notification triggers",
       "pushFollowup": "When a reply needs your attention",
-      "pushHost": "When this machine is under heavy load",
+      "pushHost": "When this PC is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
       "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
@@ -611,17 +611,18 @@
       "retry": "Reload",
       "saving": "Saving…",
       "theme": "Theme",
-      "themeHelp": "System follows this device’s appearance",
-      "timeZone": "Time zone",
-      "pushEventsNote": "Defaults for all projects. Each project can change them under its settings › Notifications.",
-      "pushThisPc": "This machine"
+      "themeHelp": "System follows this device's appearance",
+      "timezone": "Time zone",
+      "timezoneHelp": "For automation schedules, daily limits, and quiet hours. An automation whose code sets a time zone uses its own.",
+      "pushEventsNote": "Defaults for all projects. Each project can change them under its settings → Notifications.",
+      "pushThisPc": "This PC"
     },
     "policy": {
       "changedElsewhere": "This policy was changed elsewhere. Save again to replace it with what you typed.",
       "global": "Global policy",
       "globalExample": "For example:\nReports: lead with the conclusion, in plain words\nNever: send anything outside without approval",
       "globalNote": "Given as written to every agent in every project. Where it conflicts with a project policy, the project policy wins.",
-      "loadError": "Could not read the policies.",
+      "loadError": "Could not load the policies.",
       "projectsNote": "Given as written to every agent in the project and the projects inside it.",
       "savedEmpty": "Nothing is written",
       "savedNow": "The policy as saved now",
@@ -629,7 +630,7 @@
       "unconfirmed": "It could not be confirmed whether the policy was saved. What you typed is still here. Save it again."
     },
     "scope": {
-      "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
+      "server": "Changes to the display language, time zone, or theme are saved automatically and apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
@@ -726,7 +727,7 @@
       },
       "waiting": "Waiting",
       "withApp": "Updated with alpacawork",
-      "loadError": "Could not read the recommended skills.",
+      "loadError": "Could not load the recommended skills.",
       "groups": {
         "update": "Updates available",
         "install": "Not installed",
@@ -742,8 +743,8 @@
         "update": "Updates"
       },
       "finished": {
-        "install": "Installed “{{name}}”",
-        "update": "Updated “{{name}}”"
+        "install": "Installed \"{{name}}\"",
+        "update": "Updated \"{{name}}\""
       }
     },
     "snippets": {
@@ -769,7 +770,7 @@
       "uncategorized": "No category",
       "undo": "Undo",
       "addShort": "Add",
-      "loadError": "Could not read the snippets."
+      "loadError": "Could not load the snippets."
     },
     "status": {
       "dirty": "Unsaved changes",
@@ -802,9 +803,9 @@
       "runs": "Task runs",
       "readFailed": "Could not load these settings",
       "notSaved": "{{problem}} (not saved)",
-      "changedElsewhere": "The saved value changed to “{{value}}” while you were editing",
+      "changedElsewhere": "The saved value changed to \"{{value}}\" while you were editing",
       "limit": {
-        "run_minutes": "Time limit per run of a task’s AI (minutes)",
+        "run_minutes": "Time limit per run of a task's AI (minutes)",
         "automatic_per_placement": "Max automatic requests to one agent on a task"
       },
       "hint": {
@@ -896,7 +897,7 @@
     },
     "fieldsNote": "Field descriptions:",
     "hintAsk": "Not selected yet. Nothing is sent until you choose.",
-    "hintOn": "Sends usage data such as the version, OS, and approximate task counts. Your conversations, task contents, and files are never sent.",
+    "hintOn": "Sends usage data such as the version, OS, and approximate task counts. Your conversations, task titles and contents, and files are never sent.",
     "hintReask": "Paused because the way usage data is sent changed. Turn this on to send it the new way.",
     "historyNote": "Everything this PC will send and has sent. A copy is always saved here first, and only that copy is sent.",
     "historyTitle": "Sent data",
@@ -914,7 +915,7 @@
       "noResponse": "No response (it may have arrived)",
       "notAccepted": "Not accepted"
     },
-    "readFailed": "Could not read the usage data setting.",
+    "readFailed": "Could not load the usage data setting.",
     "reaskAdded": "These fields have been added to the usage data. If you agree, sending continues with them included. If you do not, sending stops. Nothing is sent until you answer.",
     "reaskChanged": "The data sent or the sending method has changed. If you agree, sending continues under the new terms. If you do not agree, sending stops. Nothing is sent until you answer.",
     "reaskNote": "You can view sent data anytime with \"View sent data\" in Settings → General. More details:",
@@ -946,14 +947,14 @@
       "restartNow": "Restart now to update",
       "download": "Download",
       "notInApplications": "Move alpacawork to the Applications folder, then open it again.",
-      "signature": "The update’s signature could not be verified. Try again.",
+      "signature": "The update's signature could not be verified. Try again.",
       "restartFailed": "Could not restart to update. Try again.",
       "downloadFailed": "Could not open the download page. Try again."
     },
     "automaticFailed": "Could not change automatic updates. Try again.",
     "card": {
-      "afterRunsBody_one": "This version installs only after the running agent stops. Send the coordinator the pause instruction: it tells the agent to stop at a safe point, or stops it if the agent cannot receive instructions while running.",
-      "afterRunsBody_other": "This version installs only after the {{count}} running agents stop. Send the coordinator the pause instruction: it tells the running agents to stop at a safe point, and stops any that cannot receive instructions while running.",
+      "afterRunsBody_one": "This version installs only after the running agent stops. Send the coordinator the stop instruction: it tells the agent to stop at a safe point, or stops it if the agent cannot receive instructions while running.",
+      "afterRunsBody_other": "This version installs only after the {{count}} running agents stop. Send the coordinator the stop instruction: it tells the running agents to stop at a safe point, and stops any that cannot receive instructions while running.",
       "applying": "Switching to the new version…",
       "applyingBody": "The screen is temporarily unavailable and resumes once complete.",
       "attention": "The switch stopped before completion",
@@ -973,13 +974,13 @@
       },
       "latest": "Up to date",
       "overdue": "Update pending for more than 24 hours",
-      "overdueRuns_one": "One agent is still running. Copy the pause instruction and send it to the coordinator to update once it stops.",
-      "overdueRuns_other": "{{count}} agents are still running. Copy the pause instruction and send it to the coordinator to update once they stop.",
+      "overdueRuns_one": "One agent is still running. Copy the stop instruction and send it to the coordinator to update once it stops.",
+      "overdueRuns_other": "{{count}} agents are still running. Copy the stop instruction and send it to the coordinator to update once they stop.",
       "preparing": "Preparing the new version…",
       "recovering": "Undoing the switch…",
       "runsActive": "Cannot switch while agents are working",
-      "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the pause instruction, then retry once it stops. You can keep using this version.",
-      "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the pause instruction, then retry once they stop. You can keep using this version.",
+      "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the stop instruction, then retry once it stops. You can keep using this version.",
+      "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the stop instruction, then retry once they stop. You can keep using this version.",
       "withdrawn": "{{version}} was withdrawn, so this version stays."
     },
     "changed": "The update status changed. Check what it shows now.",
@@ -1000,7 +1001,7 @@
     },
     "continue": "Continue",
     "continueFailed": "Could not continue. Try again later.",
-    "copyPause": "Copy the pause instruction",
+    "copyPause": "Copy the stop instruction",
     "failed": "Could not start the update. Try again later.",
     "held": {
       "unread": "Waiting for the update to switch.",
@@ -1016,12 +1017,12 @@
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
     "reload": "Reload",
-    "resumeHint": "If you paused agents for the update, ask the coordinator to resume them.",
-    "retry": "Try again",
+    "resumeHint": "If you stopped agents for the update, ask the coordinator to resume them.",
+    "retry": "Retry",
     "start": "Update",
     "startNow": "Update now",
     "unavailable": "The update cannot start right now. Try again later.",
-    "loadError": "Could not read the update status."
+    "loadError": "Could not load the update status."
   },
   "workspaceStop": {
     "failed": "Could not show the screen.",
@@ -1043,10 +1044,10 @@
     "global": "Global",
     "default": "Default",
     "defaultHint": "Used when work has no order of its own, or none of its candidates are available.",
-    "coordinatorHint": "Takes requests from the input box, discusses progress, and assigns tasks.",
+    "coordinatorHint": "Takes requests from the input box, talks them over with you, and hands out the work.",
     "works": "Model rules",
     "name": "Row name",
-    "editOrder": "Edit “{{name}}”",
+    "editOrder": "Edit \"{{name}}\"",
     "add": "Add row",
     "confirmAdd": "Add",
     "description": "When to use this",
@@ -1056,11 +1057,11 @@
     "check": "Check",
     "addTarget": "Use a different AI for a check",
     "local": "Overridden",
-    "inherit": "Same as “{{name}}”",
+    "inherit": "Same as \"{{name}}\"",
     "inheritScope": "Same as {{name}}",
     "inheritGlobal": "Same as global settings",
-    "inheritModels": "Models from “{{name}}”",
-    "quotedName": "“{{name}}”",
+    "inheritModels": "Models from \"{{name}}\"",
+    "quotedName": "\"{{name}}\"",
     "override": "Set custom order",
     "cleared": "Custom order cleared",
     "order": "AI priority order",
@@ -1094,13 +1095,13 @@
     "duplicateName": "Another row at this level already uses this name. Enter a different name.",
     "invalidParent": "The parent row is unavailable. If it was deleted, restore it first.",
     "changedParent": "This version had a different parent row. Choose a version with the current parent.",
-    "workUnavailable": "Row “{{work}}” is unavailable. Restore the row before saving its model order.",
-    "workInUse": "Cannot delete row “{{work}}”. Change or remove the following uses before saving.",
+    "workUnavailable": "Row \"{{work}}\" is unavailable. Restore the row before saving its model order.",
+    "workInUse": "Cannot delete row \"{{work}}\". Change or remove the following uses before saving.",
     "workInUseChildren": "Child rows: {{names}}",
     "workInUseChecks": "Check model orders: {{names}}",
     "workInUseOverrides": "Projects with overrides: {{names}}",
     "workInUseTasks": "Tasks with an assigned AI: {{names}}",
-    "noLaunchCandidates": "No available AI can run for {{place}}. Review the AI priority order, “When none is available” and the AIs not to use (including Default when it is used next).",
+    "noLaunchCandidates": "No available AI can run for {{place}}. Review the AI priority order, \"When none is available\" and the AIs not to use (including Default when it is used next).",
     "issueAt": "Could not save {{place}}. {{message}}",
     "kept": "Your changes have been kept.",
     "reloadRow": "Discard and reload only the conflicting row",
@@ -1117,20 +1118,20 @@
     "noMatch": "No matching rows.",
     "addChild": "Add row inside",
     "cancel": "Cancel",
-    "fold": "Collapse “{{name}}” ({{children}})",
-    "unfold": "Expand “{{name}}” ({{children}})",
+    "fold": "Collapse \"{{name}}\" ({{children}})",
+    "unfold": "Expand \"{{name}}\" ({{children}})",
     "childCount_one": "{{count}} row inside",
     "childCount_other": "{{count}} rows inside",
     "childRows": "Rows inside",
-    "loadError": "Could not read the model settings.",
+    "loadError": "Could not load the model settings.",
     "deleted": "Deleted rows",
     "noDeleted": "No deleted rows.",
     "deletedLoadError": "Could not load deleted rows.",
     "rowId": "Row ID {{id}}",
     "undoDelete": "Undo",
     "actions": "More actions",
-    "deleteNamed": "Delete “{{name}}”",
-    "clearNamed": "Clear custom order for “{{name}}”",
+    "deleteNamed": "Delete \"{{name}}\"",
+    "clearNamed": "Clear custom order for \"{{name}}\"",
     "willDelete": "Deletes on save",
     "willClear": "Clears the custom order on save",
     "alsoClears": "Saving also clears the project overrides for deleted rows in {{names}}.",
@@ -1138,13 +1139,13 @@
     "resetProject": "Match Global settings",
     "resetDraft": "Set to the recommended defaults. Save to apply.",
     "projectResetDraft": "Set to match Global settings. Save to apply.",
-    "restoreDraft": "“{{name}}” will be restored. Save to apply.",
-    "restoreNamed": "Restore “{{name}}”",
+    "restoreDraft": "\"{{name}}\" will be restored. Save to apply.",
+    "restoreNamed": "Restore \"{{name}}\"",
     "restoreWithParent": "Restores with its parent row",
     "restoreRow": "Restore",
     "restoreError": "Could not load the settings to restore. Try again.",
     "batchLimit": "You can save up to {{count}} changes at once. Save the changes in smaller groups.",
-    "duplicateAt": "The name “{{name}}” is already used in {{place}}.",
+    "duplicateAt": "The name \"{{name}}\" is already used in {{place}}.",
     "restoreDuplicateName": "A row with this name already exists. Rename the existing row before saving to restore this one.",
     "endsOn": "Until {{date}}",
     "unavailableCandidates": "Unavailable candidates: {{count}}",
@@ -1197,7 +1198,7 @@
     "versionCount_other": "{{count}} versions",
     "olderVersions_one": "Show {{count}} older version",
     "olderVersions_other": "Show {{count}} older versions",
-    "lead": "Defaults for all projects. Each project can change them under its settings › Models.",
+    "lead": "Defaults for all projects. Each project can change them under its settings → Models.",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
     "worksHint": "Choose the models each kind of work uses."
   }

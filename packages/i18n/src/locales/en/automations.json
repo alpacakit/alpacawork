@@ -25,23 +25,22 @@
     "alwaysSkip": "Skip review for future versions of this automation",
     "auto": "No review",
     "followGlobal": "Use global ({{value}})",
-    "followProject": "“{{project}}” ({{value}})",
-    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even when off, versions that add permissions or destinations still need review.",
+    "followProject": "Use \"{{project}}\" ({{value}})",
+    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one.",
     "globalLabel": "Review new versions of automations before switching",
     "inherit": "Same as parent setting",
     "manual": "Review first",
-    "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
     "projectLabel": "New version review for automations",
     "rowLabel": "New version review",
-    "globalDialogTitle": "Change automation review setting?",
-    "dialogTitle": "Change new version review for {{id}} “{{name}}”?",
+    "globalDialogTitle": "Change how new versions of automations are reviewed?",
+    "dialogTitle": "Change new version review for {{id}} \"{{name}}\"?",
     "dialogConfirm": "Change",
-    "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one. Even with “No review”, versions that add permissions or destinations still need review."
+    "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one."
   },
   "ai": {
     "agent": "Agent run: {{ai}}",
     "coordinator": "Coordinator run: {{ai}}",
-    "ownerOrDefault": "assigned AI, otherwise {{ai}}",
+    "ownerOrDefault": "the task's owner, otherwise {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "Task request: {{ai}}"
   },
@@ -60,7 +59,7 @@
     "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
     "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
     "coordinator": "Coordinator",
-    "coordinatorNote": "Reads the coordinator’s memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).",
+    "coordinatorNote": "Reads the coordinator's memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).",
     "destinationsMissing": "Set the destination to turn it on.",
     "diff": "View changes",
     "direct": "Direct operations",
@@ -68,7 +67,7 @@
     "discard": "Discard",
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
-    "madeByAsk": "Request: “{{words}}”",
+    "madeByAsk": "Request: \"{{words}}\"",
     "readRuns": "View history",
     "switchVersion": "Use new version",
     "tried": "Trial result",
@@ -117,7 +116,7 @@
     "final": "A deleted automation cannot be restored.",
     "keeps": "Tasks created by this automation stay.",
     "section": "Delete this automation",
-    "title": "Delete {{id}} “{{name}}”?"
+    "title": "Delete {{id}} \"{{name}}\"?"
   },
   "destination": {
     "enter": "Set",
@@ -180,18 +179,18 @@
     "rest": "Drafts & off"
   },
   "hook": {
-    "cli": "You can also trigger this via CLI from this machine ({{command}}).",
+    "cli": "You can also trigger this via CLI from this PC ({{command}}).",
     "copy": "Copy receiving URL",
     "example": "Example call (read the URL from a secret)",
     "exampleCopy": "Copy example call",
     "hide": "Hide",
     "keyNote": "Use the same <KEY> when retrying. Pass a JSON file as <FILE> to include data.",
     "offer": "To trigger via HTTP from external tools, <make>create a receiving URL</make> (reachable only within the VPN).",
-    "remade": "Created a new URL. The previous URL now returns 404, so update the caller’s configuration.",
+    "remade": "Created a new URL. The previous URL now returns 404, so update the caller's configuration.",
     "remake": "Regenerate",
     "remakeBody": "Generates a new URL and invalidates the current one immediately. Use this if the URL leaked or when switching callers.",
-    "remakeCaller": "“{{name}}” will not run via HTTP until the caller updates to the new URL.",
-    "remakeCallerAt": "Last called via HTTP at {{time}}. “{{name}}” will not run via HTTP until the caller updates to the new URL.",
+    "remakeCaller": "\"{{name}}\" will not run via HTTP until the caller updates to the new URL.",
+    "remakeCallerAt": "Last called via HTTP at {{time}}. \"{{name}}\" will not run via HTTP until the caller updates to the new URL.",
     "remakeTitle": "Regenerate receiving URL",
     "secret": "Anyone with this URL can trigger it. Do not paste it in conversations or repositories. Reachable only within the VPN (external services like GitHub cannot reach it).",
     "show": "Show",
@@ -262,12 +261,12 @@
     "create": "Created task {{task}}",
     "createAsk": "Created task {{task}} and assigned it to {{ai}}",
     "createAskDefault": "Created task {{task}} and assigned to AI",
-    "createFailed": "Could not create task “{{title}}”",
+    "createFailed": "Could not create task \"{{title}}\"",
     "disable": "Turned this automation off",
     "other": "{{name}}",
     "otherFailed": "{{name}} failed",
     "read": "Read {{host}}",
-    "readFailed": "Could not read from {{host}}",
+    "readFailed": "Could not load from {{host}}",
     "request": "Sent a request to {{task}}",
     "requestAi": "Sent a request to {{task}} ({{ai}})",
     "requestFailed": "Could not send a request to {{task}}",
@@ -277,17 +276,29 @@
     "stop": "Stopped task {{task}}",
     "stopFailed": "Could not stop task {{task}}",
     "stopNewFailed": "Could not stop the new task",
+    "folderFailed": "Could not write to the automation folder",
+    "runCoordinatorFailed": "Could not run the coordinator",
+    "disableFailed": "Could not turn this automation off",
+    "commentFailed": "Could not add a note to {{task}}",
+    "commentNewFailed": "Could not add a note to the new task",
     "wouldComment": "Add a note to {{task}}",
-    "wouldCreate": "Create task “{{title}}”",
-    "wouldCreateAsk": "Create task “{{title}}” and assign it to {{ai}}",
-    "wouldCreateAskDefault": "Create task “{{title}}” and assign to AI",
+    "wouldCreate": "Create task \"{{title}}\"",
+    "wouldCreateAsk": "Create task \"{{title}}\" and assign it to {{ai}}",
+    "wouldCreateAskDefault": "Create task \"{{title}}\" and assign to AI",
     "wouldRequest": "Send a request to {{task}}",
     "wouldRequestAi": "Send a request to {{task}} ({{ai}})",
     "wouldRequestNew": "Assign the new task to AI",
     "wouldRequestNewAi": "Assign the new task to {{ai}}",
     "wouldSend": "Send to {{host}}",
     "wouldStop": "Stop task {{task}}",
-    "wouldStopNew": "Stop the new task"
+    "wouldStopNew": "Stop the new task",
+    "wouldDisable": "Turn this automation off",
+    "settings": "Changed settings",
+    "wouldSettings": "Change settings",
+    "settingsFailed": "Could not change settings",
+    "wroteFolder": "Wrote to the automation folder",
+    "wouldWriteFolder": "Write to the automation folder",
+    "wouldRunCoordinator": "Run the coordinator, which creates and requests tasks as needed"
   },
   "origin": {
     "chip": "Auto",
@@ -295,9 +306,9 @@
     "line": "Created by {{name}}",
     "open": "Open automation {{id}}",
     "run": "run #{{number}}",
-    "tip": "Created by automation {{id}} “{{name}}”",
+    "tip": "Created by automation {{id}} \"{{name}}\"",
     "trial": "Trial",
-    "trialTip": "Created by a trial run of automation {{id}} “{{name}}”"
+    "trialTip": "Created by a trial run of automation {{id}} \"{{name}}\""
   },
   "pane": {
     "about": "Overview",
@@ -359,14 +370,14 @@
       "off": "Turned off before running",
       "other": "Could not run",
       "previous_run_active": "The previous run was still running",
-      "previous_task_active": "The previous run’s task is still in progress",
-      "previous_task_failed": "The previous run’s task is still failed",
+      "previous_task_active": "The previous run's task was still in progress",
+      "previous_task_failed": "The previous run's task was still failed",
       "program_contract_changed": "Incompatible after an alpacawork update",
       "program_failed": "The program exited with an error",
       "program_no_result": "The program finished without returning a result",
       "program_start_failed": "Could not start the program",
       "program_timeout": "Stopped at its time limit",
-      "program_unavailable": "This machine could not run the program",
+      "program_unavailable": "The program could not be run in this environment",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
       "signal_expired": "Expired after waiting 7 days",
@@ -450,7 +461,7 @@
     "state": "When a task becomes {{to}}",
     "stateFromTo": "When a task moves from {{from}} to {{to}}",
     "used": "tasks using {{skills}}",
-    "contains": "Containing “{{text}}”",
+    "contains": "Containing \"{{text}}\"",
     "includeAutomated": "Also covers what automations do and the tasks they create",
     "by": "by {{who}}",
     "role": "{{who}} only",
@@ -462,10 +473,10 @@
       "user": "you",
       "coordinator": "the coordinator",
       "ai": "an AI",
-      "owner": "the owner’s AI",
-      "member": "a member’s AI",
+      "owner": "the owner",
+      "member": "a member",
       "automation": "an automation",
-      "task": "another task’s AI"
+      "task": "another task's owner"
     },
     "when": {
       "request": {
@@ -483,7 +494,7 @@
         "sent_back": "When a result is sent back"
       },
       "comment": {
-        "added": "When a comment is added"
+        "added": "When a note is added"
       },
       "run": {
         "started": "When an AI run starts",
@@ -515,7 +526,7 @@
         "sent_back": "result sent back"
       },
       "comment": {
-        "added": "comment"
+        "added": "note"
       },
       "run": {
         "started": "run started",
@@ -540,8 +551,6 @@
     "declined": "The event did not meet the condition, so it will not run.",
     "directEffects": "The program writes data or makes requests directly. Use the CLI to try it.",
     "do": "Run",
-    "doWith": "Run ({{effects}})",
-    "effectsJoin": ", ",
     "fullText": "Show full text",
     "hideText": "Hide full text",
     "intent": "Planned actions",
@@ -556,17 +565,11 @@
     "previewAi": "Checking uses AI and may incur a charge.",
     "previewCost": "Checking uses AI and costs about ${{usd}}.",
     "previewFailed": "Could not check planned actions.",
-    "scheduleNow": "This trial runs once now, ahead of the scheduled time.",
+    "realEffects": "Even in a trial, the actions above are carried out for real.",
+    "scheduleNow": "Runs once now, without waiting for the scheduled time.",
+    "staysOff": "This automation stays off.",
     "startFailed": "Could not start the trial.",
     "which": "Event to test",
-    "willAsk": "create tasks and assign to AI · {{number}}",
-    "willComment": "add a note to a task",
-    "willCreate": "create tasks · {{number}}",
-    "willDisable": "turn off the automation",
-    "willRequest": "request on existing tasks · {{number}}",
-    "willStop": "stop tasks · {{number}}",
-    "willWriteFolder": "write to the automation folder ({{path}})",
-    "willSend": "send to {{names}}",
     "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)"
   },
@@ -597,9 +600,9 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "Added the built-in automation “Propose rules from repeated instructions”.",
+    "notice": "Added the built-in automation \"Propose rules from repeated instructions\".",
     "dismiss": "Dismiss",
-    "changed": "This automation’s code has been edited. New versions from alpacawork updates do not include your edits. The edited version stays under Code, where you can switch back to it.",
+    "changed": "This automation's code has been edited. New versions from alpacawork updates do not include your edits. The edited version stays under Code, where you can switch back to it.",
     "edited": "Edited",
     "configureAi": "Enable an agent in AI settings, then turn on this automation.",
     "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
@@ -633,7 +636,7 @@
       "request": "Requests",
       "question": "Questions and answers",
       "report": "Reports and verdicts",
-      "comment": "Comments",
+      "comment": "Notes",
       "run": "AI runs",
       "task": "Task changes",
       "signal": "External call"
@@ -643,10 +646,10 @@
       "request": "When you or an AI asks an AI to work",
       "question": "When an AI asks a question or gets an answer",
       "report": "On progress, completion, acceptance, or a send-back",
-      "comment": "When a comment is added to a task",
+      "comment": "When a note is added to a task",
       "run": "When an AI run starts or ends",
       "task": "When a task is created, changes state, is held, archived, and so on",
-      "signal": "On a URL or command call"
+      "signal": "When called over HTTP or CLI"
     },
     "from": "From",
     "to": "To",
@@ -676,12 +679,12 @@
       "ai": "Run AI",
       "send": "HTTP request",
       "local": "Local only",
-      "report": "Report or comment"
+      "report": "Report or note"
     },
     "actionHint": {
       "send": "Send to or read from a destination",
-      "local": "Uses no tasks, AI, or destinations",
-      "report": "Reported or commented in the last 7 days"
+      "local": "No task creation, AI, or external requests",
+      "report": "Had a report or a task note in the last 7 days"
     },
     "result": {
       "ran": "Executed",
@@ -741,8 +744,8 @@
     "done": "Done",
     "tryExample": "Insert example",
     "steps": {
-      "create": "<b>Create automations in plain language from the input.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
-      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input so you can adjust the wording and send it.",
+      "create": "<b>Create automations in plain language from the input box.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
+      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input box so you can adjust the wording and send it.",
       "filters": "<b>Switch between List and History, and narrow down with filters.</b> Filter by trigger, condition, or action, and check results in History.",
       "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
       "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."
@@ -754,7 +757,7 @@
       "button": "Results: {{choice}}",
       "urgent": "Notify urgent only",
       "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
-      "list": "Don’t notify",
+      "list": "Don't notify",
       "listHint": "Urgent results wait in the Automations tab too",
       "history": "Keep off the list",
       "historyHint": "Results stay in the run history only",

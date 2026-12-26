@@ -13,7 +13,7 @@ import { taskFilesLink } from "@/data/task-file-url";
 import type { TaskFile } from "@/domain/task-files";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
-import type { FollowLink } from "@/state/bootstrap";
+import { openTaskLink, type FollowLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { CodeBlock, SMALL_MARK } from "../CodeBlock";
 import { ExternalLinkLine } from "../ExternalLinkLine";
@@ -103,7 +103,12 @@ export function UnifiedFileDiff({
   showSource,
   full = true,
   textHighlight,
-  onFollow,
+  onFollow = openTaskLink,
+  collapseLabel,
+  headerActions,
+  defaultOpen = true,
+  renderFileBody,
+  renderFileFooter,
 }: {
   diff: string;
   parsedDiff?: ReadDiff;
@@ -112,7 +117,12 @@ export function UnifiedFileDiff({
   showSource: boolean;
   full?: boolean;
   textHighlight?: DiffTextHighlight | null;
-  onFollow: FollowLink;
+  onFollow?: FollowLink;
+  collapseLabel?: ReactNode;
+  headerActions?: ReactNode;
+  defaultOpen?: boolean;
+  renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
+  renderFileFooter?: (file: DiffEntry) => ReactNode;
 }) {
   const parsed = useMemo(() => parsedDiff ?? readDiff(diff), [parsedDiff, diff]);
   const renderProse = useMemo(
@@ -129,38 +139,67 @@ export function UnifiedFileDiff({
     );
   }
 
-  return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} look={look} full={full}
-    renderProse={renderProse} textHighlight={textHighlight} />;
+  return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} scopeKey={fileName ?? parsed.sourceUrl ?? ""}
+    look={look} full={full} renderProse={renderProse} textHighlight={textHighlight}
+    collapseLabel={collapseLabel} headerActions={headerActions} defaultOpen={defaultOpen}
+    renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />;
 }
 
 const EMPTY_NEEDLES: readonly string[] = [];
 
-function initialNavigation(files: readonly DiffEntry[]) {
-  return { files, closed: new Set<string>(), listed: false };
+function initialNavigation(scopeKey: string, files: readonly DiffEntry[]) {
+  return { scopeKey, files, closed: new Set<string>(), listed: false };
 }
 
-const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, renderProse, textHighlight }: {
+function preserveClosed(previous: { scopeKey: string; files: readonly DiffEntry[]; closed: ReadonlySet<string>; listed: boolean }, scopeKey: string, files: readonly DiffEntry[]) {
+  if (previous.scopeKey !== scopeKey || previous.closed.size === 0) {
+    return { scopeKey, files, closed: new Set<string>(), listed: previous.scopeKey === scopeKey ? previous.listed : false };
+  }
+  const closedPaths = new Set(previous.files.filter(file => previous.closed.has(file.key)).map(file => file.path));
+  const closed = new Set<string>();
+  for (const file of files) {
+    if (previous.closed.has(file.key) || closedPaths.has(file.path)) closed.add(file.key);
+  }
+  return { scopeKey, files, closed, listed: previous.listed };
+}
+
+const UnifiedFiles = memo(function UnifiedFiles({
+  files, sourceUrl, scopeKey, look, full, renderProse, textHighlight,
+  collapseLabel, headerActions, defaultOpen,
+  renderFileBody, renderFileFooter,
+}: {
   files: readonly DiffEntry[];
   sourceUrl?: string;
+  scopeKey: string;
   look: Look;
   full: boolean;
   renderProse: (text: string) => ReactNode;
   textHighlight?: DiffTextHighlight | null;
+  collapseLabel?: ReactNode;
+  headerActions?: ReactNode;
+  defaultOpen?: boolean;
+  renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
+  renderFileFooter?: (file: DiffEntry) => ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const pendingJump = useRef<string | null>(null);
-  const [navigation, setNavigation] = useState(() => initialNavigation(files));
-  if (navigation.files !== files) setNavigation(initialNavigation(files));
+  const [navigation, setNavigation] = useState(() => initialNavigation(scopeKey, files));
+  const [open, setOpen] = useState(defaultOpen ?? true);
+  if (navigation.scopeKey !== scopeKey || navigation.files !== files) {
+    setNavigation(preserveClosed(navigation, scopeKey, files));
+  }
   const { closed, listed } = navigation;
   const multiple = files.length > 1;
+  const collapsible = collapseLabel !== undefined;
   const summary = useMemo(() => summarizeDiffFiles(files), [files]);
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
 
   const jump = useCallback((key: string) => {
     pendingJump.current = key;
+    setOpen(true);
     setNavigation(previous => {
       const closed = new Set(previous.closed);
       closed.delete(key);
@@ -178,7 +217,7 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
     );
     heading?.focus({ preventScroll: true });
     return onArrival(root.current, () => heading?.scrollIntoView({ block: "start" }));
-  }, [navigation]);
+  }, [navigation, open]);
 
   const toggle = useCallback((key: string) => {
     setNavigation(previous => {
@@ -200,46 +239,79 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
     );
   }
 
-  const showHeader = Boolean(sourceUrl) || multiple;
+  const expanded = !collapsible || open;
+  const showHeader = Boolean(sourceUrl) || multiple || collapsible || Boolean(headerActions);
+  const fileCountsControl = multiple && expanded ? (
+    <Button
+      variant="quiet"
+      size="small"
+      aria-label={t("diffCard.openFiles")}
+      aria-expanded={listed}
+      aria-controls={listed ? listId : undefined}
+      onClick={() => setNavigation(previous => ({ ...previous, listed: !previous.listed }))}
+      className="touch-target-y shrink-0"
+    >
+      {counts}
+      <DisclosureChevron open={listed} />
+    </Button>
+  ) : (headerActions && !sourceUrl) || collapsible ? (
+    <span className="px-2">{counts}</span>
+  ) : null;
 
   return (
     <div ref={root} className="pane-menu min-w-0 overflow-hidden rounded-box border border-line bg-surface">
       {showHeader && (
         <div
           data-diff-header=""
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-b border-line bg-well px-1 py-1"
+          className={cn(
+            "relative flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 bg-well px-1 py-1 narrow:min-h-11",
+            expanded ? "border-b border-line" : "hover:bg-hover active:bg-press",
+          )}
         >
-          {sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
-          {multiple && (
-            <Button
-              variant="quiet"
-              size="small"
-              aria-label={t("diffCard.openFiles")}
-              aria-expanded={listed}
-              aria-controls={listed ? listId : undefined}
-              onClick={() => setNavigation(previous => ({ ...previous, listed: !previous.listed }))}
-              className="touch-target-y shrink-0"
-            >
-              {counts}
-              <DisclosureChevron open={listed} />
-            </Button>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+            {collapsible && (
+              <Button
+                variant="quiet"
+                size="small"
+                data-diff-collapse=""
+                aria-expanded={open}
+                onClick={() => setOpen(current => !current)}
+                className={cn(
+                  "shrink-0 text-xs text-ink",
+                  expanded
+                    ? "touch-target-y"
+                    : "static before:hidden hover:bg-transparent active:bg-transparent after:absolute after:inset-0 after:content-['']",
+                )}
+              >
+                <DisclosureChevron open={open} />
+                {collapseLabel}
+              </Button>
+            )}
+            {!collapsible && sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
+            {fileCountsControl}
+          </div>
+          {expanded && headerActions && (
+            <div className="ms-auto flex shrink-0 items-center gap-1.5 pe-1">{headerActions}</div>
           )}
         </div>
       )}
-      <DisclosureBody open={listed} release>
+      <DisclosureBody open={expanded && listed} release>
         <FileJumpList id={listId} files={files} jump={jump} />
       </DisclosureBody>
-      <div ref={body} data-unified-diff="" className={cn(
-        "min-w-0",
-        // Earlier bodies can grow after a jump. Let the browser anchor to the focused file.
-        "[&>section:has(~section>[data-diff-file-head]:focus)]:[overflow-anchor:none]",
-        !full && "max-h-[min(70vh,32rem)] overflow-auto",
-      )}>
-        {files.map(file => (
-          <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={!closed.has(file.key)} toggle={toggle}
-            renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />
-        ))}
-      </div>
+      <DisclosureBody open={expanded} release>
+        <div ref={body} data-unified-diff="" className={cn(
+          "min-w-0",
+          // Earlier bodies can grow after a jump. Let the browser anchor to the focused file.
+          "[&>section:has(~section>[data-diff-file-head]:focus)]:[overflow-anchor:none]",
+          !full && "max-h-[min(70vh,32rem)] overflow-auto",
+        )}>
+          {files.map(file => (
+            <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={!closed.has(file.key)} toggle={toggle}
+              renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
+              renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />
+          ))}
+        </div>
+      </DisclosureBody>
     </div>
   );
 });
@@ -259,7 +331,7 @@ const FileJumpList = memo(function FileJumpList({ id, files, jump }: {
   </ul>;
 });
 
-const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, toggle, renderProse, look, textHighlight, needles }: {
+const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, toggle, renderProse, look, textHighlight, needles, renderFileBody, renderFileFooter }: {
   file: DiffEntry;
   multiple: boolean;
   expanded: boolean;
@@ -268,10 +340,14 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
   look: Look;
   textHighlight?: DiffTextHighlight | null;
   needles: readonly string[];
+  renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
+  renderFileFooter?: (file: DiffEntry) => ReactNode;
 }) {
   const { name, place, stats } = diffFilePage(file);
   const heading = <DiffFileHeading layout="inline" name={name(true)} place={place} stats={stats} />;
   const headClass = cn(DIFF_FILE_HEAD, "focus-inset flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 px-pane py-1 text-left text-sm text-ink");
+  const customBody = renderFileBody?.(file);
+  const footer = renderFileFooter?.(file);
   return <section data-diff-section={file.key} className={cn(
     "border-t border-line first:border-t-0 [--diff-head-height:--spacing(9)]",
     multiple && "narrow:[--diff-head-height:--spacing(11)]",
@@ -286,7 +362,8 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
       "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
       file.patch && OFFSCREEN_DIFF_BODY,
     )}>
-      <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />
+      {customBody !== undefined ? customBody : <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />}
+      {footer && <div className="px-pane pt-2">{footer}</div>}
     </div></DisclosureBody>
   </section>;
 });

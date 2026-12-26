@@ -3,7 +3,8 @@
    Every transition, animation and Web Animation on the screen is timed by these names; screens write
    `duration-(--motion-base)`, `ease-out`, `animate-rise` or lib/motion.ts, never a number of ms or a curve.
 
-   Length  --motion-fast 120ms  in place: hover, press, a colour, a chevron, a switch, a hover card
+   Length  --motion-fast 120ms  in place: hover, press, a colour, a switch, a hover card (the colour of what the pointer is
+                                over, or of a selection, changes by one utility: transition-hover, styles/parts.css)
            --motion-base 200ms  appears or moves within its place: a row, a report, a popover, a dialog, the reader
            --motion-unfold 240ms  a short disclosure
            --motion-slow 320ms  crosses the screen: a sheet from the bottom, a toast
@@ -33,10 +34,16 @@
            ease-move    moves from one rest to another: eases off, then settles long (a panel across the screen, a
                         list's items closing up or making room, lib/motion.ts useListMotion)
            ease-in      leaves (a toast going)
-           ease-in-out  turns over in place (a switch, a chevron)
-           ease-unfold  a disclosure's height, both ways: moving from its first frame, so a press is answered at once,
-                        then settling; timed by distance, from unfold to slow (components/ui/fold-motion.ts)
+           ease-in-out  turns over in place (a switch, a tree row's arrow)
+           ease-unfold  a disclosure opened or shut by a press: moving from its first frame, so the press is answered at
+                        once, then settling; timed by distance, from unfold to slow (components/ui/fold-motion.ts). The
+                        chevron that turns with it takes the curve and unfold (components/ui/disclosure.tsx)
            ease-pop     a small overshoot, only for something landing (a new time mark, a copy's ✓, the all-answered ring)
+   List    a list's items move, close up and make room over base, ease-move, and come and go by opacity over base,
+           ease-out (lib/motion.ts listPace, appearPace); one that goes is gone in half of that, and its picture stands in
+           the list's box, so whatever moves the list moves it too. An open disclosure body that grows or shrinks as
+           items come or go keeps the list's pace (listPace), not a press's; a disclosure already under way that carries
+           the list carries these moves on its own clock (lib/motion.ts useListMotion)
    Answer choice: on a computer, one card becomes its input chip along a gently raised cubic arc,
            cubic-bezier(0.3,0,0.2,1), slow ×1.6–2.2 by distance; a turn carries its current velocity into the new leg.
            Card words fade over 0–13% of the way; chip words appear over 14–35%. Other chips slide over base.

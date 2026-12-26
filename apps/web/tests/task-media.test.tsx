@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi, onTestFinished } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { TaskVideo, pauseTaskMedia } from "../src/features/reader/TaskMedia";
@@ -24,27 +24,22 @@ const metadata = (v = element(), duration = 120) => {
   Object.defineProperty(v, "duration", { value: duration, configurable: true }); fireEvent.loadedMetadata(v);
 };
 
-test("equal media notifications retain the rendered controls while still publishing the live position", () => {
-  const committed = vi.fn(), remember = vi.fn();
-  render(<Profiler id="video" onRender={committed}><TaskVideo viewer src="clip.webm" onPositionChange={remember} /></Profiler>);
+test("equal media notifications retain the rendered controls", () => {
+  const committed = vi.fn();
+  render(<Profiler id="video" onRender={committed}><TaskVideo viewer src="clip.webm" /></Profiler>);
   metadata();
   element().currentTime = 25; fireEvent.timeUpdate(element());
-  committed.mockClear(); remember.mockClear();
+  committed.mockClear();
   for (let i = 0; i < 10; i++) fireEvent.timeUpdate(element());
   // Development React may commit its first bailout after a changed value; subsequent equal events must not repeat it.
   expect(committed.mock.calls.length).toBeLessThanOrEqual(1);
-  expect(remember).toHaveBeenCalledTimes(10);
-  expect(remember).toHaveBeenLastCalledWith(25);
   element().currentTime = 26; fireEvent.timeUpdate(element());
   expect(committed).toHaveBeenCalled();
   expect(screen.getByRole("slider", { name: "Playback position" }).getAttribute("aria-valuetext")).toBe("0:26 / 2:00");
 });
 
-test("only a slider opts into the control row; live media events drive its state and unknown duration cannot seek", () => {
-  const view = render(<TaskVideo src="clip.webm" aria-label="clip" />);
-  expect(element().controls).toBe(true);
-  expect(screen.queryByRole("slider")).toBeNull();
-  view.rerender(<TaskVideo viewer src="clip.webm" aria-label="clip" />);
+test("live media events drive the control row and unknown duration cannot seek", () => {
+  render(<TaskVideo viewer src="clip.webm" aria-label="clip" />);
   expect(element().controls).toBe(false);
   expect((screen.getByRole("slider", { name: "Playback position" }) as HTMLInputElement).disabled).toBe(true);
   metadata();
@@ -69,6 +64,17 @@ test("a play rejection leaves a usable paused player and a readable reason, dist
   fireEvent.error(element());
   expect(screen.getByRole("status").textContent).toContain("Video unavailable: clip");
   expect(screen.queryByRole("slider")).toBeNull();
+});
+
+test("a start the player was stopped out of before its data came is no failure", async () => {
+  render(<TaskVideo src="slow.webm" aria-label="clip" />);
+  const before = said();
+  let stopped!: (reason: unknown) => void;
+  vi.mocked(HTMLMediaElement.prototype.play).mockImplementationOnce(() => new Promise<void>((_, reject) => { stopped = reject; }));
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  await act(async () => { pauseTaskMedia(); stopped(new DOMException("interrupted by pause()", "AbortError")); });
+  expect(said()).toBe(before);
+  expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
 });
 
 for (const kind of ["reject", "absent"] as const) test(`fullscreen ${kind} restores inline controls and reports the failure`, async () => {
@@ -109,14 +115,35 @@ test("unmount pauses a play whose promise completes after its video has left", a
   expect(removed.paused).toBe(true);
 });
 
-test("revisit position is a bounded initial snapshot and cleanup publishes the final position", () => {
-  const remember = vi.fn();
-  const view = render(<TaskVideo viewer src="clip.webm" startAt={500} onPositionChange={remember} />);
-  metadata(element(), 20);
-  expect(element().currentTime).toBe(20);
+test("a recording starts where it was last left, wherever it is shown next, and never past its end", () => {
+  const left = render(<TaskVideo src="left.webm" />);
+  metadata();
   element().currentTime = 7;
-  view.unmount();
-  expect(remember).toHaveBeenLastCalledWith(7);
+  left.unmount();
+  // Away before its head arrived: the place stays.
+  render(<TaskVideo src="left.webm" />).unmount();
+  const again = render(<TaskVideo viewer src="left.webm" />);
+  metadata(element(), 5);
+  expect(element().currentTime).toBe(5);
+  element().currentTime = 0;
+  again.unmount();
+  render(<TaskVideo src="left.webm" />);
+  metadata();
+  expect(element().currentTime).toBeLessThan(0.01);
+});
+
+test("a video playing in a frame plays on in the page built again round it, and a second one on the page leaves it alone", () => {
+  const frame = render(<div key="small"><TaskVideo src="frame.webm" /></div>);
+  metadata();
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  element().currentTime = 4;
+  frame.rerender(<section key="large"><TaskVideo src="frame.webm" /></section>);
+  metadata();
+  expect([element().currentTime, element().paused]).toEqual([4, false]);
+  const second = render(<TaskVideo src="frame.webm" />);
+  const other = second.container.querySelector("video")!;
+  metadata(other);
+  expect([element().paused, other.paused]).toEqual([false, true]);
 });
 
 test("a fullscreen request that enters after unmount leaves only its old video and cannot restore native inline controls", async () => {
@@ -173,19 +200,6 @@ test("one registry stops videos in both documents, pagehide stops the detached-w
 });
 
 
-test("leaving before metadata preserves the revisit snapshot, while an intentional zero is saved", () => {
-  const remember = vi.fn();
-  const view = render(<TaskVideo viewer src="clip.webm" startAt={7} onPositionChange={remember} />);
-  view.unmount();
-  expect(remember).not.toHaveBeenCalled();
-  const loaded = render(<TaskVideo viewer src="clip.webm" startAt={7} onPositionChange={remember} />);
-  metadata();
-  expect(element().currentTime).toBe(7);
-  element().currentTime = 0;
-  loaded.unmount();
-  expect(remember).toHaveBeenLastCalledWith(0);
-});
-
 test("a media write failure reports its cause and draws the real value, then a successful action recovers", () => {
   render(<TaskVideo viewer src="clip.webm" />);
   const recorded = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -200,7 +214,7 @@ test("a media write failure reports its cause and draws the real value, then a s
 });
 
 test("both ranges own focus on pointer start and seek arrows move five seconds independent of length", () => {
-  render(<TaskVideo viewer src="clip.webm" />);
+  render(<TaskVideo viewer src="ranges.webm" />);
   metadata(element(), 8000);
   const seek = screen.getByRole("slider", { name: "Playback position" });
   fireEvent.pointerDown(seek, { pointerType: "touch" });
@@ -212,4 +226,44 @@ test("both ranges own focus on pointer start and seek arrows move five seconds i
   const volume = screen.getByRole("slider", { name: "Volume" });
   fireEvent.pointerDown(volume, { pointerType: "touch" });
   expect(document.activeElement).toBe(volume);
+});
+
+test("a body's video takes the player's keys while the focus is in it, and leaves typing and shortcuts alone", async () => {
+  const open = vi.fn();
+  render(<><TaskVideo src="keys.webm" expand={{ open }} /><input aria-label="note" /></>);
+  metadata(element(), 120);
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  const press = (key: string, more = {}) => fireEvent.keyDown(frame, { key, ...more });
+  await act(async () => { press(" "); });
+  expect(element().paused).toBe(false);
+  await act(async () => { press("k"); });
+  expect(element().paused).toBe(true);
+  press("ArrowRight"); press("ArrowRight"); press("ArrowLeft");
+  expect(element().currentTime).toBe(5);
+  press("m"); expect(element().muted).toBe(true);
+  press(">"); expect(element().playbackRate).toBe(2);
+  press("<"); expect(element().playbackRate).toBe(1);
+  press("f"); expect(open).toHaveBeenCalledTimes(1);
+  press("f", { metaKey: true });
+  fireEvent.keyDown(screen.getByLabelText("note"), { key: "f" });
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+test("the info mark lists the keys as they work here: the arrows move in a body's video, and with Shift where they move between items", async () => {
+  const listed = async () => {
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Keyboard shortcuts" }), { pointerType: "mouse" });
+    const card = await waitFor(() => { const found = document.querySelector("[data-video-keys-card]"); expect(found).toBeTruthy(); return found!; });
+    return [...card.querySelectorAll("dt")].map(name => `${name.textContent}: ${[...name.nextElementSibling!.children].map(key => key.textContent).join(" ")}`);
+  };
+  render(<TaskVideo src="keys-body.webm" />); metadata();
+  // After a key, too, the card leaves the focus in the video, where its keys work.
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  frame.focus();
+  document.documentElement.dataset.input = "keyboard";
+  onTestFinished(() => { delete document.documentElement.dataset.input; });
+  expect(await listed()).toContain("Back / forward 5 s: ← →");
+  expect(document.activeElement).toBe(frame);
+  cleanup();
+  render(<TaskVideo viewer paged src="keys-viewer.webm" />); metadata(element(), 10);
+  expect(await listed()).toEqual(expect.arrayContaining(["Back / forward 1 s: Shift ← →", "Previous / next item: ← →"]));
 });

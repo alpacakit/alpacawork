@@ -111,7 +111,7 @@
 
   /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. The dividers
      are not `* + *`, for the reason at `row-lines` (styles/parts.css). */
-  [data-phone-details] [data-widget-right] > :where(:not(:first-child)) {
+  [data-phone-details] :is([data-widget-right], [data-overview-list]) > :where(:not(:first-child)) {
     border-top: 1px solid var(--line);
   }
 
@@ -122,6 +122,11 @@
   /* Row-ending sections already carry 11px of touch-row breathing room below their last line; tighten bottom padding so dividers look 12px above and below. */
   [data-phone-details] section[data-inbox-widget] {
     padding-block-end: --spacing(1);
+  }
+
+  /* Words have no such room of their own: what stands under them equals what stands over the next heading. */
+  [data-phone-details] [data-inbox-widget] :is([data-card-words], [data-read-failure]) {
+    margin-block-end: --spacing(2);
   }
 
   [data-phone-details] [data-inbox-widget="context"] {
@@ -146,6 +151,11 @@
   [data-phone-details] [data-inbox-widget="stats"] [data-widget-caption],
   [data-phone-details] [data-inbox-widget="checklist"] [data-widget-caption] {
     margin-bottom: 0;
+  }
+
+  /* Words, and the choice over a policy's, bring no room above them as rows do. A day's words stand under the day. */
+  [data-phone-details] section:is([data-inbox-widget="policy"], :has([data-card-guide], [data-read-failure]):not(:has([data-group-day]))) > [data-widget-caption] {
+    margin-bottom: --spacing(2);
   }
 
   /* Role: folding section. Folded it is its heading over its gist, and the heading's press covers the whole section, so
@@ -553,5 +563,5 @@ html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card] {
 /* Outside the layer: whichever part draws the scroller sets its own padding with utility classes. */
 [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
   padding-block-end: calc(var(--phone-panel-footer-h, 0px) + --spacing(2) + var(--phone-panel-header-h, 0px));
-  scroll-padding-block-end: var(--phone-panel-footer-h, 0px);
+  scroll-padding-block-end: calc(var(--phone-panel-footer-h, 0px) + var(--phone-panel-header-h, 0px));
 }

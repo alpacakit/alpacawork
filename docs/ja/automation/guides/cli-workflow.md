@@ -103,7 +103,7 @@ HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automa
 alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
 ```
 
-稼働中の自動化は、保存と同時に新しい版に切り替わります。権限や送信先が増える版と、「新しい版の確認」を確認する（`manual`）にした自動化の版は切り替わらず、手順 4〜6（プレビュー → テスト → 有効化）を実行すると切り替わります。この設定は、全体・プロジェクト（`settings set --key automations.edit_approval`）・自動化個別（`automation approval set`）で変えられます。過去の版を最新版へ戻す場合は `restore` を実行してから有効化します。
+稼働中の自動化は、保存と同時に新しい版に切り替わります。「新しい版の確認」を確認する（`manual`）にした自動化と、版が使う送信先が未登録のときは切り替わらず、手順 4〜6（プレビュー → テスト → 有効化）を実行すると切り替わります。この設定は、全体・プロジェクト（`settings set --key automations.edit_approval`）・自動化個別（`automation approval set`）で変えられます。過去の版を最新版へ戻す場合は `restore` を実行してから有効化します。
 
 ```sh
 DIGEST=ここにversionsで確認したdigestを入れる

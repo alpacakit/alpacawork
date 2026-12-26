@@ -67,7 +67,7 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
     [{ key: work, latestVersion: 1, activeVersion: saved.rows[0]?.activeVersion }]);
   assert.equal(db.prepare("SELECT count(*) AS n FROM change_history WHERE kind='model-rule'").get()?.n, 1);
   const seq = Number(db.prepare("SELECT seq FROM change_history WHERE kind='model-rule'").get()?.seq);
-  assert.deepEqual(readChangeHistory(db, seq, () => true).modelKey, work);
+  assert.deepEqual(readChangeHistory(db, root, seq, () => true).modelKey, work);
   assert.throws(() => db.prepare("UPDATE requests SET model_pick=NULL WHERE id='request'").run(), /immutable/);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

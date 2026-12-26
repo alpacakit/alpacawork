@@ -11,6 +11,8 @@ import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
 import { QUESTION_KINDS } from './task-schema.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { uiLocales } from '@alpacawork/core/ui-language';
+import { canonicalTimeZone } from './personal-settings.js';
 import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonInput, jsonRecord, jsonValue } from './json-value.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
@@ -671,7 +673,7 @@ export const automationIncludesAutomated = (on: ProgramAutomationOn, event?: Aut
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema.describe('Trigger event and filter conditions.'),
   timezone: text(128).optional()
-    .describe('IANA timezone for cron, limits.until, and daily counts (defaults to the host timezone).'),
+    .describe('IANA timezone for cron, limits.until, and daily counts (defaults to the workspace timezone setting, read each time the automation runs).'),
   limits: automationLimitsSchema.describe('Daily run cap, cooldown, timeout, and creation limits.'),
   uses: automationUsesSchema.optional()
     .describe('AI models, HTTP destinations, and coordinator access declared for this automation (defaults to none).'),
@@ -679,13 +681,6 @@ export const automationConfigSchema = z.strictObject({
   .refine(({ on, limits }) => !(automationIncludesAutomated(on) && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
 export type AutomationConfig = z.infer<typeof automationConfigSchema>;
-export type AutomationAccess = { coordinator?: boolean; destinations?: readonly string[] };
-/** Whether a version adds coordinator access or a destination over the running version. */
-export function automationAddsAccess(live: AutomationAccess | null, latest: AutomationAccess): boolean {
-  if (latest.coordinator === true && live?.coordinator !== true) return true;
-  const configured = new Set(live?.destinations ?? []);
-  return (latest.destinations ?? []).some(name => !configured.has(name));
-}
 
 export const automationTaskRecordSchema = namedSchema('TaskRecord', z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp when the record was written.'),
@@ -897,6 +892,16 @@ const sdkRunGetInput = z.strictObject({
   runId: sdkRunId,
 }).describe('Input for runs.get.');
 
+const sdkSettings = {
+  timezone: z.string().refine(value => canonicalTimeZone(value) !== null, 'Expected an IANA timezone')
+    .describe('Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen.'),
+  language: z.enum(uiLocales).describe('Language of the alpacawork screens.'),
+};
+const settingsGetOutput = z.strictObject(sdkSettings).describe('Workspace settings returned by settings.get.');
+const settingsSetInput = z.strictObject(sdkSettings).partial().describe('Input for settings.set. An omitted setting stays as it is.');
+/** The settings the SDK reads and changes, by their key in the personal settings. */
+export type SdkSettings = z.infer<typeof settingsGetOutput>;
+
 export const sdkCommandInputs = {
   taskCreate: sdkTaskCreateInput,
   taskRequest: sdkTaskRequestInput,
@@ -907,6 +912,8 @@ export const sdkCommandInputs = {
   taskGet: sdkTaskGetInput,
   taskList: sdkTaskListInput,
   runGet: sdkRunGetInput,
+  settingsGet: z.strictObject({}),
+  settingsSet: settingsSetInput,
 } as const;
 
 export const sdkCommandOutputs = {
@@ -939,6 +946,9 @@ export const sdkCommandOutputs = {
   taskGet: taskGetOutputSchema,
   taskList: taskListOutputSchema('Matching active tasks, ordered newest first.'),
   runGet: runGetOutputSchema,
+  settingsGet: settingsGetOutput,
+  settingsSet: z.strictObject({ ...sdkSettings, preview: sdkPreviewFalse })
+    .describe('Workspace settings after the change, returned by settings.set.'),
 } as const;
 
 export const automationOperations = {
@@ -989,6 +999,22 @@ export const automationOperations = {
     }),
     phase: 'both', write: false, grant: 'self', record: recordInput,
     description: 'Read today’s live run, task creation, and AI counts in the automation timezone. Task creation is counted within the execution project. Has no input object: its first argument is options (OperationOptions).',
+  },
+  'settings.get': {
+    input: z.strictObject({}),
+    output: settingsGetOutput,
+    phase: 'both', write: false, grant: 'self', record: recordInput,
+    description: 'Read the workspace timezone and screen language. Has no input object: its first argument is options (OperationOptions).',
+  },
+  'settings.set': {
+    input: settingsSetInput,
+    output: z.strictObject({
+      ...sdkSettings,
+      preview: z.boolean().describe('True when simulated during preview; false when the settings were saved.'),
+    }).describe('Workspace settings after the change, returned by settings.set.'),
+    phase: 'run', write: true, grant: 'self', record: recordInput,
+    description: 'Change the workspace timezone, the screen language, or both. A new timezone applies to every automation without config.timezone, the workspace and preview daily AI limits, and quiet hours; ' +
+      'this run keeps the timezone it started with. Throws "invalid" for an unknown timezone or language.',
   },
   'tasks.get': {
     input: z.strictObject({
@@ -1271,6 +1297,7 @@ export const automationDeclarationDocs = {
         destinations: 'Read-only HTTP destination operations.',
         coordinator: 'Read-only coordinator context operations.',
         automation: 'Read this automation’s usage.',
+        settings: 'Read the workspace settings.',
       },
       run: {
         tasks: 'Task read and write operations.',
@@ -1280,6 +1307,7 @@ export const automationDeclarationDocs = {
         destinations: 'HTTP destination read and write operations.',
         coordinator: 'Coordinator operations.',
         automation: 'Operations on this automation itself.',
+        settings: 'Read and change the workspace settings.',
       },
     },
     conditionFields: {
@@ -1597,7 +1625,7 @@ export const automationInheritedApprovalSchema = z.strictObject({
 export type AutomationInheritedApproval = z.infer<typeof automationInheritedApprovalSchema>;
 export const automationApprovalPolicySchema = z.strictObject({
   setting: automationEditApprovalSchema.nullable().describe('Explicit setting at this scope, or null when inheriting from an ancestor scope.'),
-  effective: automationEditApprovalSchema.describe('Effective edit approval mode at this scope: manual (a person enables saved edits) or auto (saved edits apply automatically while running unless permissions or destinations are added).'),
+  effective: automationEditApprovalSchema.describe('Effective edit approval mode at this scope: manual (only a person enables a new version) or auto (saved edits apply automatically while running).'),
   source: automationApprovalSourceSchema,
   inherited: automationInheritedApprovalSchema.nullable().describe('Inherited edit approval mode from ancestor scopes, or null for the global scope.'),
 }).describe('Resolved edit approval setting and inheritance details.');
@@ -1605,12 +1633,13 @@ export type AutomationApprovalPolicy = z.infer<typeof automationApprovalPolicySc
 export const automationEditStatusSchema = z.discriminatedUnion('state', [
   z.strictObject({
     state: z.literal('applied'),
-    by: z.enum(['auto', 'person', 'system']).describe('What enabled the latest version: automatic application on save, a person, or the system.'),
+    by: z.enum(['auto', 'person', 'coordinator', 'ai', 'system'])
+      .describe('What enabled the latest version: automatic application on save, a person, the coordinator, an AI working on a task, or the system.'),
   }),
   z.strictObject({
     state: z.literal('awaiting'),
-    reason: z.enum(['manual', 'permission_change', 'not_running', 'unapplied'])
-      .describe('Why the latest edit version needs a person instead of automatic application.'),
+    reason: z.enum(['manual', 'not_running', 'unapplied'])
+      .describe('Why the latest edit version is not enabled: a person has to enable it (manual), the automation is off (not_running), or it has yet to be enabled (unapplied).'),
   }),
 ]).describe('How the latest edit version stands relative to the live version.');
 export type AutomationEditStatus = z.infer<typeof automationEditStatusSchema>;

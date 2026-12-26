@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationAddsAccess, automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -177,11 +177,3 @@ export type AutomationList = {
 /** A destination it sends to that is not configured yet: it cannot be turned on until entered. */
 export const missingDestination = (version: Version) =>
   (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
-/** Whether a version adds coordinator access or a destination over the running version. */
-export const addsAccess = (version: Version, live?: Version | null) => automationAddsAccess(
-  live ? { coordinator: Boolean(live.facts.coordinator), destinations: live.facts.outside.map(destination => destination.name) } : null,
-  { coordinator: Boolean(version.facts.coordinator), destinations: version.facts.outside.map(destination => destination.name) },
-);
-/** Whether turning a version on waits for the before-on band: a missing destination or added access. */
-export const needsBefore = (version: Version, live?: Version | null) =>
-  missingDestination(version) || addsAccess(version, live);

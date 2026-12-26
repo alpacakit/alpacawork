@@ -4,6 +4,7 @@ import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type Mo
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
 import { scrollMotion } from "@/lib/motion";
+import { scrollToward } from "@/lib/scroll-hub";
 import { type InboxSectionKey } from "./state";
 
 const PEEK_OPEN_DELAY_MS = 120;
@@ -12,7 +13,7 @@ const PANEL = "[data-inbox-right-panel]";
 const PIN = "[data-inbox-right-pin]";
 const FOCUSABLE = ":is(button, a[href], input, select, textarea, [tabindex]):not(:disabled):not([tabindex='-1'])";
 /** What opens a tab of the desk, or names the one already in sight there. */
-const SHOWS_TAB = ":is([data-active], [data-widget-open], [data-widget-body-open])";
+const SHOWS_TAB = ":is([data-active], [data-widget-open], [data-widget-body-open], [data-card-set-up])";
 type ExitCause = "pointer-leave" | "dismiss";
 type PeekState =
   | { phase: "closed"; instant?: boolean }
@@ -263,8 +264,9 @@ export function useRightPeek(pinned: boolean, opened: string) {
       const section = scroll?.querySelector<HTMLElement>(`[data-inbox-widget="${key}"]`);
       if (!scroll || !section) return;
       // Scrolling the section into view can also scroll the page while the panel slides in.
-      const top = scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
-      scroll.scrollTo({ top, behavior });
+      scrollToward(scroll, () => section.isConnected
+        ? scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+        : scroll.scrollTop, behavior);
       if (!byKeyboard) return;
       const first = section.matches(FOCUSABLE) ? section
         : [...section.querySelectorAll<HTMLElement>(FOCUSABLE)].find((element) => element.getClientRects().length);

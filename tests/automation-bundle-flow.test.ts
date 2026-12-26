@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
   automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
+  automationProgramViewResultSchema, automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
@@ -210,6 +210,39 @@ test('the calendar shows the active schedule and past runs, then hides them when
 
   await f.edit('disable', { automation: clock.id, reason: 'Synthetic disable' });
   assert.deepEqual(await calendar(), { entries: [], truncated: false });
+});
+
+test('an automation that names no time zone follows the setting, which an automation can read and change', async t => {
+  const f = await fixture(t);
+  const morning = (timezone?: string): AutomationConfig =>
+    ({ on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone, limits: { perDay: 5 } });
+  const following = await f.enable(await f.create('Follows the setting', summaryBundle(morning(), 'Checked')));
+  const fixed = await f.enable(await f.create('Names its own', summaryBundle(morning('UTC'), 'Checked')));
+  const mover = await f.enable(await f.create('Moves the time zone', bundle(schedule, `
+    /** Move the time zone. */
+    export async function run(_event, aw) {
+      const refused = await aw.settings.set({ timezone: 'Nowhere/Invalid' }).catch(error => error.code);
+      const { language } = await aw.settings.get();
+      const changed = await aw.settings.set({ timezone: 'Pacific/Honolulu' });
+      const read = await aw.settings.get();
+      return { summary: JSON.stringify({ refused, kept: changed.language === language, changed: changed.timezone, read: read.timezone, preview: changed.preview }) };
+    }
+  `)));
+  const read = async (automation: string) =>
+    automationProgramViewResultSchema.parse(await f.request('get', undefined, { automation })).automation;
+  const before = await read(following.id);
+
+  const tried = automationProgramPreviewResultSchema.parse(await f.request('preview', { automation: mover.id, run: true }));
+  assert.match(JSON.stringify(tried), /Pacific\/Honolulu/);
+  assert.equal((await read(following.id)).nextAt, before.nextAt, 'a preview leaves the setting alone');
+
+  await f.runNow(mover.id);
+  const [run] = await eventually(() => f.runs(mover.id), rows => rows[0]?.state === 'done' || rows[0]?.state === 'failed');
+  assert.deepEqual(JSON.parse(String(run!.summary)),
+    { refused: 'invalid', kept: true, changed: 'Pacific/Honolulu', read: 'Pacific/Honolulu', preview: false });
+  const moved = await eventually(() => read(following.id), view => view.nextAt?.endsWith('T19:00:00.000Z') === true);
+  assert.equal(moved.live?.facts.limits.timezone, 'Pacific/Honolulu');
+  assert.equal((await read(fixed.id)).nextAt, fixed.nextAt);
 });
 
 test('saving and listing a destination reveal its host without its credentials', async t => {
@@ -784,7 +817,7 @@ test('edits wait for a person where review is chosen, and automatic setting appl
   assert.deepEqual({ ...history }, { action: 'activated', actor: 'system' });
 });
 
-test('automatic edit approval still requires a person for initial enable, stopped edits, restore, and permission additions', async t => {
+test('automatic edit approval leaves initial enable, stopped edits and restore waiting, and applies an edit that adds access', async t => {
   const f = await fixture(t, false, { verifyAutomationHttp: async () => null });
   const draft = await f.create('Initial enable', summaryBundle(schedule, 'v1'));
   const autoDraft = await f.setApproval(draft, 'auto');
@@ -819,49 +852,18 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.equal(restored.live?.digest, stoppedEdit.latest.digest);
   assert.deepEqual(restored.editStatus, { state: 'awaiting', reason: 'unapplied' });
 
-  // Coordinator access addition requires manual confirmation; removing it auto-applies.
-  const v1 = await f.enable(await f.create('Coordinator access', summaryBundle(schedule, 'v1')));
-  const auto = await f.setApproval(v1, 'auto');
-  const v2 = await f.save(auto, bundle({ ...schedule, uses: { coordinator: true } }, `
-    /** Report one result. */
-    export async function run() { return { summary: 'v2' }; }
-  `));
-  assert.equal(v2.latest.facts.coordinator, true);
-  assert.equal(v2.live?.digest, v1.latest.digest);
-  assert.equal(v2.awaitingEnable, true);
-  assert.equal(v2.needsBeforeEnable, true);
-  assert.deepEqual(v2.editStatus, { state: 'awaiting', reason: 'permission_change' });
-  const listed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
-  assert.equal(listed.automations.find(entry => entry.id === v2.id)?.needsBeforeEnable, true);
-
-  const confirmed = await f.edit('enable', { automation: v2.id, expectedHash: v2.hash, reason: 'Approve coordinator access' });
-  assert.equal(confirmed.live?.digest, v2.latest.digest);
-  assert.deepEqual(confirmed.editStatus, { state: 'applied', by: 'person' });
-  const v3 = await f.save(confirmed, summaryBundle(schedule, 'v3'));
-  assert.equal(v3.live?.digest, v3.latest.digest);
-  assert.deepEqual(v3.editStatus, { state: 'applied', by: 'auto' });
-
-  // Destination addition requires manual confirmation; keeping or reducing destinations auto-applies.
+  // An edit that adds coordinator access or a destination applies like any other; one whose destination is not registered waits.
   await f.request('destination/set', { under: f.project, name: 'alerts', url: 'https://alerts.example.test/hook' });
-  await f.request('destination/set', { under: f.project, name: 'updates', url: 'https://updates.example.test/hook' });
-  const runWith = (destinations: string[], summary: string) => bundle({
-    ...schedule, uses: { destinations },
-  }, `/** Report one result. */\nexport async function run() { return { summary: ${JSON.stringify(summary)} }; }`);
-  const d1 = await f.enable(await f.create('Destination access', runWith(['alerts'], 'd1')));
-  const dAuto = await f.setApproval(d1, 'auto');
-  const d2 = await f.save(dAuto, runWith(['alerts', 'updates'], 'd2'));
-  assert.equal(d2.live?.digest, d1.latest.digest);
-  assert.equal(d2.awaitingEnable, true);
-  assert.equal(d2.needsBeforeEnable, true);
-  assert.deepEqual(d2.editStatus, { state: 'awaiting', reason: 'permission_change' });
-  const dListed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
-  assert.equal(dListed.automations.find(entry => entry.id === d2.id)?.needsBeforeEnable, true);
-  const dConfirmed = await f.edit('enable', { automation: d2.id, expectedHash: d2.hash, reason: 'Approve destination access' });
-  assert.equal(dConfirmed.live?.digest, d2.latest.digest);
-  assert.deepEqual(dConfirmed.editStatus, { state: 'applied', by: 'person' });
-  const d3 = await f.save(dConfirmed, runWith(['alerts'], 'd3'));
-  assert.equal(d3.live?.digest, d3.latest.digest);
-  assert.deepEqual(d3.editStatus, { state: 'applied', by: 'auto' });
+  const runWith = (uses: object, summary: string) => bundle({ ...schedule, uses },
+    `/** Report one result. */\nexport async function run() { return { summary: ${JSON.stringify(summary)} }; }`);
+  const v1 = await f.enable(await f.create('Added access', summaryBundle(schedule, 'v1')));
+  const v2 = await f.save(v1, runWith({ coordinator: true, destinations: ['alerts'] }, 'v2'));
+  assert.equal(v2.live?.digest, v2.latest.digest);
+  assert.deepEqual(v2.editStatus, { state: 'applied', by: 'auto' });
+  const v3 = await f.save(v2, runWith({ destinations: ['alerts', 'updates'] }, 'v3'));
+  assert.equal(v3.live?.digest, v2.latest.digest);
+  assert.equal(v3.needsBeforeEnable, true);
+  assert.deepEqual(v3.editStatus, { state: 'awaiting', reason: 'unapplied' });
 
   // Global & project inheritance propagates to automations without individual override, and individual override wins.
   const saved = async (response: Promise<Response>) => {

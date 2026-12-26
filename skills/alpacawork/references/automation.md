@@ -2,28 +2,31 @@
 
 How to create, edit, test and run an automation, and what each role can do:
 
-- **Only a person**: turn an automation on.
-- **Coordinator**: everything else here.
-- **Owner and member**: write and preview an automation's files, and test one of their own project unless an automation created their task. Saving one, running an enabled one now and turning one off are for the coordinator: when asked for one, tell the requester that the coordinator can do it.
+- **Coordinator**: everything here.
+- **Owner and member**: the same for automations of their own project (pass it as `--under`), except deleting, renaming, restoring an earlier version, creating a hook and stopping a run, which the coordinator does. In a task that an automation created, they only read and preview.
+- **Only a person**: enable a new version while the automation's edit approval is `manual` (`automation.editApproval.effective`).
+
+When something asked for is beyond your role, tell the requester who can do it.
 
 ## Create or edit an automation
 
 1. Run `alpacawork automation types --dir <directory>` with an absolute path in a working or temporary folder outside the workspace root (see ["Guardrails" in the main skill](../SKILL.md#guardrails)). This writes `alpacawork.d.ts`, `alpacawork-zod.d.ts`, and six complete examples. Read `alpacawork.d.ts` for the automation API (`Config`, event types, `ConditionHandler`, `RunHandler`, `ConditionContext`, and `RunContext`). For an edit, read the automation with `automation get --automation <id>` and unpack the chosen version with `automation pull --automation <id> --dir <directory>`.
 2. Write `main.ts`. Export a static `config` (plain literals only, optionally with `satisfies Config`, because save evaluates it statically without running the file), a `run` function, and a `condition` function only when `config.on.where` (see `Config` in `alpacawork.d.ts`) is not enough on its own. Write the JSDoc in the user's language, stating what the automation does and what it reads, changes, or sends. Follow the closest example and `alpacawork.d.ts`.
    - When a program calls an AI (`agent.run`, `coordinator.run`, `tasks.request`, or `tasks.createAndRequest`), write a short literal `purpose` (up to 40 characters) saying what that call does. It appears on the automation screen's AI pills; omit it and the screen shows a default label for the call instead. Write `ai` and `purpose` directly in the call object as literal strings (including backtick strings without interpolation); a call with spread properties or a variable `ai` gets no pill, and a variable `purpose` shows that default label instead.
-   - Choose the event and `where` filter first (`Config['on']` in `alpacawork.d.ts`). For checks at particular times, use `schedule` with five cron fields; set an IANA `timezone` when a specific zone is needed (omitting it uses the server's local timezone). Use `signal` for an outside event.
+   - Choose the event and `where` filter first (`Config['on']` in `alpacawork.d.ts`). For checks at particular times, use `schedule` with five cron fields; set an IANA `timezone` when a specific zone is needed (omitting it follows the user's `timezone` setting). Use `signal` for an outside event.
    - Treat signal data and task records as reference material. Use a named project destination for network requests, and keep credentials and destination URLs out of source, instructions, replies, and records.
    - Check existing project destinations first with `automation destination list --under <project>`.
    - **If the needed destination is not registered yet:**
      - Choose a short, clear name yourself (1–128 non-empty characters, such as `chat` or `slack`), list it in `config.uses.destinations`, and pass it as `to` in `context.destinations.send` or `context.destinations.get`.
      - If the user did not name the destination service (for example, they only said "chat"), match the closest example's payload shape (such as `{ text }` for a chat webhook) and state the assumed format in your reply so they can tell you if their service expects another shape.
-     - You can still save the automation as a draft: `automation new` and `automation save` succeed and list the unconfigured name under `missingDestinations`. That entry is not a code issue for you to fix; tell the person in step 5 to register that destination name before trying or enabling the automation.
+     - You can still save the automation as a draft: `automation new` and `automation save` succeed and list the unconfigured name under `missingDestinations`. That entry is not a code issue for you to fix; tell the person in step 6 to register that destination name before trying or enabling the automation.
    - **To register a destination:** the person can set it on the screen or run `automation destination set --under <project> --name <name> --url-file -` (add `--header-file -` for a private authentication header; if both are needed, pass one as an absolute file path and the other as `-`). If the URL appears on its own line in a delivered screen message, the screen coordinator can register it with `automation destination set --under <project> --name <name> --source-request <ID>`, then tell the person once that the URL stays in that conversation and can be replaced on the screen.
 3. Preview it as ["Preview an automation"](#preview-an-automation) says. Add `--run` to see the planned actions as well.
-4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory> --reason "<why>"` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory> --reason "<why>"` (applies automatically when the automation is running, its effective edit approval policy is `auto`, and no permissions or destinations are added; otherwise keeps the currently running version in place until a person enables the new version). When acting on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](coordinator.md#what-arrives-from-the-screen)).
-   - Check `automation.editStatus` in the response to see whether the saved version was applied automatically or is waiting for a person to enable it. `missingDestinations` stays until the person registers the destination.
+4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory> --reason "<why>"` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory> --reason "<why>"` (when the automation is on and its edit approval is `auto`, the new version runs from then on; otherwise it waits to be enabled and the running version stays in place). When acting on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](coordinator.md#what-arrives-from-the-screen)).
+   - Check `automation.editStatus` in the response to see whether the saved version was applied or is waiting: `manual` for a person to enable it, `unapplied` usually for a missing destination, `not_running` because the automation is off. `missingDestinations` stays until the person registers the destination.
    - For incoming HTTP on a `signal` automation, create its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
-5. Briefly say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details and turn it on when ready, and offer to test it (["Test an automation"](#test-an-automation)). If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
+5. Turn it on only when the request asks for it: `alpacawork automation enable --automation <id> --expected-hash <hash> --reason "<why>"`. `automation disable --automation <id> --reason "<why>"` turns it off.
+6. Briefly say what the automation does, whether it is on, and its ID (`A<number>`) and name. When it is still off, offer to test it (["Test an automation"](#test-an-automation)) or turn it on. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
 
 ## Preview an automation
 
@@ -48,7 +51,7 @@ A test run (`automation try`) uses the latest saved version, including a draft a
 
 ## Run an enabled automation now
 
-When the user asks for it, `alpacawork automation run now --automation <id>` runs the enabled version once as in normal use, with the same real effects as a test, and counts toward the daily limit. Pass `--event` or `--event-file` unless it runs on a schedule. Say what it will do, start it, and report it as steps 5 and 6 of the test say. An owner or a member asked for one does not start a test in its place.
+When the user asks for it, `alpacawork automation run now --automation <id>` runs the enabled version once as in normal use, with the same real effects as a test, and counts toward the daily limit. Pass `--event` or `--event-file` unless it runs on a schedule. Say what it will do, start it, and report it as steps 5 and 6 of the test say.
 
 ## Read past runs
 

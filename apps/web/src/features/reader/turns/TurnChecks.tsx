@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
+import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -223,14 +224,14 @@ function CheckItemRow({
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-1.5 text-xs">
+        <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
           <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
           </span>
-          {/* Short of room, the folder gives way before the name of the AI does. */}
-          <CheckFolderTag path={path} className="min-w-8 shrink-[9999]" />
+          {/* Short of room, the folder gives way first; then the name of the AI takes a line of its own. */}
+          {path && <span className="flex max-w-max min-w-8 grow basis-8"><CheckFolderTag path={path} /></span>}
           {tag && (
             <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
               {tag.label}
@@ -727,7 +728,8 @@ export function PastTurnCheckFooter({
 }
 
 const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press narrow:min-h-11";
-const TURN_INDEX_DETAILS = "px-0.5 pb-2";
+// Positioned, so that the rows' words for a screen reader are cut off with them and a folded turn leaves no room to scroll.
+const TURN_INDEX_DETAILS = "relative px-0.5 pb-2";
 
 function EarlierChecks({
   items,
@@ -765,35 +767,39 @@ function EarlierChecks({
   );
 }
 
-function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
+function TurnSummaryRow({ row, says, focused, beside, fold }: {
   row: IndexedTurn;
   /** The turn's time the row says: when it began, or how long its checks took. */
   says: "began" | "took";
-  onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
-  open?: boolean;
-  /** Folded over an unread check. */
-  unread?: boolean;
+  /** Leaves its first line's end to a button that stands over it. */
+  beside: boolean;
+  /** Its checks fold under the row; a turn that checked nothing has none. */
+  fold?: {
+    open: boolean;
+    /** Folded over an unread check. */
+    unread: boolean;
+    onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  };
 }) {
   const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
-  const end = onClick && (
+  const end = fold && (
     <>
-      {unread && <span className="flex flex-none items-center"><NewDot aria-hidden="true" /><UnreadWord /></span>}
-      <span className={TURN_HEADER_END}>
-        {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
-      </span>
+      {fold.unread && <span className="flex flex-none items-center"><NewDot aria-hidden="true" /><UnreadWord /></span>}
+      <span className={TURN_HEADER_END}><DisclosureChevron open={fold.open} /></span>
     </>
   );
   const content = (
     <>
-      <TurnRowHead number={row.number} live={row.live} at={says === "began" ? row.from : null} title={title} quiet={!row.title} />
+      <TurnRowHead number={row.number} live={row.live} at={says === "began" ? row.from : null} title={title} quiet={!row.title} beside={beside} />
       <TurnCheckBand counts={countsOf(row.checks)} tookMs={says === "took" ? row.checks.tookMs : null} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );
-  if (!onClick) {
+  const here = { "data-turn-focused": focused || undefined, "aria-current": focused ? "location" as const : undefined };
+  if (!fold) {
     return (
-      <div data-turn-accordion-static={row.key} className={TURN_SUMMARY_ROW}>
+      <div data-turn-accordion-static={row.key} {...here} className={`${TURN_SUMMARY_ROW} data-[turn-focused]:bg-tint`}>
         {content}
       </div>
     );
@@ -801,12 +807,10 @@ function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
   return (
     <button
       type="button"
-      data-turn-index-row={open === undefined ? row.key : undefined}
-      data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
-      data-turn-focused={focused || undefined}
-      aria-current={focused ? "location" : undefined}
-      aria-expanded={open}
-      onClick={onClick}
+      data-turn-accordion-toggle={row.key}
+      {...here}
+      aria-expanded={fold.open}
+      onClick={fold.onToggle}
       className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-press focus-inset narrow:min-h-11`}
     >
       {content}
@@ -814,31 +818,36 @@ function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
   );
 }
 
-function AccordionTurnRow({ row, open, unread, onToggle, onSelectItem }: {
-  row: IndexedTurn;
-  open: boolean;
-  unread?: Unread;
-  onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onSelectItem: OpenCheck;
-}) {
-  if (row.checks.total === 0) {
-    return <TurnSummaryRow row={row} says="took" />;
-  }
+/**
+ * Goes to the turn in History. It stands over the end of the turn row's first line, as a button cannot hold another. On a
+ * phone, where the button is larger, it reaches past the end so that its icon stays over the fold's chevron.
+ */
+function TurnJump({ onClick }: { onClick: () => void }) {
+  const { t } = useTurnWords();
+  const label = t("turns.checklist.turnView.showInHistory");
   return (
-    <>
-      <TurnSummaryRow row={row} says="took" onClick={onToggle} open={open} unread={!open && turnUnread(row, unread)} />
-      <DisclosureBody open={open}>
-        <div className={TURN_INDEX_DETAILS}>
-          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} unread={unread} showTook={row.checks.tookMs !== null} />
-        </div>
-      </DisclosureBody>
-    </>
+    <Button type="button" variant="quiet" size="icon" data-turn-jump aria-label={label} title={label} onClick={onClick}
+      className="focus-inset absolute end-0 top-1.5 narrow:-end-1 narrow:top-1">
+      <Icon name="history" className="size-4" />
+    </Button>
   );
 }
 
+type TurnFolds = { taskId: string | undefined; /** None until a turn to open on is there. */ open: ReadonlySet<string> | null; asked: number | null };
+
+/** What the `tab` keeps outside itself: it is unmounted while another tab, or a check opened from it, is read. */
+export type TurnOpening = {
+  /** A press that asked for the list: opened on one turn, or on the newest with checks. The same turn can be asked for again. */
+  asked: { turnKey?: string; nonce: number } | null;
+  onShown: (nonce: number) => void;
+  /** The turns that stood open when the list was last read. */
+  kept?: readonly string[];
+  onFolds: (open: string[]) => void;
+};
+
 /**
- * Turn-by-turn checks for the turn list tab and the phone's details: `index` draws one summary row per turn, which jumps
- * to the turn in History; `accordion` expands each turn in place.
+ * Turn-by-turn checks, each turn's folded under its row. The `tab` is about the turns: it opens on one, shows all of its
+ * checks, and goes to a turn in History. The phone's `overview` starts folded and says how long the checks took.
  */
 export function TurnCheckIndexList({
   checklist,
@@ -853,10 +862,11 @@ export function TurnCheckIndexList({
   onSelectItem,
   onJumpTurn,
   focusedTurn,
+  opening,
 }: {
   checklist: TaskChecklistView | null | undefined;
   turns: readonly TurnBoundary[];
-  mode: "index" | "accordion";
+  mode: "tab" | "overview";
   taskId?: string;
   initialVisibleTurns?: number;
   hasOlderTurns?: boolean;
@@ -865,51 +875,77 @@ export function TurnCheckIndexList({
   unread?: Unread;
   onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
-  focusedTurn?: string | null;
+  focusedTurn?: string;
+  opening?: TurnOpening;
 }) {
   const { t } = useTurnWords();
+  const list = useRef<HTMLDivElement>(null);
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
-  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string> }>(() => ({
-    taskId,
-    keys: new Set(),
-  }));
-  if (openState.taskId !== taskId) {
-    setOpenState({ taskId, keys: new Set() });
+  const asked = opening?.asked ?? null;
+  const newest = visible.find(row => row.checks.total > 0)?.key;
+  const [folds, setFolds] = useState<TurnFolds>(() => ({ taskId, open: opening?.kept ? new Set(opening.kept) : null, asked: null }));
+  let next = folds.taskId === taskId ? folds : { taskId, open: null, asked: null };
+  if (mode === "tab" && (!next.open || (asked && asked.nonce !== next.asked))) {
+    // Opened only when asked: a turn that comes in while the list is read stays folded and moves nothing.
+    const turn = asked ? asked.turnKey ?? newest : focusedTurn ?? newest;
+    if (turn) next = { taskId, open: new Set([...(next.open ?? []), turn]), asked: asked?.nonce ?? null };
   }
+  if (next !== folds) setFolds(next);
+  const open = next.open;
+
+  const onFolds = opening?.onFolds;
+  useEffect(() => { if (open) onFolds?.([...open]); }, [open, onFolds]);
+
+  // The turn the list opens on comes into view with its checks, once per press. Its History button only marks a row, which stays put.
+  const target = asked ? asked.turnKey ?? newest : focusedTurn;
+  const waiting = !index || (!!target && !visible.some(row => row.key === target));
+  const placed = useRef(!!opening?.kept);
+  const nonce = asked?.nonce, onShown = opening?.onShown;
+  // Not a layout effect: a phone's panel measures its head in one of its own, and the room at the list's end depends on it.
+  useEffect(() => {
+    if (waiting || (nonce === undefined && placed.current)) return;
+    if (target) list.current?.querySelector(`[data-turn-index-row="${CSS.escape(target)}"]`)?.scrollIntoView?.({ block: "nearest" });
+    placed.current = true;
+    if (nonce !== undefined) onShown?.(nonce);
+  }, [target, waiting, nonce, onShown]);
+
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
-    setOpenState(current => {
-      const next = new Set(current.keys);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return { ...current, keys: next };
+    setFolds(current => {
+      const turned = new Set(current.open);
+      if (!turned.delete(key)) turned.add(key);
+      return { ...current, open: turned };
     });
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
+  const renderRow = (row: IndexedTurn) => {
+    const open = !!next.open?.has(row.key);
+    return (
+      <li key={row.key} data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="" className="relative py-1">
+        <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
+          fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
+        {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}
+        {row.checks.total > 0 && (
+          <DisclosureBody open={open}>
+            <div className={TURN_INDEX_DETAILS}>
+              <TurnCheckList checks={row.checks} cap={mode === "tab" ? Infinity : 6} onSelectItem={onSelectItem} unread={unread}
+                showTook={mode === "overview" && row.checks.tookMs !== null} />
+            </div>
+          </DisclosureBody>
+        )}
+      </li>
+    );
+  };
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className="my-0 list-none p-0">
-      {rows.map(row => (
-        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
-          {mode === "index" ? (
-            <TurnSummaryRow row={row} says="began" focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
-          ) : (
-            <AccordionTurnRow
-              row={row}
-              open={openState.keys.has(row.key)}
-              unread={unread}
-              onToggle={event => toggleTurn(row.key, event)}
-              onSelectItem={onSelectItem}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+    <ul data-turn-index-list className="my-0 list-none p-0">{rows.map(renderRow)}</ul>
   );
+  // What stands under the rows moves down with them. Outside the fold, older turns come in under it, which moves nothing:
+  // it takes the last turn's name, so it is placed anew under them.
   const footer = (
-    <>
+    <div data-motion-key={foldOlder ? "foot" : `foot:${visible.at(-1)?.key ?? ""}`}>
       {hasOlderTurns && onLoadOlder && (
         <div className="turn-index-footer py-1">
           <button
@@ -924,22 +960,24 @@ export function TurnCheckIndexList({
         </div>
       )}
       {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} unread={unread} onSelectItem={onSelectItem} />}
-    </>
+    </div>
   );
   return (
-    <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
+    <div ref={list} data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
-        <WidgetDisclosure
-          key={taskId}
-          data-turn-older-toggle
-          label={t("turns.checklist.turnView.olderTurns")}
-          count={hasOlderTurns ? `${rest.length}+` : rest.length}
-          fresh={unread && (rest.some(row => turnUnread(row, unread)) || index.earlier.some(({ id }) => unread(id)))}
-        >
-          {renderRows(rest)}
-          {footer}
-        </WidgetDisclosure>
+        <div data-motion-key="older">
+          <WidgetDisclosure
+            key={taskId}
+            data-turn-older-toggle
+            label={t("turns.checklist.turnView.olderTurns")}
+            count={hasOlderTurns ? `${rest.length}+` : rest.length}
+            fresh={unread && (rest.some(row => turnUnread(row, unread)) || index.earlier.some(({ id }) => unread(id)))}
+          >
+            {renderRows(rest)}
+            {footer}
+          </WidgetDisclosure>
+        </div>
       ) : footer}
     </div>
   );

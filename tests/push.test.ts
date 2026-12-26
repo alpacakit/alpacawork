@@ -166,7 +166,7 @@ describe('serve', () => {
       const fixture = noticeFixture('review', 'T2', at, '報告の題 / Report title');
       await store.observe([fixture.task], fixture.balls, settings, now);
       await store.tick(now, { state: 'away', until: null }, null, 'ja');
-      assert.deepEqual(delivered, [{ title: 'T2 Task T2', body: '要確認：報告の題 / Report title', url: '/?task=T2', tag: 'T2:LT2' }]);
+      assert.deepEqual(delivered, [{ title: 'T2 Task T2', body: '要確認: 報告の題 / Report title', url: '/?task=T2', tag: 'T2:LT2' }]);
     } finally { await store.close(); }
   });
 
@@ -414,7 +414,7 @@ describe('serve', () => {
     await store.observe([one, two], balls, pushSettings());
     await store.tick(Date.parse('2026-10-14T00:01:00Z'), { state: 'away', until: null });
     assert.equal(delivered.length, 1);
-    assert.equal(delivered[0]!.title, '2 updates');
+    assert.equal(delivered[0]!.title, '2 notifications');
     assert.equal(delivered[0]!.url, '/');
     assert.ok(pushFile().events.every(event => !event.pending));
 
@@ -514,9 +514,9 @@ describe('serve', () => {
     const current = await (await fetch(base + '/api/commands/settings/get')).json() as { revision: string };
     // A setting other than the daily quiet hours, so the one-hour pause below cannot run into them at any time of day.
     const changed = await post(base, '/api/commands/settings/set', { key: 'push.awayAfter', value: '10',
-      timeZone: 'Asia/Tokyo', expectedRevision: current.revision }, saving());
+      expectedRevision: current.revision }, saving());
     assert.equal(changed.status, 200);
-    assert.equal((changed.json() as { values: Record<string, unknown> }).values['push.timeZone'], 'Asia/Tokyo');
+    assert.equal((changed.json() as { values: Record<string, unknown> }).values['push.awayAfter'], '10');
     const absolute = await post(base, '/api/commands/settings/set', { key: 'push.mutedUntil',
       value: '2026-10-14T22:00:00.000Z', expectedRevision: (changed.json() as { revision: string }).revision }, saving());
     assert.equal(absolute.status, 400, 'clients cannot set the pause deadline directly');
@@ -524,7 +524,7 @@ describe('serve', () => {
       value: '2099-01-01T00:00:00.000Z', expectedRevision: (changed.json() as { revision: string }).revision }, saving());
     assert.equal(quietBypass.status, 400, 'clients cannot bypass daily quiet hours');
     const before = Date.now();
-    const paused = await post(base, '/api/presence/pause', { duration: 'hour', timeZone: 'Asia/Tokyo' });
+    const paused = await post(base, '/api/presence/pause', { duration: 'hour' });
     assert.equal(paused.status, 200);
     const pauseStatus = paused.json() as { state: string; until: string };
     assert.equal(pauseStatus.state, 'muted');
@@ -540,8 +540,7 @@ describe('serve', () => {
     assert.equal((resumed.json() as { state: string }).state, 'away');
     assert.equal(((await (await fetch(base + '/api/commands/settings/get')).json()) as
       { values: Record<string, unknown> }).values['push.mutedUntil'], null);
-    assert.equal((await post(base, '/api/presence/pause', { duration: 'invalid', timeZone: 'Asia/Tokyo' })).status, 400);
-    assert.equal((await post(base, '/api/presence/pause', { duration: 'hour', timeZone: 'Invalid/Zone' })).status, 400);
+    assert.equal((await post(base, '/api/presence/pause', { duration: 'invalid' })).status, 400);
   });
 
   test('the public host is accepted only with its https origin; manual notify route is absent', async () => {
@@ -599,7 +598,7 @@ describe('serve', () => {
     assert.match(html, new RegExp(`name="theme-color" media="\\(prefers-color-scheme: dark\\)" content="${colors.dark}"`));
     // The installed app keeps the manifest's colours, so they follow the saved theme, not one visit's choice.
     const settings = createPersonSettings(root);
-    await settings.set('theme', 'dark', (await settings.get()).revision);
+    await settings.save({ theme: 'dark' }, (await settings.get()).revision);
     const dark = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
     assert.equal(dark.name, 'alpacawork');
     assert.equal(dark.short_name, 'alpacawork');

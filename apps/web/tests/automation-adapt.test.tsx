@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { AutomationVersion } from "@alpacawork/contract/automation-program";
+import { automationOperations, type AutomationVersion } from "@alpacawork/contract/automation-program";
 import { listRowFromAutomation, toList, toPreview, toRunDetail, toVersion } from "../src/features/automations/adapt";
 import { writtenEvent } from "../src/features/automations/data";
 import { automation, serverPreview } from "./automation-fixture";
@@ -221,7 +221,7 @@ test("task write operations render human-readable text for live, preview, and fa
   ];
   const lines = cases.map(op => operationText(t, op, facts));
   expect(lines).toEqual([
-    "Create task “Audit” and assign to AI",
+    "Create task \"Audit\" and assign to AI",
     "Created task T4 and assigned to AI",
     "Assign the new task to sol(high)",
     "Send a request to T7",
@@ -235,4 +235,18 @@ test("task write operations render human-readable text for live, preview, and fa
   for (const line of lines) {
     expect(line).not.toMatch(/tasks\.(create|createAndRequest|request|stop)/);
   }
+});
+
+test("every kind of write reads as a plan and as a failure, never by its internal name", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations") as never;
+  const { operationText } = await import("../src/features/automations/words");
+  const planned = (name: string, failed = false) => ({ name, target: name.startsWith("tasks.") ? "T7" : "hook", input: { title: "Audit" },
+    replaced: true, result: null, code: null, failed, usage: null });
+  for (const name of Object.entries(automationOperations).filter(([, spec]) => spec.write).map(([name]) => name)) {
+    expect(operationText(t, planned(name)), name).not.toContain(name);
+    expect(operationText(t, planned(name, true)), name).toMatch(/^Could not /);
+  }
+  expect(operationText(t, planned("coordinator.run"))).toBe("Run the coordinator, which creates and requests tasks as needed");
 });

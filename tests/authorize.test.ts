@@ -185,12 +185,12 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone })),
   ...(['automation.destination.list', 'automation.input'] as const)
     .map(act => ({ act, action: { name: act }, task: project, allow: everyone.filter(who => who !== 'foreign') })),
-  ...(['automation.signal', 'automation.try'] as const).map(act => ({ act, action: { name: act }, task: project,
+  ...(['automation.signal', 'automation.try', 'automation.new', 'automation.save', 'automation.enable', 'automation.disable',
+    'automation.run.now'] as const).map(act => ({ act, action: { name: act }, task: project,
     allow: everyone.filter(who => who !== 'foreign' && who !== 'heldParent') })),
-  ...(['automation.save', 'automation.rename', 'automation.new', 'automation.disable', 'automation.restore',
-    'automation.delete', 'automation.hook.new', 'automation.run.stop', 'automation.run.now'] as const)
+  ...(['automation.rename', 'automation.restore', 'automation.delete', 'automation.hook.new', 'automation.run.stop'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
-  ...(['sdk.write', 'automation.enable', 'automation.approval.set', 'automation.destination.set',
+  ...(['sdk.write', 'automation.approval.set', 'automation.destination.set',
     'automation.hook.rotate', 'automation.hook.delete', 'automation.hook.get'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: ['human'] as Who[] })),
   ...(['automation.operate', 'automation.destination.set.from_request', 'coordinator.memo'] as const)

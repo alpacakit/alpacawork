@@ -8,13 +8,13 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
-import { isAutomationCaller, type Caller } from '../control/authorize.js';
+import { isAutomationCaller, type Action, type Caller } from '../control/authorize.js';
 import { taskEventTail } from '../control/task-history.js';
 import { readTask } from '../control/task-store.js';
 import { eventActors } from './events.js';
 import { signalFilterMiss } from './bundle-events.js';
 import { appendBundleSignal, bundleLimit, enqueueBundleRun } from './bundle-runs.js';
-import { bundleVersion, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
+import { bundleVersion, runnableConfig, type BundleAutomation } from './bundle-store.js';
 
 const MINUTE_MS = 60_000;
 const MAX_TRIGGER_REQUESTS = { workspace: 60, automation: 12 };
@@ -99,11 +99,13 @@ export function canonicalTriggerJson(value: AutomationSignalData[string]): strin
   return JSON.stringify(value);
 }
 
-/** What a Run may start: an automation of its own project, unless an automation created its Task (that could loop). */
-export function startTarget(db: DatabaseSync, id: string, caller: Caller, action: 'automation.signal' | 'automation.try'): string | null {
-  const { project } = readBundleAutomation(db, id);
+/**
+ * The project the command table decides on when someone makes, changes or starts an automation of `project`. A Run of a
+ * task an automation created does none of these, since its automation could then keep starting itself.
+ */
+export function automationTarget(db: DatabaseSync, project: string | null, caller: Caller, action: Action['name']): string | null {
   if (caller.kind === 'run' && taskOrigin(readTask(db, caller.taskId, 'none').meta.log))
-    throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot start an automation',
+    throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot create, change or start an automation',
       { action });
   return project;
 }
@@ -116,13 +118,13 @@ function signalSender(db: DatabaseSync, caller: Caller): SignalSender {
 }
 
 /** The caller has passed the command table in this same transaction, including for replays. */
-export function receiveSignal(db: DatabaseSync, automation: BundleAutomation, input: CommandInput<'automation/signal'>,
+export function receiveSignal(db: DatabaseSync, root: string, automation: BundleAutomation, input: CommandInput<'automation/signal'>,
   caller: Caller, opId: string, now: Date): AutomationSignalResult {
-  return acceptSignal(db, automation, input.data ?? null, signalSender(db, caller), input.key ?? opId, now, input.key ?? null);
+  return acceptSignal(db, root, automation, input.data ?? null, signalSender(db, caller), input.key ?? opId, now, input.key ?? null);
 }
 
 /** HTTP hooks and commands both commit the signal and its retry receipt here. */
-export function acceptSignal(db: DatabaseSync, automation: BundleAutomation, data: AutomationSignalData[string] | null,
+export function acceptSignal(db: DatabaseSync, root: string, automation: BundleAutomation, data: AutomationSignalData[string] | null,
   by: SignalSender, key: string, now: Date, publicKey: string | null = key): AutomationSignalResult {
   const reference = { id: automation.id, project: automation.project };
   assertSignalDepth(data);
@@ -153,14 +155,14 @@ export function acceptSignal(db: DatabaseSync, automation: BundleAutomation, dat
   const at = now.toISOString(), id = randomUUID();
   const item = { at, by, key: publicKey, data };
   const signal = event.event.parse({ kind, ref: id, at, manual: false, count: 1, firstAt: at, lastAt: at, items: [item] });
-  const limit = bundleLimit(db, automation, version.config, now);
+  const limit = bundleLimit(db, automation, runnableConfig(root, version.config), now);
   // A coalesced receipt may wait out the cooldown or the previous task; a single event is decided now.
   const refusal = !event.coalesce
     ? automationTriggerMatches(trigger, signal) ? limit : signalFilterMiss
     : limit?.kind === 'automation_expired' || limit?.kind === 'daily_limit' ? limit : null;
-  const receipt = event.coalesce && !refusal ? appendBundleSignal(db, automation, kind, id, item, now)
+  const receipt = event.coalesce && !refusal ? appendBundleSignal(db, root, automation, kind, id, item, now)
     : { status: refusal ? 'skipped' as const : 'accepted' as const,
-        number: enqueueBundleRun(db, automation, version.digest, signal, 'live', now, refusal).number };
+        number: enqueueBundleRun(db, root, automation, version.digest, signal, 'live', now, refusal).number };
   const reasonKind = refusal?.kind ?? null;
   db.prepare(`INSERT INTO automation_signal_receipts(automation_id,key,id,fingerprint,run_number,at,status,reason_kind,settled_at)
     VALUES (?,?,?,?,?,?,?,?,?)`).run(automation.uuid, delivery, id, fingerprint, receipt.number, at, receipt.status, reasonKind, refusal ? at : null);

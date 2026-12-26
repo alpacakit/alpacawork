@@ -43,7 +43,7 @@ Read the file for your role, and the others according to the situation.
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
 | Owner and member | When you start a task, check an item, are named to review checklist items, get an NG or findings to fix, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind | [Checklists](references/checklist.md) |
-| Coordinator, owner and member | When a request or a question is about an automation or a destination it sends to (creating, testing, turning off, registering, what a run did) | [Automations](references/automation.md) |
+| Coordinator, owner and member | When a request or a question is about an automation or a destination it sends to (creating, changing, testing, turning on or off, registering, what a run did) | [Automations](references/automation.md) |
 | Coordinator | When asked what settings can change, or when reading or changing settings, including the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 

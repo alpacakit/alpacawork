@@ -1,6 +1,6 @@
 import { NewDot } from "@/components/ui/new-mark";
 import { drillWords, listTitle } from "@/features/analysis/lists";
-import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -11,11 +11,12 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
+import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, type AddedTab } from "./state";
+import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
 import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
@@ -477,7 +478,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
     const owner = tabOwner(task, activeTab);
     return <>
       {task !== ANALYSIS_DESK && <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>}
-      <OpenTaskTurnsBody key={owner} taskId={owner} focusedTurn={activeTab.turnKey} />
+      <DeskTabReading key={`${task}:${owner}`} desk={desk} tabId={tabId(activeTab)}><OpenTaskTurnsBody taskId={owner} focusedTurn={activeTab.turnKey} /></DeskTabReading>
     </>;
   }
 
@@ -535,23 +536,25 @@ function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; 
 function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTurn?: string }) {
   const { t } = useTranslation("reader");
   const { turns, checklist, hasOlderTurns, checksLoading, turnsLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId, focusedTurn);
-  const list = useRef<HTMLDivElement>(null);
-  const hasFocusedRow = !!checklist && turns.some(turn => turn.key === focusedTurn);
-  useLayoutEffect(() => {
-    if (hasFocusedRow) list.current?.querySelector("[data-turn-focused]")?.scrollIntoView?.({ block: "nearest" });
-  }, [hasFocusedRow, focusedTurn]);
+  const asked = useInboxStore(state => state.turnsAsked?.taskId === taskId ? state.turnsAsked : null);
+  const onShown = useInboxStore(state => state.finishTurnsAsked);
+  const { initial, note } = useViewerReading();
+  // Asked for, the list goes to that turn instead of where it was last read.
+  const [place] = useState(() => asked ? { ...initial, scroll: undefined } : initial);
+  const scroll = useComposedRefs<HTMLDivElement>(useViewerScroll({ initial: place, note }), measureScrollGutter);
+  const onFolds = useCallback((unfolded: string[]) => note({ unfolded }), [note]);
 
   const hasTurns = !!checklist && (turns.length > 0 || hasOlderTurns);
   return (
     // The rows hang: their ground reaches past the line their words stand on.
-    <div ref={measureScrollGutter} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
-      <div ref={list} data-reading-column="" className={COLUMN.body}>
-        {hasTurns ? <TurnWordsScope>
-          <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"
-            focusedTurn={focusedTurn} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
+    <div ref={scroll} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
+      <div data-reading-column="" className={COLUMN.body}>
+        {hasTurns ? <TurnWordsScope><NewsList deps={[turns, checklist]}>
+          <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="tab"
+            focusedTurn={focusedTurn} opening={{ asked, onShown, kept: place?.unfolded, onFolds }} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-        </TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
+        </NewsList></TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
           : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
         {failure && <ReadFailure error={failure} retry={retry} />}
       </div>

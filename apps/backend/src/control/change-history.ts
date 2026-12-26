@@ -9,7 +9,7 @@ import {
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import {
-  bundleLimits, configAccess, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, type SavedVersion,
+  bundleLimits, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
 } from '../automations/bundle-store.js';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
@@ -290,14 +290,15 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
 
 /**
  * What a saved version's code declares, one value per history field. Structured values are JSON that the screen words.
+ * A version whose code names no time zone shows the workspace's, as it runs.
  * It reads only these, since a version saved under an earlier contract can lack what running one needs.
  */
-function automationVersionValues(db: DatabaseSync, uuid: string, digest: string) {
+function automationVersionValues(db: DatabaseSync, root: string, uuid: string, digest: string) {
   const row = db.prepare(`SELECT v.config,v.docs ->> '$.condition.summary' AS condition,b.files FROM automation_versions v
     JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Error(`Automation version is missing: ${digest}`);
-  const config = JSON.parse(String(row.config)) as SavedVersion['config'];
-  const ai = Object.values(config.uses?.ai ?? {}), { coordinator, destinations } = configAccess(config);
+  const config = runnableConfig(root, JSON.parse(String(row.config)) as SavedVersion['config']);
+  const ai = Object.values(config.uses?.ai ?? {}), coordinator = Boolean(config.uses?.coordinator), destinations = config.uses?.destinations ?? [];
   return {
     trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
     condition: row.condition === null ? null : String(row.condition),
@@ -309,12 +310,12 @@ function automationVersionValues(db: DatabaseSync, uuid: string, digest: string)
   } satisfies Partial<Record<HistoryValue['label'], string | null>>;
 }
 
-function automationChanges(db: DatabaseSync, uuid: string, versions: ReturnType<typeof automationVersionLabels>,
+function automationChanges(db: DatabaseSync, root: string, uuid: string, versions: ReturnType<typeof automationVersionLabels>,
   beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, includeLive: boolean): HistoryValue[] {
   const effective = (state: AutomationStateVersion | null) => state && !state.deleted ? state : null;
   const before = effective(beforeState), after = effective(afterState);
-  const beforeValues = before && automationVersionValues(db, uuid, before.latest);
-  const afterValues = after && automationVersionValues(db, uuid, after.latest);
+  const beforeValues = before && automationVersionValues(db, root, uuid, before.latest);
+  const afterValues = after && automationVersionValues(db, root, uuid, after.latest);
   const changes: HistoryValue[] = [];
   const push = (label: HistoryValue['label'], oldValue: string | null, newValue: string | null) => {
     if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
@@ -444,18 +445,18 @@ function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
 
 const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
 
-export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
+export function readChangeHistory(db: DatabaseSync, root: string, seq: number, canRead: CanReadHistory): HistoryDetail {
   const entry = readHistoryEntry(db, Number(seq), canRead), row = historyRow(db, entry.seq);
   const kind = entry.target.kind;
   // A change to files is undone in the files.
   if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], canUndo: false, canRestorePoint: false };
   const capabilities = {
-    canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
-    canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),
+    canUndo: hasSelectableRestoreItem(computePlan(db, root, { seq: entry.seq, mode: 'undo' })),
+    canRestorePoint: hasSelectableRestoreItem(computePlan(db, root, { seq: entry.seq, mode: 'point' })),
   };
   if (kind === 'git') return { entry, changes: [], ...capabilities, git: gitDetail(db, row) };
   const reasons = historyReasonDetails(db, row, canRead);
-  const changes = entryChanges(db, row, entry);
+  const changes = entryChanges(db, root, row, entry);
   if (kind === 'model-rule')
     return { entry, changes, ...capabilities, modelKey: modelRuleKeySchema.parse(JSON.parse(entry.target.id)), ...reasons };
   if (kind === 'policy') {
@@ -480,7 +481,7 @@ export function readHistoryEntry(db: DatabaseSync, seq: number, canRead: CanRead
 }
 
 /** What one entry changed, value by value. The caller has checked that its reader may read it. */
-function entryChanges(db: DatabaseSync, row: Row, entry: HistoryEntry): HistoryValue[] {
+function entryChanges(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry): HistoryValue[] {
   const kind = entry.target.kind;
   if (kind === 'model-rule') return modelChanges(db, row, modelRuleKeySchema.parse(JSON.parse(entry.target.id)));
   if (kind === 'automation-approval') {
@@ -497,15 +498,15 @@ function entryChanges(db: DatabaseSync, row: Row, entry: HistoryEntry): HistoryV
     const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
     const after = readAutomationStateVersion(db, versionIdValue(row.after_version_id));
     const current = readBundleAutomation(db, entry.target.id);
-    return automationChanges(db, current.uuid, automationVersionLabels(db, current.uuid), before, after, true);
+    return automationChanges(db, root, current.uuid, automationVersionLabels(db, current.uuid), before, after, true);
   }
   return checkChanges(db, [row]).get(row)!.changes;
 }
 
 /** What the entry `seq` changed, without planning how to restore it. The caller has checked that its reader may read it. */
-export function readHistoryChanges(db: DatabaseSync, seq: number): HistoryValue[] {
+export function readHistoryChanges(db: DatabaseSync, root: string, seq: number): HistoryValue[] {
   const row = historyRow(db, seq);
-  return entryChanges(db, row, mapEntries(db, [row])[0]!);
+  return entryChanges(db, root, row, mapEntries(db, [row])[0]!);
 }
 
 // ---------------------------------------------------------------------------
@@ -582,11 +583,11 @@ function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetVa
   };
 }
 
-function planAutomation(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetState: AutomationStateVersion | null,
+function planAutomation(db: DatabaseSync, root: string, mode: 'undo' | 'point', row: Row, targetState: AutomationStateVersion | null,
   entry: HistoryEntry, latestSeq: number): Planned | null {
   const id = String(row.target_id), current = readBundleAutomation(db, id);
   const versions = automationVersionLabels(db, current.uuid);
-  const changes = automationChanges(db, current.uuid, versions, current, targetState, false);
+  const changes = automationChanges(db, root, current.uuid, versions, current, targetState, false);
   const live = versions(current.live);
   let status: PlanItem['status'] = 'ready';
   const wantedDeleted = targetState === null || targetState.deleted;
@@ -612,7 +613,7 @@ function planAutomation(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targ
 
 type RestoreTarget = { row: Row; version: Row; side: 'before' | 'after'; latestSeq: number };
 
-function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly RestoreTarget[]): Planned[] {
+function planTargets(db: DatabaseSync, root: string, mode: 'undo' | 'point', targets: readonly RestoreTarget[]): Planned[] {
   const checks = checkSnapshotsAt(db, targets.flatMap(({ row, version, side }) => row.kind === 'check'
     ? [{ entry: String(row.target_id), anchor: Number(version.after_check_seq), through: versionIdValue(version[`${side}_check_seq`]) }]
     : []));
@@ -630,14 +631,14 @@ function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly
       planned = planPolicy(db, mode, row, policyTextOf(db, versionIdValue(version[`${side}_policy_version_id`])), entry, latestSeq);
     } else if (entry.target.kind === 'automation') {
       const state = readAutomationStateVersion(db, versionIdValue(version[`${side}_version_id`]));
-      planned = planAutomation(db, mode, row, state, entry, latestSeq);
+      planned = planAutomation(db, root, mode, row, state, entry, latestSeq);
     }
     if (planned) items.push(planned);
   }
   return items;
 }
 
-function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'point' }): ComputedPlan {
+function computePlan(db: DatabaseSync, root: string, request: { seq: number; mode: 'undo' | 'point' }): ComputedPlan {
   const boundary = historyRow(db, request.seq);
   const boundaryEntry = mapEntries(db, [boundary])[0]!;
   if (request.mode === 'undo') {
@@ -652,7 +653,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     }
     const latest = latestHistoryRow(db, boundaryEntry.target.kind, boundaryEntry.target.id);
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
-    const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
+    const items = planTargets(db, root, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
     const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM ${ENTRIES}
       WHERE kind='git' AND action<>'uncommitted' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task);
     return { request, items, git: mapEntries(db, related) };
@@ -691,7 +692,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     if (!version) throw new Error(`Restore target has no version: ${String(row.seq)}`);
     return { row, version, side: row.at_or_before === null ? 'before' : 'after', latestSeq: Number(row.latest_seq) };
   });
-  const items = planTargets(db, 'point', targets);
+  const items = planTargets(db, root, 'point', targets);
   const gitRows = db.prepare(`SELECT * FROM ${ENTRIES} WHERE project IS ? AND kind='git' AND action<>'uncommitted' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
   return { request, items, git: mapEntries(db, gitRows) };
@@ -722,9 +723,9 @@ function planToken(plan: ComputedPlan): string {
   return `ch1.${hash}`;
 }
 
-export function planChangeRestore(db: DatabaseSync, request: HistoryRestoreInput): HistoryRestorePlan {
+export function planChangeRestore(db: DatabaseSync, root: string, request: HistoryRestoreInput): HistoryRestorePlan {
   const parsed = parseInput(historyRestoreInputSchema, request);
-  const computed = computePlan(db, parsed);
+  const computed = computePlan(db, root, parsed);
   return {
     request: computed.request,
     token: planToken(computed),
@@ -733,13 +734,13 @@ export function planChangeRestore(db: DatabaseSync, request: HistoryRestoreInput
   };
 }
 
-export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, caller: Caller): HistoryRestoreResult {
+export function applyChangeRestore(tx: ControlTx, root: string, input: HistoryRestoreApply, caller: Caller): HistoryRestoreResult {
   if (caller.kind !== 'human') throw new Problem(PROBLEM_CODE.forbidden, 'Only a person can restore settings');
   const parsed = parseInput(historyRestoreApplySchema, input);
   const reason = validateChangeReason(caller, parsed.reason);
   const storedActor = caller.kind;
   const db = tx.store.connection;
-  const fresh = computePlan(db, { seq: parsed.seq, mode: parsed.mode });
+  const fresh = computePlan(db, root, { seq: parsed.seq, mode: parsed.mode });
   if (parsed.token !== planToken(fresh))
     throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again', undefined,
       { reason: { kind: 'restore_plan_changed' } });

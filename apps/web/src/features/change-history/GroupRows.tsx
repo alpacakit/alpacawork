@@ -1,16 +1,17 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
+import { CardGuide } from "@/features/inbox/CardGuide";
 import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { DayWords } from "@/features/reader/DayHead";
 import { useNow } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
+import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
 import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
 import { LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
@@ -42,11 +43,11 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
   const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
   const { now, only, at, day, list, lines, ownLines, count, unread, before } = useGroupDay(task, group, back);
-  const opened = useOpenedBeside(task, groupTabPlace(group));
+  const opened = useOpenedBeside(task, groupTabPlace(group)), groups = useChangeGroups();
   const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
-    {shown.map((line) => <li key={line.id}>
+    {shown.map((line) => <li key={line.id} data-motion-key={line.id}>
       <LineRow line={line} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
@@ -56,7 +57,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
       {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
       {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
-      <span className="-me-2 ms-auto flex flex-none">
+      <span className="-me-2 ms-auto flex flex-none narrow:-me-4">
         <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-11" data-group-earlier
           aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
           <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1 narrow:end-2.5 narrow:top-2.5" />}
@@ -68,16 +69,20 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       </span>
     </div>
     {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
-      {rows(whole ? lines : lines.slice(0, ROWS))}
-      {lines.length > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: lines.length - ROWS })} open={whole}
-        fresh={!whole && lines.slice(ROWS).some(isUnread)} onClick={() => setWhole(!whole)} />}
+      {rows(lines.slice(0, ROWS))}
+      {lines.length > ROWS && <>
+        <DisclosureBody open={whole} release>{rows(lines.slice(ROWS))}</DisclosureBody>
+        <MoreLine data-motion-key="more" label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: lines.length - ROWS })} open={whole}
+          fresh={!whole && lines.slice(ROWS).some(isUnread)} onClick={() => setWhole(!whole)} />
+      </>}
       {isFetchNextPageError ? <ReadFailure error={error} retry={() => void fetchNextPage()} />
         : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
       {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
-      {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
+      {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
-      {ownOpen && rows(ownLines, true)}
-      {count === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
+      <DisclosureBody open={ownOpen} release>{rows(ownLines, true)}</DisclosureBody>
+      {count === 0 && <CardGuide say={only || back ? t("card.empty")
+        : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}
   </div>;
 }

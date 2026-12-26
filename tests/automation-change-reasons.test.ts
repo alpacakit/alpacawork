@@ -53,7 +53,7 @@ test('automation configuration requires reasons from AI callers and records supp
     f.store(({ connection: db }) => {
       const entry = listChangeHistory(db, { kind: 'automation', limit: 1 }).entries[0]!;
       assert.equal(entry.action, action);
-      assert.deepEqual(readChangeHistory(db, entry.seq, () => true).reason, { status: 'missing' });
+      assert.deepEqual(readChangeHistory(db, f.root, entry.seq, () => true).reason, { status: 'missing' });
     });
     return result;
   };
@@ -97,8 +97,7 @@ test('automation configuration requires reasons from AI callers and records supp
   await optional('rename', { automation: id, expectedHash: view.hash, name: 'Renamed signal' }, 'updated');
   view = (await f.getAutomation(id)).automation;
   const beforeEnable = { counts: counts(), automation: automationRow(id) };
-  const enableByAi = await f.postAutoRaw('enable', { automation: id, expectedHash: view.hash }, coordinator);
-  assert.equal(enableByAi.status, 403);
+  await refused('enable', { automation: id, expectedHash: view.hash });
   assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeEnable);
 
   const enabled = automationProgramViewResultSchema.parse(await optional('enable', {
@@ -159,7 +158,7 @@ test('automation configuration requires reasons from AI callers and records supp
   f.store(({ connection: db }) => {
     for (const seq of db.prepare(`SELECT h.seq FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
       JOIN change_operations o ON o.id=r.operation_id WHERE o.kind IN ('automation/approval/set','scoped-settings/set') ORDER BY h.seq`).all()) {
-      const detail = readChangeHistory(db, Number(seq.seq), () => true);
+      const detail = readChangeHistory(db, f.root, Number(seq.seq), () => true);
       assert.equal(detail.canUndo, false, `approval history entry ${seq.seq} must not offer undo`);
     }
   });
@@ -167,7 +166,7 @@ test('automation configuration requires reasons from AI callers and records supp
   await savedScoped(scoped('auto'));
   f.store(({ connection: db }) => {
     const latestGlobal = listChangeHistory(db, { kind: 'automation-approval', target: 'global', limit: 1 }).entries[0]!;
-    const detail = readChangeHistory(db, latestGlobal.seq, () => true);
+    const detail = readChangeHistory(db, f.root, latestGlobal.seq, () => true);
     assert.deepEqual(detail.reason, { status: 'missing' });
     assert.equal(detail.canUndo, false);
     assert.equal(detail.canRestorePoint, false);
@@ -195,9 +194,9 @@ test('canUndo and canRestorePoint match selectable restore items across approval
   const f = await automationServerFixture(t);
   const assertMatchesPlan = (seq: number, label: string, expected: { canUndo: boolean; canRestorePoint: boolean }) => {
     f.store(({ connection: db }) => {
-      const detail = readChangeHistory(db, seq, () => true);
-      const undoItems = planChangeRestore(db, { seq, mode: 'undo' }).items;
-      const pointItems = planChangeRestore(db, { seq, mode: 'point' }).items;
+      const detail = readChangeHistory(db, f.root, seq, () => true);
+      const undoItems = planChangeRestore(db, f.root, { seq, mode: 'undo' }).items;
+      const pointItems = planChangeRestore(db, f.root, { seq, mode: 'point' }).items;
       const undoReady = undoItems.some(item => item.status === 'ready');
       const pointReady = pointItems.some(item => item.status === 'ready');
       assert.equal(detail.canUndo, undoReady, `${label}: canUndo must match selectable undo items`);
@@ -273,7 +272,7 @@ test('canUndo and canRestorePoint match selectable restore items across approval
   assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { canUndo: false, canRestorePoint: true });
   assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { canUndo: true, canRestorePoint: false });
   f.store(({ connection: db }) => {
-    const undoPlan = planChangeRestore(db, { seq: revertInheritSeq, mode: 'undo' });
+    const undoPlan = planChangeRestore(db, f.root, { seq: revertInheritSeq, mode: 'undo' });
     assert.equal(undoPlan.items.length, 1);
     assert.equal(undoPlan.items[0]!.status, 'changed-later');
   });

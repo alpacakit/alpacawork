@@ -1,5 +1,4 @@
-import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
@@ -50,17 +49,18 @@ import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
-import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
+import { missingDestination, type Automation, type Doc, type Run, type Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
-import { DiffBlock } from "@/features/reader/diff/DiffBlock";
+import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
 import { CapCentred } from "@/components/ui/text-mark";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
+import { readDiff } from "@/features/reader/diff/diff-files";
+import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
-import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
@@ -125,7 +125,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
       </div>
     </header>
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
-        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} phone={mode === "sheet"} inTab={inTab && !preview} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
         <SheetScrollRoom />
@@ -133,8 +133,8 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
   </aside>;
 }
 
-function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
-  automation: Automation; pane: AutomationPane; setPane: (pane: AutomationPane) => void; phone: boolean; inTab: boolean; onDeleted?: () => void;
+function Opened({ automation, pane, setPane, inTab, onDeleted }: {
+  automation: Automation; pane: AutomationPane; setPane: (pane: AutomationPane) => void; inTab: boolean; onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
@@ -174,16 +174,15 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
-  const beforeOn = (reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  const beforeOn = (reading === automation.latest.digest && (missingDestination(automation.latest) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
       <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
-      <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read}
+      <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)}
         banded={pane === "about" && (beforeOn || !!automation.live)} />
       <PaneTabs pane={pane} setPane={choosePane} />
     </div>
-    {!inTab && <AutomationActions phone={phone} onTry={() => setTrying(true)} />}
     <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
@@ -205,21 +204,29 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
 }
 
 /** `banded`: a band below already says a new version waits, so no tag says it again. */
-function AutomationMetaTags({ automation, beforeOn, banded, onRead }: { automation: Automation; beforeOn: boolean; banded: boolean; onRead: () => void }) {
+function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
+  automation: Automation; beforeOn: boolean; banded: boolean; onRead: () => void; onTry: () => void;
+}) {
   const { t } = useTranslation("automations");
   const showAwaiting = !beforeOn && !banded && automation.awaitingEnable;
-  const hasSecondaryTags = showAwaiting || automation.project === null || Boolean(automation.builtin);
-  return <div data-automation-meta className="mb-2 flex flex-wrap items-center gap-2">
-    {beforeOn
-      ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
-      : <>
-        <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
-        <ResultChoice automation={automation} />
-        {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line" />}
-        {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
-      </>}
-    {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
-    {automation.builtin && <BuiltinMark />}
+  return <div data-automation-meta className="mb-2 flex items-start gap-2">
+    <div className="flex min-h-control-xs min-w-0 flex-1 flex-wrap items-center gap-2">
+      {beforeOn
+        ? !(banded && nameMark(automation) === "awaiting") && <AutomationMark automation={automation} />
+        : <>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
+            <ResultChoice automation={automation} />
+          </div>
+          {showAwaiting && <Tag data-automation-mark="awaiting" className="text-turn">{t("mark.awaiting")}</Tag>}
+        </>}
+      {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
+      {automation.builtin && <BuiltinMark />}
+    </div>
+    {/* A trial needs no turning on: it keeps this corner in every state, and the marks wrap beside it. */}
+    <Button variant="outline" size="small" data-automation-try className="flex-none" onClick={onTry}>
+      <Icon name="trial" className="size-4" />{t("try.open")}
+    </Button>
   </div>;
 }
 
@@ -233,21 +240,6 @@ function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: Aut
       <TabLabel>{t(`pane.${each}`)}</TabLabel>
     </button>)}
   </div>;
-}
-
-function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void }) {
-  const { t } = useTranslation("automations");
-  const slot = useTaskActionSlot(state => state.element);
-  const labels = useTaskActionSlot(state => state.words) === 'all' && !phone;
-  const tool = cn(useRowTool(), !labels && markTool);
-  const tryLabel = t("try.open");
-  return slot && createPortal(<>
-    <button type="button" data-automation-try aria-label={tryLabel} title={tryLabel} className={tool}
-      onClick={event => { event.stopPropagation(); onTry(); }}>
-      <Icon name="preview" className="size-4 flex-none" />
-      {labels && <span className="cap-box">{tryLabel}</span>}
-    </button>
-  </>, slot);
 }
 
 function DeleteSection({ automation, onDeleted }: { automation: Automation; onDeleted?: () => void }) {
@@ -354,7 +346,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   useEffect(() => { setAlways(false); }, [automation.id, latest.digest, automation.editApproval.setting, automation.editApproval.effective]);
   const status = automation.editStatus;
   const approvalReason = status.state === "awaiting" ? status.reason : null;
-  const needsBand = needsBefore(latest, live);
+  const needsBand = missingDestination(latest);
   const [reason, setReason] = useState("");
   const [discarding, setDiscarding] = useState(false);
   const [discardReason, setDiscardReason] = useState("");
@@ -375,8 +367,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     </VersionDiffEntry>
     {!needsBand && <ChangeReasonField id={`automation-switch-reason-${automation.id}`} className={BAND_REASON}
       value={reason} onChange={setReason} disabled={writeDisabled || busy} />}
-    {addsAccess(latest, live) &&
-      <p data-automation-why className="m-0 mb-1 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     {approvalReason === "manual" && !needsBand && <label data-automation-always className="mb-1 flex items-center gap-2 text-sm narrow:min-h-8">
       <input type="checkbox" name="always-skip" checked={always} disabled={writeDisabled || busy}
         onChange={event => setAlways(event.target.checked)} />
@@ -410,14 +400,28 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   const oldFiles = useVersionFiles(id, before, true);
   const newFiles = useVersionFiles(id, after, true);
   const failed = oldFiles.error ? oldFiles : newFiles.error ? newFiles : null;
+  const diff = useMemo(() => {
+    if (!oldFiles.data || !newFiles.data) return "";
+    const old = new Map(oldFiles.data.map(file => [file.path, file.text]));
+    const next = new Map(newFiles.data.map(file => [file.path, file.text]));
+    return buildFilesPatch(old, next).patch;
+  }, [oldFiles.data, newFiles.data]);
+  const parsed = useMemo(() => (diff ? readDiff(diff) : null), [diff]);
+  const files = parsed?.kind === "files" ? parsed.files : [];
+  const { showSource, actions } = useEmbeddedDiffLook(files);
   if (failed) return <ReadFailure what={t("code.failed")} error={failed.error} retry={() => failed.refetch()} />;
   if (!oldFiles.data || !newFiles.data) return <PendingRegion pending shape="rows" />;
-  const old = new Map(oldFiles.data.map(file => [file.path, file.text]));
-  const next = new Map(newFiles.data.map(file => [file.path, file.text]));
-  const { patch: diff } = buildFilesPatch(old, next);
-  // Opaque under the translucent frame: the diff also opens inside the coloured band.
   return <div data-automation-source-diff>
-    {diff ? <div className="rounded-control bg-surface"><DiffBlock text={diff} /></div> : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
+    {diff && parsed ? (
+      <UnifiedFileDiff
+        key={`${id}:${before}:${after}`}
+        diff={diff}
+        parsedDiff={parsed}
+        split={false}
+        showSource={showSource}
+        headerActions={actions}
+      />
+    ) : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
   </div>;
 }
 

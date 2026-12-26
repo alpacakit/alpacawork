@@ -2,11 +2,12 @@ import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
-import { tabFromView } from "@/features/inbox/tab-kinds";
+import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { readOpenAutomation } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
+import { leaveDialog, settingsMoved, useDialogStore } from "./dialog-store";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -32,13 +33,21 @@ export type CheckSubjectPosition = { verdict: number; index: number; view?: Deli
 export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition; unfolded?: string[] };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
-  turnSequence?: boolean; opened?: Opened[] };
-/** The step the browser stands on, when this page wrote it. */
+  turnSequence?: boolean; opened?: Opened[];
+  /** The page of the settings the open one was opened from: its address (the URL's `settings`) and its step's entry key. */
+  settingsBehind?: { address: string; key: string | null } };
+/**
+ * The step the browser stands on, when alpacawork wrote it. A step outlives a reload, so another build may have written
+ * it (an update, or the offline copy): a tab of a kind this build lacks is left out.
+ */
 export function currentEntry(): HistoryEntry | null {
-  const entry = history.state as Partial<HistoryEntry> | null;
-  return entry?.[HISTORY_KEY] === 1 ? entry as HistoryEntry : null;
+  const state = history.state as Partial<HistoryEntry> | null;
+  if (state?.[HISTORY_KEY] !== 1) return null;
+  const entry = state as HistoryEntry;
+  if (!entry.desk || entry.desk.items.every(({ ref }) => isKnownTab(ref))) return entry;
+  return { ...entry, desk: { ...entry.desk, items: entry.desk.items.filter(({ ref }) => isKnownTab(ref)) } };
 }
-export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
+export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened" | "settingsBehind"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
 export const isTurnSequenceNavigation = () => currentEntry()?.turnSequence === true;
 export const samePlace = (a: ReaderPlace, b: ReaderPlace) => a.task === b.task && a.pane === b.pane && (a.path ?? null) === (b.path ?? null);
 
@@ -85,6 +94,8 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", saveViewe
  *   step that opened it, it goes back to the step before, so a later Back opens none of them again; when it did not (a
  *   URL opened straight on it), it goes back to the first step showing it and writes the URL without it over it. Each
  *   step keeps where its surfaces were opened (`opened`, `writeStep`).
+ * - The settings cover all of it and are no part of the stack: moving to another of their pages is a step, a tab is not,
+ *   and closing them goes back to the step they were opened from (`close` in state/dialog-store.ts).
  * What is open for a moment only (a menu, a dialog, the coordinator's card) is not in the URL; Back closes it with the
  * page's step (`useCloseOnBack`).
  */
@@ -172,8 +183,13 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (push && surfacesOver(was, depth) === surfacesOver(now, depth)) return { key: null, here: false };
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  if (push) pushStep({ ...entry, opened, viewer }, url);
-  else replaceStep({ ...entry, opened, viewer }, url);
+  // Only a move to another page of the settings has one behind it; any other step taken with them open keeps it.
+  const from = before.get("settings"), to = after.get("settings");
+  const settingsBehind = to === null ? undefined : !push || !settingsMoved(from, to) ? previous?.settingsBehind
+    : from === null ? undefined : { address: from, key: here };
+  const step = { ...entry, opened, viewer, settingsBehind };
+  if (push) pushStep(step, url);
+  else replaceStep(step, url);
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 
@@ -229,6 +245,18 @@ export function closeAnalysisLayer(depth: number) {
 export function closeBeside() {
   if (!useViewStore.getState().beside) return;
   navigate(() => closeSurface(readerDepth(location.search) - 1, () => useViewStore.getState().showBeside(null)), { write: "over" });
+}
+
+/** The page of the settings the open one was opened from, as the URL names it; null when it was opened on its own. */
+export const settingsBehind = () => currentEntry()?.settingsBehind?.address ?? null;
+/** Back in the settings (their Back, Esc): to the page the open one was opened from, past every step taken since, or out of them. */
+export function backInSettings() {
+  if (settingsBehind() === null) { useDialogStore.getState().close(); return; }
+  leaveDialog(() => navigate(() => {
+    const key = currentEntry()?.settingsBehind?.key;
+    if (key) traverse(key, undefined, goBack);
+    else goBack();
+  }, { write: "over" }));
 }
 
 /**

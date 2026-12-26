@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
-import { acceptSignal, startTarget } from '@alpacawork/backend/test-dist/automations/signals.js';
+import { acceptSignal, automationTarget } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { automationHookResultSchema } from '@alpacawork/contract/automation';
+import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { mcpWriteTool } from '@alpacawork/contract/mcp';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
@@ -18,6 +21,7 @@ import {
   automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationTrialPreviewResultSchema,
 } from '@alpacawork/contract/automation-program';
+import { tryLock } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { parse, stringify } from 'yaml';
 import {
@@ -25,6 +29,7 @@ import {
 } from './helpers/automation-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { cliRun } from './helpers/http-cli.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 
 const reader = { agent: 'claude', model: 'haiku', effort: 'low' } as const;
 
@@ -150,7 +155,7 @@ export function run(event) {
       store.write(db => {
         const target = readBundleAutomation(db, automation);
         for (let number = 1; number <= 21; number++) {
-          acceptSignal(db, target, { number }, { kind: 'user' }, randomUUID(), new Date(now - 21 + number), null);
+          acceptSignal(db, f.root, target, { number }, { kind: 'user' }, randomUUID(), new Date(now - 21 + number), null);
         }
       });
     } finally { store.close(); }
@@ -279,6 +284,16 @@ export async function run(_event, context) {
   } finally { await f.close(); }
 });
 
+/** A working Run of a task as a caller. Its lock is held for the test, or the server would end it as an abandoned Run. */
+async function runCaller(t: TestContext, f: Awaited<ReturnType<typeof operationFixture>>, title: string) {
+  const seat = await f.work(await f.task(title));
+  mkdirSync(runFolder(f.root, seat.runId), { recursive: true });
+  const lock = openSync(join(runFolder(f.root, seat.runId), RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
+  assert.equal(tryLock(lock), true);
+  t.after(() => closeSync(lock));
+  return { seat, headers: { Authorization: `Alpacawork-Run ${seat.runId}:${issueRunCredential(f.root, seat.runId)}` } };
+}
+
 test('the coordinator and a Run test an automation, and a Run of the task it created cannot start one', async t => {
   const f = await operationFixture(t);
   try {
@@ -297,8 +312,7 @@ export async function run(_event, context) {
     assert.deepEqual(ended.startedBy, { kind: 'coordinator', runId: null });
 
     const next = await f.json(f.post('preview', { automation, run: true }, coordinator));
-    const seat = await f.work(await f.task('Try the follow-up'));
-    const asRun = { Authorization: `Alpacawork-Run ${seat.runId}:${issueRunCredential(f.root, seat.runId)}` };
+    const { seat, headers: asRun } = await runCaller(t, f, 'Try the follow-up');
     const tried = await f.json(f.post('try', { automation, previewHash: next.preview.hash }, asRun));
     assert.deepEqual((await f.finished(automation, tried.run.number)).run.startedBy,
       { kind: 'ai', runId: seat.runId, taskId: seat.id, role: 'owner' });
@@ -306,12 +320,44 @@ export async function run(_event, context) {
     const startAs = (taskId: string) => {
       const store = new ControlStore(f.root);
       try {
-        return store.read(db => startTarget(db, automation,
-          { kind: 'run', runId: 'R1', placementId: 'P1', taskId, role: 'owner', responsible: true }, 'automation.try'));
+        return store.read(db => automationTarget(db, f.project,
+          { kind: 'run', runId: 'R1', placementId: 'P1', taskId, role: 'owner', responsible: true }, 'automation.enable'));
       } finally { store.close(); }
     };
     assert.equal(startAs((await f.task('Check the automation')).id), f.project);
-    assert.throws(() => startAs(ended.summary!), /automation-created task cannot start an automation/);
+    assert.throws(() => startAs(ended.summary!), /automation-created task cannot create, change or start an automation/);
+  } finally { await f.close(); }
+});
+
+test('a Run creates, enables, edits, runs and turns off an automation, and only a person enables a new version under manual', async t => {
+  const f = await operationFixture(t);
+  try {
+    const files = (summary: string) => [{ path: 'main.ts', source: `
+export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 10 } })};
+/** Report one result. */
+export function run() { return { summary: ${JSON.stringify(summary)} }; }
+` }];
+    const { headers: asRun } = await runCaller(t, f, 'Look after the automation');
+    const act = async (command: string, input: Record<string, unknown>) => (await f.json(f.post(command, input, asRun))).automation;
+    const reason = 'Asked for in the task';
+
+    const draft = await act('new', { under: f.project, name: 'Daily report', files: files('v1'), reason });
+    const first = await act('enable', { automation: draft.id, expectedHash: draft.hash, reason });
+    assert.deepEqual([first.enabled, first.editStatus], [true, { state: 'applied', by: 'ai' }]);
+    const edited = await act('save', { automation: draft.id, expectedHash: first.hash, files: files('v2'), reason });
+    assert.deepEqual([edited.live.digest, edited.editStatus], [edited.latest.digest, { state: 'applied', by: 'auto' }]);
+    const { run } = await f.json(f.post('run/now', { automation: draft.id }, asRun));
+    assert.equal((await f.finished(draft.id, run.number)).run.summary, 'v2');
+    assert.equal((await act('disable', { automation: draft.id, reason })).enabled, false);
+
+    setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
+    const stopped = (await f.getAutomation(draft.id)).automation;
+    const back = await act('enable', { automation: draft.id, expectedHash: stopped.hash, reason });
+    assert.equal(back.enabled, true, 'the version enabled last needs no new approval');
+    const waiting = await act('save', { automation: draft.id, expectedHash: back.hash, files: files('v3'), reason });
+    const refused = await f.post('enable', { automation: draft.id, expectedHash: waiting.hash, reason }, asRun);
+    assert.equal(refused.status, 403);
+    assert.match(await refused.text(), /Only a person enables a new version/);
   } finally { await f.close(); }
 });
 
@@ -492,7 +538,7 @@ export function run() { return { summary: 'Ready' }; }
       const owner = readBundleAutomation(db, automation);
       const snapshot = JSON.parse(String(db.prepare("SELECT result FROM automation_previews WHERE json_extract(result,'$.hash')=?")
         .get(second.hash)!.result)).folderSnapshot;
-      return enqueueBundleRun(db, owner, version, event, 'trial', new Date(), null, snapshot, { kind: 'user' });
+      return enqueueBundleRun(db, f.root, owner, version, event, 'trial', new Date(), null, snapshot, { kind: 'user' });
     });
     writeFileSync(file, 'changed while queued');
     const stopped = await f.finished(automation, queued.number);
