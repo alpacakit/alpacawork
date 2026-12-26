@@ -4,7 +4,7 @@ import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { OnlyThisTask, useOnlyThisTask, type AppWideContent } from "@/features/inbox/OnlyThisTask";
+import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxChanges } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 import { useChangeHistorySummary, useTaskChangeVersion } from "./data";
@@ -27,7 +27,7 @@ export function ChangesCardBody({ task }: { task: string }) {
   const others = data.settings - lines.length;
   return <div className="@container/changes">
     <ul className="m-0 list-none p-0">{lines.map(line => <li key={line.id}>
-      <LineRow line={line} dated data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
+      <LineRow line={line} dated inTask={only ? task : undefined} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
     </li>)}</ul>
     {others > 0 && <Onward label={t("card.more", { count: others })} onClick={() => openInboxChanges(task)} />}
     {data.git > 0 && <Onward data-card-git label={t("card.git", { count: data.git })} onClick={() => openInboxChanges(task, undefined, "git")} />}
@@ -41,8 +41,8 @@ function Onward({ label, ...props }: { label: string; onClick: () => void; "data
   </button>;
 }
 
-/** The marks at the end of the heading of a card of the change history, or of one of its groups. */
-export function ChangesCardActions({ content, group }: { content: AppWideContent; group?: number }) {
+/** The gear of a card of the change history, or of one of its groups. */
+export function ChangesCardGear({ group }: { group?: number }) {
   const { t } = useTranslation("changes");
-  return <><OnlyThisTask content={content} /><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group }))} /></>;
+  return <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group }))} />;
 }

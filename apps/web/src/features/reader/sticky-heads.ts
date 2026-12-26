@@ -3,7 +3,7 @@ import { duration, easing, reducedMotion } from "@/lib/motion";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head], [data-phone-reading="inline"] [data-phone-nav]';
+const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head]';
 
 type InsetState = {
   inset: number;

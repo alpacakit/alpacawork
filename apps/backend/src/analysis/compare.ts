@@ -1,12 +1,10 @@
 /** `analysis compare`: accepted work of the period put side by side by one thing that can be chosen. */
 import type { DatabaseSync } from 'node:sqlite';
 import type { AnalysisCompareBy, AnalysisCompareChoices, AnalysisCompareInput, AnalysisCompareView } from '@alpacawork/contract/analysis-compare';
-import { ANALYSIS_WORK_SIZES } from '@alpacawork/contract/analysis-place';
-import type { AnalysisHead } from '@alpacawork/contract/analysis';
+import { addAnalysisDays, ANALYSIS_WORK_SIZES } from '@alpacawork/contract/analysis-place';
+import type { AnalysisDays, AnalysisHead } from '@alpacawork/contract/analysis';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { readAgentsSettings } from '../agents-settings.js';
-import { recordedModelRates } from '../agents/vercel-pricing.js';
 import { canReadModelRule } from '../control/authorize.js';
 import { readModelVersions } from '../control/model-rules.js';
 import { projectsAbove } from '../control/task-store.js';
@@ -16,16 +14,18 @@ import { sizeMedians } from './comparison.js';
 import { comparedUnits, readVerdictsBy, RunFigures, type RunReading, type Work } from './compared-work.js';
 import { readRules, ruleChangesOf, ruleDetail, ruleRows } from './compare-rules.js';
 import { byCheck, byMaker, byReviewer, bySkill, checkDetailOf, choicesOf, recheckedNgRows, reviewVerdicts, selectItems,
-  selectWork, skillDetail, usualMaker, workRows } from './compare-views.js';
+  selectWork, skillDetail, usualMaker, weeksOf, workRows } from './compare-views.js';
 import type { AnalysisFacts, FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
-import { usageUnrecorded } from './run-cost.js';
+import { readRates, usageUnrecorded } from './run-cost.js';
 import { savedSkills } from './run-skills.js';
 import type { Slices } from './slices.js';
 
 export type ComparedScope = {
   head: AnalysisHead; now: number; facts: AnalysisFacts;
   accepted: readonly (AcceptedUnit & { day: string })[];
+  /** The work accepted on other days than the period's. */
+  acceptedOn: (days: AnalysisDays) => Promise<ComparedScope['accepted']>;
   /** The Runs started in the period, with the top task each belongs to. */
   launches: readonly { run: FactLaunch; root: string }[];
   allows: (project: string) => boolean; date: (time: number) => string;
@@ -34,9 +34,7 @@ export type ComparedScope = {
 const RULE_CHANGES_SHOWN = 5;
 
 export async function runFigures(db: DatabaseSync, root: string, facts: AnalysisFacts, models: RunReading['models']) {
-  const settings = readAgentsSettings(root);
-  if (!settings.ok) throw settings.error;
-  return new RunFigures({ models, skillsOf: savedSkills(db), verdictsBy: readVerdictsBy(db, facts), ratesOf: await recordedModelRates(root, settings.config.agents) });
+  return new RunFigures({ models, skillsOf: savedSkills(db), verdictsBy: readVerdictsBy(db, facts), ratesOf: await readRates(root) });
 }
 
 /** The rules of the projects counted, and those above them that apply there too, as far as the reader may read them. */
@@ -106,7 +104,10 @@ export async function readComparison(db: DatabaseSync, root: string, caller: Cal
         detail: key === undefined ? null : skillDetail(work, key, medians) };
     }
     case 'check': {
-      const items = selectItems(units, input), rows = byCheck(items, head.period, input.order ?? 'firstNg');
+      const items = selectItems(units, input), weeks = weeksOf(head.period), from = weeks[0]!.from;
+      const earlier = from >= head.period.from ? []
+        : await comparedUnits(await scope.acceptedOn({ from, to: addAnalysisDays(head.period.from, -1) }), facts, figures, slices);
+      const rows = byCheck(items, selectItems(earlier, input), weeks, input.order ?? 'firstNg');
       if (key === undefined) return { by, ...common(items), ...page(rows), detail: null };
       const judged = items.filter(item => item.key === key), tasks = await acceptedMembers(scope.accepted, facts, slices);
       const recorded = await readAcceptedChecks(db, tasks, { kind: 'visible', allows, refs: false }, slices, { check: key });

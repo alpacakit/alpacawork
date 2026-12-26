@@ -7,7 +7,7 @@ import { Seg } from "@/components/ui/tabs";
 import { ChangeHistoryList } from "@/features/change-history/ChangeHistoryList";
 import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
 import { groupEntriesByDay } from "@/features/change-history/grouping";
-import { openChangeHistoryDetailTab } from "@/features/change-history/open";
+import { openViewBeside } from "@/features/inbox/state";
 import { useAutomationChangeSummary, useAutomationChangeVersion } from "./data";
 
 type Part = "made" | "settings";
@@ -30,7 +30,7 @@ function OneRunChanges({ id, run, onAllRuns }: { id: string; run: number; onAllR
       <Button variant="ref" size="note" data-automation-changes-all onClick={onAllRuns}
         className="touch-target [--touch-room-y:--spacing(4)]">{t("changes.allRuns")}</Button>
     </div>
-    <Changes key={run} automation={id} scope={{ madeBy: id, madeByRun: run }} showTask empty={t("changes.emptyRun")} />
+    <Changes key={run} automation={id} scope={{ madeBy: id, madeByRun: run }} empty={t("changes.emptyRun")} />
   </div>;
 }
 
@@ -50,13 +50,13 @@ function AllRunsChanges({ id }: { id: string }) {
     <Seg label={t("pane.changes")} value={part} onChange={setPicked} className="mb-2"
       items={[["made", t("changes.made"), made.data.lines], ["settings", t("changes.settings"), settings.data.lines]]} />
     {part === "made"
-      ? <Changes key="made" automation={id} scope={{ madeBy: id }} showTask empty={t("changes.emptyMade")} />
+      ? <Changes key="made" automation={id} scope={{ madeBy: id }} empty={t("changes.emptyMade")} />
       : <Changes key="settings" automation={id} scope={{ kind: "automation", target: id }} empty={t("changes.emptySettings")} />}
   </div>;
 }
 
-function Changes({ automation, scope, showTask, empty }: {
-  automation: string; scope: ChangeHistoryScope; showTask?: boolean; empty: string;
+function Changes({ automation, scope, empty }: {
+  automation: string; scope: ChangeHistoryScope; empty: string;
 }) {
   const listQuery = useChangeHistoryList(scope, useAutomationChangeVersion(automation));
   const { entries } = listQuery;
@@ -67,7 +67,7 @@ function Changes({ automation, scope, showTask, empty }: {
   return <>
     {openSeq !== null && <DetailBar back={t("list.back")} onBack={() => setOpenSeq(null)} />}
     <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={openSeq} onOpen={setOpenSeq}
-    onOpenView={openChangeHistoryDetailTab} shownAutomation={automation}
-    narrowed scoped showTask={showTask} empty={{ title: empty }} />
+    onOpenView={openViewBeside} shownAutomation={automation}
+    narrowed empty={{ title: empty }} />
   </>;
 }

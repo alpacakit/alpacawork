@@ -409,3 +409,45 @@ progress::-webkit-progress-value {
   padding-block: 4px;
   color: var(--working);
 }
+
+.find-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 100vh;
+  padding-inline: 12px 6px;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-lg);
+  background: var(--lit);
+}
+
+.find-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+}
+
+.find-bar input, .find-bar input:not(:disabled):hover { background: none; }
+
+.find-bar output {
+  padding-inline: var(--space-related);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.find-bar button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}

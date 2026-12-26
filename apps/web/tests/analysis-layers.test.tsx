@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -9,7 +9,7 @@ import {
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
   analysisUsageBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageDimensionsViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
-  type AnalysisDrilldownView, type AnalysisTasksCoreView,
+  type AnalysisDrilldownView, type AnalysisTasksCoreView, type AnalysisTasksCostView,
 } from "@alpacawork/contract/analysis";
 import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
 import { useConnection } from "../src/data/connection";
@@ -27,10 +27,15 @@ import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
+import { IssueTab } from "../src/features/analysis/IssueTab";
+import { ReadPart } from "../src/features/analysis/parts";
+import { SkillTab } from "../src/features/analysis/SkillTab";
+import { Swap, useChosenNow } from "../src/features/analysis/swap";
 import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
-  analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
+  analysisHome, analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
+import { useViewStore } from "../src/state/view-store";
 import { indexOf, screenData, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("ja"); });
@@ -66,7 +71,7 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
   activeWork: [], daily: [], weekBefore: { withoutCorrection: fraction, withoutChoiceOrCorrection: fraction, tokensPerTask: fraction,
-    aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction },
+    thisTaskWaitMsPerTask: fraction },
 });
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
@@ -100,7 +105,11 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: { cost: 0, tokens: 0 }, unpriced: 0, unrecorded: 0, models: [], weeks: [],
+  tokens: { total: 0, models: [] }, totals: { day: [], week: [], month: [] } });
+const tasksCostPayload = (period: string): AnalysisTasksCostView => ({ head: headOf(period), daily: [], aiMsMedian: null,
+  counts: { value: { accepted: 0, unpriced: 0, unrecorded: 0, median: null, roles: { owner: 0, worker: 0, reviewer: 0 } }, previous: null },
+  perTask: { models: [], day: [], week: [], month: [] } });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -147,6 +156,8 @@ function stubAnalysisFetch(): Stub {
         tokens: { output: 0, input: 0, cache: 0 }, tokensUnknown: 0, tasks: 0, wasted: { stopped: 0, stalled: 0 } }, previous: null },
         ever: null, breakdown: null });
     }
+    if (path.endsWith("/analysis/compare") && view !== "choices") return Response.json({ by: "check", head: headOf(period),
+      counted: { all: 0, unpriced: 0, unrecorded: 0, skillsUnknown: 0 }, total: 0, cursor: null, rows: [], detail: null });
     if (path.endsWith("/analysis/list")) {
       if (view === "drilldown") return Response.json(drilldownPayload(period));
       return Response.json(unitListPayload(period));
@@ -502,6 +513,21 @@ test("a reused analysis layer scrolls to the top when its place changes and keep
   expect(pane.scrollTop).toBe(40);
 });
 
+test("a check's detail keeps what its filters do not count when they leave no task, says so, and opens the check's settings", async () => {
+  stubAnalysisFetch();
+  const data = screenData();
+  const place = { ...analysisHome(), check: "K42", filters: { size: "small" } };
+  useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
+  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, beside: null }));
+  const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayerPane place={place} project="P100" /></Surface>);
+  await waitFor(() => expect(view.getByText(i18n.t("analysis:empty.filtered"))).toBeTruthy());
+  expect(view.getByText(i18n.t("analysis:overview.row.checkTurns"))).toBeTruthy();
+  expect(view.getByText(i18n.t("analysis:issues.belowWhole"))).toBeTruthy();
+  act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
+  act(() => view.getByRole("button", { name: i18n.t("analysis:issues.catalog") }).click());
+  expect(useViewStore.getState()).toMatchObject({ analysis: { check: "K42" }, changes: null, beside: "check-catalog:P100/K42" });
+});
+
 test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   const stub = stubAnalysisFetch();
@@ -533,6 +559,95 @@ test("a visible layer that failed recovers on the next revision", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   expect(stub.asks.filter(ask => ask.path.endsWith("/analysis/tasks") && ask.view === "core")).toHaveLength(2);
+});
+
+test("a new choice is drawn once, when the last read of it is in, a read within a read too; its control answers at once, and a failed read holds nothing until it is chosen again", async () => {
+  const held = new Map<string, () => void>(), broken = new Set<string>();
+  let hold = false;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://fixture"), view = url.searchParams.get("view")!, period = url.searchParams.get("period")!;
+    if (hold) await new Promise<void>(resolve => { held.set(view, resolve); });
+    if (broken.has(view)) return new Response("unavailable", { status: 503 });
+    return Response.json(view === "core" ? corePayload(period) : checkPayload(period));
+  }));
+  function Days() { const { span } = useChosenNow(); return <output data-testid="chosen">{"period" in span && span.period}</output>; }
+  function Within({ span }: { span: Span }) {
+    return <ReadPart reads={[useCheckDetail(null, span, "K42")]} skeleton="…">{([data]) => (data as { pages: { head: { period: { from: string } } }[] }).pages[0]!.head.period.from}</ReadPart>;
+  }
+  function Around({ span }: { span: Span }) {
+    return <>{"period" in span && span.period} <ReadPart reads={[useCore(null, span)]} skeleton="…">{([data]) =>
+      <>{(data as AnalysisTasksCoreView).head.period.from} <Within span={span} /></>}</ReadPart></>;
+  }
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data), drawn: string[] = [];
+  const surface = (span: Span) => <Surface client={client} store={store} data={data}>
+    <Swap choice={{ project: null, span, filters: {} }}>{shown => <><Days /><p data-testid="body"><Around span={shown.span} /></p></>}</Swap></Surface>;
+  const view = render(surface({ period: "7d" })), body = () => view.getByTestId("body").textContent!;
+  const week = "7d 2026-12-12 2026-12-12", month = "28d 2026-11-21 2026-11-21";
+  await waitFor(() => expect(body()).toBe(week));
+  const watch = new MutationObserver(() => { if (drawn.at(-1) !== body()) drawn.push(body()); });
+  watch.observe(view.container, { subtree: true, childList: true, characterData: true });
+  cleanups.push(() => watch.disconnect());
+  const choose = async (period: "7d" | "28d") => {
+    client.removeQueries({ queryKey: ["analysis-view"], type: "inactive" });
+    held.clear(); drawn.length = 0; hold = true;
+    view.rerender(surface({ period }));
+    expect(view.getByTestId("chosen").textContent).toBe(period);
+    // Both are asked at once, not one after the other.
+    await waitFor(() => expect([...held.keys()].sort()).toEqual(["check", "core"]));
+  };
+  const answer = (name: string) => act(async () => held.get(name)!());
+  for (const [period, first, last, before, after] of [["28d", "core", "check", week, month], ["7d", "check", "core", month, week]] as const) {
+    await choose(period);
+    await answer(first);
+    expect(body()).toBe(before);
+    await answer(last);
+    await waitFor(() => expect(body()).toBe(after));
+    expect(drawn.filter(text => text !== before)).toEqual([after]);
+  }
+  broken.add("check");
+  await choose("28d");
+  await answer("check");
+  await answer("core");
+  await waitFor(() => expect(view.container.querySelector("[data-read-failure]")).not.toBeNull());
+  expect(body().startsWith("28d 2026-11-21 ")).toBe(true);
+  // Chosen again it is read again, however lately it failed.
+  broken.clear(); hold = false;
+  view.rerender(surface({ period: "7d" }));
+  await waitFor(() => expect(body()).toBe(week));
+  view.rerender(surface({ period: "28d" }));
+  await waitFor(() => expect(body()).toBe(month));
+});
+
+test("while a new choice of a tab is read, the skill used most is read beside its detail, and the checks stay marked as sorted", async () => {
+  const asked: string[] = [], waiting: (() => void)[] = [];
+  let hold = false;
+  const side = { count: 12, good: 9, cost: 1, priced: 12, tokens: 1, relativeCost: 1, sized: 12, aiMs: 1000 };
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const { pathname, searchParams: ask } = new URL(String(input), "http://fixture"), period = ask.get("period")!, by = ask.get("by");
+    if (hold) { asked.push(`${by} ${ask.get("key") ?? ask.get("order") ?? ""}`.trim()); await new Promise<void>(resolve => { waiting.push(resolve); }); }
+    if (!pathname.endsWith("/compare")) return new Response("unavailable", { status: 503 });
+    return Response.json({ by, head: headOf(period), counted: { all: 12, unpriced: 0, unrecorded: 0, skillsUnknown: 0 }, total: 1, cursor: null, detail: null,
+      rows: [by === "skill" ? { key: "draft-reply", used: side, unused: side, quality: "unclear", costDifference: "unclear" }
+        : { key: "K1", label: "Check 1", folder: null, judged: 9, firstNg: 3, ng: 4, mostNg: 2, regressed: 1, repeated: 2, rework: { total: 1, median: 1 }, weeks: [] }] });
+  }));
+  const data = screenData(), store = createWorkspaceStore(data), client = makeClient();
+  const surface = (Tab: typeof SkillTab | typeof IssueTab, filters: { size?: "small" }) => <Surface client={client} store={store} data={data}>
+    <Swap choice={{ project: null, span: { period: "7d" }, filters }}>{shown => <Tab {...shown} open={() => {}} openList={() => {}} openCheck={() => {}} root={null} />}</Swap></Surface>;
+  const view = render(surface(SkillTab, {}));
+  await waitFor(() => expect(view.container.textContent).toContain("75%"));
+  hold = true;
+  view.rerender(surface(SkillTab, { size: "small" }));
+  await waitFor(() => expect(asked).toEqual(expect.arrayContaining(["skill", "skill draft-reply"])));
+
+  hold = false;
+  await act(async () => { waiting.splice(0).forEach(answer => answer()); });
+  view.rerender(surface(IssueTab, {}));
+  const sorted = () => view.container.querySelectorAll('[aria-sort="descending"]').length;
+  await waitFor(() => expect(sorted()).toBe(1));
+  hold = true;
+  fireEvent.click(view.getByText(i18n.t("analysis:overview.metric.repeated")));
+  await waitFor(() => expect(asked).toContain("check repeated"));
+  expect(sorted()).toBe(1);
 });
 
 test("the previous value stays shown while another span is loading", async () => {
@@ -588,7 +703,7 @@ test("rebuilding while a new period is loading shows the rebuilt result for that
 test("a period with more changes than one page holds has all of them", async () => {
   const at = "2026-12-14T01:00:00Z";
   const change = (id: number) => ({ id: `policy:P1:${id + 1}`, kind: "policy", target: { id: "P1", title: "Policy", project: "P100" },
-    firstAt: at, lastAt: at });
+    firstAt: at, lastAt: at, editsInHistory: [at] });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
     return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
@@ -612,16 +727,20 @@ test("a change come to from elsewhere can be left where scrolling into view answ
   expect(view.container.querySelector("[data-analysis-section]")).toBeNull();
   // Both states are asked for in one read, each as a value of its own.
   const asked = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), "http://fixture")).find(url => url.searchParams.has("state"));
-  expect(asked?.searchParams.getAll("state")).toEqual(["waiting", "compared"]);
+  expect(asked?.searchParams.getAll("state")).toEqual(["waiting", "different"]);
   scroll.mockRestore();
 });
 
-test("every model in a crowded chart keeps its name at a phone's width, and no name covers another or is crossed by a line", () => {
+test("every model in a crowded chart keeps its name at a phone's width, told from the other dots, and no name covers another or is crossed by a line", () => {
   const dots = [["sonnet-5-6(high)", 117, 38, 7], ["opus-5-6(medium)", 91, 64, 11], ["opus-5-5(high)", 149, 87, 16], ["opus-5-5(medium)", 133, 101, 9], ["opencode-go/deepseek-v4.1-flash(high)", 136, 95, 5],
     ["sonnet-5-5(high)", 80, 163, 6], ["gpt-6.2-sol(high)", 110, 163, 10], ["gemini-4-neon(high)", 226, 184, 10]] as const;
-  const names = placeLabels(dots.map(([key, x, y, r]) => ({ key, x, y, r })), { left: 36, width: 288, height: 240 });
+  const names = placeLabels(dots.map(([key, x, y, r]) => ({ key, name: key, x, y, r })), { left: 36, width: 288, height: 240 });
   expect(names).toHaveLength(dots.length);
   const over = (name: typeof names[number], x: number, y: number, half = 8) => x > name.x && x < name.x + name.key.length * 6.4 && Math.abs(y - name.y) < half;
+  for (const name of names.filter(name => !name.line)) {
+    const gap = ([, x, y, r]: typeof dots[number]) => Math.hypot(Math.max(name.x - x, 0, x - name.x - name.key.length * 6.4), Math.max(Math.abs(y - name.y) - 8, 0)) - r;
+    expect([...dots].sort((a, b) => gap(a) - gap(b))[0]![0], "the dot nearest to a name without a line").toBe(name.key);
+  }
   for (const name of names) for (const other of names) {
     if (other === name) continue;
     for (let at = 0; at <= 20; at++) {
@@ -720,6 +839,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
     const view = url.searchParams.get("view");
     const by = url.searchParams.get("by");
     const cursor = url.searchParams.get("cursor");
+    if (url.pathname.endsWith("/analysis/tasks") && view === "cost") return Response.json(tasksCostPayload("7d"));
     if (url.pathname.endsWith("/analysis/tasks")) {
       const base = tasksFullPayload("7d");
       return Response.json({
@@ -750,6 +870,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
         },
       });
     }
+    if (url.pathname.endsWith("/analysis/usage") && view === "cost") return Response.json(usageCostPayload("7d"));
     if (url.pathname.endsWith("/analysis/usage") && view === "choices") {
       if (by === "model") {
         return Response.json(cursor
@@ -767,23 +888,84 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
       <UsageHistoryDetails project={null} span={{ period: "7d" }} openList={() => {}} open={() => {}} />
     </Surface>,
   );
-  await waitFor(() => expect(view.container.querySelector('[data-usage-choices-more="model"]')).not.toBeNull());
-  expect(view.container.querySelector('[data-usage-choices-more="effort"]')).not.toBeNull();
-  // Page 2 is never auto-fetched on initial render.
-  expect(asks.filter(url => url.searchParams.get("view") === "choices" && url.searchParams.has("cursor"))).toHaveLength(0);
-  const selectOptions = (index: number) => [...view.container.querySelectorAll("select")[index]!.querySelectorAll("option")].map(o => o.value);
-  expect(selectOptions(0)).toEqual(["", "model-1"]);
-  expect(selectOptions(1)).toEqual(["", "high"]);
+  const chip = async (name: string) => { fireEvent.click((await view.findAllByRole("button", { name: new RegExp(`^${name}`) })).find(each => each.getAttribute("aria-haspopup") === "dialog")!); return view.findByRole("dialog"); };
+  const more = (by: string) => document.querySelector<HTMLButtonElement>(`[data-usage-choices-more="${by}"] button`);
+  const options = () => [...document.querySelectorAll('[role="dialog"] button[aria-pressed]')].map(each => each.textContent);
+  for (const [by, name, first, second] of [["model", "モデル", "model-1", "model-105"], ["effort", "effort", "high", "custom-effort"]] as const) {
+    const asked = asks.filter(url => url.searchParams.get("by") === by && url.searchParams.has("cursor"));
+    // Page 2 is never auto-fetched on initial render.
+    expect(asked).toHaveLength(0);
+    await chip(name);
+    expect(options().slice(1)).toEqual([first]);
+    fireEvent.click(more(by)!);
+    await waitFor(() => expect(options()).toContain(second));
+    expect(more(by)).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  }
+});
 
-  await act(async () => {
-    (view.container.querySelector('[data-usage-choices-more="model"]') as HTMLButtonElement).click();
-  });
-  await waitFor(() => expect(selectOptions(0)).toEqual(["", "model-1", "model-105"]));
-  expect(view.container.querySelector('[data-usage-choices-more="model"]')).toBeNull();
+test("a list of tasks is put in order and searched by the server, its rows standing until the answer comes", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const asks: URL[] = [];
+  let answer: (() => void) | null = null;
+  const row = (id: string) => ({ task: id, title: `Title of ${id}`, count: 1, tokens: null, runMs: null, finishedAt: "2026-12-12T01:00:00Z", cost: 2 });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), location.origin);
+    asks.push(url);
+    const arranged = url.searchParams.has("order") || url.searchParams.has("text");
+    if (arranged) await new Promise<void>(resolve => { answer = resolve; });
+    const rows = url.searchParams.has("text") ? [row("T9")] : arranged ? [row("T8")] : [row("T7")];
+    return Response.json({ head: headOf("7d"), source: "checkNg", tab: "tasks", rows, matches: 20, total: url.searchParams.has("text") ? 1 : 20, cursor: null });
+  }));
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const place = { ...analysisHome(), drill: normalizeDrill({ source: "checkNg" }) };
+  const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
+  await view.findByText("Title of T7");
+  fireEvent.click(view.getByRole("button", { name: i18n.t("analysis:compare.costOne") }));
+  await waitFor(() => expect(asks.at(-1)!.searchParams.get("order")).toBe("cost"));
+  expect(view.getByText("Title of T7").closest("[data-answer]")!.getAttribute("data-answer")).toBe("other");
+  await act(async () => answer!());
+  await view.findByText("Title of T8");
+  fireEvent.change(view.getByRole("searchbox"), { target: { value: "T9" } });
+  await waitFor(() => expect([asks.at(-1)!.searchParams.get("text"), asks.at(-1)!.searchParams.get("order")]).toEqual(["T9", "cost"]));
+  expect(view.getByText("Title of T8")).toBeTruthy();
+  await act(async () => answer!());
+  await view.findByText("Title of T9");
+  // What found one task is still there to be changed.
+  expect((view.getByRole("searchbox") as HTMLInputElement).value).toBe("T9");
+});
 
-  await act(async () => {
-    (view.container.querySelector('[data-usage-choices-more="effort"]') as HTMLButtonElement).click();
-  });
-  await waitFor(() => expect(selectOptions(1)).toEqual(["", "high", "custom-effort"]));
-  expect(view.container.querySelector('[data-usage-choices-more="effort"]')).toBeNull();
+test("a list opened from a model says the model by its name", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), location.origin);
+    if (url.pathname.endsWith("/analysis/list")) return Response.json(unitListPayload("7d"));
+    return Response.json({ head: headOf("7d"), breakdown: { by: "agent", total: 1, cursor: null, rows: [{ key: "k1", label: "claude",
+      finished: 1, accepted: 1, passed: 1, share: 1, leadMedianMs: null, submitsPerAccepted: null }] } });
+  }));
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
+  const place = { ...analysisHome(), list: { set: "finished", value: null, group: "agent", member: "k1" } as const };
+  const view = render(<Surface client={client} store={store} data={data}><AnalysisLayerPane place={place} project={null} /></Surface>);
+  await waitFor(() => expect(view.container.textContent).toMatch(/claude・/));
+  expect(view.container.textContent).not.toContain("[object");
+});
+
+test("days whose answer is kept from an earlier visit are shown and read again when they are chosen", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  const data = screenData(), earlier = setup(data), later = setup(data);
+  const first = render(earlier.surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect(output(first, "core")).toBe("ready"));
+  for (const { queryKey, state } of earlier.client.getQueryCache().findAll({ queryKey: ["analysis-view"] }))
+    if (state.data !== undefined) later.client.setQueryData(queryKey, state.data);
+  first.unmount();
+  stub.accepted = 2;
+  const failed: unknown[] = [];
+  later.client.getQueryCache().subscribe(event => { if (event.type === "updated" && event.action.type === "error") failed.push(event.action.error); });
+  const view = render(later.surface(data, { span: { period: "7d" } }));
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+  view.rerender(later.surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect([output(view, "core-period"), output(view, "core-accepted")]).toEqual(["2026-11-21", "2"]));
+  expect(failed).toEqual([]);
 });

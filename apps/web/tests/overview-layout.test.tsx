@@ -5,13 +5,13 @@ import { CardChooser, OverviewStack } from "../src/features/inbox/OverviewStack"
 import { moveCard, orderWith, overviewLayout, showCard, type InboxSectionKey } from "../src/features/inbox/overview-layout";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-beforeEach(() => overviewLayout.set({ order: ["checklist", "artifacts", "changes", "automations", "family", "dependencies", "stats", "context"], folded: [], shown: {} }));
+beforeEach(() => overviewLayout.set({ order: ["checklist", "artifacts", "changes", "automations", "family", "dependencies", "stats", "context", "policy"], folded: [], shown: {} }));
 afterEach(cleanup);
 
 test("a card moves among the ones in view, and the ones this task does not show keep their places", () => {
   const inView: InboxSectionKey[] = ["checklist", "artifacts", "stats", "context"];
   const moved = moveCard(overviewLayout.get(), inView, "stats", 0);
-  expect(moved.order).toEqual(["stats", "checklist", "changes", "automations", "family", "dependencies", "artifacts", "context"]);
+  expect(moved.order).toEqual(["stats", "checklist", "changes", "automations", "family", "dependencies", "artifacts", "context", "policy"]);
 });
 
 test("a group's card, which no saved order names, stands first until it is moved", () => {

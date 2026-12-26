@@ -77,20 +77,19 @@ class CoreCounts {
   }
 
   static rolling(days: readonly CoreCounts[]) {
-    let accepted = 0, clean = 0, cleanNoChoice = 0, first = 0, later = 0, aiMs = 0, waitMs = 0;
+    let accepted = 0, clean = 0, cleanNoChoice = 0, first = 0, later = 0, waitMs = 0;
     for (const each of days) {
       accepted += each.accepted;
       clean += each.clean;
       cleanNoChoice += each.categories.withoutChoiceOrCorrection;
       first += each.first;
       later += each.later;
-      aiMs += each.aiMs;
       waitMs += each.waits.thisTask;
     }
     return {
       withoutCorrection: fraction(clean, accepted), withoutChoiceOrCorrection: fraction(cleanNoChoice, accepted),
       tokensPerTask: fraction(first + later, accepted),
-      aiMsPerTask: fraction(aiMs, accepted), thisTaskWaitMsPerTask: fraction(waitMs, accepted),
+      thisTaskWaitMsPerTask: fraction(waitMs, accepted),
     };
   }
 

@@ -149,8 +149,8 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   const x = start.x + start.width / 2, y = start.y + start.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - 120, y, { steps: 6 });
-  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
+  await page.mouse.move(x - 60, y, { steps: 6 });
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-60);
   await page.mouse.up();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
 

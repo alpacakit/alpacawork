@@ -54,7 +54,7 @@ test('an automation follows its project\'s edit approval unless it decides its o
   const workspaceWide = bundleNowWrite(root, db =>
     createBundleAutomation(db, null, 'Workspace automation', bundleFor(root, 'v1'), human, '2026-01-01T00:00:00.000Z', 'Synthetic setup').automation);
   assert.deepEqual(bundleNowRead(root, db => resolveAutomationEditApproval(db, workspaceWide)), {
-    setting: null, effective: 'manual', source: { kind: 'global' }, inherited: { value: 'manual', source: { kind: 'global' } },
+    setting: null, effective: 'auto', source: { kind: 'global' }, inherited: { value: 'auto', source: { kind: 'global' } },
   });
 });
 

@@ -5,11 +5,10 @@ import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { jumpFromInboxTurns, openInboxTurns, shownHistoryMove, useHistoryShowing, useInboxStore } from "../src/features/inbox/state";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
-import { useDeskShape } from "@/features/inbox/DeskWorkspace";
+import { useDesk, useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { moveDeskTab, openDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
-import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
 import { Reader } from "@/features/reader/Reader";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -30,16 +29,16 @@ async function inEnglish() {
   onTestFinished(async () => { await i18n.changeLanguage(was); });
 }
 
-function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
+function TaskHistoryDesk({ oneColumn }: { oneColumn: boolean }) {
   useUrlBootstrap();
-  useDeskPlacement("T1", pinned);
-  return <InboxDesk placement={pinned ? "pinned" : "strip"} {...useDeskShape("T1")} />;
+  useDeskPlacement("T1", oneColumn);
+  return <InboxDesk placement="strip" {...useDeskShape(useDesk("T1"), oneColumn)} />;
 }
 
 function TaskHistoryPhone() {
   useUrlBootstrap();
   const inline = usePhoneReaderInline();
-  return <><Reader mode="sheet" inline={inline} /><ReopenPhoneTabs /></>;
+  return <Reader mode="sheet" inline={inline} />;
 }
 
 /**
@@ -47,7 +46,7 @@ function TaskHistoryPhone() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl, prelude = false }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown; prelude?: boolean } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl, prelude = false }: { surface?: "desk" | "one-column" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown; prelude?: boolean } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -110,7 +109,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     });
   }
   render(<TestWorkspace data={data}><TooltipProvider>
-    {surface === "phone" ? <TaskHistoryPhone /> : surface ? <TaskHistoryDesk pinned={surface === "desk"} />
+    {surface === "phone" ? <TaskHistoryPhone /> : surface ? <TaskHistoryDesk oneColumn={surface === "one-column"} />
       : <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />}
   </TooltipProvider></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
@@ -468,7 +467,7 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
 });
 
 test("a History jump is made once: not again after it lands, nor when History comes back into view", async () => {
-  await twoTurns({ surface: "strip", live: true, asks: "parent" });
+  await twoTurns({ surface: "one-column", live: true, asks: "parent" });
   const pending = () => useInboxStore.getState().historyMove;
   const scrollReport = vi.spyOn(scroll, "scrollReport");
   onTestFinished(() => scrollReport.mockRestore());
@@ -538,7 +537,7 @@ test("History turn badges show the shared list hint on hover and keyboard focus"
   expect(tooltip()).toBeNull();
 });
 
-test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
+test.each(["desk", "maximized", "center", "one-column", "phone"] as const)(
   "a turn tab returns from %s to the top of the report without opening its checks", async mode => {
     const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
     const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null,
@@ -546,7 +545,7 @@ test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
         { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
           detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
       ] };
-    const surface = mode === "strip" || mode === "phone" ? mode : "desk";
+    const surface = mode === "one-column" || mode === "phone" ? mode : "desk";
     const { row } = await twoTurns({ surface, reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
     const report = row("E1");
     const head = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
@@ -580,7 +579,7 @@ test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
       expect(list()?.closest('[data-phone-panel="turns"]')).not.toBeNull();
       expect(scrollReport).not.toHaveBeenCalled();
     }
-    if (mode === "maximized" || mode === "center" || mode === "strip") {
+    if (mode === "maximized" || mode === "center" || mode === "one-column") {
       expect(report.closest("[hidden]")).not.toBeNull();
     }
     fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"]')!);
@@ -596,7 +595,7 @@ test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
 
 test("reopening the phone Turns tab highlights the turn reached in History and keeps its address", async () => {
   const { row } = await twoTurns({ surface: "phone" });
-  const reopen = () => document.querySelector<HTMLButtonElement>("[data-phone-tabs-reopen]");
+  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]');
   const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.getAttribute("data-turn-index-row");
   const view = () => new URL(location.href).searchParams.get("view");
   act(() => jumpFromInboxTurns("T1", "D0"));
@@ -606,11 +605,11 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
   await waitFor(() => expect(current()).toBe("D0"));
   fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"]')!);
   await waitFor(() => expect(reopen()).not.toBeNull());
-  expect(view()).toBeNull();
+  await waitFor(() => expect(view()).toBeNull());
 
   fireEvent.click(reopen()!);
   await waitFor(() => expect(current()).toBe("D1"));
-  expect(view()).toBe("turns:T1?turn=D1");
+  await waitFor(() => expect(view()).toBe("turns:T1?turn=D1"));
 });
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {

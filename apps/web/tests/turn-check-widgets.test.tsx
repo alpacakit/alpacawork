@@ -156,6 +156,29 @@ test("the overview accordion keeps turns folded initially and keeps earlier conf
   expect(container.querySelector('[data-turn-check-row="C4"]')).toBeNull();
 });
 
+test("the overview accordion says which checks are unread, on the folds over them too", async () => {
+  const list = checklist([
+    item("C1", "Failed twice", [added(t(10)), sent("ng", t(20)), sent("ng", t(80))]),
+    item("C2", "Read", [added(t(70)), sent("ok", t(75))]),
+    item("C3", "Earlier", [added(t(-100)), sent("ok", t(-90))]),
+  ]);
+  const turns = [boundary("T2", t(60), null, 2), boundary("T1", t(0), t(60), 1)];
+  const { container, getByRole } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion"
+    initialVisibleTurns={1} unread={id => id === "C1"} onSelectItem={() => {}} />));
+  const bold = () => [...container.querySelectorAll("[data-turn-check-row]")].filter(row => row.querySelector(".font-semibold.text-ink")).map(row => row.getAttribute("data-turn-check-row"));
+  const toggle = (key: string) => container.querySelector<HTMLButtonElement>(`[data-turn-accordion-toggle="${key}"]`)!;
+  expect(toggle("T2").querySelector(".bg-accent")).not.toBeNull();
+  fireEvent.click(toggle("T2"));
+  expect(toggle("T2").querySelector(".bg-accent")).toBeNull();
+  expect(bold()).toEqual(["C1"]);
+  // The older turn holds C1's first failure, which is not the news.
+  fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }));
+  expect(toggle("T1").querySelector(".bg-accent")).toBeNull();
+  fireEvent.click(toggle("T1"));
+  expect(container.querySelectorAll('[data-turn-check-row="C1"]')).toHaveLength(2);
+  expect(bold()).toEqual(["C1"]);
+});
+
 test("working checks toggle cleanly on both computer and phone without out-of-band preview rows", async () => {
   const items = [
     item("C1", "Fixed", [added(t(10)), sent("ng", t(15)), sent("ok", t(20))]),

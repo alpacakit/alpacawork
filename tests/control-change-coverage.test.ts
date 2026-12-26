@@ -121,7 +121,7 @@ export async function run(event, context) {
   const date = () => new Date();
   const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,
     count: 1, firstAt: date().toISOString(), lastAt: date().toISOString(),
-    items: [{ at: date().toISOString(), by: { kind: 'human' as const }, key: 'fixture', data: null }] });
+    items: [{ at: date().toISOString(), by: { kind: 'user' as const }, key: 'fixture', data: null }] });
   const lifecycleAt = async (id: string, action: Parameters<typeof bundleLifecycle>[3]) =>
     write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), action, 'Synthetic setup', human, date()));
   const engine = new BundleEngine(root, ordered, () => runtime.kick());
@@ -168,7 +168,7 @@ export async function run(event, context) {
       return runtime.preview('P1', automation, version, syntheticEvent(), human, 'run', human);
     });
     const signal = (data: { n: number } | { hold: true }) =>
-      write(db => acceptSignal(db, readBundleAutomation(db, id), data, human, randomUUID(), date(), null));
+      write(db => acceptSignal(db, readBundleAutomation(db, id), data, { kind: 'user' }, randomUUID(), date(), null));
     await step('receive and group delivered signals', () => {
       for (let n = 1; n <= 21; n++) signal({ n });
     });

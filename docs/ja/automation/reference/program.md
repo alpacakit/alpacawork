@@ -36,7 +36,7 @@
 import type { ConditionHandler, Config, RunHandler } from 'alpacawork';
 
 export const config = {
-  on: { event: 'run.state_changed', where: { to: 'failed', role: 'owner' } },
+  on: { event: 'run', where: { action: 'failed', role: 'owner' } },
   limits: { perDay: 10 },
 } satisfies Config;
 
@@ -61,7 +61,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `on` | オブジェクト | 必須 | トリガーの種類と絞り込み条件（[トリガーと event](triggers.md)） |
+| `on` | オブジェクト \| 配列 | 必須 | トリガーの種類と絞り込み条件。タスクのトリガーは配列で複数書ける（[トリガーと event](triggers.md)） |
 | `limits` | オブジェクト | 必須 | 回数・間隔・時間の上限 |
 | `uses` | オブジェクト | 任意 | 使う AI・コーディネーター・送信先の宣言 |
 | `timezone` | `string` | 任意 | 時刻と「1 日」の区切りに使う IANA タイムゾーン名（最大 128 文字、例 `'Asia/Tokyo'`）。省略時はサーバーの PC のタイムゾーン |
@@ -78,7 +78,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 | `aiCallsPerDay` | `number` | 任意 | `20` | 1 日に `agent.run` と `coordinator.run` を呼べる合計回数（整数 `1`〜`200`） |
 | `tasksPerRun` | `number` | 任意 | `0` | 1 回に作成・依頼できるタスク数（整数 `0`〜`5`）。新規作成して依頼しても既存タスクへ依頼しても 1 件。`coordinator.run` の分も含む |
 
-- `where.includeAutomated: true` を指定する場合、`tasksPerRun` は `0` のみ許可されます（無限ループ防止）。
+- `where.includeAutomated: true` を指定する場合、`tasksPerRun` は `0` のみ許可されます（無限ループ防止）。`comment` のトリガーに書いた場合は、`tasks.comment` も使えません。
 - 既存タスクへ `tasks.request` で依頼するだけの自動化や、`coordinator.run` でタスクを作らせる自動化でも `tasksPerRun` に `1` 以上が必要です。
 - 前の仕事と無関係に毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `waitForPrevious: false` を指定します。
 - 前の回の待機中や `cooldownMinutes` の間隔中に起きたイベントはスキップされます。外部呼び出し（`signal`）は待機中に受け付けた分をまとめ、実行可能になった時点で 1 回として実行します（待機中の `signal` は 7 日で期限切れになり、有効な版の切り替え時にもスキップされます）。`perDay` の上限に達したときや `until` を過ぎたときは `signal` もスキップされます。

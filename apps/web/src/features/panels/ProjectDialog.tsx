@@ -12,7 +12,7 @@ import { projectArchiveIntentKey } from "@/features/archive/archive-operations";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
 import { afterSave } from "@/features/forms/drafts";
 import { textClip } from "@/lib/clipboard";
-import { useDialogStore, type ProjectTab } from "@/state/dialog-store";
+import { useDialogStore, type ProjectDialogTarget, type ProjectTab } from "@/state/dialog-store";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ModelSettings } from "./ModelSettings";
 import { CreateProject } from "./CreateProject";
@@ -33,7 +33,7 @@ export function ProjectDialog() {
   return opening.project === undefined
     ? <CreateProject key={opening.request} />
     : <SettingsDraftNavigation kind="project" key={`${opening.project}:${opening.request}`}>
-        <EditProject id={opening.project} />
+        <EditProject id={opening.project} focus={opening.focus} />
       </SettingsDraftNavigation>;
 }
 
@@ -44,7 +44,7 @@ const PROJECT_TABS = ["basic", "models", "notifications", "behavior"] as const s
  * Behavior are one draft with one save; Models is the workspace's model table held to this project, with its own
  * save, so a move between it and the others asks before unsaved changes are left.
  */
-function EditProject({ id }: { id: string }) {
+function EditProject({ id, focus }: { id: string; focus?: ProjectDialogTarget["focus"] }) {
   const { t, i18n } = useTranslation("panels");
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
@@ -76,7 +76,7 @@ function EditProject({ id }: { id: string }) {
     </SettingsBar>
     {/* The words to ask an agent are about the Basic tab's fields; like Settings' tabs, a tab without its own shows none. */}
     <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={tab === "basic"}>
-      <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} onArchived={onArchived} />
+      <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} focus={focus} onArchived={onArchived} />
       <TabsContent value="models">
         <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
         <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />

@@ -25,8 +25,8 @@ function OverviewBody({ taskId }: { taskId: string }) {
 }
 
 function OverviewTask({ task }: { task: Task }) {
-  const { read } = useTaskOverview(task);
-  return <TaskOverviewView read={read} />;
+  const { overview } = useTaskOverview(task);
+  return <TaskOverviewView overview={overview} />;
 }
 
 function ItemBody({ owner, tab }: { owner: string; tab: TabRef<ItemKind> }) {

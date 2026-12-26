@@ -3,18 +3,21 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
+import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { ChangeGroupSettings } from "../src/features/change-history/ChangeGroupSettings";
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
-import { openItemChangeHistory } from "../src/features/change-history/open";
+import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
+import { Toaster } from "../src/components/ui/toaster";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -66,6 +69,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: "T1",
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -80,6 +84,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: "T1",
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: true,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -94,6 +99,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: null,
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: true,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -108,6 +114,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: "T1",
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -129,6 +136,7 @@ const sampleEntries: HistoryEntry[] = [
     actor: "user",
     task: null,
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     workCopy: null,
     files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -365,10 +373,98 @@ describe("ChangeHistoryFace screen behavior", () => {
     const read: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       if (String(input).includes("/api/change-history/read")) { read.push(JSON.parse(String(init?.body))); return jsonResponse({}); }
-      return jsonResponse({ files: [], more: 0, times: [], unread: 7 });
+      return jsonResponse({ files: [], more: 0, excluded: 0, times: [], unread: 7 });
     });
     render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
     await waitFor(() => expect(read).toEqual([{ marks: [7] }]));
+  });
+
+  test("a file left out from its own change is taken back by the rule alone, and rules typed are saved when the dialog closes", async () => {
+    const written: [string, unknown][] = [];
+    const path = "/w/notes/a.tsv";
+    let rules = { revision: 3, rules: "*.log" };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.includes("/exclusions/")) {
+        const change = JSON.parse(String(init.body)) as { rule?: string; rules?: string };
+        written.push([url.split("/").at(-1)!, change]);
+        rules = { revision: rules.revision + 1, rules: change.rules ?? `${rules.rules}\n${change.rule}` };
+        return jsonResponse(rules);
+      }
+      if (url.includes("/exclusions")) return jsonResponse(rules);
+      return jsonResponse({ files: [{ path, name: "a.tsv", before: "1", after: "2" }], more: 0, excluded: 2, times: [], unread: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={sampleEntries[0]!} group={undefined} /><Toaster /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector("[data-change-files-excluded]")?.textContent).toMatch(/2/));
+    fireEvent.click(document.querySelector(`[data-change-exclude="${path}"]`)!);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(written).toEqual([["add", { rule: path }], ["set", { rules: "*.log", expectedRevision: 4 }]]));
+    cleanup();
+
+    const settings = render(<TestWorkspace data={makeWorkspace()}><ChangeGroupSettings groups={[]} first={1} onClose={() => {}} /></TestWorkspace>);
+    const field = await waitFor(() => { const box = document.querySelector<HTMLTextAreaElement>('[name="change-exclusions"]'); expect(box?.value).toBe("*.log"); return box!; });
+    fireEvent.change(field, { target: { value: "*.log\ncache/" } });
+    settings.unmount();
+    await waitFor(() => expect(written.at(-1)).toEqual(["set", { rules: "*.log\ncache/", expectedRevision: 5 }]));
+  });
+
+  test("rules typed are kept until they are saved: over someone else's save, over one's own still being made, and after a failure", async () => {
+    let rules = { revision: 3, rules: "a" }, fails = false;
+    let sending: Promise<void> | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      if (init?.method !== "POST") return jsonResponse(rules);
+      if (fails) return jsonResponse({ error: { code: "internal", message: "no" } }, 500);
+      const change = JSON.parse(String(init.body)) as { rules: string; expectedRevision: number };
+      await sending;
+      if (change.expectedRevision !== rules.revision) return jsonResponse({ error: { code: "conflict", message: "changed" } }, 409);
+      rules = { revision: rules.revision + 1, rules: change.rules };
+      return jsonResponse(rules);
+    });
+    const open = async () => {
+      const view = render(<TestWorkspace data={makeWorkspace()}><ChangeGroupSettings groups={[]} first={1} onClose={() => {}} /></TestWorkspace>);
+      const field = await waitFor(() => { const box = document.querySelector<HTMLTextAreaElement>('[name="change-exclusions"]:enabled'); expect(box).toBeTruthy(); return box!; });
+      return { ...view, field, type: (value: string) => { fireEvent.change(field, { target: { value } }); fireEvent.blur(field); } };
+    };
+    const unsaved = (why: string) => waitFor(() => expect(document.querySelector(`[data-change-exclusions-unsaved="${why}"]`)).toBeTruthy());
+    const press = () => fireEvent.click(document.querySelector("[data-change-exclusions-save]")!);
+
+    let shown = await open();
+    rules = { revision: 4, rules: "theirs" };
+    shown.type("mine");
+    await unsaved("changed");
+    expect(document.querySelector("[data-saved-elsewhere]")?.textContent).toBe("theirs");
+    shown.unmount();
+    shown = await open();
+    expect(shown.field.value, "what was typed is there when the dialog opens again").toBe("mine");
+    expect(rules.rules, "nothing is written over unasked").toBe("theirs");
+    press();
+    await waitFor(() => expect(rules.rules).toBe("mine"));
+
+    let sent = () => {};
+    sending = new Promise((done) => { sent = done; });
+    shown.type("mine\nb");
+    shown.type("mine\nb\nc");
+    sent();
+    await waitFor(() => expect(rules.rules).toBe("mine\nb\nc"));
+    expect(document.querySelector("[data-change-exclusions-unsaved]")).toBeNull();
+
+    fails = true;
+    fireEvent.change(shown.field, { target: { value: "late" } });
+    shown.unmount();
+    await waitFor(() => expect(vi.mocked(fetch).mock.lastCall?.[1]?.method).not.toBe("POST"));
+    shown = await open();
+    await unsaved("failed");
+    expect(shown.field.value).toBe("late");
+    fails = false;
+    press();
+    await waitFor(() => expect(rules.rules).toBe("late"));
+
+    act(() => useConnection.setState({ offline: true }));
+    shown.type("offline");
+    await unsaved("failed");
+    act(() => useConnection.setState({ offline: false }));
+    press();
+    await waitFor(() => expect(rules.rules).toBe("offline"));
   });
 
   test("a card that cannot tell whether an earlier day is unread says so and asks again", async () => {
@@ -458,7 +554,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     // Opening check K18 in a separate tab inside Change History.
     fireEvent.click(document.querySelector('[data-change-open-target="105"]')!);
-    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('[data-beside-tab="check-catalog"]')).toBeTruthy());
 
     // The workspace keeps the opened change mounted when a linked tab opens.
     expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy();
@@ -490,7 +586,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: sampleEntries[1]!,
-          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 10 * * *" } }], filter: null }, timezone: "UTC" }) }],
           status: "changed-later",
           selected: false,
           expected: 104,
@@ -577,7 +673,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(applyCount).toBe(2);
   });
 
-  test("openItemChangeHistory narrows scope and allows returning to all items", async () => {
+  test("the history of one item narrows scope and allows returning to all items", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null, through: null }),
     );
@@ -589,7 +685,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     );
 
     act(() => {
-      openItemChangeHistory({ kind: "check", target: "K18", project: "P1" });
+      openChangeHistory({ kind: "check", target: "K18" });
     });
 
     await waitFor(() =>
@@ -678,7 +774,7 @@ describe("ChangeHistoryFace screen behavior", () => {
         },
         {
           entry: { ...sampleEntries[1]!, minor: false },
-          changes: [{ label: "trigger", before: JSON.stringify({ when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { event: "schedule", where: { cron: "0 10 * * *" }, textKey: "trigger.schedule", filter: null }, timezone: "UTC" }) }],
+          changes: [{ label: "trigger", before: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null }, timezone: "UTC" }), after: JSON.stringify({ when: { on: [{ event: "schedule", where: { cron: "0 10 * * *" } }], filter: null }, timezone: "UTC" }) }],
           status: "ready",
           selected: true,
           expected: 104,
@@ -812,6 +908,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           actor: "user",
           task: "T1",
           taskTitle: null,
+          madeBy: null, writers: [],
           minor: false,
           workCopy: null,
           files: null, fileNames: [], unread: null, check: null, reason: null,
@@ -1084,12 +1181,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

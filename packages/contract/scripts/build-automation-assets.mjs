@@ -130,8 +130,11 @@ function programDeclaration() {
     'type NamedAi<V, C extends Config> = V extends readonly string[] ? readonly AiName<C>[] : V extends string ? AiName<C> : V;',
     'type DestinationName<C extends Config> = Config extends C ? string : C extends { uses: { destinations: readonly (infer N)[] } } ? N : never;',
     'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? NamedAi<T[K], C> : K extends "to" ? DestinationName<C> : T[K] };',
+    'type ItemOf<T> = T extends readonly (infer I)[] ? I : T;',
+    'type WithAction<E, A> = E extends { action: infer P } ? ([P & A] extends [never] ? never : E & { action: P & A }) : E;',
+    'type EventOf<T> = T extends { event: infer K } ? WithAction<Extract<AutomationEvent, { kind: K }>, T extends { where: { action: infer A } } ? ItemOf<A> : string> : never;',
     docComment(automationDeclarationDocs.EventFor) +
-      'export type EventFor<C extends Config = Config> = Extract<AutomationEvent, { kind: C["on"]["event"] }>;',
+      'export type EventFor<C extends Config = Config> = EventOf<ItemOf<C["on"]>>;',
     docComment(automationDeclarationDocs.ConditionContext) + 'export interface ConditionContext<C extends Config = Config> {\n' +
       contextMembers('condition', {
         abortSignal: ['AbortSignal', automationDeclarationDocs.context.conditionFields.abortSignal],

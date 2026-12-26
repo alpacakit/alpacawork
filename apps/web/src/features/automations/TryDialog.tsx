@@ -32,7 +32,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const [expiredHashes, setExpiredHashes] = useState<ReadonlySet<string>>(() => new Set());
   const { latest } = automation;
   const { facts } = latest;
-  const kind = facts.when.event;
+  const kind = facts.when.on[0]!.event;
   const scheduled = kind === "schedule";
   useEffect(() => {
     if (written === null) return;

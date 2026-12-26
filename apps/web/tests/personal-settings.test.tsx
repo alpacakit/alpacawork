@@ -222,22 +222,22 @@ test('the workspace-wide automation review asks for a reason before it is saved,
   expect(document.querySelector('[data-global-automation-approval]')).toBeNull();
   releaseGet();
   const control = await waitFor(() => {
-    const toggle = document.querySelector<HTMLButtonElement>('[data-global-automation-approval="manual"] [role="switch"]');
+    const toggle = document.querySelector<HTMLButtonElement>('[data-global-automation-approval="auto"] [role="switch"]');
     expect(toggle?.disabled).toBe(false);
-    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
     return toggle!;
   });
   fireEvent.click(control);
   const dialog = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-global-automation-approval-confirm="auto"]');
+    const el = document.querySelector<HTMLElement>('[data-global-automation-approval-confirm="manual"]');
     expect(el).not.toBeNull();
     return el!;
   });
   expect(server.sets).toHaveLength(0);
-  fireEvent.change(dialog.querySelector<HTMLInputElement>('input[data-change-reason-input]')!, { target: { value: '  Trust routine edits  ' } });
+  fireEvent.change(dialog.querySelector<HTMLInputElement>('input[data-change-reason-input]')!, { target: { value: '  Check every edit  ' } });
   fireEvent.click(dialog.querySelector<HTMLButtonElement>('[data-global-automation-approval-confirm-yes]')!);
-  await waitFor(() => expect(document.querySelector('[data-global-automation-approval="auto"]')).not.toBeNull());
-  expect(server.sets).toEqual([{ expectedRevision: 0, values: { 'automations.edit_approval': 'auto' }, reason: 'Trust routine edits' }]);
+  await waitFor(() => expect(document.querySelector('[data-global-automation-approval="manual"]')).not.toBeNull());
+  expect(server.sets).toEqual([{ expectedRevision: 0, values: { 'automations.edit_approval': 'manual' }, reason: 'Check every edit' }]);
 
   const limit = () => document.querySelector<HTMLInputElement>('[data-workspace-limit="limits.automatic_per_placement"]')!;
   await waitFor(() => expect(limit().disabled).toBe(false));

@@ -64,7 +64,7 @@ On startup, the desktop app checks three conditions in order and opens the first
 
    If you close **Welcome to alpacawork** without choosing, the main window shows **Set up alpacawork** with **Start setup**, which reopens these choices.
 
-### Switch connections, reload, or open developer tools
+### Switch connections, reload, find text, or open developer tools
 
 - To reopen the **Welcome to alpacawork** connection choices after startup, use any of these paths:
   - Press `Ctrl+Shift+,` on Linux or `Cmd+Shift+,` on Mac, or open the **alpacawork** menu and choose **Connection Settings**. On Linux, press `Alt` first if the menu bar is hidden.
@@ -72,6 +72,7 @@ On startup, the desktop app checks three conditions in order and opens the first
   - On the **Starting alpacawork** or **Connecting to alpacawork** waiting screen, click **Change connection**.
   - On the **Set up alpacawork** waiting screen, click **Start setup**.
 - To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux or `Cmd+R` on Mac, or choose **View → Reload**.
+- To find text in the connected alpacawork UI, press `Ctrl+F` on Linux or `Cmd+F` on Mac, or choose **Edit → Find**. `Enter` and `Shift+Enter` move to the next and previous match, and `Esc` closes the search.
 - To open or close Chromium's developer tools for the focused window, use the same shortcuts as Chrome or the **View** menu:
   - **Developer Tools**: `Ctrl+Shift+I` on Linux or `Cmd+Option+I` on Mac. `F12` also works.
   - **JavaScript Console** (opens the tools on the Console panel): `Ctrl+Shift+J` on Linux or `Cmd+Option+J` on Mac.

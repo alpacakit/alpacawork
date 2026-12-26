@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { stringify } from 'yaml';
-import { test as base, expect, open, openCoordinator, keepShot } from './fixtures.ts';
+import { test as base, expect, open, openCoordinator, keepShot, writeCoordinator } from './fixtures.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { start } from './server.ts';
 
@@ -72,7 +72,7 @@ async function ready(page: Page, runtime: Parameters<typeof open>[1], query = '?
 }
 /** A first message the coordinator works on until the test ends, as in the screen the person reported. */
 async function coordinatorAtWork(page: Page, root: string) {
-  await field(page).click();
+  await writeCoordinator(page);
   const hold = `hold:${join(root, HOLD)}`;
   await page.keyboard.insertText(hold);
   // Agent startup can precede the HTTP response. Finish setup before a later
@@ -89,7 +89,7 @@ async function coordinatorAtWork(page: Page, root: string) {
 }
 const option = (page: Page, name: string) => page.getByRole('listbox').getByRole('option', { name: new RegExp(`^/?\\s*${name}\\b`) });
 async function choose(page: Page, name: string, words: string) {
-  await field(page).click();
+  await writeCoordinator(page);
   await page.keyboard.insertText('/');
   await option(page, name).click();
   await expect(chip(page)).toContainText(name);
@@ -130,7 +130,7 @@ test('a skill that is really gone is refused with its words kept, and goes once 
   // The refusal's own read is what the input now knows: the chip says so, the list no longer offers the skill.
   await expect(chip(page).locator('[title]')).toHaveAttribute('title', 'Choose again from the skills this agent can use');
   await keepShot(page, 'skill-really-gone');
-  await field(page).click();
+  await writeCoordinator(page);
   await page.keyboard.press('End');
   await page.keyboard.insertText(' /');
   await expect(option(page, 'other')).toBeVisible();

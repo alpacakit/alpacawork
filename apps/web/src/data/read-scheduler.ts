@@ -1,5 +1,8 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { create } from 'zustand';
+import { whenIdle } from '@/lib/later';
+import { userTurn } from '@alpacawork/contract';
+import { turnRecord, type TaskRowDTO } from '@alpacawork/contract/control';
 import { deliverableReference } from '@alpacawork/contract/report-media';
 import { markdownMedia } from '@/domain/markdown';
 import { cachedFrameMedia, unansweredFrameReads, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
@@ -19,14 +22,26 @@ const OPENING_FRAMES_PREFETCH_MAX = 4;
 // How long the opened Task's text, once here, waits for the frames in it: past this, the frames come after it.
 const FRAMES_WAIT_MS = 300;
 
-/** The opened Task whose newest report has frames still on their way: drawn now, they would move what is under them. */
-export const useFramesAwaited = create<{ task: string | null }>(() => ({ task: null }));
+// Tasks read before anyone opens them (a new turn of the user's, the next card): how many at once, and how many wait.
+const AHEAD_READS_MAX = 2;
+const AHEAD_QUEUE_MAX = 8;
+// How long the next card's reads wait for an idle moment.
+const NEXT_IDLE_LIMIT_MS = 2000;
+
+/**
+ * The opened Task its reader does not draw yet: the frames of its newest report are still on their way (drawn now,
+ * they would move what is under them), or, with `stale`, what is held here was read before the turn the list says is
+ * the user's, so neither its view nor its History stands for the Task now.
+ */
+export const useOpeningWait = create<{ task: string | null; stale: boolean }>(() => ({ task: null, stale: false }));
 
 type ReadScheduler = {
   /** The person is about to open this Task (a pointer rests on its row): start what opening it reads. */
   ahead(id: string, history: boolean): void;
   /** The pointer left without opening it: what is still on its way is dropped. */
   passed(): void;
+  /** The Task the reader goes on to after the one it shows: read once that one is. */
+  next(id: string): void;
   opened(id: string, history: boolean): void;
   closed(): void;
 };
@@ -43,22 +58,33 @@ function openingFrames({ events }: HistoryWindow) {
 }
 
 /**
- * Start reading a Task before its reader draws: the one pointed at, then the one opened, by the same steps. The
- * reader's Queries join these reads, so opening a Task pointed at asks for nothing twice.
+ * Start reading a Task before its reader draws: the one pointed at, then the one opened, one whose turn has just become
+ * the user's, and the next card, all by the same steps. The reader's Queries join these reads, so opening a Task read
+ * ahead asks for nothing twice.
  */
 export function startReadScheduler(client: QueryClient): () => void {
   type Opening = {
     root: string; id: string; pending: Set<QueryKey>;
     /** Whether the frames its text holds have their size, or are no longer waited for. */
     framed: boolean; giveUp?: ReturnType<typeof setTimeout>;
+    /** What was held when it opened predates the user's turn, and its view and History are not read again yet. */
+    stale: boolean;
+    /** Its view and History have been answered, or failed. */
+    settled: Promise<unknown>;
   };
-  const begin = (root: string, id: string, history: boolean): Opening => ({ root, id, pending: new Set(), framed: !history });
+  const begin = (root: string, id: string, history: boolean): Opening =>
+    ({ root, id, pending: new Set(), framed: !history, stale: false, settled: Promise.resolve() });
   let shown: Opening | null = null, pointed: Opening | null = null;
-  const sayAwaited = () => useFramesAwaited.setState({ task: shown && !shown.framed ? shown.id : null });
+  /** Those read ahead of any opening, and the Tasks waiting for their turn to be. */
+  const ahead = new Set<Opening>(), queued = new Set<string>();
+  /** The user's turns in the list last looked at, by Task. */
+  let seen: { root: string; rows: readonly TaskRowDTO[]; turns: Map<string, string> } | null = null;
+  const sayWait = () => useOpeningWait.setState({
+    task: shown && (shown.stale || !shown.framed) ? shown.id : null, stale: !!shown?.stale });
   const framed = (opening: Opening) => {
     clearTimeout(opening.giveUp);
     opening.framed = true;
-    sayAwaited();
+    sayWait();
   };
   const read = (opening: Opening, key: QueryKey) => {
     const held = readQuery(client, key);
@@ -67,8 +93,9 @@ export function startReadScheduler(client: QueryClient): () => void {
       : client.prefetchQuery({ ...taskShownOptions(key), retry: false } as Parameters<typeof client.prefetchQuery>[0]))
       .finally(() => opening.pending.delete(key));
   };
-  const wanted = (opening: Opening) => !useConnection.getState().offline && document.visibilityState !== 'hidden'
-    && (shown === opening || pointed === opening) && readIndex(client)?.root === opening.root;
+  const watching = () => !useConnection.getState().offline && document.visibilityState !== 'hidden';
+  const wanted = (opening: Opening) => watching()
+    && (shown === opening || pointed === opening || ahead.has(opening)) && readIndex(client)?.root === opening.root;
   /** Reads what an arrived read says the Task shows next. `again`: what is held was read for another version. */
   const follow = (opening: Opening, options: { queryKey: QueryKey }, again = false) => {
     opening.pending.add(options.queryKey);
@@ -132,24 +159,73 @@ export function startReadScheduler(client: QueryClient): () => void {
   };
   const start = (opening: Opening, history: boolean) => {
     const { root, id } = opening;
-    void read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
+    const view = read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
     void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
     if (history) readTurnIndex(opening);
-    if (history) void read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
+    const past = history && read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
+    opening.settled = Promise.allSettled([view, past]);
+  };
+  /**
+   * Whether the record the user's turn waits on is missing from the History held here, which the list has moved past:
+   * what is held is then the Task as it was before that turn. A held History that is current, or none at all, is not.
+   */
+  const predatesTurn = ({ root, id }: Opening) => {
+    const turn = turnRecord(readIndex(client)?.tasks.find(task => task.id === id));
+    if (!turn || useConnection.getState().offline) return false;
+    const query = readQuery(client, resources.history(root, id).queryKey);
+    const window = historyWindow(query?.state.data as HistoryData | undefined);
+    return !!window && !window.events.some(event => event.id === turn && event.taskId === id) && !heldReadIsCurrent(client, query!);
+  };
+  /** Read the queued Tasks, newest last, as far as the limit and the screen being looked at allow. */
+  const readQueued = () => {
+    const root = readIndex(client)?.root;
+    for (const id of queued) {
+      if (!root || !watching() || ahead.size >= AHEAD_READS_MAX) return;
+      queued.delete(id);
+      if (shown?.id === id) continue;
+      const opening = begin(root, id, true);
+      ahead.add(opening);
+      start(opening, true);
+      void opening.settled.then(() => { ahead.delete(opening); readQueued(); });
+    }
+  };
+  const queue = (id: string) => {
+    queued.delete(id);
+    queued.add(id);
+    if (queued.size > AHEAD_QUEUE_MAX) queued.delete(queued.values().next().value!);
+  };
+  /**
+   * Queue the Tasks whose turn became the user's since the list was last looked at. The first list only says where
+   * things stand, and one that arrives while the screen is hidden is looked at when it is shown.
+   */
+  const noticeTurns = () => {
+    const index = readIndex(client);
+    if (!index || !watching()) return;
+    if (seen?.root !== index.root || seen.rows !== index.tasks) {
+      const turns = index.tasks.flatMap(task => {
+        const turn = userTurn(task.ball);
+        return turn ? [{ id: task.id, key: turn.key, at: Date.parse(turn.at) }] : [];
+      });
+      // Oldest first: the queue drops from its front, so past the limit those that stand high in the list stay.
+      if (seen?.root === index.root)
+        for (const { id, key } of turns.sort((a, b) => a.at - b.at)) if (seen.turns.get(id) !== key) queue(id);
+      seen = { root: index.root, rows: index.tasks, turns: new Map(turns.map(({ id, key }) => [id, key])) };
+    }
+    readQueued();
   };
   const leave = (opening: Opening | null) => {
     clearTimeout(opening?.giveUp);
     // A mounted reader owns any read it joined; its observers release it when they unmount.
     for (const key of opening?.pending ?? []) {
       const query = readQuery(client, key);
-      if (!query?.isActive()) cancelResourceRead(query);
+      if (!query?.isActive() && ![...ahead].some(other => other.pending.has(key))) cancelResourceRead(query);
     }
   };
   const close = () => {
     const left = [shown, pointed];
     shown = pointed = null;
     left.forEach(leave);
-    sayAwaited();
+    sayWait();
   };
   schedulers.set(client, {
     ahead(id, history) {
@@ -165,22 +241,53 @@ export function startReadScheduler(client: QueryClient): () => void {
       pointed = null;
       leave(left);
     },
+    next(id) {
+      const from = shown;
+      // Not on the heels of that one's arrival either: taking the next one in would share the frames that draw it.
+      void Promise.resolve(from?.settled).then(() => whenIdle(() => {
+        if (shown !== from) return;
+        queue(id);
+        readQueued();
+      }, NEXT_IDLE_LIMIT_MS));
+    },
     opened(id, history) {
       const root = readIndex(client)?.root;
       if (!root) return;
       const left = shown;
-      shown = [shown, pointed].find(opening => opening?.id === id && opening.root === root) ?? begin(root, id, history);
+      shown = [shown, pointed, ...ahead].find(opening => opening?.id === id && opening.root === root) ?? begin(root, id, history);
       if (shown === pointed) pointed = null;
+      ahead.delete(shown);
+      queued.delete(id);
       if (left !== shown) leave(left);
-      awaitFrames(shown);
-      sayAwaited();
+      shown.stale = history && predatesTurn(shown);
+      // The frames to wait for are those of the report being read, not of the one held from before.
+      if (shown.stale) {
+        clearTimeout(shown.giveUp);
+        shown.framed = false;
+        shown.giveUp = undefined;
+      } else awaitFrames(shown);
+      sayWait();
       start(shown, history);
+      const opening = shown;
+      if (opening.stale) void opening.settled.then(() => { opening.stale = false; sayWait(); });
     },
     closed: close,
   });
-  const stop = onReadEvent(client, event => { if (event.kind === 'clear') close(); });
-  return () => {
+  const forget = () => {
+    ahead.clear();
+    queued.clear();
+    seen = null;
     close();
+  };
+  const stop = onReadEvent(client, event => {
+    if (event.kind === 'clear') forget();
+    else if (event.kind === 'live') noticeTurns();
+  });
+  document.addEventListener('visibilitychange', noticeTurns);
+  noticeTurns();
+  return () => {
+    forget();
+    document.removeEventListener('visibilitychange', noticeTurns);
     stop();
     schedulers.delete(client);
   };

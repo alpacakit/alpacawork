@@ -228,7 +228,8 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   let listed = inPeriod().filter(ofTarget).sort((a, b) => b.h2 - a.h2 || b.h1 - a.h1 || a.id.localeCompare(b.id));
   const asked = ['change-results', project, scope, head.timeZone, head.period, input.kind ?? null, target ?? null];
   if (input.view === 'dates') {
-    const page = pageOf(listed.map(datesOf), [...asked, input.view, listed.map(record => record.id)], input.cursor, input.limit ?? 50,
+    const page = pageOf(listed.map(record => ({ ...datesOf(record),
+      editsInHistory: record.points.filter(({ historySeq }) => historySeq !== null).map(({ at }) => iso(at)) })), [...asked, input.view, listed.map(record => record.id)], input.cursor, input.limit ?? 50,
       { fits: pageBytes(row => row) });
     return { head, changes: page.rows, total: page.total, cursor: page.cursor };
   }
@@ -237,11 +238,11 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   let measured: Awaited<ReturnType<typeof measure>> | undefined, counts: ChangeResultsView['counts'] = null;
   if (input.state) {
     const told = measured = await measure(listed);
-    const byState: Record<ChangeState, ChangeRecord[]> = { waiting: [], compared: [], 'too-few': [], 'not-comparable': [] };
+    const byState: Record<ChangeState, ChangeRecord[]> = { waiting: [], different: [], unclear: [], 'too-few': [], 'not-comparable': [] };
     for (const record of listed) byState[changeState(resultOf(record, told(record)))].push(record);
     const kinds: Partial<Record<SettingKind, number>> = {};
     for (const { rules } of inPeriod()) kinds[rules.kind] = (kinds[rules.kind] ?? 0) + 1;
-    counts = { states: { waiting: byState.waiting.length, compared: byState.compared.length, 'too-few': byState['too-few'].length,
+    counts = { states: { waiting: byState.waiting.length, different: byState.different.length, unclear: byState.unclear.length, 'too-few': byState['too-few'].length,
       'not-comparable': byState['not-comparable'].length }, kinds };
     listed = [...new Set(input.state)].flatMap(state =>
       byState[state].sort((a, b) => Number(saysMore(told(b).comparison)) - Number(saysMore(told(a).comparison))));
@@ -264,6 +265,5 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
   return { head, changes: page.rows.map(changeFor), total: page.total, cursor: page.cursor, counts };
 }
 
-/** Among changes of one state, those whose results moved, or that have a share on one side at least. */
-const saysMore = (comparison: ChangeComparison) => comparison.state === 'compared' ? comparison.difference !== 'unclear'
-  : comparison.state === 'too-few' && (comparison.before.share !== null || comparison.after.share !== null);
+/** Among changes with too few results, those that have a share on one side at least. */
+const saysMore = (comparison: ChangeComparison) => comparison.state === 'too-few' && (comparison.before.share !== null || comparison.after.share !== null);

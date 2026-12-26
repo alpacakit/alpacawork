@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  automationEventMatches, automationEvents, type AutomationConfig, type ProgramAutomationEvent, type ProgramAutomationOn,
+  automationOnEvent, automationTriggerMatches, automationTriggers, automationEvents, type AutomationConfig, type AutomationEventKind, type ProgramAutomationEvent, type ProgramAutomationOn,
 } from '@alpacawork/contract/automation-program';
 import { taskEventTail } from '../control/task-history.js';
-import { bundleScheduleTimes, bundleTaskMatch, programTaskEvent, signalFilterMiss } from './bundle-events.js';
+import { bundleRecordMatch, bundleScheduleTimes, signalFilterMiss } from './bundle-events.js';
 import { bundleLimit, readBundleEvent, settleBundleRun, touchBundleRun, type BundleRefusal } from './bundle-runs.js';
 import type { BundleAutomation, PreparedAutomationVersion } from './bundle-store.js';
 import type { TaskEvent } from './events.js';
@@ -22,7 +22,7 @@ type Reader = {
   scan: (context: Scan) => void;
 };
 
-const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['source'], Reader> = {
+const readers: Record<(typeof automationEvents)[AutomationEventKind]['source'], Reader> = {
   schedule: {
     start: (_db, config, now) => ({ next: bundleScheduleTimes(config, now)[0] ?? null }),
     scan: ({ db, automation, version, now, admit }) => {
@@ -31,12 +31,12 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
       const next = bundleScheduleTimes(version.config, now)[0];
       if (!next) return;
       const on = version.config.on;
-      const event = automationEvents[on.event].manual?.(scheduledAt);
+      const event = automationOnEvent(on).manual?.(scheduledAt);
       if (!event) throw new Error('A schedule reader requires an event for its due time');
       if (!db.prepare('UPDATE automations SET next_at=? WHERE id=? AND live_digest=? AND next_at=?')
         .run(next, automation.uuid, version.digest, scheduledAt).changes) return;
       const due = { ...event, manual: false };
-      if (automationEventMatches(on, due)) admit(due);
+      if (automationTriggerMatches(automationTriggers(on)[0]!, due)) admit(due);
     },
   },
   task_event: {
@@ -47,24 +47,17 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
         .all(owner).map(row => Number(row.event_sequence));
       const fresh = Array.from({ length: Math.max(0, tail - Math.max(start, after)) }, (_, index) => Math.max(start, after) + index + 1);
       for (const sequence of new Set([...deferred, ...fresh])) {
-        let pending = false;
-        for (const row of read(sequence)) {
-          if (automation.project !== null && row.project !== automation.project) continue;
-          const event = programTaskEvent(version.config.on, row);
-          if (!event) continue;
-          const match = bundleTaskMatch(db, version.config, event, row, tallySince, now);
-          if (match === 'pending') {
-            // Preserve this automation's ordering while the shared cursor and other readers move on.
-            for (let later = sequence; later <= tail; later++)
-              if (read(later).some(event => automation.project === null || event.project === automation.project))
-                db.prepare('INSERT OR IGNORE INTO automation_pending_skill_events(automation_id,event_sequence) VALUES (?,?)').run(owner, later);
-            pending = true;
-            break;
-          }
-          if (match === 'match' || match === 'unavailable') admit(event,
-            match === 'unavailable' ? { kind: 'skill_usage_unavailable', reason: 'Could not confirm the skills used for this event' } : null);
+        const inScope = (record: number) => read(record).filter(event => automation.project === null || event.project === automation.project);
+        const found = bundleRecordMatch(db, version.config.on, inScope(sequence), tallySince, now);
+        if (found.match === 'pending') {
+          // Preserve this automation's ordering while the shared cursor and other readers move on.
+          for (let later = sequence; later <= tail; later++)
+            if (inScope(later).length)
+              db.prepare('INSERT OR IGNORE INTO automation_pending_skill_events(automation_id,event_sequence) VALUES (?,?)').run(owner, later);
+          break;
         }
-        if (pending) break;
+        if (found.match === 'match' || found.match === 'unavailable') admit(found.event,
+          found.match === 'unavailable' ? { kind: 'skill_usage_unavailable', reason: 'Could not confirm the skills used for this event' } : null);
         db.prepare('DELETE FROM automation_pending_skill_events WHERE automation_id=? AND event_sequence=?').run(owner, sequence);
         db.prepare('UPDATE automations SET event_after=max(event_after,?) WHERE id=? AND live_digest=?').run(sequence, owner, version.digest);
       }
@@ -87,7 +80,7 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
           reason: 'The saved signal data is missing', failedPhase: 'condition' });
         return;
       }
-      if (!automationEventMatches(version.config.on, event)) {
+      if (!automationTriggerMatches(automationTriggers(version.config.on)[0]!, event)) {
         settleBundleRun(db, automation, number, now, { state: 'skipped', ...signalFilterMiss });
         return;
       }
@@ -107,7 +100,7 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
   },
 };
 
-export const bundleEventReader = (on: ProgramAutomationOn): Reader => readers[automationEvents[on.event].source];
+export const bundleEventReader = (on: ProgramAutomationOn): Reader => readers[automationOnEvent(on).source];
 
 export function startingBundlePosition(reader: Reader, db: DatabaseSync, config: AutomationConfig, now: Date): Position {
   return { next: null, after: null, ...reader.start?.(db, config, now) };

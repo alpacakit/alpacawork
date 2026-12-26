@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { openAutomation } from "@/features/automations/open";
+import { openAutomationBeside } from "@/features/inbox/state";
 import type { CoordinatorTurn } from "@/data/coordinator";
 import { Icon } from "@/components/ui/icon";
 
@@ -29,7 +29,7 @@ export const AutomationResults = memo(function AutomationResults({ turn, joined 
         <Icon name={note ? "caution" : "check"} className={note ? "size-3.5 flex-none text-warn" : "size-3.5 flex-none"} />
         {/* Its ID opens it in the settings, as a task's ID in a reply opens the task. */}
         <span><Trans t={t} i18nKey={change.kind === "created" ? "coordinatorCard.automationResult.created" : "coordinatorCard.automationResult.edited"}
-          values={{ id: change.automationId }} components={{ open: <Button variant="ref" data-automation-open={change.automationId} onClick={() => openAutomation(change.automationId)} /> }} />
+          values={{ id: change.automationId }} components={{ open: <Button variant="ref" data-automation-open={change.automationId} onClick={() => openAutomationBeside(change.automationId)} /> }} />
           {note && <span className="text-warn">{note}</span>}</span>
       </li>;
     })}

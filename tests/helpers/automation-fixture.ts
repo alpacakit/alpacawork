@@ -53,13 +53,14 @@ export function scheduleEvent(ref = 'run'): ProgramAutomationEvent {
 export function taskEvent(taskId: string): ProgramAutomationEvent {
   const at = new Date().toISOString();
   return {
-    kind: 'task.state_changed',
+    kind: 'task',
     ref: randomUUID(),
     at,
     manual: false,
-    from: 'doing',
-    to: 'done',
-    task: { id: taskId, title: 'Trigger task', state: 'done', userRequested: false, origin: null },
+    action: 'done',
+    change: { from: 'doing', to: 'done' },
+    by: { kind: 'user' },
+    task: { id: taskId, title: 'Trigger task', state: 'done', userRequested: false, origin: null, projectId: 'P1', parentId: null },
     title: 'Done',
     description: 'Finished',
     descriptionTruncated: false,

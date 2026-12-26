@@ -11,7 +11,7 @@ export function TipBox({ className, ...props }: ComponentProps<typeof PopoverCon
 }
 
 /**
- * What something on the screen means, said in words in a box that a press on it opens (a row's times, a help mark).
+ * What something on the screen means, said in words in a box that a press on it opens (a row's times, an info mark).
  * While opened by a press, a transparent backdrop catcher (`SurfaceScrim`) ensures a press anywhere else only closes
  * it without activating elements behind it or locking `document.body`; Esc, Back (Popover, with the page's step, as
  * every surface open for a moment), a turn of the wheel and a swipe outside also close it. `children` is the press
@@ -56,20 +56,22 @@ export function Tip({ heading, body, children, hover = false, onOpenChange, alig
 }
 
 /**
- * A small help mark ("?") beside what it explains, opening its words as a Tip. For a finger its press reaches 44px
+ * A small mark (ⓘ) beside what it explains, opening its words as a Tip. For a finger its press reaches 44px
  * round the mark (`touch-target`), and it sits over a press its row may have under it (z-1); neither its press nor one
  * in its box is also a press on what it stands in.
  */
-export function HelpTip({ label, children, trigger, className, ...content }: {
+export function HelpTip({ label, heading, children, trigger, className, ...content }: {
   /** What the mark is named for a screen reader ("About the speed"). */
   label: string;
+  /** The name it explains, over its words. */
+  heading?: string;
   children: ReactNode;
   /** The mark's own attributes (its data- marks). */
   trigger?: Record<`data-${string}`, string | boolean>;
 } & TipContent) {
-  return <Tip body={children} className={cn("w-60 p-3 text-xs font-normal", className)} {...content}>
+  return <Tip heading={heading} body={children} className={cn("w-60 p-3 text-xs font-normal", className)} {...content}>
     <button type="button" aria-label={label} {...trigger} onClick={(event) => event.stopPropagation()}
       className="touch-target relative z-1 inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted [--touch-room-y:--spacing(3.5)] pointer-coarse:[--touch-inset-start:--spacing(-4)] pointer-coarse:[--touch-inset-end:--spacing(-3)] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink">
-      <Icon name="help" className="size-3.5" /></button>
+      <Icon name="info" className="size-4" /></button>
   </Tip>;
 }

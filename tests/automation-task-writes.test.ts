@@ -275,7 +275,7 @@ test('tasks.request and tasks.stop enforce scope, direct-creation ownership, sta
   })).tasks[0]!;
 
   const config: AutomationConfig = {
-    on: { event: 'task.state_changed', where: { to: 'done' } },
+    on: { event: 'task', where: { action: 'done' } },
     limits: { perDay: 10, tasksPerRun: 5 },
   };
   const automation = env.createAutomation(env.flow.project, 'Authorization and state matrix', config);
@@ -402,7 +402,7 @@ test('projectId resolution rules for project-scoped and global automations', asy
 
   // Global automation on task event: omit uses event task's project; explicit active project allowed; missing -> not_found.
   const globalTaskConfig: AutomationConfig = {
-    on: { event: 'task.state_changed', where: { to: 'done' } },
+    on: { event: 'task', where: { action: 'done' } },
     limits: { perDay: 10, tasksPerRun: 5 },
   };
   const globalTaskAuto = env.createAutomation(null, 'Global task event rules', globalTaskConfig);

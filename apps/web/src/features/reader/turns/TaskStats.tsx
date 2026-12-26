@@ -10,7 +10,7 @@ import { workTimeWords } from "@/domain/work-time-words";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useFadeIn } from "@/lib/motion";
-import { useNow } from "@/state/clock";
+import { useClockValue } from "@/state/clock";
 import { runModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { tokenText } from "@/domain/tokens";
@@ -19,6 +19,7 @@ import { Seg } from "@/components/ui/tabs";
 import { useTaskRunStats } from "./task-facts";
 import { UseMark } from "@/components/ui/use-mark";
 import { useTurnWords } from "./turn-words";
+import { CheckFolderTag } from "./Checklist";
 import { checkTimes, useTaskTurnChecks, type CheckTime } from "./turn-checks";
 import { TurnTag } from "./TurnTag";
 
@@ -79,17 +80,15 @@ export function ModelShares({ models }: { models: TaskRunStats["models"] }) {
 /** Work time from the stats record's ended total plus any still-running start timestamps, ticking only while live. */
 export function LiveWorkTime({ ms, runningSince }: { ms: number; runningSince: readonly number[] }) {
   const { t } = useTranslation("tree");
-  if (!runningSince.length) return <>{workTimeWords(ms, t)}</>;
-  return <TickingWorkTime ms={ms} runningSince={runningSince} />;
+  return <>{workTimeWords(useLiveWorkTime(ms, runningSince), t)}</>;
 }
 
-function TickingWorkTime({ ms, runningSince }: { ms: number; runningSince: readonly number[] }) {
-  const { t } = useTranslation("tree");
-  const ticking = useNow();
+/** The work time as it stands now; it is drawn again on the clock's ticks only while something runs. */
+export function useLiveWorkTime(ms: number, runningSince: readonly number[]) {
+  const ticking = useClockValue(now => runningSince.length ? now : 0);
   // Out of reach it stands at what was last received, as the list row's clock does.
   const offline = useOfflineShown(), receivedAt = useConnection(state => offline ? state.lastReceivedAt : null);
-  const now = offline ? receivedAt ?? 0 : ticking;
-  return <>{workTimeWords(liveWorkTimeMs(ms, runningSince, now), t)}</>;
+  return runningSince.length ? liveWorkTimeMs(ms, runningSince, offline ? receivedAt ?? 0 : ticking) : ms;
 }
 
 /** `checksOf`: the Task whose check times stand among the figures. Checks of the Tasks under it are not added up. */
@@ -179,7 +178,7 @@ function CheckTimes({ taskId }: { taskId: string }) {
         <MoreLine open={whole} onClick={event => { if (whole) keepPressedRow(event.currentTarget); setWhole(!whole); }}
           label={whole ? t("turns.stats.fewer") : t("turns.stats.more", { count: rest })} /></>}</div>
     {unrecorded.length > 0 && <p className="m-0 break-words text-xs text-soft">{t("turns.stats.checksUnrecorded")}
-      {unrecorded.slice(0, NAMED).map(item => <span key={item.id} className="me-2"><span className="font-mono">{item.id}</span> {item.text}</span>)}
+      {unrecorded.slice(0, NAMED).map(item => <span key={item.id} className="me-2"><span className="font-mono">{item.id}</span> {item.text} <CheckFolderTag path={item.path} className="align-middle" /></span>)}
       {unrecorded.length > NAMED && t("turns.stats.more", { count: unrecorded.length - NAMED })}</p>}
   </section>;
 }
@@ -189,7 +188,7 @@ function CheckTimeLine({ check: { item, ms, turns, earlierMs }, most }: { check:
   const [open, setOpen] = useState(false);
   const parts = turns.length + (earlierMs > 0 ? 1 : 0) > 1;
   const inside = <span className="flex w-full flex-col gap-2"><span className="flex items-baseline gap-3">
-    <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text}</span>
+    <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink"><span className="font-mono text-xs font-normal text-soft">{item.id}</span> {item.text} <CheckFolderTag path={item.path} className="align-middle" /></span>
     <span className={`${NUMBER} font-semibold text-ink`}>{length(ms)}</span>
     <span className="flex h-lh w-3 flex-none items-center justify-end">{parts && <DisclosureChevron open={open} />}</span></span>
     <span className="pr-6"><Share of={ms} most={most} className="h-0.5" /></span></span>;

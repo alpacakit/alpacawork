@@ -52,7 +52,7 @@ function FlowLegend({ columns, oldFirst }: { columns: readonly FlowColumn[]; old
   </div>;
 }
 
-/** The "?" beside the marks over the timeline: a press opens what they and its lines mean. */
+/** The mark (ⓘ) beside the marks over the timeline: a press opens what they and its lines mean. */
 export function FlowLegendHelp(props: { columns: readonly FlowColumn[]; oldFirst: boolean }) {
   const { t } = useTurnWords();
   return <HelpTip label={t("turns.legend.label")} align="start" trigger={{ "data-flow-legend-open": true }}><FlowLegend {...props} /></HelpTip>;

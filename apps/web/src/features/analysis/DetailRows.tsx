@@ -3,15 +3,18 @@ import { useTranslation } from "react-i18next";
 import type { AnalysisCheckSubject } from "@alpacawork/contract/analysis";
 import type { ChecklistVerdictVersionRef } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
+import { MoreLine } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TaskId } from "@/components/ui/task-id";
 import { ReadFailure } from "@/components/ui/loadable";
 import { openInboxCheck, openInboxDeliverable } from "@/features/inbox/state";
 import { VersionChips } from "@/features/reader/turns/ChecklistDeliverableRefs";
+import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
-import { instant, spanLabel } from "./format";
-import { More } from "./OverviewParts";
+import { instant } from "./format";
+import { LINE, OpenMark, PRESS_ROW } from "./parts";
 import { normalizeDrill, type AnalysisPlace, type DrilldownSelection } from "./place";
 
 export function detailDrill(place: AnalysisPlace, selection: DrilldownSelection) {
@@ -19,40 +22,39 @@ export function detailDrill(place: AnalysisPlace, selection: DrilldownSelection)
   if (state.analysis) state.showAnalysis({ ...(isNarrow() ? state.analysis : place), drill: normalizeDrill(selection) });
 }
 
-export function DetailHeading({ title, days, named, children }: {
-  title: ReactNode; days: { from: string; to: string }; children?: ReactNode;
-  /** A phone's sheet says this title over it already. */
-  named?: boolean;
-}) {
-  return <header className="mb-4">
-    <h3 className={cn("mb-1 break-words text-xl font-semibold", named && "narrow:hidden")}>{title}</h3>
-    <p className="text-xs text-muted">{spanLabel(days.from, days.to)}</p>
-    {children}
-  </header>;
-}
-
-export function PageTail({ query }: { query: {
+/**
+ * What follows the rows read so far, of `total`: how many more there are, their places while they are read, or that they
+ * could not be. Its words stand on the line of the rows' (no hang), whatever the rows do.
+ */
+export function PageTail({ query, total, shown }: { total: number; shown: number; query: {
   error: Error | null; isFetchNextPageError: boolean; isFetchingNextPage: boolean;
   hasNextPage: boolean; isPlaceholderData: boolean; fetchNextPage: () => unknown;
 } }) {
-  // While the last answer stands for the next, so does whether it had more: the button's place does not come and go.
+  const { t } = useTranslation("analysis");
+  // While the last answer stands for the next, so does whether it had more: the line's place does not come and go.
   const [more, setMore] = useState(query.hasNextPage);
   if (!query.isPlaceholderData && more !== query.hasNextPage) setMore(query.hasNextPage);
-  return query.isFetchNextPageError
-    ? <ReadFailure error={query.error} retry={() => void query.fetchNextPage()} />
-    : query.isFetchingNextPage ? <RegionSkeleton shape="analysisRows" />
-      : <More show={more} pending={query.isPlaceholderData} next={() => void query.fetchNextPage()} />;
+  if (query.isFetchNextPageError) return <ReadFailure error={query.error} className="mt-2" retry={() => void query.fetchNextPage()} />;
+  if (query.isFetchingNextPage) return <RegionSkeleton shape="analysisRows" />;
+  return more && total > shown ? <div className="mt-1 [--hang:0px]"><MoreLine open={false} disabled={query.isPlaceholderData}
+    label={t("work.more", { count: total - shown })} onClick={() => void query.fetchNextPage()} /></div> : null;
 }
 
-/** `note` stands under the title, where a narrow row has room for its words; `children` at the row's end, for a number. */
-export function TaskLink({ task, title, note, event, children }: { task: string; title?: string; note?: ReactNode; event?: string; children?: ReactNode }) {
-  return <button type="button" data-unit-row={task}
-    className="flex min-h-10 w-full items-baseline gap-x-2 rounded-control py-2 text-start hover:bg-hover"
-    onClick={e => useViewStore.getState().openTask(task, { reader: true, event, returnTo: e.currentTarget })}>
-    <span className="shrink-0 font-mono text-xs text-muted">{task}</span>
-    {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className="block">{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}
+/** A task's ID before its title, with the room of a four-digit one, so the titles of a list start on one edge. */
+export const RowId = ({ id }: { id: string }) => <TaskId id={id} className="min-w-[5ch] shrink-0 font-mono text-xs text-muted" />;
+
+/** One line of a detail that opens what it names: its ID, its title with `note` under it, where a narrow row has room for its words, and `children` at its end, for a number. */
+export function ItemRow({ id, title, note, quiet, children, onOpen, task }: { id: ReactNode; title?: string; note?: ReactNode; quiet?: boolean; children?: ReactNode;
+  onOpen: (row: HTMLButtonElement) => void; task?: string }) {
+  return <button type="button" data-unit-row={task} onClick={event => onOpen(event.currentTarget)}
+    className={cn("flex items-baseline gap-x-2", quiet ? cn("text-xs text-soft", LINE) : "min-h-10 py-2", PRESS_ROW)}>
+    {id}
+    {title && <span className="min-w-0 flex-1 break-words"><span dir="auto" className={cn("block", quiet && "truncate")}>{title}</span>{note && <span className="block text-xs text-soft">{note}</span>}</span>}{children}<span className="ms-auto"><OpenMark /></span>
   </button>;
 }
+/** `ItemRow` for a task, which it opens (at `event`). `quiet`: under words that say more than the title does, one small line. */
+export const TaskLink = ({ task, event, ...row }: { task: string; event?: string } & Omit<Parameters<typeof ItemRow>[0], "id" | "task" | "onOpen">) =>
+  <ItemRow {...row} id={<RowId id={task} />} task={task} onOpen={returnTo => useViewStore.getState().openTask(task, { reader: true, event, returnTo })} />;
 
 /** Start a phone reader for a link from analysis and open its item in the same navigation step. */
 export function openAnalysisItem(task: string, display: () => void) {
@@ -75,7 +77,7 @@ export function SubjectRow({ row, zone }: { row: AnalysisCheckSubject; zone: str
   const refs = [...new Set(row.subject.map(pair => pair.before))].map(ref => chip(ref, "subject"))
     .concat(row.evidence.map(ref => chip(ref, "evidence")));
   return <li className="border-b border-line py-2">
-    <TaskLink task={row.task} event={String(row.event)} title={row.text}>
+    <TaskLink task={row.task} event={String(row.event)} title={row.text} note={row.folder && <CheckFolderTag path={row.folder} />}>
       <span className="shrink-0 text-xs text-muted">{row.item}</span>
     </TaskLink>
     <div className="mb-1 text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</div>

@@ -1,7 +1,13 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { beforeAll, describe, expect, test } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
+import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
+import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
+import type { useChangeHistoryList } from "../src/features/change-history/data";
 import {
   buildCodeDiff,
   historyEntryTitle,
@@ -21,13 +27,13 @@ import {
 } from "../src/features/change-history/grouping";
 import {
   changeHistoryMoved,
-  changeHistorySurfaces,
   changeHistoryValues,
   dayFilterBounds,
   localDayKey,
   readChangeHistory,
 } from "../src/features/change-history/place";
-import { historyLinkFromView, historyLinkView } from "../src/features/change-history/tabs";
+import { besideAddress, besideTab } from "../src/features/inbox/beside-tab";
+import { screenData } from "./fixtures";
 
 function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number }): HistoryEntry {
   return {
@@ -38,6 +44,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     actor: "user",
     task: null,
     taskTitle: null,
+    madeBy: null, writers: [],
     minor: false,
     unread: null,
     check: null,
@@ -46,6 +53,81 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     ...overrides,
   };
 }
+
+afterEach(cleanup);
+
+function renderList(entries: HistoryEntry[], props: Partial<ComponentProps<typeof ChangeHistoryList>> = {}) {
+  const read = { entries, isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
+  return render(<WorkspaceContext value={createWorkspaceStore(screenData())}><QueryClientProvider client={new QueryClient()}>
+    <ChangeHistoryList listQuery={read} dayGroups={groupEntriesByDay(entries, entries[0]!.at, props.group !== undefined)}
+      openSeq={null} onOpen={() => {}} onOpenView={() => {}} narrowed={false} empty={{ title: "" }} {...props} />
+  </QueryClientProvider></WorkspaceContext>).container;
+}
+
+test("a group's list shows the user's own changes at once where it is narrowed, folded where it is not", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const own = makeEntry({ seq: 1, at: new Date(2026, 6, 23, 12).getTime(), actor: "human", title: "Own change" });
+  const fold = (narrowed: boolean) =>
+    renderList([own], { group: 1, narrowed }).querySelector("[data-change-fold] [aria-expanded]")!.getAttribute("aria-expanded");
+  expect(fold(true)).toBe("true");
+  cleanup();
+  expect(fold(false)).toBe("false");
+});
+
+test("a fold of changes reads as unread while one it hides is", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), own = { actor: "human", at } as const;
+  const fold = (unread: number | null) => {
+    const row = renderList([makeEntry({ seq: 1, ...own }), makeEntry({ seq: 2, ...own, unread })], { group: 1 }).querySelector<HTMLElement>("[data-change-fold] [aria-expanded]")!;
+    const said = () => row.querySelector("[data-unread]") !== null;
+    const before = said();
+    act(() => row.click());
+    const after = said();
+    cleanup();
+    return [before, after];
+  };
+  expect(fold(null)).toEqual([false, false]);
+  expect(fold(2)).toEqual([true, false]);
+});
+
+test("a line says who or what did it, and leaves out the task or automation whose changes are listed", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), check = { kind: "check" as const, id: "K1" };
+  const tidy = { actor: "run", task: "T1", taskTitle: "Tidy up" };
+  const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
+  const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
+    const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
+      .map((row) => row.querySelector("[data-change-title]")!.nextElementSibling!.textContent);
+    cleanup();
+    return words;
+  };
+  const byTask = makeEntry({ seq: 1, at, ...tidy }), byAutomation = makeEntry({ seq: 2, at, ...tidy, madeBy });
+  expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null })]))
+    .toEqual(["Changed by T1Tidy up", "Changed by Nightly review", "Changed by you", "Changed by an unknown source"]);
+  expect(said([byTask], { inTask: "T1" })).toEqual(["Changed"]);
+  expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Changed by T1Tidy up"]);
+  // Whoever is named did what the line says; the others are counted beside it, and an automation among them shows.
+  const other = { actor: "run", task: "T2", taskTitle: "Sweep" }, sweep = { ...other, madeBy }, file = { kind: "file" as const, id: "/a/AGENTS.md" };
+  const told = (made: Partial<HistoryEntry>[], props?: Parameters<typeof renderList>[1], when = at) =>
+    said(made.map((entry, index) => makeEntry({ seq: 20 - index, at: when, target: check, ...entry })), { group: 1, ...props })[0];
+  const added = { ...tidy, action: "created" as const }, writer = (made: object) => ({ task: null, taskTitle: null, actor: null, madeBy: null, ...made });
+  expect(told([{ actor: "system" }, added])).toBe("Added by T1Tidy up+1 more");
+  expect(told([sweep, added])).toBe("Added by T1Tidy up+1 more");
+  expect(told([sweep, added], { inTask: "T1" })).toBe("Added+1 more");
+  expect(told([{ ...tidy, action: "removed" }, sweep])).toBe("Removed by T1Tidy up+1 more");
+  // Of several who changed it, the automation is the one named, whoever came after it.
+  expect(told([{ actor: null }, tidy, sweep])).toBe("Changed by Nightly review+2 more");
+  // A file's one entry stands for all who changed it that day: the first of them added it, the last removed it.
+  const both = { target: file, writers: [writer(tidy), writer(sweep)] };
+  expect(told([{ ...both, ...sweep, action: "created" }])).toBe("Added by T1Tidy up+1 more");
+  expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("Removed by Nightly review+1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("Changed by Nightly review+1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("T1Tidy upChanging+1 more");
+  // It is the user's own only where nobody else changed it.
+  const human = { target: file, actor: "human", task: null, taskTitle: null };
+  expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
+  expect(told([{ ...human, writers: [writer(tidy), writer({ actor: "human" })] }])).toBe("Changed by you+1 more");
+});
 
 describe("change history URL place rules", () => {
   test("reads and round-trips valid change history parameters and drops invalid values", () => {
@@ -56,7 +138,6 @@ describe("change history URL place rules", () => {
       chQ: "schedule",
       chDay: "2026-12-18",
       chSeq: "42",
-      chView: "deliverable:D71@2?part=diff",
     });
     const place = readChangeHistory(params);
     expect(place).toEqual({
@@ -65,7 +146,6 @@ describe("change history URL place rules", () => {
       q: "schedule",
       day: "2026-12-18",
       seq: 42,
-      view: "deliverable:D71@2?part=diff",
     });
     expect(changeHistoryValues(place)).toEqual([
       ["face", "changes"],
@@ -74,9 +154,7 @@ describe("change history URL place rules", () => {
       ["chQ", "schedule"],
       ["chDay", "2026-12-18"],
       ["chSeq", "42"],
-      ["chView", "deliverable:D71@2?part=diff"],
     ]);
-    expect(changeHistorySurfaces(place)).toEqual(["changes-view:deliverable:D71@2?part=diff"]);
 
     const invalid = readChangeHistory(
       new URLSearchParams({
@@ -84,11 +162,9 @@ describe("change history URL place rules", () => {
         chKind: "unknown",
         chDay: "2026-02-31",
         chSeq: "0",
-        chView: "T1/file.md",
       }),
     );
     expect(invalid).toEqual({});
-    expect(changeHistorySurfaces(invalid)).toEqual([]);
   });
 
   test("distinguishes history steps from in-place filter and row expansion edits", () => {
@@ -96,16 +172,8 @@ describe("change history URL place rules", () => {
     expect(changeHistoryMoved({}, null)).toBe(true);
     // Filter edits and row expansion replace current history entry.
     expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today", seq: 10 })).toBe(false);
-    // Narrowing to an item or switching detail tabs is a step.
+    // Narrowing to an item is a step.
     expect(changeHistoryMoved({}, { target: "K18" })).toBe(true);
-    expect(
-      changeHistoryMoved(
-        { view: "check-catalog:P1/K18" },
-        { view: "automation:A14" },
-      ),
-    ).toBe(true);
-    // Closing a detail tab is handled by closeSurface, not a new forward step.
-    expect(changeHistoryMoved({ view: "check-catalog:P1/K18" }, {})).toBe(false);
   });
 
   test("computes half-open local day bounds for presets and calendar dates", () => {
@@ -220,11 +288,11 @@ describe("change history grouping, folding, and pagination", () => {
   });
 
   test("keeps revisions in the same linked tab and different deliverables in separate tabs", () => {
-    const oldVersion = historyLinkFromView("deliverable:D12@3?part=patch");
-    const newVersion = historyLinkFromView("deliverable:D12@4?part=summary");
+    const oldVersion = besideTab("deliverable:D12@3?part=patch");
+    const newVersion = besideTab("deliverable:D12@4?part=summary");
     expect(oldVersion?.id).toBe(newVersion?.id);
-    expect(oldVersion?.id).not.toBe(historyLinkFromView("deliverable:D13")?.id);
-    expect(newVersion && historyLinkView(newVersion)).toBe("deliverable:D12@4?part=summary");
+    expect(oldVersion?.id).not.toBe(besideTab("deliverable:D13")?.id);
+    expect(newVersion && besideAddress(newVersion)).toBe("deliverable:D12@4?part=summary");
   });
 });
 

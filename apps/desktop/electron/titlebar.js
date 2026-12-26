@@ -3,6 +3,11 @@ const height = 28;
 
 const hidden = platform => platform === 'darwin';
 
+/** Height the title bar drawn over the page takes from its top. */
+export function titlebarHeight(platform) {
+  return hidden(platform) ? height : 0;
+}
+
 /** BrowserWindow frame options for the platform. Other platforms keep their native frame. */
 export function titlebarOptions(platform) {
   return hidden(platform) ? { titleBarStyle: 'hidden' } : {};

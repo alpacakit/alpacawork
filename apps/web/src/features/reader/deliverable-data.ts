@@ -470,7 +470,6 @@ export function useDeliverableFrameState({
       base: chosen.base,
       part: standing && derived.view.options.some(option => option.label === label) ? label : derived.view.selected,
     },
-    comparisonSummary: (standing ? standing.comparison : comparison.data)?.summary ?? null,
     needsChecks: derived.needsChecks,
     name: derived.name,
     lead: derived.lead,

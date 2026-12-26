@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { AutomationMark, LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { describeAutomation } from "./filters";
+import { useFocusBeforeOn } from "./open";
 import { RunMark } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
 import { runWords } from "./words";
@@ -24,7 +25,8 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
       <div id={about} className="truncate text-xs text-muted">{describeAutomation(t, automation).label}</div>
     </div>
     <AutomationMark automation={automation} listed={switched} />
-    {switched && <div className="relative z-1 flex w-8 flex-none justify-end"><AutomationToggle automation={automation} variant="row" /></div>}
+    {switched && <div className="relative z-1 flex w-8 flex-none justify-end"><AutomationToggle automation={automation} variant="row"
+      onNeedSetup={() => { onOpen(); useFocusBeforeOn.setState(automation.id, true); }} /></div>}
   </li>;
 }
 

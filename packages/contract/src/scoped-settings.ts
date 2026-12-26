@@ -31,7 +31,7 @@ const define = <const Key extends string, Value extends z.ZodType>(definition: D
 export const scopedEditApprovalSchema = z.enum(['manual', 'auto']);
 export const scopedSettings = [
   define({ key: 'automations.edit_approval', column: 'automation_edit_approval', value: scopedEditApprovalSchema,
-    defaultValue: 'manual', readers: 'everyone', writers: 'person', history: true }),
+    defaultValue: 'auto', readers: 'everyone', writers: 'person', history: true }),
   define({ key: 'push.review', column: 'push_review', value: flag, defaultValue: true, readers: 'user', writers: 'user', history: false }),
   define({ key: 'push.question', column: 'push_question', value: flag, defaultValue: true, readers: 'user', writers: 'user', history: false }),
   define({ key: 'push.followup', column: 'push_followup', value: flag, defaultValue: true, readers: 'user', writers: 'user', history: false }),

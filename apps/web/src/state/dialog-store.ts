@@ -15,8 +15,8 @@ export type DraftTab = SettingsTab | ProjectTab;
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
-/** A missing project creates one. */
-export type ProjectDialogTarget = { kind: "project"; project?: string; request: number };
+/** A missing project creates one. `focus` names the part of its settings the opening brings into view. */
+export type ProjectDialogTarget = { kind: "project"; project?: string; focus?: "policy"; request: number };
 
 /**
  * The one thing open at a time: the settings (settingsSurfaceKind), a modal
@@ -57,8 +57,8 @@ type DialogState = {
   rememberSettingsTab: (tab: SettingsTab) => void;
   openRun: (target: RunFormTarget) => void;
   open: (kind: "settings" | "diagnostics", options?: { tab?: SettingsTab; focus?: SettingsFocus }) => void;
-  /** Create project with no `project`; a project's settings with its ID. */
-  openProject: (project?: string) => void;
+  /** Create project with no `project`; a project's settings with its ID, at its policy when `focus` says so. */
+  openProject: (project?: string, focus?: ProjectDialogTarget["focus"]) => void;
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the nearest dialog behind the open one; with none behind, closes it. */
   back: () => void;
@@ -110,9 +110,9 @@ export const useDialogStore = create<DialogState>((set, get) => {
         kind, ...options, tab: options?.tab ?? settingsTab, request: (dialog?.kind === "settings" ? dialog.request ?? 0 : 0) + 1,
       } : { kind });
     },
-    openProject: (project) => {
+    openProject: (project, focus) => {
       const { dialog } = get();
-      openDialog({ kind: "project", project, request: (dialog?.kind === "project" ? dialog.request : 0) + 1 });
+      openDialog({ kind: "project", project, ...(focus && { focus }), request: (dialog?.kind === "project" ? dialog.request : 0) + 1 });
     },
     openInput: (input) => leaveDialog(() => set({ dialog: { kind: "input", ...input }, behind: [] })),
     back: () => leaveDialog(() => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) }))),

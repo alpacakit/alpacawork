@@ -21,6 +21,9 @@ type LiveController = {
 
 const LiveContext = createContext<LiveController | null>(null);
 export const AnalysisReadVisibility = createContext(true);
+/** A read that just failed is said as failed, and not asked again by being drawn; a press or the next change of the workspace asks it. */
+export const justFailed = ({ status, errorUpdatedAt }: { status: string; errorUpdatedAt: number }, pressed = 0) =>
+  status === "error" && errorUpdatedAt >= pressed && Date.now() - errorUpdatedAt < FRESH_AFTER_MS;
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function createController(client: QueryClient): LiveController {
@@ -64,10 +67,15 @@ function createController(client: QueryClient): LiveController {
     },
     register(keys) {
       reads.add(keys);
-      if (timer === undefined) for (const key of keys) {
-        const query = readQuery(client, key);
-        if (query) refresh(query);
-      }
+      // Asked once this commit's effects are done: an answer kept from an earlier visit has no way to be read again
+      // until the screen that shows it has subscribed, which is after this.
+      queueMicrotask(() => {
+        if (timer !== undefined || !reads.has(keys)) return;
+        for (const key of keys) {
+          const query = readQuery(client, key);
+          if (query && !justFailed(query.state)) refresh(query);
+        }
+      });
       return () => { reads.delete(keys); };
     },
     watchSettled() {
@@ -150,10 +158,10 @@ export function useAnalysisLayer(root: HTMLElement | null, keys: readonly QueryK
   const canRead = eager || !supported || (!!root && (near || visible));
   useAnalysisLiveReads(showing && canRead && visible, keys);
   // Proximity starts the first read. The controller decides when to refresh a held value.
-  return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };
+  return { ref: setNode, near: canRead, visible };
 }
 
-function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
+export function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
   const controller = useAnalysisLive();
   const keyRef = useRef(keys);
   keyRef.current = keys;
@@ -161,10 +169,4 @@ function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
   useEffect(() => {
     if (visible) return controller.register(keyRef.current);
   }, [controller, visible, keyText]);
-}
-
-export function useAnalysisReadOptions(key: QueryKey, enabled = true) {
-  const canRead = useContext(AnalysisReadVisibility) && enabled;
-  useAnalysisLiveReads(canRead, [key]);
-  return { enabled: canRead, staleTime: "static" as const };
 }

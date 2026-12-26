@@ -1,5 +1,5 @@
 import { Icon } from "./icon";
-import { NewDot } from "./new-mark";
+import { readInk } from "./new-mark";
 import { TextMark } from "./text-mark";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import {
@@ -409,28 +409,29 @@ export function Disclosure({ summary, count, open, onOpenChange, eager, swap, ro
 
 type DataAttributes = { [name: `data-${string}`]: string | number | boolean | undefined };
 
+/** How a row or a word that is pressed answers: a ground under the pointer, a deeper one while pressed. */
+export const PRESS = "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+
 /**
  * The look of the line that shows the rest of a list ("n more", "earlier …"), wherever it stands: a row's height (a
  * finger's on a phone), small soft words on the line of the words around it, its ground reaching --hang past them, and
  * the mark at the far end. Where rows are inset from their box, the line stands in the same inset.
  */
-export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min-h-11 py-1 text-xs text-soft "
-  + "transition-[background-color,color] duration-(--motion-fast) ease-out hover:bg-hover active:bg-press active:transition-none";
+export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min-h-11 py-1 text-xs text-soft " + PRESS;
 
-/** The line that shows the rest of a list's rows, or the rows folded under their own name (`ground`, a faint one). */
+/** The line that shows the rest of a list's rows, or the rows folded under their own name (`ground`, a faint one); `fresh`: one of them is unread. */
 export function MoreLine({ label, count, open, fresh, ground, ...button }: { label: string; count?: ReactNode; open: boolean; fresh?: boolean; ground?: boolean }
   & Omit<ComponentProps<"button">, "type" | "aria-expanded" | "className"> & DataAttributes) {
   return <DisclosureRow {...button} data-widget-more open={open} count={count} className={cn(MORE_LINE, ground && "bg-hover/70")}>
-    {fresh && <NewDot aria-hidden="true" />}
-    <span className="min-w-0 truncate tabular-nums">{label}</span>
+    <span data-unread={fresh || undefined} className={cn("min-w-0 truncate tabular-nums", fresh && readInk(true))}>{label}</span>
   </DisclosureRow>;
 }
 
-/** A widget subsection: its name on a `MoreLine`, and what unfolds below it. */
-export function WidgetDisclosure({ label, count, children, ...heading }: { label: string; count?: ReactNode; children: ReactNode } & DataAttributes) {
+/** A widget subsection: its name on a `MoreLine`, and what unfolds below it; `fresh`: something there is unread. */
+export function WidgetDisclosure({ label, count, fresh, children, ...heading }: { label: string; count?: ReactNode; fresh?: boolean; children: ReactNode } & DataAttributes) {
   const [open, setOpen] = useState(false);
   return <div className="mt-2 flex flex-col">
-    <MoreLine {...heading} ground label={label} count={count} open={open} onClick={() => setOpen(value => !value)} />
+    <MoreLine {...heading} ground label={label} count={count} open={open} fresh={fresh && !open} onClick={() => setOpen(value => !value)} />
     <DisclosureBody open={open} release>
       <div className="pt-1">{children}</div>
     </DisclosureBody>

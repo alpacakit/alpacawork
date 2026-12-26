@@ -15,9 +15,9 @@ import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
-import { dayCounts } from "../src/features/automations/words";
+import { dayCounts, whenText } from "../src/features/automations/words";
 import { automation, listOf, run, seedAllRuns, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
-import { screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
@@ -141,7 +141,7 @@ test("the code tab can show a saved version and compare it with the running vers
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     const route = new URL(path, "http://localhost");
     if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }, index) =>
-      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes })) };
+      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes, change: null })) };
     if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
     return new Promise(() => {});
   });
@@ -158,6 +158,52 @@ test("the code tab can show a saved version and compare it with the running vers
   fireEvent.click(document.querySelector("[data-automation-compare]")!);
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("running()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("first()");
+});
+
+test("switching to a saved version makes it the latest and turns it on, unless it needs the person's look first", async () => {
+  const live = version({ digest: "2".repeat(64) }), mine = version({ digest: "1".repeat(64) });
+  const wider = version({ digest: "3".repeat(64), facts: { ...live.facts, coordinator: true } });
+  const running = automation({ id: "A3", latest: live, live });
+  const server = (latest: typeof live, on: typeof live, hash: string) => {
+    const { schedule: _schedule, next: _next, ...rest } = running as typeof running & { schedule?: unknown; next?: unknown };
+    const side = (item: typeof live) => ({ ...item, savedBy: { kind: "human" }, sourceRequest: null, outsideEffects: [], preview: null });
+    return { automation: { ...rest, builtin: null, hash, latest: side(latest), live: side(on), lastEnabledDigest: on.digest,
+      hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null, failureDetails: null } };
+  };
+  const data = screenData();
+  seedAutomations(data, listOf([running]));
+  const sent: { act: string; body: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    const { pathname } = new URL(path, "http://localhost");
+    if (pathname.endsWith("automation/versions")) return { versions: [live, mine, wider].map(({ digest, savedAt }, index) =>
+      ({ digest, savedAt, savedBy: { kind: index ? "human" : "system" }, number: 3 - index, timeoutMinutes: 10, change: index ? null : "Counts twice as fast" })) };
+    if (pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: "run()\n" }] };
+    const act = pathname.split("/").at(-1)!;
+    if (act !== "restore" && act !== "enable") return new Promise(() => {});
+    sent.push({ act, body });
+    if (act === "enable") return server(mine, mine, "e".repeat(64));
+    return (body as { version: string }).version === mine.digest ? server(mine, live, "d".repeat(64)) : server(wider, mine, "f".repeat(64));
+  });
+  opened(running.id);
+  windowOn(data, running.id);
+  fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
+  await waitFor(() => expect(text("[data-version-change]")).toContain("Counts twice as fast"));
+  expect(document.querySelector("[data-automation-switch]")).toBeNull();
+  const switchTo = async (digest: string) => {
+    fireEvent.change(document.querySelector("[data-automation-versions]")!, { target: { value: digest } });
+    fireEvent.click(document.querySelector("[data-automation-switch]")!);
+    fireEvent.click(document.querySelector("[data-automation-switch-yes]")!);
+    await waitFor(() => expect(document.querySelector("[data-automation-switch-yes]")).toBeNull());
+  };
+  await switchTo(mine.digest);
+  expect(sent).toEqual([
+    { act: "restore", body: { automation: "A3", expectedHash: running.hash, version: mine.digest, reason: "" } },
+    { act: "enable", body: { automation: "A3", expectedHash: "d".repeat(64), reason: "" } },
+  ]);
+  sent.length = 0;
+  await waitFor(() => expect(document.querySelector("[data-automation-versions]")).not.toBeNull());
+  await switchTo(wider.digest);
+  expect(sent.map(call => call.act)).toEqual(["restore"]);
 });
 
 test("selecting a trial event shows what will happen and confirms the exact preview", async () => {
@@ -347,7 +393,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
 });
 
 test("a scheduled automation previews a run now without asking for an event", async () => {
-  const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null } },
+  const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } },
     docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, condition: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
   const data = screenData(tree());
   seedAutomations(data, listOf([clocked]), { A4: [] });
@@ -378,9 +424,9 @@ test("direct outside effects are listed in the before-on band", () => {
 
 test("list stages intersect with search and read the running version", () => {
   const schedule = version({ facts: { ...version().facts,
-    when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null } } });
+    when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } } });
   const state = version({ facts: { ...version().facts,
-    when: { event: "task.state_changed", where: { to: ["doing", "done"], userRequestedOnly: true }, textKey: "trigger.state", filter: "Checks page changes" } } });
+    when: { on: [{ event: "task", where: { action: ["doing", "done"], userRequestedOnly: true } }], filter: "Checks page changes" } } });
   const signal = version();
   const data = screenData();
   seedAutomations(data, listOf([
@@ -399,10 +445,10 @@ test("list stages intersect with search and read the running version", () => {
     fireEvent.click(document.querySelector(`[data-automation-filter="${stage}"]`)!);
     fireEvent.click(document.querySelector(`[data-automation-filter-menu="${stage}"] [data-automation-filter-choice="${value}"]`)!);
   };
-  choose("trigger", "state");
-  expect(document.querySelector('[data-automation-filter="trigger"]')?.getAttribute("aria-label")).toBe("Trigger: State change");
+  choose("trigger", "task");
+  expect(document.querySelector('[data-automation-filter="trigger"]')?.getAttribute("aria-label")).toBe("Trigger: Task changes");
   fireEvent.click(document.querySelector('[data-automation-filter="trigger"]')!);
-  expect(document.querySelector('[role="menu"] [role="menuitemradio"][data-automation-filter-choice="state"]')?.getAttribute("aria-checked")).toBe("true");
+  expect(document.querySelector('[role="menu"] [role="menuitemradio"][data-automation-filter-choice="task"]')?.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(document.querySelector('[data-automation-filter="trigger"]')!);
   choose("to", "done");
   choose("condition", "with");
@@ -419,10 +465,10 @@ test("list stages intersect with search and read the running version", () => {
 
 test("automation tab changes make a history step while filters, including leaving the calendar by trigger, replace it", () => {
   const parse = (query: string) => readAutomations(new URLSearchParams(`face=automations&${query}`));
-  const states = parse("trigger=state&to=done&from=invalid&action=tasks&hook=http&by=human&result=failed");
+  const states = parse("trigger=task&to=done&from=invalid&action=tasks&hook=http&by=human&result=failed");
   const calendar = parse("automations=calendar&trigger=signal&hook=http&action=tasks");
   const history = parse("automations=runs&trigger=signal&hook=http&result=failed");
-  expect(new URLSearchParams(automationsValues(states)).toString()).toBe("face=automations&trigger=state&to=done&action=tasks");
+  expect(new URLSearchParams(automationsValues(states)).toString()).toBe("face=automations&trigger=task&to=done&action=tasks");
   expect(new URLSearchParams(automationsValues(calendar)).toString()).toBe("face=automations&automations=calendar&trigger=schedule&action=tasks");
   expect(new URLSearchParams(automationsValues(history)).toString()).toBe("face=automations&automations=runs&trigger=signal&hook=http&result=failed");
   const scheduled = parse("trigger=schedule&action=tasks");
@@ -516,36 +562,15 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   expect(limits).toContain("UTC");
 });
 
-test("a message trigger names the senders the configuration allows, not only the person", () => {
-  const t = i18n.getFixedT("en", "automations");
-  const role = (name: string) => t(`trigger.role.${name}`);
-  const cases: { name: string; where: Record<string, unknown>; is: string | null; has: string[] }[] = [
-    { name: "every sender", where: { by: "human", type: "instruction" }, is: null, has: [role("user"), role("coordinator")] },
-    { name: "the person only", where: { by: "human", type: "instruction", role: "user" }, is: t("trigger.message.human.instruction"), has: [] },
-    { name: "the coordinator only", where: { by: "human", type: "instruction", role: "coordinator" }, is: t("trigger.coordinatorInstruction"), has: [] },
-    { name: "both named", where: { by: "human", type: "instruction", role: ["user", "coordinator"] }, is: null, has: [role("user"), role("coordinator")] },
-    { name: "several kinds from every sender", where: { by: "human", type: ["instruction", "answer"] }, is: null, has: [role("user"), role("coordinator")] },
-    { name: "every AI sender", where: { by: "ai", type: "instruction" }, is: t("trigger.message.ai.instruction"), has: [] },
-    { name: "a named AI sender", where: { by: "ai", type: "report", role: "owner" }, is: null, has: [role("owner")] },
-    { name: "both AI senders", where: { by: "ai", type: "report", role: ["owner", "member"] }, is: null, has: [role("owner"), role("member")] },
-  ];
-  for (const [index, one] of cases.entries()) {
-    const data = screenData();
-    const base = version();
-    const id = `M${index}`;
-    const item = automation({ id, builtin: null, latest: version({
-      facts: { ...base.facts, when: { event: "task.message", where: one.where, textKey: "trigger.message", filter: null } },
-      docs: { ...base.docs, condition: null },
-    }) });
-    seedAutomations(data, listOf([item]));
-    useViewStore.setState({ automation: { id, pane: "about" } });
-    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
-    const line = document.querySelector('[data-automation-stage="start"] p')?.textContent ?? "";
-    // One named sender keeps that sender's own words; every other case must name each sender it takes.
-    if (one.is === null) for (const word of one.has) expect(line, one.name).toContain(word);
-    else expect(line, one.name).toBe(one.is);
-    unmount();
-  }
+test("a task named in the overview's words opens when pressed", () => {
+  pointerCanHover();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  const base = version();
+  seedAutomations(data, listOf([automation({ id: "A1", latest: version({ docs: { ...base.docs, run: { ...base.docs.run, summary: "Continues T1" } } }) })]));
+  opened("A1");
+  windowOn(data, "A1");
+  fireEvent.click(document.querySelector('[data-automation-stage="run"] [data-task-reference="T1"]')!);
+  expect(useViewStore.getState()).toMatchObject({ selected: "T1", reader: { open: true } });
 });
 
 test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {
@@ -606,11 +631,11 @@ test("approvalChoices includes the inherited source and effective value for glob
   const globalDefault = approvalChoices(t, null, projects);
   expect(globalDefault.map(([value]) => value)).toEqual(["inherit", "manual", "auto"]);
   expect(globalDefault[0]![1]).toMatch(/global/i);
-  expect(globalDefault[0]![1]).toContain(manual);
+  expect(globalDefault[0]![1]).toContain(auto);
 
-  const globalAuto = approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects);
-  expect(globalAuto[0]![1]).toMatch(/global/i);
-  expect(globalAuto[0]![1]).toContain(auto);
+  const globalManual = approvalChoices(t, { value: "manual", source: { kind: "global" } }, projects);
+  expect(globalManual[0]![1]).toMatch(/global/i);
+  expect(globalManual[0]![1]).toContain(manual);
 
   const projectManual = approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects);
   expect(projectManual[0]![1]).toContain(shortenProjectName(projects[1]!.title));
@@ -1185,7 +1210,7 @@ test("an automation's changes open what they are about, never the automation alr
   const data = screenData();
   seedAutomations(data, listOf([fine, draft]));
   const entry = (seq: number, id: string) => ({ seq, at: Date.parse("2026-11-27T00:00:00.000Z"), target: { kind: "automation", id }, project: "P1",
-    title: id, action: "updated", actor: "user", task: null, taskTitle: null, minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null });
+    title: id, action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null });
   const lists: string[] = [];
   vi.spyOn(api, "request").mockImplementation(async path => {
     if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
@@ -1204,8 +1229,34 @@ test("an automation's changes open what they are about, never the automation alr
   fireEvent.click(document.querySelector('[data-change-line="2"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
   fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);
-  expect(useViewStore.getState().changes?.view).toContain(draft.id);
+  expect(useViewStore.getState().beside).toContain(draft.id);
   const read = lists.length;
   view.rerender(shown({ ...data, info: { ...data.info, automationsVersion: "1" } }));
   await waitFor(() => expect(lists.length).toBeGreaterThan(read));
+});
+
+test("when it runs is said from the events, actions and actors the configuration names", async () => {
+  const t = i18n.getFixedT("en", "automations");
+  const said = (...on: [string, Record<string, unknown>?][]) =>
+    whenText(t, { on: on.map(([event, where = {}]) => ({ event, where })), filter: null } as Parameters<typeof whenText>[1], "UTC");
+  expect(said(["request"])).toBe("When an AI is asked to work");
+  expect(said(["request", { by: ["user", "coordinator"] }])).toBe("When an AI is asked to work (by you or the coordinator)");
+  expect(said(["request", { by: "ai", to: "member" }])).toContain("by an AI");
+  expect(said(["comment", { by: "ai", role: "owner" }])).toBe("When a comment is added (the owner’s AI only)");
+  expect(said(["question", { action: "asked", askedTo: "user" }])).toBe("When an AI asks a question (to you)");
+  expect(said(["report", { action: ["accepted", "sent_back"] }])).toBe("When one of these happens: result accepted or result sent back");
+  expect(said(["task", { action: "archived" }])).toBe("When a task is archived");
+  expect(said(["task", { action: "done", from: "waiting" }])).toBe("When a task moves from Awaiting review to Done");
+  // A state and another change of a task are two ways to start.
+  expect(said(["task", { action: ["created", "done"] }])).toBe("When a task becomes Done, or when a task is created");
+  // What narrows it holds for both.
+  expect(said(["task", { action: ["created", "done"], by: "user" }], ["comment"]))
+    .toBe("When a task becomes Done (by you), or when a task is created (by you), or when a comment is added");
+  // With several events, a condition belongs to its own event.
+  expect(said(["question", { action: "asked" }], ["task", { action: "waiting", userRequestedOnly: true }]))
+    .toBe("When an AI asks a question, or when a task becomes Awaiting review (only tasks you requested)");
+  // A skill's name keeps its letters also where it leads the words.
+  await i18n.loadLanguages("ja");
+  expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
+    .toBe("タスクが完了になったとき（Hallmark を使用したタスク）");
 });

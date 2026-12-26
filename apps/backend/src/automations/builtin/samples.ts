@@ -12,7 +12,7 @@ function sample(words: Record<'en' | 'ja', SampleWords>, on: string, data: strin
   // The other languages read the English words until the direction of these samples is settled.
   return (locale: UiLocale) => {
     const { name, condition, runDetail, title, instruction, summary } = words[locale === 'ja' ? 'ja' : 'en'];
-    return { name, files: [{ path: 'main.ts', source: `import type { Config, RunHandler } from 'alpacawork';
+    return { name, change: null, files: [{ path: 'main.ts', source: `import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: ${on},
@@ -46,7 +46,7 @@ export const sendBackCheck = sample({
     title: '直しになった理由からチェックを登録する',
     instruction: '添付の参考データは、利用者が直しに出した結果です。その失敗を次に止めるチェックを1つ書き、alpacawork checklist set で登録してください。今あるチェックで足りるなら、何も変えずにそう報告してください。',
     summary: 'チェックの登録を頼みました：' },
-}, `{ event: 'task.message', where: { by: 'human', type: 'send_back' } }`, `{ task: event.task.id, sentBack: event.description }`);
+}, `{ event: 'report', where: { action: 'sent_back' } }`, `{ task: event.task.id, sentBack: event.description }`);
 
 export const weeklySnippet = sample({
   en: { name: 'Register the instructions you often send as snippets', condition: 'Every Monday at 9:00.',

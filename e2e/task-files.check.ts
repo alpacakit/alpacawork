@@ -3,7 +3,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Response } from "@playwright/test";
 import { taskProjectedFilesSchema } from "@alpacawork/contract/control";
-import { test, expect, open } from "./fixtures.ts";
+import { test, expect, open, pinOverview } from "./fixtures.ts";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
@@ -21,6 +21,7 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     };
     await page.setViewportSize(viewport);
     const initial = page.waitForResponse(isTaskFiles);
+    await pinOverview(page);
     await open(page, runtime, `?task=${id}`);
     expect(taskProjectedFilesSchema.parse(await (await initial).json()).files).toEqual([]);
     // Keep the real screen subscribed before the external write. Observe its

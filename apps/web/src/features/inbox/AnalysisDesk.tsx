@@ -2,27 +2,28 @@ import { createPortal } from "react-dom";
 import { AnalysisLayerPane } from "@/features/analysis/AnalysisLayers";
 import { LazyAnalysisView } from "@/features/analysis/lazy";
 import { AnalysisLiveProvider, AnalysisReadVisibility } from "@/features/analysis/live";
+import { layerOn } from "@/features/analysis/place";
 import { useViewStore } from "@/state/view-store";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { DeskWorkspace, deskColumnClass, useSurface, type useDeskShape } from "./DeskWorkspace";
+import { DeskWorkspace, deskColumnClass, useSurface, type DeskShape } from "./DeskWorkspace";
 import { DeskTabsContext } from "./desk-tabs";
-import { DeskReaderTab } from "./DeskReaderTab";
-import type { RightPlacement } from "./column-width";
+import { OpenedFaceTab } from "./OpenedFaceTab";
 import { useOpenTaskCore } from "./side-shared";
 
-export function AnalysisDesk({ placement, ...shape }: { placement: RightPlacement } & ReturnType<typeof useDeskShape>) {
+export function AnalysisDesk(shape: DeskShape) {
   const analysis = useViewStore(state => state.analysis);
   const project = useViewStore(state => state.project);
   const { deliverables, deliverableEntities } = useOpenTaskCore();
   const surface = useSurface();
 
   return <DeskTabsContext value={ANALYSIS_DESK}><AnalysisLiveProvider>
-    <DeskWorkspace placement={placement} {...shape} desk={ANALYSIS_DESK}
+    <DeskWorkspace {...shape} desk={ANALYSIS_DESK}
       words={{ checklist: undefined, deliverables, deliverableEntities }}
-      paint={({ id, ref }) => {
+      paint={entry => {
+        const { id, ref } = entry;
         if (ref.kind === "analysis") return { body: <div className={deskColumnClass} ref={surface.place} /> };
-        if ("place" in ref) return { body: <AnalysisLayerPane key={id} place={ref.place} project={project} /> };
-        return { body: <DeskReaderTab key={id} tab={ref} /> };
+        if ("place" in ref) return { body: analysis && <AnalysisLayerPane key={id} place={layerOn(analysis, ref.place)} project={project} /> };
+        return { body: <OpenedFaceTab desk={ANALYSIS_DESK} entry={entry} /> };
       }}
     />
     <div hidden ref={surface.parked} />

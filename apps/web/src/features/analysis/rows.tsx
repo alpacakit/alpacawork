@@ -1,8 +1,8 @@
 import type { DrilldownSelection } from "./place";
 import type { LaunchFilter } from "./series";
-import { showFace } from "./open";
+import { openHarnessChanges } from "./open";
 import { isTokenUnit } from "@/domain/tokens";
-import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,11 @@ import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { MarkRoom, OpenMark, tipAround } from "./parts";
+import { LINE, MarkRoom, OpenMark, PRESS_ROW, tipAround, WAY } from "./parts";
+import { PRESS } from "@/components/ui/disclosure";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
+import { KIND_ICON, KIND_INK, kindLabel } from "@/features/change-history/format";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
 
@@ -48,9 +50,9 @@ export function Leads({ children }: { children: ReactNode }) {
  */
 export function Lead({ name, value, note, compare }: { name: ReactNode; value: ReactNode; note?: ReactNode; compare?: ReactNode }) {
   return <div className="row-span-4 grid min-w-0 grid-rows-subgrid pb-0.5">
-    {/* On a phone a name takes the small step so it stays on one line in a half column; where it still cannot (the
-        narrowest screens, longer languages) it breaks in balanced phrases and stands on the number under it. */}
-    <div className="flex min-w-0 flex-wrap items-center text-base text-muted narrow:items-end narrow:text-sm narrow:text-balance narrow:[word-break:auto-phrase]">{name}</div>
+    {/* On a phone a name takes the small step so it stays on one line in a half column; where it still cannot (narrow
+        panes, longer languages) it breaks in balanced phrases and stands on the number under it. */}
+    <div className="flex min-w-0 flex-wrap items-end text-base text-balance text-muted [word-break:auto-phrase] narrow:text-sm">{name}</div>
     <div className="mt-1 flex min-w-0 flex-wrap content-start items-center gap-x-5 gap-y-1 narrow:gap-x-3">{value}</div>
     <div className="mt-2 min-w-0 text-xs text-soft">{note}</div>
     {/* Its line stays where there is no span before to compare with, so a change of span moves nothing below. */}
@@ -75,7 +77,7 @@ const linesOf = <T,>(lines: Lines<T> | undefined): T[] => Array.isArray(lines) ?
  * room), so the numbers stand in one column down the rows and do not move when a day is pointed at.
  */
 export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<LegendLine> }) {
-  const row = "col-span-3 grid grid-cols-subgrid items-baseline";
+  const row = cn("col-span-3 grid grid-cols-subgrid content-center items-baseline", LINE);
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
   const name = "flex min-w-0 items-baseline text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @max-[13rem]:col-span-3";
@@ -86,18 +88,17 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
     <span data-part-col="share" className="inline-flex items-baseline gap-0.5 justify-self-end text-end whitespace-nowrap">
       <span className={cn("ps-2 text-xs empty:p-0", look)}>{words}</span>{mark}</span>;
   return <div className="@container mt-3 text-base">
-    <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)] gap-y-1">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_var(--part-value,auto)_var(--part-share,auto)]">
       {items.map(item => {
         const cells = <>
-          <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", item.color)} /></TextMark>}{item.name}</span>
+          <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-mark", item.color)} /></TextMark>}<PartName>{item.name}</PartName></span>
           <span data-part-col="value" className={value}>{item.value}</span>
           {beside(item.share, item.onOpen ? <OpenMark /> : <MarkRoom />, "text-soft tabular-nums")}
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
-          className={cn(row, "group/open -mx-2 rounded-control px-2 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px pointer-coarse:min-h-9")}>{cells}</button>
-          // A part that can open keeps the pressed line's height while it counts none, so a change of span moves nothing below.
-          : <div key={item.name} className={cn(row, "onOpen" in item && "pointer-coarse:min-h-9")}>{cells}</div>;
+          className={cn(row, PRESS_ROW)}>{cells}</button>
+          : <div key={item.name} className={row}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
         <div className={cn(row, index === 0 && items.length > 0 && "mt-2")}>
@@ -109,6 +110,23 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
       </Fragment>)}
     </div>
   </div>;
+}
+
+/**
+ * A part's name. An identifier (a model's name: letters and marks without a space) stays on one line, and where that is
+ * too short it is cut before its last piece, so names that differ only there (`-5-5`, `-5-6`) still tell apart; pointed
+ * at while cut, it says itself whole. Words wrap.
+ */
+function PartName({ children: name }: { children: string }) {
+  if (!/^[\x21-\x7e]+$/.test(name)) return name;
+  const end = identifierEnd(name);
+  return <span data-tip={name} data-tip-cut="" className="flex min-w-0 whitespace-nowrap">
+    <span className="truncate">{name.slice(0, end)}</span>{end < name.length && <span className="flex-none">{name.slice(end)}</span>}</span>;
+}
+/** Where an identifier's last piece begins: at the first mark among its last 8 letters, or at its very end. */
+export function identifierEnd(name: string) {
+  const from = Math.max(1, name.length - 8), mark = name.slice(from).search(/[-_:/[]/);
+  return mark < 0 ? name.length : from + mark;
 }
 
 /**
@@ -157,7 +175,7 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
         shown), so pointing at a day never makes the row taller nor runs it into the next. */}
     <RowSpanLeft row={row} left={left} />
-    {children && <div className={ANALYSIS_GRID_BODY}>{children}</div>}
+    {children && <div className={cn("relative", ANALYSIS_GRID_BODY)}>{children}{row === 0 && <ChangeTip />}</div>}
     {/* After the chart, so the keys go from the chart to its day's parts; drawn over the left's room. Escape there
         lets go of the day and gives the focus to the chart. */}
     <RowDayOverlay row={row} />
@@ -250,13 +268,19 @@ export type DayList = { drill: DrilldownSelection; from: string; to: string } | 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** The day pointed at, its row, and (under a finger) the box of the bin pressed, the window's place. */
 type Pointed = { at: number; row: number; box: Box | null };
-/** A change of a setting on its local day, in words. */
-export type SettingMark = { day: string; words: string };
-/**
- * A group's changes: their marks, "reading" until they are read, or "failed" when they could not be (the changes' line
- * stands in each, so nothing moves when they arrive). A group without changes leaves them out and draws no line for them.
- */
-export type SettingMarks = SettingMark[] | "reading" | "failed";
+/** The kinds of the harness's settings whose changes the charts say, in this order. */
+export const CHANGED_KINDS = ["policy", "model-rule", "check", "automation"] as const;
+export type ChangeCount = { kind: typeof CHANGED_KINDS[number]; count: number };
+/** What changed on each day (YYYY-MM-DD; a day without a change is absent); "reading" until read, "failed" when it could not be. */
+export type DayChanges = ReadonlyMap<string, readonly ChangeCount[]> | "reading" | "failed";
+/** Every kind that changed, with the most settings of it that did on a day. */
+const mostChanges = (changes: ReadonlyMap<string, readonly ChangeCount[]>) => CHANGED_KINDS.flatMap(kind => {
+  const count = Math.max(0, ...[...changes.values()].map(of => of.find(each => each.kind === kind)?.count ?? 0));
+  return count ? [{ kind, count }] : [];
+});
+const changesOn = (changes: DayChanges | undefined, day: string): readonly ChangeCount[] => typeof changes === "object" && changes.get(day) || [];
+/** The ground of days on which nothing was on record yet: nothing drawn there means nothing. */
+const UNRECORDED = "bg-[repeating-linear-gradient(135deg,var(--line)_0_1px,transparent_1px_6px)]";
 /**
  * What the group's charts are drawn from, the same while a day is pointed at, so pointing redraws none of their bars.
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
@@ -267,16 +291,43 @@ type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; nar
   point: (at: number | null, row?: number, box?: Box) => void;
   /** Shows a day after a moment (the pointer passing on its way to the legend), unless anything else comes first. */
   pointSoon: (at: number, row: number) => void; cancel: () => void;
-  press: (at: number, row: number, part?: number) => void; chartOf: (row: number) => HTMLElement | null;
+  press: (at: number, row: number, part?: number) => void;
+  /** Whether a press there opens a list (`press`). */
+  opens: (at: number, row: number, part?: number) => boolean; chartOf: (row: number) => HTMLElement | null;
   partStyle: () => CSSProperties | undefined };
 const GroupContext = createContext<GroupState | null>(null);
-const MarksContext = createContext<SettingMarks | undefined>(undefined);
-/** Provides change marks independently so their arrival redraws only MarkStrip (and an open mobile DayWindow). */
-export function ChartMarks({ value, children }: { value: SettingMarks; children: ReactNode }) {
-  return <MarksContext value={value}>{children}</MarksContext>;
+const ChangesContext = createContext<DayChanges | undefined>(undefined);
+/** Provides the changes independently so their arrival redraws only what says them, not the charts' bars. */
+export function ChartChanges({ value, children }: { value: DayChanges; children: ReactNode }) {
+  return <ChangesContext value={value}>{children}</ChangesContext>;
+}
+/** The kinds that changed on a day and how many settings of each did, in a line that wraps between kinds. */
+function ChangeCounts({ of, className }: { of: readonly ChangeCount[]; className?: string }) {
+  const { t } = useTranslation("changes");
+  return <span className={cn("flex flex-wrap items-baseline gap-x-3 text-sm", className)}>{of.map(({ kind, count }) =>
+    <span key={kind} className="flex items-baseline whitespace-nowrap text-muted"><TextMark className="me-1"><Icon name={KIND_ICON[kind]} className={cn("size-3.5", KIND_INK[kind])} /></TextMark>
+      {kindLabel(t, kind)}<b className="ms-1 font-semibold text-ink tabular-nums">{count}</b></span>)}</span>;
 }
 /**
- * The day pointed at, split into hover (`hovered`/`chosen`, read by Dots and MarkStrip) and the settled row legend
+ * What changed in the harness on the day pointed at (a computer's), over the row's charts, straight above the day so the
+ * pointer goes up into it: pressed, it opens those changes. Where the charts' top is scrolled away it stays in sight,
+ * over them. Nothing stands there on a day without a change.
+ */
+function ChangeTip() {
+  const group = useGroup(), pointed = useContext(PointedRowContext), changes = useContext(ChangesContext);
+  const { t } = useTranslation("analysis");
+  if (group.narrow || !pointed) return null;
+  const day = group.bins[pointed.at]!.from, of = changesOn(changes, day), place = (pointed.at + 0.5) / group.bins.length * 100;
+  if (!of.length) return null;
+  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-[calc(var(--stick-top,0px)+--spacing(20))]">
+    <button type="button" data-change-tip="" onClick={() => openHarnessChanges(day)} style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
+      onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group.chartOf(pointed.row)?.focus({ preventScroll: true }); group.point(null); }}
+      className="group/open surface-raised pointer-events-auto absolute bottom-full flex w-max max-w-full cursor-pointer items-baseline gap-3 rounded-box border border-lit-line px-3 py-1.5 text-start text-sm shadow-float">
+      <span className="whitespace-nowrap text-ink">{t("change.title")}</span><ChangeCounts of={of} /><OpenMark /></button>
+  </div></div>;
+}
+/**
+ * The day pointed at, split into hover (`hovered`/`chosen`, read by Dots) and the settled row legend
  * (`PointedRowContext`, read only by each row's left column) so passing over bins redraws neither charts nor legends.
  */
 type PointedState = { hovered: number | null; chosen: number | null };
@@ -292,7 +343,9 @@ const usePointed = () => useContext(PointedContext);
  * leads to its tasks. The span changes only from the period's switch. Between two charts the row last pointed at
  * stays. Another step of time, a scroll or a move to another step lets go of the day.
  */
-export function ChartGroup({ bins, span, today, bucket, rows, open, children }: {
+export function ChartGroup({ bins, span, today, bucket, rows, open, apart, children }: {
+  /** Its charts do not fill the rows' right: each has day columns of its own. */
+  apart?: boolean;
   bins: Bin[]; span: Days; today: string; bucket: Bucket; rows: RowSay[]; open: (list: DayList) => void; children: ReactNode;
 }) {
   const [pointed, setPointed] = useState<Pointed | null>(null);
@@ -344,7 +397,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     return () => { removeEventListener("scroll", close, true); removeEventListener("pointerdown", away, true); };
   }, [pointed, narrow]);
   const self = useRef<HTMLDivElement>(null);
-  const [stacked, setStacked] = useState(false);
+  const [narrowPane, setNarrowPane] = useState(false), stacked = narrowPane || !!apart;
   // The first resize observation has the group's layout. Later commits also measure when the chart content changes
   // (never when only the hovered day moves).
   useLayoutEffect(() => {
@@ -361,7 +414,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       if (next === width) return;
       width = next;
       // The same container query as the row grid decides where day columns can receive the pointer.
-      if (!narrow) setStacked(getComputedStyle(root).getPropertyValue("--analysis-stacked") === "1");
+      if (!narrow) setNarrowPane(getComputedStyle(root).getPropertyValue("--analysis-stacked") === "1");
       measureParts(root, true);
     });
     watch.observe(root);
@@ -412,9 +465,12 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   }, [pointed]);
   const listOf = (at: number, row: number) => rows[row]?.list?.(bins[at]!, at) ?? null;
   // A part of a stacked bar opens that part's tasks of the day; elsewhere the column opens the row's.
-  const press = (at: number, row: number, part?: number) => {
+  const pressed = (at: number, row: number, part?: number) => {
     const ofPart = part === undefined ? undefined : rows[row]?.parts?.(at)[part]?.list;
-    const list = ofPart ? ofPart(bins[at]!) : listOf(at, row);
+    return ofPart ? ofPart(bins[at]!) : listOf(at, row);
+  };
+  const press = (at: number, row: number, part?: number) => {
+    const list = pressed(at, row, part);
     if (list) { remember(at, row); close(); open(list); }
   };
   const shown = pointed && bins[pointed.at] && rows[pointed.row] ? pointed : null;
@@ -431,13 +487,16 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   const roomOf = (say: RowSay) => { let room = rooms.get(say); if (!room) rooms.set(say, room = legendRoom(say, names)); return room; };
   const openDay = (list: (bin: Bin) => DayList) => { const day = now.current; if (!day) return; remember(day.at, day.row); close(); open(list(bins[day.at]!)); };
   // What the day chosen says, read out as it changes (the keys move it a day at a time).
+  const changes = useContext(ChangesContext), { t: changeWords } = useTranslation("changes"), { t } = useTranslation("analysis");
+  const changed = shown ? changesOn(changes, bins[shown.at]!.from) : [];
   const said = shown ? [dayName(shown.at), rows[shown.row]!.name, rows[shown.row]!.total(shown.at),
     ...(rows[shown.row]!.parts?.(shown.at) ?? []).map(part => `${part.name} ${part.value}`),
-    ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`)].join(", ") : "";
+    ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`),
+    ...changed.length ? [t("change.title"), ...changed.map(({ kind, count }) => `${kindLabel(changeWords, kind)} ${count}`)] : []].join(", ") : "";
   // What the charts are drawn from changes with their days and rows, not with the day pointed at; what acts reads the
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
-  const acts = useRef({ point, pointSoon, press, openDay });
-  acts.current = { point, pointSoon, press, openDay };
+  const acts = useRef({ point, pointSoon, press, pressed, openDay });
+  acts.current = { point, pointSoon, press, pressed, openDay };
   const partStyle = (): CSSProperties | undefined => {
     const widths = self.current && measuredParts.get(self.current)?.widths;
     return widths ? { "--part-value": widths.value, "--part-share": widths.share } as CSSProperties : undefined;
@@ -446,10 +505,10 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
     partStyle,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
-    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
+    press: (...args) => acts.current.press(...args), opens: (...args) => !!acts.current.pressed(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
   const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen }), [passing, shown, chosen]);
-  // Index chart `[data-bin]` nodes once per bin/content commit (excluding MarkStrip, which lights its own diamonds),
-  // so following the pointer toggles only the previously and newly lit bin elements with zero querySelectorAll walks.
+  // Index chart `[data-bin]` nodes once per bin/content commit, so following the pointer toggles only the previously and
+  // newly lit bin elements with zero querySelectorAll walks.
   const binIndex = useRef<Map<number, HTMLElement[]>>(new Map());
   const litNodes = useRef<HTMLElement[]>([]);
   const chosenNodes = useRef<HTMLElement[]>([]);
@@ -458,7 +517,6 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     const index = new Map<number, HTMLElement[]>();
     if (root) {
       for (const element of root.querySelectorAll<HTMLElement>("[data-bin]")) {
-        if (element.closest("[data-mark-strip]")) continue;
         const at = Number(element.dataset.bin);
         const list = index.get(at);
         if (list) list.push(element); else index.set(at, [element]);
@@ -484,12 +542,12 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   }, [hover.hovered, hover.chosen, bins, narrow, stacked, children]);
   return <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
     {!narrow && <span aria-live="polite" className="sr-only">{said}</span>}
-    <div ref={self} className="relative @max-[36rem]/analysis:[--analysis-stacked:1]" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
+    <div ref={self} className="relative @max-pane-sm/analysis:[--analysis-stacked:1]" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
       {!narrow && !stacked && <Columns layer="back" />}
       <div className="relative">{children}</div>
       {!narrow && !stacked && <Columns layer="front" />}
     </div>
-    {narrow && shown?.box && <MobileDayWindow bins={bins} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
+    {narrow && shown?.box && <DayWindow date={bins[shown.at]!.from} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
       onPart={openDay}
       // The window steps to the day before or after, as if that day were pressed.
@@ -499,13 +557,6 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   </PointedRowContext></PointedContext></GroupContext>;
 }
 const useGroup = () => useContext(GroupContext)!;
-
-function MobileDayWindow({ bins, at, ...rest }: Omit<ComponentProps<typeof DayWindow>, "marks" | "markRoom"> & { bins: Bin[] }) {
-  const changes = useContext(MarksContext);
-  const byBin = useMemo(() => marksByBin(bins, Array.isArray(changes) ? changes : []), [bins, changes]);
-  const markRoom = useMemo(() => [...byBin.values()], [byBin]);
-  return <DayWindow {...rest} at={at} marks={byBin.get(at)} markRoom={markRoom} />;
-}
 
 /** What is under a point of the screen: the chart row (its `data-chart-row`, -1 between charts) and the part of a stacked bar (`data-part`). */
 function under(x: number, y: number, self: Element) {
@@ -522,7 +573,6 @@ function under(x: number, y: number, self: Element) {
 const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
   const group = useGroup();
   const last = useRef<Trace | null>(null);
-  const band = banded(group.bins, group.span);
   // A day of the same row the pointer passes on its way to the legend waits (`dayIntent`); any other is shown at once.
   const move = (at: number, row: number, trace: Trace) => {
     const from = last.current;
@@ -542,10 +592,13 @@ const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
     } : undefined}>
       {group.bins.map((bin, at) => layer === "back"
         // The day whose list is open is boxed, so it stays apart from the day pointed at.
-        ? <i key={bin.from} data-bin={at} className={cn("block data-lit:bg-day-band data-chosen:outline data-chosen:outline-1 data-chosen:-outline-offset-1 data-chosen:outline-ink/50",
-          band && lit(bin, group.span) && "bg-span-band")} />
-        : <span key={bin.from} data-day-column="" className="pointer-events-auto cursor-pointer"
-          onMouseMove={event => move(at, under(event.clientX, event.clientY, event.currentTarget).row, { x: event.clientX, y: event.clientY, time: event.timeStamp })}
+        ? <i key={bin.from} data-bin={at} className="block data-lit:bg-day-band data-chosen:outline data-chosen:outline-1 data-chosen:-outline-offset-1 data-chosen:outline-ink/50" />
+        : <span key={bin.from} data-day-column="" className="pointer-events-auto"
+          onMouseMove={event => {
+            const { row, part } = under(event.clientX, event.clientY, event.currentTarget);
+            event.currentTarget.style.cursor = group.opens(at, row, part) ? "pointer" : "";
+            move(at, row, { x: event.clientX, y: event.clientY, time: event.timeStamp });
+          }}
           onClick={event => { const { row, part } = under(event.clientX, event.clientY, event.currentTarget); if (row >= 0) group.press(at, row, part); }} />)}
     </div>
   </div>;
@@ -584,16 +637,14 @@ function useBinName() {
 /**
  * The window of a pressed day under a finger: the day (with ‹ › to the days beside it), the row's name and total
  * (large), its parts with their colours, each with tasks opening that part's tasks of the day, its per-task line and
- * base, and the way to its tasks. It stands over or under the bin, where there is room, so the bins beside it stay in
+ * base, and the ways to its tasks and to what changed that day. It stands over or under the bin, where there is room, so the bins beside it stay in
  * sight; only where neither has room, beside it. Kept on the screen.
  */
-function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, onStep, first, last }: { day: string;
-  /** What changed on the day, said here under a finger (on a computer the changes' line over the charts says it). */
-  marks: string[] | undefined;
-  /** Every day's changes in the span: their place is as tall as the tallest, so stepping to another day moves nothing. */
-  markRoom: string[][]; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
+function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, first, last }: { day: string; date: string; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
   onList: (() => void) | null; onPart: (list: (bin: Bin) => DayList) => void; onStep: (step: -1 | 1) => void; first: boolean; last: boolean }) {
   const { t } = useTranslation("analysis");
+  const changes = useContext(ChangesContext);
+  const changed = changesOn(changes, date), changedMost = typeof changes === "object" ? mostChanges(changes) : [];
   const self = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const window = self.current;
@@ -611,14 +662,6 @@ function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, o
   return <div ref={self} role="presentation" data-day-window=""
     className="surface-raised fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-box border border-lit-line px-3 py-2 text-base shadow-float">
     <div className="-mx-1 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
-    {/* Every day's list in one cell, each unseen but the day's, wrapping within the window's width (they never widen it);
-        a day without any says so. Some lines at most, the rest read by scrolling it, so one busy day does not make every
-        day's window tall. */}
-    {markRoom.length > 0 && <div className="mt-1 mb-2 grid max-h-24 overflow-y-auto overscroll-contain border-b border-line pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
-      {markRoom.map((words, index) => <WindowMarks key={index} words={words} className="invisible" />)}
-      {marks ? <WindowMarks data-window-marks="" words={marks} />
-        : <p className="flex items-baseline text-soft"><TextMark className="me-2"><MarkDiamond className="size-2" /></TextMark>{t("change.none")}</p>}
-    </div>}
     <div className="mt-1 flex items-baseline justify-between gap-6"><span className="text-muted">{say.name}</span><Total className="text-ink" written={say.total(at)} /></div>
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
         moves nothing. The room is laid out unseen and of no height. */}
@@ -639,11 +682,11 @@ function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, o
       {parts.map(part => {
         const cells = <>
           <span className="flex items-baseline whitespace-nowrap text-muted">{part.color && <TextMark className="me-2"><i className={cn("inline-block size-2 rounded-mark", part.color)} /></TextMark>}{part.name}</span>
-          <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums decoration-ink underline-offset-4 group-hover/open:underline">{part.value}</span>
+          <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums">{part.value}</span>
           <span className="flex items-baseline justify-end gap-0.5 text-xs whitespace-nowrap text-soft tabular-nums">{part.share ?? ""}{part.list && <OpenMark />}</span>
         </>;
         const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-control px-2 py-1";
-        return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start hover:bg-hover")}>{cells}</button>
+        return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start", PRESS)}>{cells}</button>
           : <div key={part.name} className={row}>{cells}</div>;
       })}
     </div>}
@@ -654,15 +697,18 @@ function DayWindow({ day, marks, markRoom, say, room, at, box, onList, onPart, o
         {line.base && <div className="ps-5 text-soft">{line.base(at)}</div>}
       </Fragment>)}
     </div>}
-    {onList && <button type="button" data-window-list="" onClick={onList} className="group/open mt-2 flex w-full items-baseline gap-1 border-t border-line pt-2 text-muted hover:text-ink">{t("window.list")}<OpenMark /></button>}
+    {onList && <div className="mt-2 flex justify-between gap-6 border-t border-line pt-1">
+      <button type="button" data-window-list="" disabled={!onList} onClick={() => onList?.()} className={cn(WAY, "disabled:invisible")}>{t("window.list")}<OpenMark /></button>
+    </div>}
+    {/* The room of the most any day says stays, so stepping to another day moves nothing. */}
+    {changedMost.length > 0 && <div className={cn("mt-1 border-t border-line pt-1", !changed.length && "invisible")}>
+      <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)} className={cn("group/open -mx-2 grid w-[calc(100%+--spacing(4))] gap-y-1 rounded-control px-2 py-1 text-start", PRESS)}>
+        <span className="flex items-baseline justify-between text-muted">{t("change.title")}<OpenMark /></span>
+        <ChangeCounts of={changed} className="col-start-1 row-start-2" />
+        <span aria-hidden className="invisible col-start-1 row-start-2"><ChangeCounts of={changedMost} /></span></button>
+    </div>}
   </div>;
 }
-
-/** A day's changes in its window, one to a line, each after the changes' mark. */
-const WindowMarks = ({ words, ...props }: { words: string[] } & ComponentProps<"ul">) => <ul {...props}>
-  {words.map(each => <li key={each} className="flex items-baseline"><TextMark className="me-2"><MarkDiamond className="size-2" /></TextMark>
-    <span className="min-w-0 [overflow-wrap:anywhere]">{each}</span></li>)}
-</ul>;
 
 /**
  * The left of a row while one of its days is pointed at or chosen (a computer's): the day and the row's name, its total
@@ -674,7 +720,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
   /** Laid in the flow (the room a row keeps), not over the left. */
   still?: boolean }) {
   // A day's numbers as the span's are written (Parts adds the › of what opens tasks).
-  const figure = (value: string) => <b className="font-semibold tabular-nums decoration-ink underline-offset-4 group-hover/open:underline group-focus-visible/open:underline">{value}</b>;
+  const figure = (value: string) => <b className="font-semibold tabular-nums">{value}</b>;
   return <div data-day-legend={still ? undefined : ""} className={cn(!still && "absolute inset-x-0 top-0")}>
     {/* One line, so the legend keeps to the row's room at a narrow width (the row's name is read out in full). */}
     <div title={`${day} ${say.name}`} className="mb-1 truncate text-base text-muted"><b className="me-2 font-semibold text-ink">{day}</b>{say.name}</div>
@@ -687,7 +733,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
 }
 
 /** A day's total, large, its unit (k, M, 時間, h) at the body's step beside it, as every number with a unit is drawn. */
-function Total({ written, className }: { written: string; className?: string }) {
+export function Total({ written, className }: { written: string; className?: string }) {
   const { value, unit } = splitFigure(written);
   return <span className={cn("inline-flex items-baseline gap-0.5 whitespace-nowrap", className)}>
     <b className="text-xl font-semibold tabular-nums">{value}</b>{unit && <span className="text-base text-muted">{unit}</span>}</span>;
@@ -714,15 +760,22 @@ export function useScale(largest: number, unit: number, unitName: string, wholeO
 const lastLit = (bins: Bin[], span: Days) => { for (let at = bins.length - 1; at >= 0; at--) if (lit(bins[at]!, span)) return at; return Math.max(0, bins.length - 1); };
 /** Whether a bin meets the chosen span at all (a week or month it falls inside, partly or whole). */
 const lit = (bin: Bin, span: Days) => bin.from <= span.to && bin.to >= span.from;
-/** The chosen span is banded only where the chart also draws days outside it: a band over every day says nothing. */
-const banded = (bins: Bin[], span: Days) => bins.some(bin => !lit(bin, span));
+/** Whether a chart also draws days outside the chosen span: only then is the span framed on it. */
+export const drawnPast = (bins: readonly Bin[], span: Days) => bins.some(bin => !lit(bin, span));
+/** The chosen days, framed over the height of a chart. */
+function SpanFrame() {
+  const { bins, span } = useGroup();
+  const first = bins.findIndex(bin => lit(bin, span)), count = bins.filter(bin => lit(bin, span)).length;
+  if (!count || !drawnPast(bins, span)) return null;
+  return <i aria-hidden data-span-frame="" style={{ left: `${first / bins.length * 100}%`, width: `${count / bins.length * 100}%` }}
+    className="pointer-events-none absolute inset-y-0 rounded-mark bg-span-band outline outline-lit-line" />;
+}
 /**
  * The frame every chart is drawn in: its height, the scale's mark over its top left, its lines' names over its top
- * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the
- * marks of the changes and the keys.
+ * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the keys.
  */
-function Frame({ row, scale, lines, height, follow, children }: { row: number; scale: string; lines: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
-  const group = useGroup();
+function Frame({ row, scale, lines = [], height, follow, amounts, children }: { row: number; scale: string; /** Amounts stand over the bars: room for one over the top. */ amounts?: boolean; lines?: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
+  const group = useGroup(), first = row === 0 && !follow, unread = useContext(ChangesContext) === "failed" && first;
   const { t } = useTranslation("analysis");
   // On a computer a chart takes the focus once: the arrows (Home, End) choose its day, starting from the span's last,
   // and its legend says it; Enter opens that day's tasks; Escape lets go.
@@ -736,98 +789,21 @@ function Frame({ row, scale, lines, height, follow, children }: { row: number; s
       else if (event.key === "Escape" && pointed) { event.preventDefault(); group.point(null); }
     },
   };
-  return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
+  return <div data-chart-row={row} {...keys} className={cn("relative rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale}</span>
-      {lines.length > 0 && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+      {(unread || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+        {unread && <span>{t("change.failed")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>
-    <div className={cn("relative", height)}>
+    <div className={cn("relative", amounts && "mt-4", height)}>
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" />
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-line" />
+      <SpanFrame />
       {!group.narrow && group.stacked && <Columns layer="back" />}
       <div className="absolute inset-0 border-b border-lit-line">{children}</div>
       {!group.narrow && group.stacked && <Columns layer="front" />}
-    </div>
-  </div></>;
-}
-
-/** Each bin's changes, each said once. */
-export function marksByBin(bins: readonly Bin[], changes: readonly SettingMark[]): Map<number, string[]> {
-  const marks = new Map<number, string[]>(), seen = new Map<number, Set<string>>();
-  for (const change of changes) {
-    let low = 0, high = bins.length - 1, at = -1;
-    while (low <= high) {
-      const mid = (low + high) >>> 1, bin = bins[mid]!;
-      if (change.day < bin.from) high = mid - 1;
-      else if (change.day > bin.to) low = mid + 1;
-      else { at = mid; break; }
-    }
-    if (at < 0) continue;
-    let words = marks.get(at), known = seen.get(at);
-    if (!words) { marks.set(at, words = []); seen.set(at, known = new Set()); }
-    if (!known!.has(change.words)) { known!.add(change.words); words.push(change.words); }
-  }
-  return marks;
-}
-
-/** On how many days of the bins something changed. */
-const markedDays = (bins: readonly Bin[], changes: readonly SettingMark[]) =>
-  new Set(changes.filter(change => bins[0]!.from <= change.day && change.day <= bins.at(-1)!.to).map(change => change.day)).size;
-/** The mark of a change: over its bin, and before the changes' name as their legend. */
-const MarkDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-hidden {...props} className={cn("block aspect-square rotate-45 bg-muted", className)} />;
-/**
- * The changes of how the AI is picked and told to work (model rules, policies) over the group's first chart,
- * on their days: a mark over each bin that has one, and one line of words, named by the mark, saying what changed on the
- * day pointed at (else on how many days), so the numbers before and after a change are read down the charts below it.
- * The line stands from the first, while the changes are read too, and is always one line tall, so neither their
- * arrival nor pointing at a day moves the charts; where a day's changes do not fit it, the line keeps only the day and
- * they are listed whole above it (over the room above the charts, never over the day's bars) while the day is pointed
- * at. Under a finger the line keeps saying on how many days, and the pressed day's window says its changes. The line
- * leads to the changes and their results.
- */
-function MarkStrip() {
-  const { t } = useTranslation("analysis");
-  const group = useGroup(), { hovered, chosen } = usePointed(), rawChanges = useContext(MarksContext);
-  const changes = Array.isArray(rawChanges) ? rawChanges : null;
-  const marks = useMemo(() => marksByBin(group.bins, changes ?? []), [group.bins, changes]);
-  const line = useRef<HTMLParagraphElement>(null);
-  const [cut, setCut] = useState(false);
-  // Under a finger the day's window says its changes.
-  const at = hovered, words = at === null || group.narrow ? undefined : marks.get(at);
-  // Measured again as the line's width changes too (the page narrowed with a day pointed at).
-  useLayoutEffect(() => {
-    const element = line.current;
-    if (!words || !element) { setCut(false); return; }
-    const measure = () => setCut(element.scrollWidth > element.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(element);
-    return () => watch.disconnect();
-  }, [words]);
-  if (rawChanges === undefined) return null;
-  const days = changes && markedDays(group.bins, changes);
-  return <div data-mark-strip="" className="relative mb-2">
-    {!!days && <button type="button" aria-label={t("change.open")} title={t("change.open")} onClick={() => showFace({ tab: "change" })}
-      className="group/open absolute inset-x-0 top-0 z-2 h-5 rounded-control hover:bg-hover pointer-coarse:-top-2 pointer-coarse:h-9" />}
-    {/* No ellipsis while the list says the changes: it would stand alone where they are unseen. */}
-    <p ref={line} className={cn("h-5 overflow-hidden text-sm whitespace-nowrap", cut ? "text-clip" : "text-ellipsis")}>
-      <TextMark className="me-2"><MarkDiamond className="size-2" /></TextMark><span className="me-3 text-muted">{t("change.legend")}</span>
-      {at !== null && words ? <><b className="me-3 font-semibold text-ink">{group.dayName(at)}</b>
-        {/* Where they do not fit, the list above says them, and they keep only their room here (it is what tells they do not fit). */}
-        <span className={cn(cut && "invisible")}>{words.map((each, index) => <span key={each} className="text-ink">{index > 0 && <span aria-hidden className="mx-2 text-soft">/</span>}{each}</span>)}</span></>
-        : rawChanges === "failed" ? <span className="text-ink">{t("change.failed")}</span>
-        : days !== null && <span className="text-ink">{days ? <>{t("change.days", { count: days })}<OpenMark /></> : t("change.none")}</span>}
-    </p>
-    {cut && words && <ul data-mark-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full surface-raised rounded-control border-hairline border-lit-line px-2 py-1 text-sm text-ink shadow-float">
-      {words.map(each => <li key={each} className="[overflow-wrap:anywhere]">{each}</li>)}
-    </ul>}
-    <div aria-hidden className="mt-1.5 grid h-2.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
-      {group.bins.map((bin, each) => <span key={bin.from} className="flex items-center justify-center">
-        {/* Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it. */}
-        {marks.has(each) && <MarkDiamond data-bin={each} data-lit={hovered === each || chosen === each ? "" : undefined} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />}
-      </span>)}
     </div>
   </div>;
 }
@@ -842,7 +818,7 @@ function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number)
   drawn: ReactNode[] }) {
   const group = useGroup();
   const { t } = useTranslation("analysis");
-  const wide = group.bucket !== "day", band = banded(group.bins, group.span);
+  const wide = group.bucket !== "day";
   return <div className="grid h-full auto-cols-[minmax(0,1fr)] grid-flow-col items-end">
     {group.bins.map((bin, at) => {
       const off = uncounted?.(at) ?? false;
@@ -850,10 +826,10 @@ function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number)
       const look = cn("relative flex h-full flex-col-reverse gap-0.5 opacity-40 transition-opacity duration-(--motion-base) ease-out",
         wide ? "px-[max(min(3px,20%),calc(50%-26px))]" : "px-[clamp(1px,12%,6px)]",
         lit(bin, group.span) && "opacity-100", "data-lit:opacity-100",
-        // Under a finger the band and the pressed day are drawn in each chart (a phone's rows stack their names between).
-        group.narrow && cn("data-lit:bg-day-band", band && lit(bin, group.span) && "bg-span-band"),
+        // Under a finger the pressed day is drawn in each chart (a phone's rows stack their names between).
+        group.narrow && "data-lit:bg-day-band",
         !bin.complete && "outline outline-dashed outline-lit-line -outline-offset-1",
-        off && "bg-[repeating-linear-gradient(135deg,var(--line)_0_1px,transparent_1px_6px)]",
+        off && UNRECORDED,
         edge && "border-e border-lit-line");
       if (!group.narrow || off) return <div key={bin.from} data-bin={at} className={look}>{!off && drawn[at]}</div>;
       return <button key={bin.from} type="button" data-day-column="" aria-label={t("chart.binLabel", { day: spanLabel(bin.from, bin.to), name: group.rows[row]?.name ?? "", value: group.rows[row]?.total(at) ?? "" })}
@@ -864,24 +840,43 @@ function Bins({ row, uncounted, drawn }: { row: number; uncounted?: (at: number)
   </div>;
 }
 
-/** A line over the bars: its values (null bins break the line), scale, colour and optional faint points. */
-export type Overlay = { values: (number | null)[]; top: number; label: string; color?: string; faint?: (at: number) => boolean };
+/** Each bin's amount over its bar where the bins have room. */
+function Amounts({ row, shares }: { row: number; shares: number[] }) {
+  const group = useGroup();
+  return <div aria-hidden className="pointer-events-none absolute inset-0 grid auto-cols-[minmax(0,1fr)] grid-flow-col text-center text-xs whitespace-nowrap tabular-nums">
+    {group.bins.map((bin, at) => <span key={bin.from} className="relative min-w-0">
+      {shares[at]! > 0 && <span style={{ bottom: `${shares[at]! * 100}%` }} className="absolute inset-x-0 text-muted"><span className="bg-surface px-0.5">{group.rows[row]?.total(at)}</span></span>}
+    </span>)}
+  </div>;
+}
 
-/** A bar's colour for a one-colour row: its tone, deeper the taller it stands (45% at the foot to the full colour at the top). */
-const toneOf = (tone: Tone, share: number) => `color-mix(in oklab, var(--${tone}) ${Math.round(45 + 55 * Math.max(0, Math.min(1, share)))}%, var(--surface))`;
-export type Tone = "turn" | "working" | "muted";
+/** The amount of a bar cut at the top, over it and within the chart. */
+function CutAmounts({ row, cut }: { row: number; cut: number[] }) {
+  const group = useGroup();
+  return cut.map(at => {
+    const place = (at + 0.5) / group.bins.length * 100;
+    return <span key={at} aria-hidden style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
+      className="pointer-events-none absolute bottom-full text-xs whitespace-nowrap text-muted tabular-nums">{group.rows[row]?.total(at)}</span>;
+  });
+}
+
+/** A line: its name ("" where the row's own name says it), values (null bins break it), colour, and the points resting on too few to lean on. */
+export type DrawnLine = { label: string; values: (number | null)[]; color?: string; faint?: (at: number) => boolean };
+/** Lines read against each other, on one scale: its top where it is not theirs to set (a share's whole). */
+export type Lane = { scale: LineScale; top?: number; lines: DrawnLine[] };
 
 /** How much a bin has room for: a line's points, a bar's parts, or neither. */
 function useDensity() {
   const group = useGroup();
   const box = useRef<HTMLDivElement>(null);
-  const density = useWidthBucket<"thin" | "mid" | "points">(
+  const density = useWidthBucket<"thin" | "mid" | "points" | "roomy">(
     box,
     (width) => {
       // Before clientWidth is measured, start dense records directly in "thin" to avoid mounting per-part bars only to
       // replace them on the first layout pass.
       const effective = width || (group.narrow ? 360 : 840);
       const perBin = effective / Math.max(1, group.bins.length);
+      if (width > 0 && perBin >= ROOMY_BIN_PX) return "roomy";
       if (width > 0 && perBin >= 12) return "points";
       if (perBin < 4) return "thin";
       return "mid";
@@ -891,8 +886,8 @@ function useDensity() {
   return { box, density };
 }
 
-/** A line over a chart's bins: strong within the chosen span, thin and pale outside it, with its points where they fit. */
-function Line({ values, top, faint, color = TREND_COLOR, points }: Overlay & { points: boolean }) {
+/** A line on a chart's bins: strong within the chosen span, thin and pale outside it, with its points where they fit. */
+function Line({ values, top, faint, color = TREND_COLOR, points }: DrawnLine & { top: number; points: boolean }) {
   const group = useGroup();
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
   const { dots, lines } = lineDots(values, top, faint);
@@ -908,44 +903,64 @@ function Line({ values, top, faint, color = TREND_COLOR, points }: Overlay & { p
   </div>;
 }
 
-/** Lines alone, on one scale of their own (`scale`: its top as written). */
-export function LineChart({ row, height, scale, lines, follow }: { row: number; height: string; scale: string; lines: Overlay[]; follow?: boolean }) {
+/** A row's lines, each scale a chart of its own over the bars: a line is never drawn across them on a second scale. */
+export const LineLanes = ({ row, height, lanes }: { row: number; height: string; lanes: readonly Lane[] }) =>
+  lanes.map((lane, index) => <LineChart key={index} row={row} height={height} follow={index > 0} {...lane} />);
+
+function LineChart({ row, height, scale, top: given, lines, follow }: Lane & { row: number; height: string; follow: boolean }) {
+  const group = useGroup();
+  // Drawn again when the language changes: the scale's unit is written outside a hook.
+  useTranslation("analysis");
   const { box, density } = useDensity();
-  return <div ref={box}><Frame row={row} scale={scale} lines={lines} height={height} follow={follow}>
+  const inSpan = (at: number) => lit(group.bins[at]!, group.span);
+  const top = given ?? Math.max(...lines.map(({ values, faint }) => lineTop(scale, values, at => !faint?.(at), inSpan)));
+  return <div ref={box}><Frame row={row} scale={scaleLabel(scale, top)} lines={lines.filter(({ label }) => label)} height={height} follow={follow}>
     <Bins row={row} drawn={[]} />
-    {lines.map((line, index) => <Line key={index} {...line} points={density === "points"} />)}
+    {lines.map((line, index) => <Line key={index} {...line} top={top} points={density === "points" || density === "roomy"} />)}
   </Frame></div>;
 }
 
+/** Among how many bars one can stand out, and how many times the next it then is. */
+const PEAK_AMONG = 8, PEAK_OVER = 3;
 /**
- * A row's chart: the bin's amount as bars (stacked parts in their colours, or one colour deeper with the amount), and,
- * over them, the amount per task as a line in ink on its own scale. Within the chosen span the line has points;
- * outside it, it is thin and pale with none; where bins are narrower than 12px it has no points. A point resting on
- * fewer than ten tasks is hollow. Both scales are the chosen span's: a bar or point over the top is cut and marked.
+ * The amount a bar chart's scale is made for: its largest, or the next one where a single bar is so far over all the
+ * others that they would lie flat. That one is cut at the top and has its amount written over it.
  */
-export function BarChart({ row, height, scale, values, tone, overlay, uncounted, grow, proportional, follow }: {
+export function barPeak(amounts: readonly number[]): number {
+  const some = amounts.filter(amount => amount > 0).sort((a, b) => b - a), [most = 0, next = 0] = some;
+  return some.length >= PEAK_AMONG && most > PEAK_OVER * next ? next : most;
+}
+
+/**
+ * A row's chart: the bin's amount as bars (stacked parts in their colours). A bar
+ * over the scale's top (`barPeak`) is cut there, with its amount over it. `follow`: it stands under the row's lines.
+ */
+export function BarChart({ row, height, scale, values, uncounted, grow, proportional, follow, partLabel }: {
   row: number; follow?: boolean; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
-  values: (at: number) => [string, number, number?][]; tone?: Tone; overlay?: Lines<Overlay>;
+  values: (at: number) => [string, number, number?][];
   uncounted?: (at: number) => boolean;
   grow?: boolean; proportional?: boolean;
+  /** What a part of a stacked bar says inside it, where the bins have room (null: nothing). */
+  partLabel?: (at: number, part: number) => string | null;
 }) {
   const group = useGroup();
   const { box, density } = useDensity();
-  const overlays = linesOf(overlay);
-  const thin = density === "thin";
-  // A bin over the scale's top (one outside the chosen span: the top is the span's) stands to the top, its parts in
-  // their shares of it, and is cut there with a small break across it.
+  const thin = density === "thin", roomy = density === "roomy" && !proportional;
+  const sumOf = (all: ReturnType<typeof values>) => all.reduce((total, [, value]) => total + Math.max(0, value), 0);
+  const isCut = (at: number) => !proportional && !uncounted?.(at) && sumOf(values(at)) > scale.top;
+  const over = roomy ? [] : group.bins.flatMap((_, at) => isCut(at) ? [at] : []);
+  // A bin over the scale's top stands to the top, its parts in their shares of it, and is cut there with a small break
+  // across it.
   const bars = (at: number) => {
-    const all = values(at), sum = all.reduce((total, [, value]) => total + Math.max(0, value), 0);
-    const cut = !proportional && sum > scale.top, last = all.reduce((found, [, value], part) => value > 0 ? part : found, -1);
+    const all = values(at), sum = sumOf(all);
+    const cut = isCut(at), last = all.reduce((found, [, value], part) => value > 0 ? part : found, -1);
     // A bar stands as high as its amount on the scale (to the top where it is cut), its gaps between parts taken from
     // its parts, not added to it: a bar of more parts is never taller than one of a larger amount. A gap is 2px, or less
     // on a short bar, all of them a quarter of it at most, so its parts always keep their colours; they share the rest
     // in their amounts' shares.
     const shown = all.filter(([, value]) => value > 0), whole = `${proportional && sum ? 100 : Math.min(100, sum / scale.top * 100)}%`;
-    const paint = (color: string) => color ? `var(--${color.replace(/^bg-/, "")})`
-      : tone ? toneOf(tone, sum / scale.top) : undefined;
+    const paint = (color: string) => `var(--${color.replace(/^bg-/, "")})`;
     const gap = shown.length > 1 ? `min(2px, ${25 / (shown.length - 1)}%)` : "0px", gaps = `(${shown.length - 1} * ${gap})`;
     // Where a bin is only a few pixels wide (days over a long record), its parts are one element painted in their
     // colours with the same gaps, not one element each: the same picture at a fraction of the page to lay out.
@@ -954,7 +969,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
       let below = 0;
       const stops = shown.map(([color, value], part) => {
         const from = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`; below += value;
-        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color) ?? "transparent";
+        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color);
         return `${fill} ${from}, ${fill} ${to}${part < shown.length - 1 ? `, transparent ${to}, transparent calc(${to} + ${gap})` : ""}`;
       });
       return <i style={{ height: whole, background: `linear-gradient(to top, ${stops.join(", ")})` }}
@@ -967,16 +982,23 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
       <i key={part} data-part={of} style={{ ...stacked ? { flex: `${value} 1 0px` } : { height: whole },
         background: paint(color) }}
         className={cn("relative block origin-bottom", !stacked && "flex-none", part === last && "rounded-t-mark", grow && !stacked && "animate-bar")}>
+        {partLabel && density === "roomy" && <PartLabel>{partLabel(at, part)}</PartLabel>}
         {cut && part === last && <b data-cut="" className="absolute inset-x-0 top-1 block h-0.75 -skew-y-12 bg-surface" />}
       </i>);
     return stacked ? <span style={{ height: whole, gap }}
       className={cn("flex flex-none origin-bottom flex-col-reverse overflow-hidden", grow && "animate-bar")}>{parts}</span> : parts;
   };
-  return <div ref={box}><Frame row={row} scale={scale.label} lines={overlays} height={height} follow={follow}>
+  return <div ref={box}><Frame row={row} scale={scale.label} height={height} follow={follow} amounts={roomy || over.length > 0}>
     <Bins row={row} uncounted={uncounted} drawn={group.bins.map((_, at) => bars(at))} />
-    {overlays.map((line, index) => <Line key={index} {...line} points={density === "points"} />)}
+    {roomy && <Amounts row={row} shares={group.bins.map((_, at) => uncounted?.(at) ? 0 : Math.min(1, sumOf(values(at)) / scale.top))} />}
+    <CutAmounts row={row} cut={over} />
   </Frame></div>;
 }
+
+/** A part of a stacked bar says its share from here on. */
+export const TOLD_SHARE = 0.09;
+const PartLabel = ({ children }: { children: string | null }) => children &&
+  <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xs not-italic"><span className="rounded-mark bg-surface px-1 text-ink">{children}</span></span>;
 
 /**
  * The per-task line's points over a chart: within the chosen span, and the day pointed at (larger) anywhere. The only
@@ -994,7 +1016,7 @@ function Dots({ dots, points, inSpan }: { dots: ReturnType<typeof lineDots>["dot
         <path d="M0.5 4.5 L4 1 L7.5 4.5" className="fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.5]" /></svg>;
       return (inSpan(at) || hovered === at) && <em key={at} style={{ left: `${dot.x}%`, top: `${dot.y}%` }}
         className={cn("absolute -translate-1/2 rounded-full ring-2 ring-surface", hovered === at ? "size-2.25" : "size-1.75",
-          dot.faint ? "border-[1.5px] border-current bg-surface" : "bg-current")} />;
+          dot.faint ? "border-2 border-current bg-surface" : "bg-current")} />;
     })}
   </div>;
 }
@@ -1014,7 +1036,7 @@ export function lineDots(values: (number | null)[], top: number, faint: (at: num
   return { dots, lines };
 }
 
-/** Combine contiguous overlay segments into at most two SVG path strings (within-span and outside-span). */
+/** Combine contiguous line segments into at most two SVG path strings (within-span and outside-span). */
 export function linePaths(lines: ReturnType<typeof lineDots>["lines"], inSpan: (at: number) => boolean) {
   let withinD = "", outsideD = "";
   let prevWithin: { x: number; y: number } | null = null;
@@ -1037,27 +1059,26 @@ export function linePaths(lines: ReturnType<typeof lineDots>["lines"], inSpan: (
  * too; only a value over that is cut at the top, and marked so. The span's largest counts its bins on ten tasks or more
  * (one task's large value must not flatten every other day), or every bin of the span when none is.
  */
-export function lineTop(values: (number | null)[], steady: (at: number) => boolean, inSpan: (at: number) => boolean = () => true): number {
+function lineTop(scale: LineScale, values: (number | null)[], steady: (at: number) => boolean, inSpan: (at: number) => boolean): number {
   const has = (at: number) => values[at] !== null && values[at] !== undefined;
   const pick = (keep: (at: number) => boolean) => values.filter((_, at) => has(at) && keep(at)) as number[];
   const spanSteady = pick(at => inSpan(at) && steady(at));
   const span = spanSteady.length ? spanSteady : pick(inSpan);
   const shown = pick(steady).sort((a, b) => a - b);
   const p90 = shown.length ? shown[Math.ceil(shown.length * 0.9) - 1]! : 0;
-  const marks = ticks(Math.max(0, p90, ...span), 1, false);
-  return marks[marks.length - 1] || 1;
+  const unit = scale === "hours" ? 3_600_000 : 1, marks = ticks(Math.max(0, p90, ...span), unit, false), top = marks[marks.length - 1] || unit;
+  return scale === "percent" ? Math.min(1, top) : top;
 }
 
-export type LineScale = "hours" | "times" | "tasks" | "questions" | "tokens" | "percent" | "money";
-/** A line scale's top as written over the chart's right: with as many places as it needs (0.25 stays 0.25). */
-export function useLineLabel() {
-  useTranslation("analysis");
-  return (kind: LineScale, top: number) => kind === "hours" || kind === "tokens" || kind === "money" ? format(kind, top)
-    : kind === "percent" ? `${numberText(top * 100)}%`
-      : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
-}
+export type LineScale = "hours" | "times" | "tasks" | "questions" | "tokens" | "percent" | "money" | "speed";
+/** A scale's top as written over the chart: with as many places as it needs (0.25 stays 0.25). */
+export const scaleLabel = (kind: LineScale, top: number) => kind === "hours" || kind === "tokens" || kind === "money" ? format(kind, top)
+  : kind === "percent" ? `${numberText(top * 100)}%`
+    : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 
-type DayAxisLayout = { named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
+/** From how many pixels a bin has room for its day's name under it and its amount over its bar. */
+const ROOMY_BIN_PX = 44;
+type DayAxisLayout = { centred: boolean; named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
 
 function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
   if (a.size !== b.size) return false;
@@ -1066,19 +1087,21 @@ function sameNumberSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean 
 }
 
 const sameDayAxisLayout = (a: DayAxisLayout, b: DayAxisLayout) =>
-  sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
+  a.centred === b.centred && sameNumberSet(a.named, b.named) && sameNumberSet(a.atEnd, b.atEnd);
 
-/** The days under a chart: as many names as its width holds. */
+/** The days under a chart: as many names as its width holds, and, where each has its own, that a day still going on is not whole. */
 export function DayAxis() {
   const group = useGroup();
+  const { t } = useTranslation("analysis");
   const { bins, bucket } = group;
-  const wide = bucket !== "day";
   const box = useRef<HTMLDivElement>(null);
-  const { named, atEnd } = useWidthBucket<DayAxisLayout>(
+  const { centred, named, atEnd } = useWidthBucket<DayAxisLayout>(
     box,
     (width) => {
       const room = width || bins.length * 68;
-      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.from) === 0, room);
+      // Weeks and months, and days with room for every name, are named under their middle.
+      const wide = bucket !== "day" || room / bins.length >= ROOMY_BIN_PX;
+      const shown = axisLabels(bins.length, wide, at => wide || weekday(bins[at]!.to) === 0, room);
       // A day's name that would run past the axis's end is drawn ending at it.
       const nextNamed = new Set<number>();
       const nextAtEnd = new Set<number>();
@@ -1086,15 +1109,17 @@ export function DayAxis() {
         nextNamed.add(at);
         if (!wide && at > 0 && (at + 1) * room / bins.length > room - 34) nextAtEnd.add(at);
       }
-      return { named: nextNamed, atEnd: nextAtEnd };
+      return { centred: wide, named: nextNamed, atEnd: nextAtEnd };
     },
     { source: "client", equal: sameDayAxisLayout },
   );
-  const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bin.from);
-  return <div ref={box} aria-hidden className="mt-1.5 grid h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
+  // A day may stand for the days that end on it.
+  const name = (bin: Bin) => bucket === "month" ? monthLabel(bin.from) : dayLabel(bucket === "day" ? bin.to : bin.from);
+  return <div ref={box} aria-hidden className="mt-1.5 grid min-h-4.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
     {bins.map((bin, at) => <span key={bin.from} className={cn("overflow-visible text-xs whitespace-nowrap text-soft",
-      wide ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
-      {named.has(at) ? name(bin) : ""}</span>)}
+      centred ? "w-full text-center" : atEnd.has(at) ? "flex w-full justify-end" : "w-0")}>
+      {named.has(at) ? name(bin) : ""}
+      {centred && bucket === "day" && !bin.complete && <span className="block">{t("chart.partial")}</span>}</span>)}
   </div>;
 }
 

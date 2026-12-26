@@ -1,4 +1,4 @@
-import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, session, shell } from 'electron';
+import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, session, shell, WebContentsView } from 'electron';
 import electronUpdater from 'electron-updater';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { hostname } from 'node:os';
@@ -11,6 +11,7 @@ import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/deskt
 import { aboutPanelOptions } from './about.js';
 import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
+import { createFindBar } from './find-bar.js';
 import { runInstaller, supportsLocalInstall } from './installer.js';
 import { labels } from './labels.js';
 import { mayLeave, readLeaveStatus } from './leave.js';
@@ -29,9 +30,10 @@ import dockIconUrl from '../build/icon-macos.png?inline';
 const appIcon = nativeImage.createFromDataURL(iconUrl);
 const dockIcon = nativeImage.createFromDataURL(dockIconUrl);
 const onboardingOrigin = 'alpacawork://onboarding';
-const assets = new Set(['index.html', 'waiting.html', 'main.js', 'waiting.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
+const assets = new Set(['index.html', 'waiting.html', 'find.html', 'main.js', 'waiting.js', 'find.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
 const settingsPage = '/index.html';
 const waitingPage = '/waiting.html';
+const findPage = '/find.html';
 const mac = process.platform === 'darwin';
 const workspacePartition = 'persist:workspace';
 const windows = createWindowLifecycle(() => updates?.quitCommitted());
@@ -199,12 +201,27 @@ async function showSettings({ firstRun = false } = {}) {
   sendOnboardingUpdates(window, settingsPage, updates.read());
 }
 
+function openFindBar(window) {
+  return createFindBar(window, {
+    createView: () => new WebContentsView({
+      webPreferences: { ...windowPreferences, preload: assetsPath('dist', 'find-bar-page.cjs') },
+    }),
+    url: onboardingOrigin + findPage,
+    text: () => {
+      const language = appLanguage();
+      const { find, findPrevious, findNext, findClose } = labels[language];
+      return { language, find, previous: findPrevious, next: findNext, close: findClose };
+    },
+    fault,
+  });
+}
+
 function present(loaded, server, restore) {
   if (!loaded || loaded.signal.aborted) return false;
   const { window } = loaded;
   const previous = current?.window;
   loaded.release();
-  current = { window, server };
+  current = { window, server, findBar: server && openFindBar(window) };
   settings?.setParentWindow(window);
   window.once('closed', () => {
     if (current?.window === window) current = undefined;
@@ -630,11 +647,19 @@ function setMenu() {
       separator, item('hide'), item('hideOthers'), item('unhide'), separator, item('quit'),
     ],
   } : { label: 'alpacawork', submenu: [item('about'), separator, openSettings, update, separator, item('quit')] };
+  const findItem = (label, accelerator, act) => ({
+    label, accelerator, enabled: !!current?.findBar,
+    click: () => { if (current?.window.isFocused()) act(current.findBar); },
+  });
   const editMenu = {
     role: 'editMenu', label: text.edit, submenu: [
       item('undo'), item('redo'), separator, item('cut'), item('copy'), item('paste'),
       ...(mac ? [item('pasteAndMatchStyle')] : []),
       item('delete'), ...(mac ? [] : [separator]), item('selectAll'),
+      separator,
+      findItem(text.find, 'CmdOrCtrl+F', findBar => findBar.show()),
+      findItem(text.findNext, 'CmdOrCtrl+G', findBar => findBar.step(true)),
+      findItem(text.findPrevious, 'CmdOrCtrl+Shift+G', findBar => findBar.step(false)),
     ],
   };
   const viewMenu = {

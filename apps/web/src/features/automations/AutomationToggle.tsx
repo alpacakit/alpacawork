@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { automationAddsAccess } from "@alpacawork/contract/automation-program";
 import { Switch } from "@/components/ui/switch";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { ApiError } from "@/data/client";
@@ -9,19 +8,7 @@ import { problemText } from "@/features/forms/problem-text";
 import { cn } from "@/lib/utils";
 import { useAutomationAct } from "./data";
 import { openAutomationForEnable } from "./open";
-import type { Automation, Version } from "./shape";
-
-/** A destination it sends to that is not configured yet: it cannot be turned on until entered. */
-export const missingDestination = (version: Version) =>
-  (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
-/** Whether a version adds coordinator access or a destination over the running version. */
-export const addsAccess = (version: Version, live?: Version | null) => automationAddsAccess(
-  live ? { coordinator: Boolean(live.facts.coordinator), destinations: live.facts.outside.map(destination => destination.name) } : null,
-  { coordinator: Boolean(version.facts.coordinator), destinations: version.facts.outside.map(destination => destination.name) },
-);
-/** Whether turning a version on waits for the before-on band: a missing destination or added access. */
-export const needsBefore = (version: Version, live?: Version | null) =>
-  missingDestination(version) || addsAccess(version, live);
+import type { Automation } from "./shape";
 
 /** Server refusals from `automation/enable` that mean the person must complete setup in the before-on band. */
 function needsSetupBeforeEnable(error: unknown): boolean {

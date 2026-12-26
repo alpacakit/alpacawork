@@ -10,7 +10,14 @@ import { runUsageMs } from '@alpacawork/contract';
 import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics.js';
 import { acceptedTaskDrilldown } from '@alpacawork/backend/test-dist/analysis/drilldown.js';
 import { reworkMetrics } from '@alpacawork/backend/test-dist/analysis/rework-metrics.js';
+import { weeksOf } from '@alpacawork/backend/test-dist/analysis/compare-views.js';
+import { perTaskTrend } from '@alpacawork/backend/test-dist/analysis/per-task-trend.js';
+import { trendDays } from '@alpacawork/backend/test-dist/analysis/trend-days.js';
+import { outputSpeed, usageTotals } from '@alpacawork/backend/test-dist/analysis/usage-totals.js';
 import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
+import type { FactLaunch } from '@alpacawork/backend/test-dist/analysis/facts.js';
+import type { RunFigures } from '@alpacawork/backend/test-dist/analysis/compared-work.js';
+import { orderTasks, type ListedTask } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { DailyUsage, warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
@@ -30,6 +37,49 @@ function unitFacts(node: TaskNode, ids: string[], histories: Parameters<typeof u
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
+
+test('a check has a week to be read against even when the period is one week, and never more than the period holds beyond that', () => {
+  assert.deepEqual(weeksOf({ from: '2026-12-20', to: '2026-12-26' }),
+    [{ from: '2026-12-13', to: '2026-12-19' }, { from: '2026-12-20', to: '2026-12-26' }]);
+  assert.equal(weeksOf({ from: '2026-11-29', to: '2026-12-26' }).length, 4);
+});
+
+test('what one task takes has a week and a month to be read against, and a large task weighs no more than a small one', () => {
+  const period = { from: '2026-12-20', to: '2026-12-26' };
+  assert.deepEqual((['day', 'week', 'month'] as const).map(bucket => trendDays({ period, firstDay: '2026-12-01' }, bucket).map(({ from, to, complete }) => [from, to, complete]).slice(-2)), [
+    [['2026-12-25', '2026-12-25', true], ['2026-12-26', '2026-12-26', true]],
+    [['2026-12-13', '2026-12-19', true], ['2026-12-20', '2026-12-26', true]],
+    [['2026-11-01', '2026-11-30', false], ['2026-12-01', '2026-12-26', false]],
+  ]);
+  const task = (cost: number | null, shares: Record<string, number>, aiMs: number, good = true) =>
+    ({ good, cost, aiMs, tokens: aiMs * 10, shares: cost ? new Map(Object.entries(shares)) : null });
+  const head = makeHead(null, 'UTC', period.to, '2026-12-01', period);
+  const { models, day, week } = perTaskTrend(head, new Map([
+    ['2026-12-19', [task(4, { small: 1 }, 5)]],
+    ['2026-12-20', [task(100, { large: 1 }, 1), task(1, { small: 1 }, 2, false)]],
+    ['2026-12-26', [task(3, { small: 0.5, large: 0.5 }, 3), task(null, {}, 40)]],
+  ]));
+  assert.deepEqual(week.map(({ cost, aiMs, accepted, withoutCorrection }) => [cost, aiMs, accepted, withoutCorrection]),
+    [[4, 5, 1, 1], [3, 2.5, 4, 3]]);
+  assert.deepEqual([day.at(-1), day.length], [{ ...week[1]! }, 7], 'a day stands for the seven days to it');
+  assert.deepEqual(models.map((model, at) => [model, week[1]!.models![at]]).sort(), [['large', 0.5], ['small', 0.5]]);
+});
+
+test('the totals of every Run reach back past the period, and only the Runs with recorded tokens count for the speed', async () => {
+  const head = makeHead(null, 'UTC', '2026-12-26', '2026-11-10', { from: '2026-12-25', to: '2026-12-26' });
+  const at = (day: string, minutes: number, output: number | null, live = false) => ({ day, run: { id: `${day}/${minutes}`, started: Date.parse(day),
+    ended: live ? null : Date.parse(day) + minutes * 60_000, live, tokens: output === null ? null : { input: 1, cacheRead: 2, cacheWrite: 3, output } } as unknown as FactLaunch });
+  const launches = [at('2026-11-10', 5, 10), at('2026-12-18', 7, 20), at('2026-12-25', 10, 40), at('2026-12-26', 20, null), at('2026-12-26', 0, null, true)];
+  const { day, week, month } = await usageTotals(head, launches, { cost: (run: FactLaunch) => run.id.startsWith('2026-12-18') ? null : run.tokens ? run.tokens.output / 10 : 0 } as RunFigures,
+    Date.parse('2026-12-26') + 30 * 60_000, new Slices());
+  const told = (points: typeof day) => points.map(({ cost, runMs, tokens, output, outputMs }) => [cost, runMs / 60_000, tokens, output, outputMs / 60_000]);
+  assert.deepEqual(told(day), [[4, 10, 46, 40, 10], [null, 50, 0, 0, 0]]);
+  assert.deepEqual(told(week), [[null, 7, 26, 20, 7], [4, 60, 46, 40, 10]]);
+  assert.deepEqual(told(month), [[1, 5, 16, 10, 5], [4, 67, 72, 60, 17]]);
+  assert.deepEqual(month.map(({ unpriced, unrecorded }) => [unpriced, unrecorded]), [[0, 0], [1, 1]]);
+  assert.equal(outputSpeed(launches.slice(2).map(({ run }) => run), Date.parse('2026-12-26') + 30 * 60_000), 40 / 600);
+  assert.equal(outputSpeed([launches[3]!.run], 0), null);
+});
 
 test('wasted usage follows current task states up to the project and a stop takes priority', () => {
   const nodes = new Map<string, Pick<TaskNode, 'kind' | 'state' | 'hold' | 'parent'>>([
@@ -721,12 +771,18 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
   assert.deepEqual([rework.daily[0]!.sentBackOnce, rework.daily[0]!.sentBackMultiple], [1, 1]);
   const tokenList = await acceptedTaskDrilldown(head, analysisListInput.parse({
     from: day, to: day, view: 'drilldown', set: 'accepted', source: 'acceptance', facet: 'tokens',
-  }), [twice, once], () => { throw new Error('Token lists must not compute waits'); }, new Slices());
+  }), [once, twice], () => { throw new Error('Token lists must not compute waits'); }, { unitOf: () => undefined, costOf: () => null }, new Slices());
   assert.equal(tokenList.tab, 'tasks');
   if (tokenList.tab === 'tasks') {
     assert.deepEqual(tokenList.rows.map(row => row.tokens), [90, 20]);
     assert.equal(tokenList.matches, 2);
   }
+  const costs = new Map([[once, 3], [twice, 7]]);
+  const costList = await acceptedTaskDrilldown(head, analysisListInput.parse({
+    from: day, to: day, view: 'drilldown', set: 'accepted', source: 'acceptance', facet: 'cost',
+  }), [once, twice], () => { throw new Error('Cost lists must not compute waits'); },
+  { unitOf: id => [once, twice].find(({ node }) => node.id === id), costOf: ({ unit }) => costs.get(unit!) ?? null }, new Slices());
+  assert.deepEqual(costList.tab === 'tasks' && costList.rows.map(row => row.cost), [7, 3], 'the most costly first');
   assert.deepEqual([questions.closed, questions.normal, questions.replaced.questions, questions.withdrawn], [5, 1, 1, 1]);
   assert.deepEqual(questions.corrected, { questions: 2, tasks: 2, direct: 1, relayed: 1, unknownSource: 0, accept: 2, choose: 0 });
   assert.deepEqual(questions.response, { count: 3, medianMs: 4, within30Minutes: 3, within30MinutesMedianMs: 4 });
@@ -759,4 +815,15 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
     responses: 2, open: 2, replaced: [0, 0], recommendable: [1, 1], unmatched: 0,
     rolling: { numerator: 1, denominator: 1, value: 1 },
   });
+});
+
+test('a list of tasks comes most first by what is asked for, equals by the last to end, and those without it last', async () => {
+  const task = (id: string, value: number | null, ended: string | null, cost: number | null) => ({ id, title: id, value, cost,
+    unit: { outcome: { finishedAt: ended && `${ended}T00:00:00Z` } } as ListedTask['unit'] });
+  const rows = [task('T2', 1, '2026-03-01', null), task('T10', 1, '2026-03-02', 5), task('T3', null, null, 9), task('T4', 1, '2026-03-01', 7)];
+  const costOf = ({ unit }: Pick<ListedTask, 'unit'>) => rows.find(row => row.unit === unit)!.cost;
+  const order = async (by?: 'value' | 'day' | 'cost') => (await orderTasks(rows, by, costOf, new Slices())).map(({ id }) => id);
+  assert.deepEqual(await order(), ['T10', 'T2', 'T4', 'T3']);
+  assert.deepEqual(await order('day'), ['T10', 'T2', 'T4', 'T3']);
+  assert.deepEqual(await order('cost'), ['T3', 'T4', 'T10', 'T2']);
 });

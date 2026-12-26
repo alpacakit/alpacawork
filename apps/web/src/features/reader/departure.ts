@@ -111,13 +111,14 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   for (const each of [ghost, over]) each.style.setProperty("--card-paper", paper);
   const told = beside && stillCopy(beside);
   if (told) Object.assign(told.copy.style, layer, { left: `${besideBox!.left}px`, top: `${besideBox!.top}px`, width: `${besideBox!.width}px`, height: `${besideBox!.height}px`, backgroundColor: besidePaper });
-  place(); told?.place();
-  ghost.after(over);
-
   clearSettled?.();
+  // The next card is put behind before the copies go on the page: it reads this card, and a read after that would
+  // first style and lay out the copies.
   const own = {}, next = reduced ? null : takeNextCard(card, own, more);
   // A card let go stands aside from its place, so with reduced motion too the next one is covered as it fades.
   const cover = next || letGo ? coverCard(card, more) : null;
+  place(); told?.place();
+  ghost.after(over);
   const covers = [...cover?.children ?? []], sheet = cover?.querySelector<HTMLElement>("[data-next-sheet]"), standIn = sheet?.firstElementChild;
   if (next) next.sheet.hidden = true;
   const running: Animation[] = [];

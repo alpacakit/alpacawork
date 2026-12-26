@@ -11,8 +11,8 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
-import { ChangeTimes, EntryFiles } from "./EntryFiles";
+import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
+import { ChangeTimes, EntryFiles, ExcludeButton } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
@@ -75,9 +75,13 @@ export function FollowedRowDetail({ entry, members, group, onSelectEntry }: {
   onSelectEntry: (seq: number) => void;
 }) {
   const { kind, id } = entry.target;
+  const shown = useChangeFiles(entry.seq, group).data?.files.length;
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      {(kind === "skill" || kind === "file") && <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>}
+      {(kind === "skill" || kind === "file") && <div className="flex flex-col gap-1">
+        <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>
+        {kind === "skill" && !!shown && <ExcludeButton path={id} holds="folder" />}
+      </div>}
       {members.length > 1 && <LineMembers entry={entry} members={members} onSelectEntry={onSelectEntry} />}
       <EntryFiles key={entry.seq} entry={entry} group={group} times />
     </div>
@@ -160,7 +164,7 @@ export function ChangeHistoryRowDetail({
       return;
     }
     if (entry.target.kind === "policy") {
-      if (entry.project) useDialogStore.getState().openProject(entry.project);
+      if (entry.project) useDialogStore.getState().openProject(entry.project, "policy");
       else openSettings("policy");
       return;
     }
@@ -369,7 +373,7 @@ export function ChangeHistoryRowDetail({
       {/* Sibling changes linked to the same task */}
       {taskRelated.length > 0 && (
         <div data-change-related>
-          <LinkedEntries title={t("detail.relatedTitle", { count: taskRelated.length })} lines={taskRelated} onSelectEntry={onSelectEntry} />
+          <LinkedEntries title={t("detail.relatedTitle", { count: taskRelated.length })} lines={taskRelated} inTask={entry.task ?? undefined} onSelectEntry={onSelectEntry} />
         </div>
       )}
     </div>
@@ -380,10 +384,12 @@ export function ChangeHistoryRowDetail({
 function LinkedEntries({
   title,
   lines,
+  inTask,
   onSelectEntry,
 }: {
   title: string;
   lines: readonly HistoryLine[];
+  inTask?: string;
   onSelectEntry: (seq: number) => void;
 }) {
   return (
@@ -395,6 +401,7 @@ function LinkedEntries({
             <LineRow
               line={line}
               dated
+              inTask={inTask}
               data-change-related-entry={line.entry.seq}
               onClick={() => onSelectEntry(line.entry.seq)}
             />

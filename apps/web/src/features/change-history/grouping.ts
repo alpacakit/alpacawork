@@ -47,7 +47,8 @@ export const isChanging = (line: Pick<HistoryLine, "entries">, now: number) =>
 export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
 
 /** Made by the user, or by the coordinator on the user's words. */
-const isOwn = (entry: Pick<HistoryEntry, "actor">) => entry.actor === "human" || entry.actor === "coordinator";
+const isOwn = (entry: Pick<HistoryEntry, "actor" | "writers">) =>
+  [entry, ...entry.writers].every(({ actor }) => actor === "human" || actor === "coordinator");
 
 const lineId = (entry: HistoryEntry, byTarget: boolean) => entry.target.kind === "git"
   ? `git-${gitLineKey({ task: entry.task, workCopy: entry.workCopy, targetId: entry.target.id })}`

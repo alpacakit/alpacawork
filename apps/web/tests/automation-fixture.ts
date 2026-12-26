@@ -11,7 +11,7 @@ export const version = (extra: Partial<Version> = {}): Version => ({
   digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T05:00:00.000Z",
   savedBy: { kind: "coordinator", name: null, request: "only from 3 on" },
   files: [{ path: "main.ts", bytes: 400 }],
-  facts: { when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
+  facts: { when: { on: [{ event: "signal", where: {} }], filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
     ai: [{ name: "worker", agent: "claude", model: "opus", effort: "high", purpose: null, use: "task", costHint: null }], outside: [] },
   docs: { run: doc("Counts the waiting tasks and asks for one summary task"), condition: null },
@@ -37,7 +37,7 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
 export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   automationId: "A2", number, version: 1, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z",
   kind: "real", state: "done", phase: null,
-  event: { kind: "signal", ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false,
+  event: { kind: "signal", action: null, ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false,
   reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, ...extra,
 });
 
@@ -72,6 +72,6 @@ export const serverPreview = (ref: string, reason: string, intents: unknown[] = 
 
 /** A run as the server answers it. */
 export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "a".repeat(64), activationRevision: null,
-  event: { kind: "signal", ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
+  event: { kind: "signal", action: null, ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
   startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, condition: null, summary: "did it",
   report: null, notify: false, delivery: null, error: null, operations: [], output: [] });

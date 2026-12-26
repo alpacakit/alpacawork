@@ -11,7 +11,7 @@ export type Parts = { value: string; unit: string; tight?: boolean };
  * What a number counts, and so its unit: things (tasks, PRs, conversations: 件), events (times, questions: 回), people,
  * hours, percentages, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
  */
-export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens" | "money";
+export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens" | "money" | "speed";
 const COUNT_WORD = { tasks: "unit.tasks", times: "unit.times", prs: "unit.prs", conversations: "unit.conversations", people: "unit.people", questions: "unit.questions" } as const;
 
 const locale = () => i18n.resolvedLanguage ?? i18n.language ?? "en";
@@ -27,7 +27,7 @@ function keepSaid(at: string, text: string) {
   said.set(at, text);
   return text;
 }
-const word = (key: string, options?: Record<string, number | string>) => {
+export const word = (key: string, options?: Record<string, number | string>) => {
   const at = `${locale()}\u0000${key}\u0000${options ? JSON.stringify(options) : ""}`;
   return said.get(at) ?? keepSaid(at, i18n.t(`analysis:${key}`, options));
 };
@@ -61,11 +61,14 @@ const scaleOf = tokenStep;
  */
 const hourValue = (hours: number) => { const tenth = Math.round(hours * 10) / 10; return tenth >= 10 ? whole(hours) : fixed(tenth, 1); };
 
-/** Dollars at public prices: cents under ten, one place under a hundred, whole from there, by the value as it rounds. */
+/** Dollars at model prices: cents under ten, one place under a hundred, whole from there, by the value as it rounds. */
 const moneyText = (value: number) => {
   const places = Math.round(value * 100) / 100 < 10 ? 2 : Math.round(value * 10) / 10 < 100 ? 1 : 0;
   return `$${fixed(value, places)}`;
 };
+
+/** Written after a space in every language, as the running agents' speed is. */
+const speedUnit = () => once("speedUnit", () => i18n.t("tree:speed.unit"));
 
 export function parts(kind: Kind, value: number): Parts {
   switch (kind) {
@@ -75,13 +78,14 @@ export function parts(kind: Kind, value: number): Parts {
     case "plain": return { value: whole(value), unit: "" };
     case "hours": return { value: hourValue(value / HOUR), unit: word("unit.hours") };
     case "money": return { value: moneyText(value), unit: "" };
+    case "speed": return { value: fixed(value, 1), unit: speedUnit() };
     case "tokens": {
       const { value: number, unit } = tokenParts(value);
       return unit ? { value: number, unit, tight: true } : { value: whole(value), unit: "" };
     }
   }
 }
-export const text = ({ value, unit, tight }: Parts) => !unit ? value : isTokenUnit(unit) ? `${value}${unit}`
+export const text = ({ value, unit, tight }: Parts) => !unit ? value : isTokenUnit(unit) ? `${value}${unit}` : unit === speedUnit() ? `${value} ${unit}`
   : word(tight ? "unit.joinTight" : "unit.join", { value, unit });
 /** A value written by hand (a per-task number, a scale's top) with a unit that may be none. */
 export const inUnit = (value: string, unit: string) => text({ value, unit });
@@ -92,8 +96,8 @@ export const inUnit = (value: string, unit: string) => text({ value, unit });
 const countWord = (kind: keyof typeof COUNT_WORD, count: number) => writesCountWords() ? word(COUNT_WORD[kind], { count }) : "";
 const writesCountWords = () => once("countWords", () => word("unit.countWords") !== "no");
 /** A kind's unit alone, as a table's heading or a chart's scale says it once ("" for a count in a language that writes none). */
-export const unitOf = (kind: "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "hours") =>
-  kind === "hours" ? word("unit.hours") : countWord(kind, 2);
+export const unitOf = (kind: "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "hours" | "speed") =>
+  kind === "hours" ? word("unit.hours") : kind === "speed" ? speedUnit() : countWord(kind, 2);
 export const format = (kind: Kind, value: number) => text(parts(kind, value));
 /**
  * A number already written with its unit ("962.0M", "1.5 h"), parted again into the number and what
@@ -121,9 +125,11 @@ export function waitDuration(ms: number): string {
 
 /** How a gap is written in a kind: its size in the kind's own unit, which for tokens is the larger value's step. */
 function gapValue(kind: Kind, gap: number, larger: number): string {
-  // Like tokens, the gap has the places of the larger value (160時間, −1), not of its own size.
-  if (kind === "hours") return Math.round(larger / HOUR * 10) / 10 >= 10 ? whole(gap / HOUR) : fixed(gap / HOUR, 1);
+  // Beside a value written in minutes the gap has its own unit (47分, −13分). Otherwise, like tokens, it has the places of
+  // the larger value (160時間, −1), not of its own size.
+  if (kind === "hours") return Math.round((larger - gap) / 60_000) < 60 ? duration(gap) : Math.round(larger / HOUR * 10) / 10 >= 10 ? whole(gap / HOUR) : fixed(gap / HOUR, 1);
   if (kind === "money") return moneyText(gap);
+  if (kind === "speed") return fixed(gap, 1);
   if (kind !== "tokens") return whole(gap);
   const scale = scaleOf(larger);
   // The gap has the places its value has (9.9B, +2.0B), so the two read alike.
@@ -137,12 +143,16 @@ export function delta(kind: Kind, current: number, previous: number): string {
   return `${gap > 0 ? "+" : "−"}${written}`;
 }
 const roundedShare = (value: number) => Math.round(value * 100);
-/** A share as a whole percent, its number and its sign apart. */
-export const shareParts = (value: number): Parts => ({ value: String(roundedShare(value)), unit: "%", tight: true });
-/** A share: a whole percent; none (—) when the server gives none (fewer than ten accepted). */
-export const share = (value: number | null) => value === null ? "—" : `${roundedShare(value)}%`;
-/** The share a part takes of the whole, omitted when the whole is empty. */
-export const percent = (value: number | null) => value === null ? "—" : `${decimalText(value * 100, 1)}%`;
+/** A share as a whole percent, its number and its sign apart: some is never written as none (<1%), nor nearly all as all (>99%). */
+export const shareParts = (value: number): Parts => {
+  const rounded = roundedShare(value);
+  return { value: rounded === 0 && value > 0 ? "<1" : rounded === 100 && value < 1 ? ">99" : String(rounded), unit: "%", tight: true };
+};
+/** A share: a whole percent; none (—) when there is nothing to take it of. */
+export const share = (value: number | null) => value === null ? "—" : `${shareParts(value).value}%`;
+/** The share a part takes of its whole (89%), and the two it is of (85/95件): the one way every share is written. */
+export const shareOf = (part: number, all: number) => share(all ? part / all : null);
+export const partOf = (part: number, all: number, kind: Kind = "tasks") => `${parts(kind, part).value}/${format(kind, all)}`;
 /** A gap between two shares, in points, when both are given. */
 export function shareDelta(current: number | null, previous: number | null): string | null {
   if (current === null || previous === null) return null;
@@ -165,13 +175,14 @@ export function dayWithWeekday(day: string) {
   return said.get(at) ?? keepSaid(at, i18n.t("analysis:day", { day: dayLabel(day), weekday: weekdayLabel(day) }));
 }
 export const spanLabel = (from: string, to: string) => from === to ? dayWithWeekday(from) : word("range", { from: dayWithWeekday(from), to: dayWithWeekday(to) });
+/** The same without weekdays, where the room is short. */
+export const shortSpan = (from: string, to: string) => from === to ? dayLabel(from) : word("range", { from: dayLabel(from), to: dayLabel(to) });
 /** An instant, as the day and the clock in the server's zone. */
 export const instant = (iso: string, zone: string) =>
   `${fmt({ month: "numeric", day: "numeric" }, zone).format(new Date(iso))} ${fmt({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, zone).format(new Date(iso))}`;
 /** The span before, by its length. */
 export const previousName = (length: number) => length === 1 ? word("previous.day") : word("previous.days", { count: length });
 
-/** The line under a number: the same span just before and the gap, or that there is no record of it. */
 /** The line under a number: the same span just before and the gap; null when there is none to compare with (nothing is said). */
 export function comparison(kind: Kind, current: number, previous: number | null, length: number): { before: string; gap: string | null } | null {
   if (previous === null) return null;

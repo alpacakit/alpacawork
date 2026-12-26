@@ -41,8 +41,8 @@ export type ChangeBatch = {
 export const worktreeTarget = (copy: string, place: string) => `worktree:${copy}//${place}`;
 
 /** The test of `column` naming a place or a file in it: "0" follows "/", so the range holds all that starts with "<place>/". */
-export const inPlace = (column: string) => `(${column}=? OR ${column}>=? AND ${column}<?)`;
-export const placeRange = (place: string): [string, string, string] => [place, `${place}/`, `${place}0`];
+const inPlace = (column: string) => `(${column}=? OR ${column}>=? AND ${column}<?)`;
+const placeRange = (place: string): [string, string, string] => [place, `${place}/`, `${place}0`];
 
 /** Changes by one writer less than this apart are one stretch. */
 const STRETCH_MS = 5 * 60_000;

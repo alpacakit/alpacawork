@@ -26,12 +26,14 @@ import {
   evaluateAutomationTaskWrite, externalTaskCanRequest,
   type AutomationTaskRow,
 } from './automation-task.js';
-import { wordsPrefix } from './bundle-events.js';
+import { changeOf, eventActors, messageOf, recordDescription, recordStates } from './events.js';
+import { wordsPrefix } from './words-prefix.js';
 import { AlpacaworkError, type BundleJson } from './bundle-ipc.js';
 import type { BundleOperationContext } from './bundle-operation-ledger.js';
 import { readPreviewRun, readPreviewTask, readPreviewTaskOverlay } from './bundle-preview.js';
 import { authorizePreviewRead, findBundleProject, publicOrigin, type BundleProjectRef } from './bundle-run-scope.js';
 import { automationLocalDay } from './bundle-store.js';
+import { questionItems } from './question-items.js';
 
 function isoDate(value: unknown): string {
   return new Date(String(value)).toISOString();
@@ -59,32 +61,25 @@ function toSdkRun(requestedId: string, actual: ReadRunRecord | AutomationRunReco
   };
 }
 
-const recordKind = (record: TaskLog): SdkTaskDetail['records'][number]['kind'] | null => {
-  switch (record.kind) {
-    case 'reported': return record.toState === null && record.stage === undefined ? 'comment' : 'report';
-    case 'asked': return 'question';
-    case 'answered': return 'answer';
-    case 'review_sent_back': return 'send_back';
-    case 'review_approved': return 'accept';
-    default: return null;
-  }
-};
-
-function taskRecords(db: DatabaseSync, taskUuid: string): SdkTaskDetail['records'] {
-  const rows = db.prepare(`SELECT ${TASK_RECORD_COLUMNS},x.text AS answer_body,q.body AS request_body FROM task_log l
+export function taskRecords(db: DatabaseSync, taskUuid: string): SdkTaskDetail['records'] {
+  const rows = db.prepare(`SELECT ${TASK_RECORD_COLUMNS},l.event_sequence,${recordStates},
+    x.text AS answer_body,q.body AS request_body FROM task_log l
     ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id
-    WHERE l.task_id=? AND (l.kind IN ('reported','asked','answered','review_approved') OR q.purpose IN ('review_send_back','instruction') AND json_extract(q.author,'$.kind')<>'automation')
-    ORDER BY l.ordinal DESC LIMIT 50`).all(taskUuid);
-  return rows.flatMap(row => {
-    const record = taskEvent(row, null), kind = row.purpose === 'instruction' ? 'instruction' : recordKind(record);
-    if (!kind) return [];
-    const by = record.actor.kind === 'automation' ? 'automation' : record.actor.kind === 'placement' ? 'ai' : 'human';
-    let body = kind === 'answer' ? row.answer_body : (kind === 'send_back' || kind === 'instruction') ? row.request_body : record.description;
-    if (kind === 'question' && record.decide)
-      body = [record.description, questionText(record.decide as FieldItem[])].filter(Boolean).join('\n\n');
-    const { text: shortened, truncated } = wordsPrefix(typeof body === 'string' ? body : record.description ?? '', 16_384);
-    return [{ at: new Date(record.at).toISOString(), by, kind, title: record.title ?? '', description: shortened, truncated }];
-  });
+    WHERE l.task_id=? AND (l.kind IN ('reported','asked','answered','review_approved') OR q.purpose IN ('review_send_back','instruction'))
+    ORDER BY l.ordinal DESC`).iterate(taskUuid);
+  const { actorAt } = eventActors(db);
+  const records: SdkTaskDetail['records'] = [];
+  for (const row of rows) {
+    const record = taskEvent(row, null), said = messageOf(record), change = said ? null : changeOf(record, row);
+    // A record that neither says nor changes anything starts no automation, so it is no happening here either.
+    if (!said && !change) continue;
+    const { kind: event, action } = said ?? { kind: 'task' as const, action: change!.action };
+    const { text: shortened, truncated } = wordsPrefix(recordDescription(record, row), 16_384);
+    records.push({ at: new Date(record.at).toISOString(), event, action, by: actorAt(record.actor, Number(row.event_sequence)),
+      title: record.title ?? '', description: shortened, truncated });
+    if (records.length === 50) break;
+  }
+  return records;
 }
 
 function taskSkills(db: DatabaseSync, taskId: string): SdkTaskDetail['skills'] {
@@ -216,6 +211,7 @@ function assembleSdkTaskDetail(
       id: openUserAsked.id,
       title: openUserAsked.title ?? '',
       description: [openUserAsked.description, questionText(openUserAsked.decide as FieldItem[])].filter(Boolean).join('\n\n'),
+      items: questionItems(openUserAsked.decide),
     }
     : null;
 

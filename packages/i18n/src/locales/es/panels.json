@@ -1,8 +1,8 @@
 {
   "agentModels": {
     "removeNote": "Esta IA dejará de estar disponible al guardar.",
-    "removeRules_one": "Esta IA se omitirá en {{count}} fila de Modelos por trabajo.",
-    "removeRules_other": "Esta IA se omitirá en {{count}} filas de Modelos por trabajo.",
+    "removeRules_one": "Esta IA se omitirá en {{count}} fila de Reglas de modelos.",
+    "removeRules_other": "Esta IA se omitirá en {{count}} filas de Reglas de modelos.",
     "initial": "Inicial",
     "initialOption": "{{option}} inicial",
     "singleChoice": "Solo hay un valor disponible.",
@@ -27,13 +27,13 @@
     "bundled": "Lista integrada",
     "duplicateTitle": "¿Duplicar {{name}} para editar?",
     "duplicateNote": "La lista de modelos, effort y demás opciones de la copia dejará de actualizarse automáticamente. {{name}} se conservará y seguirá actualizándose automáticamente.",
-    "duplicateRules_one": "{{count}} fila en Modelos por trabajo usa {{name}} y seguirá usando {{name}}.",
-    "duplicateRules_other": "{{count}} filas en Modelos por trabajo usan {{name}} y seguirán usando {{name}}.",
+    "duplicateRules_one": "{{count}} fila en Reglas de modelos usa {{name}} y seguirá usando {{name}}.",
+    "duplicateRules_other": "{{count}} filas en Reglas de modelos usan {{name}} y seguirán usando {{name}}.",
     "nameRequired": "Introduce un nombre.",
     "duplicateName": "Nombre de la copia",
     "duplicate": "Duplicar y editar",
     "custom": "Personalizado",
-    "rulesUnavailable": "No se pudo comprobar el uso en Modelos por trabajo."
+    "rulesUnavailable": "No se pudo comprobar el uso en Reglas de modelos."
   },
   "agentSettings": {
     "adapter": "Adaptador",
@@ -1062,7 +1062,7 @@
     "default": "Predeterminado",
     "defaultHint": "Se usa cuando un trabajo no tiene un orden propio o ninguno de sus candidatos está disponible.",
     "coordinatorHint": "Recibe peticiones desde el campo de entrada, trata el progreso y asigna tareas.",
-    "works": "Modelos por trabajo",
+    "works": "Reglas de modelos",
     "name": "Nombre de la fila",
     "editOrder": "Editar «{{name}}»",
     "add": "Añadir fila",
@@ -1220,6 +1220,7 @@
     "olderVersions_other": "Mostrar {{count}} versiones anteriores",
     "olderVersions_many": "Mostrar {{count}} versiones anteriores",
     "lead": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración › Modelos.",
-    "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas."
+    "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas.",
+    "worksHint": "Elige los modelos que usa cada tipo de trabajo."
   }
 }

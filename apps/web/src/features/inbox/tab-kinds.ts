@@ -1,5 +1,6 @@
 import type { OpenAutomation } from "@/features/automations/place";
-import type { AnalysisPlace } from "@/features/analysis/place";
+import type { AnalysisLayer } from "@/features/analysis/place";
+import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { appContentAddress, changeGroupAddress, automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
@@ -9,15 +10,14 @@ export type Slot = `${Column}.${"top" | "bottom"}`;
 
 type TabFields = {
   history: object;
-  overview: object;
   analysis: object;
   automations: object;
   changes: object;
   "automation-preview": OpenAutomation;
-  "analysis-check": { place: AnalysisPlace };
-  "analysis-drill": { place: AnalysisPlace };
-  "analysis-list": { place: AnalysisPlace };
-  "analysis-card": { place: AnalysisPlace };
+  "analysis-check": { place: AnalysisLayer };
+  "analysis-drill": { place: AnalysisLayer };
+  "analysis-list": { place: AnalysisLayer };
+  "analysis-card": { place: AnalysisLayer };
   task: { owner: string; event?: string };
   "task-overview": { owner: string };
   file: { path: string; owner?: string };
@@ -36,11 +36,15 @@ type TabFields = {
   "app-automations": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
   "app-group": { group: number };
+  /** The change history as something pressed asks for it (a day, an item): one tab, which moves to what is asked next. */
+  "change-list": { changes: ChangeHistoryPlace };
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
 export type FaceDeskKind = "analysis" | "automations" | "changes";
-export type FixedKind = "history" | "overview" | FaceDeskKind;
+export const isFaceDeskKind = (key: string | null): key is FaceDeskKind =>
+  key === "analysis" || key === "automations" || key === "changes";
+export type FixedKind = "history" | FaceDeskKind;
 export type AnalysisKind = "analysis-check" | "analysis-drill" | "analysis-list" | "analysis-card";
 export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview">;
 export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
@@ -50,7 +54,8 @@ export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
 type Target = ReturnType<typeof viewerTarget>;
 type Address = { pane: ReaderPane; view: string | null; path?: string; summary?: boolean };
-type Destination = "desk" | "phone" | "analysis" | "changes";
+/** `analysis`: a face's tab of a task's own content. `beside`: a face's tab of what belongs to no task (`beside-tab.ts`). */
+type Destination = "desk" | "phone" | "analysis" | "beside";
 
 interface TabKind<K extends Kind> {
   scope: "task" | "item";
@@ -67,7 +72,6 @@ const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
   history: { scope: "task", fixed: "center.top", address: historyAddress },
-  overview: { scope: "task", fixed: "right.top", address: historyAddress },
   analysis: { scope: "task", fixed: "center.top", address: historyAddress },
   automations: { scope: "task", fixed: "center.top", address: historyAddress },
   changes: { scope: "task", fixed: "center.top", address: historyAddress },
@@ -131,7 +135,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       const { task: owner, check, path, scope } = target;
       return {
         kind: "check-catalog", ...((task !== owner || destination === "analysis") && { owner }), check, path, scope,
-        ...(destination === "changes" && check && { specificCheck: true }),
+        ...(destination === "beside" && check && { specificCheck: true }),
       };
     },
     address: (task, tab) => itemAddress(checkCatalogAddress(tabOwner(task, tab), tab)),
@@ -176,6 +180,12 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       target?.kind === "changes" && target.group !== undefined && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-group", group: target.group } : null,
     address: (task, { group }) => itemAddress(changeGroupAddress(task, group)),
+  },
+  "change-list": {
+    scope: "item",
+    fromView: (_task, _pane, target, destination) => target?.kind === "change-list" && destination !== "analysis"
+      ? { kind: "change-list", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
+    address: (_, { changes }) => itemAddress(changeListAddress(changes)),
   },
 };
 

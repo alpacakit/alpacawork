@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api } from "@/data/resources";
@@ -24,9 +24,14 @@ export const analysisRoute = (name: string, input: Record<string, string | null 
  */
 export type Answer<T> = { data: T; current: boolean };
 
-export function Shown({ current, className, children }: { current: boolean; className?: string; children: ReactNode }) {
+/** Whether another choice's answers are on their way to replace everything drawn inside (`Swap`). */
+export const Waiting = createContext(false);
+
+/** Dimmed only once the wait is long enough to be felt, and drawn at once in full when the answer comes: a short wait changes nothing but the answer. One within another dims once. */
+export function Shown({ current: own, className, children }: { current: boolean; className?: string; children: ReactNode }) {
+  const current = !useContext(Waiting) && own;
   return <div inert={!current} data-answer={current ? "current" : "other"}
-    className={cn("transition-opacity duration-(--motion-base)", !current && "opacity-60", className)}>{children}</div>;
+    className={cn(!current && "opacity-60 in-data-[answer=other]:opacity-100 transition-opacity delay-(--motion-base) duration-(--motion-base)", className)}>{children}</div>;
 }
 
 const revisionChanged = (next: WorkspaceData, before: WorkspaceData) => next.info.rev !== before.info.rev;
@@ -51,14 +56,14 @@ export function usePublicationRefresh(queryKey: readonly unknown[], changed: (ne
 }
 
 /**
- * The marks of a reading only once every page of it is read: until then the last whole reading stands (or none), so a
- * count of a part is never shown as the day's. It stands as an answer for what it was read for (`asked`): for another
- * project it is not current (`Answer`).
+ * The marks of a reading, in the order they finished (a list comes the last first), only once every page of it is read:
+ * until then the last whole reading stands (or none), so a count of a part is never shown as the day's. It stands as an
+ * answer for what it was read for (`asked`): for another project it is not current (`Answer`).
  */
 export function useCompleteMarks(pages: UnitList[] | undefined, whole: boolean, asked: string): Answer<{ total: number; rows: UnitList["rows"] }> | null {
   const last = useRef<{ asked: string; data: { total: number; rows: UnitList["rows"] } } | null>(null);
   if (pages && whole) {
-    const rows = pages.flatMap(page => page.rows);
+    const rows = pages.flatMap(page => page.rows).reverse();
     if (last.current?.asked !== asked || last.current.data.rows.length !== rows.length || last.current.data.rows.some((row, at) => row !== rows[at]))
       last.current = { asked, data: { total: pages[0]!.total, rows } };
   }
@@ -67,9 +72,9 @@ export function useCompleteMarks(pages: UnitList[] | undefined, whole: boolean, 
 }
 
 /**
- * Today's finished tasks, for their marks beside Done on the list of tasks: every page of them (they come oldest first,
- * so the newest are on the last), read again when the server says the marks may have changed. Each reading keeps the
- * marks' version it was asked at, so one drawn anew is read again only when that version moved while it was off screen.
+ * Today's finished tasks, for their marks beside Done on the list of tasks: every page of them, read again when the
+ * server says the marks may have changed. Each reading keeps the marks' version it was asked at, so one drawn anew is
+ * read again only when that version moved while it was off screen.
  */
 export function useTodayFinished(project: string | null) {
   const root = useWorkspaceInfo(info => info.root);

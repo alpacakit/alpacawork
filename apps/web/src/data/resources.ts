@@ -55,6 +55,12 @@ const analysisQuery = (input: Record<string, string | readonly string[] | null |
   for (const [key, value] of Object.entries(input)) for (const each of typeof value === "string" ? [value] : value ?? []) if (each) query.append(key, each);
   return query.toString();
 };
+/** An analysis query without how its rows are arranged. */
+const recordsOf = (query: string) => {
+  const records = new URLSearchParams(query);
+  for (const key of ["order", "text"]) records.delete(key);
+  return records.toString();
+};
 const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: string,
   loadSchema: () => Promise<z.ZodType<T>>, next: (page: T) => string | null | undefined) => infiniteQueryOptions({
   queryKey: ['analysis-view', root, name, query] as const,
@@ -84,6 +90,8 @@ export const changeHistoryKey = ['change-history'] as const;
 export const changeFilesKey = ['change-files'] as const;
 /** The groups the change history is seen through. */
 export const changeGroupsKey = ['change-groups'] as const;
+/** The rules for what the change history leaves out. */
+export const changeExclusionsKey = ['change-exclusions'] as const;
 export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
 
 const viewPath = (id: string) => `task/view?task=${encodeURIComponent(id)}`;
@@ -210,8 +218,11 @@ export const resources = {
   /** The common drill-down (`analysis list --view drilldown`), cursor-paged, read only while its panel is open. */
   analysisDrilldown: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery({ ...input, view: "drilldown" });
-    return analysisInfinite(root, "list", query,
+    const options = analysisInfinite(root, "list", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.list.drilldown), page => page.cursor ?? undefined);
+    // Another order or search of the same records keeps the rows it replaces; other records start over.
+    return infiniteQueryOptions({ ...options, placeholderData: (shown, before) =>
+      before && recordsOf(before.queryKey[3]) === recordsOf(query) ? shown : undefined });
   },
   /** Check detail with cursor-paged artifact comparisons. */
   analysisCheck: (root: string, input: Record<string, string | null>) => {
@@ -234,9 +245,12 @@ export const resources = {
     analysisInfinite(root, "change-results", analysisQuery(input),
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.list), page => page.cursor ?? undefined),
   /** Which settings changed when, without their results (`analysis change-results --view dates`), cursor-paged. */
-  analysisChangeDates: (root: string, input: Record<string, string | readonly string[] | null | undefined>) =>
-    analysisInfinite(root, "change-results", analysisQuery({ ...input, view: "dates" }),
+  analysisChangeDates: (root: string, input: Record<string, string | readonly string[] | null | undefined>) => ({
+    ...analysisInfinite(root, "change-results", analysisQuery({ ...input, view: "dates" }),
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.dates), page => page.cursor ?? undefined),
+    // One read goes through every page.
+    pages: Infinity,
+  }),
   /** One change of a setting, what it changed and the work counted on each side of it. */
   analysisChangeResult: (root: string, input: Record<string, string | null | undefined>) =>
     analysisInfinite(root, "change-results", analysisQuery(input),

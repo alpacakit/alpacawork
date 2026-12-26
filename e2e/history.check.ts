@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
-import { expect, keepShot, open, openAbout, readOnlyTest, settleMotion, test } from "./fixtures.ts";
+import { expect, keepShot, open, openAbout, pinOverview, readOnlyTest, settleMotion, test } from "./fixtures.ts";
 import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
@@ -61,6 +61,7 @@ const checklistTest = readOnlyTest(root => {
 
 checklistTest('the checklist opens from task details and returns to History where it was when closed', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await pinOverview(page);
   await open(page, runtime, '?task=T111&agent=1');
   const history = page.locator('[data-inbox-center-pane] [data-inbox-center] [data-reader-content]');
   const check = page.locator('[data-inbox-right-panel]').getByRole('button', { name: 'Check the saved file' });
@@ -74,12 +75,12 @@ checklistTest('the checklist opens from task details and returns to History wher
   }).toPass();
   await expect(check).toBeInViewport();
   const center = page.locator('[data-desk-slot="center.top"]');
-  const before = await center.boundingBox();
+  const right = page.locator('[data-desk-slot="right.top"]');
   await check.click();
-  await expect(center.getByRole('tab', { name: 'C1 · Check the saved file', selected: true })).toBeVisible();
-  await expect(center.locator('[data-check-stage="T111/C1"]')).toContainText('Check the saved file');
-  expect(await center.boundingBox()).toEqual(before);
-  await center.getByRole('button', { name: 'Close C1 · Check the saved file', exact: true }).click();
+  await expect(right.getByRole('tab', { name: 'C1 · Check the saved file', selected: true })).toBeVisible();
+  await expect(right.locator('[data-check-stage="T111/C1"]')).toContainText('Check the saved file');
+  await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeVisible();
+  await right.getByRole('button', { name: 'Close C1 · Check the saved file', exact: true }).click();
   // Closing a desk tab hands the keyboard to the tab its column shows next.
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeFocused();
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(150);
@@ -285,6 +286,7 @@ const checklistPlaceTest = readOnlyTest(root => {
 
 checklistPlaceTest('the desktop checklist switches past verdicts, survives navigation, and opens the project catalog', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await pinOverview(page);
   await open(page, runtime, '?task=T111&agent=1');
   const report = page.locator('[data-report-key="log:T111:checklist-viewer-file"]');
   const file = report.getByRole('link', { name: 'Reference text' });

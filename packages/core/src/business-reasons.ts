@@ -489,7 +489,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('migration_verifying') }).strict(),
   z.object({ kind: z.literal('request_parameters_invalid') }).strict(),
   z.object({ kind: z.literal('analysis_day_out_of_range') }).strict(),
-  z.object({ kind: z.literal('analysis_check_does_not_exist') }).strict(),
   z.object({ kind: z.literal('period_end_before_start') }).strict(),
   z.object({ kind: z.literal('turn_record_too_large') }).strict(),
   z.object({ kind: z.literal('turn_does_not_exist') }).strict(),

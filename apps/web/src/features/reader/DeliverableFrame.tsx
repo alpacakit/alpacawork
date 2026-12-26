@@ -9,6 +9,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { deliverableMediumId } from "@/domain/markdown";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { expandMobileSheetIfNarrow, openInboxCheck, openInboxDeliverable } from "../inbox/state";
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
@@ -28,6 +29,7 @@ import { FrameOpenActions } from "./FrameOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { useImageViewer } from "./ImageSlider";
 import { deliverableFrameKey, MarkdownGallery } from "./markdown-gallery";
+import { CheckFolderTag } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
 
 type Props = {
@@ -39,6 +41,7 @@ type Props = {
   /** The writer's words for this embed (a Markdown image's alt text): what tells it apart from the frames beside it. */
   caption?: string;
   size: "inline" | "card";
+  onFollow: FollowLink;
   /** The space around the frame, the text it stands in decides (MarkdownBody's flow). */
   className?: string;
   /** Gallery key of the Markdown body containing this embed (report key or `"body"`). */
@@ -134,7 +137,6 @@ export function DeliverableFrame(props: Props) {
     wholeParts,
     taskId,
     chosen,
-    comparisonSummary,
   } = frame;
 
   const against = againstOverride ?? props.against;
@@ -175,7 +177,7 @@ export function DeliverableFrame(props: Props) {
     );
   }
 
-  const compareBaseOptions = resolveCompareBaseOptions(current);
+  const compareBaseOptions = resolveCompareBaseOptions(current, chosen.base);
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
   const heading = lead ?? name;
   const showModes = !!current && availableModes.length >= 2;
@@ -290,7 +292,7 @@ export function DeliverableFrame(props: Props) {
                 <VerdictSquare kind="ng" />
                 {isComparing && t("deliverable.version", { n: v.version })} {t("deliverable.verdictNg")}
               </span>
-              {v.note || v.text}
+              {v.note || <>{v.text} <CheckFolderTag path={v.path} className="align-middle" /></>}
             </span>
             <Icon name="right" className="size-3.5 shrink-0 text-soft" />
           </button>
@@ -302,11 +304,11 @@ export function DeliverableFrame(props: Props) {
         {isComparing && current && base && pair ? (
           <DeliverablePartCompare
             id={id}
+            onFollow={props.onFollow}
             title={lead ?? name}
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparisonSummary}
             chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}
@@ -329,6 +331,7 @@ export function DeliverableFrame(props: Props) {
         ) : mode === "change" && current && visibleChangeParts.length > 0 ? (
           <DeliverableChangeStack
             id={id}
+            onFollow={props.onFollow}
             version={current.number}
             parts={visibleChangeParts}
             titlePrefix={lead ?? name}
@@ -339,6 +342,7 @@ export function DeliverableFrame(props: Props) {
         ) : current && part ? (
           <DeliverablePartView
             id={id}
+            onFollow={props.onFollow}
             version={current.number}
             part={part}
             title={lead ?? name}

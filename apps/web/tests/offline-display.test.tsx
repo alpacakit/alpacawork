@@ -297,12 +297,14 @@ test("Reader admission: sibling completion removes a hidden closed page, but URL
   value.tasks.find(task => task.id === "T2")!.values = { notes: "Previously acquired closed body" };
   value.history.T2 = recordHistory("T2", [logEntry({ id: "L2", kind: "reported", toState: "done", actor: { kind: "placement", placementId: "A1" },
     title: "Previously acquired History", description: "Actual saved report content" })]);
+  // The task's own text on its Context page; the folded Overview carries its first words too.
+  const body = () => waitFor(() => expect(document.querySelector("[data-task-about]")?.textContent).toContain("Previously acquired closed body"));
   const contents = async () => {
     await waitFor(() => { const feed = document.querySelector("[data-report-feed]"); expect(feed?.textContent).toContain("Previously acquired History"); });
     await screen.findByText("Actual saved report content");
     // The task's own text: its Context page.
     act(() => useViewStore.getState().setReaderPane("about"));
-    await screen.findByText("Previously acquired closed body");
+    await body();
     act(() => useViewStore.getState().setReaderPane("task"));
   };
   await start(value);
@@ -333,7 +335,7 @@ test("Reader admission: sibling completion removes a hidden closed page, but URL
   act(() => { history.back(); });
   await waitFor(() => expect(useViewStore.getState().selected).toBe("T2"));
   act(() => useViewStore.getState().setReaderPane("about"));
-  expect(await screen.findByText("Previously acquired closed body")).toBeTruthy();
+  await body();
 });
 
 test('an unmatched acquired view with no held list supplies no displayed row or visible timeline IDs', async () => {

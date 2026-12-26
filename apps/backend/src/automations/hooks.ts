@@ -2,7 +2,6 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { AutomationSignalData } from '@alpacawork/contract/automation';
 import { AUTOMATION_HOOK_NAMESPACE, AUTOMATION_HOOK_PATH } from '@alpacawork/contract/automation-hook';
-import { automationEventSource } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { acceptSignal } from './signals.js';
 import { readBundleAutomation } from './bundle-store.js';
@@ -22,7 +21,7 @@ export function missingHook(): never {
 }
 
 function hookSeed(row: Record<string, SQLOutputValue> | undefined): string | undefined {
-  return typeof row?.hook_token === 'string' && automationEventSource(row.event) === 'signal' ? row.hook_token : undefined;
+  return typeof row?.hook_token === 'string' && row.event === 'signal' ? row.hook_token : undefined;
 }
 
 // A restored database can contain an older seed and lack receipts for later deliveries.

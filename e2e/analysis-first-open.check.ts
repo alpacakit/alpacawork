@@ -103,23 +103,23 @@ test("a service's button says what became of the picture, then opens that servic
   await expect(card.getByRole("button", { name: "Open Threads" })).toBeVisible();
 });
 
-test("the share card uses the desktop tab strip when the side column cannot dock", async ({ page, runtime }) => {
+test("the share card joins the analysis in one column when two do not fit", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);
   await expect(page.locator("[data-desk-slot]")).toHaveCount(1);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const card = page.locator('[data-desk-slot="right.top"] [data-analysis-layer="card"]');
+  const card = page.locator('[data-desk-slot] [data-analysis-layer="card"]');
+  const analysis = page.getByRole("tab", { name: "Analysis", exact: true });
+  await expect(page.locator("[data-desk-slot]")).toHaveCount(2);
   await expectShareActionsToFit(card);
-  await expect(page.getByRole("tab", { name: "Analysis", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 760, height: 720 });
-  const strip = page.locator('[data-desk-strip-tab="analysis-card"]');
-  await expect(strip).toBeVisible();
-  await strip.click();
+  await expect(page.locator("[data-desk-slot]")).toHaveCount(1);
+  await expect(analysis).toBeVisible();
   await expect(card).toBeVisible();
   await expectShareActionsToFit(card);
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
-  await expect(strip).toBeVisible();
+  await expect(analysis).toHaveAttribute("aria-selected", "true");
 });
 
 const task = `T${111}`;
@@ -249,12 +249,12 @@ analysisTaskTest("a history reference reopens its original comparison base", asy
   await openReference();
   await main.getByRole("tab", { name: /Receipt preview$/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
-  const range = bottom.locator("[data-compare-range]");
-  await expect(range).toHaveText("Version 1 → Version 3");
-  await bottom.locator("[data-compare-base-previous]").click();
-  await expect(range).toHaveText("Version 2 → Version 3");
+  const base = bottom.locator("[data-compare-base-select]");
+  await expect(base).toHaveValue("1");
+  await base.selectOption("2");
+  await expect(base).toHaveValue("2");
   await openReference();
-  await expect(range).toHaveText("Version 1 → Version 3");
+  await expect(base).toHaveValue("1");
 });
 
 analysisTaskTest("a task tab opens History without a menu, and Overview opens shared item tabs with real data", async ({ page, runtime }) => {

@@ -17,7 +17,7 @@ import {
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
-  bundleLimit, bundleRunRow, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
+  bundleLimit, bundleRunRow, eventReference, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
   type BundleSettlement, type RunKey,
   failRunningOperations,
 } from './bundle-runs.js';
@@ -574,7 +574,7 @@ export class BundleRuntime {
         const operations = records.map(({ ordinal: _ordinal, at: _at, durationMs: _duration,
           taskState: _taskState, usage, ...operation }) => ({ ...operation, usage: usage && { model: usage.model, costUsd: usage.costUsd } }));
         const full = automationProgramPreviewSchema.parse({
-          ...common, at, by, event: { kind: event.kind, ref: event.ref, manual: event.manual }, operations,
+          ...common, at, by, event: eventReference(event), operations,
           outcome: { state, summary: previewSummary(outcome?.result?.summary, records),
             report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify, error },
         });

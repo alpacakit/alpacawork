@@ -52,7 +52,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   // Seed one automation-authored task in a prior run so run #2 creates a newer task first and then requests the
   // older-ID task afterwards, proving chronological order beats ID order in both taskIds and automation/run/list.
   const automationId = await f.enable('Coordinator flow', {
-    on: { event: 'task.state_changed', where: { to: ['done'] } },
+    on: { event: 'task', where: { action: ['done'] } },
     limits: { perDay: 10, tasksPerRun: 5, aiCallsPerDay: 20 },
     uses: { coordinator: true },
   }, `
@@ -151,13 +151,14 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
 
   const seedAt = new Date().toISOString();
   const seedRunNumber = await f.runNow(automationId, {
-    kind: 'task.state_changed',
+    kind: 'task',
     ref: 'seed-prior-task',
     at: seedAt,
     manual: true,
-    from: 'doing',
-    to: 'done',
-    task: { id: triggerTaskId, title: 'Trigger task from human', state: 'done', userRequested: false, origin: null },
+    action: 'done',
+    change: { from: 'doing', to: 'done' },
+    by: { kind: 'user' },
+    task: { id: triggerTaskId, title: 'Trigger task from human', state: 'done', userRequested: false, origin: null, projectId: 'P1', parentId: null },
     title: 'Done',
     description: 'Completed',
     descriptionTruncated: false,
@@ -167,13 +168,14 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
 
   const at = new Date().toISOString();
   const runNumber = await f.runNow(automationId, {
-    kind: 'task.state_changed',
+    kind: 'task',
     ref: 'trigger-ref-1',
     at,
     manual: true,
-    from: 'doing',
-    to: 'done',
-    task: { id: triggerTaskId, title: 'Trigger task from human', state: 'done', userRequested: false, origin: null },
+    action: 'done',
+    change: { from: 'doing', to: 'done' },
+    by: { kind: 'user' },
+    task: { id: triggerTaskId, title: 'Trigger task from human', state: 'done', userRequested: false, origin: null, projectId: 'P1', parentId: null },
     title: 'Done',
     description: 'Completed',
     descriptionTruncated: false,

@@ -11,6 +11,7 @@ import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { useNarrow } from "@/state/view-store";
 import {
   AnnotatedDocument,
@@ -84,7 +85,7 @@ const PART_MARK_CLASS: Record<PairMark, string> = {
   removed: "bg-(--sent-back)",
 };
 
-/** The small dot that carries a comparison part's status in the strip, headings, counts and tags. */
+/** The small dot that carries a comparison part's status in the item list, headings and tags. */
 export function PartMark({ mark }: { mark: PairMark }) {
   return <span aria-hidden="true" data-part-mark={mark} className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
 }
@@ -198,7 +199,7 @@ export function DeliverableChangeStack({
   parts: readonly StoredPart[];
   full?: boolean;
   titlePrefix: string;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
   textHighlight?: TextHighlight | null;
@@ -290,7 +291,7 @@ export function DeliverablePartView({
   part: StoredPart;
   full?: boolean;
   title?: string;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   imageAnnotations?: readonly MediaAnnotation[];
   imageCrop?: MediaCrop | null;
   onOpenMedia?: (from: HTMLElement | null) => void;
@@ -405,7 +406,7 @@ export function DeliverablePartView({
       if (kind === "markdown") {
         return (
           <div className={cn(!full && "max-h-80 overflow-auto")}>
-            <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
+            <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow} />
           </div>
         );
       }
@@ -452,7 +453,6 @@ export function DeliverablePartCompare({
   fromVersion,
   toVersion,
   pair,
-  summary,
   fileUnchanged,
   unchangedParts = [],
   onOpenWholePart,
@@ -482,7 +482,6 @@ export function DeliverablePartCompare({
   fromVersion: number;
   toVersion: number;
   pair: DeliverableComparisonPart<StoredPart>;
-  summary?: { changed: number; added: number; removed: number; unchanged: number } | null;
   fileUnchanged?: boolean;
   unchangedParts?: readonly StoredPart[];
   onOpenWholePart?: (label: string) => void;
@@ -497,7 +496,7 @@ export function DeliverablePartCompare({
   /** Controlled split state (managed by DeliverableStage's top bar); omitted in inline frames. */
   split?: boolean;
   full?: boolean;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   onCompareWholeChange?: (showWhole: boolean) => void;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
@@ -527,6 +526,10 @@ export function DeliverablePartCompare({
   const hasWhole = !!(fromPart || toPart);
   const usingFocus = hasFocus && !showWhole;
   const showUnifiedDiff = pair.status === "changed" && !!diff && textComparable;
+  // Columns name both versions themselves (a single one through its "same as" tag), so the row above only offers the base.
+  const versionsOnColumns = !showNoFileChanges && !showUnifiedDiff;
+  const showRange = !versionsOnColumns || (!!compareBaseOptions && !!onCompareBaseChange);
+  const canToggleWhole = hasFocus && hasWhole;
   const frame = useRef<HTMLDivElement>(null);
   const localSplitAvailable = !splitControlled && !narrow && showUnifiedDiff;
   const splitFits = useWidthBucket(frame, fitsDeliverableSplit, { active: localSplitAvailable });
@@ -540,15 +543,6 @@ export function DeliverablePartCompare({
       .replace(/^--- (?:a\/)?before\b/m, `--- ${targetPath}`)
       .replace(/^\+\+\+ (?:b\/)?after\b/m, `+++ ${targetPath}`);
   }, [diff, sample?.path, sample?.label]);
-
-  const showQuickBaseButtons =
-    !!compareBaseOptions &&
-    !!onCompareBaseChange &&
-    compareBaseOptions.previous !== compareBaseOptions.initial;
-  const showBaseSelect =
-    !!compareBaseOptions &&
-    !!onCompareBaseChange &&
-    (compareBaseOptions.all.length > 2 || !showQuickBaseButtons);
 
   const renderColumn = (side: "from" | "to", column: PairColumn<StoredPart>, verdictBadge?: "ng" | "ok") => {
     const content = column.content;
@@ -588,7 +582,7 @@ export function DeliverablePartCompare({
               <span className="font-normal text-muted">{t("deliverable.absentIn", { n: column.note.version })}</span>
             )}
           </span>
-          {!verdictBadge && column.tag && <PairTagView tag={column.tag} />}
+          {(!verdictBadge || look.single) && column.tag && <PairTagView tag={column.tag} />}
         </div>
         {content.kind === "part" ? (
           <DeliverablePartView
@@ -619,86 +613,41 @@ export function DeliverablePartCompare({
 
   return (
     <div ref={frame} className="@container/comparison flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span data-compare-range="" className="text-xs font-medium tabular-nums text-muted">
-          {t("deliverable.range", { from: fromVersion, to: toVersion })}
-        </span>
+      {(showRange || canToggleWhole) && <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {showRange && <div data-compare-range="" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-ink narrow:text-md">
+          {compareBaseOptions && onCompareBaseChange ? (
+            <NativeSelect
+              data-compare-base-select=""
+              aria-label={t("deliverable.compareAgainst")}
+              value={chosenBase ?? fromVersion}
+              onChange={event => onCompareBaseChange(Number(event.target.value))}
+              className="text-sm"
+            >
+              {compareBaseOptions.all.map(version => (
+                <option key={version} value={version}>
+                  {version === compareBaseOptions.previous
+                    ? t("deliverable.comparePrevious", { n: version })
+                    : version === compareBaseOptions.initial
+                      ? t("deliverable.compareInitial")
+                      : t("deliverable.version", { n: version })}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <span>{t("deliverable.version", { n: fromVersion })}</span>
+          )}
+          {!versionsOnColumns && (
+            <span className="whitespace-nowrap">
+              <span aria-hidden="true" className="me-2 text-muted">→</span>
+              {t("deliverable.version", { n: toVersion })}
+            </span>
+          )}
+        </div>}
 
-        {summary && (showNoFileChanges ? (
+        {showNoFileChanges && (
           <span data-no-file-changes="" className="inline-flex h-[22px] items-center rounded-full bg-well px-2 text-xs text-muted">
             {t("deliverable.noFileChanges")}
           </span>
-        ) : (
-          <span data-compare-counts="" className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-muted">
-            {summary.changed > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <PartMark mark="changed" />
-                {t("deliverable.countChanged", { count: summary.changed })}
-              </span>
-            )}
-            {summary.added > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <PartMark mark="added" />
-                {t("deliverable.countAdded", { count: summary.added })}
-              </span>
-            )}
-            {summary.removed > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <PartMark mark="removed" />
-                {t("deliverable.countRemoved", { count: summary.removed })}
-              </span>
-            )}
-            {summary.unchanged > 0 && <span>{t("deliverable.countUnchanged", { count: summary.unchanged })}</span>}
-          </span>
-        ))}
-
-        {compareBaseOptions && onCompareBaseChange && (
-          <div
-            role="group"
-            aria-label={t("deliverable.compareAgainst")}
-            data-compare-base-controls=""
-            className="flex flex-wrap items-center gap-1"
-          >
-            {showQuickBaseButtons && (
-              <>
-                <Button size="small"
-                  type="button"
-                  variant="quiet"
-                  data-compare-base-previous=""
-                  aria-pressed={(chosenBase ?? fromVersion) === compareBaseOptions.previous}
-                  onClick={() => onCompareBaseChange(compareBaseOptions.previous)}
-                  className={STAGE_TOGGLE}
-                >
-                  {t("deliverable.comparePrevious", { n: compareBaseOptions.previous })}
-                </Button>
-                <Button size="small"
-                  type="button"
-                  variant="quiet"
-                  data-compare-base-initial=""
-                  aria-pressed={(chosenBase ?? fromVersion) === compareBaseOptions.initial}
-                  onClick={() => onCompareBaseChange(compareBaseOptions.initial)}
-                  className={STAGE_TOGGLE}
-                >
-                  {t("deliverable.compareInitial")}
-                </Button>
-              </>
-            )}
-            {showBaseSelect && (
-              <NativeSelect
-                data-compare-base-select=""
-                aria-label={t("deliverable.compareAgainst")}
-                value={chosenBase ?? fromVersion}
-                onChange={event => onCompareBaseChange(Number(event.target.value))}
-                className="text-sm tabular-nums text-ink"
-              >
-                {compareBaseOptions.all.map(ver => (
-                  <option key={ver} value={ver}>
-                    {t("deliverable.version", { n: ver })}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </div>
         )}
 
         <div className="ms-auto flex items-center gap-1">
@@ -709,7 +658,7 @@ export function DeliverablePartCompare({
               dataTestAttr="data-compare-split-toggle"
             />
           )}
-          {hasFocus && hasWhole && (
+          {canToggleWhole && (
             <Button size="small"
               type="button"
               variant="quiet"
@@ -722,7 +671,7 @@ export function DeliverablePartCompare({
             </Button>
           )}
         </div>
-      </div>
+      </div>}
 
       {showNoFileChanges ? (
         <SamePartGrid

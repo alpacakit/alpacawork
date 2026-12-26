@@ -191,7 +191,7 @@ test.describe('summary tab on a phone', () => {
     await next(page).click();
     await shown(page, order[order.indexOf('T112') + 1]!);
     await expect(context).toBeVisible();
-    await page.locator('[data-inbox-tab="context"] [data-inbox-tab-close]:visible').click();
+    await page.locator('[data-viewer-dock-sheet][data-open] [data-inbox-tab="context"] [data-inbox-tab-close]').click();
     await expect(summary).toHaveAttribute('aria-current', 'page');
     await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
   });

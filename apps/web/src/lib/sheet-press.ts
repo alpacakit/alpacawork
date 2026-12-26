@@ -1,3 +1,4 @@
+import { swallowDragClick } from "./drag-click";
 import { LONG_PRESS_MS } from "./long-press";
 import { duration, easing } from "./motion";
 
@@ -112,8 +113,7 @@ function follow(event: PointerEvent, intent: SheetPress, surface: HTMLElement, d
     if (e.type === "lostpointercapture" && surface.hasPointerCapture(id)) return;
     if (e.type !== "pointerup" || !current?.hand) return stop();
     // The press that moved the sheet is not also a press on what it started on (a button, a link).
-    addEventListener("click", swallowClick, { capture: true, once: true });
-    setTimeout(() => removeEventListener("click", swallowClick, { capture: true }), 0);
+    swallowDragClick();
     const first = trail[0]!, last = trail.at(-1)!;
     stop(e.timeStamp - last.t > RECENT ? 0 : (first.y - last.y) / Math.max(1, last.t - first.t));
   };
@@ -124,8 +124,6 @@ function follow(event: PointerEvent, intent: SheetPress, surface: HTMLElement, d
   addEventListener("touchstart", second, { ...options, capture: true, passive: true });
   return press;
 }
-
-const swallowClick = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
 
 /**
  * Whether a press may pull `sheet` down from what it shows: a finger, on something that would scroll nothing first if it

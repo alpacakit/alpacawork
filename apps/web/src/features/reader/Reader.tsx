@@ -5,7 +5,7 @@ import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
 import { CardBehind, CardCover } from './next-card';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
@@ -38,7 +38,7 @@ import { problemText } from "@/features/forms/problem-text";
 import { Loadable, ReadFailure, ReadNote, ReadRetryContext, useKeptWhileWaiting } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
-import { useFramesAwaited } from "@/data/read-scheduler";
+import { useOpeningWait } from "@/data/read-scheduler";
 import { turnResources } from "@/data/turns";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
@@ -53,7 +53,7 @@ import { useReaderRestoration } from "./reading-restoration";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskReadingLine } from "./TaskReadingLine";
 import { TaskSetupNotice, TaskSetupQuestionContext, TurnReason } from "./TurnReason";
-import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
+import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReadNext, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
@@ -83,10 +83,11 @@ export type ReaderInline = {
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
-   * Renders the inline tab row and body under the task title. `reading` is the task's reading line (TaskReadingLine)
-   * while an inline view is shown: the tab row is then the head's last row, so the line goes along its bottom edge.
+   * Renders the inline body under the task title, and its tab row into `head`, the end of the reader's head: the row
+   * leaves and comes back with the head. `reading` is the task's reading line (TaskReadingLine) while an inline view is
+   * shown, for the row's bottom edge.
    */
-  render: (task: Task, reading: ReactNode) => ReactNode;
+  render: (task: Task, reading: ReactNode, head: HTMLElement | null) => ReactNode;
 };
 
 type ReaderTaskTab = { owner: string };
@@ -133,7 +134,10 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   const sitting = !taskTab && <ReaderSitting key="sitting" card={card} taskId={task?.id} byHand={!turnSequence} />;
   // The row shows the header at once; the body waits for the opened view (body, log, files, requests).
   const detailRead = useTaskDetail(open ? task : undefined, true);
-  const { detail, assessment } = detailRead;
+  const { assessment } = detailRead;
+  // A view held from before the user's turn says nothing about the Task now: no question of it, and nothing read.
+  const stale = useOpeningWait(state => state.stale && state.task === task?.id);
+  const detail = stale ? undefined : detailRead.detail;
   const sizedCard = useRef<ReaderCard | null>(null);
   // History can have a pending question even while the task's status reports a placement problem.
   const projectedQuestion = !!task?.userQuestionId || userTurn(task?.ball ?? null)?.reason === "question";
@@ -256,9 +260,9 @@ function ReaderSurface({
   const unavailable = useOfflineShown();
   // A cached History can open from the task row. A new History waits for its view and known checklist in the same region.
   // Retrying after the first result keeps the History that already appeared.
-  const framesAwaited = useFramesAwaited((state) => state.task === task.id);
+  const readAwaited = useOpeningWait((state) => state.task === task.id);
   const initialPending = !unavailable && (
-    framesAwaited
+    readAwaited
     || (!history.display && !history.error && !detailRead.query.isError)
     || (first && detailRead.query.isPending)
     || (history.checklist !== undefined && !checklist.data && !checklist.error && !checklist.isFetchedAfterMount)
@@ -321,12 +325,14 @@ function ReaderSurface({
   const drawable = written || unavailable && !reports && !view.isFetching || !initialPending && (!!reports || view.isError);
   const before = useKeptWhileWaiting(drawable ? column : null, opening, each => each.opening);
   const shownColumn = before.busy && before.kept || column;
-  // An inline view puts the task's reading line under its tab row, which ends the head while that view is shown.
+  const [inlineHead, setInlineHead] = useState<HTMLElement | null>(null);
+  // An inline view puts the task's reading line under its tab row.
   const reading = <TaskReadingLine key={task.id} taskId={task.id} pane="task" />;
 
   return <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
     <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-surface narrow:absolute narrow:inset-x-0 narrow:top-0 narrow:z-1">
       <StandingGrip />{header}
+      {inline && <div ref={setInlineHead} className="relative" />}
       <ResponsibleSection task={task} /><MoveSection task={task} />
       {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-pane">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
@@ -340,10 +346,10 @@ function ReaderSurface({
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">
         {/* The title scrolls with what the reader shows. */}
-        {/* In a desk pane the title has more room under it. The phone's details (`inline`) draw the line under their own tabs. */}
-        <div data-head-title className={`relative -mt-2 mb-2 border-b border-line pb-1 in-data-inbox-center-pane:pb-3 has-data-phone-details:border-b-0 has-data-phone-details:pb-0 has-data-[phone-reading=inline]:mb-0 ${COLUMN.title}`}>
+        {/* In a desk pane the title has more room under it. */}
+        <div data-head-title className={`relative -mt-2 mb-2 narrow:mt-0 border-b border-line pb-1 in-data-inbox-center-pane:pb-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline?.render(task, inlinePlace && reading)}
+          {inline?.render(task, inlinePlace && reading, inlineHead)}
           {!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>
@@ -432,6 +438,10 @@ function ReadingColumn({
     return subscribeScroll(area, (_target, top) => noteScroll(top), "read");
   }, [content, noteScroll]);
   const column = useRef<HTMLDivElement>(null);
+  // What was held of this Task is withheld until it is read again (useOpeningWait), so the placeholder takes its place
+  // at once: fading in from nothing, it would leave the column empty.
+  const withheld = useOpeningWait(state => state.stale && state.task === task.id);
+  const standing = waitOver || withheld;
   // History holds a row pressed in it where it was pressed; the reports are its only rows held besides.
   // Pass our own `column` ref (attached before child layout effects run) so `useReaderReportPosition` finds
   // `[data-reader-content]` on the very first layout pass before paint.
@@ -447,7 +457,7 @@ function ReadingColumn({
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
         </> : unavailable && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable readKey={opening} initialPending={initialPending} waitOver={waitOver} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={waitOver} />} empty={null}>{(ready) => <>
+        : <Loadable readKey={opening} initialPending={initialPending} waitOver={standing} query={{ ...view, ...(reports && { isPending: false, isError: false }), data: reports, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} standing={standing} />} empty={null}>{(ready) => <>
         <MeasureRead taskId={!hidden && detail?.id === task.id ? task.id : null} />
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
@@ -475,6 +485,7 @@ function ReaderSitting({ card, taskId, byHand }: { card: ReaderCard | null; task
   useMoveOn(order.waiting);
   useReaderReads();
   useShowCard(card, shelf, byHand, order);
+  useReadNext(card, order.waiting);
   return null;
 }
 

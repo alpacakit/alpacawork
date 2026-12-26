@@ -11,14 +11,16 @@ export const AUTOMATION_SIGNAL_DEPTH = 8;
 const date = z.iso.datetime();
 const revision = z.number().int().positive();
 
+export const automationAiRoleSchema = z.enum(['owner', 'member']);
 export const signalSenderSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('human').describe('Signal sent by a person.') }),
+  z.strictObject({ kind: z.literal('user').describe('Signal sent by the user.') }),
   z.strictObject({ kind: z.literal('coordinator').describe('Signal sent by the coordinator.') }),
-  z.strictObject({ kind: z.literal('webhook').describe('Signal sent through the HTTP webhook URL.') }),
   z.strictObject({
-    kind: z.literal('task').describe('Signal sent by a task run.'),
-    taskId: taskIdSchema.describe('ID of the task whose run sent the signal.'),
+    kind: z.literal('ai').describe('Signal sent by an AI working on a task.'),
+    role: automationAiRoleSchema.describe('Role the AI had on its task when it sent the signal.'),
+    taskId: taskIdSchema.describe('ID of the task the AI belongs to.'),
   }),
+  z.strictObject({ kind: z.literal('webhook').describe('Signal sent through the HTTP webhook URL.') }),
 ]).describe('Who sent a signal delivery.');
 export type SignalSender = z.infer<typeof signalSenderSchema>;
 export type AutomationSignalData = Record<string, JsonValue>;

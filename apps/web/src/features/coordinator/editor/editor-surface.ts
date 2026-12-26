@@ -62,9 +62,12 @@ export function isAttachmentPaste(data: DataTransfer, attaching: boolean): boole
   return data.files.length > 0 || (attaching && [...data.getData('text/plain')].length > PASTE_AS_FILE_CHARACTERS);
 }
 
-/** Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot). */
-export function editorMaxHeight(tall: boolean): string {
-  return `min(${tall ? '65dvh' : 'calc(10lh + 16px)'}, var(--coordinator-editor-room, 100dvh))`;
+/**
+ * Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
+ * `yielding`: the two lines at the caret (and the 4px under the last), the rest given to the list open above it.
+ */
+export function editorMaxHeight(tall: boolean, yielding = false): string {
+  return `min(${yielding ? 'calc(2lh + 4px)' : tall ? '65dvh' : 'calc(10lh + 16px)'}, var(--coordinator-editor-room, 100dvh))`;
 }
 
 export function isEditorLong(el: HTMLElement): boolean {

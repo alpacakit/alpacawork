@@ -311,8 +311,8 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
  * A dialog opened from another (`back`) stands as the reader does: Back at the head's left end and × at its right, on
  * one row above the title, so the title keeps the whole width.
  */
-function DialogHeading({ title, description, back }: {
-  title: React.ReactNode; description?: React.ReactNode; back?: () => void;
+function DialogHeading({ title, help, description, back }: {
+  title: React.ReactNode; /** An info mark beside the title, saying what the dialog is for. */ help?: React.ReactNode; description?: React.ReactNode; back?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -324,7 +324,7 @@ function DialogHeading({ title, description, back }: {
         <DialogCloseButton />
       </div>}
       <div className="flex items-center justify-between gap-2">
-        <DialogTitle>{title}</DialogTitle>
+        {help ? <div className="flex min-w-0 items-center gap-2"><DialogTitle>{title}</DialogTitle>{help}</div> : <DialogTitle>{title}</DialogTitle>}
         {!back && <DialogCloseButton />}
       </div>
       {description ? <DialogDescription>{description}</DialogDescription> : null}

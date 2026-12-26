@@ -224,7 +224,7 @@ export async function summarizeChecks(items: Iterable<CheckSummary>, slices: Sli
 
 type ItemWithVerdicts = Pick<AcceptedCheck, 'task' | 'item' | 'key'>;
 export function verdictRow(item: ItemWithVerdicts, { event, links, counted }: SeenVerdict): AnalysisCheckVerdict {
-  return { task: item.task, item: item.item.id, check: item.key, text: item.item.text,
+  return { task: item.task, item: item.item.id, check: item.key, text: item.item.text, folder: item.item.path,
     event: event.seq, at: event.at, run: event.run, verdict: event.kind, note: event.detail.note ?? null,
     hasSubject: links.hasSubject, counted };
 }

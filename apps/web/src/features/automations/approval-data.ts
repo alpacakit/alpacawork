@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { ScopedSource } from "@alpacawork/contract";
+import { scopedSettingDefaults, type ScopedSource } from "@alpacawork/contract";
 import type {
   AutomationApprovalPolicy,
   AutomationApprovalSettingInput,
@@ -50,7 +50,7 @@ export function approvalChoices(
   inherited: AutomationInheritedApproval | null,
   projects: readonly { id: string; title: string }[],
 ): [AutomationApprovalSettingInput, string][] {
-  const follow = followLabel(t, inherited?.source ?? null, projects, t(`approval.${inherited?.value ?? "manual"}`));
+  const follow = followLabel(t, inherited?.source ?? null, projects, t(`approval.${inherited?.value ?? scopedSettingDefaults["automations.edit_approval"]}`));
   return [["inherit", follow], ["manual", t("approval.manual")], ["auto", t("approval.auto")]];
 }
 

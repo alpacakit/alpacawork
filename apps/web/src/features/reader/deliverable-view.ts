@@ -270,7 +270,7 @@ export type CompareBaseOptions = {
   previous: number;
   /** Initial version (always `1` when `current.number >= 3`). */
   initial: number;
-  /** All earlier versions from `current.number - 1` down to `1`. */
+  /** Every version that can be chosen, newest first: all earlier ones, and the base in use when a link names a later one. */
   all: number[];
 };
 
@@ -280,10 +280,11 @@ export type CompareBaseOptions = {
  */
 export function resolveCompareBaseOptions(
   version: { number: number; based_on?: number | null } | null | undefined,
+  base?: number | null,
 ): CompareBaseOptions | null {
   if (!version || version.number < 3) return null;
   const previous = defaultCompareAgainst(version) ?? version.number - 1;
-  const all: number[] = [];
+  const all: number[] = base != null && base >= version.number ? [base] : [];
   for (let n = version.number - 1; n >= 1; n--) all.push(n);
   return { previous, initial: 1, all };
 }

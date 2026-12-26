@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
+import { PRESS } from "@/components/ui/disclosure";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote, useReadAppearance } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
@@ -8,6 +9,7 @@ import { TextMark } from "@/components/ui/text-mark";
 import { subscribeStep } from "@/state/history-step";
 import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
+import { WaitFor, type Reading } from "./swap";
 import { Shown } from "./today";
 
 /**
@@ -15,7 +17,7 @@ import { Shown } from "./today";
  * no brackets. The card writes it the same way (card-draw.ts).
  */
 export const ModelName = ({ model }: { model: AnalysisModel }) =>
-  <><InlineAgentMark model={model.name} />{model.name}{model.effort && <span className="ms-1 text-xs text-soft">{model.effort}</span>}</>;
+  <><InlineAgentMark model={model.name} />{model.name}{model.effort && <>{" "}<span className="text-xs text-soft">{model.effort}</span></>}</>;
 
 /**
  * A breakdown's row by its name: a task no AI was given says so, a model is named as `ModelName` names it, any other
@@ -31,12 +33,16 @@ export const rowName = (row: { label: string; model?: { name: string } | Analysi
 export const Square = ({ className }: { className: string }) =>
   <i aria-hidden className={cn("me-1.5 inline-block size-2 flex-none rounded-mark", className)} />;
 
+/** The height of a line among names and numbers, pressed or not, so the lines of a list keep one rhythm. */
+export const LINE = "min-h-7 pointer-coarse:min-h-9";
 /**
- * Whatever opens tasks says so with one mark everywhere (the lead numbers, a row's numbers, a day's legend, the tables):
- * a › after it, at rest too, as a finger has no pointing to find it by. Pointed at or reached with the keys, it
- * stands on a ground and is underlined.
+ * A line that is pressed as a whole, its name as much as its number, to its very ends: its ground reaches --hang past its
+ * words. What it opens is said by the mark at its end: › goes on to something else (beside the page, or over it on a
+ * phone), ⌄ opens in its place.
  */
-export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-control -mx-1 px-1 decoration-ink underline-offset-4 hover:bg-hover hover:underline focus-visible:underline active:translate-y-px";
+export const PRESS_ROW = `hang group/open rounded-control text-start ${PRESS}`;
+/** A number that opens its tasks where it stands apart from a line (a lead number, a table's cell): the same answer, › after it. */
+export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-control -mx-1 px-1 " + PRESS;
 /**
  * The › of what opens tasks: muted at rest, in ink while pointed at (`OPEN`'s group), centred on the capitals of the
  * number before it (TextMark); `type` is that number's size where it is not the line's own.
@@ -58,7 +64,7 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
   const written = value === null ? { value: "—", unit: "" } : parts(kind, value);
   const type = big ? "text-figure narrow:text-figure-compact" : small ? "text-base" : "text-xl";
   const body = <>
-    <b className={cn("font-semibold tabular-nums decoration-ink underline-offset-4 group-hover/open:underline group-focus-visible/open:underline", type)}>{written.value}</b>
+    <b className={cn("font-semibold tabular-nums", type)}>{written.value}</b>
     {written.unit && <span className="text-base text-muted">{written.unit}</span>}
   </>;
   // One that could open tasks but has none (0) keeps the room of the mark, so a column of numbers stays one column.
@@ -66,7 +72,6 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
   return <button type="button" onClick={onOpen} className={cn(OPEN, "pointer-coarse:min-h-9")}>{body}<OpenMark big={big} type={type} /></button>;
 }
 
-/** The line under a number: the same span just before, and the gap. */
 /**
  * The line under a number: the same span just before, and the gap; nothing when there is no span before to compare with.
  * A gap whose direction says better or worse (`better`: which way is better) is green that way and orange the other.
@@ -74,19 +79,44 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
 export function Compare({ kind, value, previous, length, better }: { kind: Kind; value: number; previous: number | null; length: number; better?: "up" | "down" }) {
   const line = comparison(kind, value, previous, length);
   if (!line) return null;
-  return <div className="flex flex-wrap gap-x-2 text-xs text-soft">
-    <span className="whitespace-nowrap">{line.before}</span>{line.gap && <b className={cn("font-normal whitespace-nowrap", gapTone(value, previous!, better))}>{line.gap}</b>}
-  </div>;
+  return <Before gap={line.gap && <span className={gapTone(value, previous!, better)}>{line.gap}</span>}>{line.before}</Before>;
 }
+/** The line under a number that tells the span before it and the gap to it: apart from the number that comes next. */
+export const Before = ({ gap, children }: { gap?: ReactNode; children: ReactNode }) => <div className="mb-2 flex flex-wrap gap-x-2 text-xs text-soft">
+  <span className="whitespace-nowrap">{children}</span>{gap && <b className="font-normal whitespace-nowrap text-muted">{gap}</b>}</div>;
 /** The colour of a gap: green toward better, orange toward worse, grey when the direction says neither (or no change). */
 export const gapTone = (value: number, previous: number, better?: "up" | "down") =>
   !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";
 
 export const tip = (words: string) => ({ "data-tip": words, "aria-label": words });
+/**
+ * A button drawn as a mark: it says its value and opens what stands behind it. Where there is a pointer to say the value,
+ * a press opens; under a finger a press says it, in a window that holds the way there (`way`).
+ */
+export const tipOpens = (words: string, way: string, open: () => void) => ({ ...tip(words), type: "button" as const, "data-tip-way": way, onClick: open });
+/** For the box of marks that stand so close that a finger's reach of one lies over another: a press there is the nearest one's (`tipNearest`). */
+export const TIP_NEAREST = { "data-tip-nearest": "" };
+const TIP_PRESSED = "[data-tip-tap][data-tip],[data-tip-way]";
+/** The mark a press is for: the one pressed, or among those of such a box the one whose middle is nearest. */
+function tipNearest(pressed: HTMLElement | null, { clientX, clientY }: MouseEvent) {
+  const box = pressed?.closest("[data-tip-nearest]");
+  if (!box) return pressed;
+  const away = (mark: HTMLElement) => {
+    const { left, top, width, height } = mark.getBoundingClientRect();
+    return Math.hypot(left + width / 2 - clientX, top + height / 2 - clientY);
+  };
+  return [...box.querySelectorAll<HTMLElement>(TIP_PRESSED)].reduce((near, mark) => away(mark) < away(near) ? mark : near, pressed!);
+}
+/** A way out of a window beside a mark. */
+export const WAY = "group/open flex min-h-9 items-baseline gap-0.5 pt-1.5 whitespace-nowrap text-muted hover:text-ink";
 
-/** The small window under the pointer, for every mark inside the analysis that says its value (`tip`). */
+/** Words that say themselves (`data-tip-cut`) have nothing to add while none of them is cut. */
+const isWhole = (words: HTMLElement) => "tipCut" in words.dataset && [...words.children].every(piece => piece.scrollWidth <= piece.clientWidth);
+
+/** The small window beside a mark, for every mark inside the analysis that says its value (`tip`, `tipOpens`). */
 export function PointerTip({ root }: { root: HTMLElement | null }) {
-  const [shown, setShown] = useState<{ words: string; x: number; top: number; bottom: number } | null>(null);
+  const [shown, setShown] = useState<{ mark: HTMLElement; words: string; x: number; top: number; bottom: number } | null>(null);
+  const [touched, setTouched] = useState(false);
   const tip = useRef<HTMLDivElement>(null);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stay = () => { if (leaving.current) clearTimeout(leaving.current); leaving.current = null; };
@@ -101,32 +131,50 @@ export function PointerTip({ root }: { root: HTMLElement | null }) {
     const place = (next: HTMLElement) => {
       stay(); mark = next;
       const box = next.getBoundingClientRect();
-      setShown({ words: next.dataset.tip!, x: box.left + box.width / 2, top: box.top, bottom: box.bottom });
+      setShown({ mark: next, words: next.dataset.tip!, x: box.left + box.width / 2, top: box.top, bottom: box.bottom });
     };
     // The screen resized: the window is placed again by its mark where it now stands.
     const resized = () => { if (mark?.isConnected) place(mark); else if (mark) hide(); };
     addEventListener("resize", resized);
     const stop = () => { stay(); stopStep(); removeEventListener("resize", resized); };
-    // Under a finger there is no pointing: a mark that says only its value (`data-tip-tap`) says it when pressed.
-    if (matchMedia("(hover: none)").matches) {
+    // Under a finger there is no pointing: a mark that says only its value (`data-tip-tap`) says it when pressed, and one
+    // that opens (`data-tip-way`) says it before it opens. A press that no pointer made (a key, the window's way) opens it.
+    const byFinger = matchMedia("(hover: none)").matches;
+    setTouched(byFinger);
+    if (byFinger) {
       const press = (event: MouseEvent) => {
-        const next = (event.target as Element | null)?.closest?.<HTMLElement>("[data-tip-tap][data-tip]");
-        if (next) place(next); else hide();
+        const at = event.target as Element | null;
+        if (tip.current?.contains(at)) return;
+        const pressed = at?.closest?.<HTMLElement>(TIP_PRESSED) ?? null;
+        if (!pressed || pressed.dataset.tipWay && !event.detail) return hide();
+        const next = tipNearest(pressed, event)!;
+        if (next.dataset.tipWay) event.stopPropagation();
+        place(next);
       };
-      root.addEventListener("click", press);
-      return () => { stop(); root.removeEventListener("click", press); };
+      const scrolled = (event: Event) => { if (mark && !tip.current?.contains(event.target as Node)) hide(); };
+      root.addEventListener("click", press, true);
+      addEventListener("scroll", scrolled, true);
+      return () => { stop(); root.removeEventListener("click", press, true); removeEventListener("scroll", scrolled, true); };
     }
     const over = (event: MouseEvent) => {
       const next = (event.target as Element | null)?.closest?.<HTMLElement>("[data-tip]");
-      if (next?.dataset.tip) place(next); else hideSoon();
+      if (next?.dataset.tip && !isWhole(next)) place(next); else hideSoon();
     };
     // Leaving for the window itself keeps it (its own enter may come first, so this one must not undo it).
     const leave = (event: MouseEvent) => { if (!tip.current?.contains(event.relatedTarget as Node | null)) hideSoon(); };
+    // A mark reached from the keys says its value too.
+    const focused = (event: FocusEvent) => { const next = event.target as HTMLElement; if (next.dataset.tip && next.matches(":focus-visible")) place(next); };
     root.addEventListener("mouseover", over);
     root.addEventListener("mouseleave", leave);
-    return () => { stop(); root.removeEventListener("mouseover", over); root.removeEventListener("mouseleave", leave); };
+    root.addEventListener("focusin", focused);
+    root.addEventListener("focusout", hideSoon);
+    return () => { stop(); root.removeEventListener("mouseover", over); root.removeEventListener("mouseleave", leave);
+      root.removeEventListener("focusin", focused); root.removeEventListener("focusout", hideSoon); };
   }, [root]);
-  return shown && <TipBox {...shown} tipRef={tip} onEnter={stay} onLeave={hideSoon} />;
+  if (!shown) return null;
+  const { mark, ...said } = shown, way = touched ? mark.dataset.tipWay : undefined;
+  return <TipBox {...said} tipRef={tip} onEnter={stay} onLeave={hideSoon}>
+    {way && <button type="button" onClick={() => { setShown(null); mark.click(); }} className={WAY}>{way}<OpenMark /></button>}</TipBox>;
 }
 export const TIP_LEAVE_MS = 200;
 /**
@@ -164,7 +212,7 @@ export function tipAround({ left, right, top, bottom, width, height, screenWidth
   if (height <= Math.max(above, below)) return { left: x, top: above >= below ? top - gap - height : bottom + gap, maxHeight: null };
   return tipBeside({ left, right, top, width, height, screenWidth, screenHeight, margin, gap });
 }
-function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave }: { words: string; x: number; top: number; bottom: number;
+function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave, children }: { words: string; x: number; top: number; bottom: number; children?: ReactNode;
   tipRef: React.RefObject<HTMLDivElement | null>; onEnter: () => void; onLeave: () => void }) {
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
@@ -178,50 +226,44 @@ function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave }: { words: st
     if (place.maxHeight !== null) self.style.maxHeight = `${place.maxHeight}px`;
     setScrolls(place.maxHeight !== null);
   }, [words, x, top, bottom, tipRef]);
-  // One that scrolls takes the pointer and the finger, so what is past its height can be read.
+  // One that scrolls or holds a way takes the pointer and the finger, so what is past its height or in it can be reached.
   return <div ref={tipRef} role="presentation" style={{ left: x, top }} onMouseEnter={onEnter} onMouseLeave={onLeave}
     className={cn("fixed z-(--layer-popover) max-w-[calc(100vw-8px)] overflow-y-auto overscroll-contain surface-raised rounded-control border border-line px-2 py-1 text-xs whitespace-pre-line shadow-float",
-      !scrolls && "pointer-events-none")}>{words}</div>;
+      !scrolls && !children && "pointer-events-none")}>{words}{children}</div>;
 }
 
 /** A read a part of the analysis draws from: its answer, or that it is on its way or could not be read. */
-export type PartRead<T> = { data: T | undefined; isPlaceholderData: boolean; isError: boolean; error: Error | null; refetch: () => unknown };
-/**
- * What a part shows of its reads: one set, every answer in it for the same choice. The set is whole when every read has
- * its own answer for what is chosen now, wherever the person came from; a stand-in answer (a placeholder, the last
- * choice's) is for some earlier choice, so a set with one is never shown as it is. While a choice's answers come in, the
- * last whole set of this `kind` (what the reads are for, as a look) stands as it was (dimmed, `current` false) and the
- * new one replaces it at once when all of it has come: no answer of one choice is ever drawn beside another's. A single
- * read's stand-in is one choice's whole answer, so it stands in too.
- */
-export type ReadSet = { data: readonly unknown[] | null; current: boolean; reads: readonly PartRead<unknown>[] };
-export function useReadSet(kind: string, reads: readonly PartRead<unknown>[]): ReadSet {
-  const held = useRef(new Map<string, readonly unknown[]>());
-  const whole = reads.every(read => read.data !== undefined && !read.isPlaceholderData);
-  const answers = reads.map(read => read.data);
-  if (whole) held.current.set(kind, answers);
-  const kept = held.current.get(kind) ?? (reads.length === 1 && reads[0]!.data !== undefined ? answers : null);
-  return { data: whole ? answers : kept, current: whole, reads };
-}
+export type PartRead<T> = { data: T | undefined; isPlaceholderData: boolean; isError: boolean; error: Error | null; errorUpdateCount: number; refetch: () => unknown }
+  & Partial<Reading>;
+/** Whether a read has its own answer for what is drawn; a stand-in (a placeholder, the last choice's) is for an earlier one. */
+const answered = (read: PartRead<unknown>) => read.data !== undefined && !read.isPlaceholderData;
 
 /**
  * Every part of the analysis (the face, a breakdown, a list, a task's values) stands in its place by one rule, whatever
- * it waits for: drawn from its whole set of answers (`useReadSet`; one for an earlier choice dimmed and out of reach until
- * the new one has wholly come, `Shown`); until it has one, its own shape (`skeleton`), never nothing, so nothing is put in
- * above what is drawn later; any read for what is chosen now that could not be read said in its place as every read says
- * it, with a way to ask again, even while an earlier set stands (it would not be replaced); and, offline, what was never
- * read said as the list of tasks says it (ReadNote), not a wait that cannot end.
+ * it waits for. Drawn for another choice, it holds that whole render until its reads are over (`Swap`). Until it was
+ * drawn, its own shape (`skeleton`), never nothing, so nothing is put in above what is drawn later; any read that could
+ * not be read said in its place as every read says it, with a way to ask again; and, offline, what was never read said as
+ * the list of tasks says it (ReadNote), not a wait that cannot end. Where a read is not asked for yet (its part is out of
+ * sight), the last answer keeps its place, dimmed.
  */
-export function ReadPart({ set, skeleton, children }: { set: ReadSet; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
+export function ReadPart({ reads, skeleton, children }: { reads: readonly PartRead<unknown>[]; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
   const offline = useOfflineShown();
-  const failed = set.current ? undefined : set.reads.find(read => read.isError);
-  const appearance = useReadAppearance(set.data !== null && !failed);
+  const current = reads.every(answered);
+  const failed = current ? undefined : reads.find(read => read.isError);
+  const waits = reads.some(read => read.wait);
+  // Asked again after it failed, the choice before does not come back in its place.
+  const standsIn = waits || !offline && !reads.some(read => read.errorUpdateCount > 0);
+  const drawn = !failed && reads.every(read => read.data !== undefined) && (current || standsIn);
+  const appearance = useReadAppearance(drawn);
   if (failed) return <ReadFailure error={failed.error} retry={() => {
-    for (const read of set.reads) if (read.isError || read.data === undefined || read.isPlaceholderData) void read.refetch();
+    for (const read of reads) if (read.isError || !answered(read)) void read.refetch();
   }} />;
-  if (set.data) return <Shown current={set.current} className={appearance.className}>{children(set.data)}</Shown>;
-  if (offline) return <ReadNote kind="absent" />;
-  return <div data-first-read className="contents">{skeleton}</div>;
+  // What waits is drawn all the same, from the last answers and never shown: so what it holds starts its own reads now, not after.
+  return <>
+    {drawn ? <Shown current={current && !reads.some(read => read.behind)} className={appearance.className}>{children(reads.map(read => read.data))}</Shown>
+      : offline ? <ReadNote kind="absent" /> : <div data-first-read className="contents">{skeleton}</div>}
+    <WaitFor reads={reads} />
+  </>;
 }
 
 /**

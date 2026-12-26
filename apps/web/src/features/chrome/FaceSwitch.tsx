@@ -3,7 +3,7 @@ import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { currentReader, faceOf, useViewStore, type FaceName } from "@/state/view-store";
-import { closeAnalysisLayer, closeChangeHistoryView } from "@/state/history-step";
+import { closeAnalysisLayer, closeBeside } from "@/state/history-step";
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { openAnalysis } from "@/features/analysis/open";
 import { analysisSurfaces } from "@/features/analysis/place";
@@ -26,6 +26,7 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
   const automations = useViewStore(state => state.automations);
   const analysis = useViewStore(state => state.analysis);
   const changes = useViewStore(state => state.changes);
+  const beside = useViewStore(state => state.beside);
   const face = faceOf({ automations, analysis, changes });
   const attention = useAutomationsAttention().length;
   const automationsTip = attention > 0 ? `${t("face.automations")} · ${t("face.automationsAttention", { count: attention })}` : t("face.automations");
@@ -35,9 +36,9 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
     : returnToTasks();
   const press = (next: FaceName) => {
     if (next !== face) show(next);
-    // Analysis pressed while something is open over it (a list, the card, a task): they close as × closes them.
-    else if (face === "analysis" && (analysisSurfaces(analysis).length || currentReader().address)) closeAnalysisLayer(0);
-    else if (face === "changes" && changes?.view) closeChangeHistoryView();
+    // Analysis pressed while something is open over it (a list, the card, a tab beside it, a task): they close as × closes them.
+    else if (face === "analysis" && (analysisSurfaces(analysis).length || beside || currentReader().address)) closeAnalysisLayer(0);
+    else if (beside) closeBeside();
     onChose?.();
   };
   // On a phone the faces sit closer, so they stay whole beside the name in a longer language too.

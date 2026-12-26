@@ -12,7 +12,7 @@ import { indexPeople } from "../src/domain/people";
 import { PhoneDetails } from "../src/features/inbox/PhoneDetails";
 import { InboxRightPanel } from "../src/features/inbox/RightPanel";
 import { overviewLayout } from "../src/features/inbox/overview-layout";
-import { openInboxPage, useInboxStore } from "../src/features/inbox/state";
+import { openInboxCheck, openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
 import { automation, listOf, run as automationRun, seedAllRuns, seedAutomations } from "./automation-fixture";
@@ -191,6 +191,71 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(familyTreeRenders).toBe(1);
 });
 
+test("a record that arrives in the overview is unread until it is opened", async () => {
+  const one = tree({ tasks: [dto({ id: "T1", title: "First" })] });
+  const index = indexOf(one), { root } = index;
+  seedViews(one);
+  seedHistory(one);
+  seedAutomations(screenData(one), listOf([]));
+  queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
+  const check = (id: string) => ({ id, text: `Check ${id}`, pass: "Pass", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1, status: "ng", ngs: 1, events: [] });
+  const items = ["C1", "C2", "C3", "C4"].map(check);
+  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: {
+    summary: { unchecked: 0, ok: 0, ng: 4, excluded: 0 }, senders: {}, groups: [{ path: null, summary: { unchecked: 0, ok: 0, ng: 4, excluded: 0 }, items }],
+  } });
+  // The failures of C1 and C4 are new since the overview was last seen.
+  useInboxStore.setState({ seen: { T1: { checklist: "C1@unchecked\nC2@ng\nC3@ng\nC4@unchecked" } } });
+  useViewStore.setState((state) => ({ selected: "T1", view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={createWorkspaceStore(toWorkspaceData(index))}>
+        <TooltipProvider><InboxRightPanel placement="pinned" /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  );
+  const card = () => container.querySelector('[data-inbox-widget="checklist"]')!;
+  const unread = () => [...card().querySelectorAll("[data-summary-line]")].filter((row) => row.textContent!.includes("Unread")).map((row) => row.getAttribute("data-summary-line"));
+  await vi.waitFor(() => expect(unread()).toEqual(["C1"]));
+  // One of those folded behind "1 more" is unread too.
+  expect(card().querySelector("[data-widget-more] [data-unread]")).not.toBeNull();
+
+  act(() => openInboxCheck("T1", "C1"));
+  expect(unread()).toEqual([]);
+  act(() => useViewStore.getState().setView("", "task"));
+  expect(unread()).toEqual([]);
+  expect(card().querySelector("[data-widget-more] [data-unread]")).not.toBeNull();
+});
+
+test("what arrived while a phone showed History is unread in Overview, folded and unfolded", async () => {
+  const one = tree({ tasks: [dto({ id: "T1", title: "First", files: ["old.md", "new.md"].map((name) => ({ name, size: 8, revision: "r1", at: "2026-09-24T09:00:00Z" })) })] });
+  const index = indexOf(one);
+  seedViews(one);
+  seedHistory(one);
+  seedAutomations(screenData(one), listOf([]));
+  useViewStore.setState((state) => ({ selected: "T1", view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  const store = createWorkspaceStore(toWorkspaceData(index)), foldFlow = createRef<HTMLDivElement>();
+  const phone = (open: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider><PhoneDetails task={store.getState().tasks[0]!} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} head={null} /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>
+  );
+  const { container, rerender } = render(phone(false));
+  const seen = () => useInboxStore.getState().seen.T1?.artifacts;
+  await vi.waitFor(() => expect(seen()).toContain("new.md"));
+  // As if new.md had come after History was opened.
+  act(() => useInboxStore.getState().markSeen("T1", "artifacts", seen()!.split("\n").filter((line) => !line.startsWith("new.md")).join("\n")));
+  rerender(phone(true));
+  const head = container.querySelector<HTMLButtonElement>('[data-inbox-widget="artifacts"] [data-widget-fold-head]')!;
+  // Folded, the card names only old.md, so its heading says that another is unread.
+  await vi.waitFor(() => expect(head.querySelector(".bg-accent")).not.toBeNull());
+  fireEvent.click(head);
+  expect(head.querySelector(".bg-accent")).toBeNull();
+  const unread = () => [...container.querySelectorAll('[data-inbox-widget="artifacts"] [data-widget-row-title]')].filter((row) => row.textContent!.includes("Unread")).map((row) => row.textContent);
+  await vi.waitFor(() => expect(unread()).toEqual(["Unread new.md"]));
+});
+
 test("a card can be added to a task that has nothing for it", () => {
   const one = tree({ tasks: [dto({ id: "T1", title: "First" })] });
   seedViews(one);
@@ -246,9 +311,9 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
   expect(rail()).toHaveLength(icons);
 
-  // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only its own figures and the cards of the whole app.
+  // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only its own figures, the cards of the whole app and the policy of its project.
   refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
-  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["play", "changes", "activity"]));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["play", "changes", "activity", "compass"]));
   vi.restoreAllMocks();
 });
 
@@ -338,7 +403,7 @@ test("phone Overview keeps its cards while the task open gets its first check, a
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={store.getState().tasks.find((item) => item.id === id)!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === id)!} open panel={null} onChange={() => {}} head={document.body} foldFlow={createRef<HTMLDivElement>()} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>
@@ -385,7 +450,7 @@ test("phone details builds a folded section's rows only once it is unfolded, and
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} />
+          <PhoneDetails task={task} open={open} panel={null} onChange={() => {}} head={document.body} foldFlow={foldFlow} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>
@@ -425,7 +490,7 @@ test("phone Overview draws its cards together once every read is here, and what 
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={store.getState().tasks.find((item) => item.id === "T1")!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === "T1")!} open panel={null} onChange={() => {}} head={document.body} foldFlow={createRef<HTMLDivElement>()} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>,

@@ -13,12 +13,13 @@ import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
+import type { FollowLink } from "@/state/bootstrap";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useAutomationChangeSummary, useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
-import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } from "./words";
+import { happeningText, operationText, outcomeWord, reasonText, runLine, taskStateText, usd, whoText } from "./words";
 
 /**
  * The tasks a run made, right after its line: each by its ID (pointed at, its card; pressed, opened over the screen)
@@ -44,12 +45,10 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   </span>;
 }
 
-const noFollow = () => {};
-
-/** A run's report as Markdown, through the reader's renderer. */
-export function RunReport({ text }: { text: string }) {
-  return <div data-run-report-body className="min-w-0 text-base [overflow-wrap:anywhere]">
-    <MarkdownBody variant="note" text={text} task={null} onFollow={noFollow} />
+/** A run's report as Markdown, through the reader's renderer, at the text size of where it stands. */
+export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLink }) {
+  return <div data-run-report-body className="min-w-0 [overflow-wrap:anywhere]">
+    <MarkdownBody variant="note" text={text} task={null} onFollow={onFollow} />
   </div>;
 }
 
@@ -141,7 +140,7 @@ function RunOpened({ automation, run, facts, onShowChanges }: {
       : !detail.data ? <PendingRegion pending shape="rows" />
       : !detail.data.report ? <RunFacts run={detail.data} facts={facts} />
       : <>
-        <RunReport text={detail.data.report} />
+        <div className="text-base"><RunReport text={detail.data.report} onFollow={followTask} /></div>
         <Disclosure data-automation-run-more summary={t("runs.details")} className="mt-2"
           rowClassName="w-fit min-h-(--control) text-sm text-muted">
           <RunFacts run={detail.data} facts={facts} />
@@ -228,9 +227,9 @@ export function fieldWords(t: ReturnType<typeof useTranslation<"automations">>["
   }
   const say = (key: string) => (t as unknown as (key: string, options?: object) => string)(key, { defaultValue: "" });
   const label = say(`field.${name}`) || name;
-  const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "by" ? say(`field.by_${value}`) : name === "type" ? say(`trigger.kind.${value}`)
-    : name === "scheduledAt" ? formatClock(value)
-    : name === "runState" ? say(`trigger.runState.${value}`) : name === "role" ? say(`trigger.role.${value}`) : "";
+  const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "action" ? happeningText(t, kind, value)
+    : name === "by" || name === "requestTo" || name === "askedTo" ? whoText(t, value)
+    : name === "scheduledAt" ? formatClock(value) : "";
   return [label, words || value];
 }
 export const fieldsText = (t: ReturnType<typeof useTranslation<"automations">>["t"], kind: string, fields: readonly (readonly [string, string])[]) =>

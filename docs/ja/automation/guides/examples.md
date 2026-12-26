@@ -12,7 +12,7 @@
 import type { ConditionHandler, Config, RunHandler } from 'alpacawork';
 
 export const config = {
-  on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
+  on: { event: 'request', where: { by: 'user' } },
   // 前に頼んだタスクが動いている間・失敗している間に来た指示も数える
   limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
   uses: {

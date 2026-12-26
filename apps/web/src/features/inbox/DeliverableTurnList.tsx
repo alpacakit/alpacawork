@@ -9,9 +9,12 @@ import type { DeliverableSummary } from "./side-shared";
 /** How many deliverables a turn shows before its "more" line. */
 const ROWS = 3;
 
-type Row = (entry: TurnDeliverable | { item: DeliverableSummary; version?: undefined }) => ReactNode;
+type Entry = TurnDeliverable | { item: DeliverableSummary; version?: undefined };
+type Row = (entry: Entry) => ReactNode;
+/** Whether a row is unread. */
+type Fresh = (entry: Entry) => boolean;
 
-function TurnGroup({ taskId, turn, row }: { taskId: string; turn: DeliverableTurn; row: Row }) {
+function TurnGroup({ taskId, turn, row, fresh }: { taskId: string; turn: DeliverableTurn; row: Row; fresh: Fresh }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [more, setMore] = useState(false);
   const shown = turn.rows.slice(0, ROWS);
@@ -41,6 +44,7 @@ function TurnGroup({ taskId, turn, row }: { taskId: string; turn: DeliverableTur
             <MoreLine
               label={more ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: rest.length })}
               open={more}
+              fresh={!more && rest.some(fresh)}
               onClick={() => setMore(open => !open)}
             />
           </>
@@ -55,10 +59,11 @@ function TurnGroup({ taskId, turn, row }: { taskId: string; turn: DeliverableTur
  * what was added after the newest report) first, then the older ones, folded under "earlier turns", and at
  * their end the deliverables no turn added.
  */
-export function DeliverableTurnList({ taskId, index, row }: {
+export function DeliverableTurnList({ taskId, index, row, fresh }: {
   taskId: string;
   index: DeliverableTurnIndex;
   row: Row;
+  fresh: Fresh;
 }) {
   const { t } = useTranslation("reader");
   const [newest, ...older] = index.turns;
@@ -66,15 +71,16 @@ export function DeliverableTurnList({ taskId, index, row }: {
     <ul data-turn-index-list className="my-0 list-none p-0">
       {turns.map(turn => (
         <li key={turn.turn.number ?? "after-report"} className="py-1">
-          <TurnGroup taskId={taskId} turn={turn} row={row} />
+          <TurnGroup taskId={taskId} turn={turn} row={row} fresh={fresh} />
         </li>
       ))}
     </ul>
   );
+  const earlierFresh = index.earlier.some(item => fresh({ item }));
   // Like the checks' earlier items, the deliverables no turn added close the earlier turns, or stand alone without them.
   const before = index.earlier.length > 0 && (
     <div data-deliverable-earlier>
-      <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns")} count={index.earlier.length}>
+      <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns")} count={index.earlier.length} fresh={earlierFresh}>
         <ul className="m-0 flex list-none flex-col p-0">{index.earlier.map(item => row({ item }))}</ul>
       </WidgetDisclosure>
     </div>
@@ -83,7 +89,8 @@ export function DeliverableTurnList({ taskId, index, row }: {
     <div data-deliverable-turns data-deliverable-turns-task={taskId} className="@container/turns">
       {newest && turnList([newest])}
       {older.length > 0 ? (
-        <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}>
+        <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}
+          fresh={earlierFresh || older.some(({ rows }) => rows.some(fresh))}>
           {turnList(older)}
           {before}
         </WidgetDisclosure>

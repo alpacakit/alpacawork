@@ -1,5 +1,6 @@
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import { instructionLessonsProgram } from '@alpacawork/contract/automation-program-assets';
+import { lastChange } from './change.js';
 import { instructionLessonsWords } from './words.js';
 
 function jsdoc(summary: string, detail?: string): string {
@@ -13,5 +14,5 @@ export function instructionLessons(locale: UiLocale) {
     .replace('/** @runDescription */', () => jsdoc(run, runDetail))
     .replace("'__AGENT_PURPOSE__'", () => JSON.stringify(agentPurpose))
     .replace("'__TASK_PURPOSE__'", () => JSON.stringify(taskPurpose));
-  return { name, files: [{ path: 'main.ts', source }, { path: 'words.ts', source: 'export const words = ' + JSON.stringify(words, null, 2) + ';\n' }] };
+  return { name, change: lastChange.text?.[locale] ?? null, files: [{ path: 'main.ts', source }, { path: 'words.ts', source: 'export const words = ' + JSON.stringify(words, null, 2) + ';\n' }] };
 }

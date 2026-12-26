@@ -146,7 +146,7 @@ export const deliverableCheckVerdict = z.object({
 export const deliverableChecks = z.object({
   id: deliverableId,
   items: z.array(z.object({
-    task: taskIdSchema, item: z.string(), text: z.string(),
+    task: taskIdSchema, item: z.string(), text: z.string(), path: z.string().nullable(),
     verdicts: z.array(deliverableCheckVerdict),
   })),
 });

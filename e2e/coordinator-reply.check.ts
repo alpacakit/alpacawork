@@ -1,5 +1,5 @@
 import { labelLayer } from './editor-surface.ts';
-import { test as base, expect, open, openCoordinator } from './fixtures.ts';
+import { test as base, expect, open, openCoordinator, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { start } from './server.ts';
 
@@ -16,11 +16,11 @@ test('reply takes every Task label off the draft for good, keeping a project lab
   const field = page.locator('[data-coordinator-card] [data-one-input]');
   const tasks = labelLayer(field).locator('[data-label=task]');
   await expect(tasks).toHaveCount(1);
-  await field.click(); await field.press('End'); await field.pressSequentially('markdown-answer');
+  await writeCoordinator(page); await field.press('End'); await field.pressSequentially('markdown-answer');
   await page.locator('[data-coordinator-card] [data-ask-send]').click();
   const source = page.locator('[data-coordinator-turn=succeeded]').first();
   await expect(source).toBeVisible(); await expect(tasks).toHaveCount(1);
-  await field.click(); await field.press('End');
+  await writeCoordinator(page); await field.press('End');
   await field.evaluate(node => (node as HTMLElement & { editor: { commands: { insertContent: (content: unknown) => boolean } } }).editor.commands.insertContent([
     { type: 'taskLabel', attrs: { id: 'T112', title: '' } }, { type: 'taskLabel', attrs: { id: 'P1', title: '' } }, { type: 'text', text: ' keep these words about T13' }]));
   await expect(tasks).toHaveCount(3);

@@ -99,7 +99,7 @@ test('a tap on the task\'s report folds the conversation while it answers, and t
   await page.locator(ROW).first().click(); await expect(panel(page)).toHaveCount(0); await openCoordinator(page); await risen(page);
   const reader = page.locator('aside[data-reader-mode]');
   await expect(reader).toBeVisible(); await risen(page);
-  await tap(page, true, await pointOn(page, 'aside[data-reader-mode] h2'));
+  await tap(page, true, await pointOn(page, 'aside[data-reader-mode] header'));
   await expect(panel(page)).toHaveCount(0);
   await expect(reader).toBeVisible();
   writeFileSync(gate, '');

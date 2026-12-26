@@ -1,32 +1,32 @@
 import { memo, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
-import { canFitDock } from "@/state/screen-settings";
 import { useWidthBucket } from "@/lib/element-width";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
-import { pixels } from "./preferences";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { deskModel } from "./desk-tabs";
-import { minWidth } from "./desk-layout";
+import { columnMeasures, fitColumns, sameFit, type ColumnsWanted } from "./column-fit";
+import { overviewPin, pixels } from "./preferences";
 
 /**
- * The inbox's column widths. The list (left) and the side column (right) each have one width, the person's once they
- * move a border, else the default in workbench.css; the middle takes the rest. Nothing else changes a width.
+ * The inbox's column widths. The list (left), the desk's right column and the pinned Overview each have one width, the
+ * person's once they move a border, else the default in workbench.css; the middle takes the rest. How many of them stand
+ * side by side is `fitColumns`'s.
  *
  * The width lives in a non-inheriting CSS variable on <main>, which the grid reads and clamps from its own inline size
- * (workbench.css --layout-left-track, --layout-right-track). A drag writes the variable straight to the element, so the
+ * (workbench.css --layout-*-track). A drag writes the variable straight to the element, so the
  * columns follow the pointer without a render; letting go keeps the width that was drawn as a browser preference, so a
  * reload shows the same columns.
  */
-type Column = "left" | "right";
+type Column = "left" | "right" | "overview";
 
-const VARIABLE = { left: "--layout-left-w", right: "--layout-right-w" } as const satisfies Record<Column, string>;
+const VARIABLE = { left: "--layout-left-w", right: "--layout-right-w", overview: "--layout-overview-w" } as const satisfies Record<Column, string>;
 /** One arrow press moves a border this far. */
 const STEP_PX = 16;
 
 const WIDTH = {
   left: deviceValue<number | null>("alpacawork.inbox.leftWidth", pixels, null),
-  right: deviceValue<number | null>("alpacawork.inbox.rightWidth", pixels, null),
+  right: deviceValue<number | null>("alpacawork.inbox.deskRightWidth", pixels, null),
+  overview: deviceValue<number | null>("alpacawork.inbox.rightWidth", pixels, null),
 };
 
 const analysisRightWidth = deviceValue<number | null>("alpacawork.analysis.rightWidth", pixels, null);
@@ -42,35 +42,30 @@ function keep(value: typeof WIDTH[Column], width: number | null) {
   else value.set(width);
 }
 
-export type RightPlacement = "pinned" | "strip" | "compact";
-
-/** Grid and panel share one placement. Narrowing the window leaves the saved pin and widths alone. */
-export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCenter: boolean, includeRight: boolean, desk: string | null = null) {
-  const canDock = useWidthBucket(main, canFitDock);
-  const pinned = useDeviceValue(deskModel(desk).pin);
+/** What stands beside the list. The grid and the panels share it; a narrow window leaves the saved pin, widths and tabs alone. */
+export function useColumns(main: RefObject<HTMLElement | null>, wanted: Omit<ColumnsWanted, "pinned">, desk: string | null = null) {
+  const pinned = useDeviceValue(overviewPin);
+  const fit = useWidthBucket(main, (room) => fitColumns(room, { ...wanted, pinned }), { equal: sameFit });
   const left = useDeviceValue(WIDTH.left);
   const right = useDeviceValue(widthFor("right", desk));
-  const placement: RightPlacement = canDock ? (pinned ? "pinned" : "strip") : "compact";
+  const overview = useDeviceValue(WIDTH.overview);
   const style = useMemo<CSSProperties>(() => {
-    const vars: Record<string, string> = {
-      "--layout-mid-min": `${includeCenter || placement !== "pinned" ? minWidth.center : 0}px`,
-      "--layout-side-min": !includeRight || (!includeCenter && placement !== "pinned")
-        ? "0px" : placement === "pinned" ? "var(--layout-right-min)" : "var(--layout-strip-w)",
-    };
+    const vars: Record<string, string> = { ...columnMeasures };
     if (left !== null) vars[VARIABLE.left] = `${left}px`;
     if (right !== null) vars[VARIABLE.right] = `${right}px`;
+    if (overview !== null) vars[VARIABLE.overview] = `${overview}px`;
     return vars as CSSProperties;
-  }, [includeCenter, includeRight, placement, left, right]);
-  return { placement, style };
+  }, [left, right, overview]);
+  return { ...fit, style };
 }
 
-/** The column a border resizes: the edge's own column for the right border, the list for the left one. */
+/** The column a border resizes. */
 const columnOf = (edge: HTMLElement) => edge.parentElement;
 const mainOf = (edge: HTMLElement) => edge.closest<HTMLElement>("main");
 
 /**
  * The handle on a column border: main's ResizeEdge (separator, arrow keys, double press for the default). `left` stands
- * at the list's end edge and grows the list rightwards; `right` stands at the side column's start edge and grows it
+ * at the list's end edge and grows the list rightwards; the others stand at their column's start edge and grow it
  * leftwards.
  */
 export const ColumnEdge = memo(function ColumnEdge({ column, desk = null }: { column: Column; desk?: string | null }) {

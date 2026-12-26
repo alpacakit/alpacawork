@@ -9,9 +9,9 @@ import { TaskAutomationsTab } from "../src/features/automations/TaskAutomationsT
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); queryClient.clear(); });
 
-const on = (event: "task.state_changed" | "schedule") => {
+const on = (event: "task" | "schedule") => {
   const base = version();
-  return { ...base, facts: { ...base.facts, when: { event, where: {}, textKey: "trigger.message", filter: null } } } as ReturnType<typeof version>;
+  return { ...base, facts: { ...base.facts, when: { on: [{ event, where: {} }], filter: null } } } as ReturnType<typeof version>;
 };
 
 test("the tab lists every automation in view and their runs, or this task's alone, each list with filters of its own", async () => {
@@ -20,7 +20,7 @@ test("the tab lists every automation in view and their runs, or this task's alon
   const made = (id: string, event: Parameters<typeof on>[0], extra: Parameters<typeof automation>[0] = {}) =>
     automation({ id, name: id, project, latest: on(event), live: on(event), ...extra });
   seedAutomations(data, listOf([
-    made("A1", "schedule"), made("A2", "schedule"), made("A3", "task.state_changed", { project: null, enabled: false }), made("A4", "task.state_changed"),
+    made("A1", "schedule"), made("A2", "schedule"), made("A3", "task", { project: null, enabled: false }), made("A4", "task"),
   ]));
   const at = (minute: number) => `2026-12-13T01:${String(minute).padStart(2, "0")}:00.000Z`;
   const own = [run(9, { automationId: "A1", at: at(9) }), run(2, { automationId: "A4", at: at(2), state: "failed" })];

@@ -64,8 +64,9 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
       const layout = layoutSize(list, height);
       // A layer changing its reserved room can emit this observer without resizing the scrollport. Keep that old
       // room until its anchoring scroll rebases; otherwise that first layout movement would be counted as reading.
+      // At the very top nothing anchors, so no such scroll comes and the new room is the baseline at once.
       if (!previous) last.set(list, { top, layout });
-      else if (different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
+      else if (different(previous.layout.size, layout.size) || top === 0) { run = 0; last.set(list, { top, layout }); }
       if (inRevealZone(top, list.scrollHeight - height)) { run = 0; turn("top"); }
     }
   });

@@ -3,8 +3,8 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEve
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
-import { closeDeskTab, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
+import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
+import { closeDeskTab, deskModel, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
 import { startDeskDrag, type Caption } from "./desk-tab-drag";
 
@@ -12,7 +12,7 @@ type Menu = { entry: Entry; x: number; y: number };
 type MenuAction = { label: string; run: () => void; disabled?: boolean };
 const tabButton = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLButtonElement>('[data-desk-tab] [role="tab"]') : null;
 
-export function useDeskTabControls(task: string | null, entries: Entry[], layout: DeskLayout, tabs: TaskTabs) {
+export function useDeskTabControls(task: string | null, entries: Entry[], layout: DeskArrangement, tabs: TaskTabs) {
   const { t } = useTranslation("ui");
   const [menu, setMenu] = useState<Menu | null>(null);
   const [active, setActive] = useState(false);
@@ -98,12 +98,14 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
     const column = columnOf(entry.at);
     const other = opposite(column);
     const target = entries.find((tab) => columnOf(tab.at) === other)?.at ?? topOf(other);
+    // A window with room for one column has no other to move to.
+    if (!deskModel(task).store.getState().oneColumn) menuItems.push(
+      { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), run: () => moveDeskTab(task, entry.id, { at: target }) });
     menuItems.push(
-      { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), run: () => moveDeskTab(task, entry.id, { at: target }) },
       { label: t("inbox.tabs.splitDown"), disabled: !planSplit(layout, tabs, entry.id, { column, split: "bottom" }),
         run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) },
     );
-    if (visibleSlots(layout, tabs, true).filter(at => columnOf(at) === column).length === 2) menuItems.push({
+    if (visibleSlots(layout, tabs).filter(at => columnOf(at) === column).length === 2) menuItems.push({
       label: t("inbox.tabs.mergeSplit"), run: () => moveDeskTab(task, entry.id, { column, merge: true }),
     });
     menuItems.push({ label: t("inbox.tabs.resetLayout"), run: () => resetDeskLayout(entry.id) });

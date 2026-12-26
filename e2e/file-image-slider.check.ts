@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
-import { test, expect, open, openFile } from "./fixtures.ts";
+import { test, expect, open, openFile, openOtherOnPhone } from "./fixtures.ts";
 
 function prepare(root: string) {
   const folder = join(taskFolder(root, "T112"), "images");
@@ -51,7 +51,7 @@ test.describe("phone file viewer", () => {
     const folder = page.locator('[data-phone-panel="files"] [data-seg="images/"]');
     const thumbnail = page.locator('[data-phone-panel="files"]').getByRole("button", { name: "first.png", exact: true });
     const image = page.locator('[data-phone-panel="file"] img');
-    const closeImageTab = page.locator('[data-phone-panel-tabs] [data-inbox-tab="file"] [data-inbox-tab-close]');
+    const closeImageTab = page.locator('[data-viewer-dock-sheet][data-open] [data-phone-opened] [data-inbox-tab="file"] [data-inbox-tab-close]');
     const expectFolder = async () => {
       await expect(folder).toHaveAttribute("aria-current", "true");
       await expect(image).toHaveCount(0);
@@ -77,7 +77,7 @@ test.describe("phone file viewer", () => {
 
     await thumbnail.tap();
     await expectImage();
-    await page.locator('[data-phone-panel-tabs] [data-inbox-tab="files"]').getByRole("tab").tap();
+    await openOtherOnPhone(page, "files");
     await expectFolder();
 
     await open(page, runtime, `${start}&path=images%2F&view=T112%2Fimages%2Ffirst.png`);
@@ -106,7 +106,7 @@ test.describe("phone file viewer", () => {
 
     await result.tap();
     await picture(/first\.png/);
-    await page.locator('[data-phone-panel-tabs] [data-inbox-tab="file"]').getByRole("tab", { name: "comparison.md" }).tap();
+    await openOtherOnPhone(page, "file", "comparison.md");
     await expectPlace();
 
     for (const [link, name] of [["Details", /linked\.png/], ["Open the original image", /last\.png/]] as const) {

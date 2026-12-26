@@ -23,7 +23,10 @@ type ValidateConfig = (
   value: unknown,
   file: string,
   line: ConfigLine,
+  /** Where the program writes comments. */
+  comments: readonly SourceLine[],
 ) => readonly Issue[];
+type SourceLine = { path: string; line: number };
 type Script = ReturnType<typeof parse>;
 type Statement = Script['program']['body'][number];
 type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expression'];
@@ -425,6 +428,20 @@ function callsGlobalFetch(ast: t.File): boolean {
   return called;
 }
 
+/** Calls written as `tasks.comment` on the context or on its destructured `tasks`; other spellings are refused when they run. */
+function commentCalls({ path: file, runtimeScript }: Module): SourceLine[] {
+  const calls: SourceLine[] = [];
+  const inspect = ({ node }: NodePath) => {
+    if (!t.isMemberExpression(node) && !t.isOptionalMemberExpression(node)) return;
+    const group = node.object;
+    const name = t.isIdentifier(group) ? group.name
+      : t.isMemberExpression(group) || t.isOptionalMemberExpression(group) ? memberPropertyName(group) : undefined;
+    if (name === 'tasks' && memberPropertyName(node) === 'comment') calls.push({ path: file, line: lineOf(node) });
+  };
+  traverse(runtimeScript as unknown as t.File, { MemberExpression: inspect, OptionalMemberExpression: inspect });
+  return calls;
+}
+
 function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
   // Erasing type parameters moves where a function starts, never where its body starts.
   const bodyStart = fn.body.start;
@@ -595,7 +612,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     }
     return configStart;
   };
-  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine));
+  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, [...modules.values()].flatMap(commentCalls)));
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });

@@ -218,7 +218,7 @@ function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
   const { t } = useTranslation(["panels", "automations"]);
   const { save } = scoped;
   const [pending, setPending] = useState<"manual" | "auto" | null>(null);
-  const current = scoped.query.data?.settings[APPROVAL]?.effective ?? "manual";
+  const current = scoped.query.data?.settings[APPROVAL]?.effective ?? scopedSettingDefaults[APPROVAL];
   const label = t("automations:approval.globalLabel");
   return <SettingRow id="setting-automation-edit-approval" label={label} hint={t("automations:approval.globalHint")}>
     <span data-global-automation-approval={current}>

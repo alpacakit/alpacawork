@@ -3,6 +3,7 @@ import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { Tag } from "@/components/ui/tag";
 import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
+import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { HeldWords } from "@/components/ui/skeleton";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { runModelLabel } from "@/domain/agent-label";
@@ -12,7 +13,7 @@ import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
-import { CheckOrigin } from "./Checklist";
+import { CheckFolderTag, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
@@ -35,6 +36,12 @@ import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 type Item = TaskChecklistView["groups"][number]["items"][number];
 /** Opens a check on its state now, or as it stood after the event a row ends on (`seq`) when the item has moved on since, as in a past turn. */
 type OpenCheck = (itemId: string, seq?: number) => void;
+/** Whether a check is unread, for a list that says it; in History every check is in the full ink. */
+type Unread = (itemId: string) => boolean;
+/** Whether a turn's row ends where the check stands now: an older turn's row is not what is unread. */
+const standsNow = (entry: TurnCheckEntry) => entry.latestSeq === standingAt(entry.item)?.seq;
+const entryUnread = (entry: TurnCheckEntry, unread: Unread | undefined) => !!unread?.(entry.item.id) && standsNow(entry);
+const turnUnread = ({ checks }: IndexedTurn, unread: Unread | undefined) => [...checks.target, ...checks.added].some(entry => entryUnread(entry, unread));
 type Counts = { ok: number; ng: number; unchecked: number };
 
 const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
@@ -167,21 +174,26 @@ function CheckItemRow({
   text,
   status,
   source,
+  path,
   tag,
   sender,
   tookMs,
   freshSeq,
+  unread,
   onSelect,
 }: {
   id: string;
   text: string;
   status: CheckStatus;
   source: Item["source"];
+  path: Item["path"];
   tag?: ReturnType<typeof useTransitionTag>;
   sender?: CheckSender | null;
   /** How long its results took; null says none was recorded, undefined shows nothing. */
   tookMs?: number | null;
   freshSeq?: number;
+  /** Undefined where the list does not say it. */
+  unread?: boolean;
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
@@ -211,17 +223,19 @@ function CheckItemRow({
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-2">
-          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap text-xs">
+        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-1.5 text-xs">
+          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
-            {tag && (
-              <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
-                {tag.label}
-              </Tag>
-            )}
           </span>
+          {/* Short of room, the folder gives way before the name of the AI does. */}
+          <CheckFolderTag path={path} className="min-w-8 shrink-[9999]" />
+          {tag && (
+            <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
+              {tag.label}
+            </Tag>
+          )}
           {sender && (
             <AgentLabel
               data-turn-check-sender
@@ -232,7 +246,7 @@ function CheckItemRow({
           )}
         </span>
         <span className="col-start-2 flex min-w-0 items-baseline gap-x-2">
-          <span className="min-w-0 flex-1 break-words text-sm text-ink">{text}</span>
+          <span className={`min-w-0 flex-1 break-words text-sm ${unread === undefined ? "text-ink" : readInk(unread)}`}>{unread && <UnreadWord />}{text}</span>
           {tookMs !== undefined && <CheckTook ms={tookMs} className="text-soft" />}
         </span>
       </button>
@@ -244,11 +258,13 @@ function TurnEntryRow({
   entry,
   showTook = false,
   freshSeq,
+  unread,
   onSelectItem,
 }: {
   entry: TurnCheckEntry;
   showTook?: boolean;
   freshSeq?: number;
+  unread?: Unread;
   onSelectItem: OpenCheck;
 }) {
   const tag = useTransitionTag(entry);
@@ -258,11 +274,13 @@ function TurnEntryRow({
       text={entry.item.text}
       status={entry.status}
       source={entry.item.source}
+      path={entry.item.path}
       tag={tag ?? undefined}
       sender={entry.sender}
       tookMs={showTook ? entry.tookMs : undefined}
       freshSeq={freshSeq}
-      onSelect={() => onSelectItem(entry.item.id, entry.latestSeq !== standingAt(entry.item)?.seq ? entry.latestSeq : undefined)}
+      unread={unread && entryUnread(entry, unread)}
+      onSelect={() => onSelectItem(entry.item.id, standsNow(entry) ? undefined : entry.latestSeq)}
     />
   );
 }
@@ -282,6 +300,7 @@ export function TurnCheckList({
   cap,
   onSelectItem,
   fresh,
+  unread,
   showTook = false,
 }: {
   checks: TurnChecks;
@@ -290,12 +309,15 @@ export function TurnCheckList({
   showTook?: boolean;
   onSelectItem: OpenCheck;
   fresh?: ReadonlyMap<string, number>;
+  unread?: Unread;
 }) {
   const { t } = useTurnWords();
   const [expanded, setExpanded] = useState(false);
   const initial = useMemo(() => selectInitialEntries(checks, cap), [checks, cap]);
   const both = checks.target.length > 0 && checks.added.length > 0;
   if (checks.total === 0) return null;
+  const shown = new Set([...initial.target, ...initial.added]);
+  const hidesUnread = !expanded && [...checks.target, ...checks.added].some(entry => !shown.has(entry) && entryUnread(entry, unread));
   const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setExpanded(open => !open);
@@ -308,6 +330,7 @@ export function TurnCheckList({
           entry={entry}
           showTook={showTook}
           freshSeq={fresh?.get(entry.item.id)}
+          unread={unread}
           onSelectItem={onSelectItem}
         />
       ))}
@@ -340,7 +363,7 @@ export function TurnCheckList({
         </>
       ) : checks.target.length ? list(initial.target, checks.target) : list(initial.added, checks.added)}
       {checks.total > cap && (
-        <div className="px-2"><MoreLine data-turn-check-more open={expanded} onClick={toggle}
+        <div className="px-2"><MoreLine data-turn-check-more open={expanded} fresh={hidesUnread} onClick={toggle}
           label={expanded
             ? t("turns.checklist.turnView.collapse")
             : t("turns.checklist.turnView.showMore", { n: initial.hiddenCount > 0 ? initial.hiddenCount : checks.total - Math.min(checks.total, cap) })} /></div>
@@ -709,17 +732,19 @@ const TURN_INDEX_DETAILS = "px-0.5 pb-2";
 function EarlierChecks({
   items,
   senders,
+  unread,
   onSelectItem,
 }: {
   items: readonly Item[];
   senders?: TaskChecklistView["senders"];
+  unread?: Unread;
   onSelectItem: OpenCheck;
 }) {
   const { t } = useTurnWords();
   if (!items.length) return null;
   return (
     <div data-turn-check-earlier>
-      <WidgetDisclosure label={t("turns.checklist.turnView.earlier")} count={items.length}>
+      <WidgetDisclosure label={t("turns.checklist.turnView.earlier")} count={items.length} fresh={unread && items.some(({ id }) => unread(id))}>
         <ul className={`my-0 flex list-none flex-col divide-y divide-line ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
             <CheckItemRow
@@ -728,7 +753,9 @@ function EarlierChecks({
               text={item.text}
               status={item.status}
               source={item.source}
+              path={item.path}
               sender={senderForEvent(standingAt(item), senders)}
+              unread={unread?.(item.id)}
               onSelect={() => onSelectItem(item.id)}
             />
           ))}
@@ -738,20 +765,25 @@ function EarlierChecks({
   );
 }
 
-function TurnSummaryRow({ row, says, onClick, focused, open }: {
+function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
   row: IndexedTurn;
   /** The turn's time the row says: when it began, or how long its checks took. */
   says: "began" | "took";
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
   open?: boolean;
+  /** Folded over an unread check. */
+  unread?: boolean;
 }) {
   const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
   const end = onClick && (
-    <span className={TURN_HEADER_END}>
-      {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
-    </span>
+    <>
+      {unread && <span className="flex flex-none items-center"><NewDot aria-hidden="true" /><UnreadWord /></span>}
+      <span className={TURN_HEADER_END}>
+        {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
+      </span>
+    </>
   );
   const content = (
     <>
@@ -782,9 +814,10 @@ function TurnSummaryRow({ row, says, onClick, focused, open }: {
   );
 }
 
-function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
+function AccordionTurnRow({ row, open, unread, onToggle, onSelectItem }: {
   row: IndexedTurn;
   open: boolean;
+  unread?: Unread;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onSelectItem: OpenCheck;
 }) {
@@ -793,10 +826,10 @@ function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   }
   return (
     <>
-      <TurnSummaryRow row={row} says="took" onClick={onToggle} open={open} />
+      <TurnSummaryRow row={row} says="took" onClick={onToggle} open={open} unread={!open && turnUnread(row, unread)} />
       <DisclosureBody open={open}>
         <div className={TURN_INDEX_DETAILS}>
-          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} showTook={row.checks.tookMs !== null} />
+          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} unread={unread} showTook={row.checks.tookMs !== null} />
         </div>
       </DisclosureBody>
     </>
@@ -816,6 +849,7 @@ export function TurnCheckIndexList({
   hasOlderTurns = false,
   onLoadOlder,
   loadingOlder = false,
+  unread,
   onSelectItem,
   onJumpTurn,
   focusedTurn,
@@ -828,6 +862,7 @@ export function TurnCheckIndexList({
   hasOlderTurns?: boolean;
   onLoadOlder?: () => void;
   loadingOlder?: boolean;
+  unread?: Unread;
   onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
   focusedTurn?: string | null;
@@ -864,6 +899,7 @@ export function TurnCheckIndexList({
             <AccordionTurnRow
               row={row}
               open={openState.keys.has(row.key)}
+              unread={unread}
               onToggle={event => toggleTurn(row.key, event)}
               onSelectItem={onSelectItem}
             />
@@ -887,7 +923,7 @@ export function TurnCheckIndexList({
           </button>
         </div>
       )}
-      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} onSelectItem={onSelectItem} />}
+      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} unread={unread} onSelectItem={onSelectItem} />}
     </>
   );
   return (
@@ -899,6 +935,7 @@ export function TurnCheckIndexList({
           data-turn-older-toggle
           label={t("turns.checklist.turnView.olderTurns")}
           count={hasOlderTurns ? `${rest.length}+` : rest.length}
+          fresh={unread && (rest.some(row => turnUnread(row, unread)) || index.earlier.some(({ id }) => unread(id)))}
         >
           {renderRows(rest)}
           {footer}

@@ -5,7 +5,7 @@ import { GearButton } from "@/components/ui/gear-button";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
-import { OnlyThisTask, useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxAutomationRun } from "@/features/inbox/state";
 import { AutomationLine, RunLine } from "./BesideRows";
 import { useAutomationNames, useAutomationsBeside } from "./data";
@@ -36,7 +36,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
   </>;
 }
 
-export function AutomationsCardActions() {
+export function AutomationsCardGear() {
   const { t } = useTranslation("automations");
-  return <><OnlyThisTask content="automations" /><GearButton data-automations-open-screen label={t("openScreen")} onClick={openAutomations} /></>;
+  return <GearButton data-automations-open-screen label={t("openScreen")} onClick={openAutomations} />;
 }

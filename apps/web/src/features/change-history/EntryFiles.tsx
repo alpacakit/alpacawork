@@ -1,16 +1,18 @@
-import type { HistoryEntry, HistoryFiles } from "@alpacawork/contract";
+import { exclusionRule, type HistoryEntry, type HistoryFiles } from "@alpacawork/contract";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
+import { offerBack } from "@/lib/notify";
 import { useViewStore } from "@/state/view-store";
-import { useChangeFiles, useReadWhileShown } from "./data";
+import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
 import { formatActor, formatEntryClock } from "./format";
 
 type ChangedFile = HistoryFiles["files"][number];
@@ -32,7 +34,7 @@ export function EntryFiles({ entry, group, times = false }: {
   if (query.isError && !query.data)
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
   if (!query.data) return <RegionSkeleton shape="rows" />;
-  const { files, more } = query.data;
+  const { files, more, excluded } = query.data;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
       {times && <ChangeTimes entry={entry} times={query.data.times} />}
@@ -43,8 +45,23 @@ export function EntryFiles({ entry, group, times = false }: {
         </li>)}
       </ul>}
       {more > 0 && <p className="m-0 text-xs text-muted">{t("detail.moreFiles", { count: more })}</p>}
+      {excluded > 0 && <p data-change-files-excluded className="m-0 text-xs text-muted">{t("detail.excluded", { count: excluded, place: t("group.settings"), setting: t("exclusions.title") })}</p>}
     </div>
   );
+}
+
+/** Leaves a file, or a skill's folder, out of the change history by a rule of its own, which can be taken back. */
+export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "folder" }) {
+  const { t } = useTranslation("changes");
+  const edit = useChangeExclusionsEdit(), rule = exclusionRule(path, holds);
+  const exclude = () => edit.mutate({ rule }, { onSuccess: ({ rules, revision }) => {
+    const lines = rules.split("\n");
+    offerBack("change-excluded", "success", t("exclusions.done", { name: path.split("/").at(-1) }), t("exclusions.undo"),
+      () => edit.mutate({ rules: lines.filter((_, at) => at !== lines.lastIndexOf(rule)).join("\n"), expectedRevision: revision }));
+  } });
+  return <Button type="button" variant="quiet" size="note" data-change-exclude={path} className="-ms-2 flex-none self-start" disabled={edit.isPending} onClick={exclude}>
+    <Icon name="hide" className="size-3.5" />{t(`exclusions.exclude.${holds}`)}
+  </Button>;
 }
 
 /** When an entry changed, oldest first, and by whom. */
@@ -68,16 +85,17 @@ function FileChange({ file, open, onToggle }: { file: ChangedFile; open: boolean
   const { path, name, before, after, withheld } = file;
   const side = (text: string | null) => new Map(text === null ? [] : [[name, text]]);
   const diff = useMemo(() => withheld ? null : buildFilesPatch(side(before), side(after)), [name, before, after, withheld]);
-  if (!diff) return <p data-change-file={path} title={path} className="m-0 py-2 [overflow-wrap:anywhere]">
-    {name}<span className="block text-xs text-muted">{t(`detail.withheld.${withheld!}`)}</span>
-  </p>;
+  if (!diff) return <div data-change-file={path} title={path} className="flex flex-col py-2 [overflow-wrap:anywhere]">
+    {name}<span className="text-xs text-muted">{t(`detail.withheld.${withheld!}`)}</span>
+    <ExcludeButton path={path} holds="file" />
+  </div>;
   return <div data-change-file={path}>
     <DisclosureRow open={open} title={path} count={<DiffLineCounts added={diff.added} deleted={diff.removed} />}
       onClick={() => onToggle(!open)} className="hang min-h-9 py-1 hover:bg-hover active:bg-press narrow:min-h-11">
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
     </DisclosureRow>
     <DisclosureBody open={open} release>
-      <div className="pt-1 pb-3">{diff.patch && <DiffBlock bare text={diff.patch} className="my-0" />}</div>
+      <div className="flex flex-col gap-1 pt-1 pb-3">{diff.patch && <DiffBlock bare text={diff.patch} className="my-0" />}<ExcludeButton path={path} holds="file" /></div>
     </DisclosureBody>
   </div>;
 }

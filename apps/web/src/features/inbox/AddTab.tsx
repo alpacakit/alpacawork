@@ -34,7 +34,7 @@ export function AddTab({ task, at, className }: { task: string; at?: Slot; class
   </>;
 }
 
-function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () => void }) {
+export function AddTabRows({ task, at, onDone }: { task: string; at?: Slot; onDone: () => void }) {
   const { t } = useTranslation("ui");
   const narrow = useNarrow();
   const desk = useDeskTabs(state => state.tasks[task]?.open);

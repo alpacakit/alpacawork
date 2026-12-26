@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { changeState, type ChangeResult } from '@alpacawork/contract/change-results';
 import { fisherP, measureChange, otherChanges, changeRecords, type SettingKindRules, type ChangeRecord, type SettingSpan,
   type SettingTimeline, type Case } from '@alpacawork/backend/test-dist/analysis/change-results.js';
 
@@ -103,6 +104,13 @@ test('a difference is stated only where 10 on each side bear it out', () => {
   const few = measure([9, 9], [20, 20]);
   assert.equal(few.state, 'too-few');
   assert.equal(few.before.share, null);
+  // A change is listed as different only on a clear difference, and as waiting before it is told to make none.
+  const state = (...comparisons: typeof lower[]) => changeState({ measures: comparisons.map(comparison => ({ comparison })) as ChangeResult['measures'] });
+  assert.equal(state(unclear, lower), 'different');
+  assert.equal(state(unclear), 'unclear');
+  assert.equal(state(unclear, { ...few, cause: 'waiting', readyInMs: DAY } as typeof few), 'waiting');
+  assert.equal(state(unclear, few), 'unclear');
+  assert.equal(state(few), 'too-few');
   assert.ok(Math.abs(fisherP(16, 25, 15, 46) - 0.014) < 0.001);
 });
 

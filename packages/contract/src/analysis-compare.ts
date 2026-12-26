@@ -61,8 +61,10 @@ export type AnalysisCostTag = z.infer<typeof analysisCostTagSchema>;
 /** Pieces of work counted together. `good`: accepted without a correction or, under one check, OK at the first verdict. */
 const side = z.strictObject({
   count, good: count,
-  /** Median cost of one, in dollars at public prices, over the `priced` ones. */
+  /** Median cost of one, in dollars at model prices, over the `priced` ones. */
   cost: money.nullable(), priced: count,
+  /** Median tokens of one, both cache counters included, over the same `priced` ones. */
+  tokens: money.nullable(),
   /** Median of each cost over the median of work of its size in the period; `sized`: those whose size and cost are known. */
   relativeCost: money.nullable(), sized: count,
   aiMs: money.nullable(),
@@ -102,6 +104,7 @@ const checkRow = z.strictObject({
   regressed: count, repeated: count,
   /** What the task's Runs cost from the first NG to the last verdict, shared by the checks being fixed at that time. */
   rework: z.strictObject({ total: money, median: money.nullable() }),
+  /** Whole weeks back from the period's last day, always two at least: the first may stand before the period. */
   weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema, judged: count, firstNg: count })),
 });
 const ruleSide = z.strictObject({
@@ -116,13 +119,16 @@ const ruleRow = ruleSide.extend({
   order: z.array(z.string()), changedAt: instant.nullable(), named: count, before: count,
 });
 
+const choice = z.strictObject({ key: name, label: z.string(), count });
+const checkChoice = choice.extend({ folder: z.string().nullable() });
+
 const ruleUse = ruleSide.extend({ model: name, named: z.boolean(), tasks: count });
 const detail = z.discriminatedUnion('by', [
   z.strictObject({ by: z.literal('model'), work: pageOf(workRow) }),
   z.strictObject({ by: z.literal('reviewer'),
     /** The tasks whose items got NG after its OK, each with those checks and how often. */
     recheckedNg: pageOf(z.strictObject({ task: taskIdSchema, title: z.string(),
-      checks: z.array(z.strictObject({ key: name, label: z.string(), count })) })) }),
+      checks: z.array(checkChoice) })) }),
   z.strictObject({ by: z.literal('skill'),
     models: z.array(z.strictObject({ model: name, used: side, unused: side, quality: analysisQualityTagSchema })) }),
   z.strictObject({ by: z.literal('check'), pass: z.string().nullable(),
@@ -140,7 +146,6 @@ const detail = z.discriminatedUnion('by', [
 ]);
 export type AnalysisCompareDetail = z.infer<typeof detail>;
 
-const choice = z.strictObject({ key: name, label: z.string(), count });
 const common = {
   head: analysisHeadSchema,
   /**
@@ -162,7 +167,7 @@ export const analysisCompareViewSchema = z.discriminatedUnion('by', [
 /** What each filter can be set to in these days, with the accepted tasks each holds; a check, with its items. */
 export const analysisCompareChoicesSchema = z.strictObject({
   head: analysisHeadSchema,
-  sizes: z.array(choice), folders: z.array(choice), checks: z.array(choice), models: z.array(choice), skills: z.array(choice),
+  sizes: z.array(choice), folders: z.array(choice), checks: z.array(checkChoice), models: z.array(choice), skills: z.array(choice),
   /** The last instant of each day the model rules changed, newest first. */
   ruleChanges: z.array(instant),
 });

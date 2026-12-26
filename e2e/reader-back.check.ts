@@ -28,16 +28,11 @@ test("folding a History record leaves a hidden deliverable closed", async ({ pag
   const { id } = await response.json();
 
   await open(page, runtime, "?agent=1&task=T111");
-  const right = page.locator("[data-desk-right]");
-  const tab = page.getByRole("tab", { name: "Synthetic preview" });
+  const right = page.locator("[data-inbox-right]");
+  await right.hover();
   await right.locator(`[data-summary-line="${id}"]`).click();
-  await tab.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to right" }).click();
-  await expect(right.getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
-  await right.locator("[data-inbox-right-panel] [data-inbox-right-pin]").click();
-  await page.mouse.move(600, 100);
+  await expect(page.getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
   await expect(right).toHaveAttribute("data-inbox-right", "closed");
-  await expect(right.getByRole("button", { name: "Synthetic preview" })).toBeVisible();
 
   const record = page.locator("[data-record][data-yours]").getByRole("button", { name: new RegExp(title) });
   await expect(record).toHaveAttribute("aria-expanded", "false");
@@ -135,6 +130,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
 
     // A phone folds what was made before any turn.
     if (phone) await page.locator("[data-deliverable-earlier]").getByRole("button", { name: /Deliverables before these turns/ }).click();
+    else await page.locator("[data-inbox-right]").hover();
     const overview = await screen(page);
     await page.locator(`[${phone ? "data-deliverable-row" : "data-summary-line"}="${id}"]:visible`).click();
     await expect(opening(page)).toBeVisible();
@@ -147,17 +143,28 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
     expect(await back(page).boundingBox()).toEqual(position);
 
     if (phone) {
-      await page.locator("[data-phone-panel-close]").click();
+      // Putting the panel away goes back to where it was opened from; Overview in its row is a step onward.
+      await page.keyboard.press("Escape");
       await expect(opening(page)).toHaveCount(0);
       await expect.poll(() => screen(page)).toEqual(overview);
       await forward(page).click();
       await expect(opening(page)).toBeVisible();
+      await page.locator("[data-viewer-dock-sheet][data-open] [data-phone-switch]").click();
+      await expect(opening(page)).toHaveCount(0);
+      await sameStep(page, item);
+      await back(page).click();
+      await expect.poll(() => screen(page)).toEqual(item);
       for (const previous of [overview, task, inbox]) {
         await back(page).click();
         await expect.poll(() => screen(page)).toEqual(previous);
       }
     } else {
       const deliverable = page.locator('[data-desk-tab^="deliverable:"]');
+      // Beside the History column nothing covers it; in that column the two take turns.
+      await deliverable.getByRole("tab").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Move to center" }).click();
+      await expect(page.locator('[data-desk-slot="center.top"]').getByRole("tab", { name: "Synthetic preview" })).toHaveAttribute("aria-selected", "true");
+      const item = await screen(page);
       const historyTab = page.locator('[data-desk-slot="center.top"] [data-desk-tab="history"] [role=tab]');
       await historyTab.click();
       await expect(historyTab).toHaveAttribute("aria-selected", "true");
@@ -165,13 +172,13 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await back(page).click();
       await expect.poll(() => screen(page)).toEqual(item);
       await deliverable.getByRole("tab").click({ button: "right" });
-      await page.getByRole("menuitem", { name: "Move to right" }).click();
-      await expect(page.locator('[data-desk-slot="right.top"]').getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
-      await deliverable.getByRole("tab").click({ button: "right" });
       const beforeSplit = await length(page);
       await page.getByRole("menuitem", { name: "Split below" }).click();
-      await expect(page.locator('[data-desk-slot="right.bottom"]')).toBeVisible();
+      await expect(page.locator('[data-desk-slot="center.bottom"]')).toBeVisible();
       expect(await length(page)).toBe(beforeSplit);
+      await deliverable.getByRole("tab").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Move to right" }).click();
+      await expect(page.locator('[data-desk-slot="right.top"]').getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
       expect(await back(page).boundingBox()).toEqual(position);
 
       const splitItem = await screen(page);
@@ -202,6 +209,8 @@ test.describe("automation and change history tabs", () => {
   test.use({ viewport: { width: 1440, height: 680 }, reducedMotion: "reduce" });
 
   test("reuse the automation preview and keep linked changes beside the timeline", async ({ page, runtime }) => {
+    // A list wide enough for the header to keep its screens beside the back button.
+    await page.addInitScript(() => localStorage.setItem("alpacawork.inbox.leftWidth", "544"));
     const origin = runtime.origin;
     const create = async (name: string) => {
       const result = await commandPost(page.request, origin + "/api/commands/automation/new", {

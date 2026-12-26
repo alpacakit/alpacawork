@@ -100,5 +100,5 @@ test("a global check opens its history even when the catalog is opened from a pr
     return link!;
   });
   historyLink.click();
-  expect(useViewStore.getState()).toMatchObject({ project: null, changes: { kind: "check", target: "K9" } });
+  expect(useViewStore.getState()).toMatchObject({ project: "P1", beside: "change-list?chKind=check&chTarget=K9" });
 });

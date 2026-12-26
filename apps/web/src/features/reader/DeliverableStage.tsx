@@ -14,6 +14,7 @@ import { deliverableAddress, type DeliverableMode, type DeliverableViewerTarget,
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
+import type { FollowLink } from "@/state/bootstrap";
 import { useNarrow } from "@/state/view-store";
 import { DeliverableTabLink } from "./DeliverableTabLink";
 import { useDeliverableDeskView } from "./deliverable-desk-view";
@@ -50,6 +51,7 @@ import { diffLooks, readDiff, readsAsProse, type ReadDiff } from "./diff/diff-fi
 import { useImageViewer } from "./ImageSlider";
 import { DeliverableGitInfo } from "./DeliverableGitInfo";
 import { ProductionMeta } from "./ProductionMeta";
+import { CheckFolderTag } from "./turns/Checklist";
 import { TurnTag } from "./turns/TurnTag";
 import { COLUMN, looksWide, useStageHistoryLayout } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
@@ -123,7 +125,7 @@ const STAGE_SURFACE_POLICY: Record<StagePresentation, StageSurfacePolicy> = {
 
 type DeliverableStageProps = {
   target: DeliverableViewerTarget;
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
 } & (
   | { presentation: "embedded"; checkOverlay?: CheckSubjectOverlay; onViewChange?: (changes: DeliverableView) => void }
   | { presentation?: "pane" | "panel"; checkOverlay?: undefined; onViewChange?: (changes: DeliverableView) => void }
@@ -201,7 +203,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
     pair,
     taskId,
     chosen,
-    comparisonSummary,
   } = frame;
   const earlier = isComparing && pair?.earlier && isDeliverableMediaPart(pair.earlier.part) ? pair.earlier : null;
   const earlierFrame = useDeliverableRead(deliverableFrame, { id, version: String(earlier?.version ?? "") }, !!earlier, { task: taskId });
@@ -312,7 +313,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const partPath = part?.kind === "file" ? part.path ?? part.label : null;
   const showsLineRows = !!activeFilePart && rendersAsLineRows(activeFilePart, showSource, !!effectiveTextHighlight);
   const wide = isComparing || showsLineRows || looksWide(partPath);
-  const compareBaseOptions = resolveCompareBaseOptions(current);
+  const compareBaseOptions = resolveCompareBaseOptions(current, chosen.base);
   // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
   const stripItems = options.length + (unchangedOptions.length > 0 ? 1 : 0);
   const showPartStrip = !noFileChanges && (mode === "compare"
@@ -404,7 +405,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       mode={mode}
       isComparing={isComparing}
       comparison={comparison}
-      comparisonSummary={comparisonSummary}
       chosen={chosen}
       options={options}
       unchangedOptions={unchangedOptions}
@@ -743,7 +743,6 @@ function DeliverableStageContent({
   mode,
   isComparing,
   comparison,
-  comparisonSummary,
   chosen,
   options,
   unchangedOptions,
@@ -792,7 +791,6 @@ function DeliverableStageContent({
   mode: FrameState["mode"];
   isComparing: boolean;
   comparison: FrameState["comparison"];
-  comparisonSummary: FrameState["comparisonSummary"];
   chosen: FrameState["chosen"];
   options: FrameState["options"];
   unchangedOptions: FrameState["unchangedOptions"];
@@ -821,7 +819,7 @@ function DeliverableStageContent({
   showChangeNote: boolean;
   metadata: boolean;
   ngVerdicts: ReviewState["review"]["ngVerdicts"];
-  onFollow?: (taskId: string) => void;
+  onFollow: FollowLink;
   onOpenSlide: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   annotationsFor: FrameState["annotationsFor"];
   fromAnnotationsFor: (label: string) => readonly MediaAnnotation[];
@@ -887,6 +885,7 @@ function DeliverableStageContent({
                 <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
                   <VerdictSquare kind="ng" />
                   <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
+                  <CheckFolderTag path={v.path} />
                   <Icon name="right" className="size-3.5 shrink-0 text-muted" />
                 </span>
                 {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
@@ -902,7 +901,6 @@ function DeliverableStageContent({
             fromVersion={base}
             toVersion={current.number}
             pair={pair}
-            summary={comparisonSummary}
             chosenBase={chosen.base}
             fileUnchanged={noFileChanges}
             unchangedParts={wholeParts}

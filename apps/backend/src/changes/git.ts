@@ -2,13 +2,13 @@
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { platform } from '@alpacawork/core';
+import { faultReason, platform } from '@alpacawork/core';
 import { githubRepository } from '../git-references.js';
 import { realPath, SHOWN_TEXT, type WorkCopy } from './places.js';
 
 const TIMEOUT = 20_000;
-function git(dir: string, args: readonly string[], input?: string | Buffer): Promise<Buffer> {
-  const plan = platform.commands.plan('git', ['--no-optional-locks', '--no-pager', '--literal-pathspecs',
+function git(dir: string, args: readonly string[], input?: string | Buffer, literal = true): Promise<Buffer> {
+  const plan = platform.commands.plan('git', ['--no-optional-locks', '--no-pager', ...literal ? ['--literal-pathspecs'] : [],
     '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-C', dir, ...args]);
   return new Promise((done, failed) => {
     const child = execFile(plan.command, plan.args, { ...plan, encoding: 'buffer', timeout: TIMEOUT, killSignal: 'SIGKILL',
@@ -34,8 +34,17 @@ export function workCopies(main: string, common: string): WorkCopy[] {
   return copies;
 }
 
-export async function isIgnored(copy: WorkCopy, path: string): Promise<boolean> {
-  try { await git(copy.top, ['check-ignore', '-q', '--', path]); return true; } catch { return false; }
+/**
+ * Which of `paths`, relative to the copy, Git ignores. check-ignore refuses --literal-pathspecs and takes wildcards as
+ * they are; "./" keeps a leading ":" from being read as anything else.
+ */
+export async function ignoredPaths(copy: WorkCopy, paths: readonly string[]): Promise<Set<string>> {
+  try { return new Set(list(await git(copy.top, ['check-ignore', '-z', '--stdin'], paths.map(path => `./${path}`).join('\0'), false)).map(path => path.slice(2))); }
+  catch (error) {
+    // 1 says that none is.
+    if ((error as { code?: unknown }).code !== 1) console.error('Git could not say which watched places it ignores', copy.top, faultReason(error));
+    return new Set();
+  }
 }
 
 /** The folders Git ignores in `places`, relative to the copy. */

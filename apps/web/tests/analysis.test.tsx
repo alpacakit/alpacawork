@@ -2,11 +2,14 @@ import { beforeAll, expect, test } from "vitest";
 import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure } from "../src/features/analysis/format";
-import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
-import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
+import { drillWords, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "../src/features/analysis/lists";
+import { analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
-import { dayIntent, legendRoom, lineDots } from "../src/features/analysis/rows";
+import { dayIntent, identifierEnd, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
+import { chipsThatFit } from "../src/features/analysis/CompareFilters";
+import type { AnalysisTasksCostView } from "@alpacawork/contract/analysis";
+import { modelColors } from "../src/features/analysis/series";
 import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
@@ -28,14 +31,23 @@ test("hours are written to one place under ten and whole from ten; a count is gr
   expect(duration(59.4 * 60_000)).toBe("59分");
 });
 
+const headingOf = (list: never, count: number) => heading(listTitle(list), listCount(count));
 test("a list's heading says what it lists and how many tasks apart, in English too", async () => {
-  expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
-  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
+  expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
+  expect(headingOf({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
-    expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
-    expect(listHeading({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
+    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
+    expect(headingOf({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
   } finally { await i18n.changeLanguage("ja"); }
+});
+
+test("a drill-down is named by the number that was pressed, the rest of its conditions beside it", () => {
+  const words = (selection: Parameters<typeof normalizeDrill>[0]) => drillWords(normalizeDrill(selection));
+  expect(words({ source: "acceptance" })).toEqual({ title: "受け入れたタスク", about: [] });
+  expect(words({ source: "acceptance", facet: "withoutCorrection" })).toEqual({ title: "修正なし", about: ["受け入れたタスク"] });
+  expect(words({ source: "checkNg", check: "K29", metric: "firstNg" })).toEqual({ title: "初回 NG", about: ["K29", "NG が出た項目"] });
+  expect(words({ source: "multipleSendBacks", facet: "one" })).toEqual({ title: "差し戻し 1回", about: [] });
 });
 
 test("waiting lists and lists of tasks finished on one day omit the finish date", () => {
@@ -80,6 +92,8 @@ test("a gap has the direction of the change and the kind's rounding; one that ro
   expect(delta("tasks", 60, 64)).toBe("−4");
   expect(delta("tasks", 128, 105)).toBe("+23");
   expect(delta("hours", 1.4 * HOUR, 1.7 * HOUR)).toBe("−0.3");
+  expect(delta("hours", 0.75 * HOUR, 0.5 * HOUR)).toBe("+15分");
+  expect(delta("hours", 0.75 * HOUR, 1.25 * HOUR)).toBe("−30分");
   expect(delta("hours", 160.3 * HOUR, 161 * HOUR)).toBe("−1");
   expect(same(delta("tasks", 1, 1))).toBe(true);
   expect(same(delta("hours", 1.42 * HOUR, 1.44 * HOUR))).toBe(true);
@@ -104,6 +118,8 @@ test("every count is written with what it counts, and a language whose names say
 test("a share the server withholds (under ten accepted) is never written, nor is its gap", () => {
   expect(share(0.734)).toBe("73%");
   expect(share(null)).toBe("—");
+  // Rounding never turns one case into none, nor all but one into all.
+  expect([share(0), share(0.004), share(0.996), share(1)]).toEqual(["0%", "<1%", ">99%", "100%"]);
   expect(shareDelta(0.73, 0.67)).toMatch(/^\+6\D/);
   expect(same(shareDelta(0.731, 0.729)!)).toBe(true);
   expect(shareDelta(0.73, null)).toBeNull();
@@ -112,7 +128,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
 const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ list: "inbox", summary: false, project: null, task, taskAddress: null,
-  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null });
+  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null, beside: null });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
 test("the analysis's place survives its URL, with the defaults left out", () => {
@@ -194,6 +210,9 @@ test("the arrows move from the span chosen now, not from the answer still on scr
   expect(stepChosen({ period: "today" }, head, 1)).toBeNull();
   expect(stepChosen({ from: "2026-11-11", to: "2026-11-17" }, head, 1)).toEqual({ period: "7d" });
   expect(stepChosen({ period: "all" }, head, -1)).toBeNull();
+  // The way back to today keeps the length, and is there only for days further back.
+  expect(spanNow({ from: "2026-11-11", to: "2026-11-17" }, head.today)).toEqual({ period: "7d" });
+  expect(spanNow({ period: "7d" }, head.today)).toBeNull();
 });
 
 test("a pressed bin's window stands over or under it, where there is more room, and beside it only when neither holds it", () => {
@@ -249,4 +268,34 @@ test("a number written with its unit parts again into the number and the unit, s
   expect(splitFigure("2.5時間")).toEqual({ value: "2.5", unit: "時間" });
   expect(splitFigure("430")).toEqual({ value: "430", unit: "" });
   expect(splitFigure("—")).toEqual({ value: "—", unit: "" });
+});
+
+test("chips stand on one line: all where they fit, else as many as leave room for the button the rest stand behind", () => {
+  expect(chipsThatFit([100, 100, 100], 80, 8, 316)).toBe(3);
+  expect(chipsThatFit([100, 100, 100], 80, 8, 315)).toBe(2);
+  expect(chipsThatFit([100, 100, 100], 80, 8, 295)).toBe(1);
+  expect(chipsThatFit([256, 100], 80, 8, 200)).toBe(1);
+});
+
+test("an identifier too long for its line keeps the piece that tells it apart", () => {
+  const cut = (name: string) => [name.slice(0, identifierEnd(name)), name.slice(identifierEnd(name))];
+  expect(cut("claude-opus-5-5")).toEqual(["claude-opus", "-5-5"]);
+  expect(cut("gpt-6.3-astra")).toEqual(["gpt-6.3", "-astra"]);
+  expect(cut("claude-haiku-4-5-20251001")).toEqual(["claude-haiku-4-5-20251001", ""]);
+});
+
+test("the six models with the largest share anywhere have one colour each, those without a cost only where one is left", () => {
+  const spent = (names: string) => [...names].map((model, at) => ({ model, total: { cost: 100 - at, tokens: 1 }, weeks: [] }));
+  const none = { models: [], week: [], month: [] };
+  expect([...modelColors(spent("abcdefg"), none, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  expect([...modelColors(spent("abcde"), none, ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
+  // A model that took much of an earlier week takes the place of the least one; one of an earlier month only a colour left.
+  const point = [{ models: [0.7, 0.3] }] as unknown as AnalysisTasksCostView["perTask"]["week"];
+  const inWeek = { models: ["old", "a"], week: point, month: [] }, inMonth = { models: ["old", "a"], week: [], month: point };
+  expect([...modelColors(spent("abcdef"), inWeek).keys()]).toEqual(["a", "b", "c", "d", "e", "old"]);
+  expect([...modelColors(spent("abcdef"), inMonth).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  // A model with no cost, coloured in one chart only, leaves the others their colours.
+  const free = [...spent("abc"), { model: "free", total: { cost: 0, tokens: 1 }, weeks: [] }];
+  expect(modelColors(free, inWeek, ["free"]).get("old")).toBe(modelColors(free, inWeek).get("old"));
+  expect(new Set(modelColors(free, inWeek, ["free"]).values()).size).toBe(5);
 });

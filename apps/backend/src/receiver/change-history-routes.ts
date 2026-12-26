@@ -13,7 +13,7 @@ import {
 } from '../control/change-history.js';
 import { createGroup, deleteGroup, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
 import { entryFiles, readEntryFiles } from '../changes/entry-files.js';
-import { describePath, groupPlaces, isLargePlace, isUnwatchable, outermost } from '../changes/places.js';
+import { describePath, groupPlaces, isLargePlace, isUnwatchable } from '../changes/places.js';
 import { publishedProjectLocations } from '../control/project-settings.js';
 import { operationFingerprint, withControlTransaction } from '../control/task-transition.js';
 import type { Mutate } from './lifecycle.js';
@@ -57,8 +57,8 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   /** What the groups show changed. */ regrouped: () => void;
   /** Entries were read, which every screen shows. */ readSome: () => void;
 }) {
-  const placesOf = (group: StoredGroup) => outermost(groupPlaces(group,
-    { home: options.home, projects: Object.values(publishedProjectLocations(options.root)).filter(Boolean) }).map(place => place.path));
+  const placesOf = (group: StoredGroup) => groupPlaces(group,
+    { home: options.home, projects: Object.values(publishedProjectLocations(options.root)).filter(Boolean) }).map(place => place.path);
   const authorizeScreen = (db: DatabaseSync, caller: Caller) =>
     authorize(db, caller, SCREEN, { task: null, quote: null });
   const readForScreen = <T,>(request: Request, work: (db: DatabaseSync, caller: Caller) => T) => {

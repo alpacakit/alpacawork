@@ -166,7 +166,7 @@ test('tasks.get returns full TaskDetail: owner, lastRun, canRequest, full report
   assert.equal(askedDetail.question.title, 'Need approval');
   assert.ok(askedDetail.question.description.includes('Proceed with option A?'));
   assert.ok(askedDetail.question.description.includes('Which way?'));
-  assert.ok(askedDetail.records.some(r => r.kind === 'question' && r.title === 'Need approval'));
+  assert.ok(askedDetail.records.some(r => r.event === 'question' && r.action === 'asked' && r.title === 'Need approval'));
 
   // Answer question -> question closes and canRequest becomes true again; deliver pending member return via ReturnRouter, then report done with > RESULT_LIMIT description
   const answerRes = await new TaskRequestService(flow.root).answer({
@@ -278,7 +278,7 @@ test('tasks.list supports createdByThis (direct only), projectId scoping, filter
   const projectB = await createProject('List B');
   const scheduleCfg = scheduleConfig();
   const eventCfg: AutomationConfig = {
-    on: { event: 'task.state_changed', where: { to: 'done' } },
+    on: { event: 'task', where: { action: 'done' } },
     timezone: 'UTC',
     limits: { perDay: 20, tasksPerRun: 5 },
     uses: baseUses,

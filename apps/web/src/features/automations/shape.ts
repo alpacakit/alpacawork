@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationAddsAccess, automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -23,8 +23,8 @@ export type Doc = z.infer<typeof docSchema>;
 
 /** The four lines of facts the server makes from `config`: when, the limits, the AI it may use, where it may send. */
 export const factsSchema = z.object({
-  /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `condition`, if any. */
-  when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
+  /** The events it starts on, each with how it is narrowed, and the first line of `condition`, if any. */
+  when: z.object({ on: z.array(z.object({ event: automationEventKindSchema, where: z.record(z.string(), json) })), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
   /** Each AI it may use: one row per call (with its purpose) or an unused declaration. The cost is the last 7 days' average per call. */
@@ -173,3 +173,15 @@ export type AutomationList = {
   aiLimit: { calls: number; until: string } | null;
   cursor?: string;
 };
+
+/** A destination it sends to that is not configured yet: it cannot be turned on until entered. */
+export const missingDestination = (version: Version) =>
+  (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
+/** Whether a version adds coordinator access or a destination over the running version. */
+export const addsAccess = (version: Version, live?: Version | null) => automationAddsAccess(
+  live ? { coordinator: Boolean(live.facts.coordinator), destinations: live.facts.outside.map(destination => destination.name) } : null,
+  { coordinator: Boolean(version.facts.coordinator), destinations: version.facts.outside.map(destination => destination.name) },
+);
+/** Whether turning a version on waits for the before-on band: a missing destination or added access. */
+export const needsBefore = (version: Version, live?: Version | null) =>
+  missingDestination(version) || addsAccess(version, live);

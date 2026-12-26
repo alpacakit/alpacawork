@@ -2,13 +2,16 @@ import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { automationProgramPreviewResultSchema } from '@alpacawork/contract/automation-program';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
+import { lastChange } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/change.js';
+import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
-import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
+import { automationBundleDigest, bundleLifecycle, bundleVersion, bundleVersionSummaries, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
   saveBundleAutomation, setBundleEditApproval } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -27,7 +30,7 @@ import { setScopedSettings } from './helpers/scoped-settings.ts';
 const human = { kind: 'human' } as const;
 const system = { kind: 'system' } as const;
 
-test('bundled definition installs once globally using workspace default AI, upgrades legacy system versions, keeps off and edited copies, and does not duplicate on new projects', async t => {
+test('bundled definition installs once globally using workspace default AI, upgrades every copy to a new release only, keeps off copies off and edits in the version list, and does not duplicate on new projects', async t => {
   const cleanup: (() => void)[] = [];
   t.after(() => { for (const remove of cleanup.reverse()) remove(); });
   const flow = await taskFlow({ after: remove => cleanup.push(remove) });
@@ -70,7 +73,7 @@ console.log('2.1.330');
   configure(true, true);
   const legacyFiles = [{ path: 'main.ts', source: `
     export const config = {
-      on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
+      on: { event: 'request', where: { by: ['user', 'coordinator'] } },
       limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
       uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' }, worker: { agent: 'claude', model: 'opus', effort: 'low' } } },
     };
@@ -79,7 +82,6 @@ console.log('2.1.330');
     /** Legacy run. */
     export const run = async () => ({ summary: 'legacy' });
   ` }];
-  setScopedSettings(flow.root, { 'automations.edit_approval': 'auto' });
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
     const reason = systemChangeReason('synthetic_legacy');
@@ -173,19 +175,69 @@ console.log('2.1.330');
   assert.equal(findGlobal().name, instructionLessonsWords.en.name);
   assert.equal(findGlobal().enabled, false, 'Disabled state is preserved across updates');
 
-  // Re-enable, then edit as a user; subsequent reinstall does not overwrite user edits.
-  flow.store(store => store.write(() => {
-    const db = store.connection, now = new Date();
-    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now);
-    const original = version();
-    const files = original.files.map(file => ({ ...file, source: file.source + '\n// A user edit.\n' }));
-    saveBundleAutomation(db, flow.root, findGlobal(), prepareAutomationVersion(flow.root, files), human, now, 'Synthetic edit');
-  }));
+  // A person's edit is kept until a release that is new to the automation, which replaces it and leaves it in the list.
+  const edit = (change: (db: DatabaseSync, now: Date) => void) => flow.store(store => store.write(() => change(store.connection, new Date())));
+  const variant = (note: string) => prepareAutomationVersion(flow.root,
+    version().files.map(file => ({ ...file, source: `${file.source}\n// ${note}\n` })), new Date(), false);
+  edit((db, now) => { bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now); });
+  const mine = variant('A user edit.');
+  edit((db, now) => { saveBundleAutomation(db, flow.root, findGlobal(), mine, human, now, 'Synthetic edit'); });
   const custom = findGlobal();
+  assert.equal(custom.live, mine.digest);
   await person.set('language', 'ja', person.get().revision);
   install();
-  assert.equal(findGlobal().latest, custom.latest, 'User edits are preserved');
-  assert.equal(findGlobal().live, custom.live);
+  assert.equal(findGlobal().hash, custom.hash, 'Neither a restart nor a language change touches the edit');
+
+  // Another release was installed in between, so the one shipped now is new, though its content was saved before.
+  edit((db, now) => {
+    saveBundleAutomation(db, flow.root, findGlobal(), variant('Another release.'), system, now, systemChangeReason('synthetic_update'),
+      undefined, { name: findGlobal().name, change: 'Counts twice as fast' });
+    const back = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: mine.digest }, 'Synthetic restore', human, now);
+    bundleLifecycle(db, flow.root, bundleLifecycle(db, flow.root, back, { kind: 'enabled' }, 'Synthetic enable', human, now),
+      { kind: 'renamed', name: 'My rules' }, 'Synthetic rename', human, now);
+  });
+  assert.equal(findGlobal().live, mine.digest);
+  install();
+  const replaced = findGlobal();
+  assert.equal(replaced.latest, localized.latest, 'A new release replaces the edit');
+  assert.equal(replaced.live, replaced.latest);
+  assert.equal(replaced.name, 'My rules', 'The name a person gave stays');
+  const saved = flow.store(({ connection: db }) => bundleVersionSummaries(db, replaced.uuid));
+  assert.equal(saved.find(each => each.digest === mine.digest)?.change, null);
+  assert.deepEqual(saved.flatMap(each => each.change ?? []), ['Counts twice as fast']);
+
+  // Switching back to the edit holds across restarts.
+  edit((db, now) => {
+    const back = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: mine.digest }, 'Synthetic restore', human, now);
+    bundleLifecycle(db, flow.root, back, { kind: 'enabled' }, 'Synthetic enable', human, now);
+  });
+  install();
+  assert.equal(findGlobal().live, mine.digest);
+  assert.equal(findGlobal().latest, mine.digest);
+
+  // So it does when the release brought exactly the version the person had gone back to.
+  const anotherRelease = (db: DatabaseSync, now: Date) => saveBundleAutomation(db, flow.root, findGlobal(), variant('Another release.'), system, now,
+    systemChangeReason('synthetic_update'), undefined, { name: findGlobal().name, change: null });
+  const switchTo = (digest: string) => edit((db, now) => {
+    const back = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest }, 'Synthetic restore', human, now);
+    if (back.live !== back.latest) bundleLifecycle(db, flow.root, back, { kind: 'enabled' }, 'Synthetic enable', human, now);
+  });
+  edit(anotherRelease);
+  switchTo(replaced.latest);
+  install();
+  switchTo(mine.digest);
+  install();
+  assert.equal(findGlobal().live, mine.digest);
+
+  // A release that waited for review starts running at the next start after the setting stops asking for it.
+  const review = (value: 'manual' | 'auto') => edit((db, now) => { setBundleEditApproval(db, findGlobal(), value, 'Synthetic setting', human, now.toISOString()); });
+  review('manual');
+  edit(anotherRelease);
+  install();
+  assert.deepEqual([findGlobal().live, findGlobal().latest], [mine.digest, replaced.latest]);
+  review('auto');
+  install();
+  assert.equal(findGlobal().live, replaced.latest);
 
   const server = await startServer(flow.root, 0, { installBuiltinAutomations: true });
   try {
@@ -223,69 +275,49 @@ test('built-in installation enables on first install, while updates follow edit 
   const viewOf = () => flow.store(store => bundleAutomationView(store.connection, flow.root, findGlobal(), new Date()));
   const person = createPersonSettings(flow.root);
 
-  // First installation enables immediately under the default global manual policy.
+  // First installation enables immediately, also where a person chose to review new versions everywhere.
+  setScopedSettings(flow.root, { 'automations.edit_approval': 'manual' });
   installBuiltins(flow.root);
   const initial = findGlobal();
   assert.equal(initial.enabled, true);
   assert.equal(initial.live, initial.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'system' });
 
-  // A change of language changes the words only, so it applies without asking.
+  // Under a global manual policy, a system update leaves the new version awaiting approval while live keeps running.
   await person.set('language', 'ja', person.get().revision);
-  installBuiltins(flow.root);
-  const translated = findGlobal();
-  assert.notEqual(translated.latest, initial.latest);
-  assert.equal(translated.live, translated.latest);
-  assert.equal(translated.name, instructionLessonsWords.ja.name);
-
-  // What an older build left running, so the next install is an update of the program.
-  let build = 0;
-  const olderBuild = () => {
-    const current = findGlobal();
-    flow.store(store => store.write(() => {
-      const db = store.connection, now = new Date(), reason = systemChangeReason('synthetic_update');
-      const files = bundleVersion(db, current.uuid, current.latest).files
-        .map(file => ({ ...file, source: `${file.source}\n// Older build ${++build}.\n` }));
-      const { automation } = saveBundleAutomation(db, flow.root, current, prepareAutomationVersion(flow.root, files, now, false), system, now, reason);
-      if (automation.live !== automation.latest) bundleLifecycle(db, flow.root, automation, { kind: 'enabled', approvedBy: 'auto' }, reason, system, now);
-    }));
-    return findGlobal();
-  };
-
-  // Under global default manual policy, a system update leaves the new version awaiting approval while live keeps running.
-  const older = olderBuild();
   installBuiltins(flow.root);
   const manualPending = findGlobal();
   assert.equal(manualPending.enabled, true);
-  assert.equal(manualPending.live, older.live);
-  assert.notEqual(manualPending.latest, older.latest);
+  assert.equal(manualPending.live, initial.live);
+  assert.notEqual(manualPending.latest, initial.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
   // Repeated installBuiltins does not bypass manual approval for the pending version.
   installBuiltins(flow.root);
   assert.equal(findGlobal().hash, manualPending.hash);
-  assert.equal(findGlobal().live, older.live);
+  assert.equal(findGlobal().live, initial.live);
 
   // Individual auto override applies subsequent system updates synchronously.
   flow.store(store => store.write(() => {
     setBundleEditApproval(store.connection, findGlobal(), 'auto', 'Synthetic override', human, new Date().toISOString());
   }));
-  olderBuild();
+  await person.set('language', 'es', person.get().revision);
   installBuiltins(flow.root);
   const individualAuto = findGlobal();
   assert.equal(individualAuto.live, individualAuto.latest);
+  assert.equal(individualAuto.name, instructionLessonsWords.es.name);
   assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'auto' });
 
   // Individual manual override wins over global auto.
   setScopedSettings(flow.root, { 'automations.edit_approval': 'auto' });
-  const olderStill = olderBuild();
   flow.store(store => store.write(() => {
     const db = store.connection;
     setBundleEditApproval(db, findGlobal(), 'manual', 'Synthetic override', human, new Date().toISOString());
   }));
+  await person.set('language', 'pt-BR', person.get().revision);
   installBuiltins(flow.root);
   const individualManual = findGlobal();
-  assert.equal(individualManual.live, olderStill.live);
-  assert.notEqual(individualManual.latest, olderStill.latest);
+  assert.equal(individualManual.live, individualAuto.live);
+  assert.notEqual(individualManual.latest, individualAuto.latest);
   assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
 
   // Under global auto, adding coordinator permission stays awaiting approval even through the shared save owner.
@@ -296,7 +328,7 @@ test('built-in installation enables on first install, while updates follow edit 
     const enabled = bundleLifecycle(db, flow.root, inherited, { kind: 'enabled' }, 'Synthetic enable', human, now);
     const addedAccess = prepareAutomationVersion(flow.root, [{ path: 'main.ts', source: `
       export const config = {
-        on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
+        on: { event: 'request', where: { by: ['user', 'coordinator'] } },
         limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
         uses: { coordinator: true },
       };
@@ -322,6 +354,11 @@ test('built-in installation enables on first install, while updates follow edit 
   assert.equal(stopped.enabled, false);
   assert.equal(stopped.live, null);
   assert.equal(stopped.name, instructionLessonsWords.en.name);
+});
+
+test('a changed built-in program comes with a line saying what changed', () => {
+  assert.deepEqual(Object.fromEntries(uiLocales.map(locale => [locale, automationBundleDigest(instructionLessons(locale).files)])), lastChange.digests,
+    'The program changed: rewrite the line in instruction-lessons/change.ts and set its digests');
 });
 
 async function a1Fixture(t: TestContext) {
@@ -351,10 +388,10 @@ async function a1Fixture(t: TestContext) {
   ) => {
     const at = new Date().toISOString();
     const runNumber = await f.runNow(a1.id, {
-      kind: 'task.message', ref, at, manual: true,
-      task: { id: taskId, title: 'Sample task', state: 'doing', userRequested: true, origin: null },
+      kind: 'request', action: 'sent', request: { to: 'owner' }, ref, at, manual: true,
+      task: { id: taskId, title: 'Sample task', state: 'doing', userRequested: true, origin: null, projectId: 'P1', parentId: null },
       title: 'Instruction', description, descriptionTruncated: options.descriptionTruncated ?? false,
-      by: 'human', type: 'instruction', role: options.role ?? 'user',
+      by: { kind: options.role ?? 'user' },
     });
     return f.finished(a1.id, runNumber);
   };
@@ -385,12 +422,12 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
     automation: a1.id,
     run: false,
     syntheticEvent: {
-      kind: 'task.message', ref: 'trunc-1', at: new Date().toISOString(), manual: true,
-      task: { id: tasks[0]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null },
+      kind: 'request', action: 'sent', request: { to: 'owner' }, ref: 'trunc-1', at: new Date().toISOString(), manual: true,
+      task: { id: tasks[0]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null, projectId: 'P1', parentId: null },
       title: 'Instruction',
       description: 'Always follow this detailed project rule in every future task. RULE:Write code in English',
       descriptionTruncated: true,
-      by: 'human', type: 'instruction', role: 'user',
+      by: { kind: 'user' },
     },
   }));
   assert.ok(truncatedPreview.preview);
@@ -428,10 +465,10 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
     automation: a1.id,
     run: true,
     syntheticEvent: {
-      kind: 'task.message', ref: 'preview-3', at: previewAt, manual: true,
-      task: { id: tasks[2]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null },
+      kind: 'request', action: 'sent', request: { to: 'owner' }, ref: 'preview-3', at: previewAt, manual: true,
+      task: { id: tasks[2]!, title: 'Sample task', state: 'doing', userRequested: true, origin: null, projectId: 'P1', parentId: null },
       title: 'Instruction', description: ruleInstruction, descriptionTruncated: false,
-      by: 'human', type: 'instruction', role: 'user',
+      by: { kind: 'user' },
     },
   }));
   assert.ok(previewResult.preview);

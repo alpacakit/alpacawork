@@ -7,13 +7,13 @@ import { ResourceDesk } from "./ResourceDesk";
 import { urlValue } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { InboxDesk } from "./CenterWorkspace";
-import { useDeskShape } from "./DeskWorkspace";
+import { useDesk, useDeskShape } from "./DeskWorkspace";
 import { useDeskPlacement } from "./desk-tabs";
 import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { RightPanelSkeleton } from "./RightPanel";
 import { ColumnSlot } from "./column";
-import { useColumnWidths } from "./column-width";
+import { useColumns } from "./column-width";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
@@ -26,13 +26,14 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
   const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
   const task = useViewStore((state) => state.reader.open ? state.selected : null);
   const deskKey = faceDesk(face, task);
-  const desk = useDeskShape(deskKey);
-  const showSide = regionReady ? desk.right : urlOpensTask;
-  const { placement, style: columnWidths } = useColumnWidths(mainRef, settingsOpen || !deskKey || desk.center || !desk.right,
-    !settingsOpen && showSide, deskKey);
-  useDeskPlacement(deskKey, placement === "pinned");
-  const sideMode = !settingsOpen && showSide && (placement === "pinned" || desk.center || !regionReady)
-    ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  const desk = useDesk(deskKey);
+  // Before the first snapshot the task to open is known from the URL.
+  const overview = !settingsOpen && (regionReady ? face === "use" && task !== null : urlOpensTask);
+  const { placement, oneColumn, style: columnWidths } = useColumns(mainRef, { two: !settingsOpen && desk.two, overview }, deskKey);
+  useDeskPlacement(deskKey, oneColumn);
+  const shape = useDeskShape(desk, oneColumn);
+  const deskShown = regionReady && !settingsOpen;
+  const overviewMode = overview ? placement === "pinned" ? "pinned" : "strip" : undefined;
   usePageFlag("data-page-inbox-tabbar", settingsOpen || !regionReady && urlOpensDetail);
 
   return (
@@ -46,9 +47,9 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
       <main
         ref={mainRef}
         id="main"
-        data-inbox-desk={regionReady && !settingsOpen || undefined}
-        data-inbox-side-mode={sideMode}
-        data-desk-right-only={regionReady && !settingsOpen && showSide && !desk.center && placement === "pinned" || undefined}
+        data-inbox-desk={deskShown || undefined}
+        data-desk-two={deskShown && desk.two && !oneColumn ? shape.columns.length === 2 ? "shown" : "covered" : undefined}
+        data-inbox-overview={overviewMode}
         style={columnWidths}
         className="grid min-h-0 min-w-0 flex-1"
       >
@@ -57,11 +58,11 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
           {regionReady ? (
             <>
               {face === "use" ? (
-                <InboxDesk placement={placement} {...desk} />
+                <InboxDesk placement={placement} {...shape} />
               ) : face === "analysis" ? (
-                <AnalysisDesk placement={placement} {...desk} />
+                <AnalysisDesk {...shape} />
               ) : (
-                <ResourceDesk key={face} desk={face} placement={placement} {...desk} />
+                <ResourceDesk key={face} desk={face} {...shape} />
               )}
             </>
           ) : (
@@ -73,7 +74,7 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
                 />
               </ColumnSlot>
               {urlOpensTask && (
-                <ColumnSlot data-inbox-side={sideMode}>
+                <ColumnSlot data-inbox-side={overviewMode}>
                   <RightPanelSkeleton placement={placement} />
                 </ColumnSlot>
               )}

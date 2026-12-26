@@ -14,10 +14,11 @@ import { closeAnalysisLayer } from "@/state/history-step";
 import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
-import { listTitle } from "./lists";
+import { forgetLayer, KeptIn, useKeptScroll } from "./kept";
+import { drillWords, listTitle } from "./lists";
 import { AnalysisReadVisibility } from "./live";
 import { PointerTip } from "./parts";
-import { analysisSurfaces, analysisValues, type AnalysisPlace } from "./place";
+import { analysisSurfaces, layerName, type AnalysisPlace } from "./place";
 
 const closeLayers = () => closeAnalysisLayer(0);
 
@@ -40,8 +41,7 @@ export function AnalysisLayerPane({ place, project }: { place: AnalysisPlace; pr
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const content = useLazyModule(layersModule);
   const kind = layerOf(place);
-  const placeKey = JSON.stringify(analysisValues(place));
-  useLayoutEffect(() => { if (root) root.scrollTop = 0; }, [root, placeKey]);
+  useKeptScroll(root, layerName(place));
   return <div ref={useComposedRefs<HTMLDivElement>(setRoot, measureScrollGutter)} data-analysis-layer={kind}
     className="pane-side min-h-0 flex-1 overflow-auto pt-4 scroll-gutter">
     <PointerTip root={root} />
@@ -73,7 +73,7 @@ export function AnalysisLayers({ place, project, days }: {
   }, [scrollKey]);
   useLayoutEffect(() => {
     for (const key of positions.current.keys()) {
-      if (!surfaces.includes(key)) positions.current.delete(key);
+      if (!surfaces.includes(key)) { positions.current.delete(key); forgetLayer(key); }
     }
   }, [surfaces]);
   const layerRef = useComposedRefs(setLayerScroll, measureScrollGutter);
@@ -81,7 +81,7 @@ export function AnalysisLayers({ place, project, days }: {
   const closeAt = depth - 1;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
   const content = useLazyModule(layersModule);
-  const reading = useViewStore(state => storedReaderAddress(state) !== null);
+  const reading = useViewStore(state => storedReaderAddress(state) !== null || state.beside !== null);
   useEffect(() => {
     if (!open || reading) return;
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeTopLayer(); } };
@@ -103,8 +103,8 @@ export function AnalysisLayers({ place, project, days }: {
     giveFocusBack(chain);
   }, [open]);
   if (!open) return null;
-  const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
-    : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
+  const label = place.card ? t("card.make") : place.drill ? drillWords(place.drill).title
+    : place.check ? `${t("overview.checkDetail")} ${place.check}` : place.list ? listTitle(place.list) : "";
   const contents = <>
       <div className="flex min-h-12 items-center justify-between gap-2 ps-(--pane-inset) pe-2 pt-3 pb-1">
         <h2 dir="auto" className="min-w-0 truncate text-base font-semibold">{label}</h2>
@@ -142,7 +142,10 @@ function RisenAside({ ref, ...props }: ComponentProps<"aside">) {
   return <aside ref={useComposedRefs<HTMLElement>(own, ref)} {...props} />;
 }
 
-function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {
+/** What is kept inside a detail is kept for that detail. */
+const LayerBody = (props: Parameters<typeof LayerContent>[0]) => <KeptIn name={layerName(props.place)}><LayerContent {...props} /></KeptIn>;
+
+function LayerContent({ place, project, days, content: { mod: part, failure, retry, reload } }: {
   place: AnalysisPlace;
   project: string | null;
   days: { from: string; to: string } | null;

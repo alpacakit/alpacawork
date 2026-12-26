@@ -1,5 +1,5 @@
 import { NewDot } from "@/components/ui/new-mark";
-import { listTitle } from "@/features/analysis/lists";
+import { drillWords, listTitle } from "@/features/analysis/lists";
 import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
@@ -55,7 +55,8 @@ import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
-import { taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
+import type { ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 function orderedCheckItems(list: TaskChecklistView) {
@@ -142,7 +143,7 @@ export function useTabPresentation(
     const ownerTask = "owner" in shown ? shown.owner : undefined;
     const otherTask = shown.kind === "task-overview"
       ? shown.owner
-      : ownerTask && ownerTask !== task && task !== "changes" ? ownerTask : undefined;
+      : ownerTask && ownerTask !== task && !ownerTask.startsWith("P") ? ownerTask : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";
@@ -158,6 +159,10 @@ export function useTabPresentation(
         name = t("inbox.view.changes");
         icon = "changes";
         break;
+      case "change-list":
+        name = [t("inbox.view.changes"), shown.changes.target].filter(Boolean).join(" · ");
+        icon = "changes";
+        break;
       case "app-group":
         name = groupTitle(tc, changeGroups?.find(({ id }) => id === shown.group));
         icon = "sliders";
@@ -171,11 +176,12 @@ export function useTabPresentation(
         icon = "activity";
         break;
       case "analysis-check":
-        name = t("analysis:overview.checkDetail");
+        // As a task's tab: its ID, so two of them are told apart.
+        name = shown.place.check!;
         icon = "checks";
         break;
       case "analysis-drill":
-        name = t(`analysis:overview.source.${shown.place.drill!.source}`);
+        name = drillWords(shown.place.drill!).title;
         icon = "activity";
         break;
       case "analysis-list":
@@ -197,10 +203,6 @@ export function useTabPresentation(
       case "history":
         name = t("inbox.tabs.history");
         icon = "history";
-        break;
-      case "overview":
-        name = t("inbox.side");
-        icon = "info";
         break;
       case "file":
         name = labelForFile(otherTask ? [] : deliverables, shown.path);
@@ -243,7 +245,7 @@ export function useTabPresentation(
         icon = "folder";
         break;
       case "check-catalog":
-        name = task === "changes" && shown.check ? `${t("reader:checkCatalog.title")} · ${shown.check}` : t("reader:checkCatalog.title");
+        name = shown.specificCheck ? `${t("reader:checkCatalog.title")} · ${shown.check}` : t("reader:checkCatalog.title");
         icon = "settings";
         break;
       case "checklist": {
@@ -319,8 +321,8 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   onClose?: () => void;
   desktopId?: string;
   fresh?: boolean;
-  /** In the phone's strip of opened items, which has no sliding mark: the tab shown lays its own ground, and a finger
-   *  reaches 44px. Elsewhere it stands in a tab bar. */
+  /** In the phone's row, beside the views it is not one of: an outline marks what can be closed, the tab shown lays its
+   *  own ground, and a finger reaches 44px. Elsewhere it stands in a tab bar. */
   inStrip?: boolean;
   tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
@@ -328,7 +330,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   const closeLabel = t("inbox.tabs.close", { name: accessibleName ?? name });
   return (
     <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined}
-      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "h-(--control) max-w-[clamp(8rem,56vw,14rem)] flex-none pe-0 data-active:bg-tint data-active:outline data-active:-outline-offset-1 data-active:outline-line narrow:h-(--control)")}>
+      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "min-w-0 pe-0 outline -outline-offset-1 outline-line data-active:bg-tint")}>
       <button
         type="button"
         role="tab"
@@ -352,7 +354,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         data-inbox-tab-close
         aria-label={closeLabel}
         onClick={onClose}
-        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-(--control) touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
+        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-9 touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
       >
         <Icon name="close" className="size-3" />
@@ -488,6 +490,13 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   if (activeTab.kind === "app-group") {
     const { Surface } = taskGroupSurface;
     return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}><Surface task={task} group={activeTab.group} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "change-list") {
+    const { Surface } = changeListSurface;
+    const update = (changes: ChangeHistoryPlace) => inPanel ? changePhoneTab(task, activeTab, { changes })
+      : desk && changeDeskTab(desk, activeTab, { changes });
+    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} onChange={update} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);
