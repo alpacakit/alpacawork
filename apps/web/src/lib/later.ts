@@ -14,6 +14,27 @@ export function later(work: () => void, { priority = 'user-visible' as Priority,
   else if (orNow) work();
   else setTimeout(work, 0);
 }
+/** How long the finger is still before what waited for it is drawn. */
+const STILL_MS = 150;
+let movingUntil = 0;
+const waiting: (() => void)[] = [];
+/** A finger carried something on the page just now. */
+export function fingerMoved() { movingUntil = Date.now() + STILL_MS; }
+/**
+ * Runs `work` at once, or, while a finger is carrying something, once it has been still a moment: drawing what was read
+ * takes long enough on a phone to leave the carried thing behind the finger. In the order asked for.
+ */
+export function whenFingerStill(work: () => void) {
+  if (!waiting.length && movingUntil <= Date.now()) return work();
+  if (waiting.push(work) === 1) drawWaiting();
+}
+function drawWaiting() {
+  const rest = movingUntil - Date.now();
+  if (rest > 0) return void setTimeout(drawWaiting, rest);
+  for (const work of waiting.splice(0)) {
+    try { work(); } catch (error) { reportError(error); }
+  }
+}
 /**
  * Work nobody waits for, kept out of what is being done now: at an idle moment, within `limit` ms. A browser without
  * `requestIdleCallback` takes it as a background task.

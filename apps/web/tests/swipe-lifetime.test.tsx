@@ -5,6 +5,8 @@ import { SwipeStamp, useSwipeAnswer } from '../src/features/reader/swipe-answer'
 import { CardBehind } from '../src/features/reader/next-card';
 import { flyAway } from '../src/features/reader/departure';
 import { settle, settleTime } from '../src/lib/motion';
+import { notifyManager } from '@tanstack/react-query';
+import '../src/data/query-client';
 
 const run = vi.fn(() => 'retired' as 'retained' | 'retired' | 'rejected');
 function Swipe({ on = true, identity = 'one', more = true }: { on?: boolean; identity?: string; more?: boolean }) {
@@ -44,6 +46,18 @@ for (const ending of ['pointercancel', 'lostpointercapture', 'hidden', 'rerender
     expect(card.hasAttribute('data-carried')).toBe(false);
     expect(run).not.toHaveBeenCalled();
   });
+
+test('what is read while the finger carries the card is drawn once the finger is still', () => {
+  vi.useFakeTimers();
+  render(<Swipe />);
+  pointer('pointerdown', 50); pointer('pointermove', 210);
+  const draw = vi.fn();
+  notifyManager.schedule(draw);
+  vi.advanceTimersByTime(100);
+  expect(draw).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(100);
+  expect(draw).toHaveBeenCalledOnce();
+});
 
 for (const admission of ['retained', 'retired'] as const)
 test(`local ${admission} submission captures the release pose then cleans the live panel immediately`, () => {

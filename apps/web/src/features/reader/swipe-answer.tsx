@@ -2,6 +2,7 @@ import { useTaskReport } from './use-task-report';
 import { countUse } from '@/features/telemetry/count';
 import { hasNext, useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { fingerMoved } from "@/lib/later";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { settleDeparture } from "./departure";
 import { cardCover, carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
@@ -212,6 +213,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         if (!refusing) { carry(true); mark.style.setProperty("--card-paper", paperOf(aside)); next ??= reducedMotion() ? null : takeNextCard(aside, own, latest.current.more()); }
       }
       event.preventDefault();
+      fingerMoved();
       dx = mx;
       trail = [...trail.slice(-1), { x: event.clientX, t: event.timeStamp }];
       aside.style.transition = "none";
