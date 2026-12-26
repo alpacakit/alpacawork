@@ -223,7 +223,7 @@ function AutomationMetaTags({ automation, beforeOn, banded, onRead, onTry }: {
     </div>
     {/* A trial needs no turning on: it keeps this corner in every state, and the marks wrap beside it. */}
     <Button variant="outline" size="small" data-automation-try className="flex-none" onClick={onTry}>
-      <Icon name="preview" className="size-4" />{t("try.open")}
+      <Icon name="trial" className="size-4" />{t("try.open")}
     </Button>
   </div>;
 }

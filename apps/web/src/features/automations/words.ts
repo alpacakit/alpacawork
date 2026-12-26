@@ -1,4 +1,4 @@
-import { automationEventKindSchema, automationFolderPath } from "@alpacawork/contract/automation-program";
+import { automationEventKindSchema } from "@alpacawork/contract/automation-program";
 import { stateWord } from "@/components/ui/tone";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
@@ -334,6 +334,11 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
         ? (operation.target ? t("operation.stopFailed", { task: operation.target }) : t("operation.stopNewFailed"))
       : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
       : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
+      : operation.name === "tasks.comment"
+        ? (operation.target ? t("operation.commentFailed", { task: operation.target }) : t("operation.commentNewFailed"))
+      : operation.name === "folder.put" || operation.name === "folder.edit" ? t("operation.folderFailed")
+      : operation.name === "coordinator.run" ? t("operation.runCoordinatorFailed")
+      : operation.name === "automation.disable" ? t("operation.disableFailed")
       : t("operation.otherFailed", { name: operation.name });
     return why ? `${what}${t("colon")}${why}` : what;
   }
@@ -379,29 +384,6 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     return t(operation.replaced ? "operation.wouldWriteFolder" : "operation.wroteFolder");
   if (operation.name === "automation.disable") return t(operation.replaced ? "operation.wouldDisable" : "operation.disable");
   return t("operation.other", { name: operation.name });
-}
-
-/** What pressing Run in a trial will carry out for real, one phrase per kind of write, for the Run button's breakdown. */
-export function plannedEffects(t: T, intents: readonly Operation[], automationId: string): string[] {
-  const planned = intents.filter(operation => !operation.failed);
-  const named = (...names: string[]) => planned.filter(operation => names.includes(operation.name));
-  const targets = (operations: readonly Operation[]) => [...new Set(operations.flatMap(operation => operation.target ? [operation.target] : []))];
-  const destinations = targets(named("destinations.send"));
-  const created = named("tasks.create", "tasks.createAndRequest");
-  const requests = named("tasks.request"), stops = named("tasks.stop");
-  const createdWithRequest = named("tasks.createAndRequest").length > 0 || requests.some(operation => operation.target === null);
-  const requested = targets(requests).length;
-  const stopped = targets(stops).length + stops.filter(operation => operation.target === null).length;
-  return [
-    destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
-    created.length ? t(createdWithRequest ? "try.willAsk" : "try.willCreate", { number: created.length }) : "",
-    requested ? t("try.willRequest", { number: requested }) : "",
-    named("coordinator.run").length ? t("try.willRunCoordinator") : "",
-    stopped ? t("try.willStop", { number: stopped }) : "",
-    named("tasks.comment").length ? t("try.willComment") : "",
-    named("folder.put", "folder.edit").length ? t("try.willWriteFolder", { path: automationFolderPath(automationId) }) : "",
-    named("automation.disable").length ? t("try.willDisable") : "",
-  ].filter(Boolean);
 }
 
 /** The one line a sender on this PC runs to send it a signal. */

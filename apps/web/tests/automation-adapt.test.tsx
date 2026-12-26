@@ -237,18 +237,16 @@ test("task write operations render human-readable text for live, preview, and fa
   }
 });
 
-test("a trial names every kind of write it will carry out, as a plan and on the Run button", async () => {
+test("every kind of write reads as a plan and as a failure, never by its internal name", async () => {
   const { i18n, startI18n } = await import("@alpacawork/i18n");
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;
-  const { operationText, plannedEffects } = await import("../src/features/automations/words");
-  const planned = (name: string) => ({ name, target: name.startsWith("tasks.") ? "T7" : "hook", input: { title: "Audit" },
-    replaced: true, result: null, code: null, failed: false, usage: null });
-  const writes = Object.entries(automationOperations).filter(([, spec]) => spec.write).map(([name]) => name);
-  for (const name of writes) {
+  const { operationText } = await import("../src/features/automations/words");
+  const planned = (name: string, failed = false) => ({ name, target: name.startsWith("tasks.") ? "T7" : "hook", input: { title: "Audit" },
+    replaced: true, result: null, code: null, failed, usage: null });
+  for (const name of Object.entries(automationOperations).filter(([, spec]) => spec.write).map(([name]) => name)) {
     expect(operationText(t, planned(name)), name).not.toContain(name);
-    expect(plannedEffects(t, [planned(name)], "A2"), name).toHaveLength(1);
+    expect(operationText(t, planned(name, true)), name).toMatch(/^Could not /);
   }
   expect(operationText(t, planned("coordinator.run"))).toBe("Run the coordinator, which creates and requests tasks as needed");
-  expect(plannedEffects(t, [planned("tasks.create"), planned("coordinator.run")], "A2")).toEqual(["create tasks · 1", "run the coordinator"]);
 });
