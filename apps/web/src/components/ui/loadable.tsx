@@ -6,22 +6,38 @@ import { describeProblem, issueText, problemText } from "@/features/forms/proble
 import { ApiError } from "@/data/client";
 import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
 import { LazyFailureView } from "@/lib/lazy-surface";
-import { PLACEHOLDER_WAIT_MS, RegionSkeleton, type SkeletonShape } from "./skeleton";
+import { PLACEHOLDER_WAIT_MS, RegionSkeleton, WaitFrom, type SkeletonShape } from "./skeleton";
 import { useSurfaceReveal } from "./preserved-surface";
 import { cn } from "@/lib/utils";
 
 /**
  * One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. `pending` may name
  * what is waited for: the wait then counts afresh when another thing is waited for, unless it has already run out.
+ * `began`: when the wait this one is the rest of began, asked as this one starts (nothing: it starts now).
  */
-export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS) {
+export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS, began?: () => number | undefined) {
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     if (!pending) { setWaited(false); return; }
-    const timer = setTimeout(() => setWaited(true), wait);
+    const from = began?.();
+    const timer = setTimeout(() => setWaited(true), from === undefined ? wait : Math.max(0, from + wait - performance.now()));
     return () => clearTimeout(timer);
-  }, [pending, wait]);
+  }, [pending, wait, began]);
   return !!pending && waited;
+}
+
+/**
+ * How long an opened tab waits to be drawn whole: past this, it is drawn as its parts arrive. Its reads follow one
+ * another, so it is longer than the wait of one read.
+ */
+export const TAB_WAIT_MS = 700;
+
+/**
+ * Whether what a tab shows has been waited for long enough to be drawn as it is. The whole of one opening is one wait,
+ * counted from when the tab was opened (WaitFrom), however many of its parts ask; a later wait in it is its own.
+ */
+export function useTabWaited(pending: boolean | string) {
+  return useWaited(pending, TAB_WAIT_MS, useContext(WaitFrom));
 }
 
 /**

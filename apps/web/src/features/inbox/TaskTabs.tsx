@@ -25,7 +25,7 @@ import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
-import { ReadFailure, useKeptWhileWaiting, useReadAppearance } from "@/components/ui/loadable";
+import { TAB_WAIT_MS, ReadFailure, useKeptWhileWaiting, useReadAppearance } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
@@ -42,7 +42,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { CheckCatalogButton, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
-import { TAB_WAIT_MS, useCheckItemHistory, useDeliverableRead, useFrameDrawable } from "@/features/reader/deliverable-data";
+import { useCheckItemHistory, useDeliverableRead, useFrameDrawable } from "@/features/reader/deliverable-data";
 import { useCatalogDrawable } from "@/data/checks";
 import { useCheckReading } from "@/features/reader/check-reading";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
@@ -384,8 +384,7 @@ const NO_CHECK = { kind: "checklist", itemId: "", seq: undefined } as const;
 /** Whether what this tab shows is here. A check, the checks to reuse and a deliverable tell; any other tab draws its own wait. */
 export function useTabDrawable(task: string, project: string, tab: TabRef, desk: string | null) {
   const check = tab.kind === "checklist" ? tab : NO_CHECK, owner = tab.kind === "checklist" ? tabOwner(task, tab) : "";
-  const checklist = useCheckTabRead(owner, check.itemId);
-  const itemId = check.itemId || (checklist.state === "ready" ? checklist.item?.id : undefined) || "";
+  const { checklist, itemId = "" } = useOpenedCheck(owner, check.itemId);
   const reading = useDeskTabReading(desk, tabId(tab));
   const { historyRead, drawable } = useCheckReading(
     { kind: "checklist", task: owner, item: itemId, seq: check.seq }, checklist.state, reading?.read()?.checkSubject);
@@ -410,8 +409,12 @@ export function TabPlace({ id, within, drawable, children }: { id: string; withi
   // What changes in a tab already shown is taken up by the tab itself.
   const { shown } = useReadAppearance(drawable, id);
   const { kept, waited } = useKeptWhileWaiting(shown ? { id, within, children } : null, id, each => each.id, { wait: TAB_WAIT_MS });
+  // The one wait of this opening, for all that is drawn in it: a place inside a place goes on with the outer one's.
+  const outer = useContext(WaitFrom), opened = useRef<{ id: string; at: number }>(null), began = useRef<number>(undefined);
+  if (opened.current?.id !== id) opened.current = { id, at: outer() ?? performance.now() };
   // Once the wait ran out, the placeholder that takes the former tab's place stands at full.
-  const waitFrom = useCallback(() => waited ? 0 : undefined, [waited]);
+  began.current = shown ? undefined : waited ? 0 : opened.current.at;
+  const waitFrom = useCallback(() => began.current, []);
   return <WaitFrom.Provider value={waitFrom}>{kept?.within === within ? kept.children : children}</WaitFrom.Provider>;
 }
 
@@ -419,7 +422,8 @@ export function OpenTaskTabBody(props: TabBodyProps) {
   const { task, activeTab } = props;
   const fileEntry = useViewerEntry();
   const desk = useContext(DeskTabsContext);
-  const point = activeTab.kind === "checklist" ? activeTab.seq ?? "" : activeTab.kind === "check-catalog" ? `${activeTab.check ?? ""}:${activeTab.path ?? ""}` : "";
+  // Another point of the same check is the check's own to go on to (CheckStage).
+  const point = activeTab.kind === "check-catalog" ? `${activeTab.check ?? ""}:${activeTab.path ?? ""}` : "";
   return <TabPlace id={`${task}:${tabId(activeTab)}:${point}`} within={task} drawable={useTabDrawable(task, props.project, activeTab, desk)}>
     <TabBody {...props} fileEntry={fileEntry} />
   </TabPlace>;
@@ -673,13 +677,18 @@ function useCheckTabRead(taskId: string, itemId?: string): CheckStageChecklist {
   return { state: "pending" };
 }
 
+/** The check a tab is on: the one it names, or the task's first. */
+function useOpenedCheck(taskId: string, named: string) {
+  const checklist = useCheckTabRead(taskId, named);
+  return { checklist, itemId: named || (checklist.state === "ready" ? checklist.item?.id : undefined) };
+}
+
 function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
-  const checklist = useCheckTabRead(taskId, itemId);
-  const resolvedId = itemId || (checklist.state === "ready" ? checklist.item?.id : undefined);
+  const { checklist, itemId: resolvedId } = useOpenedCheck(taskId, itemId);
 
   if (resolvedId) {
     return (

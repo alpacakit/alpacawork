@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure, useReadAppearance } from "@/components/ui/loadable";
+import { ReadFailure, useReadAppearance, useTabWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
@@ -87,8 +87,10 @@ export function CheckStage({
   const checklistItem = checklist.state === "ready" ? checklist.item : undefined;
 
   // The header and history rail keep the last read while another point loads; the detail body shows only once all it is
-  // drawn from is here, and what changes in a point already shown is taken up in place.
-  const detailReady = useReadAppearance(drawable, String(target.seq ?? "")).shown && addressed;
+  // drawn from is here (or was waited for long enough), and what changes in a point already shown is taken up in place.
+  const pointKey = String(target.seq ?? "");
+  const waited = useTabWaited(!drawable && `point ${pointKey}`);
+  const detailReady = useReadAppearance(drawable || waited, pointKey).shown && addressed;
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);

@@ -9,12 +9,11 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import { Seg } from "@/components/ui/tabs";
 import { SearchInput } from "@/components/ui/search-input";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure, useReadAppearance, useReadFailure, useWaited } from "@/components/ui/loadable";
+import { ReadFailure, useReadAppearance, useReadFailure, useTabWaited, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { pathTree, useCatalogCheck, useCatalogDrawable, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
 import { ApiError } from "@/data/client";
-import { TAB_WAIT_MS } from "@/features/reader/deliverable-data";
 import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
@@ -68,7 +67,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   // Opened at a check, the list is first drawn with it open at its place; browsing meanwhile takes the list as it is.
   const [opening, setOpening] = useState(focus !== null);
   const drawable = useCatalogDrawable(projectId, view, opening) || focus === null;
-  const waited = useWaited(!drawable, TAB_WAIT_MS);
+  const waited = useTabWaited(!drawable);
   const arrived = useReadAppearance(drawable || waited).shown;
   // Let go only once the rows hold these reads themselves, so none is asked again.
   useEffect(() => { if (arrived) setOpening(false); }, [arrived]);

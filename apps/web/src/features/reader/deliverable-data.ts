@@ -265,12 +265,6 @@ export function unansweredFrameReads(
 /** How long what is here waits for the deliverable frames in it: past this, the frames come after it. */
 export const FRAMES_WAIT_MS = 300;
 
-/**
- * How long an opened tab waits to be drawn whole: past this, it is drawn as its parts arrive. Longer than the wait above,
- * since its reads follow one another and the tab before it stands in its place meanwhile.
- */
-export const TAB_WAIT_MS = 1_000;
-
 /** Whether a frame can be drawn whole: its reads are over, and the room of what it shows is known. */
 export const frameDrawable = (ref: ParsedDeliverableRef, from: FrameSource) =>
   !unansweredFrameReads(ref, from).length && cachedFrameMedia(ref, from).every(mediaMeasured);
@@ -286,7 +280,7 @@ export async function readFrame(
   if (wanted()) await Promise.all(cachedFrameMedia(ref, from).map(measureMedia));
 }
 
-/** Whether what stands around this frame can be drawn with it: the frame is whole, or has been waited for long enough. */
+/** Whether what stands around this frame can be drawn with it: the frame is whole, or no more of it can be read. */
 export function useFrameDrawable(ref: ParsedDeliverableRef | null, { reviews = true, compareWhole }: { reviews?: boolean; compareWhole?: boolean } = {}) {
   const queryClient = useQueryClient(), root = useWorkspaceInfo(info => info.root);
   const key = ref && JSON.stringify(ref);
@@ -297,10 +291,9 @@ export function useFrameDrawable(ref: ParsedDeliverableRef | null, { reviews = t
     if (drawable || !ref || !root) return;
     let current = true;
     const done = () => { if (current) setOver(key); };
-    const timer = setTimeout(done, TAB_WAIT_MS);
     void readFrame(ref, from, () => current, options =>
       queryClient.prefetchQuery(options as Parameters<QueryClient["prefetchQuery"]>[0])).then(done);
-    return () => { current = false; clearTimeout(timer); };
+    return () => { current = false; };
   }, [drawable, key, root, queryClient, reviews, compareWhole]);
   return drawable;
 }
