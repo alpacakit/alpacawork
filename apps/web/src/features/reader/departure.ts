@@ -132,6 +132,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // starting the departure.
   const pose = poseOf(card), { style, transform, carried, width, height, box } = pose;
   const reduced = reducedMotion(), paper = paperOf(card);
+  const off = letGo ? goingOff(answer, pose) : null, away = off?.away;
   // The overview beside it tells of the same card, so it goes over to the next one with it, not under the stamp.
   const beside = reduced ? null : [...document.querySelectorAll<HTMLElement>("[data-widget-right]")].find(each => !card.contains(each) && each.offsetWidth) ?? null;
   const besideBox = beside?.getBoundingClientRect(), besidePaper = beside && paperOf(beside);
@@ -221,7 +222,6 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     play(part("glyph"), [{ strokeDashoffset: LINE_OPEN }, { strokeDashoffset: 0 }], fast * 0.75, draw, turnCurve);
   }
   play(veil, [{ opacity: from?.veil ?? 0 }, { opacity: 1 }], 0, letGo ? fling / 3 : fast, outCurve);
-  const off = letGo ? goingOff(answer, pose) : null, away = off?.away;
   const left = off ? play(ghost, off.frames, 0, off.time, off.curve, off.away) : play(ghost, [{ opacity: 0 }], go, reduced ? fast : base, turnCurve, false);
   goOn(left);
   play(mark, [{ opacity: 1 }, { opacity: 0 }], go, letGo || reduced ? fast : fling, "linear", false);
