@@ -145,7 +145,8 @@ export const useDialogStore = create<DialogState>((set, get) => {
     settingsTab: SETTINGS_TABS[0],
     showSettingsTab: (tab) => navigate(() => set(({ dialog }) => ({ settingsTab: tab,
       ...dialog?.kind === "settings" && dialog.tab !== tab ? { dialog: { ...dialog, tab, focus: undefined } } : {} }))),
-    showProjectTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "project" ? { dialog: { ...dialog, tab } } : {})),
+    showProjectTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "project" && dialog.tab !== tab
+      ? { dialog: { ...dialog, tab, focus: undefined } } : {})),
     showSettingsAt: (address) => set((state) => {
       if (openSettingsAddress(state) === address) return state;
       const next = settingsAt(address);

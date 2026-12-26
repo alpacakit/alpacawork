@@ -17,7 +17,6 @@ import { SETTINGS_TITLE, settingsAddress, settingsAt, settingsSurfaceKind, useDi
 import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
-import { onReadingMove } from "@/features/reader/reading-move";
 import { useSettingsGuidance } from "./settings-guidance";
 
 const Surface = createContext<{ label: string; read: Map<string, number> }>({ label: "", read: new Map() });
@@ -98,9 +97,13 @@ export function SettingsBar({ children }: { children?: ReactNode }) {
   </header>;
 }
 
+/** What a person does in a page, after which its position is theirs: pressing, typing, scrolling, a form taking them to a field. */
+const ACTS = ["pointerdown", "keydown", "wheel", "focusin"] as const;
+
 /**
- * Puts each page back where it was read, again as its content arrives, until it stands there or the person moves on.
- * Meanwhile no scroll is noted: a page still short is cut to its end by the browser, which is no place the person read.
+ * Holds each page where it was read until the person acts in it, whatever its height does meanwhile: its content
+ * arrives, the last page's leaves. No scroll is noted while it is held: the browser cuts the position of a page that is
+ * still short, which is no place the person read.
  * An opening at one part of a page (`focus`) goes to that part instead.
  */
 function usePageScroll(box: RefObject<HTMLElement | null>) {
@@ -111,17 +114,26 @@ function usePageScroll(box: RefObject<HTMLElement | null>) {
     const area = box.current;
     if (!area || !page) return;
     const top = read.get(page) ?? 0;
-    const put = () => { area.scrollTop = top; placing = Math.abs(area.scrollTop - top) > 1; if (!placing) sizes.disconnect(); };
-    const sizes = new ResizeObserver(put);
-    let placing = !toPart;
-    if (placing) {
+    const sizes = new ResizeObserver(() => { area.scrollTop = top; });
+    let held = !toPart;
+    if (held) {
+      area.scrollTop = top;
       for (const child of area.children) sizes.observe(child);
-      put();
     }
-    const note = () => { if (!placing) read.set(page, area.scrollTop); };
+    const note = () => { if (!held) read.set(page, area.scrollTop); };
+    const release = (event: Event) => {
+      // Focus on the box itself is no act in the page.
+      if (event.type === "focusin" && event.target === area) return;
+      held = false;
+      sizes.disconnect();
+    };
     area.addEventListener("scroll", note, { passive: true });
-    const stop = onReadingMove(area, () => { placing = false; sizes.disconnect(); });
-    return () => { area.removeEventListener("scroll", note); stop(); sizes.disconnect(); };
+    for (const act of ACTS) area.addEventListener(act, release, { capture: true, passive: true });
+    return () => {
+      sizes.disconnect();
+      area.removeEventListener("scroll", note);
+      for (const act of ACTS) area.removeEventListener(act, release, true);
+    };
   }, [box, page, read, toPart]);
 }
 

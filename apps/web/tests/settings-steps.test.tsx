@@ -100,20 +100,31 @@ test("a step taken in the list beside the settings is no page of theirs: Back pa
   await shown(null);
 });
 
-test("a page is put back where it was read once its content is tall enough, and being cut short meanwhile is not noted", () => {
-  let grow = () => {}, room = 1000;
-  vi.stubGlobal("ResizeObserver", class { constructor(grown: () => void) { grow = grown; } observe() {} disconnect() { grow = () => {}; } });
+test("a page is held where it was read through every change of its height, until the person acts in it", () => {
+  let resized = () => {}, room = 1000;
+  vi.stubGlobal("ResizeObserver", class { constructor(notify: () => void) { resized = notify; } observe() {} disconnect() { resized = () => {}; } });
   const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><SettingsBody>page</SettingsBody></TestWorkspace>);
   const box = container.querySelector<HTMLElement>("[data-settings-face-scroll]")!;
   let top = 0;
   Object.defineProperty(box, "scrollTop", { get: () => top, set: (to: number) => { top = Math.min(to, room); fireEvent.scroll(box); } });
+  const resize = (to: number) => act(() => { room = to; if (top > room) box.scrollTop = room; resized(); });
   act(() => openSettings("policy"));
-  act(() => { box.scrollTop = 250; });
-  const visit = () => { act(() => dialogs().showSettingsTab("host")); expect(top).toBe(0); room = 40; act(() => dialogs().showSettingsTab("policy")); };
-  visit();
-  expect(top).toBe(40);
-  visit();
-  room = 1000;
-  act(() => grow());
+  act(() => { fireEvent.wheel(box); box.scrollTop = 250; });
+  act(() => dialogs().showSettingsTab("host"));
+  expect(top).toBe(0);
+  // The page left stands a moment longer, then this one's content comes in.
+  act(() => dialogs().showSettingsTab("policy"));
   expect(top).toBe(250);
+  resize(40);
+  expect(top).toBe(40);
+  resize(200);
+  act(() => dialogs().showSettingsTab("host"));
+  act(() => dialogs().showSettingsTab("policy"));
+  resize(1000);
+  expect(top).toBe(250);
+  // Pressing a row that opens leaves the page as it stands.
+  resize(100);
+  fireEvent.pointerDown(box.firstElementChild!);
+  resize(1000);
+  expect(top).toBe(100);
 });
