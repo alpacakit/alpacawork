@@ -75,7 +75,7 @@
     "coordinator": "コーディネーターの権限"
   },
   "maker": {
-    "unknown": "不明な変更元",
+    "unknown": "不明",
     "user": "あなた",
     "coordinator": "コーディネーター",
     "run": "エージェント",
