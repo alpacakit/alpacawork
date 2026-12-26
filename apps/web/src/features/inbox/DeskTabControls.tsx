@@ -3,7 +3,7 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEve
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
+import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
 import { closeDeskTab, deskModel, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
 import { startDeskDrag, type Caption } from "./desk-tab-drag";
@@ -12,7 +12,7 @@ type Menu = { entry: Entry; x: number; y: number };
 type MenuAction = { label: string; run: () => void; disabled?: boolean };
 const tabButton = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLButtonElement>('[data-desk-tab] [role="tab"]') : null;
 
-export function useDeskTabControls(task: string | null, entries: Entry[], layout: DeskLayout, tabs: TaskTabs) {
+export function useDeskTabControls(task: string | null, entries: Entry[], layout: DeskArrangement, tabs: TaskTabs) {
   const { t } = useTranslation("ui");
   const [menu, setMenu] = useState<Menu | null>(null);
   const [active, setActive] = useState(false);

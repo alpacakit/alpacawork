@@ -16,46 +16,53 @@ import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { useOnlyThisTask } from "./OnlyThisTask";
 import { groupOfCard } from "./overview-layout";
-import { cardLabel, stripButtonLabel, type Widget } from "./RightPanel";
+import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";
-import { runFigure, shortWorkTime, unreadFigure, type Figure, type FigureWord } from "./strip-figure";
+import { runFigure, shortWorkTime, unreadFigure, type Figure } from "./card-figure";
 import { inboxTip } from "./ui/tooltip";
 
-type FigureOf = (task: string, card: Widget) => Figure | undefined;
-/** Most cards' figures come with their records; what a card reads itself, the strip reads the same way. */
-const useCardFigure: FigureOf = (_task, card) => card.figure;
-
-const useStatsFigure: FigureOf = (task) => {
-  const { t } = useTranslation("tree"), { i18n } = useTranslation();
-  const stats = useTaskRunStats(task, "self").query.data?.stats;
-  const ms = useLiveWorkTime(stats?.ms ?? 0, stats?.runningSince ?? NEVER);
-  return stats && { value: shortWorkTime(ms, i18n.language), says: [{ text: workTimeWords(ms, t) }] };
-};
 const NEVER: readonly number[] = [];
 
-const useAutomationsFigure: FigureOf = (task) => {
-  const { latestRuns } = useAutomationsBeside(task, useOnlyThisTask("automations"));
-  return latestRuns && runFigure(latestRuns);
+type StripButtonProps = {
+  task: string; card: Widget; fresh: number; peek: boolean; busy: boolean;
+  onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
 };
 
-const useChangesFigure: FigureOf = (task) => {
+/** Most cards' figures come with their records; what a card reads itself, its button reads the same way. */
+const StripCard = memo(function StripCard(props: StripButtonProps) {
+  if (groupOfCard(props.card.key) !== undefined) return <GroupButton {...props} />;
+  switch (props.card.key) {
+    case "stats": return <StatsButton {...props} />;
+    case "automations": return <AutomationsButton {...props} />;
+    case "changes": return <ChangesButton {...props} />;
+    default: return <StripButton {...props} figure={props.card.figure} />;
+  }
+});
+
+function StatsButton(props: StripButtonProps) {
+  const { t } = useTranslation("tree"), { i18n } = useTranslation();
+  const stats = useTaskRunStats(props.task, "self").query.data?.stats;
+  const ms = useLiveWorkTime(stats?.ms ?? 0, stats?.runningSince ?? NEVER);
+  return <StripButton {...props} figure={stats && { value: shortWorkTime(ms, i18n.language), says: [{ of: "text", text: workTimeWords(ms, t) }] }} />;
+}
+
+function AutomationsButton(props: StripButtonProps) {
+  const { latestRuns } = useAutomationsBeside(props.task, useOnlyThisTask("automations"));
+  return <StripButton {...props} figure={latestRuns && runFigure(latestRuns)} />;
+}
+
+function ChangesButton(props: StripButtonProps) {
+  const { task } = props;
   const project = useViewStore((state) => state.project), only = useOnlyThisTask(CHANGES_TAB);
   const { data } = useChangeHistorySummary(only ? { taskTree: task } : { project }, useTaskChangeVersion(task));
   const lines = useMemo(() => historyLines(data?.latest ?? []), [data]), unread = lines.filter(isUnread).length;
-  return data && unreadFigure(unread, unread === lines.length && data.settings > lines.length);
-};
+  return <StripButton {...props} figure={data && unreadFigure(unread, unread === lines.length && data.settings > lines.length)} />;
+}
 
-const useGroupFigure: FigureOf = (task, card) => {
-  const { lines, more } = useGroupDay(task, groupOfCard(card.key)!);
-  return lines && unreadFigure(lines.filter(isUnread).length, more);
-};
-
-const figureOf = (key: InboxSectionKey): FigureOf =>
-  groupOfCard(key) !== undefined ? useGroupFigure
-    : key === "stats" ? useStatsFigure
-    : key === "automations" ? useAutomationsFigure
-    : key === "changes" ? useChangesFigure
-    : useCardFigure;
+function GroupButton(props: StripButtonProps) {
+  const { lines, more, before } = useGroupDay(props.task, groupOfCard(props.card.key)!);
+  return <StripButton {...props} figure={lines && unreadFigure(lines.filter(isUnread).length, more, before.data?.unread)} />;
+}
 
 /** The folded Overview: a button for each card in view, with what the reader would open it for. */
 export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
@@ -69,7 +76,7 @@ export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
-    {task && widgets.map((card) => <StripButton key={card.key} task={task} card={card} useFigure={figureOf(card.key)}
+    {task && widgets.map((card) => <StripCard key={card.key} task={task} card={card}
       fresh={busy ? 0 : fresh(card.key)} peek={peek} busy={busy} onOpen={onOpen} />)}
   </div>;
 }
@@ -81,27 +88,10 @@ const TONE = {
 /** A button that carries a figure: the icon over it, from the top of a taller cell. */
 const FIGURE_CELL = "h-(--layout-strip-cell-h) flex-col justify-start gap-0.5 pt-1.5";
 
-const StripButton = memo(function StripButton({ task, card, useFigure, fresh, peek, busy, onOpen }: {
-  task: string; card: Widget; useFigure: FigureOf; fresh: number; peek: boolean; busy: boolean;
-  onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
-}) {
+function StripButton({ card, figure, fresh, peek, busy, onOpen }: StripButtonProps & { figure: Figure | undefined }) {
   const { t } = useTranslation("ui");
-  const figure = useFigure(task, card), shown = busy ? undefined : figure;
-  const words = (word: FigureWord) => {
-    if ("text" in word) return word.text;
-    const { n } = word;
-    switch (word.of) {
-      case "failed": return t("inbox.strip.failed", { n });
-      case "turn": return t("inbox.strip.turn", { n });
-      case "waitsFor": return t("inbox.strip.waitsFor", { n });
-      case "failedRuns": return t("inbox.strip.failedRuns", { n });
-      case "running": return t("inbox.strip.running", { n });
-      case "unread": return t("inbox.strip.unread", { n });
-    }
-  };
-  const arrived = formatBadgeCount(fresh);
-  const says = [...shown?.says.map(words) ?? [], ...arrived ? [t("inbox.strip.fresh", { n: arrived })] : []];
-  const label = [busy ? cardLabel(card, t) : stripButtonLabel(card, t), says.join(" · ")].filter(Boolean).join(" ");
+  const shown = busy ? undefined : figure, arrived = formatBadgeCount(fresh);
+  const label = [countedLabel(card, shown, t), arrived && t("inbox.strip.fresh", { n: arrived })].filter(Boolean).join(shown ? " · " : " ");
   const tone = shown?.tone, colour = tone && TONE[tone];
   return <Button type="button" variant="quiet" size="icon" data-inbox-strip-card={card.key} data-tone={tone}
     className={cn("relative", figure && FIGURE_CELL)} onClick={(event) => onOpen(card.key, event)}
@@ -110,4 +100,4 @@ const StripButton = memo(function StripButton({ task, card, useFigure, fresh, pe
     {figure && <span aria-hidden="true" data-strip-figure className={cn("text-center text-micro font-medium whitespace-nowrap tabular-nums", colour ?? "text-muted")}>{shown?.value}</span>}
     {arrived && <span aria-hidden="true" data-strip-fresh className="absolute end-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-medium text-on-accent tabular-nums">{arrived}</span>}
   </Button>;
-});
+}

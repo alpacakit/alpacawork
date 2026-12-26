@@ -12,7 +12,8 @@ import { useHistoryArrival } from "./history-arrival";
 import { PhoneItemPanels } from "./PhoneItemPanels";
 import { PhoneTabRow, type PhoneView } from "./PhoneTabRow";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
-import { cardLabel, stripButtonLabel } from "./RightPanel";
+import { countFigure, saidOf } from "./card-figure";
+import { cardLabel, countedLabel } from "./RightPanel";
 import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
 import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
@@ -57,7 +58,6 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
   head: HTMLElement | null;
 }) {
   const { t } = useTranslation("ui");
-  const { t: reader } = useTranslation("reader");
   const { data, read, overview } = useTaskOverview(task, open && !panel);
   const { widgets, checklist } = read.content;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
@@ -78,56 +78,26 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
   };
   useInboxTabEscape(open && !panel, () => onChange(false));
 
-  // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
+  // The first two cards that count something, in desktop order, always labelled in words. The dependencies count them all here.
   // Say a task's figures once its cards are all here, not the ones that arrive first, and keep them while more is read.
   const whole = useRef<{ task: string; widgets: typeof widgets }>(undefined);
   if (read.complete) whole.current = { task: task.id, widgets };
   const summaryItems = (whole.current?.task === task.id ? whole.current.widgets : [])
     .flatMap(card => {
-      if (card.brief && card.figure) return [{ card, brief: card.brief }];
-      if (card.key === "dependencies" && card.count) {
-        return [{ card, brief: { value: card.count > 99 ? "99+" : String(card.count) } }];
-      }
-      return [];
+      const figure = card.key === "dependencies" ? card.count ? countFigure(card.count) : undefined : card.figure;
+      return figure ? [{ card, figure }] : [];
     })
     .slice(0, 2);
 
-  const summaryText = summaryItems.map(({ card, brief }) =>
-    card.key === "dependencies"
-      ? `${reader("entries.dependencies")} ${brief.value}`
-      : stripButtonLabel(card, t),
-  ).join(" · ");
+  const summaryText = summaryItems.map(({ card, figure }) => countedLabel(card, figure, t)).join(" · ");
 
-  const renderSummaryItem = (entry: (typeof summaryItems)[number]) => {
-    const { card, brief } = entry;
-    switch (card.key) {
-      case "checklist":
-        return (
-          <span data-figure="checklist" data-tone={brief.tone}>
-            <Icon name={brief.tone === "ng" ? CHECK_MARK.ng : "checks"} />
-            <span>{t("inbox.right.ok", { n: brief.value })}</span>
-            {brief.ng ? <strong>{t("inbox.right.ng", { n: brief.ng })}</strong> : null}
-          </span>
-        );
-      case "family":
-        return (
-          <span data-figure="family" data-tone={brief.tone}>
-            <span>{card.progress ? t("inbox.widgets.children", { done: card.progress.done, n: card.progress.total }) : brief.value}</span>
-          </span>
-        );
-      case "dependencies":
-        return (
-          <span data-figure="dependencies">
-            <span>{reader("entries.dependencies")} {brief.value}</span>
-          </span>
-        );
-      default:
-        return (
-          <span data-figure={card.key} data-tone={brief.tone}>
-            <span>{cardLabel(card, t)} {brief.value}</span>
-          </span>
-        );
-    }
+  const renderSummaryItem = ({ card, figure }: (typeof summaryItems)[number]) => {
+    const { tone } = figure, ng = saidOf(figure, "ng", t);
+    return <span data-figure={card.key} data-tone={tone}>
+      {card.key === "checklist" && <Icon name={tone === "ng" ? CHECK_MARK.ng : "checks"} />}
+      <span>{saidOf(figure, "ok", t) ?? saidOf(figure, "children", t) ?? `${cardLabel(card, t)} ${figure.value}`}</span>
+      {ng && <strong>{ng}</strong>}
+    </span>;
   };
 
   return <div data-phone-details data-inbox-controls data-phone-reading={open ? "inline" : undefined}>

@@ -1,9 +1,18 @@
-/** The least each part keeps beside the others, in px; workbench.css lays them out by the same figures. */
-const LIST = 240;
-const COLUMN = 400;
-const OVERVIEW = 280;
+/** The least each part keeps beside the others, in px. The grid lays them out by these same figures (`columnMeasures`). */
+const LIST_MIN = 240;
+export const COLUMN_MIN = 400;
+const OVERVIEW_MIN = 280;
 const STRIP = 44;
 const GAP = 8;
+
+/** The figures as workbench.css reads them, set on <main>. */
+export const columnMeasures = {
+  "--layout-left-min": `${LIST_MIN}px`,
+  "--layout-column-min": `${COLUMN_MIN}px`,
+  "--layout-overview-min": `${OVERVIEW_MIN}px`,
+  "--layout-strip-w": `${STRIP}px`,
+  "--desk-gutter": `${GAP}px`,
+};
 
 /** `two`: the desk has tabs in both columns. `overview`: a task's Overview stands at the end. `pinned`: the person keeps it open. */
 export type ColumnsWanted = { two: boolean; overview: boolean; pinned: boolean };
@@ -17,10 +26,10 @@ export type ColumnsFit = { oneColumn: boolean; placement: OverviewPlacement };
  */
 export function fitColumns(room: number, { two, overview, pinned }: ColumnsWanted): ColumnsFit {
   const fits = (columns: number, side: number) =>
-    room >= LIST + columns * COLUMN + side + GAP * (columns + (side ? 1 : 0));
+    room >= LIST_MIN + columns * COLUMN_MIN + side + GAP * (columns + (side ? 1 : 0));
   return {
     oneColumn: !fits(2, overview ? STRIP : 0),
-    placement: overview && !fits(two ? 2 : 1, OVERVIEW) ? "compact" : pinned ? "pinned" : "strip",
+    placement: overview && !fits(two ? 2 : 1, OVERVIEW_MIN) ? "compact" : pinned ? "pinned" : "strip",
   };
 }
 

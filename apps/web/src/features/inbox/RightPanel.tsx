@@ -52,8 +52,9 @@ import { deskModel, useVisibleTaskTab } from "./desk-tabs";
 import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { OnlyThisTask } from "./OnlyThisTask";
 import { RightDock } from "./RightDock";
+import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
-import { capCount, checkFigure, childFigure, waitFigure, type Figure } from "./strip-figure";
+import { checkFigure, childFigure, countFigure, figureWord, saidOf, waitFigure, type Figure } from "./card-figure";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
@@ -93,25 +94,16 @@ type Item =
 type DependencyRole = "waitsFor" | "waiter" | "done";
 type Lists = ReturnType<typeof useSideTaskData>["lists"];
 
-/** A card's count as its button's name and the phone's summary say it. */
-type WidgetBrief = {
-  value: string;
-  tone?: "ng" | "done";
-  ng?: number;
-};
-
 /** What a part of a share bar says: a check's verdict, or the look of a child task. */
 type PartTone = "ok" | "ng" | "unchecked" | "working" | "turn" | "error";
 type BarPart = { tone: PartTone; share: number };
 
 /**
- * What a card says while it stands folded (the phone's details): figures for its heading's line, how its records
+ * What a card says while it stands folded (the phone's details), beside its figure on the heading's line: how its records
  * divide, and the few records it names. A record that needs attention is named first; one named only because the
  * card has nothing wrong is `quiet`.
  */
 export type Gist = {
-  /** Checks: how many passed out of all, and how many failed. */
-  tally?: { ok: string; ng: number };
   bar?: BarPart[];
   lines: Line[];
 };
@@ -134,14 +126,11 @@ export type Widget = {
   /** A group's, which the reader named. */
   name?: string;
   count?: number;
-  brief?: WidgetBrief;
-  /** What the strip shows of it. Cards that read their own records have theirs from `OverviewStrip`. */
+  /** What it counts, for every place that tells it. Cards that read their own records have theirs from `OverviewStrip`. */
   figure?: Figure;
   /** Set on the cards the phone folds; a card without one always shows whole. */
   gist?: Gist;
   summary: Summary;
-  /** The task tree's card: how many of the task's children are finished; absent when it has none. */
-  progress?: { done: number; total: number };
   rows: Item[];
   rest: Item[];
   folded: Item[];
@@ -252,9 +241,6 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
-    const { ok, ng } = checklist.summary;
-    const total = countChecks(checklist.summary);
-    const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : total > 0 && ok === total ? "done" : undefined;
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item })))
@@ -267,10 +253,8 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     list.push(
       widget("checklist", shown, {
         folded,
-        brief: { value: `${capCount(ok)}/${capCount(total)}`, ...(tone ? { tone } : {}), ...(ng > 0 ? { ng } : {}) },
         figure: checkFigure(checklist.summary),
         gist: {
-          tally: { ok: `${capCount(ok)}/${capCount(total)}`, ng },
           bar: checkShares(checklist.summary),
           lines: gistLines(all, 0),
         },
@@ -291,8 +275,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     list.push(
       widget("artifacts", ordered, {
         count: deliverableEntities.length,
-        brief: { value: capCount(deliverableEntities.length) },
-        figure: { value: capCount(deliverableEntities.length), says: [] },
+        figure: countFigure(deliverableEntities.length),
         gist: { lines: gistLines(ordered, 1) },
         summary: summaryOf(ordered),
         signature: signatureOf(ordered, (entry) => (entry.kind === "deliverable" ? `${entry.item.latest ?? 0}:${entry.item.updated_at ?? ""}` : "")),
@@ -305,8 +288,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     list.push(
       widget("artifacts", newest, {
         count: deliverables.length,
-        brief: { value: capCount(deliverables.length) },
-        figure: { value: capCount(deliverables.length), says: [] },
+        figure: countFigure(deliverables.length),
         gist: { lines: gistLines(newest, 1) },
         summary: summaryOf(newest),
         signature: signatureOf(newest, (entry) => (entry.kind === "file" ? (entry.file.revision ?? entry.file.at) : "")),
@@ -334,8 +316,6 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     list.push(
       widget("family", [], counted
         ? {
-            progress,
-            brief: { value: `${capCount(progress.done)}/${capCount(progress.total)}`, ...(progress.done === progress.total ? { tone: "done" as const } : {}) },
             figure: childFigure(progress, going.filter((child) => childRank(child) === 0).length, going.filter((child) => childRank(child) === 1).length),
             gist: { bar: childShares(progress, going), lines: gistLines(pressing, 0) },
           }
@@ -583,8 +563,12 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { pl
     [task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError],
   );
   return openData ? <TaskRightPanel placement={placement} data={openData} />
-    : <RightDock placement={placement} opened="" strip={() => null}>{null}</RightDock>;
+    : <EmptyRightDock placement={placement} />;
 });
+
+function EmptyRightDock({ placement }: { placement: OverviewPlacement }) {
+  return <RightDock placement={placement} interaction={useRightPeek(placement === "pinned", "")}>{null}</RightDock>;
+}
 
 /**
  * What the Overview shows while a task is read, wherever it stands: another task's last complete cards until the shared
@@ -622,10 +606,10 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
   const opened = store((state) => `${id}:${maxLastUsed((state.tasks[id] ?? emptyTabs).open)}`);
   // The strip's icons keep their places while the task is read, without the figures of the task left (its `busy`).
   const widgets = held?.widgets ?? EMPTY_WIDGETS;
-  const [open, setOpen] = useState(placement === "pinned");
-  const arrivals = useArrivals(shown?.task, widgets, open);
-  return <RightDock placement={placement} opened={opened} onOpenChange={setOpen}
-    strip={({ peek, openSection }) => <OverviewStrip task={held?.task.id} widgets={widgets} fresh={arrivals.fresh} peek={peek} busy={busy} onOpen={openSection} />}>
+  const interaction = useRightPeek(placement === "pinned", opened);
+  const arrivals = useArrivals(shown?.task, widgets, interaction.mode !== "closed");
+  return <RightDock placement={placement} interaction={interaction}
+    strip={<OverviewStrip task={held?.task.id} widgets={widgets} fresh={arrivals.fresh} peek={interaction.peek} busy={busy} onOpen={interaction.openSection} />}>
     <div ref={measureScrollGutter} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={busy || undefined} inert={busy}>
       <OverviewCards shown={shown} arrived={arrivals.arrived} waited={waited} />
     </div>
@@ -661,22 +645,9 @@ export function cardLabel({ key, name }: Pick<Widget, "key" | "name">, t: Words)
 }
 
 /** "Children 1/2 done", for the tree's heading and its strip button; nothing for a task without children. */
-const childrenWords = (card: Pick<Widget, "progress">, t: Words) =>
-  card.progress ? t("inbox.widgets.children", { done: card.progress.done, n: card.progress.total }) : undefined;
-
-export function stripButtonLabel(card: Pick<Widget, "key" | "name" | "brief" | "progress">, t: Words) {
-  const title = cardLabel(card, t);
-  const children = childrenWords(card, t);
-  if (children) return `${title} ${children}`;
-  const { brief } = card;
-  if (!brief) return title;
-  if (card.key === "checklist") {
-    const ok = t("inbox.right.ok", { n: brief.value });
-    return brief.ng
-      ? `${title} ${ok} · ${t("inbox.right.ng", { n: brief.ng })}`
-      : `${title} ${ok}`;
-  }
-  return `${title} ${brief.value}`;
+/** A card's name with all it counts: its strip button's, and the phone's summary read out. */
+export function countedLabel(card: Pick<Widget, "key" | "name">, figure: Figure | undefined, t: Words): string {
+  return [cardLabel(card, t), figure?.says.map((word) => figureWord(word, t)).join(" · ")].filter(Boolean).join(" ");
 }
 
 /** A section with nothing to list says so on the pane's line. */
@@ -823,9 +794,9 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
 }) {
   const { t } = useTranslation("ui");
   const tree = <FamilyTree root={root} current={taskId} index={index} onPick={openTaskLink} phone={phone} />;
-  if (phone) return <PhoneSection card={card} label={label} count={childrenWords(card, t)}>{tree}</PhoneSection>;
+  if (phone) return <PhoneSection card={card} label={label} count={saidOf(card.figure, "children", t)}>{tree}</PhoneSection>;
   return (
-    <DeskCard taskId={taskId} card={card} label={label} count={childrenWords(card, t)}>
+    <DeskCard taskId={taskId} card={card} label={label} count={saidOf(card.figure, "children", t)}>
       {tree}
     </DeskCard>
   );
@@ -1125,9 +1096,9 @@ function SummaryCard({ taskId, card, label, arrived }: { taskId: string; card: W
   const lines = [...summary.lines, ...summary.rest];
   const news = [...card.rows, ...card.rest, ...card.folded].filter((item) => arrived(card.key, item.key));
   const checks = card.key === "checklist";
-  const count = checks ? (summary.bar?.length ? card.brief && t("inbox.right.ok", { n: card.brief.value }) : t("inbox.widgets.empty")) : card.count;
+  const count = checks ? (summary.bar?.length ? saidOf(card.figure, "ok", t) : t("inbox.widgets.empty")) : card.count;
   return (
-    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={card.brief?.ng}
+    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
       gear={checks && <CheckCatalogButton taskId={taskId} />}>
       {(!!summary.bar?.length || lines.length > 0) && <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} />}
@@ -1368,11 +1339,11 @@ function opensOf(key: InboxSectionKey): CardTab | undefined {
 
 type SectionProps = {
   taskId: string;
-  card: Pick<Widget, "key" | "icon" | "gist">;
+  card: Pick<Widget, "key" | "icon" | "gist" | "figure">;
   label: string;
   count?: ReactNode;
   /** How many of its checks fail, said after the count on a computer. */
-  ng?: number;
+  ng?: string;
   /** Said in place of the count while the card stands folded on a computer. */
   brief?: ReactNode;
   /** It holds a record the reader has yet to see, which it says while folded, and unfolded too when none of its lines is that record. */
@@ -1417,7 +1388,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
             {(counted !== undefined || !!ng) && (
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
-                {!!ng && <span data-widget-ng className="flex-none">{t("inbox.right.ng", { n: ng })}</span>}
+                {ng && <span data-widget-ng className="flex-none">{ng}</span>}
               </span>
             )}
           </span>
@@ -1497,7 +1468,7 @@ function PhoneSection({ card, label, count, unread, action, children }: Pick<Sec
         icon={card.icon}
         label={label}
         count={count}
-        figure={<GistFigure gist={gist} hidden={open} />}
+        figure={<GistFigure figure={card.figure} hidden={open} />}
         fresh={!open && unread?.some((key) => !gist.lines.some(({ item }) => item.key === key))}
         fold={{ open, toggle: () => setOpen((prev) => !prev) }}
         action={action}
@@ -1573,14 +1544,14 @@ function ShareBar({ parts }: { parts: readonly BarPart[] }) {
  * What a folded card says on its heading's line; unfolded, its rows say the same in full, so it fades away and is no
  * longer read out either.
  */
-function GistFigure({ gist, hidden }: { gist: Gist; hidden: boolean }) {
+function GistFigure({ figure, hidden }: { figure: Figure | undefined; hidden: boolean }) {
   const { t } = useTranslation("ui");
-  const { tally } = gist;
-  if (!tally) return null;
+  const ok = saidOf(figure, "ok", t), ng = saidOf(figure, "ng", t);
+  if (!ok) return null;
   return (
     <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-2 tabular-nums">
-      {tally.ng > 0 && <span data-widget-ng>{t("inbox.right.ng", { n: tally.ng })}</span>}
-      <span data-widget-caption-count>{t("inbox.right.ok", { n: tally.ok })}</span>
+      {ng && <span data-widget-ng>{ng}</span>}
+      <span data-widget-caption-count>{ok}</span>
     </span>
   );
 }

@@ -34,7 +34,7 @@
 
   /* The list, the desk's one or two columns and the Overview, inset by --layout-gutter. The list and a pinned Overview
      each keep one width; the desk takes the rest, in halves until its border is moved. Which of them stand side by side
-     is column-fit.ts's, by the same least widths. */
+     is column-fit.ts's, which also gives the least widths, the strip's and the gutter. */
   [data-page][data-inbox="columns"] main#main {
     container-type: inline-size;
     /* Default list width leaves the desk room for two columns (374 at 1440). */
@@ -44,7 +44,7 @@
     --layout-mid-min: var(--layout-column-min);
     --layout-side-min: 0px;
     --layout-left-track: clamp(var(--layout-left-min), var(--layout-left-w), calc(var(--layout-stage-w) - var(--layout-side-min) - var(--layout-mid-min)));
-    --layout-overview-track: clamp(var(--layout-right-min), var(--layout-overview-w), calc(var(--layout-stage-w) - var(--layout-left-track) - var(--layout-mid-min)));
+    --layout-overview-track: clamp(var(--layout-overview-min), var(--layout-overview-w), calc(var(--layout-stage-w) - var(--layout-left-track) - var(--layout-mid-min)));
     --layout-cols: var(--layout-left-track) minmax(0, 1fr) var(--layout-desk-cols,) var(--layout-side-col,);
     gap: 0;
     padding: 0;
@@ -59,7 +59,7 @@
     --desk-side: 1;
   }
   [data-page][data-inbox="columns"] main#main[data-inbox-overview="pinned"] {
-    --layout-side-min: var(--layout-right-min);
+    --layout-side-min: var(--layout-overview-min);
     --layout-side-col: var(--layout-overview-track);
     --desk-side: 1;
   }
@@ -76,7 +76,6 @@
 
   /* The task desk has an outline per pane. The grid tracks and their resize bands share one gutter. */
   [data-page][data-inbox="columns"] main#main[data-inbox-desk] {
-    --desk-gutter: --spacing(2);
     --layout-stage-w: calc(100% - var(--desk-gutter) * (1 + var(--desk-second, 0) + var(--desk-side, 0)));
     column-gap: var(--desk-gutter);
   }
@@ -160,7 +159,7 @@
   /* While unpinned, the Overview slides out to the start side over the desk while staying clipped at the strip's end edge. */
   [data-inbox] main#main > [data-inbox-side="strip"] {
     --layout-overview-w: inherit;
-    --layout-peek-w: clamp(var(--layout-right-min), var(--layout-overview-w), 50cqi);
+    --layout-peek-w: clamp(var(--layout-overview-min), var(--layout-overview-w), 50cqi);
     z-index: var(--layer-inbox-peek);
     overflow: visible;
     clip-path: inset(0 0 0 calc(-1 * (var(--layout-peek-w) + var(--layout-strip-w) + --spacing(8))));

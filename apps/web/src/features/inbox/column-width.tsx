@@ -4,7 +4,7 @@ import { ResizeEdge } from "@/components/ui/resize-edge";
 import { useWidthBucket } from "@/lib/element-width";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { fitColumns, sameFit, type ColumnsWanted } from "./column-fit";
+import { columnMeasures, fitColumns, sameFit, type ColumnsWanted } from "./column-fit";
 import { overviewPin, pixels } from "./preferences";
 
 /**
@@ -50,7 +50,7 @@ export function useColumns(main: RefObject<HTMLElement | null>, wanted: Omit<Col
   const right = useDeviceValue(widthFor("right", desk));
   const overview = useDeviceValue(WIDTH.overview);
   const style = useMemo<CSSProperties>(() => {
-    const vars: Record<string, string> = {};
+    const vars: Record<string, string> = { ...columnMeasures };
     if (left !== null) vars[VARIABLE.left] = `${left}px`;
     if (right !== null) vars[VARIABLE.right] = `${right}px`;
     if (overview !== null) vars[VARIABLE.overview] = `${overview}px`;

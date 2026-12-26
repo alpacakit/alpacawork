@@ -2,6 +2,7 @@ import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 import { columnOf, drawnDesk, emptyTabs, MIN_SLOT_HEIGHT, moveTab, opposite, planSplit, tabsAt, topOf, visibleSlots, type MoveTarget } from "./desk-layout";
 import { deskModel, moveDeskTab } from "./desk-tabs";
+import { COLUMN_MIN } from "./column-fit";
 import type { Column, Slot } from "./tab-kinds";
 
 export type Caption = "dropHere" | "dropUp" | "dropDown" | "dropRight" | "dropCenter";
@@ -27,7 +28,11 @@ function edgeDrop(x: number, y: number, column: Column, main: HTMLElement): Drop
   const boundary = column === "center" ? (rtl ? list.left - gap : list.right + gap) : end;
   const inward = fromLeft ? x - boundary : boundary - x;
   if (y < list.top || y >= list.bottom || Math.abs(inward) > 160 || (column === "center" && inward < 0)) return;
-  const width = column === "right" ? Math.min(360, Math.max(280, innerWidth * 0.22)) : 360;
+  // As the grid will draw the two (workbench.css): the right column at the person's width, else half of the room.
+  const room = Math.abs(end - (rtl ? list.left - gap : list.right + gap)) - gap;
+  const kept = parseFloat(style.getPropertyValue("--layout-right-w")) || room / 2;
+  const right = Math.max(COLUMN_MIN, Math.min(kept, room - COLUMN_MIN));
+  const width = column === "right" ? right : Math.max(COLUMN_MIN, room - right);
   const box = new DOMRect(fromLeft ? boundary : boundary - width, list.top, width, list.height);
   return { target: { at: topOf(column) }, box: inset(box), edge: fromLeft ? -120 : 120, caption: column === "right" ? "dropRight" : "dropCenter" };
 }
@@ -35,7 +40,8 @@ function edgeDrop(x: number, y: number, column: Column, main: HTMLElement): Drop
 function hit(x: number, y: number, id: string, main: HTMLElement, task: string): Drop | undefined {
   const { store, preferences } = deskModel(task);
   const { tasks, oneColumn } = store.getState();
-  const { layout, tabs } = drawnDesk(preferences.get(), tasks[task] ?? emptyTabs, oneColumn);
+  const saved = preferences.get(), all = tasks[task] ?? emptyTabs;
+  const { layout, tabs } = drawnDesk(saved, all, oneColumn);
   const element = document.elementFromPoint(x, y);
   if (!element || !main.contains(element)) return;
   const edge = !layout.maximized && !oneColumn && (
@@ -76,10 +82,11 @@ function hit(x: number, y: number, id: string, main: HTMLElement, task: string):
     const split = y >= barBottom + 24 && ratio >= 0 && ratio < 0.15 ? "top" : ratio > 0.5 ? "bottom" : null;
     if (split) {
       const target = { column, split } as const;
-      const plan = planSplit(layout, tabs, id, target);
+      const plan = planSplit(saved, all, id, target, oneColumn);
       if (plan) {
-        const result = moveTab(layout, { [task]: tabs }, task, id, target);
-        const remaining = visibleSlots(result.layout, result.tasks[task] ?? emptyTabs);
+        const result = moveTab(saved, { [task]: all }, task, id, target, oneColumn);
+        const next = drawnDesk(result.layout, result.tasks[task] ?? emptyTabs, oneColumn);
+        const remaining = visibleSlots(next.layout, next.tabs);
         const other = opposite(column);
         const removed = remaining.every(at => columnOf(at) !== other)
           ? main.querySelector(`[data-desk-column="${other}"]`)?.getBoundingClientRect()

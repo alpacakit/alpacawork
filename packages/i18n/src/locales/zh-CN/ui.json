@@ -580,6 +580,7 @@
       "failedRuns": "失败的运行 {{n}}",
       "running": "运行中 {{n}}",
       "unread": "未读 {{n}}",
+      "unreadBefore": "前几天有未读",
       "fresh": "新内容 {{n}}"
     }
   }

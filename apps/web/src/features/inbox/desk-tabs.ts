@@ -8,7 +8,7 @@ import { layerName } from "@/features/analysis/place";
 import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, moveTabInOneColumn, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs } from "./analysis-desk-address";
 import { openedFaceTab } from "./desk-reader-address";
@@ -251,10 +251,13 @@ export function moveDeskTab(task: string, id: string, target: MoveTarget) {
     const { store, preferences } = deskModel(task);
     const layout = preferences.get();
     const state = store.getState();
-    const change = (state.oneColumn ? moveTabInOneColumn : moveTab)(layout, state.tasks, task, id, target);
+    const change = moveTab(layout, state.tasks, task, id, target, state.oneColumn);
     applyArrangement(change, task);
     const moved = change.tasks[task]?.open.find((entry) => entry.id === id);
-    if (moved && !("merge" in target) && !isFixedKind(moved.ref.kind)) addressTab(task, moved);
+    if (moved && !("merge" in target)) {
+      selectDeskTab(task, moved);
+      if (!isFixedKind(moved.ref.kind)) addressTab(task, moved);
+    }
     focusDeskTab(id);
   }, { bound: true, write: "over" });
 }

@@ -597,6 +597,7 @@
       "failedRuns": "Failed runs {{n}}",
       "running": "Running {{n}}",
       "unread": "Unread {{n}}",
+      "unreadBefore": "Unread from earlier days",
       "fresh": "New {{n}}"
     }
   }

@@ -1,7 +1,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { closeTab, defaultAnalysisLayout, defaultLayout, drawnDesk, emptyTabs, moveTab, moveTabInOneColumn, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { closeTab, defaultAnalysisLayout, defaultLayout, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
@@ -176,16 +176,26 @@ test("one column draws both: the last tab chosen is in front, an opened item cov
   expect(shownAt(layout, back, "right.top")?.id).toBe("deliverable:D1");
 });
 
-test("arranging tabs in one column keeps every one of them", () => {
+test("arranging tabs in one column changes their order there, and a wider window still has its two columns", () => {
   const layout = defaultLayout();
   let tabs = emptyTabs;
   for (const n of [1, 2, 3, 4, 5]) {
     tabs = openTab(layout, tabs, { ...deliverable, deliverableId: `D${n}` }, { at: n < 3 ? "center.top" : "right.top", now: n }).tabs;
   }
-  const moved = moveTabInOneColumn(layout, { T1: tabs }, "T1", "deliverable:D3", { column: "center", split: "bottom" });
-  expect(tabsAt(moved.layout, moved.tasks.T1!, "center.bottom").map(({ id }) => id)).toEqual(["deliverable:D3"]);
-  expect(tabsAt(moved.layout, moved.tasks.T1!, "center.top")).toHaveLength(5);
-  expect(visibleSlots(moved.layout, moved.tasks.T1!)).toEqual(["center.top", "center.bottom"]);
+  const ids = (change: ReturnType<typeof moveTab>, at: "center.top" | "center.bottom" | "right.top", oneColumn: boolean) => {
+    const seen = drawnDesk(change.layout, change.tasks.T1!, oneColumn);
+    return tabsAt(seen.layout, seen.tabs, at).map(({ id }) => id.replace("deliverable:", ""));
+  };
+  const last = moveTab(layout, { T1: tabs }, "T1", "deliverable:D1", { at: "center.top" }, true);
+  expect(ids(last, "center.top", true)).toEqual(["history", "D2", "D3", "D4", "D5", "D1"]);
+  expect([ids(last, "center.top", false), ids(last, "right.top", false)]).toEqual([["history", "D2", "D1"], ["D3", "D4", "D5"]]);
+  const first = moveTab(last.layout, last.tasks, "T1", "deliverable:D5", { at: "center.top", before: "history" }, true);
+  expect(ids(first, "center.top", true)).toEqual(["D5", "history", "D2", "D3", "D4", "D1"]);
+  expect(ids(first, "right.top", false)).toEqual(["D5", "D3", "D4"]);
+
+  const split = moveTab(first.layout, first.tasks, "T1", "deliverable:D3", { column: "center", split: "bottom" }, true);
+  expect([ids(split, "center.top", true), ids(split, "center.bottom", true)]).toEqual([["D5", "history", "D2", "D4", "D1"], ["D3"]]);
+  expect(ids(split, "right.top", false)).toEqual(["D5", "D4"]);
 });
 
 test("the lower split target creates a pane when the bottom slot fills the column", () => {

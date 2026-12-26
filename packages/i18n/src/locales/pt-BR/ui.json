@@ -614,6 +614,7 @@
       "failedRuns": "Execuções com falha: {{n}}",
       "running": "Em execução: {{n}}",
       "unread": "Não lidas: {{n}}",
+      "unreadBefore": "Não lidas de dias anteriores",
       "fresh": "Novos: {{n}}"
     }
   }
