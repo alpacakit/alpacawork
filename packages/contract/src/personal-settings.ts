@@ -30,6 +30,12 @@ export const personalSettings = [
   { key: 'language', group: 'display', owner: 'person', kind: 'select', defaultValue: defaultUiLocale,
     labelKey: 'settings.personal.language', options: uiLanguageOptions },
   /**
+   * The workspace's one time zone: automations that name none in their config, the day the workspace's AI limit counts,
+   * and quiet hours. Until it is chosen the server answers with its own computer's zone (`createPersonSettings`).
+   */
+  { key: 'timezone', group: 'display', owner: 'person', kind: 'timeZone', defaultValue: 'UTC',
+    labelKey: 'settings.personal.timezone', helpKey: 'settings.personal.timezoneHelp' },
+  /**
    * The language the AI talks with the user in, apart from the screen's `language`. The coordinator decides it from the
    * user's own words and saves it with `alpacawork settings set`; the screen does not offer it.
    */
@@ -51,8 +57,6 @@ export const personalSettings = [
     labelKey: 'settings.personal.quietFrom', options: quietOptions, hidden: true },
   { key: 'push.quietTo', group: 'notifications', owner: 'person', kind: 'select', defaultValue: MORNING_TIME,
     labelKey: 'settings.personal.quietTo', options: quietOptions, hidden: true },
-  { key: 'push.timeZone', group: 'notifications', owner: 'person', kind: 'timeZone', defaultValue: 'UTC',
-    labelKey: 'settings.personal.timeZone', hidden: true },
   { key: 'push.mutedUntil', group: 'notifications', owner: 'server', kind: 'instant', defaultValue: null,
     labelKey: 'settings.personal.mutedUntil', hidden: true },
   { key: 'push.quietResumedUntil', group: 'notifications', owner: 'server', kind: 'instant', defaultValue: null,
@@ -136,6 +140,7 @@ export function readStoredSettings(definitions: readonly SettingDefinition[], in
 export const personalSettingsResponseSchema = z.object({
   values: z.record(z.string(), z.union([z.string(), z.boolean(), z.null()])), revision: z.string().min(1),
 });
+export type PersonalSettingsResponse = z.infer<typeof personalSettingsResponseSchema>;
 const noticeBaselineSchema = z.object({
   log: z.number().int().nonnegative(), state: z.enum(TASK_STATE), body: bodyMarkSchema,
   turnKey: z.string().nullable().optional(),

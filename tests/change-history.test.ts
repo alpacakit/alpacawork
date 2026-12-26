@@ -411,7 +411,7 @@ test('automation point restore reuses the saved version and preserves the live v
   const activationPlan = store.read(db => planChangeRestore(db, { seq: enabledEntry.seq, mode: 'undo' }));
   assert.equal(activationPlan.items[0]?.status, 'unsupported');
   const activated = store.read(db => readBundleAutomation(db, id));
-  store.write(db => enqueueBundleRun(db, activated, v1.digest, {
+  store.write(db => enqueueBundleRun(db, root, activated, v1.digest, {
     kind: 'schedule', ref: t2, at: t2, manual: false, scheduledAt: t2,
   }, 'live', new Date(t2)));
   const runs = () => store.read(db => db.prepare('SELECT * FROM automation_runs WHERE automation_id=?').all(activated.uuid));

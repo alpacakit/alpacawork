@@ -619,7 +619,8 @@
       "saving": "Salvando…",
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",
-      "timeZone": "Fuso horário",
+      "timezone": "Fuso horário",
+      "timezoneHelp": "Para os horários das automações, os limites diários e o horário de silêncio. Uma automação cujo código define um fuso horário usa o próprio.",
       "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Notificações.",
       "pushThisPc": "Este PC"
     },
@@ -636,7 +637,7 @@
       "unconfirmed": "Não foi possível confirmar se a política foi salva. O que você digitou continua aqui. Salve novamente."
     },
     "scope": {
-      "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
+      "server": "As alterações de idioma da interface, fuso horário ou tema são salvas automaticamente e aplicadas a todos neste servidor."
     },
     "server": {
       "advanced": "Opções avançadas",

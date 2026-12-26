@@ -290,18 +290,19 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
 
 /**
  * What a saved version's code declares, one value per history field. Structured values are JSON that the screen words.
+ * A time zone the code does not name is null: the version follows the workspace's.
  * It reads only these, since a version saved under an earlier contract can lack what running one needs.
  */
 function automationVersionValues(db: DatabaseSync, uuid: string, digest: string) {
   const row = db.prepare(`SELECT v.config,v.docs ->> '$.condition.summary' AS condition,b.files FROM automation_versions v
     JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Error(`Automation version is missing: ${digest}`);
-  const config = JSON.parse(String(row.config)) as SavedVersion['config'];
+  const config = JSON.parse(String(row.config)) as SavedVersion['config'], timezone = config.timezone ?? null;
   const ai = Object.values(config.uses?.ai ?? {}), { coordinator, destinations } = configAccess(config);
   return {
-    trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
+    trigger: JSON.stringify({ when: bundleWhen(config, null), timezone }),
     condition: row.condition === null ? null : String(row.condition),
-    limits: JSON.stringify(bundleLimits(config)),
+    limits: JSON.stringify(bundleLimits({ ...config, timezone })),
     ai: ai.length ? JSON.stringify(ai) : null,
     destinations: destinations.length ? destinations.join('\n') : null,
     coordinator: coordinator ? 'true' : null,

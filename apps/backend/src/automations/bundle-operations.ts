@@ -23,6 +23,7 @@ import { comment } from '../control/task-questions.js';
 import { readControl, readTask } from '../control/task-store.js';
 import { tasksIn, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { readCoordinatorContext, readCoordinatorContextForCaller } from '../coordinator/continuation.js';
+import { createPersonSettings, sdkSettings } from '../receiver/person-state.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
 import {
   assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest,
@@ -260,7 +261,7 @@ function stopTask(
 
 type LocalOperationName = Exclude<
   AutomationOperation,
-  'agent.run' | 'coordinator.run' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation
+  'agent.run' | 'coordinator.run' | 'destinations.get' | 'destinations.send' | 'settings.set' | 'tasks.wait' | FolderWriteOperation
 >;
 
 function localOperation(
@@ -275,6 +276,7 @@ function localOperation(
 ): OperationResult {
   switch (name) {
     case 'automation.get': return { value: { today: todayUsage(db, ctx, record.at) } };
+    case 'settings.get': return { value: sdkSettings(createPersonSettings(root).values()) };
     case 'folder.list': {
       const { projectId } = values as Input<'folder.list'>;
       return { value: folder.list(db, projectId), evidence: null };
@@ -329,6 +331,38 @@ function localOperation(
           { kind: 'disabled' }, systemChangeReason(AUTOMATION_SYSTEM_REASONS.programDisabled), operationActor(ctx), record.at);
       }
       return { value: { preview: record.replaced } };
+  }
+}
+
+/** The settings live in their own file, so the save is made between recording the call and recording its result. */
+async function setSettings(
+  root: string,
+  ctx: BundleOperationContext,
+  phase: BundlePhase,
+  input: Input<'settings.set'>,
+  evidence: Evidence,
+  deps: OperatorDependencies,
+  signal: AbortSignal,
+  failedBeforeReserve: { value: boolean },
+): Promise<unknown> {
+  const record = withControlWrite(root, (_tx, db) => {
+    permit(ctx, db, phase, 'settings.set', signal);
+    const record: OperationRecord = { ...evidence, name: 'settings.set', id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
+    reserveOperation(db, ctx, record);
+    return record;
+  });
+  failedBeforeReserve.value = false;
+  try {
+    const settings = createPersonSettings(root);
+    const values = record.replaced ? { ...settings.values(), ...input }
+      : (await (deps.saveSettings?.(input) ?? settings.save(input, null))).values;
+    const value = automationOperations['settings.set'].output.parse({ ...sdkSettings(values), preview: record.replaced });
+    withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, { value }));
+    return value;
+  } catch (error) {
+    const fault = resolveOperationFault('settings.set', error, signal);
+    withControlWrite(root, (_tx, db) => finishOperation(db, ctx, record, null, fault.recordCode));
+    throw fault;
   }
 }
 
@@ -450,6 +484,8 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       if (name === 'tasks.wait') {
         result = await waitTask(root, ctx, phase, parsed as Input<'tasks.wait'>, evidence, signal, startedAt, callOptions, deps.clock,
           deps.timing?.phaseMarginMs ?? BUNDLE_PHASE_MARGIN_MS, failedBeforeReserve);
+      } else if (name === 'settings.set') {
+        result = await setSettings(root, ctx, phase, parsed as Input<'settings.set'>, evidence, deps, callSignal, failedBeforeReserve);
       } else if (name === 'coordinator.run') {
         result = await runCoordinator(root, ctx, phase, parsed as Input<'coordinator.run'>, evidence, deps, callSignal, startedAt, failedBeforeReserve,
           coordinatorGate, waitTracker, callOptions);

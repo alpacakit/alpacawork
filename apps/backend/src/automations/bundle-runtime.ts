@@ -8,12 +8,13 @@ import { automationOperations, automationProgramPreviewSchema, automationTrialPr
   type AutomationTrialPreview, type ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
 import { hasCode, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
+import { savedTimeZone } from '../receiver/person-state.js';
 import { restoreId } from '../release/journal.js';
 import type { Caller } from '../control/authorize.js';
 import type { TaskActor } from '@alpacawork/raw';
 import { BundleFolder, type FolderSnapshot } from './bundle-folder.js';
 import {
-  bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation,
+  bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation, runnableConfig,
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
@@ -32,7 +33,7 @@ const SERVER_SHUTDOWN = Symbol('server shutdown');
 type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number;
   /** A stop was tried and the process could not be confirmed gone. Only such a Run asks for attention. */
   stopUnconfirmed?: true };
-type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
+type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: RunnableAutomationVersion; workspaceTimezone: string;
   event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
   project: BundleOperationContext['project']; folderSnapshot: FolderSnapshot | null };
 
@@ -211,7 +212,7 @@ export class BundleRuntime {
   private recordOutcome(db: DatabaseSync, automation: BundleAutomation, key: RunKey, attempt: RunIdentity,
     outcome: BundleSettlement, stopped?: boolean): void {
     if (stopped) {
-      settleBundleRun(db, automation, key.number, new Date(), outcome, this.root);
+      settleBundleRun(db, this.root, automation, key.number, new Date(), outcome);
     } else {
       const row = bundleRunRow(db, key);
       const failedNow = stopped === false && !attempt.stopUnconfirmed;
@@ -291,7 +292,7 @@ export class BundleRuntime {
       const candidate = bundleRunRow(db, key)!;
       const cancelled = automation.deleted || candidate.activation_epoch !== automation.activationEpoch;
       if (cancelled || now.getTime() - Date.parse(String(candidate.phase_started_at ?? candidate.at)) >= START_MS) {
-        settleBundleRun(db, automation, key.number, now, { state: 'skipped', kind: cancelled ? 'cancelled' : 'start_wait_expired',
+        settleBundleRun(db, this.root, automation, key.number, now, { state: 'skipped', kind: cancelled ? 'cancelled' : 'start_wait_expired',
           reason: cancelled ? 'The automation was turned off' : 'No execution slot became available in time' });
         continue;
       }
@@ -299,14 +300,16 @@ export class BundleRuntime {
         || [...this.active.values()].some(x => x.automation === automation.uuid)
         || [...this.previewAbort.values()].some(x => x.automation === automation.uuid)
         || db.prepare('SELECT 1 FROM automation_previews WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL').get(automation.uuid)) continue;
-      const version = bundleVersion(db, key.uuid, String(candidate.digest));
-      if (!isCurrentAutomationContract(version.contractVersion)) {
-        settleBundleRun(db, automation, key.number, now, { state: 'skipped', kind: 'program_contract_changed', reason: CONTRACT_CHANGED_MESSAGE });
+      const saved = bundleVersion(db, key.uuid, String(candidate.digest));
+      if (!isCurrentAutomationContract(saved.contractVersion)) {
+        settleBundleRun(db, this.root, automation, key.number, now, { state: 'skipped', kind: 'program_contract_changed', reason: CONTRACT_CHANGED_MESSAGE });
         continue;
       }
+      // The run keeps the time zones it starts with.
+      const version = { ...saved, config: runnableConfig(this.root, saved.config) }, workspaceTimezone = savedTimeZone(this.root);
       const refusal = candidate.mode === 'live' ? bundleLimit(db, automation, version.config, now) : null;
       if (refusal) {
-        settleBundleRun(db, automation, key.number, now, { state: 'skipped', ...refusal });
+        settleBundleRun(db, this.root, automation, key.number, now, { state: 'skipped', ...refusal });
         continue;
       }
       const event = readBundleEvent(db, key);
@@ -324,7 +327,7 @@ export class BundleRuntime {
       const project = owner ? { id: String(owner.external_id), uuid: String(owner.id) } : null;
       const trial = candidate.mode === 'trial';
       const folderSnapshot = trial ? readTrialFolderSnapshot(db, key) : null;
-      return { key, automation, event, identity, token, version, revision, trial, project, folderSnapshot };
+      return { key, automation, event, identity, token, version, workspaceTimezone, revision, trial, project, folderSnapshot };
     }
     return null;
   }
@@ -345,7 +348,7 @@ export class BundleRuntime {
     const clock = new PhaseClock();
     const timeoutMinutes = run.version.config.limits.timeoutMinutes ?? 10;
     const operate = createBundleOperator(this.root, {
-      folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config,
+      folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config, workspaceTimezone: run.workspaceTimezone,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, { ...this.operations, clock: clock.handle() });
@@ -512,7 +515,7 @@ export class BundleRuntime {
       const clock = new PhaseClock();
       const timeoutMinutes = version.config.limits.timeoutMinutes ?? 10;
       const operate = createBundleOperator(this.root, {
-        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
+        project: operationProject, scopeProject, automation, config: version.config, workspaceTimezone: savedTimeZone(this.root), event, target: { previewId: uuid, caller }, permit, folder,
       }, { ...this.operations, clock: clock.handle() });
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
@@ -595,7 +598,7 @@ export class BundleRuntime {
   }
 }
 
-export function stopBundleRun(db: DatabaseSync, automation: BundleAutomation, requestedNumber: number, version: number, now: Date) {
+export function stopBundleRun(db: DatabaseSync, root: string, automation: BundleAutomation, requestedNumber: number, version: number, now: Date) {
   const row = bundleRunRow(db, { uuid: automation.uuid, number: requestedNumber });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
     { reason: { kind: 'automation_run_does_not_exist' } });
@@ -603,7 +606,7 @@ export function stopBundleRun(db: DatabaseSync, automation: BundleAutomation, re
   if (row.version !== version || row.finished_at !== null) throw new Problem(PROBLEM_CODE.conflict, 'The run changed; read it again', undefined,
     { reason: { kind: 'automation_run_changed' } });
   if (row.phase === 'stopping') return null;
-  if (!row.attempt) return settleBundleRun(db, automation, number, now, cancelledRun(false));
+  if (!row.attempt) return settleBundleRun(db, root, automation, number, now, cancelledRun(false));
   requestBundleStop(db, automation, now, number);
   return null;
 }

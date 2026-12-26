@@ -330,7 +330,7 @@ export async function automationOperatorFixture(
     const run = flow.store(store => store.write(() => {
       const db = store.connection;
       const fresh = readBundleAutomation(db, automation.id);
-      const admitted = enqueueBundleRun(db, fresh, fresh.latest, event, runOptions.trial ? 'trial' : 'live', now);
+      const admitted = enqueueBundleRun(db, flow.root, fresh, fresh.latest, event, runOptions.trial ? 'trial' : 'live', now);
       db.prepare('UPDATE automation_runs SET started_at=?, phase_started_at=?, run_started_at=?, phase=? WHERE automation_id=? AND number=?')
         .run(now.toISOString(), now.toISOString(), now.toISOString(), 'run', fresh.uuid, admitted.number);
       return admitted;
@@ -344,6 +344,7 @@ export async function automationOperatorFixture(
       scopeProject,
       automation: freshAutomation,
       config: { ...config, timezone: 'UTC' },
+      workspaceTimezone: 'UTC',
       event,
       target: { runNumber: run.number, revision: 1, digest: automation.latest, trial: Boolean(runOptions.trial) },
       folder: new BundleFolder(flow.root, project, scopeProject, freshAutomation, false),
@@ -380,6 +381,7 @@ export async function automationOperatorFixture(
       scopeProject,
       automation,
       config: { ...config, timezone: 'UTC' },
+      workspaceTimezone: 'UTC',
       event: previewOptions.event ?? scheduleEvent('preview'),
       target: { previewId, caller: previewOptions.previewCaller ?? { kind: 'human' } },
       folder: new BundleFolder(flow.root, project, scopeProject, automation, true),

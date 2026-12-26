@@ -144,6 +144,8 @@ const responses: Record<AutomationOperation, unknown> = {
   taskGet: command('taskGet').output.parse({ task: sdkTaskDetail }),
   taskList: command('taskList').output.parse({ tasks: [sdkTask], nextCursor: null }),
   runGetById: command('runGetById').output.parse({ run: sdkRunDetail }),
+  settingsGet: command('settingsGet').output.parse({ timezone: 'Asia/Tokyo', language: 'ja' }),
+  settingsSet: command('settingsSet').output.parse({ timezone: 'UTC', language: 'ja', preview: false }),
 };
 
 function responseFor(path: string): unknown {
@@ -235,6 +237,7 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('runGet', body => { body.event = {}; });
   rejected('runStop', body => { body.run.state = null; });
   rejected('coordinatorGetContext', body => { body.truncated = null; });
+  rejected('settingsGet', body => { body.language = 'xx'; });
   rejected('taskCreate', body => { body.preview = null; });
   rejected('taskRequest', body => { body.runId = 1; });
   rejected('taskCreateAndRequest', body => { body.taskId = null; });
@@ -365,9 +368,14 @@ test('the direct requests parse against the registered contract routes', async (
   assert.equal(waited.task.waitingFor, null);
   const runDetail = await client.runs.get({ runId: 'R1' });
   assert.equal(runDetail.run.replyStatus, 'present');
+  assert.deepEqual(await client.settings.get(), { timezone: 'Asia/Tokyo', language: 'ja' });
+  await client.settings.set({ timezone: 'UTC' }, { opId: 'set-op' });
 
   const calls = requests.filter(request => request.url.pathname !== '/api/runtime/recovery');
-  assert.equal(calls.length, 20);
+  assert.equal(calls.length, 22);
+  checkRequest(calls[20]!, 'settingsGet', {});
+  checkRequest(calls[21]!, 'settingsSet', { timezone: 'UTC' });
+  writeHeaders(calls[21]!, 'set-op');
   checkRequest(calls[0]!, 'list', {});
   checkRequest(calls[1]!, 'list', { under: project });
   checkRequest(calls[2]!, 'get', { automation: 'A1' });
@@ -398,7 +406,7 @@ test('the direct requests parse against the registered contract routes', async (
   });
   checkRequest(calls[18]!, 'taskGet', { taskId: 'T1' });
   checkRequest(calls[19]!, 'runGetById', { runId: 'R1' });
-  for (const request of calls.filter(request => request.method === 'POST' && !['sig-op-1', 'create-op', 'car-op', 'ans-op'].includes(request.headers.get('x-alpacawork-op-id') ?? ''))) {
+  for (const request of calls.filter(request => request.method === 'POST' && !['sig-op-1', 'create-op', 'car-op', 'ans-op', 'set-op'].includes(request.headers.get('x-alpacawork-op-id') ?? ''))) {
     writeHeaders(request);
   }
 });

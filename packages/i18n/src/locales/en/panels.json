@@ -612,7 +612,8 @@
       "saving": "Saving…",
       "theme": "Theme",
       "themeHelp": "System follows this device's appearance",
-      "timeZone": "Time zone",
+      "timezone": "Time zone",
+      "timezoneHelp": "For automation schedules, daily limits, and quiet hours. An automation whose code sets a time zone uses its own.",
       "pushEventsNote": "Defaults for all projects. Each project can change them under its settings → Notifications.",
       "pushThisPc": "This PC"
     },
@@ -629,7 +630,7 @@
       "unconfirmed": "It could not be confirmed whether the policy was saved. What you typed is still here. Save it again."
     },
     "scope": {
-      "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
+      "server": "Changes to the display language, time zone, or theme are saved automatically and apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",

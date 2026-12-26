@@ -182,19 +182,21 @@ test('presence settings validate choices, time zones, and a nullable manual paus
   let current = await settings.get();
   assert.equal(current.values['push.awayAfter'], '5');
   assert.equal(current.values['push.mutedUntil'], null);
-  current = await settings.set('push.awayAfter', '2', current.revision, 'Asia/Tokyo');
-  assert.equal(current.values['push.timeZone'], 'Asia/Tokyo');
+  assert.equal(current.values.timezone, Intl.DateTimeFormat().resolvedOptions().timeZone, "the server computer's zone until one is chosen");
+  current = await settings.set('timezone', 'Asia/Tokyo', current.revision);
+  current = await settings.set('push.awayAfter', '2', current.revision);
+  assert.equal(current.values.timezone, 'Asia/Tokyo');
   current = await settings.set('push.quietFrom', '21:30', current.revision);
   const hourStart = Date.now();
-  current = await settings.pause('hour', 'Asia/Tokyo');
+  current = await settings.pause('hour');
   assert.ok(Date.parse(String(current.values['push.mutedUntil'])) >= hourStart + 60 * 60_000);
   assert.ok(Date.parse(String(current.values['push.mutedUntil'])) <= Date.now() + 60 * 60_000);
   const twoHoursStart = Date.now();
-  current = await settings.pause('two-hours', 'Asia/Tokyo');
+  current = await settings.pause('two-hours');
   assert.ok(Date.parse(String(current.values['push.mutedUntil'])) >= twoHoursStart + 2 * 60 * 60_000);
   assert.ok(Date.parse(String(current.values['push.mutedUntil'])) <= Date.now() + 2 * 60 * 60_000);
   const morningStart = Date.now();
-  current = await settings.pause('morning', 'Asia/Tokyo');
+  current = await settings.pause('morning');
   const morningEnd = Date.now();
   assert.ok([morningUntil(morningStart, current.values), morningUntil(morningEnd, current.values)]
     .includes(Date.parse(String(current.values['push.mutedUntil']))));
@@ -208,7 +210,7 @@ test('presence settings validate choices, time zones, and a nullable manual paus
   assert.equal((await settings.get()).revision, current.revision);
   await assert.rejects(settings.set('push.awayAfter', '3', current.revision), { status: 400 });
   await assert.rejects(settings.set('push.quietTo', '08:15', current.revision), { status: 400 });
-  await assert.rejects(settings.set('push.quiet', true, current.revision, 'Nowhere/Invalid'), { status: 400 });
+  await assert.rejects(settings.set('timezone', 'Nowhere/Invalid', current.revision), { status: 400 });
 }));
 
 test('one extra registration enables default, validation and saving without a keyed route', synthetic(async (root) => {
@@ -270,7 +272,7 @@ test('morning pause persists the next quiet end', synthetic(async root => {
   const original = Date.now;
   Date.now = () => Date.parse('2026-10-16T23:30:00+09:00');
   try {
-    const paused = await settings.pause('morning', 'Asia/Tokyo');
+    const paused = await settings.pause('morning');
     const expected = new Date('2026-10-17T11:00:00+09:00').toISOString();
     assert.equal(paused.values['push.mutedUntil'], expected);
     assert.equal(createPersonSettings(root).values()['push.mutedUntil'], expected);

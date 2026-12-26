@@ -5,6 +5,8 @@ import { Switch } from '@/components/ui/switch';
 type ControlProps = { definition: SettingDefinition; id: string; value: string | boolean | null;
   disabled?: boolean; onChange: (value: string | boolean | null) => void; label: string;
   optionLabel: (key: string) => string };
+/** A setting with a list to pick from: beside its name, and under it where the list of settings is narrow. */
+const listField = "w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full";
 const controls = {
   toggle: ({ id, value, disabled, onChange, label }: ControlProps) =>
     <Switch id={id} aria-label={label} checked={value === true} disabled={disabled} onCheckedChange={onChange} />,
@@ -12,14 +14,20 @@ const controls = {
   checkbox: ({ id, value, disabled, onChange, label }: ControlProps) =>
     <Switch id={id} aria-label={label} checked={value === true} disabled={disabled} onCheckedChange={onChange} />,
   select: ({ definition, id, value, disabled, onChange, label, optionLabel }: ControlProps) =>
-    <NativeSelect id={id} variant="field" className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" aria-label={label}
+    <NativeSelect id={id} variant="field" className={listField} aria-label={label}
       value={String(value)} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
       {(definition.kind === 'select' ? definition.options : []).map((option) =>
         <option key={option.value} value={option.value}>{option.labelKey ? optionLabel(option.labelKey) : option.value}</option>)}
     </NativeSelect>,
+  timeZone: ({ id, value, disabled, onChange, label }: ControlProps) =>
+    <NativeSelect id={id} variant="field" className={listField} aria-label={label}
+      value={String(value)} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+      {/* A saved name this browser does not list (UTC, an alias) still shows as itself. */}
+      {[...new Set([...Intl.supportedValuesOf('timeZone'), String(value)])].sort().map(zone =>
+        <option key={zone} value={zone}>{zone}</option>)}
+    </NativeSelect>,
 };
 export function SettingControl(props: ControlProps) {
-  if (props.definition.kind === 'timeZone' || props.definition.kind === 'instant' ||
-    props.definition.kind === 'languageTag') return null;
+  if (props.definition.kind === 'instant' || props.definition.kind === 'languageTag') return null;
   return controls[props.definition.kind](props);
 }

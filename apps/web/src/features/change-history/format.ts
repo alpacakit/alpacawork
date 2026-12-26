@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { IconName } from "@/components/ui/icon";
 import { formatCalendarDate, formatClock } from "@/domain/time";
 import { factsSchema } from "@/features/automations/shape";
-import { limitItems, whenNotes, whenText } from "@/features/automations/words";
+import { limitItems, screenZone, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { followsFiles, gitForm, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
@@ -182,7 +182,8 @@ const triggerSchema = z.object({
   // A signal has nothing to narrow it by.
   when: factsSchema.shape.when.extend({ on: z.array(factsSchema.shape.when.shape.on.element
     .extend({ where: z.record(z.string(), z.unknown()).nullable().transform((where) => where ?? {}) })) }),
-  timezone: z.string(),
+  // Null while the code names no zone: it follows the setting.
+  timezone: z.string().nullable(),
 });
 const aiListSchema = z.array(factsSchema.shape.ai.element.pick({ agent: true, model: true, effort: true }));
 
@@ -202,10 +203,10 @@ function automationValue(label: "trigger" | "limits" | "ai" | "coordinator", raw
   if (label === "trigger") {
     const trigger = triggerSchema.safeParse(value);
     return trigger.success
-      ? [whenText(t, trigger.data.when, trigger.data.timezone), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
+      ? [whenText(t, trigger.data.when, trigger.data.timezone ?? screenZone()), ...whenNotes(t, trigger.data.when)].join("\n") : raw;
   }
   if (label === "limits") {
-    const limits = factsSchema.shape.limits.safeParse(value);
+    const limits = factsSchema.shape.limits.extend({ timezone: z.string().nullable() }).safeParse(value);
     return limits.success
       ? limitItems(t, { limits: limits.data }).map((item) => `${item.label}: ${item.value}`).join("\n") : raw;
   }

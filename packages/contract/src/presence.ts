@@ -36,7 +36,7 @@ function fromLocal(day: { year: number; month: number; day: number }, dayOffset:
   return candidates.filter(candidate => localMinute(candidate, zone) > minute)
     .sort((a, b) => localMinute(a, zone) - localMinute(b, zone)).slice(0, 1);
 }
-/** Next local wall clock time after `at`, using the saved browser time zone. */
+/** Next local wall clock time after `at`, in an IANA time zone. */
 export function nextLocalTime(at: number, time: string, zone: string): number {
   const day = parts(at, zone);
   const minute = minuteOf(time);
@@ -52,13 +52,13 @@ export function quietEnd(at: number, settings: SettingValues): number | null {
   const from = minuteOf(String(settings['push.quietFrom']));
   const to = minuteOf(String(settings['push.quietTo']));
   if (from === to) return null;
-  const zone = String(settings['push.timeZone']);
+  const zone = String(settings.timezone);
   const minute = localMinute(at, zone);
   const inside = from < to ? minute >= from && minute < to : minute >= from || minute < to;
   return inside ? nextLocalTime(at, String(settings['push.quietTo']), zone) : null;
 }
 export function morningUntil(at: number, settings: SettingValues): number {
-  const zone = String(settings['push.timeZone']);
+  const zone = String(settings.timezone);
   const time = settings['push.quiet'] === true ? String(settings['push.quietTo']) : MORNING_TIME;
   return nextLocalTime(at, time, zone);
 }
