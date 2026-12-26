@@ -3,10 +3,11 @@ import { MutationCache, notifyManager, QueryCache, QueryClient } from "@tanstack
 import { observeReadProofs } from './read-model';
 import { READ_RETRIES, readDeadlinePassed, readRetryDelay, requireWriteAccess } from './client';
 import { notify, recordFailure } from "@/lib/notify";
-import { later } from "@/lib/later";
+import { later, whenFingerStill } from "@/lib/later";
 
-// A read's readers draw in a task of their own already (the default is a timer); this lets a waiting key go first.
-notifyManager.setScheduler(work => later(work));
+// A read's readers draw in a task of their own already (the default is a timer); this lets a waiting key go first, and
+// a finger carrying a card.
+notifyManager.setScheduler(work => later(() => whenFingerStill(work)));
 
 
 declare module "@tanstack/react-query" {

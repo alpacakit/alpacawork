@@ -127,7 +127,7 @@ test("a sheet slid away whose unsaved changes are asked about first comes back t
   render(<Moving onClose={onClose} />);
   const frame = control.frame.current!; frame.getAnimations = () => [];
   vi.spyOn(frame, "getBoundingClientRect").mockImplementation(() => ({ top: 915 - Number.parseFloat(frame.style.height) }) as DOMRect);
-  vi.spyOn(frame, "animate").mockImplementation(() => ({ finished: Promise.resolve(), cancel() {} }) as unknown as Animation);
+  vi.spyOn(frame, "animate").mockImplementation(() => ({ ready: Promise.resolve(), finished: Promise.resolve(), cancel() {} }) as unknown as Animation);
   await act(async () => {
     pressGrip(frame, 310, 100);
     window.dispatchEvent(pointer("pointermove", 900, 300));
@@ -146,13 +146,19 @@ test("a sheet slid away whose unsaved changes are asked about first comes back t
   expect(frame.style.transform).toBe("");
 });
 
-test("a sheet slid away goes on falling from where the screen has it: the picture left behind takes the fall's start", async () => {
+test.each([
+  ["however late its fall is drawn", false, 40],
+  ["closed by the next press before the page is told of its fall", true, 30],
+])("a sheet slid away, %s, goes on falling from where the screen has it: the picture left behind takes the fall's start", async (_, pressed, start) => {
   vi.stubGlobal("innerHeight", 915); setSheetShare(2 / 3);
+  Object.defineProperty(document, "timeline", { configurable: true, value: { currentTime: 30 } });
   const made: { frames: Keyframe[]; startTime: number | null }[] = [];
+  let told: (() => void) | undefined;
   const native = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
   Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: (frames: Keyframe[]) => {
-    // Only the fall on the live sheet has been on the screen; a cancelled animation forgets when it started.
-    const animation = { frames, startTime: made.length ? null : 40, finished: new Promise(() => {}), cancel() { animation.startTime = null; } };
+    // The page is told when an animation started once it is on the screen; a cancelled animation forgets it.
+    const animation = { frames, startTime: null as number | null, ready: new Promise<void>(done => { told ??= () => { animation.startTime = 40; done(); }; }),
+      finished: new Promise(() => {}), cancel() { animation.startTime = null; } };
     made.push(animation);
     return animation;
   } });
@@ -170,11 +176,18 @@ test("a sheet slid away goes on falling from where the screen has it: the pictur
       window.dispatchEvent(pointer("pointermove", 900, 300));
       window.dispatchEvent(pointer("pointerup", 900, 500));
     });
+    if (pressed) act(() => { document.body.dispatchEvent(pointer("pointerdown", 100, 520)); });
+    else {
+      for (let frames = 0; frames < 4; frames++) await act(() => new Promise(done => requestAnimationFrame(done)));
+      expect(closed).not.toHaveBeenCalled();
+      told!();
+    }
     await act(() => vi.waitFor(() => expect(closed).toHaveBeenCalledOnce()));
     expect(made).toHaveLength(2);
     expect(made[1]!.frames).toEqual(made[0]!.frames);
-    expect(made[1]!.startTime).toBe(40);
+    expect(made[1]!.startTime).toBe(start);
   } finally {
+    Reflect.deleteProperty(document, "timeline");
     if (native) Object.defineProperty(Element.prototype, "animate", native);
     else delete (Element.prototype as { animate?: unknown }).animate;
   }

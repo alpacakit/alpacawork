@@ -2,7 +2,7 @@ import type {
   Ai, AutomationGetInput, AutomationGetResult, AutomationListInput, AutomationListResult, AutomationRun,
   AutomationRunGetInput, AutomationRunGetResult, AutomationRunListInput, AutomationRunListResult, AutomationRunStopInput,
   AutomationRunStopResult, AutomationSignalInput, AutomationSignalResult, CoordinatorContext,
-  RunGetInput, RunGetResult, TaskAnswerInput, TaskAnswerResult, TaskCommentInput, TaskCommentResult,
+  RunGetInput, RunGetResult, SettingsGetResult, SettingsSetInput, SettingsSetResult, TaskAnswerInput, TaskAnswerResult, TaskCommentInput, TaskCommentResult,
   TaskCreateAndRequestInput as GeneratedTaskCreateAndRequestInput, TaskCreateAndRequestResult, TaskCreateInput,
   TaskCreateResult, TaskGetInput, TaskGetResult, TaskListInput, TaskListResult,
   TaskRequestInput as GeneratedTaskRequestInput, TaskRequestResult, TaskStopInput, TaskStopResult,
@@ -251,6 +251,22 @@ export interface Coordinator {
   getContext(options?: RequestOptions): Promise<CoordinatorContext>;
 }
 
+/** The user's settings an automation can read and change. */
+export interface Settings {
+  /**
+   * Reads the user's time zone and display language, as chosen in the settings.
+   * There is no input object: `options` is the first argument.
+   * Fails with `invalid` for malformed options and `forbidden` when the caller has no read access.
+   */
+  get(options?: RequestOptions): Promise<SettingsGetResult>;
+  /**
+   * Changes the given settings, leaves the others as they are, and returns both as saved.
+   * Automations that name no `timezone` in their config follow the new time zone from then on.
+   * Fails with `invalid` for an unknown setting or value and `forbidden` when the caller cannot change settings.
+   */
+  set(input: SettingsSetInput, options?: WriteOptions): Promise<SettingsSetResult>;
+}
+
 const DEFAULT_TIMEOUT_MS = 65_000;
 
 function requireInputObject(input: unknown, operation: string): Record<string, unknown> {
@@ -304,8 +320,8 @@ function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', o
   }
 }
 
-type SharedWriteRoute = 'taskCreate' | 'taskRequest' | 'taskCreateAndRequest' | 'taskStop' | 'taskComment';
-type SharedReadRoute = 'taskGet' | 'taskList' | 'runGetById' | 'coordinatorGetContext';
+type SharedWriteRoute = 'taskCreate' | 'taskRequest' | 'taskCreateAndRequest' | 'taskStop' | 'taskComment' | 'settingsSet';
+type SharedReadRoute = 'taskGet' | 'taskList' | 'runGetById' | 'coordinatorGetContext' | 'settingsGet';
 
 async function callSharedWrite<T>(
   base: TransportOptions,
@@ -474,6 +490,19 @@ class CoordinatorClient implements Coordinator {
   }
 }
 
+class SettingsClient implements Settings {
+  readonly #base: TransportOptions;
+  constructor(base: TransportOptions) { this.#base = base; }
+
+  get(options?: RequestOptions): Promise<SettingsGetResult> {
+    return callSharedRead(this.#base, 'settings.get', 'settingsGet', {}, options);
+  }
+
+  async set(input: SettingsSetInput, options?: WriteOptions): Promise<SettingsSetResult> {
+    return callSharedWrite(this.#base, 'settings.set', 'settingsSet', input, options);
+  }
+}
+
 class AutomationRunsClient implements AutomationRuns {
   readonly #base: TransportOptions;
   constructor(base: TransportOptions) { this.#base = base; }
@@ -581,6 +610,8 @@ export class AlpacaworkClient {
   readonly automations: Automations;
   /** Coordinator context operations on this server. */
   readonly coordinator: Coordinator;
+  /** The user's settings on this server. */
+  readonly settings: Settings;
   readonly #base: TransportOptions;
 
   /**
@@ -604,5 +635,6 @@ export class AlpacaworkClient {
     this.runs = new RunsClient(this.#base);
     this.automations = new AutomationsClient(this.#base);
     this.coordinator = new CoordinatorClient(this.#base);
+    this.settings = new SettingsClient(this.#base);
   }
 }

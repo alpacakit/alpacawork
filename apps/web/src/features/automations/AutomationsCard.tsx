@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -25,12 +25,16 @@ export function AutomationsCardBody({ task }: { task: string }) {
   if (!automations || !latestRuns) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={6} />;
   if (!automations.length) return only ? <CardGuide say={t("taskTab.empty")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
+  const rows = (shown: typeof automations) => <ul className="m-0 list-none p-0">{shown.map(automation =>
+    <AutomationLine key={automation.id} automation={automation} active={open === `${automation.id}:`} onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>;
   return <>
-    <ul className="m-0 list-none p-0">{(whole ? automations : automations.slice(0, SHOWN)).map(automation =>
-      <AutomationLine key={automation.id} automation={automation} active={open === `${automation.id}:`} onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>
-    {automations.length > SHOWN && <MoreLine open={whole} onClick={() => setWhole(!whole)}
-      label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: automations.length - SHOWN })} />}
-    <h4 data-widget-meta className="mt-2 mb-0.5 font-normal">{t("taskTab.latestRuns")}</h4>
+    {rows(automations.slice(0, SHOWN))}
+    {automations.length > SHOWN && <>
+      <DisclosureBody open={whole} release>{rows(automations.slice(SHOWN))}</DisclosureBody>
+      <MoreLine data-motion-key="more" open={whole} onClick={() => setWhole(!whole)}
+        label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: automations.length - SHOWN })} />
+    </>}
+    <h4 data-motion-key="runs" data-widget-meta className="mt-2 mb-0.5 font-normal">{t("taskTab.latestRuns")}</h4>
     {latestRuns.length ? <ul className="m-0 list-none p-0">{latestRuns.map(run =>
       <RunLine key={`${run.automationId}:${run.number}`} run={run} name={names.get(run.automationId) ?? run.automationId} active={open === `${run.automationId}:${run.number}`}
         onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />)}</ul>

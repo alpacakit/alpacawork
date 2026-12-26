@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -47,7 +47,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
-    {shown.map((line) => <li key={line.id}>
+    {shown.map((line) => <li key={line.id} data-motion-key={line.id}>
       <LineRow line={line} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
@@ -69,15 +69,18 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       </span>
     </div>
     {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
-      {rows(whole ? lines : lines.slice(0, ROWS))}
-      {lines.length > ROWS && <MoreLine label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: lines.length - ROWS })} open={whole}
-        fresh={!whole && lines.slice(ROWS).some(isUnread)} onClick={() => setWhole(!whole)} />}
+      {rows(lines.slice(0, ROWS))}
+      {lines.length > ROWS && <>
+        <DisclosureBody open={whole} release>{rows(lines.slice(ROWS))}</DisclosureBody>
+        <MoreLine data-motion-key="more" label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: lines.length - ROWS })} open={whole}
+          fresh={!whole && lines.slice(ROWS).some(isUnread)} onClick={() => setWhole(!whole)} />
+      </>}
       {isFetchNextPageError ? <ReadFailure error={error} retry={() => void fetchNextPage()} />
         : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
       {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
-      {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
+      {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
-      {ownOpen && rows(ownLines, true)}
+      <DisclosureBody open={ownOpen} release>{rows(ownLines, true)}</DisclosureBody>
       {count === 0 && <CardGuide say={only || back ? t("card.empty")
         : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}

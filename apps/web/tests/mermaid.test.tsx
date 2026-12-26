@@ -190,5 +190,5 @@ test("the copy stands under the drawing, and the slider grows a drawing up to tw
   const dialog = await screen.findByRole("dialog", { name: "Diagram 1" });
   // 600px: twice its 300px; the height it may take, at its 3:1 shape.
   await waitFor(() => expect(dialog.querySelector<HTMLImageElement>("[data-image-slider-current] img")?.style.width)
-    .toMatch(/^min\(100%, 600px, .*3.*\(100dvh - 200px\).*\)$/));
+    .toMatch(/^min\(100%, 600px, .*--picture-height.*3.*\)$/));
 });

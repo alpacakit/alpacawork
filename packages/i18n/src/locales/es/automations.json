@@ -305,6 +305,9 @@
     "wouldStop": "Detener la tarea {{task}}",
     "wouldStopNew": "Detener la tarea nueva",
     "wouldDisable": "Desactivar esta automatización",
+    "settings": "Cambió la configuración",
+    "wouldSettings": "Cambiar la configuración",
+    "settingsFailed": "No se pudo cambiar la configuración",
     "wroteFolder": "Escribió en la carpeta de la automatización",
     "wouldWriteFolder": "Escribir en la carpeta de la automatización",
     "wouldRunCoordinator": "Ejecutar el coordinador, que crea y solicita las tareas necesarias"

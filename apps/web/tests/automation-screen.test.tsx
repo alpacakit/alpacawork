@@ -14,6 +14,8 @@ import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
+import { RunDays } from "../src/features/automations/RunDays";
+import { RunRow } from "../src/features/automations/RunParts";
 import { dayCounts, whenText } from "../src/features/automations/words";
 import { automation, listOf, run, seedAllRuns, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
@@ -82,6 +84,19 @@ test("a failed run keeps its explanation in the overview and fetches its content
   fireEvent.click(expand);
   expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
   expect(reads()).toHaveLength(1);
+});
+
+test("a run opened to be read stays open as another comes on its day", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine]));
+  vi.spyOn(api, "request").mockReturnValue(new Promise(() => {}));
+  const at = (number: number, time: string) => run(number, { automationId: fine.id, at: `2026-11-27T${time}:00.000Z` });
+  const list = (runs: ReturnType<typeof run>[]) => <TestWorkspace data={data}>
+    <RunDays runs={runs} row={each => <RunRow automation={fine.id} run={each} facts={fine.live!.facts} onShowChanges={() => {}} />} /></TestWorkspace>;
+  const { rerender } = render(list([at(4, "00:33")]));
+  fireEvent.click(document.querySelector("[data-automation-run-open]")!);
+  rerender(list([at(5, "00:40"), at(4, "00:33")]));
+  expect(document.querySelector('[data-automation-run="4"] [data-automation-run-open]')?.getAttribute("aria-expanded")).toBe("true");
 });
 
 test("a draft is turned on from its before-on band instead of the header toggle", async () => {

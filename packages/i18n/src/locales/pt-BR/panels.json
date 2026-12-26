@@ -301,7 +301,8 @@
       "sizeHelp": "As instruções de preenchimento passadas aos agentes começam com esta indicação de tamanho: “{{note}}” É possível salvar até cerca de 1,3× esse tamanho ({{limits}}).",
       "title": "Título"
     },
-    "inherit": "Deixar de usar campos próprios",
+    "inheritDefault": "Voltar à lista padrão do app",
+    "inheritFrom": "Voltar à lista de {{project}}",
     "inheritsDefault": "Usa a lista de campos padrão do app. Adicionar, remover ou reordenar campos cria uma lista própria para este projeto.",
     "inheritsFrom": "Usa os campos de {{project}}. Ao alterá-los, eles passam a ser próprios deste projeto.",
     "kind": {
@@ -432,7 +433,12 @@
     "unsubscribe": "Parar de receber neste dispositivo",
     "unsubscribeFailed": "Não foi possível parar as notificações neste dispositivo",
     "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início).",
-    "devicesError": "Não foi possível carregar os dispositivos registrados."
+    "devicesError": "Não foi possível carregar os dispositivos registrados.",
+    "removeConfirm": {
+      "title": "Remover “{{device}}”?",
+      "description": "Esse dispositivo deixará de receber notificações. Para voltar a receber, registre-o novamente nele.",
+      "cancel": "Cancelar"
+    }
   },
   "settings": {
     "ask": {
@@ -619,7 +625,8 @@
       "saving": "Salvando…",
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",
-      "timeZone": "Fuso horário",
+      "timezone": "Fuso horário",
+      "timezoneHelp": "Para os horários das automações, os limites diários e o horário de silêncio. Uma automação cujo código define um fuso horário usa o próprio.",
       "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Notificações.",
       "pushThisPc": "Este PC"
     },
@@ -636,7 +643,7 @@
       "unconfirmed": "Não foi possível confirmar se a política foi salva. O que você digitou continua aqui. Salve novamente."
     },
     "scope": {
-      "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
+      "server": "As alterações de idioma de exibição, fuso horário ou tema são salvas automaticamente e aplicadas a todos neste servidor."
     },
     "server": {
       "advanced": "Opções avançadas",
@@ -710,32 +717,23 @@
         "updated_other": "{{count}} skills atualizadas",
         "updating": "Atualizando skills ({{done}} / {{total}} concluídas)"
       },
-      "install": "Instalar",
-      "installing": "Instalando",
       "retry": "Tentar novamente",
-      "update": "Atualizar",
       "updateAll": "Atualizar tudo",
-      "updateFailed": "Não foi possível atualizar. {{reason}}",
       "updateFailedIncomplete": "A atualização foi interrompida e esta skill pode não funcionar corretamente até ser atualizada. {{reason}}",
-      "updateFailedRequest": "Não foi possível iniciar a atualização.",
       "updateReason": {
         "npm": "Verifique sua conexão de rede e tente novamente.",
         "other": "Tente novamente.",
         "timeout": "A atualização atingiu o tempo limite. Tente novamente."
       },
-      "updating": "Atualizando",
       "upToDate": "Atualizada",
       "versions": {
         "checking": "Verificando a mais recente…",
-        "day": "versão de {{date}}",
         "incomplete": "Atualização incompleta",
         "installed": "Instalada: {{version}}",
         "latest": "Mais recente: {{version}}",
-        "unchecked": "Não foi possível verificar a mais recente",
-        "unknownInstalled": "Versão instalada desconhecida"
+        "changes": "Abrir a lista de alterações no GitHub"
       },
       "waiting": "Aguardando",
-      "withApp": "Atualizada com o alpacawork",
       "loadError": "Não foi possível carregar as skills recomendadas.",
       "groups": {
         "update": "Atualizações disponíveis",
@@ -749,11 +747,66 @@
         "source": "Origem",
         "version": "Versão",
         "tool": "Ferramenta adicional",
-        "update": "Atualização"
+        "update": "Atualização",
+        "remove": "Como remover"
       },
-      "finished": {
-        "install": "“{{name}}” foi instalada",
-        "update": "“{{name}}” foi atualizada"
+      "press": {
+        "install": {
+          "label": "Instalar",
+          "running": "Instalando",
+          "finished": "“{{name}}” foi instalada",
+          "failed": "Não foi possível instalar. {{reason}}",
+          "notStarted": "Não foi possível iniciar a instalação."
+        },
+        "connect": {
+          "label": "Reconectar",
+          "running": "Reconectando",
+          "finished": "“{{name}}” foi reconectada ao Claude Code",
+          "failed": "Não foi possível reconectar ao Claude Code. {{reason}}",
+          "notStarted": "Não foi possível iniciar a reconexão."
+        },
+        "update": {
+          "label": "Atualizar",
+          "running": "Atualizando",
+          "finished": "“{{name}}” foi atualizada",
+          "failed": "Não foi possível atualizar. {{reason}}",
+          "notStarted": "Não foi possível iniciar a atualização."
+        },
+        "takeOver": {
+          "label": "Incluir nas atualizações",
+          "running": "Incluindo nas atualizações",
+          "finished": "“{{name}}” agora é atualizada com o alpacawork",
+          "failed": "Não foi possível incluir nas atualizações. {{reason}}",
+          "notStarted": "Não foi possível começar a incluir nas atualizações."
+        }
+      },
+      "standing": {
+        "conflict": "Há outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Mova-o para outro lugar e abra esta tela novamente.",
+        "unlinked": "Não conectada ao Claude Code",
+        "unread": "Não foi possível verificar a mais recente",
+        "undated": "Sem registro de quando foi instalada",
+        "apart": "Não é atualizada com o alpacawork",
+        "withApp": "Atualizada com o alpacawork"
+      },
+      "remove": {
+        "notAlone": "Depois de instalada, esta skill não pode ser removida separadamente.",
+        "putBack": "Se você excluir a pasta, a próxima atualização a coloca de volta.",
+        "folders": "Para remover, exclua:"
+      },
+      "replace": {
+        "cancel": "Cancelar",
+        "takeOver": {
+          "title": "Incluir “{{name}}” nas atualizações?",
+          "body": "Ao atualizar o alpacawork, esta skill também será atualizada. Depois de incluída, ela não pode ser removida separadamente.",
+          "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão que acompanha o alpacawork. As alterações feitas ali são perdidas.",
+          "confirm": "Substituir e incluir"
+        },
+        "update": {
+          "title": "Atualizar “{{name}}”?",
+          "body": "Não há registro da instalação desta skill, então o alpacawork não sabe se você a alterou.",
+          "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão mais recente do GitHub. As alterações feitas ali são perdidas.",
+          "confirm": "Substituir e atualizar"
+        }
       }
     },
     "snippets": {
@@ -782,8 +835,10 @@
       "loadError": "Não foi possível carregar os trechos."
     },
     "status": {
-      "dirty": "Alterações não salvas",
-      "dirtyIn": "Alterações não salvas ({{places}})",
+      "dirty": "Não salvo: {{places}}",
+      "dirtyMore_many": "Não salvo: {{places}} e mais {{count}}",
+      "dirtyMore_one": "Não salvo: {{places}} e mais {{count}}",
+      "dirtyMore_other": "Não salvo: {{places}} e mais {{count}}",
       "offline": "Você está offline. Será possível salvar quando a conexão voltar.",
       "placeSeparator": ", ",
       "saved": "Salvo"
@@ -1030,7 +1085,7 @@
       "appSkill": "A skill para usar o alpacawork",
       "handEdits": "Se você editou alguma dessas skills manualmente, a nova versão substitui suas edições.",
       "targets": "Itens atualizados",
-      "targetsNote": "O alpacawork e as skills incluídas são atualizados juntos para a nova versão. Não é necessário atualizar cada skill separadamente."
+      "targetsNote": "O alpacawork e as skills desta lista são atualizados juntos para a nova versão. Atualize as demais skills recomendadas em Configurações, em “Skills recomendadas”."
     },
     "pauseInstruction": "Vou atualizar o alpacawork para a versão {{version}}. Adie as tarefas que têm agentes em execução e peça a esses agentes que parem em um ponto seguro. Pare os agentes que não podem receber instruções enquanto trabalham.",
     "reload": "Recarregar",
@@ -1169,7 +1224,6 @@
     "unavailableCandidates": "Candidatos indisponíveis: {{count}}",
     "allocationConflict": "Não foi possível salvar porque outra linha foi adicionada em outro lugar. Recarregue as configurações e tente salvar novamente.",
     "fallbackModels": "Alternativas: {{models}}",
-    "unsaved": "Alterações não salvas: {{count}}",
     "orderLead": "Usadas de cima para baixo. Quando uma não está disponível, a próxima assume.",
     "after": "Quando nenhuma está disponível",
     "afterContinue": "Continuar com {{names}}",

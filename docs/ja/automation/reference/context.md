@@ -27,7 +27,7 @@
 
 ### 操作オプション（`OperationOptions`・`WaitOptions`）
 
-各操作には、その呼び出しに効くオプションを渡せます。入力オブジェクトを取る操作は第 2 引数、入力オブジェクトを取らない操作（`coordinator.getContext`・`automation.get`・`automation.disable`）は第 1 引数に渡します。
+各操作には、その呼び出しに効くオプションを渡せます。入力オブジェクトを取る操作は第 2 引数、入力オブジェクトを取らない操作（`coordinator.getContext`・`settings.get`・`automation.get`・`automation.disable`）は第 1 引数に渡します。
 
 ```ts
 await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
@@ -64,6 +64,8 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | [`folder.edit`](#folderedit) | 記憶フォルダのファイルを照合つきで部分編集する | 可 | 可 | 待たない |
 | [`destinations.get`](#destinationsget) | 送信先から HTTP GET で取得する | 可 | 可 | HTTP 応答まで（60 秒まで） |
 | [`destinations.send`](#destinationssend) | 送信先へ JSON を送信する | 不可 | 可 | HTTP 応答まで（60 秒まで） |
+| [`settings.get`](#settingsget) | 設定のタイムゾーンと表示言語を読む | 可 | 可 | 待たない |
+| [`settings.set`](#settingsset) | 設定のタイムゾーン・表示言語を変える | 不可 | 可 | 待たない |
 | [`automation.get`](#automationget) | 当日の実行数・タスク作成数・AI 呼び出し数を取得する | 可 | 可 | 待たない |
 | [`automation.disable`](#automationdisable) | この自動化を無効にする | 不可 | 可 | 待たない |
 
@@ -205,7 +207,7 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | `limit` | `number` | `20` | 取得件数（1〜100） |
 | `cursor` | `string` | なし | 前ページの `nextCursor` |
 | `createdByThis` | `boolean` | `false` | この自動化が直接作ったタスクのみ（子タスクは含まない） |
-| `createdToday` | `boolean` | `false` | 当日作成のみ（`config.timezone` 基準） |
+| `createdToday` | `boolean` | `false` | 当日作成のみ（[`config.timezone`](program.md#config-の項目) 基準） |
 
 - 戻り値: `{ tasks: Task[]; nextCursor: string | null }`
 - 主なエラー: `invalid`・`not_found`・`forbidden`
@@ -328,6 +330,32 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 | 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`path` の制約は `destinations.get` と同じ、`method` 既定 `'POST'`、`body` は 64 KiB・入れ子 64 段まで、省略時は空本文） |
 | 戻り値 | 実送信時 `{ preview: false; status: number; body: string \| null }`（429 を除く 500 未満のステータスが返るため、4xx は例外にならず `status` で判定する。`body` は 64 KiB まで、空・超過・中断は `null`）、プレビュー時 `{ preview: true; status: null; body: null }` |
 | 主なエラー | `invalid`・`forbidden`・`temporary`・`unknown_result` |
+
+### `settings.get`
+
+設定画面の「タイムゾーン」と「表示言語」を読みます。日時や文章を利用者に合わせるときに使います。`condition`・`run` の両方で使えます。
+
+| 項目 | 型・内容 |
+| --- | --- |
+| 入力 | なし（第 1 引数に `OperationOptions` を渡せる） |
+| 戻り値 | `{ timezone: string; language: 'en' \| 'ja' \| 'zh-CN' \| 'es' \| 'pt-BR' }`（`timezone` は IANA 名。未設定ならサーバーの PC のタイムゾーン） |
+
+```ts
+const { timezone, language } = await aw.settings.get();
+const today = new Intl.DateTimeFormat(language, { timeZone: timezone, dateStyle: 'full' }).format(new Date());
+```
+
+### `settings.set`
+
+設定のタイムゾーンと表示言語を変えます。画面で変えたときと同じく、`timezone` を書いていないすべての自動化の実行時刻と 1 日の区切り、ワークスペース全体とプレビューの 1 日の AI 呼び出し上限の区切り、通知停止時間帯、全員の画面の言語に反映されます。`run` のみ。
+
+| 項目 | 型・内容 |
+| --- | --- |
+| 入力 | `{ timezone?: string; language?: 'en' \| 'ja' \| 'zh-CN' \| 'es' \| 'pt-BR' }`（省略した項目は変わらない） |
+| 戻り値 | `{ timezone: string; language: …; preview: boolean }`（変更後の値。プレビューでは保存せず `preview: true`） |
+| 主なエラー | `invalid`（IANA 名でないタイムゾーン、対応していない言語、ほかの設定） |
+
+変更した実行自身の「1 日」の区切りは、開始したときのタイムゾーンのままです。
 
 ### `automation.get`
 

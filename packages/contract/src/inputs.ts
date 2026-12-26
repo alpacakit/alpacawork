@@ -18,7 +18,7 @@ import { runFileKindSchema } from './control-contract.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
 import { notificationSubscriptionSchema } from './push-contract.js';
 import { isScopedSettingKey, readScopedSettingValue, scopedSetting, scopedSettingsGetInput, scopedSettingsSetInput } from './scoped-settings.js';
-import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSetting, validSettingWrite, validTimeZone } from './personal-settings.js';
+import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSettingWrite } from './personal-settings.js';
 
 const nonempty = z.string().min(1);
 const revision = z.number().int().positive();
@@ -347,7 +347,7 @@ export const taskShelvedInput = z.object({ scope: projectScope,
 export const settingsGetInput = scopedSettingsGetInput.extend({ own: z.boolean().optional() })
   .refine(input => !input.own || input.project === undefined, 'A project names the scoped settings to read');
 export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.number(), z.null()]),
-  expectedRevision: nonempty, timeZone: z.string().optional(),
+  expectedRevision: nonempty,
   project: scopedSettingsGetInput.shape.project, reason: scopedSettingsSetInput.shape.reason });
 /** A setting's value is read by its kind first (`readSettingValue`): the command line's `true`, `null` or `ja-jp`. */
 export const personSettingsSetInput = personSettingsSetShape.transform(value => ({ ...value, value: isScopedSettingKey(value.key)
@@ -359,7 +359,6 @@ export const personSettingsSetInput = personSettingsSetShape.transform(value => 
       issue(context, 'expectedRevision', 'invalid_revision', 'Use the revision settings get shows under scoped');
     if (!scopedSetting(value.key).value.nullable().safeParse(value.value).success)
       issue(context, 'value', 'invalid_setting', 'Invalid setting value');
-    if (value.timeZone !== undefined) issue(context, 'timeZone', 'incompatible', 'timeZone applies to the person\'s own settings');
     return;
   }
   if (value.project !== undefined) issue(context, 'project', 'incompatible', 'This setting is workspace-wide');
@@ -368,8 +367,6 @@ export const personSettingsSetInput = personSettingsSetShape.transform(value => 
     issue(context, 'key', 'unknown_setting', 'Unknown personal setting');
   else if (!validSettingWrite(personalSettings, value.key, value.value))
     issue(context, 'value', 'invalid_setting', 'Invalid setting value');
-  if (value.timeZone !== undefined && !validSetting(personalSettings, 'push.timeZone', value.timeZone))
-    issue(context, 'timeZone', 'invalid_time_zone', 'Invalid time zone');
 });
 /** Page-instance state; event ages are milliseconds on the page's own clock. */
 export const presenceReportInput = z.object({
@@ -379,8 +376,7 @@ export const presenceReportInput = z.object({
   hiddenAgo: z.number().finite().nonnegative().nullable(),
 }).strict();
 export type PresenceReport = z.infer<typeof presenceReportInput>;
-export const presencePauseInput = z.object({ duration: z.enum(pauseChoices),
-  timeZone: z.string().refine(validTimeZone, 'Invalid time zone') });
+export const presencePauseInput = z.object({ duration: z.enum(pauseChoices) });
 export const personNoticesSaveInput = z.object({ state: noticeStateSchema, expectedRevision: z.string().nullable() });
 export const workspaceInput = z.object({ workspace: z.string().refine(value => value.trim() !== '',
   '--workspace must name a directory').optional() });

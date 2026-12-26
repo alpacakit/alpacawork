@@ -181,12 +181,18 @@ test("a choice only goes into the draft; sent, the card flies off to the server'
 test("a refused optimistic approval keeps the next card and its notice opens the failed card", async ({ page, runtime, project }) => {
   const [first, second] = await serverOrder(runtime, await questions(runtime, project, 2));
   await begin(page, runtime, project, first!);
-  await page.route(url => url.pathname === "/api/commands/task/decide", route => route.fulfill({ status: 409,
-    json: { error: { code: "conflict", message: "Task changed", retry: "reread" } } }));
+  let advance!: () => void;
+  const advanced = new Promise<void>(resolve => { advance = resolve; });
+  await page.route(url => url.pathname === "/api/commands/task/decide", async route => {
+    await advanced;
+    await route.fulfill({ status: 409, json: { error: { code: "conflict", message: "Task changed", retry: "reread" } } });
+  });
   await approve(page);
+  // The local submission advances first: a refusal after it cannot steal the next card; Open returns to its source.
+  await expect(shown(page)).toHaveText(second!);
+  advance();
   const notice = page.locator("[data-toast]");
   await expect(notice.getByRole("button", { name: "Open" })).toBeVisible();
-  // The local submission already advanced. A refusal cannot steal the next card; Open returns to its source.
   await expect(shown(page)).toHaveText(second!);
   await notice.getByRole("button", { name: "Open" }).click();
   await expect(shown(page)).toHaveText(first!);

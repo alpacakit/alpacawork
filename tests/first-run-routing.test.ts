@@ -187,3 +187,18 @@ test('the skills list responds while GitHub waits, and the latest endpoint retur
     }
   } finally { await app.close(); }
 });
+
+test('the install endpoint takes a plain selection and one that takes bundled skills over', async t => {
+  const root = join(isolatedArea(t), 'new');
+  await initializeWorkspace(root);
+  const app = await startServer(root, 0);
+  const post = async (body: unknown) => (await fetch(new URL('/api/skills/install', app.url), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).status;
+  try {
+    for (const body of [{ press: 'install', names: ['alpacawork-betterquality'] }, { press: 'takeOver', names: ['alpacawork-betterquality'] }]) {
+      assert.equal(await post(body), 200, JSON.stringify(body));
+      while (!(await (await fetch(new URL('/api/skills', app.url))).json()).job.finished) await new Promise(done => setTimeout(done, 5));
+    }
+    assert.equal(await post({ press: 'takeOver', names: ['agent-browser'] }), 400);
+  } finally { await app.close(); }
+});

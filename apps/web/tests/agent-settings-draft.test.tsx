@@ -12,7 +12,8 @@ import { agentOptionsVersion } from '../src/features/panels/agent-options-versio
 import { optionPartText } from '../src/features/panels/agent-options-display';
 import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
 import { withFirstAgent } from '../src/features/panels/agent-settings-order';
-import { agentOffer, beginDraftOptionsEdit, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
+import { withCommand } from '../src/features/panels/agent-status';
+import { agentOffer, beginDraftOptionsEdit, changedAgents, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
   resetDraftEnv, resetDraftOptions, unusedParamReason,
   updateDraftOptions, isOptionalDraftParam, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from '../src/features/panels/agent-settings-draft';
 
@@ -38,6 +39,21 @@ claude:
 describe('agent form YAML boundary', () => {
   it('derives optional row display before an options base is available', () => {
     expect(isOptionalDraftParam(beginDraftOptionsEdit(newAgentDraft('codex', 'codex', 'a')), 'model')).toBe(true);
+  });
+
+  it('counts an agent as changed only while a save would write it differently', () => {
+    const before = readAgentsDraft('codex: { command: /usr/bin/true }\nclaude: {}\n');
+    const [codex, claude] = value(before).agents as [AgentsDraft['agents'][number], AgentsDraft['agents'][number]];
+    const changed = (...agents: AgentsDraft['agents']) => changedAgents(before, { ok: true, value: { ...value(before), agents } });
+    expect(changed(withCommand(codex, undefined), claude)).toEqual(['codex']);
+    expect(changed(withCommand(withCommand(codex, undefined), '/usr/bin/true'), claude)).toEqual([]);
+    expect(changed(codex, resetDraftOptions(beginDraftOptionsEdit(claude, base)))).toEqual([]);
+    expect(changed(codex, { ...claude, enabled: false })).toEqual(['claude']);
+    expect(changed(codex, { ...claude, enabled: true })).toEqual([]);
+    expect(changed(codex)).toEqual(['claude']);
+    const off = changeModel(claude, 'opus', { use: false });
+    expect(changed(codex, off)).toEqual(['claude']);
+    expect(changed(codex, changeModel(changeModel(off, 'opus', { use: true }), 'opus', { off: [] }))).toEqual([]);
   });
 
   it('returns a YAML issue for an unresolved alias instead of throwing', () => {
