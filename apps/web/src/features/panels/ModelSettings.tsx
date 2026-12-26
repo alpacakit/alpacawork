@@ -319,7 +319,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const pending = intent.status === 'pending';
   const uncertain = intent.status === 'unconfirmed';
   const dirty = drafts.size > 0;
-  // A row being named is a change that Discard takes back too; Add makes it one that Save writes.
+  // A row being named is a change that Discard takes back too; Save waits for Add, which makes it one it writes.
   const naming = adding ? workName.trim() : '';
   const discard = () => {
     setDrafts(new Map());
@@ -1032,7 +1032,7 @@ export function ModelSettings({ project, actions, focus, request }: {
               <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || !!naming || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

@@ -1,5 +1,5 @@
 import { SettingsFooter } from "./SettingsFrame";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, serverAgentChoicesSchema, type ServerSettings } from "@alpacawork/contract";
@@ -18,7 +18,7 @@ import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
 import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from './EnvironmentFile';
-import { validateAgentsDraft, type AgentDraftIssue, type AgentsDraft } from './agent-settings-draft';
+import { changedAgents, validateAgentsDraft, type AgentDraftIssue, type AgentsDraft } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { serverConfigSchema, serverAgentsYaml } from './server-agent-draft';
 import { commandRoute } from '@alpacawork/contract/command-path';
@@ -71,20 +71,14 @@ function refusedCommands(issues: readonly Issue[], agents: AgentsDraft): AgentDr
   });
 }
 
-/** The agents a draft adds, changes or removes, by name. */
-function changedAgents(before: ConfigDraft["agents"], now: ConfigDraft["agents"]): string[] {
-  if (!before.ok || !now.ok) return [];
-  const was = new Map(before.value.agents.map(agent => [agent.id, agent])), kept = new Set(now.value.agents.map(agent => agent.id));
-  return [...now.value.agents.filter(agent => JSON.stringify(agent) !== JSON.stringify(was.get(agent.id))),
-    ...before.value.agents.filter(agent => !kept.has(agent.id))].map(agent => agent.name);
-}
-
 /** After the tab just shown has drawn. */
 const afterPaint = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then));
 
 type ServerDraftContextValue = {
   form: ServerForm<ConfigDraft>;
   ready: boolean;
+  /** What the draft changes, by name: the one answer to whether it is unsaved. */
+  changed: readonly string[];
   readFailure: ReactNode;
   saveNotice: string;
   recovery: { failure: ReactNode; unconfirmed: boolean; unproven: boolean } | null;
@@ -167,7 +161,14 @@ export function ServerDraftProvider({ show, children }: {
   });
   const capture = useAnswerGuard(form);
   const [reloadKind, setReloadKind] = useState<"read" | "check" | null>(null);
-  const { isSubmitting, isDirty } = useFormState({ control: form.control });
+  const { isSubmitting, defaultValues } = useFormState({ control: form.control });
+  const values = useWatch({ control: form.control }) as ConfigDraft;
+  const changed = useMemo(() => {
+    const was = defaultValues as ConfigDraft | undefined;
+    return was?.agents && values.agents ? [...changedAgents(was.agents, values.agents),
+      ...LIMIT_KEYS.filter(name => !Object.is(values.limits[name], was.limits[name])).map(name => t(`settings.server.limit.${name}`))] : [];
+  }, [defaultValues, values, t]);
+  const dirty = changed.length > 0;
   const { reset } = form;
   const applySettings = useCallback((settings: ServerSettings) => {
     reset(serverConfigDraft(settings));
@@ -177,13 +178,13 @@ export function ServerDraftProvider({ show, children }: {
   const ready = hash !== null;
   // A cached copy opens the editor. Only a clean draft can pick up a new baseline in the background.
   // Edits keep their original hash for the conflict check, and uncertain writes still need explicit recovery.
-  const canRefresh = !isDirty && !isSubmitting && !reloadKind && !writes.busy && !form.blocked;
+  const canRefresh = !dirty && !isSubmitting && !reloadKind && !writes.busy && !form.blocked;
   useEffect(() => {
     if (loaded && (!ready || canRefresh && loaded.hash !== hash))
       applySettings(loaded);
   }, [loaded, hash, baseline, ready, canRefresh, applySettings]);
 
-  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
+  const actions = serverDraftActions({ dirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
   const showRefusal = () => {
     const refused = (name: Parameters<typeof form.getFieldState>[0]) => form.getFieldState(name).invalid;
     if (refused('agents')) {
@@ -212,7 +213,7 @@ export function ServerDraftProvider({ show, children }: {
   const save = () => void form.save().then(saved => { if (!saved) showRefusal(); });
   // A stale baseline or an unknown write still needs recovery after its local edits are discarded.
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); clearAgentRefusals(); setSaveNotice(''); };
-  useSettingsDraft({ dirty: isDirty, busy: !actions.reread, tabs: SERVER_DRAFT_TABS, discard });
+  useSettingsDraft({ dirty, busy: !actions.reread, tabs: SERVER_DRAFT_TABS, discard });
 
   // Marked while it runs, so neither place reads again or saves meanwhile.
   const reload = async () => {
@@ -236,7 +237,7 @@ export function ServerDraftProvider({ show, children }: {
     retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
   const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
-  return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
+  return <ServerDraftContext.Provider value={{ form, ready, changed, actions, reload,
     readFailure: recovery ? null : readFailure, recovery, saveNotice, save, discard, advancedOpen, setAdvancedOpen,
     environmentFile, commandTimeoutUnavailable: loaded?.commandTimeoutUnavailable === true, agentRefusals, clearAgentRefusals }}>
     <FormProvider {...form}>{children}</FormProvider>
@@ -249,16 +250,14 @@ export function ServerDraftProvider({ show, children }: {
  */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, actions, reload, recovery, saveNotice, save, discard, ready, advancedOpen } = useServerDraft();
-  const { isDirty, isSubmitting, errors, defaultValues } = useFormState({ control: form.control });
+  const { form, changed, actions, reload, recovery, saveNotice, save, discard, ready, advancedOpen } = useServerDraft();
+  const { isSubmitting, errors } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
   const draftStatus = useDraftStatus();
-  if (!ready || (tab !== "ai" && !advancedOpen && !isDirty && !recovery && !isSubmitting && !hasIssues)) return null;
+  if (!ready || (tab !== "ai" && !advancedOpen && !changed.length && !recovery && !isSubmitting && !hasIssues)) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
-  const { limits, agents } = form.getValues(), was = defaultValues as ConfigDraft;
-  const changed = [...changedAgents(was.agents, agents), ...LIMIT_KEYS.filter(name => !Object.is(limits[name], was.limits[name])).map(name => t(`settings.server.limit.${name}`))];
-  const status = draftStatus({ saving: isSubmitting, silent: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !isDirty,
+  const status = draftStatus({ saving: isSubmitting, silent: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !changed.length,
     changed });
   return <SettingsFooter data-settings-foot>
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>

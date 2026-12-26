@@ -6,6 +6,7 @@ import { agentSettingsSchema, agentSettingSchemaFor, agentSettingShapeSchema, ag
 import { completeOptionReferences, missingOptionParams, parseLaunchOptions, optionReferences, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
 import { duplicateListedAgent, selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { modelListFor, type AgentModelLists } from '@alpacawork/contract';
+import { hashKey } from '@tanstack/react-query';
 import { ZodError } from 'zod';
 import { agentDraftIssueDependsOnUnreadableParam } from './agent-settings-issues';
 
@@ -216,6 +217,20 @@ function settingInput(agent: AgentDraft) {
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
     ...(agent.options === undefined ? {} : { options: agent.options }) };
   return { input, unreadable, issues };
+}
+/** What a save would write for one agent, or what was typed while that does not read. */
+function writtenSetting(agent: AgentDraft): unknown {
+  const { input, issues } = settingInput(agent), adapter = draftAdapter(agent);
+  const read = !issues.length && adapter ? agentSettingSchemaFor(agent.name).safeParse(input) : undefined;
+  return read?.success ? agentSettingOverrides(adapter!, read.data) : [input, agent.params.map(row => [row.key, row.values])];
+}
+/** The agents a draft adds, changes or removes, by name: those a save would write differently, so an edit undone by hand counts for nothing. */
+export function changedAgents(before: DraftResult<AgentsDraft>, now: DraftResult<AgentsDraft>): string[] {
+  if (!before.ok || !now.ok) return [];
+  const was = new Map(before.value.agents.map(agent => [agent.id, agent])), kept = new Set(now.value.agents.map(agent => agent.id));
+  const same = (agent: AgentDraft, old = was.get(agent.id)) => old === agent || old !== undefined &&
+    hashKey([old.name, writtenSetting(old)]) === hashKey([agent.name, writtenSetting(agent)]);
+  return [...now.value.agents.filter(agent => !same(agent)), ...before.value.agents.filter(agent => !kept.has(agent.id))].map(agent => agent.name);
 }
 /** Only representation errors live here (duplicate rows/names cannot be represented by a record).
  * All domain validation belongs to the shared schemas and parseParamValues. */
