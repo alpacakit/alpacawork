@@ -40,7 +40,7 @@
     "cpu": "CPU {{percent}}% が{{minutes}}分続いています",
     "disk": "ディスクの空きが {{gigabytes}} GB です",
     "heaviest_other": "負荷の高い順に {{tasks}}（Run {{count}}件）",
-    "memory": "メモリの空きが{{percent}}% のまま{{minutes}}分続いています",
+    "memory": "メモリ {{percent}}% が{{minutes}}分続いています",
     "noRuns": "実行中の Run はありません",
     "partSeparator": "・",
     "taskSeparator": "・",

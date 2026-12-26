@@ -17,10 +17,13 @@ test("the Policy tab shows every policy whole and saves each changed one against
   const box = (name: string | RegExp) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   await waitFor(() => expect(box("Global policy").value).toBe("Report first"));
+  for (const name of ["Expand Shop", "Expand App"]) press(name);
   expect([box(/^Shop/).value, box(/^App/).value]).toEqual(["Shop rules", ""]);
 
   fireEvent.change(box("Global policy"), { target: { value: "Report last" } });
   fireEvent.change(box(/^Shop/), { target: { value: "My rules" } });
+  // Closed with a draft in it, the row opens by itself to say why its save was refused.
+  press("Collapse Shop");
   fireEvent.change(document.getElementById("policy-reason")!, { target: { value: "Tidy up" } });
   policies.write("P100", "Their rules");
   press("Save");
@@ -55,6 +58,7 @@ test("a box written back to what it was is no draft, and a project made while th
   policies.write(null, "Theirs");
   policies.add("P200");
   rerender(view([dto(), shop, project({ id: "P200", title: "App" })], { global: 1 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Expand App" }));
   await box(/^App/);
   expect((await box("Global policy")).value).toBe("Theirs");
 });

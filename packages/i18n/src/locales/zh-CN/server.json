@@ -40,7 +40,7 @@
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",
     "disk": "磁盘可用空间 {{gigabytes}} GB",
     "heaviest_other": "负载最高：{{tasks}}（{{count}} 次运行）",
-    "memory": "可用内存 {{percent}}% 已持续 {{minutes}} 分钟",
+    "memory": "内存占用 {{percent}}% 已持续 {{minutes}} 分钟",
     "noRuns": "没有进行中的运行",
     "partSeparator": "；",
     "taskSeparator": "、",
