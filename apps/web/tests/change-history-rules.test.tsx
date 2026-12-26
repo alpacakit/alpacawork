@@ -1,7 +1,7 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
@@ -73,6 +73,22 @@ test("a group's list shows the user's own changes at once where it is narrowed, 
   expect(fold(true)).toBe("true");
   cleanup();
   expect(fold(false)).toBe("false");
+});
+
+test("a fold of changes reads as unread while one it hides is", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), own = { actor: "human", at } as const;
+  const fold = (unread: number | null) => {
+    const row = renderList([makeEntry({ seq: 1, ...own }), makeEntry({ seq: 2, ...own, unread })], { group: 1 }).querySelector<HTMLElement>("[data-change-fold] [aria-expanded]")!;
+    const said = () => row.querySelector("[data-unread]") !== null;
+    const before = said();
+    act(() => row.click());
+    const after = said();
+    cleanup();
+    return [before, after];
+  };
+  expect(fold(null)).toEqual([false, false]);
+  expect(fold(2)).toEqual([true, false]);
 });
 
 test("a line says who or what did it, and leaves out the task or automation whose changes are listed", async () => {

@@ -504,7 +504,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "New",
     "tabs": {
       "closeTab": "Close",
       "rightLabel": "Right tabs",
@@ -582,6 +581,7 @@
     },
     "side": "Overview",
     "history": "History",
+    "unread": "Unread",
     "nothingChosen": "No task selected",
     "none": "None",
     "emptyTitle": "Select a task to view its history",
