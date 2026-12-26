@@ -467,6 +467,7 @@
   --color-diff-del-line: color-mix(in oklab, var(--error) 50%, transparent);
   --color-verdict-ng-wash: color-mix(in oklab, var(--sent-back) var(--verdict-wash-strength), transparent);
   --color-verdict-ng-wash-hover: color-mix(in oklab, var(--sent-back) var(--verdict-wash-hover-strength), transparent);
+  --color-error-wash: color-mix(in oklab, var(--error) var(--verdict-wash-strength), transparent);
   --color-verdict-ok-wash: color-mix(in oklab, var(--done) var(--verdict-wash-strength), transparent);
   /* The one shadow (above). Tailwind's own named steps of shadow, inset shadow and drop shadow are removed. */
   --shadow-*: initial;

@@ -87,7 +87,7 @@ function Destination({ project, name, host, ready, others, onEnter }: {
       <span className="font-mono text-xs">{name}</span>
       {ready && host ? <span data-automation-destination-address className="min-w-0 [overflow-wrap:anywhere]">{host}</span>
         : <span data-automation-destination-missing className="text-error">{t("destination.missing")}</span>}
-      {!editing && <Button ref={editButton} variant="quiet" size="small" data-automation-destination-edit disabled={writeDisabled} className="touch-target -my-1 [--touch-room-y:--spacing(3)]" onClick={() => setEditing(true)}>
+      {!editing && <Button ref={editButton} variant="outline" size="small" data-automation-destination-edit disabled={writeDisabled} className="touch-target -my-1 [--touch-room-y:--spacing(3)]" onClick={() => setEditing(true)}>
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}

@@ -404,8 +404,8 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const gears = () => [...view.container.querySelectorAll("[data-check-catalog-open]")].filter(gear => !gear.closest(".invisible"));
     expect(gears()).toHaveLength(1);
     fireEvent.click(view.container.querySelector('[data-widget-right] [data-widget-open="checklist"]')!);
-    // The tab has the gear now, so the card's gives way.
-    expect(gears().map(gear => !!gear.closest("[data-inbox-widget]"))).toEqual([false]);
+    // The card keeps its gear while the tab shows its own, so the card's buttons never move.
+    expect(gears().map(gear => !!gear.closest("[data-inbox-widget]")).sort()).toEqual([false, true]);
     const turn = view.container.querySelector('[data-widget-page="turns"] [data-turn-index-row]');
     expect(turn?.textContent).toContain("The notes are ready");
     expect(turn?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
@@ -497,7 +497,7 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
   const taskEvent = { ...base, facts: { ...base.facts, when: { on: [{ event: "request" as const, where: {} }], filter: null } } };
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
   seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
-  seedAllRuns(data, "latest=3", [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
+  seedAllRuns(data, "latest=50", [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
   useViewStore.setState({ navigationReady: true });
   history.replaceState(null, "", `/?face=${face}&agent=1`);
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);

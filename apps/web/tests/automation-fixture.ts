@@ -44,11 +44,11 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
 export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLimit"] = null) => ({ automations, aiLimit });
 
 /** Puts the directory and each automation window's separate reads in the cache. */
-export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}) {
+export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}, more = false) {
   queryClient.setQueryData(["automations", data.info.root, data.info.automationsVersion],
     { ...list, automations: list.automations.map(listRowFromAutomation) });
   for (const one of list.automations) seedOne(data, one);
-  for (const [id, each] of Object.entries(runs)) queryClient.setQueryData(["automation-runs", data.info.root, id, data.info.automationsVersion, madeTasksKey(data.tasks, id)], each);
+  for (const [id, each] of Object.entries(runs)) queryClient.setQueryData(["automation-runs", data.info.root, id, data.info.automationsVersion, madeTasksKey(data.tasks, id)], { runs: each, more });
 }
 
 /** Puts the runs of several automations where the reads that ask the server for `ask` find them, such as `limit=50`. */

@@ -9,6 +9,7 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
 import { Seg } from "@/components/ui/tabs";
+import { formatClock } from "@/domain/time";
 import { CHANGE_HISTORY_DAY_PRESETS, dayFilterBounds } from "@/features/change-history/place";
 import { DETAIL_WIDTH } from "@/features/change-history/widths";
 import { OnlyThisTask, useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
@@ -103,7 +104,7 @@ function Runs({ task, only }: ListProps) {
         choices={[{ value: "", name: t("filter.all") }, ...CHANGE_HISTORY_DAY_PRESETS.map(value => ({ value, name: t(`changes:filters.dayPreset.${value}`) }))]} />
     </div>
     {shown.length ? <RunDays runs={shown} directory row={run =>
-      <RunLine run={run} name={names.get(run.automationId) ?? run.automationId} onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />} />
+      <RunLine runs={[run]} time={formatClock(run.at)} name={names.get(run.automationId) ?? run.automationId} onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />} />
       : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show({ result: undefined, period: undefined }) }} />}
   </>;
 }

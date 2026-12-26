@@ -34,6 +34,7 @@
     "clearFailed": "Não foi possível limpar a conversa.",
     "clearingHint": "Limpando a conversa",
     "clearUnknown": "Não foi possível confirmar se a conversa foi limpa.",
+    "closeKeyboard": "Fechar o teclado",
     "completeHint": "Marcar {{id}} como concluída",
     "conflict": "já chegou um conteúdo diferente com o mesmo ID",
     "context": {
@@ -611,7 +612,9 @@
         "changes": "Registro de mudanças nas configurações.\nAo mudar uma política ou outra configuração, fica aqui.",
         "builtinGroup": "Mudanças nas configurações que orientam a IA.\nAs de hoje aparecem aqui.",
         "group": "Mudanças no que este grupo abrange.\nAs de hoje aparecem aqui."
-      }
+      },
+      "orderHint": "Arraste uma seção pelo título para mudar a ordem.",
+      "contextOf": "Objetivo e histórico"
     },
     "side": "Resumo",
     "history": "Histórico",
@@ -620,13 +623,13 @@
     "emptyTitle": "Selecione uma tarefa para ver o histórico",
     "onlyThisTask": {
       "label": "Esta tarefa",
-      "hint": "Mostrar só esta tarefa e as tarefas abaixo"
+      "automations": "Mostrar só as automações que esta tarefa pode iniciar ou que foram executadas nela ou nas tarefas abaixo",
+      "changes": "Mostrar só as mudanças feitas nesta tarefa e nas tarefas abaixo"
     },
     "strip": {
       "failed": "Com falha: {{n}}",
       "turn": "Aguardando você: {{n}}",
       "waitsFor": "Aguardando concluir: {{n}}",
-      "failedRuns": "Execuções com falha: {{n}}",
       "running": "Em execução: {{n}}",
       "unread": "Não lidas: {{n}}",
       "unreadBefore": "Não lidas de dias anteriores",

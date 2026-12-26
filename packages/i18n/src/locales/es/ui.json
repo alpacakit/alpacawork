@@ -34,6 +34,7 @@
     "clearFailed": "No se pudo borrar la conversación.",
     "clearingHint": "Borrando la conversación",
     "clearUnknown": "No se pudo confirmar si la conversación se borró.",
+    "closeKeyboard": "Cerrar el teclado",
     "completeHint": "Marcar {{id}} como completada",
     "conflict": "ya llegó otro contenido con el mismo ID",
     "context": {
@@ -611,7 +612,9 @@
         "changes": "Registro de cambios de configuración.\nAl cambiar una política u otra configuración, queda aquí.",
         "builtinGroup": "Cambios en la configuración que guía a la IA.\nLos de hoy aparecen aquí.",
         "group": "Cambios en lo que abarca este grupo.\nLos de hoy aparecen aquí."
-      }
+      },
+      "orderHint": "Arrastra una sección por su título para cambiar el orden.",
+      "contextOf": "Objetivo y antecedentes"
     },
     "side": "Resumen",
     "history": "Historial",
@@ -620,13 +623,13 @@
     "emptyTitle": "Selecciona una tarea para ver su historial",
     "onlyThisTask": {
       "label": "Esta tarea",
-      "hint": "Mostrar solo esta tarea y sus subtareas"
+      "automations": "Mostrar solo las automatizaciones que esta tarea puede iniciar o que se ejecutaron en ella o en sus subtareas",
+      "changes": "Mostrar solo los cambios hechos en esta tarea y sus subtareas"
     },
     "strip": {
       "failed": "Con error: {{n}}",
       "turn": "Te esperan: {{n}}",
       "waitsFor": "Esperando a que terminen: {{n}}",
-      "failedRuns": "Ejecuciones con error: {{n}}",
       "running": "En ejecución: {{n}}",
       "unread": "Sin leer: {{n}}",
       "unreadBefore": "Sin leer de días anteriores",

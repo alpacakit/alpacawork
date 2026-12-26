@@ -23,7 +23,7 @@ import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationGuide } from "./AutomationGuide";
-import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMark } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllRuns, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
@@ -141,7 +141,7 @@ function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean
       title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")} />
     <div data-automation-onboarding-actions className="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
       <Button type="button" variant="outline" data-automation-guide-start onClick={onStartGuide}>
-        <Icon name="play" className="size-3.5" />
+        <Icon name="automation" className="size-3.5" />
         <span>{t("guide.start")}</span>
       </Button>
       <Button asChild variant="quiet" className="no-underline">
@@ -223,7 +223,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const factsLine = [first, labeledSecond, compact && statsText].filter(Boolean).join(t("join"));
   const attention = trigger === "signal" ? null : automationAttention(automation);
   const recent = recentRuns(automation, attention, trigger === "signal", t);
-  const marked = automation.builtin || shownMark(automation, attention, true);
+  const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} listed /></>;
   const hasRowToggle = canToggleInRow(automation);
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined}

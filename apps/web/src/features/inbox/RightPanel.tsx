@@ -12,12 +12,11 @@ import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
 import { useOutOfReach } from "@/data/reach";
-import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { childProgress, childrenOf, type TaskIndex } from "@/domain/tasks";
-import { formatGlanceTime, formatLogTime } from "@/domain/time";
+import { formatNoticeTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { ChangesCardGear, ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { useChangeGroupEdit, useChangeGroups } from "@/features/change-history/data";
@@ -35,6 +34,7 @@ import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/t
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { useDeviceValue } from "@/lib/device-storage";
+import { useGivenUp } from "@/lib/line-room";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -54,6 +54,7 @@ import { FILTER_TAB } from "@/components/ui/tabs";
 import { deskModel, useVisibleTaskTab } from "./desk-tabs";
 import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { OnlyThisTask } from "./OnlyThisTask";
+import { FIRST_LINE_MARK, ScanRow } from "./ScanRow";
 import { RightDock } from "./RightDock";
 import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
@@ -163,7 +164,7 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
 const CARD_ICON: Record<TaskCardKey, IconName> = {
-  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changeHistory", stats: "activity", dependencies: "swap", policy: "compass",
+  artifacts: "folder", checklist: "checks", automations: "automation", family: "family", context: "file", changes: "changeHistory", stats: "activity", dependencies: "swap", policy: "compass",
 };
 
 function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
@@ -680,7 +681,7 @@ export const Widgets = memo(function Widgets({
   loadingOlderTurns,
   arrived,
 }: OverviewContent & { arrived: Arrived; phone?: boolean }) {
-  const { t } = useTranslation(["ui", "reader"]);
+  const { t, i18n } = useTranslation(["ui", "reader"]);
   const filled = offered.filter((card) => !card.empty);
   // The phone folds every card already and has no way to add one, so it shows each the task has something for.
   const widgets = phone ? filled : inView;
@@ -695,9 +696,13 @@ export const Widgets = memo(function Widgets({
     else editGroup({ id: group, input: { widget: on } });
   };
 
+  const stack = useRef<HTMLUListElement>(null);
+  // Beside a name it would cut, a card's toggle stands under it, and then every card's does: they are one column.
+  const below = useGivenUp(stack, phone ? 0 : 1, [i18n.language, ...widgets.map((card) => cardLabel(card, t))].join(), "[data-widget-caption]:has([data-only-this-task]) .truncate") > 0;
+
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
-    const appWide = { taskId: task.id, card, label, phone };
+    const appWide = { taskId: task.id, card, label, phone, actionBelow: below };
     if (group !== undefined) return <AppWideCard {...appWide} action={<OnlyThisTask content={groupTabPlace(group)} />} gear={<ChangesCardGear group={group} />}>
       <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
     </AppWideCard>;
@@ -777,7 +782,7 @@ export const Widgets = memo(function Widgets({
   useListMotion(list, [[...cards.map(({ key }) => key), files ? "files" : ""].join()], undefined, undefined, { watchesDrawing: true, keepsReading: true });
   return <div ref={list} data-overview-list className="relative flex flex-none flex-col">
     {phone ? cards.map(({ key, node }) => node && <div key={key} data-motion-key={key} data-motion-holder className="relative">{node}</div>)
-      : <OverviewStack cards={cards} />}
+      : <OverviewStack list={stack} cards={cards} />}
     {files}
     {nothing}
     {!phone && <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />}
@@ -810,6 +815,7 @@ const FamilyWidgetCard = memo(function FamilyWidgetCard({
 });
 
 const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, label, phone }: { task: Task; detail: TaskDetail | undefined; card: Widget; label: string; phone?: boolean }) {
+  const { t } = useTranslation("ui");
   if (phone) {
     return (
       <button
@@ -819,13 +825,13 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
         onClick={() => openInboxPage(task.id, "context")}
         className="flex w-full cursor-pointer items-center text-left"
       >
-        <LinkLine icon={card.icon} label={label} />
+        <LinkLine icon={card.icon} label={label} note={t("inbox.widgets.contextOf")} />
       </button>
     );
   }
   const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
-    <DeskCard taskId={task.id} card={card} label={label} gear={<ContextSettings task={task} />}>
+    <DeskCard taskId={task.id} card={card} label={label} count={t("inbox.widgets.contextOf")} gear={<ContextSettings task={task} />}>
       {about && <p dir="auto" data-card-words className="mt-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
@@ -848,8 +854,8 @@ const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
   t(key === "context" && task.kind === "project" ? "inbox.widgets.guide.projectContext" : `inbox.widgets.guide.${key}`);
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
-function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
-  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} gear={gear}>{children}</DeskCard>;
+function AppWideCard({ taskId, card, label, phone, action, actionBelow, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; actionBelow: boolean; gear: ReactNode; children: ReactNode }) {
+  if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} actionBelow={actionBelow} gear={gear}>{children}</DeskCard>;
   const openTab = () => opensOf(card.key)!.open(taskId);
   return <PhoneSection card={card} label={label} onPress={openTab} action={<span className="flex items-center gap-3">{action}
     {/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */}
@@ -859,11 +865,14 @@ function AppWideCard({ taskId, card, label, phone, action, gear, children }: { t
 }
 
 /** A line that only leads elsewhere: its name and the arrow. */
-function LinkLine({ icon, label }: { icon: IconName; label: string }) {
+function LinkLine({ icon, label, note }: { icon: IconName; label: string; note?: string }) {
   return (
     <>
       <Icon name={icon} data-widget-caption-icon />
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{label}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="min-w-0 truncate text-sm font-semibold text-ink">{label}</span>
+        {note && <span data-widget-caption-count className="min-w-0 truncate">{note}</span>}
+      </span>
       <Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />
     </>
   );
@@ -1178,22 +1187,17 @@ const rowKey = encodeURIComponent;
 
 /** A record of a card's summary: pressed, it opens. A check is a sentence, which takes two lines; anything else is a name on one. */
 function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fresh: boolean }) {
-  const { mark, name, end } = useRecordLine(item, quiet, formatGlanceTime);
+  const { mark, name, end } = useRecordLine(item, quiet);
   const { open, tab } = lineTarget(taskId, item);
   const active = useOverviewTab(taskId, (ref) => !!tab?.(ref));
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
   const sentence = item.kind === "check";
-  const dropped = item.kind === "deliverable" && !!item.item.dropped_at;
   return (
     <li data-motion-key={rowKey(item.key)}>
-      <button type="button" data-inbox-scan-row data-summary-line={item.key} data-active={active || undefined} aria-current={active ? "true" : undefined}
-        data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
-        onClick={open} className={cn("flex min-w-0 cursor-pointer gap-2 text-left", sentence ? "items-start" : "items-center")}>
-        <span className={sentence ? FIRST_LINE_MARK : "lead"}>{mark}</span>
-        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", readInk(fresh || active), dropped && "line-through")}>{fresh && <UnreadWord />}{name}</span>
-        {end}
-      </button>
+      <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
+        mark={mark} title={name} end={end} lit={fresh} fresh={fresh} active={active} wraps={sentence}
+        struck={item.kind === "deliverable" && !!item.item.dropped_at} onOpen={open} />
     </li>
   );
 }
@@ -1305,9 +1309,6 @@ function ArtifactsScanList({
   );
 }
 
-/** The mark of a row of two or more lines: in the lead column, centred on the first line. */
-const FIRST_LINE_MARK = "lead h-[calc(var(--text-base)*var(--text-base--line-height))]";
-
 function ScanFileRow({
   task,
   file,
@@ -1323,43 +1324,20 @@ function ScanFileRow({
 }) {
   const { i18n } = useTranslation("ui");
   const active = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
-  const media = isMedia(file.name);
-  return (
-    <button
-      type="button"
-      data-inbox-scan-row
-      data-active={active || undefined}
-      aria-current={active ? "true" : undefined}
-      onClick={onClick}
-      className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
-    >
-      {media ? (
-        <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
-          <Thumb task={task} file={file} className="size-full" />
-        </span>
-      ) : (
-        <Icon name={iconForFile(file.name)} className="text-muted" />
-      )}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1">
-          <span data-widget-row-title className={cn("min-w-0 truncate", readInk(fresh || active))}>
-            {fresh && <UnreadWord />}
-            {title}
-          </span>
-        </span>
-      </span>
-      <span className="flex flex-none flex-col items-end gap-0.5">
-        <span data-widget-meta className="tabular-nums">{formatLogTime(file.at, i18n.language)}</span>
-      </span>
-    </button>
-  );
+  const mark = isMedia(file.name) ? (
+    <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
+      <Thumb task={task} file={file} className="size-full" />
+    </span>
+  ) : <Icon name={iconForFile(file.name)} className="text-muted" />;
+  return <ScanRow mark={mark} title={title} lit={fresh} fresh={fresh} active={active} onOpen={onClick}
+    end={<span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(file.at, i18n.language)}</span>} />;
 }
 
-type CardTab = { tab: Kind; /** The tab of one of its things, which has the card's gear too. */ detail?: Kind; group?: number; open: (taskId: string) => void };
+type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
 
 /** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
-  checklist: { tab: "turns", detail: "checklist", open: openInboxTurns },
+  checklist: { tab: "turns", open: openInboxTurns },
   artifacts: { tab: "files", open: openInboxFiles },
   changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
   automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
@@ -1385,7 +1363,9 @@ type SectionProps = {
   fresh?: boolean;
   unlisted?: boolean;
   action?: ReactNode;
-  /** The gear to the settings of what it shows. While a tab with that gear stands beside, the card's own gives way. */
+  /** The action stands at the head of what it narrows, not beside the name. */
+  actionBelow?: boolean;
+  /** The gear to the settings of what it shows. */
   gear?: ReactNode;
   /** What a press on the body opens where nothing it shows opens something of its own. On a computer, the card's tab unless given. */
   onPress?: () => void;
@@ -1398,14 +1378,13 @@ type SectionProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, onPress, children }: SectionProps) {
+function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, actionBelow, gear, onPress, children }: SectionProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
   const folded = !children || kept;
   const opens = opensOf(card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
-  const detailShown = useOverviewTab(taskId, (ref) => ref.kind === opens?.detail);
   const openTab = opens && (() => opens.open(taskId));
   const counted = brief && folded ? undefined : count;
   const tabMark = children && openTab;
@@ -1418,8 +1397,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
               a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
           <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
-            {/* A long name goes on under itself: the marks after it leave a narrow card little of the line. */}
-            <span className="line-clamp-2 min-w-0 max-w-full text-sm font-semibold wrap-anywhere text-ink">{label}</span>
+            <span title={label} className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
             {(counted !== undefined || !!ng) && (
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
@@ -1453,14 +1431,14 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
             {line}
           </button>
         ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
-        {(action || gear || tabMark) && (
+        {((!actionBelow && action) || gear || tabMark) && (
           // What is seen of the marks stands evenly, about 12px apart (20px for a finger). An icon's face has room round
           // it, so the gap stands only beside what has none: the framed button and the chevron. A press on it is the heading's.
           <span data-widget-caption-action className="pointer-events-none flex flex-none items-center gap-1.5 pointer-coarse:me-1 pointer-coarse:gap-3 [&_button]:pointer-events-auto">
-            {action}
+            {!actionBelow && action}
             {(gear || tabMark) && (
               <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
-                {!active && !detailShown && gear}
+                {gear}
                 {tabMark && (
                   <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
                     aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
@@ -1474,7 +1452,10 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       </div>
       {children && (
         <DisclosureBody id={id} open={!folded}>
-          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>{children}</PressedBody>
+          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>
+            {actionBelow && action && <div className="flex pb-2">{action}</div>}
+            {children}
+          </PressedBody>
         </DisclosureBody>
       )}
     </section>
@@ -1620,12 +1601,12 @@ function GistBody({ gist, unread }: { gist: Gist; unread?: readonly string[] }) 
 }
 
 /** What a line says of a record: its mark, its name, and what ends the line. */
-function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, locale: string) => string) {
+function useRecordLine(item: Item, quiet: boolean) {
   const { t, i18n } = useTranslation("ui");
   // A record that asks for attention carries the failed verdict's mark; a task says it by its own look.
   const marked = (calm: ReactNode) => (quiet ? calm : <VerdictSquare kind="ng" size="sm" />);
   const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={tone} />;
-  const time = (at: string) => <span data-widget-meta className="flex-none tabular-nums">{timeText(at, i18n.language)}</span>;
+  const time = (at: string) => <span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(at, i18n.language)}</span>;
   let mark: ReactNode;
   let name: ReactNode;
   let end: ReactNode = null;
@@ -1664,7 +1645,7 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
 
 /** One record a folded card names: its mark under the heading's icon, its name on one line, and what ends the line. */
 function GistLine({ item, quiet, fresh }: Line & { fresh?: boolean }) {
-  const { mark, name, end } = useRecordLine(item, quiet, formatLogTime);
+  const { mark, name, end } = useRecordLine(item, quiet);
   return (
     <div data-widget-gist-line data-motion-key={`gist:${rowKey(item.key)}`} data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-2">
       <span className="lead">{mark}</span>
@@ -1770,7 +1751,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
                 data-widget-meta
                 className="flex-none tabular-nums"
               >
-                {formatLogTime(at, i18n.language)}
+                {formatNoticeTime(at, i18n.language)}
               </time>
             )}
           </span>
@@ -1901,9 +1882,7 @@ export const StatsCard = memo(function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const { query, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
-  const index = useTaskIndexFor(taskId);
-  const hasChildren = marksHasChildren ?? ((index.childCounts?.[taskId]?.below ?? 0) > 0 || childrenOf(taskId, index).length > 0);
+  const { query } = useTaskRunStats(taskId, "self");
   if (query.isPending) return <RegionSkeleton shape="rows" />;
   // Figures that could not be read are unknown, not none.
   const stats = query.data?.stats;
@@ -1913,11 +1892,11 @@ export const StatsCard = memo(function StatsCard({
   const tokens = stats && (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0));
   const label = tu("inbox.widgets.card.stats");
   const inLine = stats ? <>{worked} · {tokens ?? noRecord}</> : noRecord;
+  const live = stats?.runningSince.length ?? 0;
+  const runs = stats && (live > 0
+    ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
+    : t("turns.stats.runsTimes", { count: stats.runs }));
   if (phone) {
-    const live = stats?.runningSince.length ?? 0;
-    const runs = stats && (live > 0
-      ? t("turns.stats.runsTimesLive", { count: stats.runs, live })
-      : t("turns.stats.runsTimes", { count: stats.runs }));
     return (
       <button
         type="button"
@@ -1929,7 +1908,7 @@ export const StatsCard = memo(function StatsCard({
         <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />} />
         {runs && (
           <span data-widget-meta className="pt-1 tabular-nums">
-            {hasChildren ? t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") }) : runs}
+            {t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") })}
           </span>
         )}
       </button>
@@ -1942,13 +1921,14 @@ export const StatsCard = memo(function StatsCard({
     </div>
   );
   return (
-    <DeskCard taskId={taskId} card={STATS} label={label} count={hasChildren ? t("turns.stats.self") : undefined}
+    <DeskCard taskId={taskId} card={STATS} label={label} count={t("turns.stats.self")}
       brief={<span data-widget-caption-count className="min-w-0 truncate tabular-nums">{inLine}</span>}>
       <div data-card-words>
         <dl className="m-0 flex flex-wrap items-baseline gap-x-4">
           {figure(t("turns.columns.time"), worked)}
           {figure(t("turns.columns.tokens"), tokens)}
         </dl>
+        {runs && <p data-widget-meta className="m-0 tabular-nums">{runs}</p>}
         {stats && <ModelShares models={stats.models} />}
       </div>
     </DeskCard>

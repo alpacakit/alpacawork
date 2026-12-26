@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { BottomSheetFrame, SheetGrip, useBottomSheet, type SheetControl } from "@/components/ui/bottom-sheet";
 import { usePageFlag } from "@/features/inbox/inbox-page";
@@ -7,6 +7,9 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { useNarrow } from "@/state/view-store";
 import { unnameReader } from "./reader-copy";
+
+/** The sheet stays under the bar, at its whole height too. */
+const MOST_HEIGHT = "calc(100dvh - var(--bar-h, 0px))";
 
 /**
  * The one sheet of the phone's page (a task, an automation, the settings): the same at every height, whole only when
@@ -33,7 +36,7 @@ export function TaskSheet({ whole, onWhole, onClose, rising, on = true, children
   }, [height, whole, on]);
   const control = useMemo(() => on ? { frame, grip, toggleWhole, whole } : null, [on, frame, grip, toggleWhole, whole]);
   return <SheetControlContext value={control}>
-    <BottomSheetFrame ref={frame} whole={whole} on={on} data-task-sheet={on ? "" : undefined} style={on ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))" } : undefined}>{children}</BottomSheetFrame>
+    <BottomSheetFrame ref={frame} whole={whole} on={on} data-task-sheet={on ? "" : undefined} style={on ? { zIndex: 20, maxHeight: MOST_HEIGHT, ...(height !== null && { "--sheet-rest": `min(${height}px, ${MOST_HEIGHT})` }) } as CSSProperties : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 

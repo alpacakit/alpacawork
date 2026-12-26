@@ -1,3 +1,4 @@
+import { createRef } from "react";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -24,7 +25,7 @@ test("Alt and an arrow key on a heading moves its card and keeps the focus on it
   const cards = (["checklist", "stats"] as const).map((key) => ({
     key, label: key, node: <div data-widget-caption=""><button type="button" data-testid={key}>{key}</button></div>,
   }));
-  const view = render(<OverviewStack cards={cards} />);
+  const view = render(<OverviewStack list={createRef()} cards={cards} />);
   const heading = view.getByTestId("stats");
   heading.focus();
   fireEvent.keyDown(heading, { key: "ArrowDown", altKey: true });

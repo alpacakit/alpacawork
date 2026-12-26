@@ -15,9 +15,9 @@ const recovery = {
   destination: { ...failed, next: "band.checkDestination" },
   unknown_result: { ...failed, next: "band.checkDelivery" },
   ai_unavailable: { ...failed, next: "band.checkAi", action: "ai" },
-  stopping: { label: "attention.stopping", icon: "stopped", color: "text-muted" },
+  stopping: { label: "attention.stopping", tone: "info", icon: "stopped", color: "text-muted" },
   // A new version waiting to be turned on is the person's turn, not a failure.
-  awaiting_enable: { label: "mark.awaiting", icon: "review", color: "text-turn" },
+  awaiting_enable: { label: "mark.awaiting", tone: "info", icon: "review", color: "text-turn" },
 } as const;
 
 /** One status for the table, home, and reader, with recovery tied to the failed run. */
@@ -39,6 +39,11 @@ export function automationAttention(automation: Pick<Automation, "attention" | "
   if (stopping) return { at: stopping.at, display: recovery.stopping };
   const awaiting = find("awaiting_enable");
   return awaiting ? { at: awaiting.at, display: recovery.awaiting_enable } : null;
+}
+
+/** Whether it failed and still asks for a look, turned off for it or not: what a list puts first and says in red. */
+export function isFailing(automation: Parameters<typeof automationAttention>[0]): boolean {
+  return automationAttention(automation)?.display.tone === "error";
 }
 
 export function failureRecovery(run: { reasonKind: string | null; httpStatus?: number | null; destinationFailed?: boolean }) {

@@ -20,6 +20,7 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
+import { automationAttention, failureRecovery, isFailing } from "./attention";
 import { AutomationMark } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
@@ -95,6 +96,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   const full = detail.data;
   const presentation = full ? presentRunDetail(full, reasonText(t, full)) : null;
   const headerRun = full ?? resolvedRun;
+  const offByFailures = !automation.enabled && isFailing(automation) ? automationAttention(automation) : null;
   const version = automation.live ?? automation.latest;
   const scope = automation.project === null
     ? t("scope.global")
@@ -128,8 +130,10 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     body = <>
       <RunEventStep run={full} />
       <FlowArrow />
-      <RunConditionStep run={full} conditionAsks={presentation.conditionAsks} />
-      <FlowArrow />
+      {(full.condition || presentation.conditionAsks.length > 0) && <>
+        <RunConditionStep run={full} conditionAsks={presentation.conditionAsks} />
+        <FlowArrow />
+      </>}
       <RunActionStep
         run={full}
         presentation={presentation}
@@ -150,25 +154,34 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   return (
     <div data-automation-run-stage={`${automationId}:${runNumber}`} className="pane-read flex min-h-0 flex-1 flex-col bg-surface text-ink">
       <header className="flex-none border-b border-line px-pane py-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Tag data-run-automation-id className="font-medium tabular-nums text-ink">
+        <h2 data-stage-title="" className="m-0 min-w-0 text-base font-semibold text-ink">
+          <button type="button" data-run-open-automation title={automation.name} onClick={() => openInboxAutomationRun(taskId, automationId)}
+            className="hang flex max-w-full cursor-pointer items-center gap-1 rounded-control text-start hover:bg-hover active:bg-press">
+            <span className="min-w-0 truncate">{automation.name}</span>
+            <Icon name="right" aria-hidden="true" className="size-4 flex-none text-muted" />
+          </button>
+        </h2>
+        <div className="mt-1 flex min-h-control-sm flex-wrap items-center gap-2">
+          {/* A phone's sheet says the name in place of the title above, so there the number opens the automation. */}
+          <button type="button" data-run-automation-id title={automation.name} onClick={() => openInboxAutomationRun(taskId, automationId)}
+            className="touch-target flex cursor-pointer items-center gap-1 rounded-control text-xs font-medium text-ink tabular-nums hover:bg-hover active:bg-press">
             <TaskId id={automationId} />
-          </Tag>
+            <Icon name="right" aria-hidden="true" className="hidden size-3 text-muted narrow:block" />
+          </button>
           {headerRun && (
             <Tag data-run-state={headerRun.state} {...STATUS_TAG[headerRun.state]}>
               {outcomeWord(t, headerRun)}
             </Tag>
           )}
           <Tag className="max-w-48 truncate">{scope}</Tag>
-          {automation.enabled && !automation.awaitingEnable
-            ? <Tag>{t("group.on")}</Tag>
-            : <AutomationMark automation={automation} />}
+          {automation.enabled && <Tag>{t("group.on")}</Tag>}
+          {offByFailures && <span className="text-xs font-semibold text-error">{t(offByFailures.display.label)}</span>}
+          <AutomationMark automation={automation} attention={offByFailures} />
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0 flex-1 basis-52">
-            <h2 data-stage-title="" className="m-0 min-w-0 truncate text-base font-semibold text-ink">{automation.name}</h2>
             {subItems.length > 0 && (
-              <p data-run-sub className="m-0 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+              <p data-run-sub className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
                 {subItems.map((item, index) => (
                   <Fragment key={index}>
                     {index > 0 && <span aria-hidden="true">·</span>}
@@ -331,17 +344,15 @@ function RunConditionStep({ run, conditionAsks }: { run: RunDetail; conditionAsk
   const rejected = !!run.condition && !run.condition.run;
   return (
     <StepCard step="condition" title={t("runTab.stepCondition")}>
-      <p data-run-condition-result={run.condition ? (run.condition.run ? "pass" : "reject") : "none"}
+      {run.condition && <p data-run-condition-result={run.condition.run ? "pass" : "reject"}
         className="m-0 flex items-start gap-1.5 text-sm">
         <Icon name={rejected ? "close" : "check"} aria-hidden="true" className={cn("mt-0.5 size-3.5 flex-none", rejected ? "text-(--sent-back)" : "text-done")} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {run.condition
-            ? t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })
-            : t("try.noCondition")}
+          {t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })}
         </span>
-      </p>
+      </p>}
       {conditionAsks.length > 0 && (
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="not-first:mt-2 flex flex-col gap-2">
           {conditionAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
         </div>
       )}
@@ -372,14 +383,15 @@ function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, ou
       </Button>
     ) : undefined}>
       {errorBanner && (
-        <div data-run-error className="mb-2 rounded-r-control border-l-2 border-(--sent-back) bg-verdict-ng-wash px-3 py-2 text-sm">
-          <p className="m-0 text-xs font-semibold text-(--sent-back)">{t("runs.error")}</p>
+        <div data-run-error className="mb-2 rounded-control border border-error/50 bg-error-wash px-3 py-2 text-sm">
+          <p className="m-0 font-semibold text-error">{t("runs.error")}</p>
           <p className="m-0 mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{errorBanner.message}</p>
           {errorBanner.file && (
             <p className="m-0 mt-0.5 font-mono text-xs text-muted">
               {errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}
             </p>
           )}
+          {run.state === "failed" && <p data-run-error-next className="m-0 mt-1">{t(failureRecovery(run).next)}</p>}
         </div>
       )}
       {run.summary && <div data-run-summary className="mb-2 min-w-0 text-sm text-ink [overflow-wrap:anywhere]">

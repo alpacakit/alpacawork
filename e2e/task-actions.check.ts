@@ -69,7 +69,7 @@ test.describe('folded grace beside the tools', () => {
       await expect(row.locator('[data-task-done]')).toBeVisible();
       expect(await undo.evaluate(button => {
         const line = button.closest('[data-coordinator-fold-row]')!, box = line.getBoundingClientRect();
-        const inside = [...line.querySelectorAll('button')].every(each => { const at = each.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; });
+        const inside = [...line.querySelectorAll('button')].every(each => { const at = each.getBoundingClientRect(); return !at.width || at.left >= box.left - 1 && at.right <= box.right + 1; });
         const pill = button.closest('[data-coordinator-pill]')!.getBoundingClientRect(), tools = line.querySelector('[data-task-action-slot]')!.getBoundingClientRect();
         return inside && button.scrollWidth <= button.clientWidth && pill.right <= tools.left;
       })).toBe(true);

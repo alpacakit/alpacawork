@@ -22,7 +22,7 @@ const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordina
  */
 export function Maker({ maker, linked = false, brief = false }: { maker: LineMaker; linked?: boolean; brief?: boolean }) {
   const { t } = useTranslation("changes");
-  const icon = maker.by === "automation" ? "play" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
+  const icon = maker.by === "automation" ? "automation" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
   const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title
     : maker.by === "app" ? reasonText(t, { source: "system", text: maker.why }) : formatActor(maker.id, t, "maker");
   const said = <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
@@ -42,7 +42,7 @@ export function TaskLink({ task, children }: { task: string; children: ReactNode
 function OtherMakers({ makers, afterReason }: { makers: readonly LineMaker[]; afterReason: boolean }) {
   const { t } = useTranslation("changes");
   return <span data-change-others className="flex flex-none items-baseline gap-1">
-    {makers.some(({ by }) => by === "automation") && <Icon name="play" className="size-3 flex-none self-center" />}
+    {makers.some(({ by }) => by === "automation") && <Icon name="automation" className="size-3 flex-none self-center" />}
     {t(afterReason ? "maker.moreChanged" : "maker.more", { others: makers.length })}
   </span>;
 }
