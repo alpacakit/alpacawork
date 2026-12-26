@@ -280,8 +280,8 @@ export function automationLeftDraft(kept: string | null) {
 
 /**
  * An example (the empty conversation's, or the guide's) put in the input, for the person to send or change; its lines
- * kept as lines. Like the screen's other seeds (lifecycle.ts) it takes the place of a prepared draft, another example
- * included, and goes after one the person has made theirs, which is never discarded.
+ * kept as lines. It goes after what the person wrote and the examples they picked before, which are never discarded
+ * (`offered` in lifecycle.ts).
  */
 export function exampleInDraft(words: string) {
   const { root, conversation } = useConversation.getState();

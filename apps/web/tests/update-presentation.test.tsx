@@ -5,7 +5,7 @@ import { presentDesktopUpdate, presentUpdates } from "../src/features/update/upd
 
 const candidate = { candidateId: "c1", version: "0.2.1", runs: 1, requiresNoRuns: true };
 const managed = (phase: UpdatePhase, automatic = true, checkOverdue = false): UpdateStatus =>
-  ({ kind: "managed", phase, automatic, checkOverdue, completion: null });
+  ({ kind: "managed", phase, automatic, checkOverdue, checkedAt: null, completion: null });
 
 test("attention and switching outrank reload, which outranks availability", () => {
   const available = managed({ ...candidate, kind: "available" }, false);

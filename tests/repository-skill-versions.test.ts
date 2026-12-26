@@ -86,7 +86,7 @@ test('reinstall records the freshly installed GitHub revision without changing t
   } });
   t.after(() => service.close());
   const install = async () => {
-    service.install({ names: ['agent-browser', 'alpacawork-betterquality'] });
+    service.install({ press: 'update', names: ['agent-browser', 'alpacawork-betterquality'] });
     const status = await finished(service);
     assert.deepEqual(status.job?.items.map(item => item.state), ['done', 'done']);
     assert.equal(status.skills.find(skill => skill.name === 'alpacawork-betterquality')?.installedAt, null);
@@ -118,7 +118,7 @@ test('a recorded date for a skill that no longer comes from a repository does no
   t.after(() => service.close());
 
   assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.installedAt, first.date);
-  service.install({ names: ['agent-browser'] });
+  service.install({ press: 'update', names: ['agent-browser'] });
   assert.equal((await finished(service)).job?.items[0]?.state, 'done');
   assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')), { 'agent-browser': next.date });
 });

@@ -15,7 +15,7 @@ import { SettingLinkRow } from "@/components/settings/SettingLinkRow";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { episodeReasons, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, spanMinutes, sparkShape, usedPercent, type SparkPoint } from "@/domain/host";
+import { episodeReasons, episodeWork, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, heavyOrder, keepOrder, OUTSIDE, SAMPLE, spanMinutes, sparkShape, usedPercent, type HeavyOrder, type SparkPoint } from "@/domain/host";
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
@@ -28,7 +28,6 @@ import { modelLabel } from "@/domain/agent-label";
 
 type Measured = Extract<HostStatus, { supported: true }>;
 const HOUR = 3_600_000;
-const SAMPLE = 10_000;
 const iso = (at: number) => new Date(at).toISOString();
 
 /**
@@ -172,7 +171,7 @@ function Tile({ label, value, side, tight, chart, note = [], gpu, className }: {
   const { t } = useTranslation("panels");
   return (
     <div data-host-meter data-host-gpu={gpu} data-tight={tight || undefined}
-      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-box border px-3 py-2",
+      className={cn("row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-0 rounded-box border px-3 py-2",
         tight ? "border-warn bg-strain" : "border-line", className)}>
       <div>
         <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
@@ -223,10 +222,11 @@ function Chart({ points, window, line, step, name, height = 30, live = false, ti
       {live && shape.last && <line x1={shape.last.x} x2={shape.last.x} y1={shape.last.y} y2={shape.last.y} className={stroke} strokeWidth={5}
         strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
     </svg>
-    <div className="mt-0.5 flex justify-between gap-x-2 text-xs text-soft tabular-nums">
+    {/* In a narrow tile the times fill the line, so what the dashed line is stands under them. */}
+    <div className="mt-0.5 flex justify-between gap-x-2 @max-[36rem]/host-tiles:flex-wrap text-xs text-soft tabular-nums">
       {/* Within one minute there is one time to say. */}
       <span>{from !== to && from}</span>
-      <span className="min-w-0 truncate">{[name, t("host.line", { value: formatPercent(line, i18n.language) })].filter(Boolean).join(" · ")}</span>
+      <span className="min-w-0 truncate @max-[36rem]/host-tiles:order-last @max-[36rem]/host-tiles:basis-full">{[name, t("host.line", { value: formatPercent(line, i18n.language) })].filter(Boolean).join(" · ")}</span>
       <span>{to}</span>
     </div>
   </>;
@@ -243,10 +243,10 @@ const runName = (
       previewFor: id => t("host.automationPreviewOf", { id }),
     })
   : run.title;
-/** A Run's second line: who runs it and its heaviest command; a worker is named so two Runs of one Task can be told apart. */
-function runDetail(run: { model: string | null; role: RunRole }, heaviest: string, worker: string, models: readonly string[]) {
+/** A Run's second line: its model, then `notes`, those that tell it from the others first: the line is cut at its end. */
+function runDetail(run: { model: string | null }, notes: readonly string[], models: readonly string[]) {
   const model = modelLabel(run.model ?? "", models);
-  const text = (name: string) => [name, heaviest, run.role === "worker" ? worker : ""].filter(Boolean).join(" · ");
+  const text = (name: string) => [name, ...notes].filter(Boolean).join(" · ");
   return { short: text(model.short), full: text(model.full), model: run.model };
 }
 
@@ -264,13 +264,16 @@ function Usage({ cpu, memory }: { cpu: number | null; memory: number | null }) {
 const NO_MARK = "me-6";
 
 type RowRun = { runId: string; taskId: string | null; role: RunRole; title: string };
-/** One Run's row: its name, what it takes, and its second line. A Run of a Task is pressed to open it. */
-function RunRow({ run, cpu, memory, detail }: { run: RowRun; cpu: number | null; memory: number | null; detail: { short: string; full: string; model: string | null } }) {
+/**
+ * One Run's row: its name, what it takes, and its second line. A Run of a Task is pressed to open it. `past`: a record
+ * that no longer changes, so on a phone its second line is read whole; one still changing keeps its height.
+ */
+function RunRow({ run, cpu, memory, detail, past = false }: { run: RowRun; past?: boolean; cpu: number | null; memory: number | null; detail: { short: string; full: string; model: string | null } }) {
   const { t } = useTranslation("panels");
   const openTask = useViewStore(state => state.openTask);
   const words = <span className="min-w-0 flex-1">
     <span className="block truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
-    <span title={detail.full} aria-label={detail.full} className="mt-type-close block truncate text-sm text-muted">{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
+    <span title={detail.full} aria-label={detail.full} className={cn("mt-type-close block truncate text-sm text-muted", past && "narrow:whitespace-normal narrow:break-keep")}>{detail.model && <InlineAgentMark model={detail.model} />}{detail.short}</span>
   </span>;
   const numbers = <Usage cpu={cpu} memory={memory} />;
   const { taskId } = run;
@@ -279,26 +282,39 @@ function RunRow({ run, cpu, memory, detail }: { run: RowRun; cpu: number | null;
     : <SettingLinkRow data-host-run={run.runId} end={numbers} onClick={() => openTask(taskId, { reader: true })}>{words}</SettingLinkRow>;
 }
 
+/** The rows past the first few, under one row that opens them in place; `usage` is what they take together. */
+function MoreRows({ count, usage, children }: { count: number; usage?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation("panels");
+  const [open, setOpen] = useState(false);
+  const id = useId(), label = t("host.more", { count });
+  return <div data-host-more>
+    {/* The press at an opening row's end takes a little more room than a mark: the numbers are drawn back in line. */}
+    <SettingOpenRow control={usage && <span className="-me-1 narrow:-me-1.5">{usage}</span>}
+      toggle={{ open, onToggle: () => setOpen(!open), controls: id, label }}>{label}</SettingOpenRow>
+    <DisclosureBody id={id} open={open} release swap=""><SettingList className="ms-6">{children}</SettingList></DisclosureBody>
+  </div>;
+}
+
 /**
  * What takes the machine now, heaviest first: the three heaviest Runs and everything outside alpacawork in one order,
- * then the other Runs together, opened to see each.
+ * then the other Runs together, opened to see each. While the pointer is on them the rows keep their places, so the
+ * one about to be pressed does not move away; their numbers go on.
  */
 function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }) {
   const { t } = useTranslation("panels");
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const top = sample.runs.slice(0, 3), rest = sample.runs.slice(3);
+  const [held, setHeld] = useState<HeavyOrder | null>(null);
+  const now = heavyOrder(sample), order = held ? keepOrder(held, now) : now;
+  const runs = new Map(sample.runs.map(run => [run.runId as string, run]));
+  const rest = order.rest.map(key => runs.get(key)!);
   const sum = (key: "cpu" | "memoryBytes") => rest.some(run => run[key] === null) ? null : rest.reduce((total, run) => total + run[key]!, 0);
-  const rows = [...top.map(run => ({ run, cpu: run.cpu, memory: run.memoryBytes })), { run: null, cpu: sample.outside.cpu, memory: sample.outside.memoryBytes }]
-    .sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1) || (b.memory ?? -1) - (a.memory ?? -1));
   const runRow = (run: Sample["runs"][number]) => <RunRow key={run.runId} run={run} cpu={run.cpu} memory={run.memoryBytes}
-    detail={runDetail(run, heaviestText(run.heaviest), t("host.worker"), models)} />;
+    detail={runDetail(run, [run.role === "worker" ? t("host.worker") : "", heaviestText(run.heaviest)], models)} />;
   return (
-    <div className="mt-8">
+    <div className="mt-8" onPointerEnter={() => setHeld(now)} onPointerLeave={() => setHeld(null)}>
       <SettingSection id="host-heavy" title={t("host.heavy")} note={t("host.heavyNote")}>
         {/* What the two columns of numbers are. */}
         <div className="row-inset flex justify-end py-2 [&_*]:text-xs [&_*]:text-muted"><span className={NO_MARK}><Numbers cpu={t("host.cpu")} memory={t("host.memory")} /></span></div>
-        {rows.map(({ run }) => run ? runRow(run) : <div key="outside" data-host-outside className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>
+        {order.top.map(key => key !== OUTSIDE ? runRow(runs.get(key)!) : <div key={key} data-host-outside className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>
           <span className="min-w-0 flex-1">
             <span className="block">{t("host.outside")}</span>
             {sample.outside.names.length > 0 &&
@@ -306,13 +322,7 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
           </span>
           <span className={NO_MARK}><Usage cpu={sample.outside.cpu} memory={sample.outside.memoryBytes} /></span>
         </div>)}
-        {rest.length > 0 && <div data-host-more>
-          {/* The press at an opening row's end takes a little more room than a mark: the numbers are drawn back in line. */}
-          <SettingOpenRow control={<span className="-me-1 narrow:-me-1.5"><Usage cpu={sum("cpu")} memory={sum("memoryBytes")} /></span>}
-            toggle={{ open, onToggle: () => setOpen(!open), controls: id, label: t("host.moreRuns", { count: rest.length }) }}>
-            {t("host.moreRuns", { count: rest.length })}</SettingOpenRow>
-          <DisclosureBody id={id} open={open} release swap=""><SettingList className="ms-6">{rest.map(runRow)}</SettingList></DisclosureBody>
-        </div>}
+        {rest.length > 0 && <MoreRows count={rest.length} usage={<Usage cpu={sum("cpu")} memory={sum("memoryBytes")} />}>{rest.map(runRow)}</MoreRows>}
       </SettingSection>
     </div>
   );
@@ -354,7 +364,7 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   const reasons = episodeReasons(episode, i18n.language).map((reason) => reason.kind === "cpu" ? t("host.reasonCpu", { value: reason.value })
     : reason.kind === "memory" ? t("host.reasonMemory", { value: reason.value }) : t("host.reasonDisk", { value: reason.value })).join(" · ");
   const who = [t("host.runCount", { count: episode.runs.length }),
-    ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
+    ...episodeWork(episode, episode.end ?? now).slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
     <div data-host-episode={episode.id} data-motion-key={episode.id} data-motion-row="" className={cn(open && "pb-3")}>
       <SettingOpenRow toggle={{ open, onToggle, controls: id, label: span }}
@@ -369,6 +379,8 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   );
 }
 
+/** The rows a stretch shows before the rest are opened. */
+const EPISODE_ROWS = 10;
 function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode; now: number; limits: Limits; models: readonly string[] }) {
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
@@ -379,6 +391,14 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
   const points: SparkPoint[] = (minutes.data?.minutes ?? []).map((row) => ({ at: row.at,
     value: kind === "cpu" ? row.cpuMax : usedPercent(row.memoryFreeMin) }));
   const end = episode.end ?? now;
+  const work = episodeWork(episode, end);
+  const row = (run: (typeof work)[number]) => {
+    const presence = run.whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) }) : t("host.from", { time: formatClock(iso(run.firstSeen)) });
+    // A Task's Runs in one row: how many there were says more than which of them was a member.
+    const who = run.count > 1 ? t("host.runCount", { count: run.count }) : run.role === "worker" ? t("host.worker") : "";
+    return <RunRow key={run.runId} past run={run} cpu={run.cpuPeak} memory={run.memoryPeakBytes}
+      detail={runDetail(run, [who, presence, run.heaviest ?? ""], models)} />;
+  };
   return (
     <div className="ms-6 mt-1">
       <div className="row-inset">
@@ -391,14 +411,10 @@ function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode;
         {t("host.episodeRuns")}<span className="mt-type-close block text-sm font-normal text-muted">{t("host.episodeRunsNote")}</span></h3>
       {!episode.runs.length && <Message tone="empty" size="line" icon="runningRuns" className="py-2" title={t("host.noRuns")} />}
       </div>
-      <SettingList>{episode.runs.map((run) => {
-        const whole = run.firstSeen <= episode.start + SAMPLE && run.lastSeen >= end - SAMPLE;
-        const presence = whole ? t("host.whole", { minutes: spanMinutes(episode.start, end) })
-          : t("host.from", { time: formatClock(iso(run.firstSeen)) });
-        const detail = runDetail(run, run.heaviest ?? "", t("host.worker"), models);
-        return <RunRow key={run.runId} run={run} cpu={run.cpuPeak} memory={run.memoryPeakBytes}
-          detail={{ ...detail, short: [detail.short, presence].join(" · "), full: [detail.full, presence].join(" · ") }} />;
-      })}</SettingList>
+      {work.length > 0 && <SettingList>
+        {work.slice(0, EPISODE_ROWS).map(row)}
+        {work.length > EPISODE_ROWS && <MoreRows count={work.length - EPISODE_ROWS}>{work.slice(EPISODE_ROWS).map(row)}</MoreRows>}
+      </SettingList>}
     </div>
   );
 }

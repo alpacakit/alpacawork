@@ -322,7 +322,7 @@
     "calm": "Plenty of headroom",
     "cpu": "CPU",
     "disk": "Disk",
-    "episodeRuns": "Runs at that time",
+    "episodeRuns": "Agents working then",
     "episodeRunsNote": "Peak CPU · memory",
     "episodes": "Heavy-load periods",
     "episodesNote": "Last 90 days",
@@ -339,21 +339,17 @@
     "loadError": "Could not load this PC's status.",
     "memory": "Memory",
     "minutesGone": "Minute-by-minute records are kept for 7 days.",
-    "moreRuns_one": "{{count}} more run",
-    "moreRuns_other": "{{count}} more runs",
     "noDiskChart": "No chart is recorded for the disk.",
     "noEpisodes": "None yet.",
-    "noEpisodesHint": "Heavy-load periods are kept here with the runs active at the time.",
-    "noRuns": "No runs in progress.",
+    "noEpisodesHint": "Heavy-load periods are kept here with the agents working at the time.",
+    "noRuns": "No agents working.",
     "ongoing": "{{from}} – ongoing",
     "outside": "Outside alpacawork",
     "outsideNames": "{{names}} and others",
     "reasonCpu": "CPU {{value}}",
     "reasonDisk": "{{value}} disk free",
     "reasonMemory": "Memory {{value}}",
-    "runCount_one": "{{count}} run",
-    "runCount_other": "{{count}} runs",
-    "runs": "Active runs",
+    "runs": "Active agents",
     "since": "since {{time}} · {{minutes}} min",
     "span": "{{from}} – {{to}} · {{minutes}} min",
     "tight": "Under heavy load",
@@ -364,7 +360,10 @@
     "vram": "VRAM",
     "whole": "all {{minutes}} min",
     "worker": "member",
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "more": "{{count}} more",
+    "runCount_one": "{{count}} agent",
+    "runCount_other": "{{count}} agents"
   },
   "project": {
     "alias": "Short name",
@@ -382,7 +381,7 @@
     "inheritedError": "Could not load \"{{title}}\".",
     "locationInherits": "If left empty, agents use {{path}} from the parent project.",
     "locationNotSaved": "The working folder was not saved. The other fields were.",
-    "locationRoot": "If left empty, agents use {{path}}.",
+    "locationRoot": "If left empty, agents use alpacawork's own records folder.",
     "name": "Name",
     "namePlaceholder": "e.g. Mobile app rewrite",
     "named": "{{title}} {{id}}",
@@ -406,7 +405,7 @@
     "settingsTitle": "Project settings",
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
-    "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
+    "summaryHint": "One sentence on what this project is for. Agents read it.",
     "tabs": {
       "basic": "Basics",
       "models": "Models",
@@ -414,14 +413,19 @@
       "behavior": "Behavior"
     },
     "title": "New project",
-    "within": "In {{title}}"
+    "within": "In {{title}}",
+    "parentHint": "Ask the coordinator to move it."
   },
   "push": {
     "unsupportedDesktop": "Notifications are unavailable on this PC.",
     "desktopDevice": "Desktop app",
     "desktopHint": "Get notifications on this PC while the app window is open.",
     "desktopSubscribed": "This PC gets notifications while the app window is open. Click a task notification to open it.",
-    "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
+    "denied": {
+      "site": "Notifications are blocked for this site. Allow them from the icon to the left of the browser's address, then reload the screen.",
+      "safari": "Notifications are blocked for this site. Allow them in Safari → Settings → Websites → Notifications, then reload the screen.",
+      "ios": "Notifications are blocked for this app. Allow them in the Settings app → Notifications → alpacawork, then open the app again."
+    },
     "devices": "Registered devices",
     "hint": "Notifies you of the changes chosen under \"{{events}}\", even when the screen is closed.",
     "none": "None",
@@ -433,13 +437,16 @@
     "title": "Push notifications",
     "unsubscribe": "Stop receiving on this device",
     "unsubscribeFailed": "Could not stop notifications on this device",
-    "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first).",
+    "unsupported": "This browser does not support notifications.",
     "devicesError": "Could not load the registered devices.",
     "removeConfirm": {
       "title": "Remove \"{{device}}\"?",
       "description": "The removed device will stop getting notifications. To get them again, register it again on that device.",
       "cancel": "Cancel"
-    }
+    },
+    "registeredAt": "Registered {{time}}",
+    "insecure": "Notifications work only on a screen opened over HTTPS. Open alpacawork at the URL made under \"{{phone}}\" in Settings on your PC.",
+    "homeScreen": "On an iPhone or iPad, add alpacawork to the Home Screen first, then open it from that icon."
   },
   "settings": {
     "ask": {
@@ -547,11 +554,12 @@
       "qrLabel": "QR code to open this app on your phone",
       "readError": "Could not check the configured URL.",
       "scanBody": "Open it in Safari on an iPhone or iPad, or in Chrome on Android.",
-      "scanLater": "Once the URL is ready, reopen Settings to see the QR code here.",
+      "scanLater": "The QR code appears here once the URL is ready.",
       "scanTitle": "Scan the QR code with your camera",
       "vpnBody": "It is a VPN app that connects only your own devices to each other. Get it from the app store on your phone, and sign in with the same account, such as Google, on both. Connected devices open alpacawork without a password, so don't add anyone else's.",
       "vpnLink": "Get Tailscale",
-      "vpnTitle": "Install Tailscale on your PC and phone"
+      "vpnTitle": "Install Tailscale on your PC and phone",
+      "copyCommand": "Copy command"
     },
     "discard": "Discard changes",
     "down": "Down",
@@ -804,7 +812,9 @@
           "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the latest version from GitHub. Any edits you made there are lost.",
           "confirm": "Replace and update"
         }
-      }
+      },
+      "lead": "Skills recommended for use with alpacawork. Installing one changes how the AI works and what it can do.",
+      "busy": "Available once the skill in progress is done"
     },
     "snippets": {
       "add": "Add a snippet",
@@ -1041,7 +1051,8 @@
       "runsActive": "Cannot switch while agents are working",
       "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the stop instruction, then retry once it stops. You can keep using this version.",
       "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the stop instruction, then retry once they stop. You can keep using this version.",
-      "withdrawn": "{{version}} was withdrawn, so this version stays."
+      "withdrawn": "{{version}} was withdrawn, so this version stays.",
+      "checkedAt": "Last checked: {{time}}"
     },
     "changed": "The update status changed. Check what it shows now.",
     "checkFailed": "Could not check for updates. Try again.",
@@ -1083,7 +1094,8 @@
     "start": "Update",
     "startNow": "Update now",
     "unavailable": "The update cannot start right now. Try again later.",
-    "loadError": "Could not load the update status."
+    "loadError": "Could not load the update status.",
+    "appUpdatesApart": "The app and the server update separately."
   },
   "workspaceStop": {
     "failed": "Could not show the screen.",

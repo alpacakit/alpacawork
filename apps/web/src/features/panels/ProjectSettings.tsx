@@ -124,7 +124,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
-        <SettingRow id="project-parent-shown" group label={t("project.parent")} layout="field">
+        <SettingRow id="project-parent-shown" group label={t("project.parent")} hint={t("project.parentHint")} layout="field">
           <span id="project-parent-shown" className="block text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @min-[32rem]/setting-list:text-end">
             {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
         </SettingRow>
@@ -179,9 +179,9 @@ export function ProjectNameRow({ preview, stacked = false }: { preview?: string;
 function ProjectAliasRow() {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
-  return <SettingRow id="project-alias" layout="drop" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
+  return <SettingRow id="project-alias" layout="field" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
     <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
-      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" {...register("alias")} />
+      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} {...register("alias")} />
   </SettingRow>;
 }
 
@@ -210,7 +210,7 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
   const inherited = inheritedLocation(projects, project);
   // The label stays by the field while the folder list below it is open.
   return <SettingRow id="project-location" label={t("project.cwd")} layout={stacked ? "stack" : "field"} className="items-start"
-    hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot", { path: root }))} error={errors.cwd?.message}>
+    hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot"))} error={errors.cwd?.message}>
     <div className="min-w-0">
       <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
     </div>

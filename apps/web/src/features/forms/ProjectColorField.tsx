@@ -49,7 +49,8 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy }: {
     violet: t("projectColor.swatch.violet"), green: t("projectColor.swatch.green"), indigo: t("projectColor.swatch.indigo"),
     grape: t("projectColor.swatch.grape"), teal: t("projectColor.swatch.teal"),
   }), [t]);
-  const custom = !MARK_SWATCHES.some((swatch) => swatch.color === value);
+  const chosen = MARK_SWATCHES.find((swatch) => swatch.color === value);
+  const custom = !chosen;
   const settle = () => {
     typing.current = false;
     const color = shortOrFullColor(typed);
@@ -78,6 +79,7 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy }: {
         {t("projectColor.more")}
         <DisclosureChevron open={open} />
       </Button>
+      <span data-project-color-name className={cn("text-sm text-muted", custom && "tabular-nums")}>{chosen ? swatchName[chosen.key] : value}</span>
     </div>
     <DisclosureBody open={open} release><div id={paletteId} data-project-palette className="flex max-w-80 flex-col gap-2 pt-3">
       <HexColorPicker color={value} onChange={(color) => { typing.current = false; onChange(color); }}

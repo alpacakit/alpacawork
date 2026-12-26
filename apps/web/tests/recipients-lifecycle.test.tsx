@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { afterSend, closed, composing, edited, observed, offered, restored } from '../src/features/coordinator/editor/lifecycle';
-import { documentSchema, draftDocument, emptyDocument, taskLabel, taskReferencesIn, textDocument, toggleAnswer, type Document, type Inline } from '../src/features/coordinator/editor/document';
+import { documentSchema, draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn, textDocument, toggleAnswer, type Document, type Inline } from '../src/features/coordinator/editor/document';
 import { screenData, taskFixture, tree } from './fixtures';
 
 // Every label is a recipient; what the screen opens changes a draft only while nothing of the person's is in it.
@@ -220,11 +220,15 @@ test('editing compares normalized documents, retaining a prepared draft when onl
   expect(values.phase).toBe('prepared');
 });
 
-test('an example takes an untouched draft\'s place after the label the screen put there, and still gives way to the next', () => {
+test('an example goes after the label the screen put there, and the next one after it, each once', () => {
   const seeded = observed(fresh(), { panel: null, project: T253 })!;
   const example = (text: string) => words(text).content[0]!;
   const first = offered(seeded, example('Try this'))!;
   expect(labels(first)).toEqual(['T253']);
   expect(first.phase).toBe('prepared');
-  expect(labels(offered(first, example('Or this'))!)).toEqual(['T253']);
+  const both = offered(first, example('Or this'))!;
+  expect(labels(both)).toEqual(['T253']);
+  expect(serialize(draftDocument(both))).toMatch(/Try this\s+Or this$/);
+  expect(both.phase).toBe('prepared');
+  expect(offered(both, example('Try this'))).toBeNull();
 });

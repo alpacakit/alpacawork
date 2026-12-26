@@ -92,7 +92,8 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
         return <li key={id} data-schema-field={id}>
           <SettingOpenRow note={view && <span className="mt-type-close block text-sm text-muted"><KindLabel view={view} /></span>}
             toggle={{ open: expanded, onToggle: toggle, controls: bodyId, label: t(expanded ? "agentSettings.collapse" : "agentSettings.expand", { name: title }) }}
-            control={<span className="flex flex-none gap-0.5 [--touch-room-x:1px]">
+            /* Drawn back so the three marks at the row's end stand equally far apart, and over the opening press's reach. */
+            control={<span className="relative z-1 -me-1.5 flex flex-none gap-0.5 [--touch-room-x:1px]">
               <Button type="button" variant="quiet" size="icon" className={ROW_ACTION} aria-label={t("settings.up")} title={t("settings.up")} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrowUp" className="size-3.5" /></Button>
               <Button type="button" variant="quiet" size="icon" className={ROW_ACTION} aria-label={t("settings.down")} title={t("settings.down")} disabled={index === fields.length - 1} onClick={() => move(index, 1)}><Icon name="arrowDown" className="size-3.5" /></Button>
             </span>}>

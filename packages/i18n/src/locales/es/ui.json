@@ -632,5 +632,6 @@
       "unreadBefore": "Sin leer de días anteriores",
       "fresh": "Nuevos: {{n}}"
     }
-  }
+  },
+  "betaNote": "En prueba: lo que hace y cómo se usa pueden cambiar."
 }

@@ -36,6 +36,9 @@ const seedKey = (seed: Seed) => seed.kind === 'automation' && seed.run ? `${seed
 const hasFiles = (values: Values) => !!values.uploadOps || attachmentsOf(values).length > 0;
 /** Only a draft the owner explicitly prepared is a screen seed; an existing draft is never presumed untouched. */
 const written = (values: Values) => values.phase !== 'prepared';
+/** A line's words without its labels. */
+const wordsOf = (line: Document['content'][number]) => inlines({ type: 'doc', content: [line] })
+  .map(node => node.type === 'text' ? node.text : node.type === 'hardBreak' ? '\n' : '').join('').trim();
 /** Anything of the person's in the input, files included: what a whole other draft may not take the place of. */
 export const composing = (values: Values) => written(values) || hasFiles(values);
 /** The person's words with nothing left in them: no words, label or answer. Spaces, line breaks and files are nothing. */
@@ -104,13 +107,16 @@ export function closed(values: Values, id: string): Values | null {
 export const withLine = (values: Values, line: Document['content'][number]) => (current: Document): Document =>
   ({ type: 'doc', content: composing(values) ? [...current.content, line] : [line] });
 /**
- * An example the person picked. With nothing of theirs in the draft it takes the prepared draft's place after the labels
- * the screen put there (where it goes: Tasks, or the automation asked about), and stays prepared, so the next example takes its place. After their own words
- * it is one more line of theirs.
+ * An example the person picked: one more line after their own words or the examples already picked, and nothing when it
+ * is there already. The first one goes after the labels the screen put there (where it goes: Tasks, or the automation
+ * asked about). Until they write, the draft stays prepared, so what the screen opens next takes its place.
  */
 export function offered(values: Values, line: Document['content'][number]): Values | null {
+  const current = draftDocument(values), said = wordsOf(line);
+  if (current.content.some(each => wordsOf(each) === said)) return null;
   if (composing(values) && !emptied(values)) return edited(values, withLine(values, line))?.values ?? null;
-  const labels = !written(values) && values.doc ? inlines(draftDocument(values)).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel') : [];
+  if (current.content.some(wordsOf)) return { ...values, doc: JSON.stringify({ type: 'doc', content: [...current.content, line] }) };
+  const labels = !written(values) ? inlines(current).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel') : [];
   const labelled = { ...line, content: [...labels.flatMap(label => [label, { type: 'text' as const, text: ' ' }]), ...line.content ?? []] };
   const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = values;
   return { ...rest, phase: 'prepared', doc: JSON.stringify({ type: 'doc', content: [labelled] }) };

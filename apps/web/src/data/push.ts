@@ -77,13 +77,26 @@ export function useOpenFromNotification() {
   }, [store]);
 }
 
-/** A short name for the device list, from the user agent: browser and platform. */
-export function deviceLabel(userAgent = navigator.userAgent): string {
+/** The browser and the platform a user agent names; an iPad's Safari calls itself a Mac's, but a Mac has no touch screen. */
+function deviceOf(userAgent: string) {
   const browser = /Edg\//.test(userAgent) ? "Edge" : /OPR\//.test(userAgent) ? "Opera" : /Firefox\//.test(userAgent) ? "Firefox"
     : /Chrome\//.test(userAgent) ? "Chrome" : /Safari\//.test(userAgent) ? "Safari" : "Browser";
-  const platform = /Android/.test(userAgent) ? "Android" : /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) ? "iPad"
+  const platform = /Android/.test(userAgent) ? "Android" : /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) || /Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1 ? "iPad"
     : /Macintosh/.test(userAgent) ? "Mac" : /Windows/.test(userAgent) ? "Windows" : /Linux/.test(userAgent) ? "Linux" : "";
+  return { browser, platform };
+}
+/** A short name for the device list, from the user agent: browser and platform. */
+export function deviceLabel(userAgent = navigator.userAgent): string {
+  const { browser, platform } = deviceOf(userAgent);
   return platform ? `${browser} · ${platform}` : browser;
+}
+/** Whether a registered device is a phone or a tablet, by the name it was registered with (`deviceLabel`). */
+export const isPhone = (device: PushDevice) => /· (?:iPhone|iPad|Android)$/.test(device.label);
+/** Which way out this browser has while it cannot notify, or while its notifications are blocked. */
+export function pushRemedy(blocked: boolean): "insecure" | "homeScreen" | "unsupported" | "denied.ios" | "denied.safari" | "denied.site" {
+  const { browser, platform } = deviceOf(navigator.userAgent), ios = platform === "iPhone" || platform === "iPad";
+  if (blocked) return ios ? "denied.ios" : browser === "Safari" ? "denied.safari" : "denied.site";
+  return !window.isSecureContext ? "insecure" : ios ? "homeScreen" : "unsupported";
 }
 
 export function usePushDevices(enabled = true) {

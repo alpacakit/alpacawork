@@ -1261,7 +1261,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     });
     return c.json(result, 200, jsonHeaders);
   });
-  context.checkForUpdates = async () => { await updates?.check(); };
+  context.checkForUpdates = async () => await updates?.check() !== 'unanswered';
   context.reconcileUpdates = () => updates?.reconcile();
   api.get('/api/runtime/preflight', c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);

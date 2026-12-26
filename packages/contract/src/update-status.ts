@@ -26,7 +26,9 @@ export const updateCompletionSchema = z.object({
 export const updateStatusSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unmanaged') }).strict(),
   z.object({ kind: z.literal('managed'), automatic: z.boolean(), phase: updatePhaseSchema,
-    checkOverdue: z.boolean(), completion: updateCompletionSchema.nullable() }).strict(),
+    checkOverdue: z.boolean(),
+    /** When this server last got an answer about the latest version; null until it has since it started. */
+    checkedAt: z.iso.datetime().nullable(), completion: updateCompletionSchema.nullable() }).strict(),
 ]);
 export type UpdateStatus = z.infer<typeof updateStatusSchema>;
 

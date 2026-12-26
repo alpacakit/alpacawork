@@ -1,6 +1,7 @@
 /** Read-only public projection of the release Owner's saved facts. */
 import type { UpdatePhase, UpdateStatus } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { lastChecked } from './update-discovery.js';
 import { managedScope } from './update-operation.js';
 import { completionFor, isNpmCandidate, isReplaceableAutomaticOperation, observeUpdate, replaceableUpdate } from './update-record.js';
 import { updateRuntime } from './update-runtime.js';
@@ -22,6 +23,7 @@ export function updateStatus(workspace: string, now = Date.now(), webBuild: stri
   const lastCompletion = op && progress === 'committed' ? completionFor(op, webBuild) : state.lastCompletion;
   const status = (phase: UpdatePhase): UpdateStatus => ({
     kind: 'managed', automatic, phase, completion: lastCompletion, checkOverdue: checkOverdue(state.unreachableSince, now),
+    checkedAt: lastChecked(releases),
   });
   const attention = (opId: string | null) => status({ kind: 'attention', opId, version });
   const available = (candidate: NonNullable<typeof offer>, requiresNoRuns: boolean) => ({

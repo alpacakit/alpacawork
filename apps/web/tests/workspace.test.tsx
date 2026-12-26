@@ -859,7 +859,7 @@ test('one actual native recovery joins required settings/notices reads and conve
   for (const path of paths) expect(fetcher.mock.calls.filter(([url]) => String(url) === path).length - before[path]!, path).toBe(1);
 });
 
-const updateStatus = (phase: UpdatePhase) => ({ kind: "managed", automatic: true, phase, checkOverdue: false, completion: null } as const);
+const updateStatus = (phase: UpdatePhase) => ({ kind: "managed", automatic: true, phase, checkOverdue: false, checkedAt: null, completion: null } as const);
 const updateOp = "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11";
 
 // The feed stays live while an update holds the workspace; once it is put back, the refused reads are read again.
