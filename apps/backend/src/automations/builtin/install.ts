@@ -78,7 +78,7 @@ function installBuiltin(root: string, { key, source, enabled }: Builtin, now: Da
         if (needsUpdate(current)) {
           const bundle = prepareAutomationVersion(root, files, now, false);
           ({ automation } = saveBundleAutomation(db, root, current, bundle, system, now,
-            systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinUpdate), undefined,
+            systemChangeReason(isNew(current) ? AUTOMATION_SYSTEM_REASONS.builtinUpdate : AUTOMATION_SYSTEM_REASONS.builtinLanguage), undefined,
             { name: nameFor(current), change: shipped.change }));
         }
         if (waits(automation)) automation = bundleMaybeAutoApplyEdit(db, root, automation, now);

@@ -342,7 +342,7 @@ export async function configureVoice(runtime: Runtime, endpoint = "http://127.0.
     expect(current.ok()).toBe(true);
     const now = await current.json() as { revision: string };
     const saved = await commandPost(request, `${runtime.origin}/api/commands/settings/set`, {
-      data: { key: "language", value: "en", expectedRevision: now.revision, timeZone: "Asia/Tokyo" } });
+      data: { key: "language", value: "en", expectedRevision: now.revision } });
     expect(saved.ok()).toBe(true);
   } finally { await request.dispose(); }
 }

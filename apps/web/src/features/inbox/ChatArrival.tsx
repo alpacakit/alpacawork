@@ -11,7 +11,7 @@ import { useOpenMessages } from "@/features/coordinator/handed-home";
 import { listedTask, type useListedTasks } from "@/features/tree/listed-tasks";
 import { useRowStatus } from "@/features/tree/RowStatus";
 import { flash } from "@/lib/motion";
-import { announceArrival, clearArrival, trackedArrival, useTrackedArrival } from "@/state/chat-arrival";
+import { announceArrival, clearArrival, seeArrival, trackedArrival, useTrackedArrival } from "@/state/chat-arrival";
 import { useViewStore } from "@/state/view-store";
 import { inSight, sendSignal, signalPlace, spokenFrom } from "./send-signal";
 import { startLight } from "./start-light";
@@ -92,10 +92,7 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
   /** Sends the agent's words from where a task was at work to where it now waits. */
   const bringBack = (task: string, agent: string) => {
     const colour = themeOf(agent);
-    // The list stands the picture of a row that left where the row was in a microtask, once the boxes around it have
-    // started to move: it is measured right after that, before anything is drawn.
-    let from: DOMRect | null = null;
-    queueMicrotask(() => { from = stoodAt(task); });
+    const from = stoodAt(task);
     return sendSignal(() => placeOf(task), () => from, colour, false, at => { if (at) flash(at, colour, true); });
   };
   /** Says and lights what has happened to a followed message, and lets it go once there is nothing left to show. */
@@ -168,7 +165,9 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
   }, [conversation, project, messages, tasks, running, working, settings, doing, waiting, open, index]);
 
   const arrival = useTrackedArrival();
-  const listed = arrival && doing.find(row => row.task.id === arrival.id);
+  // Open, the card shows the row itself: what arrives then has been seen, and closing the card does not say it again.
+  useLayoutEffect(() => { if (open && arrival && !arrival.seen) seeArrival(); }, [open, arrival]);
+  const listed = arrival && !arrival.seen && doing.find(row => row.task.id === arrival.id);
   if (!listed) return null;
   // The heading keeps the title until the work has started; only then does it leave with the notice.
   return { task: listedTask(listed), phase: arrival.phase, stage: arrival.phase === "created" ? "shown" as const : arrival.stage };

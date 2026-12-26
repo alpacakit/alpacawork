@@ -171,15 +171,11 @@ function unreturnedBindings(entry: DraftEntry & { values: { reader: string } }) 
   }
   return active;
 }
-function someReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>,
-  match: (submission: ReaderSubmission, values: Record<string, string>) => boolean) {
-  return Object.entries(entries).some(([key, entry]) => isReaderTurnEntry(key, entry, root) && entry.status === 'editing'
-    && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && match(submission, entry.values)));
-}
 /** Whether a submission on the turn is not yet past `passed`; an explicit operation holds the turn even after its result. */
 const holdsUntil = (passed: (values: Record<string, string>) => boolean) =>
   (entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) =>
-    someReaderSubmission(entries, root, current, (submission, values) => !passed(values) || expectedTaskWrites(submission) !== null);
+    Object.entries(entries).some(([key, entry]) => isReaderTurnEntry(key, entry, root) && entry.status === 'editing'
+      && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && (!passed(entry.values) || expectedTaskWrites(submission) !== null)));
 const admitted = ({ stage }: Record<string, string>) => stage === 'accepted' || stage === 'settled';
 /**
  * The next message for the turn. A conversational answer (words or answer labels) holds it only until serve has
@@ -194,10 +190,6 @@ export const holdsReaderChoice = holdsUntil(values => admitted(values)
   || values.stage === 'queued' && values.due !== undefined && !graceReady(Number(values.due)));
 /** The card's own controls (Done, a press, a swipe) wait for a submission's result, so they never race the answer it carries. */
 export const awaitsReaderResult = holdsUntil(({ stage }) => stage === 'settled');
-/** The automatic deck skips a submitted turn until the Task leaves it, even when completed free text allows follow-up. */
-export function hasReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) {
-  return someReaderSubmission(entries, root, current, () => true);
-}
 /** A successful result releases the original input; its minimal submission fact lasts until a fresh Task observation ends that turn. */
 export function observeReaderTurns(root: string, tasks: readonly Task[]) {
   const state = useDraftStore.getState();

@@ -16,7 +16,7 @@
     "missing": "No se encontró el comando {{command}}. Instálalo para usar este agente",
     "noneOn": "Activa al menos un agente.",
     "noneOnTitle": "No hay ningún agente activado",
-    "noneReady": "Instala un agente o inicia sesión en uno y luego elige “Comprobar de nuevo”.",
+    "noneReady": "Instala un agente o inicia sesión en uno y luego elige «Comprobar de nuevo».",
     "noneReadyTitle": "Aún no hay ningún agente listo",
     "off": "Desactivado",
     "on": "Activado",
@@ -107,12 +107,13 @@
       "alpacawork-modelpickoptimizer": {
         "title": "Elección de modelo optimizada",
         "what": "El trabajo que pasa por revisión puede probarse primero con un modelo más ligero o con menos esfuerzo.",
-        "more": "Cuando lo pides, también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si la opción más ligera basta, la IA propone la regla que conviene cambiar en la política del proyecto."
+        "more": "Cuando lo pides, también revisa turnos pasados en busca de trabajo con una configuración inadecuada, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si la opción más ligera basta, la IA propone la regla que conviene cambiar en la política del proyecto."
       }
     },
     "lead": "Las skills cambian cómo trabaja la IA y lo que puede hacer.",
     "maker": "De {{maker}}",
     "reason": {
+      "folder_in_use": "La carpeta de la skill en el destino contiene otros archivos, así que no se modificó nada. Muévelos a otro lugar y vuelve a intentarlo.",
       "link_conflict": "Ya hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). No se modificó.",
       "npm": "El instalador falló. Comprueba que npm funciona y que se puede acceder a GitHub, y vuelve a intentarlo.",
       "other": "Vuelve a intentarlo o continúa sin instalar.",

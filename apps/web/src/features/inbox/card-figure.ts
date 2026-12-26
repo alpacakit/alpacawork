@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import type { ChecklistSummary } from "@alpacawork/contract";
 import { capCount } from "./badge-count";
 
-type Counted = "ok" | "ng" | "failed" | "turn" | "waitsFor" | "failedRuns" | "running" | "unread" | "count";
+type Counted = "ok" | "ng" | "failed" | "turn" | "waitsFor" | "running" | "unread" | "count";
 /** One count behind a figure, for `figureWord` to say. */
 export type FigureWord = { of: Counted; n: string } | { of: "children"; done: number; total: number } | { of: "unreadBefore" } | { of: "text"; text: string };
 /**
@@ -22,7 +22,6 @@ export function figureWord(word: FigureWord, t: TFunction<"ui">): string {
     case "failed": return t("inbox.strip.failed", { n: word.n });
     case "turn": return t("inbox.strip.turn", { n: word.n });
     case "waitsFor": return t("inbox.strip.waitsFor", { n: word.n });
-    case "failedRuns": return t("inbox.strip.failedRuns", { n: word.n });
     case "running": return t("inbox.strip.running", { n: word.n });
     case "unread": return t("inbox.strip.unread", { n: word.n });
   }
@@ -63,10 +62,10 @@ export const countFigure = (n: number): Figure => ({ value: capCount(n), says: c
 export const waitFigure = (waitsFor: number): Figure | undefined =>
   waitsFor > 0 ? { value: capCount(waitsFor), says: counted("waitsFor", waitsFor) } : undefined;
 
-/** The latest runs that failed, else those running now. */
-export function runFigure(runs: readonly { state: string }[]): Figure | undefined {
-  const failed = runs.filter((run) => run.state === "failed").length, running = runs.filter((run) => run.state === "running").length;
-  if (failed > 0) return { value: capCount(failed), tone: "ng", says: counted("failedRuns", failed) };
+/** The automations that failed, else the runs going on now. */
+export function runFigure(runs: readonly { state: string }[], failed: number): Figure | undefined {
+  const running = runs.filter((run) => run.state === "running").length;
+  if (failed > 0) return { value: capCount(failed), tone: "ng", says: counted("failed", failed) };
   return running > 0 ? { value: capCount(running), tone: "working", says: counted("running", running) } : undefined;
 }
 
@@ -78,8 +77,10 @@ export function unreadFigure(unread: number, more = false, before = false): Figu
 }
 
 /** A work time in one unit, short enough for the strip in every language: minutes up to an hour, then hours. Its button's name says it in words. */
-export function shortWorkTime(ms: number, locale: string): string {
+export function shortWorkTime(ms: number, locale: string, t: TFunction<"tree">): string {
   const minutes = Math.max(1, Math.floor(ms / 60_000)), hours = minutes / 60;
   const format = new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: hours < 10 ? 1 : 0, roundingMode: "floor" } as Intl.NumberFormatOptions);
-  return minutes < 60 ? `${format.format(minutes)}m` : `${format.format(hours)}h`;
+  const [unit, count] = minutes < 60 ? ["minutes", minutes] as const : ["hours", hours] as const;
+  // The plural goes by the number itself; what is shown is how the language writes it.
+  return t(`status.length.${unit}`, { count, replace: { count: format.format(count) } });
 }

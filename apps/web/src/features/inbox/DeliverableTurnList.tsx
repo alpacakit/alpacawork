@@ -42,6 +42,7 @@ function TurnGroup({ taskId, turn, row, fresh }: { taskId: string; turn: Deliver
               <ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul>
             </DisclosureBody>
             <MoreLine
+              data-motion-key="more"
               label={more ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: rest.length })}
               open={more}
               fresh={!more && rest.some(fresh)}
@@ -70,7 +71,7 @@ export function DeliverableTurnList({ taskId, index, row, fresh }: {
   const turnList = (turns: readonly DeliverableTurn[]) => (
     <ul data-turn-index-list className="my-0 list-none p-0">
       {turns.map(turn => (
-        <li key={turn.turn.number ?? "after-report"} className="py-1">
+        <li key={turn.turn.number ?? "after-report"} data-motion-key={`turn:${turn.turn.number ?? "after-report"}`} data-motion-holder className="relative py-1">
           <TurnGroup taskId={taskId} turn={turn} row={row} fresh={fresh} />
         </li>
       ))}
@@ -79,7 +80,7 @@ export function DeliverableTurnList({ taskId, index, row, fresh }: {
   const earlierFresh = index.earlier.some(item => fresh({ item }));
   // Like the checks' earlier items, the deliverables no turn added close the earlier turns, or stand alone without them.
   const before = index.earlier.length > 0 && (
-    <div data-deliverable-earlier>
+    <div data-deliverable-earlier data-motion-key="earlier">
       <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns")} count={index.earlier.length} fresh={earlierFresh}>
         <ul className="m-0 flex list-none flex-col p-0">{index.earlier.map(item => row({ item }))}</ul>
       </WidgetDisclosure>
@@ -89,11 +90,13 @@ export function DeliverableTurnList({ taskId, index, row, fresh }: {
     <div data-deliverable-turns data-deliverable-turns-task={taskId} className="@container/turns">
       {newest && turnList([newest])}
       {older.length > 0 ? (
-        <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}
-          fresh={earlierFresh || older.some(({ rows }) => rows.some(fresh))}>
-          {turnList(older)}
-          {before}
-        </WidgetDisclosure>
+        <div data-motion-key="older">
+          <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns")} count={older.length}
+            fresh={earlierFresh || older.some(({ rows }) => rows.some(fresh))}>
+            {turnList(older)}
+            {before}
+          </WidgetDisclosure>
+        </div>
       ) : before}
     </div>
   );

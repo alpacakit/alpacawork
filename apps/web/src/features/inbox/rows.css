@@ -11,7 +11,7 @@
   [data-inbox] :is(li[data-row], [data-inbox-scan-row]) {
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
-    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+    @apply transition-hover;
   }
   @media (hover: hover) {
     [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active])):not(:disabled):hover {

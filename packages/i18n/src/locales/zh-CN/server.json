@@ -27,8 +27,8 @@
   "deploy": {
     "accepted": "已接受部署：{{opId}}",
     "overwrite": {
-      "noRestore": "开始覆盖技能后，就无法用备份恢复到之前的应用。",
-      "switch": "数据库和运行格式与当前一致时，会在运行继续的同时切换。否则请在所有运行结束后重试。"
+      "noRestore": "开始覆盖技能后，就无法用备份恢复到之前的版本。",
+      "switch": "如果数据库以及与智能体通信的格式与当前相同，会在智能体运行的同时切换。如果新版本会改变它们，请在所有智能体结束后重新执行命令。"
     },
     "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}"
   },
@@ -39,12 +39,12 @@
     "coordinator": "协调员",
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",
     "disk": "磁盘可用空间 {{gigabytes}} GB",
-    "heaviest_other": "负载最高：{{tasks}}（{{count}} 次运行）",
-    "memory": "可用内存 {{percent}}% 已持续 {{minutes}} 分钟",
-    "noRuns": "没有进行中的运行",
+    "heaviest_other": "负载最高：{{tasks}}（{{count}} 个智能体）",
+    "memory": "内存占用 {{percent}}% 已持续 {{minutes}} 分钟",
+    "noRuns": "没有运行中的智能体",
     "partSeparator": "；",
     "taskSeparator": "、",
-    "title": "主机负载过高"
+    "title": "电脑负载过高"
   },
   "push": {
     "automationConsecutiveFailures": "因连续失败 3 次，已关闭此自动化。",
@@ -52,7 +52,7 @@
     "automationFailed": "{{automation}} 运行失败",
     "automationFailureAction": "请打开自动化查看原因。",
     "automationOff": "{{automation}} 已关闭",
-    "groupTitle": "{{updateCount}} 条更新",
+    "groupTitle": "{{updateCount}} 条通知",
     "reason": {
       "blocked": {
         "body": "无法启动智能体，请查看原因",
@@ -63,7 +63,7 @@
         "short": "已完成"
       },
       "failed": {
-        "body": "因出错而停止，请决定继续还是停止",
+        "body": "因出错而停止，请决定继续还是中止",
         "short": "出错"
       },
       "limit": {
@@ -79,15 +79,20 @@
         "short": "待验收"
       },
       "stopped": {
-        "body": "已停止",
-        "short": "已停止"
+        "body": "已中止",
+        "short": "已中止"
       },
       "unconfirmed": {
-        "body": "有委托可能没有送达，请检查",
-        "short": "未确认"
+        "body": "无法确认发送的内容是否已送达，请检查状态",
+        "short": "发送未确认"
       }
     },
     "withReport": "{{label}}：{{reportTitle}}"
+  },
+  "roleName": {
+    "owner": "负责人",
+    "member": "成员",
+    "agent": "智能体"
   },
   "serviceCommands": {
     "alreadyRunning": "alpacawork 已在运行。",
@@ -154,7 +159,7 @@
       "overwrite": "覆盖",
       "releases": "应用版本",
       "resume": "继续",
-      "service": "服务",
+      "service": "自动启动",
       "skill": "技能",
       "warning": "警告"
     },
@@ -167,7 +172,14 @@
       "replace": "覆盖"
     },
     "skills": {
-      "baseMissing": "未找到 alpacawork 技能。请使用与此服务器相同的 HOME 运行 alpacawork setup，然后重试。"
+      "baseMissing": "未找到 alpacawork 技能。请使用与此服务器相同的 HOME 运行 alpacawork setup，然后重试。",
+      "locked": "技能文件夹中有其他处理正在进行。请稍后重试。",
+      "notPlaced": "安装程序已结束，但未放置技能文件。",
+      "error": "错误内容：{{message}}",
+      "toolNoNpm": "{{step}}: 此服务器上找不到 npm。",
+      "toolTimeout": "{{step}}: 未在规定时间内完成。",
+      "toolFailed": "{{step}}: 因错误而结束。",
+      "toolMissing": "{{step}}: 已完成，但此服务器找不到 {{command}} 命令。请检查 npm 全局命令的安装位置。"
     },
     "skillWriteFailed": "无法覆盖技能。请解决日志中显示的原因，然后再次运行 alpacawork setup。",
     "startFailure": {

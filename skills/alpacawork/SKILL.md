@@ -43,6 +43,7 @@ Read the file for your role, and the others according to the situation.
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
 | Owner and member | When you start a task, check an item, are named to review checklist items, get an NG or findings to fix, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind | [Checklists](references/checklist.md) |
+| Coordinator, owner and member | When a request or a question is about an automation or a destination it sends to (creating, changing, testing, turning on or off, registering, what a run did) | [Automations](references/automation.md) |
 | Coordinator | When asked what settings can change, or when reading or changing settings, including the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 
@@ -81,6 +82,7 @@ Read the file for your role, and the others according to the situation.
 | Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet get`, `snippet set`, `snippet delete` |
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
 | Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
+| Test an automation, or run an enabled one now, only when the user or your request asks for it | `automation try`, `automation run now` |
 | Declare, version, inspect, update, drop or export task deliverables | `deliverable declare`, `deliverable add`, `deliverable get`, `deliverable update`, `deliverable drop`, `deliverable export` |
 
 ## Projects and fields
@@ -142,7 +144,7 @@ Read the file for your role, and the others according to the situation.
 
 A rule meant to outlast one task, including one that keeps a fault from happening again, goes where one question sends it: can you tell from the finished result (code, screen, text), not from how or when the work was done, whether the rule was kept?
 
-- **Yes**: a check to reuse ([Register a check to reuse](references/checklist.md#register-a-check-to-reuse)). Example: every language has all of the screen's text.
+- **Yes**: a check to reuse, registered only when the user asks ([Register a check to reuse](references/checklist.md#register-a-check-to-reuse)). Example: every language has all of the screen's text.
 - **No** (what the work is for, how to proceed, what is left to agents, what needs approval, which skill or AI to use): the policy, the project's when the rule is for one project and the global one when the user means every project. Example: a pull request that raises the version is merged only with the user's approval. Only the user's words change the policy: the coordinator writes it quoting them, and an owner puts the user's rule, or one it found itself, into its report as a proposal.
 - **Both**: split it. "No backward compatibility until the user asks for it" becomes the check "no code exists only for backward compatibility" and the policy "keeping it starts with the user's instruction".
 - Do not keep such a rule in memory: memory is for facts about tools and the environment.

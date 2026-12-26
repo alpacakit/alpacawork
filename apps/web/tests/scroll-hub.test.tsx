@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { flushFrame, scheduleFrame, subscribeScroll } from "../src/lib/scroll-hub";
+import { flushFrame, keepScroll, scheduleFrame, scrollToward, subscribeScroll } from "../src/lib/scroll-hub";
 
 const originalReportError = globalThis.reportError;
 
@@ -68,4 +68,25 @@ test("a throwing task or scroll listener does not drop sibling work in the same 
 
   unsub1();
   unsub2();
+});
+
+test("a smooth scroll to a thing is aimed again when the thing moves or the reading is kept, until the hand takes over", () => {
+  vi.useFakeTimers();
+  const area = document.createElement("div");
+  const aimed: number[] = [];
+  area.scrollTo = ((options: ScrollToOptions) => { aimed.push(options.top!); }) as typeof area.scrollTo;
+  Object.defineProperties(area, { scrollTop: { writable: true, value: 0 }, scrollHeight: { value: 2000 }, clientHeight: { value: 400 } });
+  let place = 600;
+
+  scrollToward(area, () => place, "smooth");
+  place = 688; // What stands above it grew.
+  vi.advanceTimersByTime(20);
+  keepScroll(area, 100); // Keeping the reading calls the scroll off.
+  vi.advanceTimersByTime(20);
+  expect(aimed).toEqual([600, 688, 688]);
+
+  area.dispatchEvent(new Event("wheel"));
+  place = 700;
+  vi.advanceTimersByTime(40);
+  expect(aimed).toHaveLength(3);
 });

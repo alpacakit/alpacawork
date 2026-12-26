@@ -25,7 +25,7 @@ import { startTour } from "@/features/guide/guide-state";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
-import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMark } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllRuns, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
@@ -87,7 +87,7 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   // A row switched on or off changes groups: it moves there, and the rows and headings around it make room.
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [groups]);
-  return <div ref={list} data-automation-table>
+  return <div ref={list} data-automation-table className="relative">
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
@@ -227,7 +227,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const factsLine = [first, labeledSecond, compact && statsText].filter(Boolean).join(t("join"));
   const attention = trigger === "signal" ? null : automationAttention(automation);
   const recent = recentRuns(automation, attention, trigger === "signal", t);
-  const marked = automation.builtin || shownMark(automation, attention, true);
+  const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} listed /></>;
   const hasRowToggle = canToggleInRow(automation);
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined}
@@ -311,7 +311,7 @@ function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: Listed
   const { t } = useTranslation("automations");
   const meta = useId();
   const line = runWords(t, run);
-  return <li data-automation-run={`${run.automationId}:${run.number}`}
+  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`}
     className={cn(LIST_ROW, "py-2 hover:bg-hover")}>
     <div className={ROW_GRID}>
       <span className="flex self-center"><RunMark run={run} /></span>

@@ -81,15 +81,15 @@ try {
         state.choice = Math.max(0, asks[state.example].options.findIndex(option => option.name.some(name => body.includes(name.split(' ')[0]))));
         saveState(answer.task, state); request(answer.task, body, answer.question);
       }
-      reply = words('答えを担当に伝えました。', 'I passed your choice to the owner.');
+      reply = words('答えを責任者に伝えました。', 'I passed your choice to the owner.');
     } else if (intent) {
       request(intent.task, body);
-      reply = words('直しを担当に頼みました。少しお待ちください。', 'I asked the owner to revise the result. Please wait a moment.');
+      reply = words('直しを責任者に頼みました。少しお待ちください。', 'I asked the owner to revise the result. Please wait a moment.');
     } else if (referenced) {
       const snapshot = task(referenced);
       const question = snapshot.questions.find(question => question.state === 'open' && question.destination.kind === 'user');
       request(referenced, body, question?.id);
-      reply = words('担当に伝えました。もう一度結果を出します。', 'I passed your request to the owner, who will return another result.');
+      reply = words('責任者に伝えました。もう一度結果を出します。', 'I passed your request to the owner, who will return another result.');
     } else {
       // Only the guide's demo is scripted; anything else gets a plain reply, so the preview never makes up work.
       const example = marker.examples.find(each => body.includes(each.words));

@@ -33,6 +33,21 @@
   }
 }
 
+/* The one change of colour a pointer, a selection or a press gives and takes back: rows, headings, tabs and "more"
+   lines. It sets the utilities' own length and curve too, so a transition-* beside it keeps them. */
+@utility transition-hover {
+  --tw-duration: var(--motion-fast);
+  --tw-ease: var(--ease-out);
+  transition-property: background-color, color;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
+}
+/* The same for what also comes up under the pointer (a tab and its ×). */
+@utility transition-hover-reveal {
+  @apply transition-hover;
+  transition-property: background-color, color, opacity;
+}
+
 /* A frame's rows that run edge to edge: the first and the last follow the frame's inner corner (`frame-*`), the
    others are square. The frame is a `stack`, a group of rows inside it a `stack-group` (which hands the frame's corners
    on to its own first and last), and a row a `stack-row`. */
@@ -277,21 +292,22 @@
   }
 }
 
-/* The image viewer's seek and volume: white over the picture as its other controls are. A 44px row to press,
-   a 4px line whose played part is white and the rest white at 40% (3:1 or more over the viewer's black), and a
-   16px white knob, the size of a Switch's. The keyboard's ring goes round the knob, white as the viewer's ring is.
+/* A Task video's seek and volume, in the colour of the words beside them (white in the viewer). A 44px row to press,
+   a 4px line whose played part is that colour and the rest the same at 40%, and a 16px knob, the size of a Switch's.
+   The keyboard's ring goes round the knob.
    The element writes --played (0%–100%) from the value it shows; Firefox draws the played part itself. */
 @utility media-range {
   appearance: none;
   height: 44px;
   background: transparent;
+  color: inherit;
   cursor: pointer;
   &:disabled { cursor: default; opacity: 0.4; }
   &:focus-visible { outline: none; }
   &::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 9999px;
-    background: linear-gradient(to right, #fff var(--played, 0%), rgb(255 255 255 / 0.4) var(--played, 0%));
+    background: linear-gradient(to right, currentColor var(--played, 0%), color-mix(in srgb, currentColor 40%, transparent) var(--played, 0%));
   }
   &::-webkit-slider-thumb {
     appearance: none;
@@ -300,13 +316,13 @@
     margin-top: -6px;
     border: 0;
     border-radius: 9999px;
-    background: #fff;
+    background: currentColor;
   }
-  &:focus-visible::-webkit-slider-thumb { outline: 2px solid #fff; outline-offset: 2px; }
-  &::-moz-range-track { height: 4px; border-radius: 9999px; background: rgb(255 255 255 / 0.4); }
-  &::-moz-range-progress { height: 4px; border-radius: 9999px; background: #fff; }
-  &::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 9999px; background: #fff; }
-  &:focus-visible::-moz-range-thumb { outline: 2px solid #fff; outline-offset: 2px; }
+  &:focus-visible::-webkit-slider-thumb { outline: 2px solid currentColor; outline-offset: 2px; }
+  &::-moz-range-track { height: 4px; border-radius: 9999px; background: color-mix(in srgb, currentColor 40%, transparent); }
+  &::-moz-range-progress { height: 4px; border-radius: 9999px; background: currentColor; }
+  &::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 9999px; background: currentColor; }
+  &:focus-visible::-moz-range-thumb { outline: 2px solid currentColor; outline-offset: 2px; }
 }
 
 /* Room at the end of a box that scrolls while the getting-started guide's balloon stands over it, as tall as the balloon

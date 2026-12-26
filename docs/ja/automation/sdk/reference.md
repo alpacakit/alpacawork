@@ -4,11 +4,11 @@
 
 ## 公開するシンボル
 
-公開する値（クラス・関数）は次の 3 つです。各名前空間（`Tasks`・`Runs`・`Coordinator`・`Automations`・`AutomationRuns`）や入出力・イベント・エラーの型はパッケージの型宣言ファイル（`dist/index.d.ts`）から `import type` できます。
+公開する値（クラス・関数）は次の 3 つです。各名前空間（`Tasks`・`Runs`・`Coordinator`・`Settings`・`Automations`・`AutomationRuns`）や入出力・イベント・エラーの型はパッケージの型宣言ファイル（`dist/index.d.ts`）から `import type` できます。
 
 | シンボル | 種類 | 役割 |
 | --- | --- | --- |
-| `AlpacaworkClient` | クラス | サーバーのオリジンを指定してタスク・Run・コーディネーター・自動化を操作する |
+| `AlpacaworkClient` | クラス | サーバーのオリジンを指定してタスク・Run・コーディネーター・設定・自動化を操作する |
 | `sendHook` | 関数 | 発行済みの受信 URL へ JSON を送信する |
 | `AlpacaworkError` | クラス | 呼び出し中の失敗を表すエラー |
 
@@ -44,7 +44,7 @@
 
 ## 呼び出しオプション
 
-各メソッドの末尾の引数で、その呼び出しだけに効く設定を渡せます。入力オブジェクトを取るメソッドでは第 2 引数、入力オブジェクトがない `coordinator.getContext(options?)` では第 1 引数です。読む操作は `RequestOptions`、書く操作は `WriteOptions`、`tasks.wait` と `automations.runs.wait` は `WaitOptions`、`sendHook` は `SendHookOptions` です。
+各メソッドの末尾の引数で、その呼び出しだけに効く設定を渡せます。入力オブジェクトを取るメソッドでは第 2 引数、入力オブジェクトがない `coordinator.getContext(options?)`・`settings.get(options?)` では第 1 引数です。読む操作は `RequestOptions`、書く操作は `WriteOptions`、`tasks.wait` と `automations.runs.wait` は `WaitOptions`、`sendHook` は `SendHookOptions` です。
 
 | 項目 | 型 | 対象 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@
 | 権限と設定 | 通常の外部クライアント（印なし）はあなた（人）として読むため専用設定は不要 |
 | 主な失敗 `code` | `invalid`（`options` 不正）・`forbidden`（タスク Run の資格情報など読み取り権限のない環境）・`temporary`・`timeout`・`aborted` |
 
-`messages` にはメモ以降のあなたの発言のうち最新 8 件かつ本文合計 8 KiB 以内に収まるものが古い順に入り、収まらない発言は丸ごと省かれて `truncated: true` になります（各フィールドの詳細は [`CoordinatorContext`](../reference/context.md#coordinatorcontext)）。
+`messages` にはメモ以降のあなたの発言のうち最新 8 件かつ本文合計 8 KiB 以内に収まるものが古い順に入り、収まらない発言は丸ごと省かれて `truncated: true` になります（各フィールドの詳細は [`CoordinatorContext`](../reference/context.md#coordinatorcontext)）。例の `5499` は既定の番号で、違うときは `alpacawork status` に出る URL に置き換えます。
 
 ```ts
 import { AlpacaworkClient, type CoordinatorContext } from '@alpacakit/alpacawork-sdk';
@@ -105,6 +105,22 @@ if (ctx.memo !== null) {
 for (const message of ctx.messages) {
   console.log(message.at, message.text);
 }
+```
+
+## 設定の操作（`Settings`）
+
+設定画面の「タイムゾーン」と「表示言語」を読み書きします。ほかの設定は扱いません。
+
+| メソッド | 入力 | 戻り値 |
+| --- | --- | --- |
+| `settings.get(options?)` | なし（第 1 引数が `RequestOptions`） | `{ timezone, language }` |
+| `settings.set(input, options?)` | `{ timezone?, language? }`（省略した項目は変わらない） | 変更後の `{ timezone, language, preview }` |
+
+`timezone` は IANA 名（例 `'Asia/Tokyo'`）、`language` は `'en'`・`'ja'`・`'zh-CN'`・`'es'`・`'pt-BR'` です。それ以外の値は `invalid` になります。変更がどこに反映されるかは [`settings.set`](../reference/context.md#settingsset) にあります。
+
+```ts
+const { timezone } = await aw.settings.get();
+await aw.settings.set({ timezone: 'America/Los_Angeles' });
 ```
 
 ## 自動化の操作
@@ -159,9 +175,9 @@ for (const message of ctx.messages) {
 | `automation` | `{ id: string; project: string \| null }` | 対象の自動化 ID とプロジェクト ID |
 | `receipt.id` | `string` | 今回の呼び出しの UUID。`accepted` では開始された回の `event.ref` と一致する |
 | `receipt.at` | `string` | 受付時刻（ISO 8601、UTC） |
-| `receipt.runNumber` | `number` | この受付が属する実行回の番号（新規受付・`coalesced` のまとめ先・`skipped` の記録先。同じキーの再送では最初と同じ番号が返る）。そのまま `automations.runs.get`・`automations.runs.wait` に渡せる。同じ日・同じ理由で見送られた回（`skipped`）が先の回へまとめられたあともこの番号で引けるが、返る `run.number` はまとめ先の番号になり、受け取った番号と異なることがある |
+| `receipt.runNumber` | `number` | この受付が属する実行回の番号（新規受付・`coalesced` のまとめ先・`skipped` の記録先。同じキーの再送では最初と同じ番号が返る）。そのまま `automations.runs.get`・`automations.runs.wait` に渡せる（まとめられたスキップ回の扱いは [実行履歴の取得と完了待ち](#実行履歴の取得と完了待ち)） |
 | `receipt.status` | `'accepted' \| 'coalesced' \| 'skipped'` | 受付結果（新規受付・待機中の回へまとめ・受付時スキップ） |
-| `receipt.reasonKind` | `string \| null` | 受付時に `skipped` になった理由コード（型は非空の `string`）。現在の `signal` の受付で `skipped` になる理由は `'daily_limit'`（1 日の上限到達）と `'automation_expired'`（`limits.until` 超過）の 2 つ。`'accepted'`・`'coalesced'` では `null`（受付のあとに回が見送られたときの理由は、取得した実行回の `run.reasonKind` に入る） |
+| `receipt.reasonKind` | `string \| null` | 受付時に `skipped` になった理由コード（型は非空の `string`）。現在の `signal` の受付で `skipped` になる理由は `'daily_limit'`（1 日の上限到達）と `'automation_expired'`（`limits.until` 超過）の 2 つ。`'accepted'`・`'coalesced'` では `null`（受付のあとに回がスキップされたときの理由は、取得した実行回の `run.reasonKind` に入る） |
 | `duplicate` | `boolean` | 同じキーの受付記録と一致して前の結果を返したとき `true` |
 
 ### 実行履歴の取得と完了待ち
@@ -176,7 +192,7 @@ for (const message of ctx.messages) {
 - `runs.list` の絞り込みと失敗: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。存在しない `automationId` は `not_found` です。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれ、存在しない `projectId` を渡しても `not_found` にならず全プロジェクト向けの履歴（なければ空配列）が返ります。
 - `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 - `runs.wait` は `run.state` が `'waiting'` でも `'running'` でもなくなるまで `automations.runs.get` をポーリングし、`{ run }` を返します（すでに終了していれば即座に返します）。待機中の `temporary` や 1 回の試行の時間切れは `timeoutMs` の範囲内で再試行し、`abortSignal` で中断すると `aborted` を投げます（自動化の実行自体は止まりません）。
-- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
+- まとめられたスキップ回（`skipped`）の扱い: 同じ日・同じ理由でスキップされた回は、先の回に 1 つへまとめられることがあります。テスト実行や「今すぐ 1 回実行」で始めた回は、まとめられません。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 
@@ -192,11 +208,12 @@ for (const message of ctx.messages) {
 | `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
 | `at`・`lastAt` | `string` | 受付または最初の発生時刻と、最新のまとめ時刻（ISO 8601、UTC） |
 | `startedAt`・`phaseStartedAt`・`runStartedAt`・`finishedAt` | `string \| null` | 実行開始時刻・現在段階の開始時刻・`run` 開始時刻・終了時刻（未開始・未終了なら `null`） |
+| `startedBy` | `{ kind: 'user' } \| { kind: 'coordinator'; runId: string \| null } \| { kind: 'ai'; runId: string; taskId: string; role: 'owner' \| 'member' } \| null` | テスト実行や「今すぐ 1 回実行」を始めた相手。AI なら、作業していたタスク・役割・Run の ID。コーディネーターなら、画面で返答していた Run の ID（外部の会話では `null`）。トリガーで始まった回は `null` |
 | `count` | `number` | まとまった回数（通常 `1`、同じ理由のスキップなどがまとまると増える） |
 | `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` および停止処理中（`state: 'running'`・`phase: 'stopping'`）の理由の種類と説明 |
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
 | `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と急ぎの指定 |
-| `delivery` | `'list' \| 'urgent' \| 'task' \| null` | 結果の届き方。`list` は「自動化」タブ、`urgent` は「自動化」タブと通知、`task` は確認待ちのタスク、`null` は「履歴」タブだけ |
+| `delivery` | `'list' \| 'urgent' \| 'task' \| null` | 結果の届き方。`list` は「自動化」タブ、`urgent` は「自動化」タブと通知、`task` は確認待ちのタスク、`null` は「実行履歴」タブだけ |
 | `error` | `AutomationRunError \| null` | `failed` 時の詳細（`code`・`message`・`file`・`line`。下述） |
 | `tasks` | `{ id: string; title: string; state: TaskState \| null }[]` | この回で作成または依頼したタスクの要約 |
 | `httpStatus` | `number \| null` | この回で失敗として記録された送信先操作（`destinations.get`・`destinations.send`）の HTTP ステータス（該当なし、または応答記録がなければ `null`） |
@@ -312,9 +329,9 @@ class AlpacaworkError extends Error {
 | `forbidden` | 見えるが操作が許されていない | [実行環境による権限の違い](#実行環境による権限の違い) を見直す |
 | `conflict` | 今の状態ではできない（問いが閉じた、`expectedRunVersion` 不一致、重複キーに別本文など） | 読み直して決め直す |
 | `limit` | 上限に達した | 上限を確認し、時間をおく |
-| `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'busy'` など） | 時間をおいてやり直す |
+| `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'busy'`・`'no_answer'`・`'invalid_answer'` など） | URL とサーバーの起動を確かめ、時間をおいてやり直す |
 | `unknown_result` | 書く操作を送ったが結果が分からない（送信後の時間切れ・中断・切断、結果未確定後の拒否・3xx を含む） | 同じ `opId`（`sendHook` は同じ `key`）と同じ引数で送り直す |
-| `timeout` | `timeoutMs` が過ぎた | `tasks.wait`・`automations.runs.wait` なら処理は継続中。待ち直すか停止する |
+| `timeout` | `timeoutMs` が過ぎた | `tasks.wait`・`automations.runs.wait` なら処理は継続中。同じ `taskId`（または `runNumber`）で待ち直すか、停止する |
 | `aborted` | `abortSignal` で中断した | 何もしない（`tasks.wait`・`automations.runs.wait` なら処理は継続中） |
 
 ```ts
@@ -335,14 +352,14 @@ try {
 
 ### SDK が自動で行う再送
 
-- 書く操作（`tasks.*` の書き込み・`automations.signal`・`automations.runs.stop`・`sendHook`）で結果を確定できない失敗（送信後の切断・時間切れ、HTML や空本文の `503` のように alpacawork の応答形式として解釈できない応答、`retry: 'check'` の応答など）が起きた場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ミリ秒・1,000 ミリ秒待機、1 回の HTTP 試行は最大 30 秒）自動再送します。それでも確定しない場合、または結果未確定の試行の後に拒否応答・リダイレクト（3xx）・`204` が返った場合は `unknown_result` を投げます。
+- 書く操作（`tasks.*` の書き込み・`settings.set`・`automations.signal`・`automations.runs.stop`・`sendHook`）で結果を確定できない失敗（送信後の切断・時間切れ、HTML や空本文の `503` のように alpacawork の応答形式として解釈できない応答、`retry: 'check'` の応答など）が起きた場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ミリ秒・1,000 ミリ秒待機、1 回の HTTP 試行は最大 30 秒）自動再送します。それでも確定しない場合、または結果未確定の試行の後に拒否応答・リダイレクト（3xx）・`204` が返った場合は `unknown_result` を投げます。
 - 書く操作でも、alpacawork が明確に拒否した応答（構造化されたエラー応答で `retry !== 'check'` のもの、および `sendHook` での `408`・`429`）は再送せず、その失敗をすぐ返します。HTTP ステータス番号だけで再送の有無が決まるのではなく、「明確な拒否応答か、結果を確定できない応答か」で分かれます。
 - `tasks.wait` と `automations.runs.wait` は待機中に一時エラー（`temporary`）や 1 回の試行の時間切れが起きた場合、`timeoutMs` の範囲内でポーリングを続けます。
-- そのほかの読む操作（`tasks.get`・`tasks.list`・`runs.get`・`coordinator.getContext`・`automations.list`・`automations.get`・`automations.runs.list`・`automations.runs.get`）は自動再送しません（1 試行あたり最大 30 秒、`timeoutMs` の範囲内）。
+- そのほかの読む操作（`tasks.get`・`tasks.list`・`runs.get`・`coordinator.getContext`・`settings.get`・`automations.list`・`automations.get`・`automations.runs.list`・`automations.runs.get`）は自動再送しません（1 試行あたり最大 30 秒、`timeoutMs` の範囲内）。
 
 ### 呼び出し側が送り直すときの重複防止
 
-- タスクの書く操作（`opId` を使う）: 呼び出し前に重複防止の操作 ID（1〜256 文字の可視 ASCII、例 UUID）を保存して第 2 引数 `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で送り直せば前の結果が返り二重作成されません。ただしサーバーをバックアップから復元した後は前の書き込みとの照合は保証されないため、復元後は `tasks.list` などで結果を確認してから送り直してください。送信に使った ID は `error.opId` でも確認でき、CLI で状態を確認できます。
+- タスクの書く操作（`opId` を使う）: 呼び出し前に重複防止の操作 ID（1〜256 文字の可視 ASCII、例 UUID）を保存して第 2 引数 `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で送り直せば前の結果が返り二重作成されません。ただしサーバーをバックアップから復元した後は前の書き込みとの照合は保証されないため、復元後は `tasks.list` などで結果を確認してから送り直してください。送信に使った ID は `error.opId` でも確認でき、CLI で状態を確認できます（`5499` は既定の番号で、違うときは `alpacawork status` に出る URL に置き換えます）。
 
 ```sh
 SERVER=http://127.0.0.1:5499
@@ -350,6 +367,7 @@ OP_ID=ここにerror.opIdを入れる
 alpacawork --server "$SERVER" operation get --op-id "$OP_ID"
 ```
 
+- `settings.set`: 同じ値で呼び直します。
 - `automations.signal`: `key` を指定した場合は同じ `key` と同じ `data`、`key` を省略した場合は同じ `opId` と同じ `data` で送り直します（受付記録の保持期間や照合条件は [重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持) にあります）。保持期間後やリストア後は先に `automations.runs.list` で確認します。
 - `sendHook`: `opId` は使わないため、同じ `url`・`key`・`data` で送り直します（失敗時の `unknown_result` の扱いは [`sendHook(input, options?)`](#sendhookinput-options) にあります）。
 - `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
@@ -366,7 +384,7 @@ SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ�
 
 ## 自動化の中（`context`）との違い
 
-タスク・Run・コーディネーターの操作は、自動化プログラム（`main.ts`）の第 2 引数（[context の操作](../reference/context.md)）と基本の名前と戻り値が共通ですが、次の点が異なります。
+タスク・Run・コーディネーター・設定の操作は、自動化プログラム（`main.ts`）の第 2 引数（[context の操作](../reference/context.md)）と基本の名前と戻り値が共通ですが、次の点が異なります。
 
 | 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
 | --- | --- | --- |

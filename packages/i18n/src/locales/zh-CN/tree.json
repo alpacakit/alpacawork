@@ -33,9 +33,9 @@
       "accept": "如果可以，<b>用这个按钮（{{finish}}）结束任务。</b>还想继续提要求时，不必结束，直接发送指示即可。",
       "answer": "这是负责的 AI（负责人）的提问。点一个选项，答案会进入下方输入框。<b>直接发送就是你的回答。</b>也可以不选，自己写回复。",
       "detail": "在这个面板中，<b>你可以查看每个任务的进度和结果。</b>",
-      "label": "这个标签告诉 AI <b>你说的是哪个任务或项目</b>。去掉它，AI 也会根据对话判断。试着去掉它再发送请求。",
+      "label": "这个标签告诉 AI <b>你说的是哪个任务或项目</b>。去掉它，AI 也会根据对话判断。试着去掉它再发送委托。",
       "more": "看过报告后，<b>也可以继续提要求。</b>试着让它再做一个版本来比较。",
-      "openRow": "<b>点击此行将打开任务详情。</b>试着打开。",
+      "openRow": "<b>点击此行将打开任务详情。</b>请试着打开。",
       "phone": "<b>也推荐用手机来使用。</b>在哪里都能发送指示，回答提问只需选好后滑动。步骤在{{settings}}的“{{apps}}”里。",
       "phoneGrip": "上下拖动把手，可以改变高度。",
       "phoneNotify": "这部手机的通知已关闭。开启后，收到提问或报告时会通知你。",
@@ -44,7 +44,7 @@
       "question": "<b>轮到你了。</b>负责的 AI 发来了提问。点这一行打开。",
       "received": "<b>接待的 AI（协调员）</b>已收到。你在这里对话的就是它，简短的问题它会直接回答。如果是工作，<b>它会整理成任务，交给负责的 AI（负责人）。</b>",
       "result": "<b>报告到了。</b>表示负责的 AI 已完成工作。点这一行打开。",
-      "send": "输入框只有这一个，所有请求和指示都从这里发给接待的 AI（协调员）。<b>请先点下方按钮填入演示提示词，直接发送体验流程。</b>",
+      "send": "输入框只有这一个，所有委托和指示都从这里发给接待的 AI（协调员）。<b>请先点下方按钮填入演示提示词，直接发送体验流程。</b>",
       "sendAnswer": "点这个按钮，<b>把回答发给协调员。</b>",
       "sendReady": "用这个按钮发送。",
       "stop": "想让 AI 停下时，在这里选择<b>“{{stop}}”</b>，或在输入框里提要求。修改设置，也可以在输入框里提要求。",
@@ -110,9 +110,9 @@
       "unknown": "原因不明"
     },
     "length": {
-      "days_other": "{{count}}天",
-      "hours_other": "{{count}}小时",
-      "minutes_other": "{{count}}分钟"
+      "days_other": "{{count}} 天",
+      "hours_other": "{{count}} 小时",
+      "minutes_other": "{{count}} 分钟"
     },
     "long": {
       "reason": "出现此情况已 {{length}}",
@@ -127,7 +127,7 @@
         "short": "?"
       }
     },
-    "requesting": "委派中",
+    "requesting": "委托中",
     "running": "进行中",
     "runningRuns_one": "{{count}} 个智能体运行中（含子任务）",
     "runningRuns_other": "{{count}} 个智能体运行中（含子任务）",
@@ -144,15 +144,15 @@
       "output": "输出",
       "scope": "仅计已结束的运行。",
       "total": "合计",
-      "unknown_other": "另有 {{count}} 次运行没有计数。",
-      "unknownOnly_other": "有 {{count}} 次运行没有计数。"
+      "unknown_other": "另有 {{count}} 次运行没有令牌计数。",
+      "unknownOnly_other": "有 {{count}} 次运行没有令牌计数。"
     },
     "turn": {
       "children": "委托数上限",
       "depth": "层级上限",
       "failed": "失败",
       "limit": "已达上限",
-      "noProfile": "任务智能体未配置",
+      "noProfile": "未配置智能体",
       "notResumable": "无法继续",
       "refused": "被拒绝",
       "responsibleUnavailable": "无法启动",
@@ -161,7 +161,7 @@
     "unclear": "状态不明",
     "work": {
       "heading": "智能体工作总时长",
-      "hours": "{{hours}}小时{{minutes}}分",
+      "hours": "{{hours}} 小时 {{minutes}} 分",
       "includesRunning": "包含进行中的运行。",
       "minutes_other": "{{count}} 分钟",
       "own": "仅此任务",
@@ -175,7 +175,7 @@
     "picture": {
       "listed": "任务排进列表，提问或报告会显示在<b>“{{section}}”</b>",
       "own": "<b>负责的 AI</b> 处理任务，需要时拆成子任务",
-      "send": "从输入框发送<b>请求</b>",
+      "send": "从输入框发送<b>委托</b>",
       "split": "<b>协调员</b>把它整理成任务"
     },
     "title": "欢迎使用 alpacawork"

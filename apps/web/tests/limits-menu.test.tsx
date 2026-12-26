@@ -44,7 +44,7 @@ test("with every agent stopped, the bar shows only the one that works again firs
   cleanup(); queryClient.clear();
   const unknown: AgentLimits = { adapter: "codex", state: "unavailable", windows: [], account: null, observedAt: null, failedAt: null };
   const second = open({ agents: [agent("claude", [week(30)]), unknown], stack: [{ adapter: "claude", model: "opus" }, { adapter: "codex", model: null }] });
-  expect(second.trigger.getAttribute("aria-label")).toMatch(/Codex.*could not be read/);
+  expect(second.trigger.getAttribute("aria-label")).toMatch(/could not load Codex's limits/);
 });
 
 test("the menu shows the account whole, without the stack's place or model, and drops a reset window's old figure", () => {

@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { AutomationConfig, automationCalendarSchema } from '@alpacawork/contract/automation-program';
 import type { z } from 'zod';
-import { automationLocalDay } from './bundle-store.js';
+import { savedTimeZone } from '../receiver/person-state.js';
+import { automationLocalDay, runnableConfig } from './bundle-store.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleRunScope } from './bundle-run-scope.js';
 
@@ -10,7 +11,7 @@ type Calendar = z.infer<typeof automationCalendarSchema>;
 type Entry = Calendar['entries'][number];
 const LIMIT = 1000;
 
-export function bundleCalendar(db: DatabaseSync, input: CommandInput<'automation/calendar'>, scope: string | null, now: Date): Calendar {
+export function bundleCalendar(db: DatabaseSync, root: string, input: CommandInput<'automation/calendar'>, scope: string | null, now: Date): Calendar {
   const { under = null } = input;
   if (scope !== null && under !== null && scope !== under) return { entries: [], truncated: false };
 
@@ -45,9 +46,10 @@ export function bundleCalendar(db: DatabaseSync, input: CommandInput<'automation
   const upcoming: Entry[] = [];
   let truncated = history.length > LIMIT;
   if (after < end) {
+    const timezone = savedTimeZone(root);
     for (const row of schedules) {
       // Include the nearest times across all schedules, even when one recurs every minute.
-      const config = JSON.parse(String(row.config)) as AutomationConfig & { timezone: string };
+      const config = runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig, timezone);
       const until = config.limits.until;
       if (until && automationLocalDay(config.timezone, after) > until) continue;
       for (const at of bundleScheduleTimes(config, after, LIMIT + 1, end)) {

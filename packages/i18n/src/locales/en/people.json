@@ -38,13 +38,13 @@
     },
     "change": {
       "compacted": "Compacted",
-      "new": "Fresh start"
+      "new": "New conversation"
     },
     "compacted": "The conversation was just compacted. The next reply will show the current usage.",
     "conversations": "This task's conversations",
     "cutLabel": "Tokens cut by compaction (total)",
     "cutTokens": "{{tokens}} tokens",
-    "help": "About compactions and fresh starts",
+    "help": "About compactions and new conversations",
     "helpCompacted": "As a conversation grows long, the AI summarizes prior exchanges and continues with the shorter summary.",
     "helpFigures": "The percentage shows how much of the context limit was used; the number on the right shows the tokens saved by compaction.",
     "helpNew": "The previous exchange is not carried over; the conversation restarts from the task's records (what the Context tab shows). Research suggests that a conversation that has lost track gets better results when restarted with a summary of key points.",

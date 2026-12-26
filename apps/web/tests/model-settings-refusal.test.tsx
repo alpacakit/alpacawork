@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterAll, expect, test, vi } from "vitest";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { defaultUiLocale } from "@alpacawork/core/ui-language";
-import { activateLocale } from "@alpacawork/i18n";
+import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
@@ -154,17 +154,32 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   await act(async () => { await activateLocale('en'); });
   await openModelsTab();
   const details = screen.getByRole('heading', { name: 'Details' });
-  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build” (1 row inside)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse "Build" (1 row inside)' }));
   expect(details.closest('[hidden]')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit “Build”' }));
-  const remove = screen.getByRole('button', { name: 'Delete “Build”' });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit "Build"' }));
+  const remove = screen.getByRole('button', { name: 'Delete "Build"' });
   remove.focus();
   fireEvent.click(remove);
   expect(details.closest('[hidden]')).toBeNull();
   const undo = screen.getByRole('button', { name: 'Undo' });
   expect(document.activeElement).toBe(undo);
   fireEvent.click(undo);
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit “Build”' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit "Build"' }));
+});
+
+test('Save goes to a row still being named after its parent\'s own order is set to be cleared', async () => {
+  const own = rowView(modelOrderKey(null, 'W1'), 8, { prefix: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }], exclude: [], preferTo: [] });
+  mockModelsApi({ addedOrders: async () => [own], onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  const t = i18n.getFixedT('en', 'panels');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit "Build"' }));
+  fireEvent.click(screen.getByRole('button', { name: t('models.addChild') }));
+  fireEvent.change(document.querySelector('[data-add-row] input')!, { target: { value: 'Details' } });
+  fireEvent.click(screen.getByRole('button', { name: t('models.clearNamed', { name: 'Build' }) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-add-row] input')));
+  expect((document.activeElement as HTMLInputElement).value).toBe('Details');
 });
 
 test('retyping the year of an expiry keeps the date and time beside it', async () => {
@@ -173,7 +188,7 @@ test('retyping the year of an expiry keeps the date and time beside it', async (
   mockModelsApi({ onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
   await act(async () => { await activateLocale('en'); });
   await openModelsTab();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit “Default”' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit "Default"' }));
   fireEvent.click(screen.getByRole('button', { name: /^More settings/ }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: 'temporary' } });
   const until = screen.getByLabelText<HTMLInputElement>('Ends');
@@ -191,7 +206,7 @@ test('a restoration conflict directs the user to the editable row with the same 
   await openModelsTab();
   fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Deleted rows' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Restore “Build”' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore "Build"' }));
   fireEvent.click(await screen.findByRole('button', { name: /^Save$/ }));
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain('Rename the existing row');
@@ -204,7 +219,7 @@ async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
   render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Edit “Default”" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit \"Default\"" })).toBeTruthy());
 }
 
 test("work_in_use refusal keeps the deletion and its dependent edits so the user can retry", async () => {
@@ -231,8 +246,8 @@ test("work_in_use refusal keeps the deletion and its dependent edits so the user
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit “Build”" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete “Build”" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit \"Build\"" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete \"Build\"" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
@@ -280,7 +295,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit “Coordinator AI”" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit \"Coordinator AI\"" }));
   const after = screen.getByRole("combobox", { name: "When none is available" });
   fireEvent.change(after, { target: { value: "stop" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
@@ -312,8 +327,8 @@ test("the model order controls show availability and mark only the order being e
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  const defaultHeading = screen.getByRole("button", { name: "Edit “Default”" });
-  const coordinatorHeading = screen.getByRole("button", { name: "Edit “Coordinator AI”" });
+  const defaultHeading = screen.getByRole("button", { name: "Edit \"Default\"" });
+  const coordinatorHeading = screen.getByRole("button", { name: "Edit \"Coordinator AI\"" });
   expect(defaultHeading.textContent).toContain("opus(high)");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 
@@ -351,7 +366,7 @@ test("a saved custom order stays in the editor until the new version can be read
 
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
-  const order = screen.getByRole<HTMLButtonElement>("button", { name: "Edit “Build”" });
+  const order = screen.getByRole<HTMLButtonElement>("button", { name: "Edit \"Build\"" });
   fireEvent.click(order);
   fireEvent.click(screen.getByRole("button", { name: "Set custom order" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Set Build order" } });
@@ -430,6 +445,10 @@ test("a sibling name already in use is explained before adding, or on refusal if
 
   fireEvent.change(input, { target: { value: "Analysis" } });
   expect(add.disabled).toBe(false);
+  // Saving would drop a name not added yet: it goes to the field instead.
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  await waitFor(() => expect(document.activeElement).toBe(input));
+  expect(onSet).not.toHaveBeenCalled();
   fireEvent.click(add);
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Add an analysis workflow" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
@@ -437,5 +456,5 @@ test("a sibling name already in use is explained before adding, or on refusal if
   expect(refusal).toContain("Analysis");
   expect(refusal).toContain("Alpha");
   expect(onSet).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Edit “Analysis”" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Edit \"Analysis\"" })).toBeTruthy();
 });

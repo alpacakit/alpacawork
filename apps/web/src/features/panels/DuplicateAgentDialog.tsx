@@ -37,7 +37,7 @@ export function RemoveCustomAgentDialog({ name, root, onCancel, onRemove }: {
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>{t('agentSettings.cancel')}</Button>
-          <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name })}</Button>
+          <Button type="button" onClick={onRemove}>{t('agentSettings.remove', { name })}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>

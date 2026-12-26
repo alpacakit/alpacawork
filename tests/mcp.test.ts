@@ -168,7 +168,7 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
     assert.doesNotMatch(tool.description ?? '', /\bcoordinator\s+context\s+get\b/);
   }
   const sdkCommands = commandCatalog.commands.filter(command => command.id.startsWith('sdk/'));
-  assert.equal(sdkCommands.length, 9);
+  assert.equal(sdkCommands.length, 11);
   assert.deepEqual(commandCatalog.mcpCommands.filter(command => command.id.startsWith('sdk/')), []);
   assert.equal(commandCatalog.mcpCommands.some(command => command.id === 'coordinator/context/get'), false);
 
@@ -241,7 +241,7 @@ export function run() { return { summary: 'Reviewed fixture data' }; }
   assert.deepEqual(text(await call(read('operation get', { opId: draftOperation }))).body.automation, draft);
   assert.equal(text(await call(read('operation get', { opId: outsideOperation }), runHeaders)).error.code, PROBLEM_CODE.notFound);
   const activate = { automation: draft.id, expectedHash: draft.hash, reason: 'Check MCP activation authorization' };
-  assert.equal(text(await call(write('automation enable', identity, activate, randomUUID()))).error.code, PROBLEM_CODE.forbidden);
+  assert.equal(text(await call(write('automation enable', identity, activate, randomUUID()))).automation.enabled, true);
   assert.equal(text(await call(read('automation get', { automation: draft.id }), runHeaders)).automation.id, draft.id);
   assert.deepEqual(text(await call(read('automation run list', { automation: draft.id }), runHeaders)).runs, []);
   assert.deepEqual(text(await call(read('automation list'), runHeaders)).automations.map((item: { id: string }) => item.id), [draft.id]);

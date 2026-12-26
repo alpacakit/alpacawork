@@ -3,10 +3,10 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pushSubscriptionSchema, pushSubscribeResponseSchema, pushUnsubscribeResponseSchema, type NotificationSubscription, type PushDevice } from "@alpacawork/contract";
 import { taskAtAddress } from "@/domain/tasks";
-import { useDialogStore } from "@/state/dialog-store";
+import { openSettings, settingsAt, useDialogStore } from "@/state/dialog-store";
 import { focusRun, openAutomation } from "@/features/automations/open";
 import { OPENED_RUN_KEY, readOpenAutomation, readOpenedRun } from "@/features/automations/place";
-import { urlValue, writeUrlValue } from "@/state/screen-settings";
+import { writeUrlValue } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import { api, taskIndex } from "./queries";
 import { useWorkspaceStore } from "./workspace-store";
@@ -32,14 +32,16 @@ export function registerServiceWorker() {
   navigator.serviceWorker.register("/sw.js").catch((error: unknown) => recordFailure(error, "service worker registration"));
 }
 
-/** The host push opens Settings > Resources (`/?settings=host`). */
-const openSettingsTab = (tab: unknown) => {
-  if (tab === "host") useDialogStore.getState().open("settings", { tab: "host" });
+/** A push about the settings names their page as the URL does (`/?settings=host`). */
+const openSettingsPage = (address: unknown) => {
+  const page = typeof address === "string" ? settingsAt(address) : null;
+  if (page?.kind === "settings") openSettings(page.tab);
+  else if (page) useDialogStore.getState().openProject(page.project);
 };
 
 /**
  * A tapped notification asks the open window to move to its task, its automation, or the settings tab it names
- * (sw.js `notificationclick`). A window the tap opened reads the same from its URL once.
+ * (sw.js `notificationclick`). A window the tap opened shows its URL as any other, and reads the run it names from it once.
  */
 export function useOpenFromNotification() {
   const store = useWorkspaceStore();
@@ -47,10 +49,6 @@ export function useOpenFromNotification() {
     const url = new URLSearchParams(location.search), automation = readOpenAutomation(url), run = readOpenedRun(url);
     writeUrlValue(OPENED_RUN_KEY, null);
     if (automation && run !== undefined) focusRun(automation.id, run);
-    const tab = urlValue("settings");
-    if (tab === null) return;
-    writeUrlValue("settings", null);
-    openSettingsTab(tab);
   }, []);
   useEffect(() => {
     const open = (taskAddress: unknown, settings: unknown, search: unknown) => {
@@ -59,7 +57,7 @@ export function useOpenFromNotification() {
         openAutomation(automation.id, automation.pane, readOpenedRun(url));
         return;
       }
-      openSettingsTab(settings);
+      openSettingsPage(settings);
       // Open a task by its address even when it belongs to a different project than the one in view.
       const task = typeof taskAddress === "string" ? taskAtAddress(taskAddress, taskIndex(store.getState().tasks)) : undefined;
       if (task) useViewStore.getState().openTask(task.id, { reader: true });
@@ -79,13 +77,26 @@ export function useOpenFromNotification() {
   }, [store]);
 }
 
-/** A short name for the device list, from the user agent: browser and platform. */
-export function deviceLabel(userAgent = navigator.userAgent): string {
+/** The browser and the platform a user agent names; an iPad's Safari calls itself a Mac's, but a Mac has no touch screen. */
+function deviceOf(userAgent: string) {
   const browser = /Edg\//.test(userAgent) ? "Edge" : /OPR\//.test(userAgent) ? "Opera" : /Firefox\//.test(userAgent) ? "Firefox"
     : /Chrome\//.test(userAgent) ? "Chrome" : /Safari\//.test(userAgent) ? "Safari" : "Browser";
-  const platform = /Android/.test(userAgent) ? "Android" : /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) ? "iPad"
+  const platform = /Android/.test(userAgent) ? "Android" : /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) || /Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1 ? "iPad"
     : /Macintosh/.test(userAgent) ? "Mac" : /Windows/.test(userAgent) ? "Windows" : /Linux/.test(userAgent) ? "Linux" : "";
+  return { browser, platform };
+}
+/** A short name for the device list, from the user agent: browser and platform. */
+export function deviceLabel(userAgent = navigator.userAgent): string {
+  const { browser, platform } = deviceOf(userAgent);
   return platform ? `${browser} · ${platform}` : browser;
+}
+/** Whether a registered device is a phone or a tablet, by the name it was registered with (`deviceLabel`). */
+export const isPhone = (device: PushDevice) => /· (?:iPhone|iPad|Android)$/.test(device.label);
+/** Which way out this browser has while it cannot notify, or while its notifications are blocked. */
+export function pushRemedy(blocked: boolean): "insecure" | "homeScreen" | "unsupported" | "denied.ios" | "denied.safari" | "denied.site" {
+  const { browser, platform } = deviceOf(navigator.userAgent), ios = platform === "iPhone" || platform === "iPad";
+  if (blocked) return ios ? "denied.ios" : browser === "Safari" ? "denied.safari" : "denied.site";
+  return !window.isSecureContext ? "insecure" : ios ? "homeScreen" : "unsupported";
 }
 
 export function usePushDevices(enabled = true) {

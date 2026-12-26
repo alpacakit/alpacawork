@@ -8,6 +8,7 @@ import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { onceShownOrMovedOn } from '@/lib/later';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
@@ -67,6 +68,8 @@ const EXPAND_ROOM = '[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[data-
   // The cards keep their width and scroll sideways, so their strip itself ends before the button: room inside it would only be scrolled to.
   + ' [&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12';
 
+/** Pressed to be sent, what was written is not seen for the frame before it goes (pressSend). */
+const SENDING = 'data-sending:[&_[data-one-input]>*]:invisible data-sending:[&_[data-attachments]]:invisible';
 /** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
  * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
  * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
@@ -229,6 +232,31 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     return admitted;
   };
   /**
+   * Whether what is written goes as things stand, only read: what goes, else `goes: false`, `stale` when the operation in
+   * its words no longer holds, which the person is told. Only the explicit retry may refresh the operation's guards.
+   */
+  const judgeSend = (explicitRetry = false) => {
+    const refused = { goes: false, stale: false } as const, stale = { goes: false, stale: true } as const;
+    const entries = useDraftStore.getState().entries, stored = entries[draftKey];
+    const available = availableInput(entries, draftKey);
+    const current = stored && available ? { ...stored, values: available } : stored;
+    const doc = current ? draftDocument(current.values) : currentInputDraftDocument(draftKey);
+    const attached = current ? attachmentsOf(current.values) : [];
+    if (!current?.values.requestId || pendingInput(entries, root, draftKey) || !canSend || !conversation || !hasContent(doc, attached)) return refused;
+    const goes = { goes: true, conversationId: conversation.id, values: current.values, doc, attached } as const;
+    const operation = editableIntent(current.values, doc);
+    if (operation.kind === 'none') return { ...goes, operation: null };
+    if (operation.kind === 'invalid') return stale;
+    const { intent, turn } = operation;
+    const source = serverTasksFor(client)?.find(task => task.id === intent.task);
+    const sourcePeople = source && readerPeopleFor(client, root, source.id);
+    // Ordinary send retains the captured operation.
+    if (!source || !sourcePeople || !canSendWrites(coordinatorWriteBasis({ intent })) || !explicitRetry && (
+      source.hash !== intent.expectedTaskHash || !sameTurn(readerTurn(source), turn)
+      || intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision)) return stale;
+    return { ...goes, operation: { intent, source, sourcePeople } };
+  };
+  /**
    * What is written becomes a fixed request while the draft remains until admission, in one storage write; then it goes
    * (deliverOutgoing). Every way of sending it (the button, its keys, a report's swipe) comes here. `way` is how: from the
    * input itself, which stays on its card with the input open unless auto-swipe is on (swipesOnSend); a swipe that
@@ -236,36 +264,23 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
    */
   const send = (way: 'input' | 'finish' | 'retry' = 'input', by: 'button' | 'key' = 'button'): ReaderAdmission => {
     const explicitRetry = way === 'retry';
-    const entries = useDraftStore.getState().entries, stored = entries[draftKey];
-    const available = availableInput(entries, draftKey);
-    const current = stored && available ? { ...stored, values: available } : stored;
-    const doc = current ? draftDocument(current.values) : currentInputDraftDocument(draftKey);
-    const attached = current ? attachmentsOf(current.values) : [];
-    if (!current?.values.requestId || pendingInput(entries, root, draftKey) || !canSend || !conversation || !hasContent(doc, attached)) return "rejected";
-    const operation = editableIntent(current.values, doc);
-    if (operation.kind === 'invalid') { sendError(t('forms:reportForm.chooseAgain')); return 'rejected'; }
-    let retryIntent: SentIntent | null = null;
-    if (operation.kind === 'intent') {
-      const { intent, turn } = operation;
-      const source = serverTasksFor(client)?.find(task => task.id === intent.task);
-      const sourcePeople = source && readerPeopleFor(client, root, source.id);
-      // Only the existing explicit retry entrance may refresh guards. Ordinary send retains the captured operation.
-      if (!source || !sourcePeople || !canSendWrites(coordinatorWriteBasis({ intent })) || !explicitRetry && (
-        source.hash !== intent.expectedTaskHash || !sameTurn(readerTurn(source), turn)
-        || intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision)) {
-        sendError(t('forms:reportForm.chooseAgain')); return 'rejected';
-      }
-      retryIntent = explicitRetry ? retryReaderIntent(intent, source, sourcePeople) : intent;
+    const judged = judgeSend(explicitRetry);
+    if (!judged.goes) {
+      if (judged.stale) sendError(t('forms:reportForm.chooseAgain'));
+      return 'rejected';
     }
+    const { conversationId, values, doc, attached, operation } = judged;
+    const retryIntent = operation && (explicitRetry
+      ? retryReaderIntent(operation.intent, operation.source, operation.sourcePeople) : operation.intent);
     // Staying, the card answered is kept out of the submission's departure: it is neither stamped nor left.
     const card = useSitting.getState().card, stays = way === 'input' && !swipesOnSend();
     // Its choices retain their original question and shown versions for the coordinator to interpret.
-    const local = fix(conversation.id, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, current.values, {
+    const local = fix(conversationId, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, values, {
       from: draftKey }, stays ? null : card);
     if (!local) return 'rejected';
     const view = useViewStore.getState();
     expectWorkAfterSend(stays && !own && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
-      && !view.image && !view.view ? card.taskId : undefined, current.values.requestId);
+      && !view.image && !view.view ? card.taskId : undefined, values.requestId!);
     // How it was sent (a swipe counts itself, as the gesture); and the sends kept on the card, auto-swipe being off.
     if (way === 'input') { countUse(by === 'key' ? 'send.key' : 'send.button'); if (stays) countUse('send.pinned'); }
     notify.dismiss(SEND_ERROR); setLong(false); setTall(false);
@@ -274,6 +289,28 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     // Staying, the open input keeps the focus for the next words, whichever of its ways sent (its button takes it).
     else if (stays && useConversation.getState().open) focusCoordinator();
     return local;
+  };
+  /**
+   * A press of the input's own button or key. What can go leaves the field in the first frame; sending it, which draws
+   * the conversation, the list and the rest again, follows, judged again against what is so then. What cannot go is left
+   * as it is, and `send` says why at once.
+   */
+  const form = useRef<HTMLFormElement>(null);
+  const sending = useRef<(() => void) | null>(null);
+  useEffect(() => () => sending.current?.(), []);
+  const pressSend = (by: 'button' | 'key') => {
+    const at = form.current;
+    if (!at || sending.current) return;
+    if (!judgeSend().goes) return void send('input', by);
+    at.setAttribute('data-sending', '');
+    // The button took the focus from the words. An input that stays open gets it back within the press, which is what
+    // keeps a phone's keyboard up.
+    if (!swipesOnSend() && useConversation.getState().open) at.querySelector<HTMLElement>('[data-one-input]')?.focus({ preventScroll: true });
+    sending.current = onceShownOrMovedOn(() => {
+      sending.current = null;
+      // Gone or not, what the field then holds is seen.
+      try { latestSend.current('input', by); } finally { at.removeAttribute('data-sending'); }
+    });
   };
   /**
    * An intent pressed in the reader (reader-send's sendIntent): its one line (`text`) and the intent go as a message of
@@ -364,7 +401,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     {/* What stands over the words is what lasts about them (a draft that cannot be kept, notify.ts); a send that did not
         go is said by its toast (sendError), as a failed read is (coordinator.ts). */}
     {storageUnavailable && <FieldError className="mt-0 mb-1 text-xs">{t('input.storageUnavailable')}</FieldError>}
-    <form className="flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void send(); }}>
+    <form ref={form} className={cn('flex min-h-0 flex-col', SENDING)} onSubmit={e => { e.preventDefault(); pressSend('button'); }}>
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read
           in (reading-column.ts), so a line written and a line read are one measure. */}
       <div data-composer-frame data-input-long={long || undefined} className={cn(COMPOSER_FRAME_CLASS, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
@@ -372,7 +409,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
         {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-control bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
-        <DeferredLabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} triggerRef={trigger} activateWhen={listen || recording} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
+        <DeferredLabelEditor draftKey={draftKey} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => pressSend('key')} tall={tall} onLong={setLong} editorRef={editor} triggerRef={trigger} activateWhen={listen || recording} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
         {recording ? <div data-voice-recording data-voice-state={voice.state} className={row}>
           <button type="submit" data-ask-send disabled aria-label={t('coordinatorCard.send')} className="sr-only" />
           <button type="button" className={tool} aria-label={t('input.cancelVoice')} onClick={voice.cancel}><Icon name="close" className="size-4" /></button>

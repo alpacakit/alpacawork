@@ -79,11 +79,11 @@ test('bulk restore commits one reason with both settings and rolls everything ba
   assert.equal((await post('change-history/restore', { ...input, reason: 'Another reason' }, opId)).status, 409);
   assert.equal(snapshot()!.reasons, Number(before!.reasons) + 1);
   for (const seq of result.restored) {
-    const detail = store.read(db => readChangeHistory(db, seq, () => true));
+    const detail = store.read(db => readChangeHistory(db, root, seq, () => true));
     assert.deepEqual(detail.reason, { status: 'recorded', source: 'user', text: reason });
     assert.equal(detail.relatedEntries?.length, 1);
     assert.ok(detail.changes.length);
-    const onlyThisTarget = store.read(db => readChangeHistory(db, seq, scope => scope.kind === detail.entry.target.kind));
+    const onlyThisTarget = store.read(db => readChangeHistory(db, root, seq, scope => scope.kind === detail.entry.target.kind));
     assert.deepEqual(onlyThisTarget.reason, { status: 'restricted' });
     assert.equal(onlyThisTarget.relatedEntries, undefined);
   }

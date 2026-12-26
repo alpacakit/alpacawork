@@ -235,12 +235,11 @@ const awayPresence = withAct(defineEntryEndpoint(empty('away'), {
 }), SCREEN);
 const pausePresenceEntry = defineEntry({ name: 'pause', parameters: [
   defineParameter({ name: 'duration', description: 'Pause duration', requirement: required(), codec: codecs.string() }),
-  defineParameter({ name: 'timeZone', description: 'Browser time zone', requirement: required(), codec: codecs.string() }),
 ], project: ({ values }) => values });
 const pausePresence = withAct(defineEntryEndpoint(pausePresenceEntry, {
   handler: async (input: ReturnType<typeof pausePresenceEntry.project>, context: Context) => {
     const valid = parseInput(presencePauseInput, input);
-    const result = await context.personSettings!.pause(valid.duration, valid.timeZone);
+    const result = await context.personSettings!.pause(valid.duration);
     context.personChanged?.('settings', result.revision);
     return context.presence!.status(result.values);
   }, channels: [bindHttpEntry({ method: 'POST' })],
@@ -504,10 +503,7 @@ const implementations = {
         scoped: saveScopedSettings(root, context, { project: values.project, expectedRevision: Number(values.expectedRevision),
           values: { [values.key]: values.value }, reason: values.reason }),
       };
-      const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
-      if (values.key === 'language') context.installBuiltins?.();
-      context.personChanged?.('settings', result.revision);
-      return result;
+      return context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
     },
   },
   'scoped-settings/get': {

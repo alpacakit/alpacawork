@@ -119,7 +119,7 @@ function DeleteDialog({ id, sending, onClose }: { id: string; sending: boolean; 
           <a className="inline-link" href={TELEMETRY_DELETE_URL} target="_blank" rel="noreferrer">{t('telemetry.deletePage')}</a></p>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>{t('telemetry.cancel')}</Button>
-          <Button variant="outline" disabled={busy} onClick={() => void remove()}>{t('telemetry.deleteConfirm')}</Button>
+          <Button disabled={busy} onClick={() => void remove()}>{t('telemetry.deleteConfirm')}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>

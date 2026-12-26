@@ -1,15 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, type TaskChecklistTimeline, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { NewsList } from "@/components/ui/news-list";
+import { ReadFailure, useReadAppearance, useTabWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
-import type { ChecklistViewerTarget, DeliverableViewerTarget, DeliverableView } from "@/domain/viewer-target";
+import type { ChecklistViewerTarget, DeliverableView } from "@/domain/viewer-target";
 import { CheckVerification } from "@/features/checks/CheckVerification";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ import type { CheckSubjectPosition } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useCheckItemHistory } from "./deliverable-data";
+import { useCheckReading, type checkPoint, type CheckSubject, type CheckVerdict } from "./check-reading";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
@@ -71,13 +72,14 @@ export function CheckStage({
   // The address alone says which point of the check is shown (`seq`: just after that event, as a past row or a chosen
   // verdict names it). The stage is mounted per check, so moving between points of one check keeps its history pane as
   // the reader left it and the last read on screen until the next arrives.
-  const historyRead = useCheckItemHistory(target.task, target.item, target.seq, true);
-
-  const verdicts = historyRead.data?.verdicts ?? [];
-  const now = historyRead.data?.now ?? null;
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const { initial, note } = useViewerReading();
   const [subjectPosition, setSubjectPosition] = useState(initial?.checkSubject);
+  const { historyRead, point, addressed, drawable } = useCheckReading(target, checklist.state, subjectPosition);
+  const {
+    verdicts, now, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
+    activeSubjects, subjectPosition: subjectPositionForVerdict, subjectIdx, activeSubject, subjectTarget,
+  } = point;
   const selectSubject = (position: CheckSubjectPosition) => {
     setSubjectPosition(position);
     note({ checkSubject: position });
@@ -85,23 +87,11 @@ export function CheckStage({
 
   const checklistItem = checklist.state === "ready" ? checklist.item : undefined;
 
-  // The server sends only the results the checklist counted, so a verdict's place is its number as every list of checks shows it.
-  const reversedVerdicts = useMemo(
-    () => verdicts.map((v, idx) => ({ verdict: v, round: idx + 1 })).reverse(),
-    [verdicts],
-  );
-
-  // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
-  // the opened point (now when none), and says so whenever that is not the item now.
-  const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
-  const latestEntry = entryOf(now?.verdict);
-  const pointStanding = historyRead.data?.asOf ?? null;
-  const activeEntry = pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
-  const shownStatus = pointStanding?.status ?? now?.status;
-  const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
-  // The header and history rail keep the last read while another point loads; the detail body shows only once the
-  // addressed point's verdict and the checklist the detail is drawn from are both ready.
-  const detailReady = historyRead.data !== undefined && !historyRead.isPlaceholderData && checklist.state === "ready";
+  // The header and history rail keep the last read while another point loads; the detail body shows only once all it is
+  // drawn from is here (or was waited for long enough), and what changes in a point already shown is taken up in place.
+  const pointKey = String(target.seq ?? "");
+  const waited = useTabWaited(!drawable && `point ${pointKey}`);
+  const detailReady = useReadAppearance(drawable || waited, pointKey).shown && addressed;
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
@@ -112,41 +102,16 @@ export function CheckStage({
     () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
     [checklistItem, timelineRead.data],
   );
-  const activeSkills = detailReady && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
-  const activeRun = !timelineRead.isError && activeRunId
-    ? timelineRead.data?.runs[activeRunId] ?? null
-    : null;
-
-  const pairedComparison = useMemo(() => {
-    if (!activeEntry) return null;
-    const idx = verdicts.findIndex(v => v.seq === activeEntry.verdict.seq);
-    if (idx < 0) return null;
-    const current = verdicts[idx]!;
-    if (current.kind === "ng") {
-      const immediateOk = verdicts[idx + 1]?.kind === "ok" ? verdicts[idx + 1]! : null;
-      const addressedOk = verdicts
-        .slice(idx + 1)
-        .find(
-          v =>
-            v.kind === "ok" &&
-            current.addressedBy.some(a => v.subjects.some(s => s.deliverable === a.deliverable && s.version === a.version)),
-        ) ?? null;
-      const nextOk = addressedOk ?? immediateOk;
-      if (!nextOk) return null;
-      return { ng: current, ngRound: idx + 1, ok: nextOk, okRound: verdicts.indexOf(nextOk) + 1, addressed: !!addressedOk };
-    }
-    for (let i = idx - 1; i >= 0; i--) {
-      if (verdicts[i]!.kind === "ng") {
-        const prevNg = verdicts[i]!;
-        const addressed = prevNg.addressedBy.some(
-          a => current.subjects.some(s => s.deliverable === a.deliverable && s.version === a.version),
-        );
-        return { ng: prevNg, ngRound: i + 1, ok: current, okRound: idx + 1, addressed };
-      }
-      if (verdicts[i]!.kind === "ok") break;
-    }
-    return null;
-  }, [activeEntry, verdicts]);
+  // A new result arrives before what was done for it is read: what the details show stands until that is, rather than
+  // their rows leaving and coming back.
+  const unread = !timelineRead.isError && !!activeEntry
+    && (timelineRead.isPlaceholderData || activeEntry.verdict.seq > (checklistItem?.events.at(-1)?.seq ?? 0));
+  const shownWork = useRef<{ run: TaskChecklistTimeline["runs"][string] | null; skills: string[] }>({ run: null, skills: [] });
+  const work = unread ? shownWork.current : {
+    run: !timelineRead.isError && activeRunId ? timelineRead.data?.runs[activeRunId] ?? null : null,
+    skills: activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [],
+  };
+  if (detailReady) shownWork.current = work;
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
   const status = now?.status ?? "unchecked";
@@ -179,36 +144,13 @@ export function CheckStage({
     );
   }
 
-  const activeSubjects = activeEntry?.verdict.subjects ?? [];
-  const subjectPositionForVerdict = subjectPosition?.verdict === activeEntry?.verdict.seq ? subjectPosition : undefined;
-  const safeSubjectIdx = Math.min(subjectPositionForVerdict?.index ?? 0, Math.max(0, activeSubjects.length - 1));
-  const activeSubject = activeSubjects[safeSubjectIdx] ?? null;
-
-  // Match the preceding NG verdict's subject by deliverable ID so multi-subject NG->OK comparisons pair accurately.
-  const matchedNgSubject =
-    !isPastVerdict &&
-    activeEntry?.verdict.kind === "ok" &&
-    pairedComparison &&
-    activeSubject
-      ? (pairedComparison.ng.subjects.find(s => s.deliverable === activeSubject.deliverable) ?? null)
-      : null;
-  const canComparePairedNg =
-    !!matchedNgSubject &&
-    !!activeSubject &&
-    matchedNgSubject.version !== activeSubject.version;
-
-  const subjectTarget = activeSubject
-    ? resolveCheckSubjectTarget(activeSubject, activeEntry, matchedNgSubject, canComparePairedNg)
-    : null;
-
   const checkOverlay = activeSubject && activeEntry
     ? buildCheckSubjectOverlay({
         taskId: target.task,
         itemId: target.item ?? "",
         activeSubject,
         activeEntry,
-        canComparePairedNg,
-        pairedComparison,
+        point,
         activeTextEvidence,
         okLabel: t("deliverable.verdictOk"),
       })
@@ -280,65 +222,67 @@ export function CheckStage({
                 : "border-b border-line pb-1",
             )}
           >
-            <ol className="m-0 list-none space-y-0.5 p-2">
-              {reversedVerdicts.map(({ verdict, round }) => {
-                const isSelected = activeEntry?.verdict.seq === verdict.seq;
-                const subj = verdict.subjects[0];
-                const extraSubjects = Math.max(0, verdict.subjects.length - 1);
-                const subjIsImg = subj?.preview?.kind === "file" && isImagePath(subj.preview.path);
-                return (
-                  <li key={verdict.seq}>
-                    <button
-                      type="button"
-                      data-stage-rail-row=""
-                      data-check-history-row={round}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        openInboxCheck(target.task, target.item, verdict.seq);
-                        if (narrow) setHistoryOpen(false);
-                      }}
-                      className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 py-2 text-left"
-                    >
-                      {subj && <span className={ROW_THUMB}>
-                        {subjIsImg ? (
-                          <img
-                            alt=""
-                            className="size-full object-cover"
-                            src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
-                          />
-                        ) : (
-                          <span>{deliverableTypeBadge(subj.preview?.path)}</span>
-                        )}
-                      </span>}
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-xs">
-                          <VerdictSquare kind={verdict.kind} />
-                          <strong className={cn("font-semibold tabular-nums", CHECK_TONE[verdict.kind])}>
-                            {t("turns.checklist.timeline.nthResult", {
-                              n: round,
-                              what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                            })}
-                          </strong>
-                          {!subj && (
-                            <time className="ml-auto shrink-0 tabular-nums text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
+            <NewsList deps={[reversedVerdicts]}>
+              <ol className="m-0 list-none space-y-0.5 p-2">
+                {reversedVerdicts.map(({ verdict, round }) => {
+                  const isSelected = activeEntry?.verdict.seq === verdict.seq;
+                  const subj = verdict.subjects[0];
+                  const extraSubjects = Math.max(0, verdict.subjects.length - 1);
+                  const subjIsImg = subj?.preview?.kind === "file" && isImagePath(subj.preview.path);
+                  return (
+                    <li key={verdict.seq} data-motion-key={verdict.seq} data-motion-row="">
+                      <button
+                        type="button"
+                        data-stage-rail-row=""
+                        data-check-history-row={round}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          openInboxCheck(target.task, target.item, verdict.seq);
+                          if (narrow) setHistoryOpen(false);
+                        }}
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 py-2 text-left"
+                      >
+                        {subj && <span className={ROW_THUMB}>
+                          {subjIsImg ? (
+                            <img
+                              alt=""
+                              className="size-full object-cover"
+                              src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
+                            />
+                          ) : (
+                            <span>{deliverableTypeBadge(subj.preview?.path)}</span>
+                          )}
+                        </span>}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <VerdictSquare kind={verdict.kind} />
+                            <strong className={cn("font-semibold tabular-nums", CHECK_TONE[verdict.kind])}>
+                              {t("turns.checklist.timeline.nthResult", {
+                                n: round,
+                                what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                              })}
+                            </strong>
+                            {!subj && (
+                              <time className="ml-auto shrink-0 tabular-nums text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
+                            )}
+                          </span>
+                          {subj && (
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
+                              <span className="min-w-0 truncate">
+                                {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
+                                {t("deliverable.version", { n: subj.version })}
+                                {extraSubjects > 0 ? ` (+${extraSubjects})` : ""}
+                              </span>
+                              <time className="ml-auto shrink-0 text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
+                            </span>
                           )}
                         </span>
-                        {subj && (
-                          <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
-                            <span className="min-w-0 truncate">
-                              {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
-                              {t("deliverable.version", { n: subj.version })}
-                              {extraSubjects > 0 ? ` (+${extraSubjects})` : ""}
-                            </span>
-                            <time className="ml-auto shrink-0 text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </NewsList>
           </aside>
         )}
 
@@ -435,7 +379,7 @@ export function CheckStage({
                             type="button"
                             variant="quiet"
                             data-check-subject={subj.deliverable}
-                            aria-pressed={idx === safeSubjectIdx}
+                            aria-pressed={idx === subjectIdx}
                             onClick={() => selectSubject({ verdict: activeEntry.verdict.seq, index: idx })}
                             className="touch-target-y max-w-full"
                           >
@@ -451,14 +395,14 @@ export function CheckStage({
                     {/* Unified deliverable inspection surface (shared Owner with DeliverableStage) */}
                     {subjectTarget && (
                       <DeliverableStage
-                        key={`${subjectTarget.id}@${subjectTarget.version ?? ""}:${activeEntry.verdict.seq}`}
+                        key={`${activeSubject!.deliverable}@${activeSubject!.version}:${activeEntry.verdict.seq}`}
                         presentation="embedded"
-                        target={{ ...subjectTarget, ...subjectPositionForVerdict?.view }}
+                        target={subjectTarget}
                         checkOverlay={checkOverlay}
                         onFollow={openTaskLink}
                         onViewChange={(changes: DeliverableView) => selectSubject({
                           verdict: activeEntry.verdict.seq,
-                          index: safeSubjectIdx,
+                          index: subjectIdx,
                           view: { ...subjectPositionForVerdict?.view, ...changes },
                         })}
                       />
@@ -493,12 +437,12 @@ export function CheckStage({
                       <dt>{t("turns.checklist.howLabel")}</dt>
                       <dd><CheckVerification check={checklistItem} t={t} /></dd>
                       <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
-                      {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} timeNote={t("turns.checklist.workTimeNote")} /></TurnWordsScope>}
+                      {work.run && <TurnWordsScope><RunWorkMetaRows run={work.run} timeNote={t("turns.checklist.workTimeNote")} /></TurnWordsScope>}
                     </SummaryGrid>
                     {!!activeEntry && !!activeRunId && timelineRead.isError && (
                       <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />
                     )}
-                    <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
+                    <TurnWordsScope><ResultSkills names={work.skills} className="mb-2" /></TurnWordsScope>
                   </div>
                 )}
               </>
@@ -510,49 +454,12 @@ export function CheckStage({
   );
 }
 
-type CheckVerdict = ReturnType<(typeof checkItemHistory)["parse"]>["verdicts"][number];
-type CheckSubject = CheckVerdict["subjects"][number];
-type PairedCheckComparison = {
-  ng: CheckVerdict;
-  ngRound: number;
-  ok: CheckVerdict;
-  okRound: number;
-  addressed: boolean;
-};
-
-function resolveCheckSubjectTarget(
-  activeSubject: CheckSubject,
-  activeEntry: { verdict: CheckVerdict; round: number } | null,
-  matchedNgSubject: CheckSubject | null,
-  canComparePairedNg: boolean,
-): DeliverableViewerTarget {
-  if (canComparePairedNg && matchedNgSubject) {
-    return {
-      kind: "deliverable",
-      id: activeSubject.deliverable,
-      version: activeSubject.version,
-      mode: "compare",
-      against: matchedNgSubject.version,
-    };
-  }
-  const ngAreas = activeEntry
-    ? collectAreaAnnotations([activeEntry.verdict], activeSubject.deliverable, "ng")
-    : [];
-  return {
-    kind: "deliverable",
-    id: activeSubject.deliverable,
-    version: activeSubject.version,
-    ...(ngAreas.length > 0 ? { mode: "whole" as const } : {}),
-  };
-}
-
 function buildCheckSubjectOverlay({
   taskId,
   itemId,
   activeSubject,
   activeEntry,
-  canComparePairedNg,
-  pairedComparison,
+  point: { canComparePairedNg, pairedComparison, ngVerdictForArea, compareWhole },
   activeTextEvidence,
   okLabel,
 }: {
@@ -560,23 +467,14 @@ function buildCheckSubjectOverlay({
   itemId: string;
   activeSubject: CheckSubject;
   activeEntry: { verdict: CheckVerdict; round: number };
-  canComparePairedNg: boolean;
-  pairedComparison: PairedCheckComparison | null;
+  point: ReturnType<typeof checkPoint>;
   activeTextEvidence: ReturnType<typeof findTextEvidence>;
   okLabel: string;
 }): CheckSubjectOverlay {
-  const ngVerdictForArea = canComparePairedNg && pairedComparison
-    ? pairedComparison.ng
-    : activeEntry.verdict.kind === "ng"
-      ? activeEntry.verdict
-      : null;
   const ngAreasForLabel = (partLabel: string): MediaAnnotation[] =>
     ngVerdictForArea
       ? collectAreaAnnotations([ngVerdictForArea], activeSubject.deliverable, "ng", undefined, partLabel)
       : [];
-  const hasAnyNgArea = ngVerdictForArea
-    ? collectAreaAnnotations([ngVerdictForArea], activeSubject.deliverable, "ng").length > 0
-    : false;
   const okMirrorForLabel = (partLabel: string): MediaAnnotation[] =>
     ngAreasForLabel(partLabel).map(a => ({
       ...a,
@@ -586,7 +484,7 @@ function buildCheckSubjectOverlay({
     }));
 
   return {
-    initialCompareWhole: canComparePairedNg && hasAnyNgArea ? true : undefined,
+    initialCompareWhole: compareWhole,
     fromVerdictBadge: canComparePairedNg ? "ng" : undefined,
     toVerdictBadge: canComparePairedNg ? "ok" : undefined,
     fromNote: canComparePairedNg ? pairedComparison?.ng.note : undefined,

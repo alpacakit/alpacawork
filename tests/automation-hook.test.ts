@@ -184,7 +184,7 @@ test('a rehearsal copy starts off, settles a pending signal, and contains no liv
   const token = source.write(db => {
     const now = new Date(), hooked = bundleHookChange(db, draft, 'create', randomBytes(32).toString('base64url'), human, now.toISOString());
     const enabled = bundleLifecycle(db, f.root, hooked, { kind: 'enabled' }, 'Synthetic setup', human, now);
-    acceptSignal(db, enabled, null, { kind: 'user' }, randomUUID(), now, null);
+    acceptSignal(db, f.root, enabled, null, { kind: 'user' }, randomUUID(), now, null);
     return String(db.prepare('SELECT hook_token FROM automation_secrets').get()?.hook_token);
   });
   source.close();
@@ -217,7 +217,7 @@ test('a rehearsal copy settles the receipt of an in-flight signal run', async t 
     source.write(db => {
       const now = new Date(), at = now.toISOString();
       const enabled = bundleLifecycle(db, f.root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
-      acceptSignal(db, enabled, null, { kind: 'user' }, randomUUID(), now, null);
+      acceptSignal(db, f.root, enabled, null, { kind: 'user' }, randomUUID(), now, null);
       db.prepare(`UPDATE automation_runs SET state='running',phase='run',run_started_at=?,attempt='{}'
         WHERE automation_id=?`).run(at, draft.uuid);
     });

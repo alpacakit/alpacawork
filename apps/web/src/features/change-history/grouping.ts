@@ -160,11 +160,15 @@ export function isDayBoundaryTruncated(
   return groups[groups.length - 1]!.dayKey === dayKey;
 }
 
+/** Entries listed for a task do without its name, which would be the same on each: its work in Git goes by its references. */
+export const listedForTask = (entries: readonly HistoryEntry[], task: string | undefined): readonly HistoryEntry[] =>
+  task === undefined ? entries : entries.map((entry) => entry.task === task ? { ...entry, taskTitle: null } : entry);
+
 /** The other changes of a line's task, in timeline order. */
-export function relatedTaskEntries(entries: readonly HistoryEntry[], line: HistoryLine): HistoryEntry[] {
+export function relatedTaskEntries(entries: readonly HistoryEntry[], line: HistoryLine): readonly HistoryEntry[] {
   const { task } = line.entry;
   if (!task) return [];
-  return entries.filter((other) => other.task === task && !line.seqs.has(other.seq));
+  return listedForTask(entries.filter((other) => other.task === task && !line.seqs.has(other.seq)), task);
 }
 
 /** Detects optimistic concurrency conflicts returned by restore apply (`409` or `code === "conflict"`). */

@@ -37,7 +37,7 @@ test("a list's heading says what it lists and how many tasks apart, in English t
   expect(headingOf({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
-    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
+    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Tasks with Output · 3 tasks");
     expect(headingOf({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
   } finally { await i18n.changeLanguage("ja"); }
 });
@@ -128,7 +128,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
 const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ list: "inbox", summary: false, project: null, task, taskAddress: null,
-  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null, beside: null });
+  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null, beside: null, settings: null });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
 test("the analysis's place survives its URL, with the defaults left out", () => {

@@ -200,6 +200,10 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
       const ctx = await client.coordinator.getContext();
       assert.equal(ctx.memo?.text, 'Current focus');
     });
+    assert.equal((await client.settings.set({ timezone: 'Asia/Tokyo' })).timezone, 'Asia/Tokyo');
+    assert.equal((await client.settings.get()).timezone, 'Asia/Tokyo');
+    await assert.rejects(client.settings.set({ timezone: '+09:00' }),
+      (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid');
     // Program credential calling routes outside automation/operate is refused with forbidden.
     await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'a'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
       await assert.rejects(client.automations.list(),
@@ -604,6 +608,10 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         );
         await assert.rejects(
           client.coordinator.getContext(),
+          (error: unknown) => error instanceof AlpacaworkError && error.code === 'forbidden',
+        );
+        await assert.rejects(
+          client.settings.set({ timezone: 'UTC' }),
           (error: unknown) => error instanceof AlpacaworkError && error.code === 'forbidden',
         );
       });
@@ -1243,7 +1251,7 @@ test('write data is validated as JSON before any request is sent', async t => {
 test('automations.runs.wait polls until a run finishes and follows the wait rules', async t => {
   const at = '2026-12-17T00:00:00.000Z';
   const run = (state: 'waiting' | 'running' | 'done') => ({
-    number: 3, version: 1, digest: 'a'.repeat(64), activationRevision: 1,
+    number: 3, version: 1, digest: 'a'.repeat(64), activationRevision: 1, startedBy: null,
     event: { ref: 'r1', manual: false, kind: 'signal', action: null }, mode: 'live', state, phase: null,
     at, lastAt: at, startedAt: state === 'waiting' ? null : at, phaseStartedAt: null,
     runStartedAt: state === 'waiting' ? null : at, finishedAt: state === 'done' ? at : null,

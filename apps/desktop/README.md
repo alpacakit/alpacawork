@@ -98,7 +98,7 @@ What to expect if the installer runs:
 
 - While setup runs, the window shows **Getting things ready** and moves through **Downloading**, **Installing alpacawork**, and **Setting up alpacawork**. Setup takes a few minutes and opens the UI when finished.
 - Clicking **Cancel** stops setup immediately and returns to **Welcome to alpacawork**. Already downloaded or installed files stay on disk, and clicking **Run AI on this PC** again resumes from where setup stopped.
-- If setup fails, the window shows **Setup couldn’t finish**. Clicking **View log** opens `install.log` inside the `alpacawork-desktop` folder (see [Where the app stores files](#where-the-app-stores-files)).
+- If setup fails, the window shows **Setup couldn't finish**. Clicking **View log** opens `install.log` inside the `alpacawork-desktop` folder (see [Where the app stores files](#where-the-app-stores-files)).
 
 Important limitations:
 

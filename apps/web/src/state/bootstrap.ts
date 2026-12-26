@@ -15,13 +15,14 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { unfoldLinkedFolder } from "./files-fold";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
+import { openSettingsAddress, settingsAddress, settingsAt } from "./dialog-store";
 import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
@@ -51,7 +52,7 @@ export function openScreenLink(href: string, { whole, fromSlot }: LinkOpening = 
   }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
   unfoldLinkedFolder(url.searchParams.get("task"), url.searchParams.get("path"));
-  navigate(() => showAt?.(url, whole), { write: "step", fromSlot });
+  leaveSettingsFace(() => navigate(() => showAt?.(url, whole), { write: "step", fromSlot }));
 }
 
 /** Decode the tab a link names; omission leaves the opening to choose its pane. */
@@ -231,7 +232,8 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
     query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis, changes,
-    beside: faceOf({ automations, analysis, changes }) === "use" ? null : readBeside(url.searchParams) };
+    beside: faceOf({ automations, analysis, changes }) === "use" ? null : readBeside(url.searchParams),
+    settings: settingsAddress(settingsAt(urlValue("settings", url))) };
 }
 
 /**
@@ -252,7 +254,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS, "beside"] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS, "beside", "settings"] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
@@ -262,6 +264,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (navigation.query) setUrlValue("q", navigation.query, url);
   if (navigation.list !== "inbox") setUrlValue(TASK_LIST_KEY, navigation.list, url);
   if (navigation.beside) setUrlValue("beside", navigation.beside, url);
+  if (navigation.settings) setUrlValue("settings", navigation.settings, url);
   if (task && navigation.image) setUrlValue("image", navigation.image, url);
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);
@@ -326,9 +329,10 @@ export function useUrlBootstrap() {
       if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations && !navigation.changes) {
         navigation.list = listForOpenedTask(navigation.task, store.getState().info.home, index, root) ?? navigation.list;
       }
-      // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
+      // What a person did before the first index came (the screen not up yet) takes precedence over the URL.
       const search = useViewStore.getState();
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
+      if (!search.navigationReady) navigation.settings = openSettingsAddress() ?? navigation.settings;
       whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, whole));
       // A link to a row jumps to it as a time mark does; Back to a reference instead returns to where the reader left.
       if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useHistoryEvent.getState().pick(navigation.task, navigation.event);

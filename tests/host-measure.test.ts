@@ -89,7 +89,7 @@ test('the push names what was tight, for how long, and the heaviest Tasks once e
   const { body, url, tag } = event.payload;
   assert.match(body, /CPU 98%.*2分/);
   assert.deepEqual(body.match(/\bT\d+\b/g), ['T1', 'T3', 'T2']);
-  assert.match(body, /Run 5件/);
+  assert.match(body, /エージェント 5件/);
   assert.deepEqual({ url, tag }, { url: '/?settings=host', tag: `host:${Date.parse('2026-10-15T00:00:00Z')}` });
 });
 

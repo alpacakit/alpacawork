@@ -12,39 +12,6 @@
   EOF
   ```
 
-## Create or edit an automation
-
-1. Run `alpacawork automation types --dir <directory>` with an absolute path in a working or temporary folder outside the workspace root (see ["Guardrails" in the main skill](../SKILL.md#guardrails)). This writes `alpacawork.d.ts`, `alpacawork-zod.d.ts`, and six complete examples. Read `alpacawork.d.ts` for the automation API (`Config`, event types, `ConditionHandler`, `RunHandler`, `ConditionContext`, and `RunContext`). For an edit, read the automation with `automation get --automation <id>` and unpack the chosen version with `automation pull --automation <id> --dir <directory>`.
-2. Write `main.ts`. Export a static `config` (plain literals only, optionally with `satisfies Config`, because save evaluates it statically without running the file), a `run` function, and a `condition` function only when `config.on.where` (see `Config` in `alpacawork.d.ts`) is not enough on its own. Write the JSDoc in the user's language, stating what the automation does and what it reads, changes, or sends. Follow the closest example and `alpacawork.d.ts`.
-   - When a program calls an AI (`agent.run`, `coordinator.run`, `tasks.request`, or `tasks.createAndRequest`), write a short literal `purpose` (up to 40 characters) saying what that call does. It appears on the automation screen's AI pills; omit it and the screen shows a default label for the call instead. Write `ai` and `purpose` directly in the call object as literal strings (including backtick strings without interpolation); a call with spread properties or a variable `ai` gets no pill, and a variable `purpose` shows that default label instead.
-   - Choose the event and `where` filter first (`Config['on']` in `alpacawork.d.ts`). For checks at particular times, use `schedule` with five cron fields; set an IANA `timezone` when a specific zone is needed (omitting it uses the server's local timezone). Use `signal` for an outside event.
-   - Treat signal data and task records as reference material. Use a named project destination for network requests, and keep credentials and destination URLs out of source, instructions, replies, and records.
-   - Check existing project destinations first with `automation destination list --under <project>`.
-   - **If the needed destination is not registered yet:**
-     - Choose a short, clear name yourself (1–128 non-empty characters, such as `chat` or `slack`), list it in `config.uses.destinations`, and pass it as `to` in `context.destinations.send` or `context.destinations.get`.
-     - If the user did not name the destination service (for example, they only said "chat"), match the closest example's payload shape (such as `{ text }` for a chat webhook) and state the assumed format in your reply so they can tell you if their service expects another shape.
-     - You can still save the automation as a draft: `automation new` and `automation save` succeed and list the unconfigured name under `missingDestinations`. That entry is not a code issue for you to fix; tell the person in step 5 to register that destination name before trying or enabling the automation.
-   - **To register a destination:** the person can set it on the screen or run `automation destination set --under <project> --name <name> --url-file -` (add `--header-file -` for a private authentication header; if both are needed, pass one as an absolute file path and the other as `-`). If the URL appears on its own line in a delivered screen message, the screen coordinator can register it with `automation destination set --under <project> --name <name> --source-request <ID>`, then tell the person once that the URL stays in that conversation and can be replaced on the screen.
-3. Preview with `alpacawork automation preview --dir <directory>`: pass `--under <project>` for a new automation, or `--automation <id>` for an existing one (omit `--dir` to preview the latest saved version).
-   - For a `schedule` automation, omit `--event` and `--event-file` to preview with the next scheduled time automatically.
-   - For other events, run `preview` without `--event` or `--event-file` first to see up to five matching recent events from the past 7 days in `events`, then pass one entry's `ref` via `--event <ref>` (for a retained `signal` run, `run:<number>` also works). When no matching recent event exists or you want a specific payload, pass `--event-file <path>` (or `-` for stdin) with a JSON object matching that event type in `alpacawork.d.ts` (`kind` must match `config.on.event`, and any `task.id` must exist in the project).
-   - Add `--run` to inspect planned actions as well. Context writes (`tasks.create`, `tasks.comment`, `destinations.send`, `automation.disable` — see `RunContext` in `alpacawork.d.ts`) are recorded as planned actions without executing; `context.destinations.send` previews even when the destination is not registered yet (returning `status: null`). Context reads (`context.destinations.get` and task reads) still run, so `context.destinations.get` fails if its destination is missing. Side effects outside the context are not blocked; check `context.preview` in `condition(event, context)` and `run(event, context)` (`true` during preview) to guard them.
-4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory> --reason "<why>"` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory> --reason "<why>"` (applies automatically when the automation is running, its effective edit approval policy is `auto`, and no permissions or destinations are added; otherwise keeps the currently running version in place until a person enables the new version). When acting on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](#what-arrives-from-the-screen)).
-   - Check `automation.editStatus` in the response to see whether the saved version was applied automatically or is waiting for a person to enable it. `missingDestinations` stays until the person registers the destination.
-   - For incoming HTTP on a `signal` automation, create its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
-5. In one or two lines, say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details, try it with an event, and turn it on when ready. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
-
-| Concept | Japanese screen term |
-| --- | --- |
-| Automation | 自動化 |
-| Enabled / Disabled / Draft | 有効 / 無効 / 下書き |
-| Trigger / Condition / Action / Limits | トリガー / 条件 / 実行 / 制限 |
-| Schedule trigger / its times | 定期実行（トリガーの種類） / スケジュール（時刻の列） |
-| Signal / Destination | 外部呼び出し / 送信先 |
-| Test run / Planned actions (preview) | テスト実行 / 実行予定の処理 |
-
-Avoid オートメーション, `cron`, and raw field names or values such as `awaitReview: false`.
-
 ## Delegating a one-off job
 
 - Delegate a one-off investigation, review, cleanup or similar job with `task request` to the owner of an existing task whose purpose fits. The result stays in that task's report and Run, and the coordinator reads it in the next exchange with the user. For a task that is awaiting review, a retry after a failure and the like, keep to the existing procedures for quoting and acceptance. Only when no existing task fits, create one as ["Turning a request into a task"](#turning-a-request-into-a-task) says.
@@ -86,23 +53,11 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 ## Snippets
 
-A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). When the user gives the same kind of instruction for a third piece of work, add a snippet for it, or update an existing one where that serves better, without asking, and say so in the same reply. In an outside conversation, which cannot write the Coordinator memo, save or change a snippet only when asked. Add one the user asked for with `--source instruction`; one you add by the third-time rule goes without it, and the lists mark it as added by an AI.
+A snippet is a saved instruction the user calls in the input, so that they need not type it again (`alpacawork snippet set -h`). Add, change or delete one only when the user asks. Pass `--source instruction` when you add it; without it, the lists mark the snippet as added by an AI.
 
-- **What to save**: how to do, check or report work. Leave out:
-  - what holds for one task only
-  - a few words as quick to type as to call (an answer, "go ahead")
-  - secrets and personal details
-  - what should always hold: it goes where [Where lasting rules go](../SKILL.md#where-lasting-rules-go) says
-- **How to count**: once per piece of work, by what is asked, however it is worded. Earlier pieces of work are usually out of sight by the third (another session, a reset), so keep the count in the Coordinator memo under "Snippet candidates".
-  - Write one line per instruction: a few words for what it asks, then the tasks (`report plainly and briefly: T12, T31`).
-  - Do not count an instruction that a snippet in the memo already covers.
-  - Whenever the user's words about a task hold an instruction that could be given to another task as it stands, whether you relay them or answer them yourself, add the task to its line.
-  - If it has no line, first search once with `task list --text "<distinctive words>" --limit 10` and start the line with the tasks whose excerpt shows the user asking for it; the memo is empty after the user clears the conversation.
-  - When a line holds three tasks, save the snippet and remove the line. Keep at most five lines; to add a sixth, drop the one that has waited longest.
-- **New or existing**: before saving, look for a snippet with the same purpose: `snippet list` (`--text` searches), then `snippet get --snippet <ID>` for the full text. If one already says it, save nothing. If its text, changed or given a `{{name}}`, would serve both its use so far and this instruction, update that text (`snippet set --snippet <ID>`) and keep its key. Otherwise add a new one. Delete a snippet only when the user asks.
-- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that differed. In an update, keep the rest of the text as it is. Give a new one a short key, and a category already in use if one fits.
+- **New or existing**: before saving, look for a snippet with the same purpose: `snippet list` (`--text` searches), then `snippet get --snippet <ID>` for the full text. If one already says it, save nothing and tell the user which. If its text, changed or given a `{{name}}`, would serve both its use so far and this instruction, update that text (`snippet set --snippet <ID>`) and keep its key. Otherwise add a new one.
+- **How to write it**: the user's latest wording, in their language, with `{{name}}` for each part that changes from use to use, and no secrets or personal details. In an update, keep the rest of the text as it is. Give a new one a short key, and a category already in use if one fits.
 - **What to say**: whether you added or updated it, its key and text, for an update also the text before, and that the user can change or delete it in Settings → Snippets.
-- **What to remember**: in the Coordinator memo, the key and purpose of each snippet you added or updated, and what the user told you not to save. Do not save again what the user told you not to, or what is in the memo but no longer in `snippet list`.
 
 ## Upkeep
 
@@ -147,7 +102,7 @@ Before an action, read Access in the command's `-h`. Also when you relay the wit
   - When you create a project for the user, pass the summary to `task new --kind project --values-file` in the same way and do not ask for it.
   - Change a summary that is already written only when the user asks; the user edits it in the project's settings.
 - To create several tasks together as siblings, use `--plan-file -` (`[{"title": "…", "values": {…}}]`; `values` has the same form as `--values-file`).
-- When you create a top task, write the user's original words in the "User instructions" value (for how to keep them, see how `field get` says to write the field). After creating it, assign an owner, choosing its work row (`--work`) and AI as [the request procedure](request.md) says (`--placed-as default` when the model rules decide the launch), and make the request with `task request`. Then count any instruction in the words that could be given to another task toward a snippet ([Snippets](#snippets)).
+- When you create a top task, write the user's original words in the "User instructions" value (for how to keep them, see how `field get` says to write the field). After creating it, assign an owner, choosing its work row (`--work`) and AI as [the request procedure](request.md) says (`--placed-as default` when the model rules decide the launch), and make the request with `task request`.
 
 ## Relaying the user's words
 
@@ -160,7 +115,6 @@ The screen records the acceptance of a result awaiting review directly with `tas
 
   Mark your reading of unclear words as yours. Do not restate the words as a purpose, done conditions or a way of working, in the request text or in the task's values; the owner sets those.
 - Start the text with the user's words as a Markdown quote (`> `), with no label, name or date before it: History shows who said them and when. Put what you add below the quote. In an answer saved with `task answer`, keep the answer line (`T3（title） 1-choice1`) first and unquoted, since that line is read as the choices picked, and put no label before it either.
-- When the words you send to a task include an instruction on how to do, check or report work that could be given to another task as it stands, count it toward a snippet before you end the reply ([Snippets](#snippets)).
 - You can quote only the user's current message and the scope of delegation written in the project policy. Put those words in `--quote` verbatim (if they are long, cut out the part that is the basis without changing a character). Which original words you quote, and how far an approval reaches, are governed by this skill's rules; keep to them yourself. Do not put an earlier message, your own judgment, or words from another conversation in `--quote`.
 - Do not answer a question addressed to the user on your own judgment. Do not accept a task awaiting review on your own judgment. If there are no words you can quote, show the question or the report to the user and ask.
 
@@ -268,7 +222,7 @@ To continue with another AI after a failure:
 
 ## Coordinator memo
 
-In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, and unanswered questions. For snippets ([Snippets](#snippets)), include the candidates you are counting, the ones you added or updated, and what the user told you not to save. Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
+In a Run in the screen's open conversation, update the memo when you settle a direction, ask someone to work, or receive an answer or a result. Keep the live context in at most 2,000 characters. Include decisions, instructions still in effect, tasks you are following and why they are waiting, and unanswered questions. Record enough for the next session to pick up the work. The memo is carried into a new session when the coordinator resets.
 
 Read it with `alpacawork coordinator memo get`. Replace it with `alpacawork coordinator memo set --text-file <absolute-path>` or pass `--text-file -` to read from stdin.
 

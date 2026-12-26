@@ -9,7 +9,7 @@
     "backToTimeline": "Volver a los cambios"
   },
   "kind": {
-    "check": "Verificación",
+    "check": "Comprobación",
     "automation": "Automatización",
     "policy": "Política",
     "git": "Git",
@@ -19,12 +19,12 @@
     "file": "Archivo"
   },
   "action": {
-    "created": "Añadido",
-    "updated": "Cambiado",
-    "removed": "Eliminado",
+    "created": "Creación",
+    "updated": "Actualización",
+    "removed": "Eliminación",
     "restored": "Cambio deshecho",
-    "activated": "Activado",
-    "deactivated": "Desactivado",
+    "activated": "Activación",
+    "deactivated": "Desactivación",
     "referenced": "Referenciado",
     "committed": "Confirmado",
     "merged": "Fusionado",
@@ -42,7 +42,7 @@
     "text": "Descripción",
     "when": "Cuándo aplica",
     "pass": "Criterio de aprobación",
-    "how": "Verificación",
+    "how": "Cómo comprobarlo",
     "path": "Carpeta",
     "scope": "Alcance",
     "enabled": "Activado",
@@ -60,13 +60,13 @@
     "files": "Archivos",
     "version": "Versión",
     "command": "Comando de prueba",
-    "howText": "Instrucciones de verificación",
+    "howText": "Pasos de comprobación",
     "code": "Código",
     "savedVersion": "Versión guardada",
     "liveVersion": "Versión activa",
     "modelOrder": "Orden de prioridad de las IA",
-    "modelRow": "Fila de trabajo",
-    "modelState": "Duración",
+    "modelRow": "Fila de reglas de modelos",
+    "modelState": "Periodo de vigencia",
     "modelExpiry": "Activa hasta",
     "modelTrial": "Revisor de la prueba",
     "modelReturnVersion": "Versión de retorno",
@@ -80,8 +80,8 @@
     "coordinator": "el coordinador",
     "run": "un agente",
     "automation": "una automatización",
-    "deploy": "una actualización de alpacawork",
-    "more": "+{{others}} más"
+    "more": "+{{others}} más",
+    "moreChanged": "+{{others}} más lo cambiaron"
   },
   "actor": {
     "unknown": "Origen desconocido",
@@ -89,6 +89,7 @@
     "run": "Agente",
     "coordinator": "Coordinador",
     "automation": "Automatización",
+    "system": "La app (automático)",
     "deploy": "Actualización de alpacawork"
   },
   "day": {
@@ -150,17 +151,17 @@
   },
   "empty": {
     "title": "Aún no hay cambios registrados",
-    "body": "Los cambios en verificaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
+    "body": "Los cambios en comprobaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
     "filteredBody": "Se buscó en títulos, ID, nombres de tareas y ramas.",
-    "task": "Aún no hay cambios registrados en esta tarea ni en las inferiores"
+    "task": "No hay cambios vinculados a esta tarea.",
+    "taskGroup": "No hay cambios de {{name}} vinculados a esta tarea."
   },
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
-    "actor": "Origen",
     "id": "ID",
     "project": "Proyecto",
-    "liveVersion": "En uso: {{version}}",
+    "liveVersion": "Versión activa: {{version}}",
     "task": "Tarea",
     "affectedProjects": "Proyectos afectados: {{projects}}",
     "affected": "Afecta a",
@@ -168,33 +169,33 @@
     "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
     "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
     "reason": "Motivo del cambio",
-    "systemReason": "El sistema actualizó esta configuración",
+    "systemReason": "La app lo cambió automáticamente",
     "systemReasons": {
-      "seed_model_recommendations": "Se añadieron los ajustes de modelos recomendados",
-      "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
-      "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
+      "seed_model_recommendations": "La app incluye ajustes recomendados",
+      "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
+      "program_contract_changed": "Cambió el contrato de automatización",
       "program_disabled": "El programa de automatización solicitó detenerse",
-      "ai_unavailable": "Se detuvo porque la IA no estaba disponible",
-      "builtin_install": "Se añadió una automatización integrada",
-      "builtin_update": "Se actualizó una automatización integrada a una nueva versión",
-      "builtin_enable": "Se activó una automatización integrada",
-      "auto_apply_edit": "Se aplicó automáticamente sin revisión"
+      "ai_unavailable": "La IA no estaba disponible",
+      "builtin_install": "Viene incluida en la app",
+      "builtin_update": "Se actualizó el valor predeterminado",
+      "builtin_language": "Cambió el idioma de la interfaz",
+      "builtin_enable": "Está activada de forma predeterminada",
+      "auto_apply_edit": "Las versiones nuevas se aplican sin revisión"
     },
     "reasonEmpty": "Sin registrar",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
-    "openModelSettings": "Abrir ajustes de modelos",
-    "openCheck": "Abrir verificación",
+    "openModelSettings": "Abrir configuración de modelos",
+    "openCheck": "Abrir comprobación",
     "openAutomation": "Abrir automatización",
-    "openPolicySettings": "Abrir ajustes de política",
+    "openPolicySettings": "Abrir configuración de política",
     "openProjectSettings": "Abrir configuración del proyecto",
     "openDeliverable": "Abrir entregable",
     "openGeneralSettings": "Abrir configuración general",
     "openOnGitHub": "Abrir en GitHub",
     "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
-    "at": "Hora",
     "day": "Todo el día",
     "updates": "Cambios",
     "filesFailed": "No se pudieron cargar las diferencias",
@@ -216,14 +217,7 @@
   "diff": {
     "empty": "(ninguno)",
     "sameAfterDay": "El contenido es el mismo al principio y al final del día.",
-    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada.",
-    "codeLines_one": "{{count}} línea",
-    "codeLines_many": "{{count}} líneas",
-    "codeLines_other": "{{count}} líneas",
-    "showCodeDiff": "Ver diferencias",
-    "hideCodeDiff": "Ocultar diferencias",
-    "showCode": "Ver código",
-    "hideCode": "Ocultar código"
+    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada."
   },
   "restore": {
     "titleUndo": "Deshacer este cambio",
@@ -238,20 +232,20 @@
     "planFailed": "No se pudo calcular qué deshacer",
     "nothingTitle": "No hay nada que deshacer",
     "nothingBody": "Esta selección no tiene cambios de configuración que se puedan deshacer aquí.",
-    "itemsHeading": "Configuración de la aplicación en alcance",
+    "itemsHeading": "Cambios de configuración de la app que se desharán",
     "current": "Actual",
     "afterRestore": "Después de deshacer",
-    "pointSelectHint": "Selecciona los ajustes que quieres deshacer. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
-    "noneSelectedSummary": "Selecciona ajustes para deshacer",
+    "pointSelectHint": "Marca la configuración que quieres deshacer. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
+    "noneSelectedSummary": "Selecciona qué configuración deshacer",
     "automationSavedOnlyNote": "Solo deshace el cambio de la versión guardada. La versión activa ({{version}}) no cambia.",
     "effect": {
       "removeTag": "Se elimina",
-      "removeCheck": "Al deshacer la creación se elimina esta verificación del catálogo. Los resultados de tareas anteriores se conservan.",
+      "removeCheck": "Al deshacer la creación, esta comprobación se elimina de la lista de comprobaciones. Los resultados de tareas anteriores se conservan.",
       "removeAutomation": "Al deshacer la creación se elimina esta automatización. Las tareas que creó se conservan.",
       "clearPolicyTag": "Vacía la política",
       "clearPolicy": "Borra el texto de la política.",
       "recreateTag": "Se vuelve a crear",
-      "recreate": "Deshacer este cambio vuelve a añadir el ajuste eliminado."
+      "recreate": "Deshacer este cambio recupera la configuración eliminada."
     },
     "selectableCount_one": "{{count}} se puede deshacer",
     "selectableCount_many": "{{count}} se pueden deshacer",
@@ -275,12 +269,14 @@
     },
     "statusHint": {
       "changed-later": "Existe un cambio más reciente para este elemento, por lo que no se modifica.",
-      "unsupported": "Este elemento fue eliminado o no se puede deshacer desde la aplicación.",
-      "liveOnly": "Solo cambió la versión activa. Abre la automatización para desactivarla o cambiar de versión.",
+      "unsupported": "Este elemento fue eliminado o no se puede deshacer desde la app.",
+      "liveOnly": "El cambio de versión activa no se puede deshacer desde aquí. Abre la automatización para desactivarla o cambiar de versión.",
       "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde aquí. Ábrela para desactivarla primero."
     }
   },
   "git": {
+    "besides": "y {{refs}}",
+    "commit": "Commit {{id}}",
     "pulls_one": "{{count}} PR",
     "pulls_many": "{{count}} PR",
     "pulls_other": "{{count}} PR",
@@ -289,10 +285,21 @@
     "commits_other": "{{count}} commits",
     "summary_one": "{{count}} cambio de Git",
     "summary_many": "{{count}} cambios de Git",
-    "summary_other": "{{count}} cambios de Git"
+    "summary_other": "{{count}} cambios de Git",
+    "thing": {
+      "pull": "PR",
+      "commit": "commit"
+    },
+    "did": {
+      "created": "Creación de {{thing}}",
+      "merged": "Fusión de {{thing}}",
+      "referenced": "Referencia a {{thing}}",
+      "committed": "Adición de {{thing}}",
+      "uncommitted": "Cambios sin commit",
+      "changing": "Cambios sin commit en curso"
+    }
   },
   "live": {
-    "changing": "Cambiando",
     "files_one": "{{count}} archivo",
     "files_many": "{{count}} archivos",
     "files_other": "{{count}} archivos"
@@ -305,7 +312,7 @@
     "own_other": "{{count}} cambios hechos por indicación tuya",
     "empty": "Aún no hay cambios",
     "emptyPaths": "Aparecerán aquí la próxima vez que cambie un archivo de los lugares que añadiste.",
-    "settings": "Ajustes de grupos",
+    "settings": "Configuración de grupos",
     "pick": "Grupo",
     "add": "Crear un grupo",
     "newName": "Grupo nuevo",
@@ -319,14 +326,14 @@
     "addPath": "Añadir",
     "removePath": "Sacar {{path}} de este grupo",
     "pathNote": {
-      "git": "También se muestran los commits anteriores de los agentes",
+      "git": "También se muestran los commits anteriores a que lo añadieras",
       "files": "Los cambios se registran desde que lo añades",
       "missing": "Ahora no existe; se registrará cuando se cree",
       "large": "Tiene muchas carpetas, así que los cambios en algunas aparecen más tarde"
     },
     "widget": "Mostrar los cambios de este grupo como tarjeta en el Resumen de una tarea",
     "remove": "Eliminar este grupo",
-    "removed": "Se eliminó {{name}}",
+    "removed": "Se eliminó «{{name}}»",
     "undoRemove": "Deshacer",
     "use": "Un grupo es una lista con solo los cambios que quieres ver juntos. Se abre desde el menú de la parte superior del historial de cambios.",
     "useBuiltin": "«{{name}}» es el grupo que existe desde el principio: reúne los cambios en lo que decide cómo trabajan los agentes, como las políticas y las skills.",
@@ -339,7 +346,8 @@
     "autosave": "Los cambios se guardan al hacerlos."
   },
   "card": {
-    "empty": "Sin cambios",
+    "all": "Ver todo",
+    "empty": "No hay cambios.",
     "more_one": "{{count}} más",
     "more_many": "{{count}} más",
     "more_other": "{{count}} más",
@@ -350,17 +358,37 @@
   "line": {
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
-    "removed": "Eliminado",
-    "added": "Añadido",
-    "changed": "Cambiado",
-    "pull": "PR",
-    "commit": "Commit",
-    "model": "Modelos",
     "unread": "Sin leer",
-    "told": "<did/> por <who/>",
-    "times_one": "{{count}} vez",
-    "times_many": "{{count}} veces",
-    "times_other": "{{count}} veces"
+    "from": {
+      "created": "Creado por",
+      "updated": "Actualizado por",
+      "removed": "Eliminado por",
+      "changed": "Cambiado por",
+      "reason": "Motivo"
+    },
+    "globalPolicy": "Global",
+    "thing": {
+      "check": "comprobación",
+      "checkFolder": "carpeta de comprobaciones",
+      "automation": "automatización",
+      "policy": "política",
+      "model-rule": "reglas de modelos",
+      "automation-approval": "revisión de automatizaciones",
+      "skill": "skill",
+      "file": "archivo"
+    },
+    "what": {
+      "created": "Creación de {{thing}}",
+      "updated": "Actualización de {{thing}}",
+      "removed": "Eliminación de {{thing}}",
+      "restored": "Cambio deshecho en {{thing}}",
+      "activated": "Activación de {{thing}}",
+      "deactivated": "Desactivación de {{thing}}",
+      "changing": "Actualizando {{thing}}"
+    },
+    "times_one": "{{count}} cambio",
+    "times_many": "{{count}} cambios",
+    "times_other": "{{count}} cambios"
   },
   "openScreen": "Abrir la pantalla del historial de cambios",
   "exclusions": {

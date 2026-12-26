@@ -19,7 +19,7 @@ import {
   syncFoldsToPinnedRow,
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
-import { findScrollContainer, reducedMotion } from "@/lib/motion";
+import { findScrollContainer, reducedMotion, shrinkOwners } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
 import type { DataAttributes } from "@/lib/data-attributes";
 import { cn } from "@/lib/utils";
@@ -90,6 +90,21 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const stopSettled = onFoldSettled(box, record);
     return () => { sizes?.disconnect(); stopSettled(); drawn.current = null; };
   }, [swaps, open]);
+  // Open and following what it holds, it also owns the shrink of a list in it (`shrinkOwners`).
+  useLayoutEffect(() => {
+    const box = body.current, innerClip = clip.current, inside = held.current;
+    if (!swaps || !open || !box || !innerClip || !inside) return;
+    shrinkOwners.set(box, taken => {
+      if (!shown.current || reducedMotion()) return false;
+      // From where it is drawn: one still folding goes on from there.
+      const from = isFolding(box) ? currentFoldHeight(box) : drawn.current, to = whole();
+      if (from === null || from - to < 1) return false;
+      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, taken, swapped: true, finalHeight: "" })) return false;
+      target.current = steady.current = to;
+      return true;
+    });
+    return () => { shrinkOwners.delete(box); };
+  }, [swaps, open]);
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!box || !innerClip || !inside || swapped.current === swap) return;
@@ -99,7 +114,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const from = drawn.current, to = whole();
     if (from === null || Math.abs(to - from) < 1) return;
     target.current = to;
-    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
+    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
     if (!session) { target.current = null; steady.current = to; }
   }, [swap, open]);
   // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
@@ -155,7 +170,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       if (from === null || Math.abs(to - from) < 0.5) { steady.current = to; return; }
       steady.current = to;
       target.current = to;
-      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
+      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
       if (!session) target.current = null;
     };
     const sizes = new ResizeObserver(follow);
@@ -256,10 +271,11 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
   // Clip only top and bottom so outlines, focus rings, hanging press edges (`press-end`), and row highlights stay
   // intact horizontally on both sides without becoming a scroll container (so sticky headings inside still stick to
   // the reader's scroller). Callers that need horizontal corner clipping (such as a rounded footer tray) can override
-  // this with `overflow-clip` in `className`.
+  // this with `overflow-clip` in `className`. Open, it does not clip while a list's rows glide up into it from past its
+  // foot (`CLOSING_UP`); closed again, it does at once.
   return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
-    className={cn("overflow-x-visible overflow-y-clip", className)}>
-    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip">
+    className={cn("overflow-x-visible overflow-y-clip data-[open=true]:data-rows-closing-up:overflow-y-visible", className)}>
+    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip [[data-open=true][data-rows-closing-up]>&]:overflow-y-visible">
       <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
     </div>
   </div>;
@@ -353,7 +369,8 @@ export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?
   const box = "press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted";
   if (busy) return <Icon name="pending" className={`${box} animate-spin`} />;
   // The turning box is HTML: Chromium restyles every frame of a turn on the SVG itself, and composites it on a box.
-  return <span className={`${box} block row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`}>
+  // It turns with the fold it opens: on the fold's curve and shortest length (a taller fold runs to --motion-slow).
+  return <span className={`${box} block row-on:text-ink transition-transform duration-(--motion-unfold) ease-(--ease-unfold) ${open ? "rotate-180" : ""}`}>
     <Icon name="down" className="block size-full" />
   </span>;
 }

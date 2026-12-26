@@ -5,7 +5,7 @@ import { Icon } from "./icon";
 export function GearButton({ label, ...props }: Omit<React.ComponentProps<typeof Button>, "children" | "variant" | "size" | "aria-label" | "title"> & {
   label: string;
 } & Record<`data-${string}`, string | number | boolean | undefined>) {
-  return <Button type="button" variant="quiet" size="icon" aria-label={label} title={label} {...props}>
+  return <Button type="button" variant="quiet" size="icon" data-gear aria-label={label} title={label} {...props}>
     <Icon name="settings" className="size-4" />
   </Button>;
 }

@@ -73,7 +73,7 @@ async function run(error: unknown, meta?: UseMutationOptions["meta"]) {
 }
 
 test.each([
-  ['ja', 'task_changed', 'タスクが変更されました。再読み込みしてからやり直してください'],
+  ['ja', 'task_changed', 'タスクが変更されました。再読み込みしてからやり直してください。'],
   ['en', 'settings_changed', 'Settings changed. Reload and try again'],
 ] as const)('a %s mutation toast retains the translated %s reason and reload/retry action', async (language, kind, expected) => {
   await i18n.changeLanguage(language);

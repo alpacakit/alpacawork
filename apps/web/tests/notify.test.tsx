@@ -176,7 +176,7 @@ test("a failure is said in the person's words: a refusal with serve's reason, a 
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   render(<Toaster />);
   act(() => { notify.failure(new ApiError("DIAGNOSTIC", "voice_too_large", "fix"), { about: "attach" }); });
-  expect(screen.getByRole("alert").textContent).toBe("音声は16 MiBまでです");
+  expect(screen.getByRole("alert").textContent).toBe("音声は16 MiB までです");
   expect(warn).toHaveBeenCalledWith("[attach]", expect.any(ApiError));
   act(() => { notify.failure(new DOMException("signal timed out", "TimeoutError"), { about: "voice" }); });
   expect(document.body.textContent).not.toContain("signal timed out");

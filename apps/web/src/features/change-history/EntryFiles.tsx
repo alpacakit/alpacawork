@@ -2,17 +2,19 @@ import { exclusionRule, type HistoryEntry, type HistoryFiles } from "@alpacawork
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
+import { MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { DiffBlock } from "@/features/reader/diff/DiffBlock";
-import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
+import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
+import { readDiff, type DiffEntry, type ReadDiff } from "@/features/reader/diff/diff-files";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
+import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { offerBack } from "@/lib/notify";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
-import { formatEntryClock, makerAt, makerOf, sameMaker, severalMakers } from "./format";
-import { Maker } from "./LineRow";
+import { formatEntryClock, makerAt, sameMaker, severalMakers, type LineMaker } from "./format";
+import { FromLabel, Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
 
@@ -29,7 +31,59 @@ export function EntryFiles({ entry, group, times = false }: {
   const { t } = useTranslation("changes");
   const query = useChangeFiles(entry.seq, group);
   useReadWhileShown(query.data && [query.data.unread]);
-  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+
+  const { parsedDiff, byKey } = useMemo(() => {
+    const files = query.data?.files ?? [];
+    const entries: DiffEntry[] = [];
+    const lookup = new Map<string, ChangedFile>();
+    const seenKeys = new Map<string, number>();
+    files.forEach((file) => {
+      const count = seenKeys.get(file.path) ?? 0;
+      seenKeys.set(file.path, count + 1);
+      const key = count === 0 ? file.path : `${file.path}#${count}`;
+      lookup.set(key, file);
+      if (file.withheld) {
+        entries.push({
+          key,
+          path: file.name,
+          oldPath: null,
+          change: "change",
+          binary: false,
+          added: null,
+          deleted: null,
+          kept: true,
+          patch: null,
+          command: null,
+        });
+        return;
+      }
+      const oldMap = new Map(file.before === null ? [] : [[file.name, file.before]]);
+      const newMap = new Map(file.after === null ? [] : [[file.name, file.after]]);
+      const built = buildFilesPatch(oldMap, newMap);
+      const read = readDiff(built.patch);
+      if (read.kind === "files" && read.files.length > 0) {
+        entries.push({ ...read.files[0]!, key });
+      } else {
+        entries.push({
+          key,
+          path: file.name,
+          oldPath: null,
+          change: file.before === null ? "new" : file.after === null ? "deleted" : "change",
+          binary: false,
+          added: built.added,
+          deleted: built.removed,
+          kept: true,
+          patch: built.patch || null,
+          command: null,
+        });
+      }
+    });
+    return { parsedDiff: { kind: "files", files: entries } satisfies ReadDiff, byKey: lookup };
+  }, [query.data?.files]);
+
+  const diffFiles = parsedDiff.kind === "files" ? parsedDiff.files : [];
+  const { showSource, actions } = useEmbeddedDiffLook(diffFiles);
+
   if (query.isError && !query.data)
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
   if (!query.data) return <RegionSkeleton shape="rows" />;
@@ -37,13 +91,29 @@ export function EntryFiles({ entry, group, times = false }: {
   if (!times && files.length === 0 && more === 0 && excluded === 0) return null;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
-      {times && <ChangeTimes entries={[entry]} times={query.data.times} />}
-      {files.length > 0 && <ul className="m-0 list-none p-0">
-        {files.map((file) => <li key={file.path}>
-          <FileChange file={file} open={chosen[file.path] ?? files.length === 1}
-            onToggle={(open) => setChosen((prev) => ({ ...prev, [file.path]: open }))} />
-        </li>)}
-      </ul>}
+      {times && <div className="flex min-w-0 items-baseline gap-4 text-xs">
+        {severalMakers([entry]) && <FromLabel did="changed" />}
+        <ChangeTimes entries={[entry]} times={query.data.times} />
+      </div>}
+      {files.length > 0 && (
+        <UnifiedFileDiff
+          key={entry.seq}
+          diff=""
+          parsedDiff={parsedDiff}
+          split={false}
+          showSource={showSource}
+          headerActions={actions}
+          renderFileBody={(file) => {
+            const changed = byKey.get(file.key);
+            if (!changed?.withheld) return undefined;
+            return <Message tone="info" size="line" className="px-pane" title={t(`detail.withheld.${changed.withheld}`)} />;
+          }}
+          renderFileFooter={(file) => {
+            const changed = byKey.get(file.key);
+            return changed ? <ExcludeButton path={changed.path} holds="file" /> : null;
+          }}
+        />
+      )}
       {more > 0 && <p className="m-0 text-xs text-muted">{t("detail.moreFiles", { count: more })}</p>}
       {excluded > 0 && <p data-change-files-excluded className="m-0 text-xs text-muted">{t("detail.excluded", { count: excluded, place: t("group.settings"), setting: t("exclusions.title") })}</p>}
     </div>
@@ -65,44 +135,25 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
 }
 
 type Times = readonly HistoryFiles["times"][number][];
+const whyOf = (maker: LineMaker) => maker.by === "app" ? maker.why : null;
 
-/** When the entries changed, oldest first, and by whom: those one maker made in a row share its name. */
+/** When the entries changed, oldest first, and by whom, or why where alpacawork did it: those made alike in a row share its words. */
 export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
   const { t } = useTranslation("changes");
   const all: Times = times.length > 0 ? times : entries, [whole, setWhole] = useState(false);
   const uncommitted = entries.at(-1)?.action === "uncommitted", named = severalMakers(entries);
   if (all.length === 1 && !named && !uncommitted) return null;
-  const turns: Times[number][][] = [];
+  const turns: { maker: LineMaker; times: Times[number][] }[] = [];
   for (const time of whole ? all : all.slice(-TIMES)) {
-    const last = turns.at(-1);
-    if (last && sameMaker(last[0]!, time)) last.push(time); else turns.push([time]);
+    const last = turns.at(-1), maker = makerAt(entries, time);
+    if (last && sameMaker(last.times[0]!, time) && whyOf(last.maker) === whyOf(maker)) last.times.push(time); else turns.push({ maker, times: [time] });
   }
-  return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
+  return <ul data-change-times className="m-0 min-w-0 flex-1 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
-    {turns.map((turn, index) => <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
-      {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
-      {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={makerOf(makerAt(entries, turn[0]!), false, {})!} linked form="actor" /></span>}
+    {turns.map(({ maker, times: made }, index) => <li key={`${made[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+      {made.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
+      {named && <span className="flex min-w-2/5 flex-1 basis-0 items-baseline gap-2">{maker.by === "app" && <FromLabel did="reason" />}<Maker maker={maker} linked /></span>}
       {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
     </li>)}
   </ul>;
-}
-
-function FileChange({ file, open, onToggle }: { file: ChangedFile; open: boolean; onToggle: (open: boolean) => void }) {
-  const { t } = useTranslation("changes");
-  const { path, name, before, after, withheld } = file;
-  const side = (text: string | null) => new Map(text === null ? [] : [[name, text]]);
-  const diff = useMemo(() => withheld ? null : buildFilesPatch(side(before), side(after)), [name, before, after, withheld]);
-  if (!diff) return <div data-change-file={path} title={path} className="flex flex-col py-2 [overflow-wrap:anywhere]">
-    {name}<span className="text-xs text-muted">{t(`detail.withheld.${withheld!}`)}</span>
-    <ExcludeButton path={path} holds="file" />
-  </div>;
-  return <div data-change-file={path}>
-    <DisclosureRow open={open} title={path} count={<DiffLineCounts added={diff.added} deleted={diff.removed} />}
-      onClick={() => onToggle(!open)} className="hang min-h-9 py-1 hover:bg-hover active:bg-press narrow:min-h-11">
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
-    </DisclosureRow>
-    <DisclosureBody open={open} release>
-      <div className="flex flex-col gap-1 pt-1 pb-3">{diff.patch && <DiffBlock bare text={diff.patch} className="my-0" />}<ExcludeButton path={path} holds="file" /></div>
-    </DisclosureBody>
-  </div>;
 }

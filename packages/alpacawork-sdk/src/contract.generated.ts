@@ -647,6 +647,24 @@ export type RunGetResult = {
   run: RunDetail;
 };
 
+/** Workspace settings returned by settings.get. */
+export type SettingsGetResult = {
+  /** Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen. */
+  timezone: string;
+  /** Language of the alpacawork screens. */
+  language: "en" | "ja" | "zh-CN" | "es" | "pt-BR";
+};
+
+/** Workspace settings after the change, returned by settings.set. */
+export type SettingsSetResult = {
+  /** Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen. */
+  timezone: string;
+  /** Language of the alpacawork screens. */
+  language: "en" | "ja" | "zh-CN" | "es" | "pt-BR";
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
 /** Current lifecycle state of this run. */
 export type AutomationRunState = "waiting" | "running" | "done" | "skipped" | "failed" | "stopped";
 
@@ -933,6 +951,29 @@ export type AutomationRun = {
   activationRevision: number | null;
   /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
+  /** Who started this run by hand (a test run or a run now), or null when its trigger started it. */
+  startedBy:
+    | {
+        /** Started by the user. */
+        kind: "user";
+      }
+    | {
+        /** Started by the coordinator. */
+        kind: "coordinator";
+        /** Run ID of the coordinator’s reply on the screen, or null in an outside conversation. */
+        runId: string | null;
+      }
+    | {
+        /** Started by an AI working on a task. */
+        kind: "ai";
+        /** Run ID the AI was working in. */
+        runId: string;
+        /** ID of the task the AI was working on. */
+        taskId: string;
+        /** Role the AI had on that task. */
+        role: "owner" | "member";
+      }
+    | null;
   /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
   mode: "live" | "trial";
   /** Current lifecycle state of this run. */
@@ -999,6 +1040,29 @@ export type AutomationRunSummary = {
   activationRevision: number | null;
   /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
+  /** Who started this run by hand (a test run or a run now), or null when its trigger started it. */
+  startedBy:
+    | {
+        /** Started by the user. */
+        kind: "user";
+      }
+    | {
+        /** Started by the coordinator. */
+        kind: "coordinator";
+        /** Run ID of the coordinator’s reply on the screen, or null in an outside conversation. */
+        runId: string | null;
+      }
+    | {
+        /** Started by an AI working on a task. */
+        kind: "ai";
+        /** Run ID the AI was working in. */
+        runId: string;
+        /** ID of the task the AI was working on. */
+        taskId: string;
+        /** Role the AI had on that task. */
+        role: "owner" | "member";
+      }
+    | null;
   /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
   mode: "live" | "trial";
   /** Current lifecycle state of this run. */
@@ -1415,6 +1479,14 @@ export type TaskListInput = {
 export type RunGetInput = {
   /** Run ID (for example, R35192). */
   runId: string;
+};
+
+/** Input for settings.set. An omitted setting stays as it is. */
+export type SettingsSetInput = {
+  /** Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen. */
+  timezone?: string | undefined;
+  /** Language of the alpacawork screens. */
+  language?: "en" | "ja" | "zh-CN" | "es" | "pt-BR" | undefined;
 };
 
 /** Automations and optional pagination metadata returned by automation/list. */
@@ -3451,6 +3523,54 @@ export const automationShapes = {
       }
     }
   },
+  "SettingsGetResult": {
+    "type": "object",
+    "required": [
+      "timezone",
+      "language"
+    ],
+    "properties": {
+      "timezone": {
+        "type": "string"
+      },
+      "language": {
+        "type": "enum",
+        "values": [
+          "en",
+          "ja",
+          "zh-CN",
+          "es",
+          "pt-BR"
+        ]
+      }
+    }
+  },
+  "SettingsSetResult": {
+    "type": "object",
+    "required": [
+      "timezone",
+      "language",
+      "preview"
+    ],
+    "properties": {
+      "timezone": {
+        "type": "string"
+      },
+      "language": {
+        "type": "enum",
+        "values": [
+          "en",
+          "ja",
+          "zh-CN",
+          "es",
+          "pt-BR"
+        ]
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
   "AutomationRunState": {
     "type": "enum",
     "values": [
@@ -4175,6 +4295,7 @@ export const automationShapes = {
       "digest",
       "activationRevision",
       "event",
+      "startedBy",
       "mode",
       "state",
       "phase",
@@ -4219,6 +4340,83 @@ export const automationShapes = {
       },
       "event": {
         "ref": "AutomationEventReference"
+      },
+      "startedBy": {
+        "type": "union",
+        "options": [
+          {
+            "type": "union",
+            "options": [
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "const",
+                    "value": "user"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "runId"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "const",
+                    "value": "coordinator"
+                  },
+                  "runId": {
+                    "type": "union",
+                    "options": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "runId",
+                  "taskId",
+                  "role"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "const",
+                    "value": "ai"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "taskId": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "enum",
+                    "values": [
+                      "owner",
+                      "member"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "mode": {
         "type": "enum",
@@ -4434,6 +4632,7 @@ export const automationShapes = {
       "digest",
       "activationRevision",
       "event",
+      "startedBy",
       "mode",
       "state",
       "phase",
@@ -4478,6 +4677,83 @@ export const automationShapes = {
       },
       "event": {
         "ref": "AutomationEventReference"
+      },
+      "startedBy": {
+        "type": "union",
+        "options": [
+          {
+            "type": "union",
+            "options": [
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "const",
+                    "value": "user"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "runId"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "const",
+                    "value": "coordinator"
+                  },
+                  "runId": {
+                    "type": "union",
+                    "options": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "runId",
+                  "taskId",
+                  "role"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "const",
+                    "value": "ai"
+                  },
+                  "runId": {
+                    "type": "string"
+                  },
+                  "taskId": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "enum",
+                    "values": [
+                      "owner",
+                      "member"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "mode": {
         "type": "enum",
@@ -5329,7 +5605,9 @@ export const automationResponseShapes = {
   taskAnswer: "TaskAnswerResult",
   taskGet: "TaskGetResult",
   taskList: "TaskListResult",
-  runGetById: "RunGetResult"
+  runGetById: "RunGetResult",
+  settingsGet: "SettingsGetResult",
+  settingsSet: "SettingsSetResult"
 } as const;
 
 export const automationRoutes = {
@@ -5349,7 +5627,9 @@ export const automationRoutes = {
   taskAnswer: { method: "POST", path: "/api/commands/sdk/task/answer" },
   taskGet: { method: "GET", path: "/api/commands/sdk/task/get" },
   taskList: { method: "GET", path: "/api/commands/sdk/task/list" },
-  runGetById: { method: "GET", path: "/api/commands/sdk/run/get" }
+  runGetById: { method: "GET", path: "/api/commands/sdk/run/get" },
+  settingsGet: { method: "GET", path: "/api/commands/sdk/settings/get" },
+  settingsSet: { method: "POST", path: "/api/commands/sdk/settings/set" }
 } as const;
 
 export const automationProjections = {

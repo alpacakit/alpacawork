@@ -562,7 +562,9 @@ const indexFields = {
   scopedSettingsRevisions: z.record(z.string(), z.number().int().positive()),
   /** Each saved policy's revision by policyKey: the screen reads the policies again when these move. */
   policyRevisions: z.record(z.string(), z.number().int().positive()),
-  projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), alias: projectAliasSchema.optional(), parentId: projectIdSchema.nullable(),
+  projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), alias: projectAliasSchema.optional(),
+    /** What the project is for, on one line; absent while none is written. */
+    summary: z.string().min(1).optional(), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),
   profiles: controlTreeSchema.shape.profiles,
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,

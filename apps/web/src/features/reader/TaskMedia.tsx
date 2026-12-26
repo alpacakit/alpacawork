@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type Ref, type VideoHTMLAttributes } from "react";
+import { useLayoutEffect, useRef, useState, type VideoHTMLAttributes } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -7,18 +7,42 @@ import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
-import { VideoControls, VideoSpeed, type VideoControlsLook } from "./VideoControls";
+import { VideoControls, mediaKey, type VideoControlsLook } from "./VideoControls";
 import { notify, recordFailure } from "@/lib/notify";
 
 // Videos and sounds, including portals in the coordinator's document. Independently opened original-file tabs are not Task players.
 const taskMedia = new Set<HTMLMediaElement>();
 const taskVideos = new Set<HTMLVideoElement>();
+/** The players a person works, in the bodies and in the viewer; `keep` writes down where the video stands. */
+const players = new Map<HTMLVideoElement, { src: string; viewer: boolean; keep: () => void }>();
+/** Where each recording was last left in this visit. Every place that shows it starts there: the viewer, a frame opened large, the body again. */
+const places = new Map<string, number>();
+/** The recording that was playing in a body's player as the page took that player away. */
+let taken: { src: string; at: number } | null = null;
+const plays = (video: HTMLVideoElement) => !video.paused && !video.ended;
+const onScreen = (video: HTMLVideoElement) => video.isConnected && video.checkVisibility?.() !== false;
+
+/**
+ * Whether a body's player that has just appeared takes over a recording already playing: opening a frame large, and
+ * closing it, builds the page again round the same video. The old player leaves just before the new one comes, or just after.
+ */
+const takesOver = (src: string) => [...players].some(([video, player]) => player.src === src && plays(video)) ||
+  (taken?.src === src && performance.now() - taken.at < 1000);
 
 /** A person may start another video or sound, but two Task players never play together. */
 export function pauseTaskMedia(except?: HTMLMediaElement) {
   taskMedia.forEach(media => {
     if (media !== except) media.pause();
   });
+}
+
+/**
+ * Every start of a Task player. A start the player was stopped out of before its data came (the viewer opened, another
+ * player began) is no failure; the browser refusing, or having nothing it can play, is.
+ */
+export async function playTaskMedia(media: HTMLMediaElement) {
+  try { await media.play(); }
+  catch (error) { if ((error as DOMException).name !== "AbortError") throw error; }
 }
 
 // One speed for every Task video in this visit: the next slide, a reopened video and the body's videos all play at
@@ -48,25 +72,69 @@ function shareSpeed(from: HTMLVideoElement) {
   });
 }
 
+/**
+ * The body's player the viewer was opened from, and what it was showing then, so one recording plays on through both. One at a time: only one viewer is open.
+ */
+type Opened = { video: HTMLVideoElement; src: string; playing: boolean; frame: string | undefined };
+let opened: Opened | null = null;
+
+/** The picture on show, so the viewer stands with it from its first paint instead of black until its own video loads. */
+function frameOf(video: HTMLVideoElement): string | undefined {
+  if (video.readyState < video.HAVE_CURRENT_DATA || !video.videoWidth) return undefined;
+  try {
+    const canvas = video.ownerDocument.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")!.drawImage(video, 0, 0);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  } catch { return undefined; } // Only the wait looks different: the video itself is still opened.
+}
+
+/** What the viewer goes on from, when it opens on the video a body's player was opened from. */
+export const openedVideo = (src: string): Readonly<Opened> | null => opened?.src === src ? opened : null;
+
+/** The viewer closes: the bodies' videos take the places it leaves them at, and the one it was opened from plays on if it was playing there. */
+export function returnVideos() {
+  const from = opened;
+  opened = null;
+  let playing = false;
+  players.forEach((player, video) => {
+    if (!player.viewer) return;
+    player.keep();
+    if (player.src === from?.src && plays(video)) playing = true;
+  });
+  players.forEach((player, video) => {
+    const place = places.get(player.src);
+    if (!player.viewer && place !== undefined && place !== video.currentTime) video.currentTime = place;
+  });
+  if (playing && from?.video.isConnected) playTaskMedia(from.video).catch(error => recordFailure(error, "task video going on after the viewer"));
+}
+
 type TaskVideoProps = VideoHTMLAttributes<HTMLVideoElement> & {
-  src: string; viewer?: boolean; startAt?: number; onPositionChange?: (time: number) => void;
-  /** The box the native player and its speed share (a file link's margin), outside the viewer. */
-  frameClassName?: string;
+  src: string; viewer?: boolean;
+  /** Play as soon as it stands here, from where the recording was left. */
+  goOn?: boolean;
+  /** The arrow keys move between this and the items beside it; with Shift they move in the video. */
+  paged?: boolean;
+  /** Opens the viewer from a body's player; without it, the row's last button goes to the full screen. */
+  expand?: { open: (from: HTMLElement | null) => void; props?: Record<string, string | undefined> };
 };
 type WebKitVideo = HTMLVideoElement & {
   webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean;
 };
-const initialLook: VideoControlsLook = { paused: true, time: 0, duration: undefined, muted: false, volume: 1, volumeSettable: false, speed: 1 };
+/** Not zero: a phone draws the first picture of a video only once it is asked for a time in it. */
+const START = 0.001;
+const initialLook: VideoControlsLook = { paused: true, waiting: false, time: 0, duration: undefined, muted: false, volume: 1, volumeSettable: false, speed: 1 };
 
 /**
- * Native in a file/body/poster; the selected slider opts into a separate control row. A source owns one lifetime.
- * A played video has the same speed control either way: in the slider's row, or over the native player's corner.
+ * A Task video with its control row under it, the same in a body and in the viewer; `controls={false}` is the bare
+ * picture (a poster). The browser's own controls stand only in its full screen. A source owns one lifetime.
  */
 export function TaskVideo(props: TaskVideoProps) {
   return <TaskVideoSource key={props.src} {...props} />;
 }
 
-function TaskVideoSource({ src, className, frameClassName, controls = true, viewer = false, startAt = 0.001, onPositionChange,
+function TaskVideoSource({ src, className, controls = true, viewer = false, paged = false, goOn = false, expand, poster,
   onLoadedMetadata, onPlay, onError, onClick, ...props }: TaskVideoProps) {
   const { t } = useTranslation("reader");
   const [video, setVideo] = useState<WebKitVideo | null>(null);
@@ -76,7 +144,12 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   // With no size to keep, the player would stand as a small box and then grow. It says so until it has its size, or
   // until the browser stops loading without one, so that it can still be pressed.
   const [unsized, setUnsized] = useState(() => !viewer && !mediaSize(src));
-  const [look, setLook] = useState(initialLook);
+  const [restoreAt] = useState(() => {
+    players.forEach((player, playing) => { if (player.src === src && plays(playing)) player.keep(); });
+    return places.get(src) || START;
+  });
+  const [look, setLook] = useState(() => ({ ...initialLook, time: restoreAt, paused: !goOn }));
+  const frame = useRef<HTMLSpanElement>(null);
   const [busy, setBusy] = useState(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
   const said = { play: () => t("imageSlider.playFailed"), fullscreen: () => t("imageSlider.fullScreenFailed"), controls: () => t("imageSlider.controlsFailed") };
@@ -84,26 +157,30 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
     if (cause !== undefined) recordFailure(cause, `task video ${kind}`);
     notify.error(said[kind](), { id: `task-video:${kind}`, from: video });
   };
-  const restoreAt = useRef(startAt).current;
-  // The viewer keeps only a revisit snapshot; it never writes the live media element's position.
-  const remember = useRef(onPositionChange);
-  remember.current = onPositionChange;
   // Request lifetime and WebKit's event-only state belong here; `look`/`busy` only render what this element says.
-  const life = useRef({ alive: false, request: 0, pending: false, webkit: false, volumeSettable: false });
-  const rememberPosition = () => {
-    if (video && video.readyState >= 1 && Number.isFinite(video.currentTime)) remember.current?.(video.currentTime);
+  const life = useRef({ alive: false, request: 0, pending: false, webkit: false, volumeSettable: false,
+    takesOver: false, kept: undefined as number | undefined });
+  // Only a move is written down, so a second player of the recording, standing still, never takes its place back.
+  const keep = () => {
+    const state = life.current;
+    if (!video || state.kept === undefined || !Number.isFinite(video.currentTime) || video.currentTime === state.kept) return;
+    state.kept = video.currentTime;
+    places.set(src, state.kept);
   };
   const refresh = () => {
     if (!video || !life.current.alive) return;
     const full = life.current.pending || life.current.webkit || video.ownerDocument.fullscreenElement === video;
-    video.controls = viewer ? full : controls;
-    video.toggleAttribute("data-video-fullscreen", viewer && full);
-    rememberPosition();
+    video.controls = full;
+    video.toggleAttribute("data-video-fullscreen", full);
+    keep();
     setBusy(full);
-    const next: VideoControlsLook = { paused: video.paused || video.ended, time: Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0,
+    // Until it has loaded, the row says what it is about to do: stand at, or go on from, `restoreAt`.
+    const loaded = video.readyState >= 1;
+    const paused = loaded ? !plays(video) : video.paused && !goOn;
+    const next: VideoControlsLook = { paused, waiting: !paused && (video.seeking || video.readyState < video.HAVE_FUTURE_DATA), time: loaded && Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : restoreAt,
       duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined,
       muted: video.muted, volume: video.volume, volumeSettable: life.current.volumeSettable, speed: video.playbackRate };
-    setLook(before => before.paused === next.paused && before.time === next.time && before.duration === next.duration &&
+    setLook(before => before.paused === next.paused && before.waiting === next.waiting && before.time === next.time && before.duration === next.duration &&
       before.muted === next.muted && before.volume === next.volume && before.volumeSettable === next.volumeSettable &&
       before.speed === next.speed ? before : next);
   };
@@ -124,14 +201,18 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
     state.alive = true;
     taskVideos.add(video);
     taskMedia.add(video);
+    if (controls) {
+      state.takesOver = !viewer && takesOver(src);
+      players.set(video, { src, viewer, keep });
+    }
     // Probe a disposable element, never the person's playing volume. Some platforms deliberately make this read-only.
-    if (viewer) {
+    if (controls) {
       try { const probe = at.createElement("video"); probe.volume = 0.5; state.volumeSettable = probe.volume === 0.5; }
       catch { state.volumeSettable = false; }
     }
     try { applySpeed(video); } catch (error) { recordFailure(error, "task video speed"); }
     playedSpeed.set(video, video.playbackRate);
-    const events = viewer ? ["play", "pause", "ended", "timeupdate", "durationchange", "loadedmetadata", "volumechange", "emptied", "seeking", "seeked"] : [];
+    const events = controls ? ["play", "pause", "ended", "timeupdate", "durationchange", "loadedmetadata", "volumechange", "emptied", "seeking", "seeked", "waiting", "playing", "canplay"] : [];
     events.forEach(name => video.addEventListener(name, refresh));
     const rate = () => { shareSpeed(video); refresh(); };
     video.addEventListener("ratechange", rate);
@@ -139,7 +220,7 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
     const rejected = () => { state.pending = false; fail("fullscreen"); refresh(); };
     const began = () => { state.webkit = true; state.pending = false; refresh(); };
     const ended = () => { state.webkit = false; state.pending = false; refresh(); };
-    if (viewer) {
+    if (controls) {
       at.addEventListener("fullscreenchange", changed);
       video.addEventListener("fullscreenerror", rejected);
       video.addEventListener("webkitbeginfullscreen", began);
@@ -147,13 +228,18 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
     }
     const stop = () => { state.request++; video.pause(); };
     at.defaultView?.addEventListener("pagehide", stop);
+    // Asked for at once, while the press that opened the viewer still counts: a phone starts a video with sound only then.
+    // A browser that refuses leaves it paused at its place, ready to be played.
+    if (goOn) playTaskMedia(video).catch(error => { recordFailure(error, "task video going on in the viewer"); refresh(); });
     refresh();
     return () => {
       void exitFullscreen();
-      rememberPosition();
+      keep();
+      if (controls && !viewer && plays(video)) taken = { src, at: performance.now() };
       state.alive = false; state.request++; state.pending = false; state.webkit = false;
       taskVideos.delete(video);
       taskMedia.delete(video);
+      players.delete(video);
       at.defaultView?.removeEventListener("pagehide", stop);
       events.forEach(name => video.removeEventListener(name, refresh));
       video.removeEventListener("ratechange", rate);
@@ -162,7 +248,7 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
       video.removeEventListener("webkitbeginfullscreen", began);
       video.removeEventListener("webkitendfullscreen", ended);
       video.pause();
-      if (viewer) video.controls = false;
+      video.controls = false;
     };
     // Each mounted element/source owns these subscriptions; media events read live values, not a captured render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,7 +260,7 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
     const request = ++state.request;
     if (!video.paused && !video.ended) { video.pause(); refresh(); return; }
     try {
-      const playing = video.play();
+      const playing = playTaskMedia(video);
       refresh();
       await playing;
       if (!state.alive || request !== state.request) video.pause();
@@ -197,7 +283,7 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
       if (state.alive) fail("fullscreen", error);
     } finally { state.pending = false; refresh(); }
   };
-  useEscapeLayer(viewer && busy, ESCAPE_LAYER.image + 1, () => {
+  useEscapeLayer(busy, ESCAPE_LAYER.image + 1, () => {
     void exitFullscreen();
   });
   // Native media events may be queued. Read after a write too, so an immediate second input sees the real value.
@@ -207,43 +293,79 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
     catch (error) { fail("controls", error); } finally { refresh(); }
   };
 
-  if (failed) return controls || viewer
+  // Changing the speed keeps the position: only the rate is written, never the time. The pressed video's failure is
+  // said for it; the others follow from its `ratechange`.
+  const act = { toggle: () => { void toggle(); },
+    seek: (time: number) => change(element => { if (Number.isFinite(element.duration) && element.duration > 0) element.currentTime = Math.max(0, Math.min(time, element.duration)); }),
+    toggleMute: () => change(element => { const quiet = element.muted || element.volume === 0; if (quiet && element.volume === 0 && life.current.volumeSettable) element.volume = 1; element.muted = !quiet; }),
+    setVolume: (volume: number) => change(element => { if (life.current.volumeSettable) { element.volume = Math.max(0, Math.min(volume, 1)); element.muted = false; } }),
+    setSpeed: (speed: number) => change(element => { element.playbackRate = speed; shareSpeed(element); }) };
+  const open = () => {
+    if (!video) return;
+    if (video.readyState >= 1) places.set(src, video.currentTime);
+    opened = { video, src, playing: plays(video), frame: frameOf(video) };
+    expand!.open(frame.current);
+  };
+  // One step larger, and from the full screen back.
+  const grow = () => { if (busy) void exitFullscreen(); else if (expand) open(); else void fullScreen(); };
+  const onKey = (event: KeyboardEvent) => {
+    if (!video || !mediaKey(event, video, { ...act, grow }, paged && !busy)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const latestKey = useRef(onKey);
+  latestKey.current = onKey;
+  // The viewer's video takes its keys wherever the focus is in the viewer; a body's only while the focus is in it.
+  useLayoutEffect(() => {
+    const target = controls && (viewer ? video?.ownerDocument : frame.current);
+    if (!target) return;
+    const listener = (event: Event) => latestKey.current(event as KeyboardEvent);
+    target.addEventListener("keydown", listener, true);
+    return () => target.removeEventListener("keydown", listener, true);
+  }, [video, viewer, controls]);
+
+  if (failed) return controls
     ? <span data-video-error role="status" className={cn("block text-sm text-muted", className)}>
         {t("image.videoUnavailable", { name: props["aria-label"] ?? src })}
       </span>
     : <span data-video-error aria-hidden="true" className={cn("flex items-center justify-center text-white/70", className)}>
         <Icon name="error" className="size-5" />
       </span>;
-  // Changing the speed keeps the position: only the rate is written, never the time. The pressed video's failure is
-  // said for it; the others follow from its `ratechange`.
-  const setSpeed = (speed: number) => change(element => { element.playbackRate = speed; shareSpeed(element); });
-  const player = <video ref={setVideo} data-task-video data-video-fullscreen={viewer && busy ? "" : undefined}
-    src={`${src}#t=0.001`} controls={viewer ? busy : controls} playsInline preload="metadata"
-    data-unsized={unsized ? "" : undefined} poster={room && emptyPicture(room)} className={className} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+  const player = <video ref={setVideo} data-task-video data-video-fullscreen={busy ? "" : undefined}
+    src={`${src}#t=${restoreAt}`} controls={busy} playsInline preload="metadata"
+    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={cn(controls && "cursor-pointer", className)} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
       noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
       setRoom(undefined);
       setUnsized(false);
-      if (viewer && Number.isFinite(restoreAt)) change(media => { media.currentTime = Math.max(0, Number.isFinite(media.duration) ? Math.min(restoreAt, media.duration) : restoreAt); });
+      if (controls && video) {
+        const others = [...players].filter(([other, player]) => other !== video && player.src === src && plays(other));
+        others.forEach(([, player]) => player.keep());
+        const place = places.get(src);
+        if (place !== undefined) change(media => { media.currentTime = Number.isFinite(media.duration) ? Math.min(place, media.duration) : place; });
+        life.current.kept = place ?? Math.min(video.currentTime, START);
+        if (life.current.takesOver && onScreen(video) && !others.some(([other]) => onScreen(other)))
+          playTaskMedia(video).catch(error => { recordFailure(error, "task video going on in another frame"); refresh(); });
+      }
       onLoadedMetadata?.(event);
       refresh();
     }}
-    onClick={event => { if (viewer && !busy) void toggle(); onClick?.(event); }}
+    onClick={event => { if (controls && !busy) void toggle(); onClick?.(event); }}
     onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
-  if (!viewer) return controls
-    ? <span data-video-frame className={cn("relative block w-fit max-w-full", frameClassName)}>{player}
-        <VideoSpeed speed={look.speed} choose={setSpeed}
-          className="absolute left-2 top-2 z-10 h-7 min-w-11 border border-white/30 bg-scrim/55 px-2 narrow:h-11 narrow:min-w-14" />
-      </span>
-    : player;
-  return <>{player}
-    <VideoControls look={look} act={{ toggle: () => { void toggle(); },
-      seek: time => change(element => { if (Number.isFinite(element.duration) && element.duration > 0) element.currentTime = Math.max(0, Math.min(time, element.duration)); }),
-      toggleMute: () => change(element => { const quiet = element.muted || element.volume === 0; if (quiet && element.volume === 0 && life.current.volumeSettable) element.volume = 1; element.muted = !quiet; }),
-      setVolume: volume => change(element => { if (life.current.volumeSettable) { element.volume = Math.max(0, Math.min(volume, 1)); element.muted = false; } }),
-      setSpeed, fullScreen: () => { void fullScreen(); } }} />
-  </>;
+  if (!controls) return player;
+  // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
+  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col rounded-control outline-none", viewer ? "max-h-full items-center" : "items-start keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)")}
+    onMouseDown={event => {
+      if ((event.target as Element).closest("input,select")) return;
+      event.preventDefault();
+      frame.current?.focus({ preventScroll: true });
+    }}>{player}
+    <VideoControls viewer={viewer} paged={paged} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
+      // Picked with the pointer, the choice is over; the keyboard may still be going through the speeds.
+      if (document.documentElement.dataset.input !== "keyboard") frame.current?.focus({ preventScroll: true }); } }}
+      grow={expand ? { label: t("imageSlider.expandVideo"), act: open, props: expand.props } : { label: t("imageSlider.fullScreen"), act: grow }} />
+  </span>;
 }
 
 type VideoPosterProps = { src: string; className?: string; badge?: boolean; onError?: () => void };
@@ -323,45 +445,12 @@ export function MediaThumb({ name, src, className, badge }: { name: string; src:
     : <img src={src} alt="" loading="lazy" className={cn("object-cover object-left-top", className)} />;
 }
 
-/** The small overlay opens a video in the common slider without taking over playback controls. */
-export function ExpandVideo({ onClick, buttonRef, triggerProps }: {
-  onClick: () => void; buttonRef?: Ref<HTMLButtonElement>; triggerProps?: Record<string, string | undefined>;
+/** A body's video that opens in the viewer, shared by MarkdownMedia and DeliverablePartView. */
+export function ExpandableTaskVideo({ src, label, className, onError, onExpand, triggerProps }: {
+  src: string; label: string; className?: string; onError?: () => void;
+  onExpand?: (from: HTMLElement | null) => void; triggerProps?: Record<string, string | undefined>;
 }) {
-  const { t } = useTranslation("reader");
-  const label = t("imageSlider.expandVideo");
-  return <button ref={buttonRef} type="button" aria-label={label} title={label} onClick={onClick} {...triggerProps}
-    className="absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full border border-white/30 bg-scrim/55 text-white narrow:size-11">
-    <Icon name="expand" className="size-4" />
-  </button>;
-}
-
-/** Native inline video paired with the optional slider expand button, shared by MarkdownMedia and DeliverablePartView. */
-export function ExpandableTaskVideo({
-  src,
-  label,
-  className,
-  onError,
-  onExpand,
-  triggerProps,
-}: {
-  src: string;
-  label: string;
-  className?: string;
-  onError?: () => void;
-  onExpand?: (from: HTMLElement | null) => void;
-  triggerProps?: Record<string, string | undefined>;
-}) {
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  return (
-    <span className="relative block w-fit max-w-full has-data-unsized:opacity-0">
-      <TaskVideo src={src} aria-label={label} onError={onError} className={className} />
-      {onExpand && (
-        <ExpandVideo
-          buttonRef={buttonRef}
-          onClick={() => onExpand(buttonRef.current)}
-          triggerProps={triggerProps}
-        />
-      )}
-    </span>
-  );
+  return <span className="block w-fit max-w-full has-data-unsized:opacity-0">
+    <TaskVideo src={src} aria-label={label} onError={onError} className={className} expand={onExpand && { open: onExpand, props: triggerProps }} />
+  </span>;
 }

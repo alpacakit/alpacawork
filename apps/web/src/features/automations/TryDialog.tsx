@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { automationFolderPath, automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
+import { automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
@@ -61,24 +61,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const agentRow = facts.ai.find(row => row.use === "agent");
   const cost = agentRow?.costHint?.perCallUsd;
   const intents = shown?.intents ?? [];
-  const succeeded = intents.filter(operation => !operation.failed);
-  const destinations = [...new Set(succeeded.filter(operation => operation.name === "destinations.send").flatMap(operation => operation.target ? [operation.target] : []))];
-  const createdTasks = succeeded.filter(operation => operation.name === "tasks.create" || operation.name === "tasks.createAndRequest");
-  const createdWithRequest = createdTasks.some(operation => operation.name === "tasks.createAndRequest")
-    || succeeded.some(operation => operation.name === "tasks.request" && operation.target === null);
-  const existingTaskRequests = [...new Set(succeeded.filter(operation => operation.name === "tasks.request" && operation.target !== null).map(operation => operation.target!))];
-  const stoppedExisting = new Set(succeeded.filter(operation => operation.name === "tasks.stop" && operation.target !== null).map(operation => operation.target!));
-  const stoppedCount = stoppedExisting.size + succeeded.filter(operation => operation.name === "tasks.stop" && operation.target === null).length;
-  const effects = [
-    destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
-    createdTasks.length ? t(createdWithRequest ? "try.willAsk" : "try.willCreate", { number: createdTasks.length }) : "",
-    existingTaskRequests.length ? t("try.willRequest", { number: existingTaskRequests.length }) : "",
-    stoppedCount ? t("try.willStop", { number: stoppedCount }) : "",
-    succeeded.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
-    succeeded.some(operation => operation.name === "folder.put" || operation.name === "folder.edit")
-      ? t("try.willWriteFolder", { path: automationFolderPath(automation.id) }) : "",
-    succeeded.some(operation => operation.name === "automation.disable") ? t("try.willDisable") : "",
-  ].filter(Boolean);
+  const acts = intents.some(operation => !operation.failed);
   const ready = shown?.ran && shown.outcome.state === "done" && !blocked;
   const candidateLoading = candidates.isPending && candidates.isFetching;
   const waiting = !!choice && read.isFetching;
@@ -89,8 +72,12 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
     <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.open")} description={automation.name} />
       <DialogBody className="flex flex-col gap-4 pb-4">
-        {automation.awaitingEnable && <p className="m-0 text-sm text-muted">{t("try.newVersion")}</p>}
-        {scheduled ? <p className="m-0 text-sm">{t("try.scheduleNow")}</p> : <>
+        {(scheduled || automation.awaitingEnable || !automation.enabled) && <div className="flex flex-col gap-1 text-sm">
+          {scheduled && <p className="m-0">{t("try.scheduleNow")}</p>}
+          {!automation.enabled ? <p data-automation-try-stays-off className="m-0 text-muted">{t("try.staysOff")}</p>
+            : automation.awaitingEnable && <p className="m-0 text-muted">{t("try.newVersion")}</p>}
+        </div>}
+        {!scheduled && <>
           <fieldset className="m-0 min-w-0 border-0 p-0">
             <legend className="mb-1 p-0 text-sm font-semibold">{t("try.which")}</legend>
             <p className="m-0 mb-2 text-sm text-muted">{whenText(t, facts.when, facts.limits.timezone)}</p>
@@ -116,9 +103,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         {waiting && (shown ? <PendingRegion pending shape="rows" /> : <RegionSkeleton shape="trialResult" />)}
         {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 border-t border-line pt-4 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
-          <Fact name={t("try.passes")}>{shown.condition
-            ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })
-            : failed ? t("try.previewFailed") : t("try.noCondition")}</Fact>
+          {shown.condition && <Fact name={t("try.passes")}>{t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })}</Fact>}
           <Fact name={t("try.intent")}>{declined ? t("try.nothing") : failed
             ? <span className="text-error">{previewFailure(t, shown)}</span>
             : <>{intents.length
@@ -144,15 +129,16 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             : declined ? <p data-automation-try-blocked="condition" className="m-0">{t("try.declined")}</p>
             : directEffects ? <p data-automation-try-blocked="program" className="m-0">{t("try.directEffects")}</p>
             : (read.data?.trial.dailyLimit ?? candidates.data?.trial.dailyLimit) && <p className="m-0">{t("try.dailyLimit", { limit: facts.limits.perDay })}</p>}
+          {ready && acts && <p data-automation-try-real className="m-0 text-ink">{t("try.realEffects")}</p>}
           {go.checking ? <p role="status" className="m-0 text-error">{t("forms:writeFailure.operationUnconfirmed")}</p>
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>
         <div className="flex items-center justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
-          <Button data-automation-try-do className="whitespace-normal"
+          <Button data-automation-try-do
             disabled={writeDisabled || go.pending || !go.checking && (!ready || waiting)}
             onClick={() => go.mutate(go.checking ? null : shown!.hash, { onSuccess: onTried })}>
-            {go.checking ? t("reader:recovery.check") : effects.length ? t("try.doWith", { effects: effects.join(t("try.effectsJoin")) }) : t("try.do")}
+            {go.checking ? t("reader:recovery.check") : t("try.do")}
           </Button>
         </div>
       </DialogFooter>

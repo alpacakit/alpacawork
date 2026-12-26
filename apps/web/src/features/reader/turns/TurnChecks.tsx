@@ -924,7 +924,7 @@ export function TurnCheckIndexList({
   const renderRow = (row: IndexedTurn) => {
     const open = !!next.open?.has(row.key);
     return (
-      <li key={row.key} data-turn-index-row={row.key} className="relative py-1">
+      <li key={row.key} data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="" className="relative py-1">
         <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
           fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
         {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}
@@ -942,8 +942,10 @@ export function TurnCheckIndexList({
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
     <ul data-turn-index-list className="my-0 list-none p-0">{rows.map(renderRow)}</ul>
   );
+  // What stands under the rows moves down with them. Outside the fold, older turns come in under it, which moves nothing:
+  // it takes the last turn's name, so it is placed anew under them.
   const footer = (
-    <>
+    <div data-motion-key={foldOlder ? "foot" : `foot:${visible.at(-1)?.key ?? ""}`}>
       {hasOlderTurns && onLoadOlder && (
         <div className="turn-index-footer py-1">
           <button
@@ -958,22 +960,24 @@ export function TurnCheckIndexList({
         </div>
       )}
       {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} unread={unread} onSelectItem={onSelectItem} />}
-    </>
+    </div>
   );
   return (
     <div ref={list} data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
-        <WidgetDisclosure
-          key={taskId}
-          data-turn-older-toggle
-          label={t("turns.checklist.turnView.olderTurns")}
-          count={hasOlderTurns ? `${rest.length}+` : rest.length}
-          fresh={unread && (rest.some(row => turnUnread(row, unread)) || index.earlier.some(({ id }) => unread(id)))}
-        >
-          {renderRows(rest)}
-          {footer}
-        </WidgetDisclosure>
+        <div data-motion-key="older">
+          <WidgetDisclosure
+            key={taskId}
+            data-turn-older-toggle
+            label={t("turns.checklist.turnView.olderTurns")}
+            count={hasOlderTurns ? `${rest.length}+` : rest.length}
+            fresh={unread && (rest.some(row => turnUnread(row, unread)) || index.earlier.some(({ id }) => unread(id)))}
+          >
+            {renderRows(rest)}
+            {footer}
+          </WidgetDisclosure>
+        </div>
       ) : footer}
     </div>
   );

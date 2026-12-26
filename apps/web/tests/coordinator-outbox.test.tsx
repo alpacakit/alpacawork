@@ -608,7 +608,8 @@ for (const explicit of [false, true]) test(`${explicit ? 'explicit operations re
  expect(held()).toEqual({next:explicit,card:true});
  reconcileOutbox(conv(cid,[turn]),root, null,true);
  expect(held()).toEqual({next:explicit,card:explicit});
- expect(submittedReaderTurn(readDrafts().entries,{},root,submitted)).toBe(true);
+ // The reader passes the row over exactly as long as its card waits.
+ expect(submittedReaderTurn(readDrafts().entries,{},root,submitted)).toBe(explicit);
  expect(submittedReaderTurn(readDrafts().entries,{},'/other-workspace',submitted)).toBe(false);
  expect(submittedReaderTurn(readDrafts().entries,{},root,{...submitted,turn:'new-question'})).toBe(false);
  expect(freeze(root,fixed('follow-up'),values('follow-up'),undefined,[submitted])!==null).toBe(!explicit);
@@ -625,7 +626,6 @@ test('a successful clarification does not block recovering a later refused follo
  const recovered=useDraftStore.getState().entries[key]!.values;
  expect(recovered.doc).toContain('follow-up');
  expect(holdsReaderTurn(readDrafts().entries,root,ordinary)).toBe(false);
- expect(submittedReaderTurn(readDrafts().entries,{},root,ordinary)).toBe(true);
  expect(freeze(root,fixed('follow-up'),recovered,{from:key},[ordinary])).toBeTruthy();
  observeReaderTurns(root,[{...waitingReview().tasks[0]!,id:'T1',ball:userBall('question','Q-new',at,{questionId:'Q-new'})}]);
  expect(useDraftStore.getState().entries[outgoingKey(root,first)]).toBeUndefined();

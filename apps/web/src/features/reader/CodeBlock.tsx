@@ -88,11 +88,13 @@ export const CODE_CORNERS = "flex shrink-0 items-center gap-2 [--touch-room-x:--
  * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), delegating line
  * layout and Shiki syntax highlighting to FileLines (LineRows).
  */
-export function SourceCode({ text, path, copyKey, header }: {
+export function SourceCode({ text, path, copyKey, header, wrap = false }: {
   text: string; path?: string; copyKey?: string; header?: ReactNode;
+  /** Whether its lines start out wrapped. */
+  wrap?: boolean;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [wrapped, setWrapped] = useState(false);
+  const [wrapped, setWrapped] = useState(wrap);
   const target = codePath(path);
   return <CodeFrame data-source-wrap={wrapped ? "" : undefined}
     className="pane-menu overflow-hidden p-0 font-sans whitespace-normal">

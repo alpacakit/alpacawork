@@ -1,5 +1,5 @@
 import { useHomeAttention } from "@/features/automations/AttentionRows";
-import { type Listed, waitingAt, waitingKey, waitingRows } from "./waiting";
+import { type Listed, listedSections, waitingAt, waitingKey, waitingRows } from "./waiting";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
@@ -22,7 +22,6 @@ import { homeTaskSection, pathTo, type TaskIndex, type TaskSection } from "@/dom
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { TFunction } from "i18next";
-import type { HomeSection } from "@alpacawork/contract";
 
 export type HomeRow = WorkspaceInfo["home"][number];
 
@@ -78,12 +77,7 @@ export function useListedTasks(mode: TaskList) {
     return ids;
   }, [finished.data]);
   const bySection = useMemo(() => {
-    // Each Task the home list lists has its own row, in its section, in the order the server lists them.
-    const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
-    for (const row of home.rows) {
-      const task = index.byId.get(row.taskId);
-      if (task) listed[row.section].push({ task, row });
-    }
+    const listed = listedSections(home.rows, index.byId);
     // The home list's rows are of work not finished: Done lists what its loaded pages list, in their order.
     // A list kept as of an earlier time draws its own rows; a row the workspace holds is drawn as it holds it, and one it
     // does not hold yet (a page is current a render before the index holds its rows) as its page does, so none blinks.
@@ -92,9 +86,7 @@ export function useListedTasks(mode: TaskList) {
       if (held) listed.done.push({ task: held, row: null });
       else if (own) listed.done.push({ task: own, row: null, dated: true });
     }
-    // Keep the original row for its reason icon, even in the combined waiting section.
-    const { error, ...sections } = listed;
-    return { ...sections, review: [...error, ...sections.review] };
+    return listed;
   }, [home.rows, index.byId, finishedPageIds, finishedRows, finishedDated]);
   // Each row stands at the time of its newest task, the first it holds.
   const reviewRows = useMemo(() => waitingRows(bySection.review), [bySection.review]);

@@ -6,23 +6,6 @@ export type TaskState = ControlTaskDTO["state"];
 /** A task's log entry as the control tree has it, with its writer (`actor`); `detail` is shown as written. */
 type TaskLog = ControlTaskDTO["log"][number];
 
-/**
- * What changed since the reader's baseline. The screen words it in the
- * reader's language; only `note` carries text written by the source.
- */
-export type ChangeDetail =
-  | { type: "created" }
-  | { type: "state"; from: TaskState; to: TaskState }
-  | { type: "body" }
-  | { type: "note"; text: string };
-
-export type TaskChange = {
-  /** new: added. state: its state changed. content: anything else. */
-  kind: "new" | "state" | "content" | "turn";
-  at: string;
-  detail: ChangeDetail;
-};
-
 /** A task as the index has it: what the tree, the cards and the notices read. */
 export type Task = {
   id: string;
@@ -54,7 +37,6 @@ export type Task = {
   usage?: ProjectedIndexDTO["tasks"][number]["usage"];
   usageBelow?: ProjectedIndexDTO["tasks"][number]["usageBelow"];
   runsBelow?: ProjectedIndexDTO["tasks"][number]["runsBelow"];
-  change: TaskChange | null;
   /** When the task last changed, for notification rows. */
   updatedAt: string;
   createdAt?: string | null;

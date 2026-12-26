@@ -3,11 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { cn } from "@/lib/utils";
-import { useSettingsGuidance } from "./settings-guidance";
+import type { useSettingsGuidance } from "./settings-guidance";
 
-export function SettingsPromptChips({ className }: { className?: string }) {
+export function SettingsPromptChips({ guidance, className }: { guidance: ReturnType<typeof useSettingsGuidance>; className?: string }) {
   const { t } = useTranslation("panels");
-  const guidance = useSettingsGuidance();
   if (!guidance || !guidance.examples.length) return null;
   return <div data-settings-prompts className={cn("mb-6 flex flex-wrap items-center gap-2", className)}>
     <span className="inline-flex h-7 flex-none items-center text-xs font-medium text-soft">{t("settings.ask.label")}</span>
@@ -16,7 +15,7 @@ export function SettingsPromptChips({ className }: { className?: string }) {
         <Button type="button" variant="outline" size="small" title={label === words ? undefined : words}
           className="max-w-full text-start" onClick={() => exampleInDraft(words)}>
           <span dir="auto" className="min-w-0 truncate">{label}</span>
-          <Icon name="enter" aria-hidden className="size-3 flex-none translate-y-[0.5px] text-soft" />
+          <Icon name="edit" aria-hidden className="size-3 flex-none translate-y-[0.5px] text-soft" />
         </Button>
       </li>)}
     </ul>

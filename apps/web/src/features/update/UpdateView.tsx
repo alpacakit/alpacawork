@@ -8,20 +8,24 @@ import { Switch } from "@/components/ui/switch";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { useWriteDisabled } from "@/data/queries";
-import { SETTING_HEADING } from "@/components/settings/SettingSection";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
+import { FieldHint } from "@/components/ui/field";
+import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ReadFailure, useReadFailure } from "@/components/ui/loadable";
+import { useReadFailure } from "@/components/ui/loadable";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
+import { formatNoticeTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
+import { ToneMark } from "@/components/ui/tone-mark";
 import { textClip } from "@/lib/clipboard";
 import { applyDesktopUpdate, approveStart, checkForDesktopUpdate, checkForUpdate, continueUpdate, openDesktopUpdateDownload,
   pressUpdate, releaseNotesUrl, reloadByRequest, retryUpdate, setAutomaticUpdate, setDesktopAutomaticUpdate,
@@ -154,7 +158,7 @@ export function VersionLine() {
   const version = desktop
     ? t("update.appAndServerVersion", { app: desktop.version, server: APP_VERSION })
     : desktopShell() ? t("update.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
-  return <SettingRow id="setting-version" group label={t("settings.server.version")}>
+  return <SettingRow id="setting-version" group label={t("settings.server.version")} hint={desktop ? t("update.appUpdatesApart") : undefined}>
     <span data-version-line className="min-w-0 text-sm text-muted tabular-nums [overflow-wrap:anywhere] @min-[32rem]/setting-list:text-end">{version}</span>
   </SettingRow>;
 }
@@ -167,18 +171,13 @@ export function useOpenSettingsFromGear() {
 }
 
 export function UpdateSettingsTab() {
-  const { t } = useTranslation("panels");
-  if (!desktopShell()) return <ServerUpdateSettings />;
-  return <div data-settings-update className="space-y-8">
-    <section aria-labelledby="server-update-title">
-      <h4 id="server-update-title" className="m-0 mb-3 text-base font-semibold">{t("update.serverTitle")}</h4>
-      <ServerUpdateSettings nested />
-    </section>
-    <DesktopUpdateSettings />
+  return <div data-settings-update>
+    <ServerUpdateSettings desktop={!!desktopShell()} />
+    {desktopShell() && <DesktopUpdateSettings />}
   </div>;
 }
 
-function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
+function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const { card, automatic } = useUpdatePresentation();
@@ -187,67 +186,63 @@ function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
   const disabled = useWriteDisabled();
   const skills = useSkills().data?.skills;
   const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
-  // The release review names the candidate's targets. Otherwise show the installed bundled targets.
+  // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
   const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
-    ?? (skills ? ["alpacawork", ...SKILL_OFFERS.filter(offer => offer.from.kind === "bundled" && skills.find(each => each.name === offer.name)?.installed).map(offer => offer.name)] : null);
+    ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
   // A skill reads as Recommended skills shows it: what it is for, then its name, the one that is in the skills folder.
   const items = [{ key: "app", title: t("update.page.app"), name: null },
     ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, name: title ? name : null }; })];
-  if (status.data === undefined && statusFailure.failed)
-    return <ReadFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />;
-  if (status.data === undefined) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={4} /></SettingPlaceholder>;
-  const TargetsHeading = nested ? "h5" : "h4";
-  return <div data-settings-update={nested ? undefined : true} className="space-y-8">
-    <div>
-      <UpdateCard showCheck nested={nested} />
-      {automatic !== null && <SettingList className="mt-3">
-        <SettingRow id="automatic-update" label={nested ? t("update.automaticServer") : t("update.automatic")}>
+  const read = status.data !== undefined;
+  return <>
+    <SettingSection id="update-server" title={t(desktop ? "update.serverTitle" : "update.page.state")} spaced>
+      {read ? <UpdateCard showCheck /> : statusFailure.failed
+        ? <SettingFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
+        : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>}
+      {read && automatic !== null && <SettingList>
+        <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
           <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
             onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
         </SettingRow>
       </SettingList>}
-    </div>
-    <section>
-      <TargetsHeading className={cn("m-0", SETTING_HEADING)}>{t("update.page.targets")}</TargetsHeading>
-      <p className="m-0 mt-1 text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsNote")}</p>
-      {targets === null ? <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul" className="mt-2">
+    </SettingSection>
+    {/* They move together, so the version stands once, over them all. */}
+    {(read || !statusFailure.failed) && <SettingSection id="update-targets" title={t("update.page.targets")} note={t("update.page.targetsNote")} spaced
+      action={read && <span data-update-targets-version className="text-sm whitespace-nowrap text-muted tabular-nums">
+        {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>}>
+      {!read || targets === null ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul">
         {items.map(item => <li key={item.key} data-update-target={item.key}>
           <SettingRow id={`update-target-${item.key}`} group label={<span className="[word-break:auto-phrase]">{item.title}</span>}
-            hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined}>
-            <span className="text-sm whitespace-nowrap text-muted tabular-nums @min-[32rem]/setting-list:text-end">
-              {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
-          </SettingRow>
+            hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined} />
         </li>)}
       </SettingList>}
-      <p className="m-0 mt-3 text-xs text-soft [word-break:auto-phrase]">{t("update.page.handEdits")}</p>
-    </section>
-  </div>;
+      <FieldHint className="mt-0">{t("update.page.handEdits")}</FieldHint>
+    </SettingSection>}
+  </>;
 }
 
 function DesktopUpdateSettings() {
   const { t } = useTranslation("panels");
   const desktop = useDesktopUpdateState();
   const sending = useDesktopUpdateBusy();
-  return <section data-desktop-update-section aria-labelledby="desktop-update-title">
-    <h4 id="desktop-update-title" className="m-0 mb-3 text-base font-semibold">{t("update.desktop.title")}</h4>
+  return <div data-desktop-update-section><SettingSection id="desktop-update-title" title={t("update.desktop.title")} spaced>
     {desktop ? <>
       <DesktopUpdateCard desktop={desktop} sending={sending} />
-      {desktop.supportsAutoInstall && <SettingList className="mt-3">
+      {desktop.supportsAutoInstall && <SettingList>
         <SettingRow id="automatic-desktop-update" label={t("update.desktop.automatic")}>
           <Switch id="automatic-desktop-update" checked={desktop.automatic} disabled={sending}
             onCheckedChange={(enabled) => void setDesktopAutomaticUpdate(enabled)} />
         </SettingRow>
       </SettingList>}
     </> : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>}
-  </section>;
+  </SettingSection></div>;
 }
 
 function DesktopUpdateCard({ desktop, sending }: { desktop: DesktopUpdateState; sending: boolean }) {
   const { card: state } = presentDesktopUpdate(desktop);
   const card = useDesktopCard(desktop.version, state);
-  return <UpdateCardShell kind={state.kind} card={card} sending={sending} nested />;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} />;
 }
 
 function useDesktopCard(version: string, state: ReturnType<typeof presentDesktopUpdate>["card"]): Card {
@@ -291,15 +286,16 @@ function useDesktopCard(version: string, state: ReturnType<typeof presentDesktop
  * and its presses. Only the mark and the title take the warning colour; the words under them stay readable.
  */
 type Card = { tone: "ok" | "new" | "busy" | "warn" | "info"; title: string; from: string | null; to: string; body?: string;
-  action?: { label: string; run: () => void }; pause?: string };
-function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], checkOverdue: boolean): Card {
-  const { t } = useTranslation("panels");
+  action?: { label: string; run: () => void; aside?: boolean }; pause?: string };
+/** `check`: how the check for a newer version stands, where the card offers one. */
+function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], check: { overdue: boolean; at: string | null } | null): Card {
+  const { t, i18n } = useTranslation("panels");
   const now = APP_VERSION;
   switch (state.kind) {
-    case "current": return checkOverdue
-      ? { tone: "info", title: t("update.card.checkOverdue"), from: null, to: now,
-        action: { label: t("update.checkNow"), run: () => void checkForUpdate() } }
-      : { tone: "ok", title: t("update.card.latest"), from: null, to: now };
+    case "current": return {
+      ...check?.overdue ? { tone: "info", title: t("update.card.checkOverdue") } : { tone: "ok", title: t("update.card.latest") }, from: null, to: now,
+      ...check && { body: check.at ? t("update.card.checkedAt", { time: formatNoticeTime(check.at, i18n.language) }) : undefined,
+        action: { label: t("update.checkNow"), run: () => void checkForUpdate(), aside: !check.overdue } } };
     case "withdrawn": return { tone: "ok", title: t("update.card.latest"), from: null, to: now, body: t("update.card.withdrawn", { version: state.version }) };
     case "available":
     case "ready": {
@@ -329,47 +325,36 @@ function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], checkO
   }
 }
 
-const CARD_MARK: Record<Card["tone"], { icon: IconName; className: string }> = {
-  ok: { icon: "check", className: "bg-[color:color-mix(in_oklab,var(--done)_14%,transparent)] text-done" },
-  info: { icon: "info", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
-  new: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--changed)_14%,transparent)] text-changed" },
-  busy: { icon: "pending", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
-  warn: { icon: "warn", className: "bg-[color:color-mix(in_oklab,var(--warn)_14%,transparent)] text-warn" },
-};
-
 /** `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news. */
-export function UpdateCard({ quiet = false, showCheck = false, nested = false }: { quiet?: boolean; showCheck?: boolean; nested?: boolean }) {
+export function UpdateCard({ quiet = false, showCheck = false }: { quiet?: boolean; showCheck?: boolean }) {
   const { t } = useTranslation("panels");
-  const { card: state, checkOverdue } = useUpdatePresentation();
+  const { card: state, automatic, checkOverdue, checkedAt } = useUpdatePresentation();
   const sending = useUpdateLocal((local) => local.sending);
-  const card = useCard(state, showCheck && checkOverdue);
+  // A PC whose alpacawork this app does not update has nothing to check.
+  const card = useCard(state, showCheck && automatic !== null ? { overdue: checkOverdue, at: checkedAt } : null);
   if (quiet && (state.kind === "current" || state.kind === "withdrawn")) return null;
   const checkNotice = showCheck && checkOverdue && state.kind !== "current"
     ? <div className="col-span-full mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 [grid-row:5]">
       <p className="m-0 text-sm text-muted">{t("update.card.checkOverdue")}</p>
       <Button variant="outline" disabled={sending} onClick={() => void checkForUpdate()}>{t("update.checkNow")}</Button>
     </div> : null;
-  return <UpdateCardShell kind={state.kind} card={card} sending={sending} nested={nested}>{checkNotice}</UpdateCardShell>;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending}>{checkNotice}</UpdateCardShell>;
 }
 
-function UpdateCardShell({ kind, card, sending, nested, children }: {
-  kind: string; card: Card; sending: boolean; nested: boolean; children?: ReactNode;
+function UpdateCardShell({ kind, card, sending, children }: {
+  kind: string; card: Card; sending: boolean; children?: ReactNode;
 }) {
-  const mark = CARD_MARK[card.tone];
-  const Heading = nested ? "h5" : "h4";
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
   return <section data-update-card={kind} role="status" aria-live="polite"
     className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-box border border-line px-3 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
-    <span className={cn("grid size-9 place-items-center rounded-full [grid-area:mark] narrow:hidden", mark.className)}>
-      <Icon name={mark.icon} className={cn("size-4.5", card.tone === "busy" && "animate-spin-slow")} strokeWidth={2.25} /></span>
+    <ToneMark tone={card.tone} size="large" className="[grid-area:mark] narrow:hidden" />
     <div data-update-state className="contents">
       {/* Boxed to the title's capitals and the versions' baseline for the mark beside them; on a phone, where the mark
           stands in the title's line, the lines keep their whole height. */}
-      <div className="cap-box [grid-area:head] narrow:[text-box:normal]"><Heading className={cn("m-0 text-base font-semibold [word-break:auto-phrase]", card.tone === "warn" && "text-warn")}>
-        <TextMark className="me-2 hidden narrow:inline-grid"><span className={cn("grid size-6 place-items-center rounded-full", mark.className)}>
-          <Icon name={mark.icon} className={cn("size-3.5", card.tone === "busy" && "animate-spin-slow")} strokeWidth={2.5} /></span></TextMark>{card.title}</Heading>
+      <div className="cap-box [grid-area:head] narrow:[text-box:normal]"><h3 className={cn("m-0 text-base font-semibold [word-break:auto-phrase]", card.tone === "warn" && "text-warn")}>
+        <TextMark className="me-2 hidden narrow:inline-grid"><ToneMark tone={card.tone} /></TextMark>{card.title}</h3>
         {/* Running text, not a flex line, so the box above trims its last line and a wrapped line keeps its leading. */}
         <p className="m-0 mt-0.5 text-sm text-muted tabular-nums">
           {card.to && <span className="me-2 whitespace-nowrap">alpacawork {card.from ? <>{card.from}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3.5" /></TextMark><span className="font-semibold text-ink">{card.to}</span></> : card.to}</span>}
@@ -388,6 +373,6 @@ function UpdateCardShell({ kind, card, sending, nested, children }: {
 /** A card's press: the way forward in ink, a step aside (put off) outlined; held while its answer is awaited. */
 function CardPress({ card, sending }: { card: Card; sending: boolean }) {
   const action = card.action!;
-  return <Button data-update-action className={BUSY_PRESS}
+  return <Button data-update-action variant={action.aside ? "outline" : undefined} className={BUSY_PRESS}
     aria-disabled={sending || undefined} onClick={() => { if (!sending) action.run(); }}>{action.label}</Button>;
 }

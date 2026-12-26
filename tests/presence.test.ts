@@ -168,7 +168,7 @@ describe('presence', () => {
   test('quiet time crosses midnight in the saved time zone and takes priority', () => {
     let elapsed = 0;
     const presence = new Presence(() => elapsed);
-    const values = { ...settings(), 'push.quiet': true, 'push.timeZone': 'Asia/Tokyo' };
+    const values = { ...settings(), 'push.quiet': true, timezone: 'Asia/Tokyo' };
     const start = at('2026-10-14T14:00:00.000Z'); // 23:00 in Tokyo
     presence.report({ screen: 'A', seq: 1, touchSeq: 1, touchedAgo: 0, hiddenAgo: null });
     assert.equal(quietEnd(start, values), at('2026-10-14T23:00:00.000Z'));
@@ -182,7 +182,7 @@ describe('presence', () => {
 
   test('manual mute overrides presence and extends through an overlapping quiet interval', () => {
     const presence = new Presence();
-    const values = { ...settings(), 'push.quiet': true, 'push.timeZone': 'UTC',
+    const values = { ...settings(), 'push.quiet': true, timezone: 'UTC',
       'push.mutedUntil': '2026-10-14T23:00:00.000Z' };
     const start = at('2026-10-14T21:00:00.000Z');
     presence.report({ screen: 'A', seq: 1, touchSeq: 1, touchedAgo: 0, hiddenAgo: null });
@@ -191,7 +191,7 @@ describe('presence', () => {
 
   test('resuming during quiet hours takes effect now and the next interval still runs', () => {
     const presence = new Presence();
-    const values = { ...settings(), 'push.quiet': true, 'push.timeZone': 'UTC',
+    const values = { ...settings(), 'push.quiet': true, timezone: 'UTC',
       'push.quietResumedUntil': '2026-10-15T08:00:00.000Z' };
     assert.equal(presence.status(values, at('2026-10-14T23:00:00Z')).state, 'away');
     assert.deepEqual(presence.status(values, at('2026-10-15T22:00:00Z')),
@@ -200,7 +200,7 @@ describe('presence', () => {
 
   test('daylight saving gaps and repeated hours use the next local occurrence', () => {
     const values = { ...settings(), 'push.quiet': true, 'push.quietFrom': '22:00',
-      'push.quietTo': '02:30', 'push.timeZone': 'America/New_York' };
+      'push.quietTo': '02:30', timezone: 'America/New_York' };
     assert.equal(quietEnd(at('2027-03-14T06:00:00Z'), values), at('2027-03-14T07:30:00Z'));
     assert.equal(morningUntil(at('2027-03-13T15:00:00Z'), values), at('2027-03-14T07:30:00Z'));
     assert.equal(nextLocalTime(at('2027-11-07T05:45:00Z'), '01:30', 'America/New_York'),
@@ -213,7 +213,7 @@ for (const [clock, day, zone, offset] of [['23:30', 17, 'Asia/Tokyo', '+09:00'],
   ['11:00', 17, 'Asia/Tokyo', '+09:00'], ['00:30', 16, 'America/New_York', '-04:00']] as const) {
   test(`morning pause chooses the next 11:00 at ${clock} in ${zone}`, () => {
     const values = { ...settings(), 'push.quiet': true, 'push.quietFrom': '23:00',
-      'push.quietTo': '11:00', 'push.timeZone': zone };
+      'push.quietTo': '11:00', timezone: zone };
     const start = at(`2026-10-16T${clock}:00${offset}`);
     const end = at(`2026-10-${day}T11:00:00${offset}`);
     assert.equal(morningUntil(start, values), end);
@@ -225,7 +225,7 @@ for (const [clock, day, zone, offset] of [['23:30', 17, 'Asia/Tokyo', '+09:00'],
 }
 
 test('default morning pause uses the next 08:00 even before dawn', () => {
-  const values = { ...settings(), 'push.quiet': false, 'push.timeZone': 'Asia/Tokyo' };
+  const values = { ...settings(), 'push.quiet': false, timezone: 'Asia/Tokyo' };
   assert.equal(morningUntil(at('2026-10-15T15:30:00Z'), values), at('2026-10-15T23:00:00Z'));
   assert.equal(morningUntil(at('2026-10-15T23:00:00Z'), values), at('2026-10-16T23:00:00Z'));
 });
@@ -233,7 +233,7 @@ test('default morning pause uses the next 08:00 even before dawn', () => {
 test('manual pause, quiet interval and resume exemption use the same continuous end', () => {
   const presence = new Presence();
   const values = { ...settings(), 'push.quiet': true, 'push.quietFrom': '23:00',
-    'push.quietTo': '11:00', 'push.timeZone': 'Asia/Tokyo',
+    'push.quietTo': '11:00', timezone: 'Asia/Tokyo',
     'push.quietResumedUntil': '2026-10-16T02:00:00.000Z' };
   const start = at('2026-10-15T15:30:00Z'); // 00:30 JST, resumed during this quiet interval
   assert.equal(presence.status(values, start).state, 'away');
@@ -248,7 +248,7 @@ test('manual pause, quiet interval and resume exemption use the same continuous 
 test('a DST gap can connect consecutive daily quiet intervals until an actual resume', () => {
   const presence = new Presence();
   const values = { ...settings(), 'push.quiet': true, 'push.quietFrom': '03:00',
-    'push.quietTo': '02:30', 'push.timeZone': 'America/New_York',
+    'push.quietTo': '02:30', timezone: 'America/New_York',
     'push.mutedUntil': '2027-03-13T08:45:00.000Z' };
   // 02:45 EST: the manual pause reaches today's quiet interval. Tomorrow's 02:30
   // shifts to 03:30 EDT, which is already inside the following quiet interval.

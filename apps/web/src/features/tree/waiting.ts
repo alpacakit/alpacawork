@@ -1,8 +1,22 @@
-import { homeRowAt } from "@alpacawork/contract";
+import { homeRowAt, type HomeSection } from "@alpacawork/contract";
 import type { Task, WorkspaceInfo } from "@/data/types";
 
 /** A task the home list lists, with its row there; null: a loaded page lists it. */
 export type Listed = { task: Task; row: WorkspaceInfo["home"][number] | null; dated?: boolean };
+
+/**
+ * The home list's rows by the section they are drawn in, for the list and for the reader that goes on through it. What
+ * stopped waits for the person too: it stands with the reviews, and keeps its own row for its reason icon.
+ */
+export function listedSections(rows: WorkspaceInfo["home"], byId: ReadonlyMap<string, Task>): Record<Exclude<HomeSection, "error">, Listed[]> {
+  const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
+  for (const row of rows) {
+    const task = byId.get(row.taskId);
+    if (task) listed[row.section].push({ task, row });
+  }
+  const { error, ...sections } = listed;
+  return { ...sections, review: [...error, ...sections.review] };
+}
 
 /** When a waiting row began to wait. */
 export const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);

@@ -98,7 +98,7 @@ for (const config of ['.claude']) test(`skills update with the real writer links
       assert.equal(readlinkSync(join(linked, 'alpacawork')), join(home, '.agents/skills/alpacawork'));
       assert.equal(readFileSync(join(linked, 'alpacawork/SKILL.md'), 'utf8'), 'Synthetic skill');
       assert.equal(readFileSync(join(linked, 'alpacawork-betterquality/SKILL.md'), 'utf8'), 'my own copy');
-      assert(kept.stderr.includes(join(linked, 'alpacawork-betterquality') + (lang === 'ja' ? '：リンク未作成・既存の内容を保持' : ': Link not created; existing content preserved')), kept.stderr);
+      assert(kept.stderr.includes(join(linked, 'alpacawork-betterquality') + (lang === 'ja' ? ': リンク未作成・既存の内容を保持' : ': Link not created; existing content preserved')), kept.stderr);
       skillWriteResultSchema.parse(JSON.parse(kept.stdout));
     }
     rmSync(join(linked, 'alpacawork-betterquality'), { recursive: true });

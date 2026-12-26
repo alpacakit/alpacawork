@@ -27,8 +27,8 @@
   "deploy": {
     "accepted": "Deployment accepted: {{opId}}",
     "overwrite": {
-      "noRestore": "After skill overwrite starts, backups cannot restore the previous application.",
-      "switch": "Switch while Runs continue when DB and execution FORMAT match. Otherwise retry after all Runs finish."
+      "noRestore": "After skill overwrite starts, backups cannot restore the previous version.",
+      "switch": "If the DB and the format used with agents stay the same, the switch happens while agents keep running. If the version changes them, run the command again after every agent has finished."
     },
     "preview": "Destination: {{workspace}}\n{{current}} → {{target}}\nConfirmation: {{confirmation}}"
   },
@@ -39,13 +39,13 @@
     "coordinator": "Coordinator",
     "cpu": "CPU at {{percent}}% for {{minutes}} minutes",
     "disk": "{{gigabytes}} GB disk free",
-    "heaviest_one": "Heaviest: {{tasks}} ({{count}} run)",
-    "heaviest_other": "Heaviest: {{tasks}} ({{count}} runs)",
-    "memory": "{{percent}}% memory free for {{minutes}} minutes",
-    "noRuns": "No runs in progress",
+    "heaviest_one": "Heaviest: {{tasks}} ({{count}} agent)",
+    "heaviest_other": "Heaviest: {{tasks}} ({{count}} agents)",
+    "memory": "Memory at {{percent}}% for {{minutes}} minutes",
+    "noRuns": "No agents working",
     "partSeparator": "; ",
     "taskSeparator": ", ",
-    "title": "This machine is under heavy load"
+    "title": "This PC is under heavy load"
   },
   "push": {
     "automationConsecutiveFailures": "Turned off after failing 3 times in a row.",
@@ -53,7 +53,7 @@
     "automationFailed": "{{automation}} failed",
     "automationFailureAction": "Open the automation to see why it failed.",
     "automationOff": "{{automation}} turned off",
-    "groupTitle": "{{updateCount}} updates",
+    "groupTitle": "{{updateCount}} notifications",
     "reason": {
       "blocked": {
         "body": "Could not start the agent. Check why",
@@ -89,6 +89,11 @@
       }
     },
     "withReport": "{{label}}: {{reportTitle}}"
+  },
+  "roleName": {
+    "owner": "Owner",
+    "member": "Member",
+    "agent": "Agent"
   },
   "serviceCommands": {
     "alreadyRunning": "alpacawork is already running.",
@@ -155,7 +160,7 @@
       "overwrite": "Overwrite",
       "releases": "Releases",
       "resume": "Resume",
-      "service": "Service",
+      "service": "Auto-start",
       "skill": "Skills",
       "warning": "Warning"
     },
@@ -168,7 +173,14 @@
       "replace": "overwrite"
     },
     "skills": {
-      "baseMissing": "The alpacawork skill was not found. Run alpacawork setup with the same HOME as this server, then try again."
+      "baseMissing": "The alpacawork skill was not found. Run alpacawork setup with the same HOME as this server, then try again.",
+      "locked": "Other work on the skills folder was in progress. Try again after a while.",
+      "notPlaced": "The installer finished, but the skill files were not placed.",
+      "error": "Error: {{message}}",
+      "toolNoNpm": "{{step}}: npm was not found on this server.",
+      "toolTimeout": "{{step}}: it did not finish in time.",
+      "toolFailed": "{{step}}: it ended with an error.",
+      "toolMissing": "{{step}}: it finished, but this server cannot find the {{command}} command. Check where npm installs global commands."
     },
     "skillWriteFailed": "Could not overwrite the skill. Fix the cause shown in the log, then run alpacawork setup again.",
     "startFailure": {

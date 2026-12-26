@@ -145,9 +145,10 @@ const groups: Readonly<Record<string, string>> = {
   'scoped-settings': 'The settings a project can decide for itself',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
-  sdk: 'External SDK task and run operations',
+  sdk: 'External SDK task, run, and settings operations',
   'sdk task': 'External SDK task operations',
   'sdk run': 'External SDK run operations',
+  'sdk settings': 'External SDK settings operations',
 };
 
 /** CLI write contract; server operation IDs remain mandatory. Offline stop-local has its own explicit UUID. */
@@ -220,6 +221,8 @@ const exclusionsHelp = 'One rule per line, written as in a .gitignore: *.tsv for
 /** The settings a person or the coordinator changes from the command line (settings get, settings set). */
 const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}). ai.language: the language the AI replies to the user in, ` +
   'a BCP 47 tag such as ja-JP, or null while none is chosen; the screen does not show it. ' +
+  'timezone: an IANA time zone such as Asia/Tokyo, used by automations whose config names none, the day the AI limit counts and quiet hours; ' +
+  'the time zone of the server\'s computer until one is chosen. ' +
   'The others are the screen\'s theme and notification choices, as settings get lists them.';
 
 /** The settings under `scoped`: decided workspace-wide, and by a project for itself and the projects below it. */
@@ -662,6 +665,11 @@ const definitions = {
     { cli: false, mcp: false, output: sdkCommandOutputs.taskList }),
   'sdk/run/get': command('read', 'Read one AI run in SDK shape', sdkCommandInputs.runGet,
     [text('runId', 'Run ID')], { cli: false, mcp: false, output: sdkCommandOutputs.runGet }),
+  'sdk/settings/get': command('read', 'Read the workspace settings in SDK shape', sdkCommandInputs.settingsGet,
+    [], { cli: false, mcp: false, output: sdkCommandOutputs.settingsGet }),
+  'sdk/settings/set': command('write', 'Change workspace settings via the external SDK', sdkCommandInputs.settingsSet,
+    [text('timezone', 'IANA time zone'), text('language', 'Screen language')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.settingsSet }),
   'automation/types': command('read', 'Write SDK types and complete examples to a directory', emptyInput,
     [text('dir', 'Local destination directory', { local: true })], { output: z.strictObject({ declarations: automationDeclarationsSchema,
       examples: z.array(z.strictObject({ name: z.string(), files: automationBundleSchema })) }) }),
@@ -695,7 +703,10 @@ const definitions = {
   'automation/try': command('write', 'Try an automation with a confirmed preview', automationProgramInputs.try,
     [automationId, text('previewHash', 'Hash returned by preview'), text('event', 'Choose a recent event'),
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
-    { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
+    { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema),
+      help: help('The test run acts for real: it can create and request tasks, send to destinations and call AI. ' +
+        'Pass the preview.hash from automation preview --automation <id>, then read the outcome with automation run get. ' +
+        'When the edit approval is manual, only a person tests a new version that declares uses.coordinator.') }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
     [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
@@ -706,7 +717,8 @@ const definitions = {
     { output: automationPullResultSchema }),
   'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
     [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason],
-    { output: automationProgramViewResultSchema }),
+    { output: automationProgramViewResultSchema,
+      help: help('When the edit approval of the automation is manual, only a person enables a version other than the one enabled last.') }),
   'automation/approval/set': command('write', 'Choose how edited versions of one automation are applied', automationProgramInputs.approvalSet,
     [automationId, text('expectedHash', 'Current hash returned by automation get'),
       text('approval', 'manual (a person enables edits), auto (saved edits apply while running), or inherit (use the project\'s or workspace\'s setting)'),
@@ -1086,7 +1098,6 @@ const definitions = {
     text('key', 'Setting key, as settings get lists it'),
     text('value', 'New value: text, a number, true, false, or null', { jsonScalar: true }),
     text('expectedRevision', 'Current revision: revision for the person\'s own settings, scoped.revision for a key listed under scoped'),
-    text('timeZone', 'Browser time zone'),
     text('project', 'Project to decide the value for (a key under scoped; workspace-wide when omitted)'),
     text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)'),
   ], { output: settingsResultSchema, help: help(settingsHelp, scopedSettingsHelp,

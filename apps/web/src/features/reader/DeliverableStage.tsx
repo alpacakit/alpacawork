@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { originalUrl, pageUrl } from "@/data/task-file-url";
 import { baseName } from "@/domain/task-files";
 import { decodeText } from "@/domain/text-bytes";
@@ -21,7 +21,7 @@ import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { deskSourceSlot } from "../inbox/desk-tabs";
 import { openInboxCheck, openInboxDeliverableHtml, type OpenItemOptions } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useDeliverableBytes, useDeliverableFrameState, useDeliverableRead, useDeliverableReviews } from "./deliverable-data";
+import { useDeliverableBytes, useDeliverableFrameState, useDeliverableRead, useDeliverableReviews, useFrameDrawable } from "./deliverable-data";
 import {
   classifyDeliverablePart,
   compareSlideSide,
@@ -204,6 +204,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
     taskId,
     chosen,
   } = frame;
+  // In a check the stage is drawn once its frame is here (useCheckReading).
+  useHoldsOpening(!useFrameDrawable(presentation === "embedded" ? null : { id, version, against: againstOverride, part: label, show: modeOverride }));
   const earlier = isComparing && pair?.earlier && isDeliverableMediaPart(pair.earlier.part) ? pair.earlier : null;
   const earlierFrame = useDeliverableRead(deliverableFrame, { id, version: String(earlier?.version ?? "") }, !!earlier, { task: taskId });
 

@@ -151,6 +151,124 @@ export function afterDrawn(task: (lead: number) => void, moves: readonly Animati
   return () => cancel();
 }
 
+/** How far back `scroller` has to go from where it stands once what it holds is `shrink` px shorter. */
+export const scrollLost = (scroller: Element, shrink: number): number =>
+  scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
+
+/** The carries under way on each scroller. */
+const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: () => boolean }>>();
+/** Where each watched scroller was left: where it stood as the watch began, or where a carry or a hand has it since. */
+const carriedTo = new WeakMap<Element, number>();
+
+/** How far scripts have scrolled each scroller to keep what is read where it stands (`keepScroll`), in all. */
+const keptBy = new WeakMap<Element, number>();
+export const keptScroll = (scroller: Element): number => keptBy.get(scroller) ?? 0;
+
+/**
+ * Scrolls `scroller` to `top` so that what is read stays where it stands. Nothing is seen to move, so it is no step of
+ * reading (`followReading` leaves it out) and no hand's scroll (`onHandScroll`). `from` is where it was seen to stand,
+ * when that is not where it stands now.
+ */
+export function keepScroll(scroller: HTMLElement, top: number, from = scroller.scrollTop): void {
+  scroller.scrollTop = top;
+  keptBy.set(scroller, keptScroll(scroller) + scroller.scrollTop - from);
+  carriedTo.set(scroller, scroller.scrollTop);
+}
+
+/** What tells that the hand has taken a scroll over. */
+const HAND = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+/** The frames in a row a smooth scroll may stand short of its place before it is taken to be over. */
+const STOOD_FRAMES = 30;
+const headed = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Scrolls `scroller` to where `to` says a thing stands in it, and lands on it. A smooth scroll is aimed at one place and
+ * any write by a script calls it off, so it is aimed again when the place moves (what is above it grew or shrank) and
+ * when what is read was kept meanwhile (`keepScroll`). The hand takes it over.
+ */
+export function scrollToward(scroller: HTMLElement, to: () => number, behavior: ScrollBehavior): void {
+  headed.get(scroller)?.();
+  let aim = to(), kept = keptScroll(scroller), at = scroller.scrollTop, stood = 0;
+  scroller.scrollTo({ top: aim, behavior });
+  if (behavior !== "smooth") return;
+  const key = {};
+  let cancel = () => {};
+  const stop = () => {
+    cancel();
+    headed.delete(scroller);
+    for (const type of HAND) scroller.removeEventListener(type, stop);
+  };
+  const follow = () => {
+    const now = to();
+    if (Math.abs(now - aim) >= 1 || keptScroll(scroller) !== kept) {
+      [aim, kept, stood] = [now, keptScroll(scroller), 0];
+      scroller.scrollTo({ top: aim, behavior });
+    } else {
+      stood = scroller.scrollTop === at ? stood + 1 : 0;
+      const end = Math.min(aim, scroller.scrollHeight - scroller.clientHeight);
+      if (Math.abs(scroller.scrollTop - end) < 1 || stood > STOOD_FRAMES) { stop(); return; }
+    }
+    at = scroller.scrollTop;
+    cancel = scheduleFrame(key, "write", follow);
+  };
+  headed.set(scroller, stop);
+  for (const type of HAND) scroller.addEventListener(type, stop, { passive: true });
+  cancel = scheduleFrame(key, "write", follow);
+}
+
+/**
+ * Calls `moved` each time `scroller` is scrolled by other than a carry (`carryScroll`, `keepScroll`), as by hand, with
+ * how far back (up) all that has taken it since now. Returns a way to stop watching.
+ */
+export function onHandScroll(scroller: HTMLElement, moved: (back: number) => void): () => void {
+  carriedTo.set(scroller, scroller.scrollTop);
+  let back = 0;
+  return subscribeScroll(scroller, (_target, top) => {
+    const by = carriedTo.get(scroller)! - top;
+    if (Math.abs(by) < 1) return;
+    carriedTo.set(scroller, top);
+    moved(back += by);
+  });
+}
+
+/**
+ * Carries `scroller` back along a move that shortens what it holds by `shrink` px, leaving it less to scroll than where
+ * it stands: on each frame, by its share of what is still left that the move has gone (`progress`, 0 to 1) since the
+ * frame before. What is left (`left`, how far back to go once all is `shorter` px shorter) is asked each time, from
+ * where the scroller stands then: what it holds may be laid out or let go while the move goes, and it may be scrolled by
+ * hand. Moves under way together on one scroller take back one sum between them, each by its own part of it: each keeps
+ * its height until it is no longer `live`, so it counts until then. Goes on while `live` says so, up to the move's end.
+ */
+export function carryScroll(key: object, scroller: Element, { shrink, progress, left, moveTo, live }: {
+  shrink: number; progress: () => number; left: (shorter: number) => number; moveTo: (top: number) => void;
+  live: () => boolean;
+}): void {
+  const all = carries.get(scroller) ?? new Set();
+  carries.set(scroller, all);
+  const own = { shrink, done: progress(), live };
+  all.add(own);
+  const follow = () => {
+    if (!live()) return;
+    const gone = progress();
+    if (gone > own.done) {
+      let shorter = 0, owed = 0;
+      for (const each of all) {
+        if (!each.live()) { all.delete(each); continue; }
+        shorter += each.shrink;
+        owed += each.shrink * (1 - each.done);
+      }
+      const rest = left(shorter);
+      if (rest >= 1 && owed > 0) {
+        moveTo(scroller.scrollTop - rest * Math.min(1, own.shrink * (gone - own.done) / owed));
+        carriedTo.set(scroller, scroller.scrollTop);
+      }
+      own.done = gone;
+    }
+    if (gone < 1) scheduleFrame(key, "write", follow);
+  };
+  scheduleFrame(key, "write", follow);
+}
+
 /** Starts `moves`, which first draw what they take over from for `lead` ms, at `now`, where that one stands. */
 export function takeOver(moves: readonly Animation[], now: number, lead: number): void {
   for (const move of moves) move.startTime = now;

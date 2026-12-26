@@ -14,7 +14,7 @@ const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 
 function skillsPayload(
-  overrides: Partial<Record<SkillName, { installed?: boolean; installedAt?: string | null }>> = {},
+  overrides: Partial<Record<SkillName, Partial<SkillsResponse["skills"][number]>>> = {},
   job: SkillJob | null = null,
 ): SkillsResponse {
   return {
@@ -24,7 +24,8 @@ function skillsPayload(
       name: offer.name,
       installed: overrides[offer.name]?.installed ?? true,
       available: offer.from.kind === "bundled" ? "yes" : "unknown",
-      claudeLink: "ok",
+      claudeLink: overrides[offer.name]?.claudeLink ?? "ok",
+      updatesWithApp: overrides[offer.name]?.updatesWithApp ?? offer.from.kind === "bundled",
       installedAt: offer.from.kind === "repo"
         ? (overrides[offer.name] && "installedAt" in overrides[offer.name]! ? overrides[offer.name]!.installedAt! : OLD)
         : null,
@@ -71,6 +72,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
         // First run: partial failure (agent-browser succeeds, agent-desktop fails).
         const runningJob: SkillJob = {
           id: "bulk-1",
+          press: "update",
           finished: false,
           items: [
             { name: "agent-browser", state: "installing" },
@@ -84,6 +86,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
           "alpacawork-modelpickoptimizer": { installed: false },
         }, {
           id: "bulk-1",
+          press: "update",
           finished: true,
           items: [
             { name: "agent-browser", state: "done" },
@@ -95,6 +98,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
       // Second run (retry failed): succeeds.
       const finishedJob: SkillJob = {
         id: "bulk-2",
+          press: "update",
         finished: true,
         items: [{ name: "agent-desktop", state: "done" }],
       };
@@ -118,7 +122,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   // Click Update all -> POST includes ONLY agent-browser and agent-desktop.
   fireEvent.click(updateAll);
   await waitFor(() => expect(postedBodies).toHaveLength(1));
-  expect(postedBodies[0]).toEqual({ names: ["agent-browser", "agent-desktop"] });
+  expect(postedBodies[0]).toEqual({ press: "update", names: ["agent-browser", "agent-desktop"] });
 
   // While running, agent-browser is updating and agent-desktop is waiting.
   await waitFor(() => {
@@ -146,9 +150,9 @@ test("Update all sends only behind installed repository skills, tracks progress,
   // Retry posts only the failed skill; done, no update is left and its row says it is up to date.
   fireEvent.click(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") }));
   await waitFor(() => expect(postedBodies).toHaveLength(2));
-  expect(postedBodies[1]).toEqual({ names: ["agent-desktop"] });
+  expect(postedBodies[1]).toEqual({ press: "update", names: ["agent-desktop"] });
   await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-desktop"]')!.textContent).toContain(i18n.t("panels:settings.skills.upToDate")));
-  expect(successSpy.mock.calls).toEqual([[i18n.t("panels:settings.skills.finished.update", { name: i18n.t("setup:skills.items.agent-desktop.title") })]]);
+  expect(successSpy.mock.calls).toEqual([[i18n.t("panels:settings.skills.press.update.finished", { name: i18n.t("setup:skills.items.agent-desktop.title") })]]);
   expect(container.querySelector("[data-skills-bulk]")).toBeNull();
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
   expect(fetchMock).toHaveBeenCalled();
@@ -177,10 +181,10 @@ test("leaves a single update to its row, and shows update-specific failure text 
     return found!;
   });
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
-  const btn = within(row).getByRole("button", { name: i18n.t("panels:settings.skills.update") });
+  const btn = within(row).getByRole("button", { name: i18n.t("panels:settings.skills.press.update.label") });
   await act(async () => { fireEvent.click(btn); });
   await waitFor(() => {
-    expect(screen.getByText(i18n.t("panels:settings.skills.updateFailedRequest"))).toBeTruthy();
+    expect(screen.getByText(i18n.t("panels:settings.skills.press.update.notStarted"))).toBeTruthy();
   });
 });
 
@@ -191,7 +195,7 @@ test("says before the press that installing a skill also puts a tool on the PC, 
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.endsWith("/api/skills/latest")) return json(latestPayload);
     if (url.endsWith("/api/skills/install")) {
-      const job: SkillJob = { id: "single-1", finished: true, items: [{ name: "agent-browser", state: "done" }] };
+      const job: SkillJob = { id: "single-1", press: "install", finished: true, items: [{ name: "agent-browser", state: "done" }] };
       payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW } }, job);
       return json({ job });
     }
@@ -200,10 +204,52 @@ test("says before the press that installing a skill also puts a tool on the PC, 
   });
 
   const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
-  const install = await screen.findByRole("button", { name: i18n.t("panels:settings.skills.install") });
+  const install = await screen.findByRole("button", { name: i18n.t("panels:settings.skills.press.install.label") });
   expect(container.querySelector('[data-settings-skill="agent-browser"]')!.textContent).toContain(i18n.t("setup:skills.from.tool"));
   fireEvent.click(install);
   await waitFor(() => expect(successSpy.mock.calls).toEqual([
-    [i18n.t("panels:settings.skills.finished.install", { name: i18n.t("setup:skills.items.agent-browser.title") })],
+    [i18n.t("panels:settings.skills.press.install.finished", { name: i18n.t("setup:skills.items.agent-browser.title") })],
   ]));
+});
+
+test("asks before replacing a skill placed by hand, and sends the take-over only once confirmed", async () => {
+  const posted: unknown[] = [];
+  vi.spyOn(notify, "success").mockImplementation(() => "");
+  let payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW }, "alpacawork-modelpickoptimizer": { updatesWithApp: false } });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
+    if (url.endsWith("/api/skills/install")) {
+      posted.push(JSON.parse(String(init!.body)));
+      const job: SkillJob = { id: "take-1", press: "takeOver", finished: true, items: [{ name: "alpacawork-modelpickoptimizer", state: "done" }] };
+      payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW } }, job);
+      return json({ job });
+    }
+    if (url.endsWith("/api/skills")) return json(payload);
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+
+  render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  const press = () => screen.findByRole("button", { name: i18n.t("panels:settings.skills.press.takeOver.label") });
+  fireEvent.click(await press());
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("/home/user/.agents/skills/alpacawork-modelpickoptimizer");
+  fireEvent.click(within(dialog).getByRole("button", { name: i18n.t("panels:settings.skills.replace.cancel") }));
+  expect(posted).toEqual([]);
+  fireEvent.click(await press());
+  fireEvent.click(await screen.findByRole("button", { name: i18n.t("panels:settings.skills.replace.takeOver.confirm") }));
+  await waitFor(() => expect(posted).toEqual([{ press: "takeOver", names: ["alpacawork-modelpickoptimizer"] }]));
+  await waitFor(() => expect(screen.queryByRole("button", { name: i18n.t("panels:settings.skills.press.takeOver.label") })).toBeNull());
+});
+
+test("does not call the installed day unrecorded while an update has it cleared", async () => {
+  const job: SkillJob = { id: "run-1", press: "update", finished: false, items: [{ name: "agent-browser", state: "installing" }] };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    return json(url.endsWith("/api/skills/latest") ? latestPayload
+      : skillsPayload({ "agent-browser": { installedAt: null }, "agent-desktop": { installedAt: NEW } }, job));
+  });
+  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  await waitFor(() => expect(container.querySelector('[data-skill-state="undated"] [data-skill-working]')).not.toBeNull());
+  expect(container.textContent).not.toContain(i18n.t("panels:settings.skills.standing.undated"));
 });

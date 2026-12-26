@@ -10,7 +10,7 @@ type Completion = NonNullable<Extract<UpdateStatus, { kind: "managed" }>["comple
 
 const opId = "b68c3dd3-1653-4f2e-826d-e2803d59cf49";
 const status = (completion: Completion): UpdateStatus =>
-  ({ kind: "managed", automatic: true, checkOverdue: false, completion, phase: { kind: "available",
+  ({ kind: "managed", automatic: true, checkOverdue: false, checkedAt: null, completion, phase: { kind: "available",
     candidateId: "next", version: "0.2.2", requiresNoRuns: false, runs: 0 } });
 
 beforeAll(() => startI18n());

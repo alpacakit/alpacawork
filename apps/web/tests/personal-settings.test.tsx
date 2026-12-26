@@ -269,7 +269,7 @@ test('the workspace-wide automation review asks for a reason before it is saved,
   server.reply('/api/commands/scoped-settings/set', { body: JSON.stringify({ expectedRevision: 3, values: { 'limits.automatic_per_placement': 5 } }) });
   fireEvent.change(box, { target: { value: '9' } });
   fireEvent.keyDown(box, { key: 'Enter' });
-  expect(await screen.findByText(/changed to “5 requests” while you were editing/)).toBeTruthy();
+  expect(await screen.findByText(/changed to "5 requests" while you were editing/)).toBeTruthy();
   fireEvent.blur(box);
   expect([box.value, server.sets.length]).toEqual(['9', 4]);
   fireEvent.click(screen.getByRole('button', { name: 'Load the latest' }));

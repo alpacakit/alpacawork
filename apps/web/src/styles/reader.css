@@ -9,6 +9,13 @@
       transition-timing-function: var(--ease-in-out);
     }
   }
+  /* With the keyboard up, the row over the input can reach a low sheet's header. The header ends where that row begins, so
+   * its controls neither show between the row's nor take a press meant for them. A task's header holds the sheet's grip;
+   * the other headers stand under it. */
+  :root[data-keyboard-up] [data-task-sheet]:not([data-sheet-held]) :is(.reader-heading, .reader-header:not(.reader-heading *)) {
+    clip-path: inset(0 0 max(0px, 100% - (var(--sheet-rest, 100dvh) - var(--over-header, 0px) - var(--coordinator-foot))));
+  }
+  :root[data-keyboard-up] [data-sheet-handle] ~ .reader-header { --over-header: --spacing(3); }
   /* A turn row's line above it, the same in the checks and the deliverables. */
   :is([data-turn-check-index], [data-deliverable-turns]) [data-turn-index-list] > li + li,
   .turn-index-footer {

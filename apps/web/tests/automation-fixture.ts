@@ -44,11 +44,11 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
 export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLimit"] = null) => ({ automations, aiLimit });
 
 /** Puts the directory and each automation window's separate reads in the cache. */
-export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}) {
+export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}, more = false) {
   queryClient.setQueryData(["automations", data.info.root, data.info.automationsVersion],
     { ...list, automations: list.automations.map(listRowFromAutomation) });
   for (const one of list.automations) seedOne(data, one);
-  for (const [id, each] of Object.entries(runs)) queryClient.setQueryData(["automation-runs", data.info.root, id, data.info.automationsVersion, madeTasksKey(data.tasks, id)], each);
+  for (const [id, each] of Object.entries(runs)) queryClient.setQueryData(["automation-runs", data.info.root, id, data.info.automationsVersion, madeTasksKey(data.tasks, id)], { runs: each, more });
 }
 
 /** Puts the runs of several automations where the reads that ask the server for `ask` find them, such as `limit=50`. */
@@ -72,6 +72,6 @@ export const serverPreview = (ref: string, reason: string, intents: unknown[] = 
 
 /** A run as the server answers it. */
 export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "a".repeat(64), activationRevision: null,
-  event: { kind: "signal", action: null, ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
+  event: { kind: "signal", action: null, ref: `s${number}`, manual: false }, startedBy: null, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
   startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, condition: null, summary: "did it",
   report: null, notify: false, delivery: null, error: null, operations: [], output: [] });

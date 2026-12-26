@@ -114,8 +114,10 @@ export function useBottomSheet(options: SheetOptions) {
           };
           const fall = falling.current = fallSheet(frame.current!, speed);
           if (!fall) return close();
-          // Closed once the fall is on the screen, or as the next press lands if that comes first (a browser takes input
-          // ahead of a frame): what that press opens then comes after the closing, not under it.
+          // Closed once the fall is on the screen and its start is told here: the copy that takes it over goes on from that
+          // start, and a sheet slow to draw is told of it later than two frames, already falling. Or as the next press
+          // lands if that comes first (a browser takes input ahead of a frame): what that press opens then comes after
+          // the closing, not under it.
           let due = true;
           const finish = () => {
             if (!due) return;
@@ -125,7 +127,7 @@ export function useBottomSheet(options: SheetOptions) {
             if (falling.current === fall) close();
           };
           addEventListener("pointerdown", finish, true);
-          afterPaint(finish);
+          afterPaint(() => void fall.motion.ready.then(finish, finish));
           return;
         }
         // Keep a short sheet content-sized when a downward nudge settles at the same height.
