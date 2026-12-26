@@ -86,8 +86,8 @@ export const config = {
 | 確認待ち・完了・中止・エラーから再開した | `task` | `{ action: 'doing', from: ['waiting', 'done', 'stopped', 'error'] }` |
 | あなたかコーディネーターが依頼した | `request` | `{ by: ['user', 'coordinator'] }` |
 | AI が別の AI に依頼した | `request` | `{ by: 'ai' }` |
-| 責任者の AI のターンが始まるたび | `run` | `{ action: 'started', role: 'owner' }` |
-| 責任者の AI のターンが終わるたび | `run` | `{ action: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
+| 責任者の AI の実行が始まるたび | `run` | `{ action: 'started', role: 'owner' }` |
+| 責任者の AI の実行が終わるたび | `run` | `{ action: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
 | 作業者の AI の結果が返った（失敗でも動かすなら `action` に `'failed'` も並べる） | `run` | `{ action: 'succeeded', role: 'member' }` |
 | AI があなたに質問した | `question` | `{ action: 'asked', askedTo: 'user' }` |
 | あなたあての質問に答えが出た | `question` | `{ action: 'answered', askedTo: 'user' }` |
@@ -431,7 +431,7 @@ export const config = {
 
 ## AI の実行（`run`）
 
-タスクの AI のターンが始まったとき、または成功・失敗・停止で終わったときに実行候補になります。終わり方をまだ確かめられない実行では発生せず、成功・失敗・停止のどれかに決まったときに発生します。
+タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに実行候補になります。終わり方をまだ確かめられない実行では発生せず、成功・失敗・停止のどれかに決まったときに発生します。
 
 失敗時に[予備の AI](../../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では発生せず、引き継いだ実行が成功・失敗・停止で終わったときに発生します。
 

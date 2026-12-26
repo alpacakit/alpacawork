@@ -4,7 +4,7 @@
 
 この例は、自前の保存先（`db`）と利用者へ問いを表示して答えを待つ処理（`askAppUser`）をすでに持つアプリへ組み込む前提です。`Job` はアプリ側で定義するレコード型で、`Job['input']` には SDK の `TaskCreateAndRequestInput` を使います。
 
-送信前に `opId` を保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します。
+この例では、タスク作成（`tasks.createAndRequest`）だけを再送の対象にしています。送信前に `opId` を保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します（`tasks.answer` の失敗は再試行せず `error` に残します）。
 
 `SIGTERM` の `stopping.signal` は、作成再送の待機（`sleep`）・`tasks.wait`・`askAppUser` を中断します。すでに送った作成要求や回答要求の通信自体は途中で止めず、AI の作業もサーバー側で続きます。
 

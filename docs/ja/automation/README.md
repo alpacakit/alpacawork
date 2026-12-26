@@ -44,7 +44,7 @@
 | [質問](reference/triggers.md#質問question) | `question` | AI が質問したとき、答えが出たとき、回答なしで終わったとき | AI から質問が来たら外部へ通知する |
 | [報告](reference/triggers.md#報告report) | `report` | AI が途中や完了の報告をしたとき、成果を受け入れた・差し戻したとき | 差し戻しの理由を書き留める |
 | [コメント](reference/triggers.md#コメントcomment) | `comment` | タスクにコメントが書かれたとき | 目印を付けたコメントを外部に送る |
-| [AI の実行](reference/triggers.md#ai-の実行run) | `run` | タスクの AI のターンが始まった・終わったとき | 実行が失敗したらコメントを残す |
+| [AI の実行](reference/triggers.md#ai-の実行run) | `run` | タスクの AI の実行が始まった・終わったとき | 実行が失敗したらコメントを残す |
 | [タスク](reference/triggers.md#タスクtask) | `task` | タスクが作成・完了・中止・保留・アーカイブされたときなど | 完了したら Slack に通知する |
 | [定期実行](reference/triggers.md#定期実行schedule) | `schedule` | 指定した曜日・時刻になったとき | 毎週金曜の夕方に完了タスクをまとめる |
 | [外部呼び出し](reference/triggers.md#外部呼び出しsignal) | `signal` | SDK・CLI・HTTP（受信 URL）・MCP から呼ばれたとき | CI の失敗から調査タスクを作成する |

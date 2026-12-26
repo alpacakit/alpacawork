@@ -6,7 +6,7 @@
 
 1. alpacawork を動かす PC と呼び出し側（別の PC や CI ランナー）を、同じ Tailscale の tailnet に参加させます。
 2. alpacawork を動かす PC で `alpacawork workspace url` を実行し、`status` が `'serving'` であることを確認します。
-   - `localUrl` と `publicUrl` が両方 `null` のときは、`alpacawork status` や `alpacawork start` でサーバーを起動してからやり直します。
+   - `localUrl` と `publicUrl` が両方 `null` のときは、`alpacawork start` でサーバーを起動してからやり直します。
    - `publicUrl` にすでに呼び出し側から接続できる HTTPS URL が出ていれば、手順 5 へ進みます（[スマートフォンで使う](../../remote.md#スマートフォンで使う) を済ませていれば設定済みのことがあります）。
 3. `tailscale serve status` で HTTPS の入口を確認します。無ければ、手順 2 の `localUrl` のポート番号（既定 `5499`）を `PORT` に入れて入口を作ります。Linux では `sudo` が必要なことがあります。
 

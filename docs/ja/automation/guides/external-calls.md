@@ -58,7 +58,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 ### 実行回の追跡
 
-CLI では、新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡します（`jq` が要ります）。`--key` は出来事ごとに変えます。
+CLI では、新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡します（`jq` が要ります）。`--key` は出来事ごとに変えます。すでに HTTP などで送って `receipt.runNumber` を持っているときは、最後の `run get` だけを実行します。
 
 ```sh
 AUTOMATION_ID=A3

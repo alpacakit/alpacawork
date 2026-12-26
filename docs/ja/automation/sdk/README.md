@@ -1,6 +1,9 @@
 # SDK のはじめ方（ベータ）
 
-Node.js の外部プログラムや CI のスクリプトから alpacawork サーバーを操作するための SDK（`@alpacakit/alpacawork-sdk`）です。結果の読み取りやタスク操作も行うなら `AlpacaworkClient`（[最小の例](#最小の例-タスクを作って結果を読む)・[自動化を呼び出して結果を読む](#自動化を呼び出して結果を読む)）、CI から発行済みの受信 URL へ送るだけなら `sendHook`（[受信 URL へ送る（`sendHook`）](#受信-url-へ送るsendhook)）を使います。各関数・型・エラーの完全な仕様は [SDK リファレンス](reference.md) にあります。
+Node.js の外部プログラムや CI のスクリプトから alpacawork サーバーを操作するための SDK（`@alpacakit/alpacawork-sdk`）です。各関数・型・エラーの完全な仕様は [SDK リファレンス](reference.md) にあります。
+
+- 結果の読み取りやタスク操作も行う: `AlpacaworkClient`（[最小の例](#最小の例-タスクを作って結果を読む)・[自動化を呼び出して結果を読む](#自動化を呼び出して結果を読む)）
+- CI から発行済みの受信 URL へ送るだけ: `sendHook`（[受信 URL へ送る（`sendHook`）](#受信-url-へ送るsendhook)）
 
 公開する関数や型の形は今後変わりえます。自動化の作成・有効化や、確認待ちタスクの受け入れ・差し戻しは画面または CLI で行います。
 
@@ -234,13 +237,12 @@ const delivered = await sendHook({
 });
 
 if (!delivered.automationEnabled) {
-  console.log('自動化は無効です');
+  console.error('自動化が無効のため、実行されません');
+  process.exitCode = 1;
 } else {
-  console.log(
-    delivered.result.receipt.status,
-    delivered.result.receipt.runNumber,
-    delivered.result.duplicate,
-  );
+  const { receipt, duplicate } = delivered.result;
+  console.log(receipt.status, receipt.runNumber, duplicate);
+  if (receipt.status === 'skipped') process.exitCode = 1;
 }
 ```
 

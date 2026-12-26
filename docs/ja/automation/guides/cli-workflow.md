@@ -48,14 +48,12 @@ alpacawork automation new --under P1 --name "確認待ちの一覧" --dir ./my-a
 
 ## 3. プレビューする
 
-手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。出力の `preview.outcome` にある `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。定期実行では `--event` を省くと次の予定時刻でプレビューします。
+手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。定期実行では `--event` を省くと次の予定時刻でプレビューします。出力の `preview` が `null` のときは何も試されていないため、定期実行以外のトリガーでは [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき) に従ってイベントを渡します。`preview.outcome` の `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。
 
 ```sh
 AUTOMATION_ID=ここに手順2のautomation.idを入れる
 alpacawork automation preview --automation "$AUTOMATION_ID" --run
 ```
-
-定期実行以外のトリガーをプレビューする方法は [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき) にあります。
 
 ## 4. テストとして 1 回実行する
 
@@ -114,13 +112,19 @@ alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-p
 
 ### 修正して試してから新しい版を保存する
 
-稼働中の自動化は、`save` で保存すると同時に新しい版へ切り替わります。保存する前に、手元のフォルダを指定してプレビューで試します。
+稼働中の自動化は、`save` で保存すると同時に新しい版へ切り替わります。保存する前に、手元のフォルダを指定してプレビューで試します。出力の `preview` が `null` のときは何も試されていません。
 
 ```sh
+# 定期実行のとき
 alpacawork automation preview --dir ./my-automation-pull --under P1 --run
+
+# 定期実行以外のとき
+alpacawork automation preview --dir ./my-automation-pull --under P1 --run --event-file ./event.json
 ```
 
-問題が無ければ最新の `automation.hash` を取得し、`save` で新しい版を保存します（以下のコマンド例には `jq` が要ります）。
+定期実行以外で過去の候補イベントを使うときは、`--event-file ./event.json` の代わりに `--event "$EVENT_REF"` を渡します（用意の仕方は [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき)）。
+
+`preview.outcome` の `summary` と `report` が想定どおりなら、最新の `automation.hash` を取得し、`save` で新しい版を保存します（以下のコマンド例には `jq` が要ります）。
 
 ```sh
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
