@@ -11,6 +11,7 @@ export const BACKEND_ENTRIES = {
   'run-manager': 'run-manager',
   'automation-bundle': 'automations/bundle-entry',
   'receiver/read-thread-worker': 'receiver/read-thread-worker',
+  'control/long-read-worker': 'control/long-read-worker',
   'analysis/rebuild-worker': 'analysis/rebuild-worker',
   'analysis/tally-worker': 'analysis/tally-worker',
   'runs/run-git-worker': 'runs/run-git-worker',
