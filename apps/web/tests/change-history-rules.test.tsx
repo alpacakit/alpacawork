@@ -286,19 +286,20 @@ describe("change history grouping, folding, and pagination", () => {
   test("takes a task's pull requests and commits as one line where its newest one stands", () => {
     const git = (seq: number, id: string, task: string | null) =>
       makeEntry({ seq, at: seq * 1000, target: { kind: "git", id }, task });
+    const commit = "abc1234".padEnd(40, "0");
     const lines = historyLines([
-      git(9, "abc1234", "T1"),
+      git(9, commit, "T1"),
       makeEntry({ seq: 8, at: 8000, task: "T1" }),
       git(7, "https://github.com/example/app/pull/12", "T1"),
       git(6, "def5678", "T2"),
-      git(5, "abc1234".padEnd(40, "0"), "T1"),
+      git(5, commit, "T1"),
       git(4, "0011223", null),
       git(3, "4455667", null),
       git(2, "https://github.com/example/app/pull/12", "T1"),
     ]);
     expect(lines.map((line) => line.entry.seq)).toEqual([7, 8, 6, 4, 3]);
     expect(lines[0]!.at).toBe(9000);
-    expect(lines[0]!.refs.map((ref) => ref.target.id)).toEqual(["https://github.com/example/app/pull/12", "abc1234"]);
+    expect(lines[0]!.refs.map((ref) => ref.target.id)).toEqual(["https://github.com/example/app/pull/12", commit]);
     expect([...lines[0]!.seqs].sort()).toEqual([2, 5, 7, 9]);
   });
 

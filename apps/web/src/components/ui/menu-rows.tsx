@@ -13,7 +13,7 @@ export const MENU_GROUP = "px-2 pt-2 pb-0.5 text-xs font-semibold text-muted";
  * button its own.
  */
 export const menuRow = (checked: boolean) => cn(
-  "relative flex w-full min-h-(--control) cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-left text-base hover:bg-hover",
+  "relative flex w-full min-h-(--control) cursor-pointer items-center gap-2 rounded-inner px-2 py-1 text-left text-base hover:bg-hover",
   // A row that holds its control (a label round a radio) takes the ring for it.
   "focus-inset has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring has-[:focus-visible]:[outline-offset:var(--focus-offset)]",
   "disabled:cursor-default disabled:text-muted disabled:hover:bg-transparent narrow:min-h-11 pointer-coarse:min-h-11",

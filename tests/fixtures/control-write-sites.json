@@ -806,7 +806,7 @@
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
-    "sql": "INSERT INTO deliverable_parts(kind,blob,path,ref,repo,source_version_id,source_label,area_x,area_y,area_w,area_h) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    "sql": "INSERT INTO deliverable_parts(kind,blob,path,ref,source_version_id,source_label,area_x,area_y,area_w,area_h) VALUES(?,?,?,?,?,?,?,?,?,?)",
     "table": "deliverable_parts",
     "line": 121,
     "status": "unobserved"

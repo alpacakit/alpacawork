@@ -304,8 +304,7 @@
   },
   "origin": {
     "chip": "自动化",
-    "deleted": "已删除的自动化",
-    "line": "由 {{name}} 创建",
+    "deleted": "已删除",
     "open": "打开自动化 {{id}}",
     "run": "第 {{number}} 次",
     "tip": "由自动化 {{id}}“{{name}}”创建",

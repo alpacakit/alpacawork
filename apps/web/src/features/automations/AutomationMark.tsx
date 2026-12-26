@@ -14,11 +14,13 @@ import type { Automation } from "./shape";
 /** A row's button stretched over the whole row, shared across the automation list, its runs and the home rows. */
 export const ROW_COVER = "focus-cover";
 
-/**
- * A row of the automations screen (the table, all runs, one automation's history): its ground is a rounded box hanging
- * past the text rail, and only a rule stands between rows. A picked (`aria-current`) row has no rule against its ground.
- */
-export const LIST_ROW = "hang relative rounded-control before:absolute before:inset-x-(--hang) before:top-0 before:h-px before:bg-line before:content-[''] first:before:hidden aria-[current=true]:before:hidden [[aria-current=true]+&]:before:hidden";
+const RULE = "before:absolute before:top-0 before:h-px before:bg-line before:content-[''] first:before:hidden";
+/** What is pressed of a row of the automations screen: a rounded box hanging past the text rail, clear of the rules between rows (`row-ground`). */
+export const LIST_GROUND = "hang row-ground hover:[--row-ground:var(--hover)]";
+/** A row of the automations screen pressed as a whole (the table, all runs). */
+export const LIST_ROW = `${LIST_GROUND} before:inset-x-(--hang) ${RULE}`;
+/** The box of a row that holds more than what is pressed (a run and what it opens), with `LIST_GROUND` on the press inside. */
+export const LIST_BOX = `relative before:inset-x-0 ${RULE}`;
 
 /** Shows the owning project's tile (matching task rows) or a globe icon for a global automation. */
 export function AutomationScopeTile({ project }: { project: string | null }) {

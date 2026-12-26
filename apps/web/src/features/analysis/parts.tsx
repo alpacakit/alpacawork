@@ -41,6 +41,8 @@ export const LINE = "min-h-7 pointer-coarse:min-h-9";
  * phone), ⌄ opens in its place.
  */
 export const PRESS_ROW = `hang group/open rounded-control text-start ${PRESS}`;
+/** `PRESS_ROW` for a row that stands between lines: its ground keeps clear of them. */
+export const LINED_ROW = "hang row-lit group/open text-start active:[--row-ground:var(--press)]";
 /** A number that opens its tasks where it stands apart from a line (a lead number, a table's cell): the same answer, › after it. */
 export const OPEN = "group/open inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-control -mx-1 px-1 " + PRESS;
 /**

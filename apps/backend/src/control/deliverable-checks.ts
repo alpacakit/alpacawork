@@ -4,11 +4,11 @@ import { touch } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 import { declareDeliverable } from './deliverables.js';
 import { owner } from './deliverable-reads.js';
-import { appendVersion, validatePartSelection, type PreparedBlob } from './deliverable-versions.js';
+import { appendVersion, validatePartSelection, type prepareFile } from './deliverable-versions.js';
 import type { evidenceInput } from '@alpacawork/contract';
 import type { z } from 'zod';
 
-export type Evidence = z.output<typeof evidenceInput> & { blob: PreparedBlob };
+export type Evidence = z.output<typeof evidenceInput> & ReturnType<typeof prepareFile>;
 const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
 
 export function linkDeliverable(db: DatabaseSync, caller: Caller, item: number, id: number, remove: boolean, at: string, run: number) {
@@ -61,7 +61,7 @@ export function recordVerdictVersions(db: DatabaseSync, caller: Caller, task: st
   for (const [id, group] of groups) {
     const parts = group.map(entry => ({
       kind: 'file' as const, role: entry.source ? 'change' as const : 'whole' as const,
-      label: entry.label, path: entry.path, blob: entry.blob,
+      label: entry.label, path: entry.path, blob: entry.blob, ref: entry.ref,
       // Reconstruct the 4-tuple for non-strict configs (e.g. tsconfig.tests.json) where Zod widens z.tuple output.
       source: entry.source && {
         versionId: resolveVersion(entry.source.version).version,

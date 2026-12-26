@@ -660,7 +660,7 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
     aria-label={t(to < 0 ? "window.before" : "window.after")} className="-my-1">
     <Icon name={to < 0 ? "left" : "right"} className="size-3.5" /></Button>;
   return <div ref={self} role="presentation" data-day-window=""
-    className="surface-raised fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-box border border-lit-line px-3 py-2 text-base shadow-float">
+    className={`surface-raised fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto frame-box-1 frame-lined border-lit-line px-3 pt-2 text-base shadow-float ${changedMost.length > 0 ? "pb-1" : "pb-2"}`}>
     <div className="-mx-1 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
     <div className="mt-1 flex items-baseline justify-between gap-6"><span className="text-muted">{say.name}</span><Total className="text-ink" written={say.total(at)} /></div>
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
@@ -685,7 +685,7 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
           <span className="text-end font-semibold whitespace-nowrap text-ink tabular-nums">{part.value}</span>
           <span className="flex items-baseline justify-end gap-0.5 text-xs whitespace-nowrap text-soft tabular-nums">{part.share ?? ""}{part.list && <OpenMark />}</span>
         </>;
-        const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-control px-2 py-1";
+        const row = "group/open col-span-3 grid grid-cols-subgrid items-center rounded-inner px-2 py-1";
         return part.list ? <button key={part.name} type="button" data-part-index={parts.indexOf(part)} onClick={() => onPart(part.list!)} className={cn(row, "text-start", PRESS)}>{cells}</button>
           : <div key={part.name} className={row}>{cells}</div>;
       })}
@@ -702,7 +702,7 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
     </div>}
     {/* The room of the most any day says stays, so stepping to another day moves nothing. */}
     {changedMost.length > 0 && <div className={cn("mt-1 border-t border-line pt-1", !changed.length && "invisible")}>
-      <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)} className={cn("group/open -mx-2 grid w-[calc(100%+--spacing(4))] gap-y-1 rounded-control px-2 py-1 text-start", PRESS)}>
+      <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)} className={cn("group/open -mx-2 grid w-[calc(100%+--spacing(4))] gap-y-1 rounded-inner px-2 py-1 text-start", PRESS)}>
         <span className="flex items-baseline justify-between text-muted">{t("change.title")}<OpenMark /></span>
         <ChangeCounts of={changed} className="col-start-1 row-start-2" />
         <span aria-hidden className="invisible col-start-1 row-start-2"><ChangeCounts of={changedMost} /></span></button>

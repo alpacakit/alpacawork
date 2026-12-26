@@ -17,7 +17,7 @@ import { open, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RUN_FILES, RUN_STEPS_PAGE_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, clipRunText, fullRunText,
-  type RunStepDetail, type RunStepEntry, type RunStepLine, type RunStepText, type RunStepsPage } from '@alpacawork/contract/run';
+  type RunStepDetail, type RunStepEntry, type RunStepLine, type RunStepText, type RunStepsPage, type StepGit } from '@alpacawork/contract/run';
 import type { AgentAdapter } from '../agents/adapters/types.js';
 import type { ActivityEvent } from './activity-events.js';
 import { literalInvocation } from './shell-command.js';
@@ -119,6 +119,8 @@ export class RunStepIndex {
   private readonly inside = new Map<string, number>();
   /** The step journal's times, by the line and ID that name each step, as last read. */
   private times = new Map<string, Pick<RunStepEntry, Timed>>();
+  /** What Git showed by each step's end, named as `times` are. */
+  private git = new Map<string, StepGit>();
   /** Where the next read of the step journal starts. */
   private journalOffset = 0;
   private offset = 0;
@@ -158,7 +160,7 @@ export class RunStepIndex {
       step.state = event.outcome?.unknown ? 'unknown' : event.outcome?.failed ? 'failed' : 'done'; step.end = at; step.unsure = false;
     }
     if (this.cwd !== undefined) {
-      const evidence = stepEvidence(step.evidence, event, this.byId.get(id)!, this.cwd, this.readTests);
+      const evidence = stepEvidence(step.evidence, event, this.cwd, this.readTests);
       if (evidence !== undefined) step.evidence = evidence;
     }
     if (step.parentId === null) {
@@ -251,7 +253,7 @@ export class RunStepIndex {
    */
   private readTimes(): void {
     const read = readStepJournalFrom(this.folder, this.journalOffset);
-    if (read.restarted) this.times = new Map();
+    if (read.restarted) { this.times = new Map(); this.git = new Map(); }
     this.journalOffset = read.offset;
     const changed = new Set<string>();
     // A last line without its line end is read too, and again once it is closed: the first time read stands.
@@ -261,7 +263,10 @@ export class RunStepIndex {
       if (entry.event === 'start' ? held.startedAt !== null : held.endedAt !== null) continue;
       if (entry.event === 'start') Object.assign(held, { startedAt: entry.at, startSource: entry.source, fingerprint: entry.fingerprint,
         ...(entry.rawDigest !== undefined && { rawDigest: entry.rawDigest }), ...(entry.head !== undefined && { head: entry.head }) });
-      else Object.assign(held, { endedAt: entry.at, endSource: entry.source, output: entry.output });
+      else {
+        Object.assign(held, { endedAt: entry.at, endSource: entry.source, output: entry.output });
+        if (entry.git) this.git.set(name, entry.git);
+      }
       this.times.set(name, held); changed.add(name);
     }
     if (changed.size || read.restarted) for (const step of this.steps)
@@ -279,8 +284,8 @@ export class RunStepIndex {
   *observations(maxBytes = Infinity): Generator<ObservedStep> {
     for (const [n, step] of this.steps.entries()) {
       if (step.start >= maxBytes) break;
-      yield { entry: this.entry(step, n),
-        ...(step.evidence && { evidence: step.evidence }), completed: step.end !== null && step.end < maxBytes };
+      const git = this.git.get(`${step.line}\0${step.id}`);
+      yield { entry: this.entry(step, n), ...(step.evidence && { evidence: step.evidence }), ...(git && { git }), completed: step.end !== null && step.end < maxBytes };
     }
   }
 

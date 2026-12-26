@@ -702,7 +702,7 @@ function MadeTaskItem({ task }: { task: Task }) {
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
   return <li className="border-b border-line last:border-b-0">
     <button ref={anchor} type="button" data-automation-made-task={task.id}
-      className="hang flex min-h-(--control) items-center gap-2 rounded-control py-1 text-start text-sm hover:bg-hover narrow:min-h-11"
+      className="hang row-lit flex min-h-(--control) items-center gap-2 py-1 text-start text-sm narrow:min-h-11"
       {...trigger}>
       <TaskId id={task.id} className="flex-none text-xs text-muted tabular-nums" />
       <span dir="auto" className="min-w-0 flex-1 truncate">{task.title}</span>

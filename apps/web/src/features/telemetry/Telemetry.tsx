@@ -39,7 +39,7 @@ function dayName(day: string, language: string): string {
 /** One request or report, folded to its line; opened, it shows the request and the body exactly as sent or to be sent. */
 function SentRow({ when, what, outcome, request, body }: { when?: string; what: string; outcome: string; request?: string; body?: string }) {
   return <li className="border-t border-line">
-    <Disclosure rowClassName="min-h-10 py-2 text-base" summary={<span className="flex min-w-0 flex-wrap items-center gap-x-4">
+    <Disclosure rowClassName="row-lit [--hang:--spacing(2)] min-h-10 py-2 text-base" summary={<span className="flex min-w-0 flex-wrap items-center gap-x-4">
       {when && <span className="tabular-nums">{when}</span>}<span>{what}</span><span className="text-muted">{outcome}</span>
     </span>}>
       <pre className="m-0 mb-3 overflow-x-auto rounded-control bg-well p-3 text-xs">{[request, body === undefined ? undefined : sentText(body)].filter(Boolean).join('\n\n')}</pre>

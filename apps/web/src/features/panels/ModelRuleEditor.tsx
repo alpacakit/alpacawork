@@ -58,7 +58,7 @@ function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: Age
 /** One of the parts folded under a row's order. Its heading says what of it differs from the usual. */
 export function Fold({ title, note, ...fold }: { title: string; note?: string }
   & Omit<ComponentProps<typeof Disclosure>, 'summary' | 'count' | 'rowClassName' | 'bodyClassName' | 'className'>) {
-  return <Disclosure {...fold} className="min-w-0 border-t border-line" rowClassName="min-h-11 gap-3 text-base narrow:min-h-11" bodyClassName="grid min-w-0 gap-3 pt-1 pb-4"
+  return <Disclosure {...fold} className="min-w-0 border-t border-line" rowClassName="row-lit [--hang:--spacing(2)] min-h-11 gap-3 text-base narrow:min-h-11" bodyClassName="grid min-w-0 gap-3 pt-1 pb-4"
     summary={<>
       <span className="flex-none">{title}</span>
       <span className="min-w-0 flex-1 truncate text-end text-sm text-muted">{note}</span>

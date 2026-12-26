@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ChangeLog, ControlStore, keepControlChanges } from '@alpacawork/db';
 import { INITIAL_RESTORE_ID, RECOVERY_PROTOCOL } from '@alpacawork/contract/recovery';
-import { prepareBlob } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
+import { formatReportDiff } from '@alpacawork/contract/report-diff';
+import { prepareFile } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import { cliRun } from './helpers/http-cli.ts';
 import { readCheckItemHistory, readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
 import { listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
@@ -101,12 +102,16 @@ test('deliverable reads use the checklist fold marks per item and version, and e
     human, human, randomUUID());
   writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { new: true, text: 'Report fits', pass: 'No overflow', how: 'self', path: 'Screen' } },
     actor, caller, randomUUID());
-  const proof = prepareBlob(flow.root, Buffer.from('proof'), 1024);
+  const pull = 'https://github.com/acme/app/pull/7', revision = { sha: 'a'.repeat(40), written: 'a' };
+  const proof = prepareFile(flow.root, Buffer.from(formatReportDiff({ commits: null, files: [], patch: '',
+    source: { command: pull, repo: 'acme/app', base: revision, head: revision, paths: [], url: pull } })), 4096);
   const ng = writeChecklist(flow.root, reviewer.id, { kind: 'ng', input: { item: 'C1', version: 1, generation: 0,
-    note: 'Overflow', saw: [`D${id}@1`], evidence: [{ label: 'Proof', path: 'proof.txt', blob: proof }] } },
+    note: 'Overflow', saw: [`D${id}@1`], evidence: [{ label: 'Proof', path: 'proof.diff', ...proof }] } },
   actor, caller, randomUUID());
   const evidenceId = Number(ng.verdictVersions.find((entry: { role: string }) => entry.role === 'evidence')
     .version.slice(1).split('@')[0]);
+
+  assert.equal(store.connection.prepare("SELECT ref FROM deliverable_parts WHERE path='proof.diff'").get()!.ref, pull);
 
   assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
     [v.version, v.kind, v.final, v.inEffect]), [[1, 'ng', true, true]]);

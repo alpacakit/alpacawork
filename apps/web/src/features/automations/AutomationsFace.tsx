@@ -231,7 +231,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const marked = automation.builtin || shownMarks(automation, attention, hasRowToggle).length > 0;
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched={hasRowToggle} /></>;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined}
-    className={cn(LIST_ROW, "flex items-center gap-2 py-2 hover:bg-hover aria-[current=true]:bg-tint")}>
+    className={cn(LIST_ROW, "flex items-center gap-2 py-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
     <div className={ROW_GRID}>
       <span className="flex"><AutomationScopeTile project={automation.project} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
@@ -312,7 +312,7 @@ function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: Listed
   const meta = useId();
   const line = runWords(t, run);
   return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`}
-    className={cn(LIST_ROW, "py-2 hover:bg-hover")}>
+    className={cn(LIST_ROW, "py-2")}>
     <div className={ROW_GRID}>
       <span className="flex self-center"><RunMark run={run} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">

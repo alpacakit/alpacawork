@@ -116,7 +116,7 @@ function readSampleTasksFromDb(db: DatabaseSync, limit: number): number {
         const versions = db.prepare('SELECT id, number, source, run_id, change FROM deliverable_versions WHERE deliverable_id = ? ORDER BY number').all(Number(deliv.id));
         for (const ver of versions) {
           db.prepare(`
-            SELECT vp.label, vp.role, vp.ordinal, dp.kind, dp.blob, dp.path, dp.ref, dp.repo
+            SELECT vp.label, vp.role, vp.ordinal, dp.kind, dp.blob, dp.path, dp.ref
             FROM version_parts vp
             JOIN deliverable_parts dp ON dp.id = vp.part_id
             WHERE vp.version_id = ?

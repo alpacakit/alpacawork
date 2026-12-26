@@ -142,7 +142,7 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, ope
   const gone = removed && removal.gone;
   return (
     <section className="min-w-0">
-      <div data-model-row className={cn('row-inset relative grid min-w-0 items-start gap-x-4 rounded-control pointer-fine:has-[[data-model-order]:hover]:bg-hover @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && 'bg-hover')}>
+      <div data-model-row className={cn('row-inset row-ground grid min-w-0 items-start gap-x-4 pointer-fine:has-[[data-model-order]:hover]:[--row-ground:var(--hover)] @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && '[--row-ground:var(--hover)]')}>
         {/* Stacked, a lone name sits at the bottom of its touch height, next to its model, unless a fold needs the room below it. */}
         <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start py-2 narrow:min-h-11 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
           <div className="flex min-w-0 items-start gap-x-1.5 text-base">
@@ -200,7 +200,7 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
   const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
   return (
     <button type="button" data-model-order={ruleKey}
-      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start after:absolute after:inset-0 after:rounded-control enabled:cursor-pointer narrow:min-h-11"
+      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>

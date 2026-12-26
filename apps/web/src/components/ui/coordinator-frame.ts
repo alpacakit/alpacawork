@@ -9,4 +9,4 @@ export const COORDINATOR_VIEWPORT_FADE = "after:absolute after:inset-x-0 after:b
 /** Shared frame for the folded coordinator status button and its phone loading skeleton. */
 export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 whitespace-nowrap rounded-control border border-lit-line bg-raised px-3 text-sm";
 /** Shared box frame for the folded phone coordinator capsule and its loading skeleton. */
-export const COORDINATOR_CAPSULE_FRAME = "flex min-h-12 items-center rounded-box border border-lit-line surface-raised p-1 text-sm text-ink focus-within:border-muted";
+export const COORDINATOR_CAPSULE_FRAME = "flex min-h-12 items-center frame-box-1 frame-lined border-lit-line surface-raised text-sm text-ink focus-within:border-muted";

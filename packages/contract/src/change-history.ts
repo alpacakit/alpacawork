@@ -72,14 +72,12 @@ export const historySummaryInputSchema = z.strictObject({
 
 /** A Git entry's target is a commit's SHA or a pull request's address. */
 export const isCommitRef = (targetId: string) => /^[a-f0-9]{7,64}$/i.test(targetId);
-/** The same for one commit recorded once whole and once, by a Run that knew no more, in short. */
-export const gitTargetKey = (targetId: string) => isCommitRef(targetId) ? targetId.slice(0, 7) : targetId;
 /**
  * Which line of the list a Git entry belongs to within one day: its task's work makes one; without a task, so does what
  * was done in one work copy; any other reference makes its own.
  */
 export const gitLineKey = (entry: { task: string | null; workCopy: string | null; targetId: string }) =>
-  entry.task ?? entry.workCopy ?? gitTargetKey(entry.targetId);
+  entry.task ?? entry.workCopy ?? entry.targetId;
 
 /** The values a change can hold. */
 const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',

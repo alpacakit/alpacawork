@@ -113,7 +113,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
   }
 
   const popup = menu && createPortal(
-    <div ref={menuNode} role="menu" className="fixed z-(--layer-dialog) flex w-60 flex-col rounded-box border border-lit-line surface-raised p-1 text-ink shadow-float" aria-label={t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label")}
+    <div ref={menuNode} role="menu" className="fixed z-(--layer-dialog) flex w-60 flex-col frame-box-1 frame-lined border-lit-line surface-raised text-ink shadow-float" aria-label={t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label")}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(false); }}
       onKeyDown={(event) => {
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled")];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,6 +30,12 @@ test('Claude and Codex step evidence gives one tally and the tests read from it'
   git('add', 'proof.md');
   git('-c', 'user.name=Synthetic', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
   const sha = git('rev-parse', 'HEAD');
+  // What Git showed at the end of a step is in its journal (step-git.test.ts).
+  const shown = (id: string, found: object) => {
+    const path = join(cwd, 'steps.jsonl');
+    writeFileSync(path, readFileSync(path, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line))
+      .map(entry => JSON.stringify(entry.event === 'end' && entry.id === id ? { ...entry, git: found } : entry)).join('\n') + '\n');
+  };
 
   const use = (id: string, name: string, input: object) => ({ type: 'assistant', parent_tool_use_id: null,
     message: { content: [{ type: 'tool_use', id, name, input }] } });
@@ -39,9 +45,9 @@ test('Claude and Codex step evidence gives one tally and the tests read from it'
     ({ type: aggregatedOutput === undefined ? 'item.started' : 'item.completed', item:
       { type: 'command_execution', id, command: script, cwd, aggregatedOutput, exitCode } });
   const compound = 'git commit -m proof && git push -u origin fixture && gh pr create --fill';
-  const created = `[fixture ${sha.slice(0, 9)}] proof\n${pr}`;
+  const created = pr;
   const merge = 'gh pr merge 3 --squash';
-  const merged = 'Squashed and merged pull request fictional/catalog#3 (Proof)';
+  const merged = '';
   for (const provider of ['claude', 'codex'] as const) {
     const rows: unknown[] = provider === 'claude' ? [
       use('test', 'Bash', { command: `cd ${cwd} && npm test` }), reply('test', 'ok'),
@@ -70,6 +76,8 @@ test('Claude and Codex step evidence gives one tally and the tests read from it'
       writeFileSync(path, 'edited working copy');
       new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex, undefined, undefined, undefined, cwd).poll(cwd);
     }
+    shown('pr', { commits: [{ sha, at: '2026-12-19T06:00:00.000Z', branch: 'fixture', subject: 'proof', remote: null }], merged: [] });
+    shown('merge', { commits: [], merged: [{ url: pr, sha, at: '2026-12-19T06:00:00.000Z' }] });
     rows.forEach(row => tally.observe(row));
     await index.update('done');
     const { outputs, produced, truncated } = stepTotals(index.observations());
@@ -80,7 +88,7 @@ test('Claude and Codex step evidence gives one tally and the tests read from it'
     assert.equal(summary.outputs.largest[0]?.step, 2);
     assert.deepEqual(summary.basis, ['改善点.md', 'notes/report.md', 'R2']);
     assert.deepEqual(summary.produced.files, [{ step: 204, path }]);
-    assert.deepEqual(summary.produced.commits, [{ step: 2, sha: sha.slice(0, 9), branch: 'fixture' }]);
+    assert.deepEqual(summary.produced.commits, [{ step: 2, sha, branch: 'fixture' }]);
     assert.deepEqual(summary.produced.prs, [{ step: 2, url: pr, action: 'created' }, { step: 3, url: pr, action: 'merged' }]);
     const observed = testObservations(index.observations()).map(item => item.test);
     assert.deepEqual(observed.map(item => [item.step, item.state, item.commitSource, item.commit, item.dirty, !!item.diffDigest, item.dirSource]),

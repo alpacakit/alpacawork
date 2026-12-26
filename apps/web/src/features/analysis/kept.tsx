@@ -25,12 +25,11 @@ export function useKeptEverywhere<T>(name: string, first: T): [T, (next: T) => v
 /** As `useState`, kept for the tab or detail it stands in (`KeptIn`): coming back finds it as it was left. */
 export const useKept = <T,>(name: string, first: T) => useKeptEverywhere(useContext(Within) + name, first);
 /**
- * A part of the analysis folded under its name, found as it was left. Every one has this one row, on a line of its own; it
- * does not hang: the face's overlaid scrollbar is drawn where it would reach.
+ * A part of the analysis folded under its name, found as it was left. Every one has this one row, on a line of its own.
  */
 export function KeptDisclosure({ name, ...props }: { name: string } & Omit<ComponentProps<typeof Disclosure>, "open" | "onOpenChange" | "className" | "rowClassName" | "bodyClassName">) {
   const [open, setOpen] = useKept(`unfolded:${name}`, false);
-  return <Disclosure className="border-t border-line" rowClassName="[--hang:0px] min-h-9 text-sm hover:bg-hover narrow:min-h-11" bodyClassName="min-w-0 pt-2 pb-5"
+  return <Disclosure className="border-t border-line" rowClassName="row-lit min-h-9 text-sm narrow:min-h-11" bodyClassName="min-w-0 pt-2 pb-5"
     {...props} open={open} onOpenChange={setOpen} />;
 }
 

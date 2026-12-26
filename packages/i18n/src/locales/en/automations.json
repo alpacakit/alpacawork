@@ -315,8 +315,7 @@
   },
   "origin": {
     "chip": "Auto",
-    "deleted": "Deleted automation",
-    "line": "Created by {{name}}",
+    "deleted": "Deleted",
     "open": "Open automation {{id}}",
     "run": "run #{{number}}",
     "tip": "Created by automation {{id}} \"{{name}}\"",

@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
+  FILE_CHANGE_KINDS, gitLineKey, isCommitRef, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
   type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryUndoState, type HistoryValue,
 } from '@alpacawork/contract';
@@ -94,8 +94,6 @@ const inPlaces = (db: DatabaseSync, places: readonly string[]): FileTest => file
 });
 /** The places last asked about, which one query asks of file after file. */
 let asked = { given: '[]', places: new Set<string>() };
-/** The key the files of a Git reference are kept under (gitTargetKey). */
-const GIT_KEY = "CASE WHEN target_id GLOB 'http*' THEN target_id ELSE substr(target_id,1,7) END";
 
 /** Where the files a read is about are: the places of the group it is of. */
 export type GroupPlaces = (group: StoredGroup) => string[];
@@ -116,10 +114,10 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
     const inside = inPlaces(db, placesOf(group));
     shown = left ? { test: `${inside.test} AND ${left.test}`, params: [...inside.params, ...left.params] } : inside;
     where.push(`(kind IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM change_files f WHERE f.seq=h.seq AND ${shown.test})
-      OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=${GIT_KEY} AND ${shown.test}))`);
+      OR kind='git' AND action<>'uncommitted' AND EXISTS (SELECT 1 FROM git_ref_files f WHERE f.ref=h.target_id AND ${shown.test}))`);
     params.push(JSON.stringify(group.records.flatMap(record => RECORD_KINDS[record])), ...shown.params, ...shown.params);
   }
-  if (left) for (const [files, at] of [['change_files', 'f.seq=h.seq'], ['git_ref_files', `f.ref=${GIT_KEY}`]] as const) {
+  if (left) for (const [files, at] of [['change_files', 'f.seq=h.seq'], ['git_ref_files', 'f.ref=h.target_id']] as const) {
     const some = (test: string) => `EXISTS (SELECT 1 FROM ${files} f WHERE ${at} AND ${test})`;
     where.push(`(${files === 'git_ref_files' ? "kind<>'git' OR action='uncommitted' OR " : ''}NOT ${some('1')} OR ${some(left.test)})`);
     params.push(...left.params);
@@ -156,7 +154,7 @@ function withFiles(db: DatabaseSync, entries: HistoryEntry[], shown: FileTest | 
   return entries.map(entry => {
     if (entry.action === 'uncommitted') return { ...entry, ...files({ own, names }, entry.seq) };
     if (entry.target.kind === 'skill' || entry.target.kind === 'file') return { ...entry, ...files({ own, names }, entry.seq, entry.target.id) };
-    return entry.target.kind === 'git' && git ? { ...entry, ...files(git, gitTargetKey(entry.target.id)) } : entry;
+    return entry.target.kind === 'git' && git ? { ...entry, ...files(git, entry.target.id) } : entry;
   });
 }
 
@@ -186,7 +184,7 @@ export function summarizeChangeHistory(db: DatabaseSync, input: HistorySummaryIn
   const gitLines = new Set(refs.map(row =>
     `${gitLineKey({ task: row.task as string | null, workCopy: row.work_copy as string | null, targetId: String(row.target_id) })} ${day(Number(row.at))}`)).size;
   // A pull request or commit is counted once however often it was recorded, as the list names it.
-  const git = new Set(refs.map(row => gitTargetKey(String(row.target_id)))).size;
+  const git = new Set(refs.map(row => String(row.target_id))).size;
   const latest = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM ${ENTRIES} h ${whereClause([...where, "kind<>'git'"])}
     ORDER BY at DESC,seq DESC LIMIT ?`).all(...params, SUMMARY_LATEST);
   return { lines: settings + gitLines, settings, git, latest: mapEntries(db, latest) };
@@ -430,22 +428,16 @@ function folderReader(db: DatabaseSync, seqs: readonly (SQLOutputValue | undefin
   };
 }
 
-/** What a Git entry shows beyond its target, read from the deliverable part or the Run's action it came from. */
+/** What a Git entry shows beyond its target: what is known of the commit or pull request, and the deliverable part or Run it came from. */
 function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
-  const ref = String(row.target_id), pullRequestUrl = () => pullRequestReference(ref).url;
-  if (row.deliverable_version_id !== null) {
-    const part = db.prepare(`SELECT v.deliverable_id,v.number,l.label,p.kind,p.repo FROM version_parts l
-      JOIN deliverable_versions v ON v.id=l.version_id JOIN deliverable_parts p ON p.id=l.part_id
-      WHERE l.version_id=? AND l.label=?`).get(row.deliverable_version_id!, row.deliverable_part!)!;
-    const commit = part.kind === 'commit';
-    return {
-      type: commit ? 'commit' : 'pr', url: commit ? commitUrl(String(part.repo), ref) : pullRequestUrl(), status: 'unknown',
-      deliverable: `D${Number(part.deliverable_id)}`, version: Number(part.number), part: String(part.label),
-    };
-  }
-  if (row.action === 'committed' || row.action === 'uncommitted')
-    return { type: 'commit', url: null, status: 'unknown', ...(row.git_branch === null ? {} : { branch: String(row.git_branch) }) };
-  return { type: 'pr', url: pullRequestUrl(), status: row.action === 'merged' ? 'merged' : 'open' };
+  const ref = String(row.target_id), known = db.prepare('SELECT remote,merge_sha FROM git_refs WHERE ref=?').get(ref);
+  const about: Pick<HistoryGit, 'type' | 'url' | 'status'> = row.action === 'uncommitted' || isCommitRef(ref)
+    ? { type: 'commit', url: commitUrl(known?.remote as string | null | undefined, ref), status: 'unknown' }
+    : { type: 'pr', url: pullRequestReference(ref).url,
+      status: row.action === 'merged' || known && known.merge_sha !== null ? 'merged' : row.action === 'created' ? 'open' : 'unknown' };
+  if (row.deliverable_version_id === null) return { ...about, ...(row.git_branch === null ? {} : { branch: String(row.git_branch) }) };
+  const version = db.prepare('SELECT deliverable_id,number FROM deliverable_versions WHERE id=?').get(row.deliverable_version_id!)!;
+  return { ...about, deliverable: `D${Number(version.deliverable_id)}`, version: Number(version.number), part: String(row.deliverable_part) };
 }
 
 /** What of a change's kind no restore here puts back, whatever stands now. */

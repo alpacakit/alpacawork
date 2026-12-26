@@ -130,7 +130,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
           {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
           <span data-change-day-count className={cn("font-normal text-soft", unread > 0 ? "ms-1" : "ms-auto")}>{t(more ? "day.countMore" : "day.count", { count: all.length })}</span>
         </DayHead>
-        <ul className={cn("isolate mt-1", ROWS)}>
+        <ul className={cn(ROWS, "isolate mt-1")}>
           {chunkLines(lines, fold).map((chunk, index, chunks) => chunk.kind === "line" ? row(day, chunk.line, { partial: more, above: lineOf(chunks[index - 1]) })
             : foldRow(`${dayKey}-${chunk.id}`, { icon: chunk.kind === "git" ? KIND_ICON.git : undefined,
               label: t(`${chunk.kind}.summary`, { count: chunk.lines.length }), lines: chunk.lines, children: rows(day, chunk.lines, { partial: more }) }))}
