@@ -421,6 +421,10 @@ test("the times of a day's changes name each maker by its title, and none that t
   const alone = (seq: number) => makeEntry({ seq, at: at + seq * minute, actor: "system" });
   expect(named([alone(1)])).toEqual([]);
   expect(named([alone(1), alone(2)])).toEqual(["09:0109:02"]);
+  // What alpacawork did by itself keeps the reason of each time, however many it did that day.
+  const byApp = (seq: number, text: string) => makeEntry({ seq, at: at + seq * minute, actor: "system", reason: { source: "system", text } });
+  expect(named([byApp(1, "builtin_install"), byApp(2, "builtin_language"), byApp(3, "builtin_language"), makeEntry({ seq: 4, at: at + 4 * minute, actor: "human" }), byApp(5, "builtin_update")]))
+    .toEqual(["09:01ReasonIt comes with the app", "09:0209:03ReasonThe display language changed", "09:04you", "09:05ReasonAn app update changed the default"]);
 });
 
 test("a task has a line of its own only where no name on the change opens it", () => {

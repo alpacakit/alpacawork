@@ -81,7 +81,7 @@
     "run": "智能体",
     "automation": "自动化",
     "more": "另有 {{others}} 方",
-    "moreChanged": "另有{{others}}个来源也做了更改"
+    "moreChanged": "另有 {{others}} 方也做了更改"
   },
   "actor": {
     "unknown": "未知来源",

@@ -13,7 +13,7 @@ import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { offerBack } from "@/lib/notify";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
-import { formatEntryClock, makerAt, makerOf, sameMaker, severalMakers } from "./format";
+import { formatEntryClock, makerAt, sameMaker, severalMakers, type LineMaker } from "./format";
 import { FromLabel, Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
@@ -135,23 +135,24 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
 }
 
 type Times = readonly HistoryFiles["times"][number][];
+const whyOf = (maker: LineMaker) => maker.by === "app" ? maker.why : null;
 
-/** When the entries changed, oldest first, and by whom: those one maker made in a row share its name. */
+/** When the entries changed, oldest first, and by whom, or why where alpacawork did it: those made alike in a row share its words. */
 export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
   const { t } = useTranslation("changes");
   const all: Times = times.length > 0 ? times : entries, [whole, setWhole] = useState(false);
   const uncommitted = entries.at(-1)?.action === "uncommitted", named = severalMakers(entries);
   if (all.length === 1 && !named && !uncommitted) return null;
-  const turns: Times[number][][] = [];
+  const turns: { maker: LineMaker; times: Times[number][] }[] = [];
   for (const time of whole ? all : all.slice(-TIMES)) {
-    const last = turns.at(-1);
-    if (last && sameMaker(last[0]!, time)) last.push(time); else turns.push([time]);
+    const last = turns.at(-1), maker = makerAt(entries, time);
+    if (last && sameMaker(last.times[0]!, time) && whyOf(last.maker) === whyOf(maker)) last.times.push(time); else turns.push({ maker, times: [time] });
   }
   return <ul data-change-times className="m-0 min-w-0 flex-1 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
-    {turns.map((turn, index) => <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
-      {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
-      {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={makerOf(makerAt(entries, turn[0]!), {})!} linked /></span>}
+    {turns.map(({ maker, times: made }, index) => <li key={`${made[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+      {made.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
+      {named && <span className="flex min-w-2/5 flex-1 basis-0 items-baseline gap-2">{maker.by === "app" && <FromLabel did="reason" />}<Maker maker={maker} linked /></span>}
       {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
     </li>)}
   </ul>;

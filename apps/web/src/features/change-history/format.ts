@@ -364,9 +364,11 @@ export function makerOf({ madeBy, task, taskTitle, actor, reason }: HistoryMaker
 export const sameMaker = (a: Pick<HistoryMaker, "actor" | "task">, b: Pick<HistoryMaker, "actor" | "task">) => a.actor === b.actor && a.task === b.task;
 const makersIn = (entries: readonly HistoryEntry[]): HistoryMaker[] => entries.flatMap((entry) => [entry, ...entry.writers]);
 
-/** The one of the entries' makers that a time names by ID, with its titles. */
-export const makerAt = (entries: readonly HistoryEntry[], time: Pick<HistoryMaker, "actor" | "task">): HistoryMaker =>
-  makersIn(entries).find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null };
+/** Who changed the entries at one of their times: the entry's own maker where the time is one of them, else the one it names by ID. */
+export function makerAt(entries: readonly HistoryEntry[], time: Pick<HistoryMaker, "actor" | "task">): LineMaker {
+  const makers = makersIn(entries);
+  return makerOf(makers.find((maker) => maker === time) ?? makers.find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null }, {})!;
+}
 
 /** Whether more than one made the entries, so that each time says by whom. */
 export const severalMakers = (entries: readonly HistoryEntry[]) => makersIn(entries).some((maker, _, [first]) => !sameMaker(maker, first!));

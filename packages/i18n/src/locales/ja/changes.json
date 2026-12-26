@@ -80,8 +80,8 @@
     "coordinator": "コーディネーター",
     "run": "エージェント",
     "automation": "自動化",
-    "more": "ほか{{others}}名",
-    "moreChanged": "ほか{{others}}名も変更"
+    "more": "ほか{{others}}件",
+    "moreChanged": "ほかの変更元{{others}}件"
   },
   "actor": {
     "unknown": "不明な変更元",
@@ -156,7 +156,7 @@
     "affectedProjects": "影響するプロジェクト: {{projects}}",
     "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
-    "reason": "変更理由",
+    "reason": "理由",
     "systemReason": "アプリが自動で変更したため",
     "systemReasons": {
       "seed_model_recommendations": "おすすめの設定が標準で入るため",
@@ -164,7 +164,7 @@
       "program_contract_changed": "自動化の実行仕様が変わったため",
       "program_disabled": "自動化のプログラムが停止を指定したため",
       "ai_unavailable": "AI を利用できないため",
-      "builtin_install": "標準で付いてくる自動化のため",
+      "builtin_install": "標準の自動化のため",
       "builtin_update": "アップデートで標準の内容が変わったため",
       "builtin_language": "表示言語が切り替わったため",
       "builtin_enable": "標準で有効になる自動化のため",

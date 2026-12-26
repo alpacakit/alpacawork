@@ -236,10 +236,11 @@ export function ChangeHistoryRowDetail({
             ? t("detail.openModelSettings")
             : t("detail.openDeliverable");
 
-  const reason = detail.reason;
-  const reasons = [...new Set(details.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
-  // What alpacawork did by itself is headed by its reason.
-  const headed = reasons.length <= 1 && shown.every((each) => makerOf(each, {})?.by === "app");
+  const reasonsOf = (of: typeof details) => [...new Set(of.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
+  // Why alpacawork did something by itself is told in the times of several makers, or else by the heading where it is one reason.
+  const timed = whole && severalMakers(shown), byApp = (each: typeof detail) => makerOf(each.entry, {})?.by === "app";
+  const untold = timed || details.every(byApp) && reasonsOf(details).length <= 1 ? details.filter((each) => !byApp(each)) : details;
+  const reasons = reasonsOf(untold), reason = untold.at(-1)?.reason;
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
@@ -264,7 +265,7 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  if (whole && severalMakers(shown)) facts.push({ name: t("line.from.changed"), value: <ChangeTimes entries={shown} times={shown} /> });
+  if (timed) facts.push({ name: t("line.from.changed"), value: <ChangeTimes entries={shown} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
@@ -307,7 +308,7 @@ export function ChangeHistoryRowDetail({
       ) : <EntryFiles key={entry.seq} entry={entry} group={group} />}
 
       {/* Git entries carry no reason. */}
-      {entry.target.kind !== "git" && !headed && (
+      {entry.target.kind !== "git" && untold.length > 0 && (
         <div data-change-reason={reasons.length > 0 ? "recorded" : reason?.status ?? "missing"}>
           <h3 className="m-0 mb-1 text-xs font-normal text-soft">{t("detail.reason")}</h3>
           {reasons.length > 0 ? <p data-change-reason-text className="m-0 whitespace-pre-wrap wrap-anywhere">{reasons.join("\n")}</p>
