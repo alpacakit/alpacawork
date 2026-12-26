@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { NewsList } from "@/components/ui/news-list";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
@@ -279,65 +280,67 @@ export function CheckStage({
                 : "border-b border-line pb-1",
             )}
           >
-            <ol className="m-0 list-none space-y-0.5 p-2">
-              {reversedVerdicts.map(({ verdict, round }) => {
-                const isSelected = activeEntry?.verdict.seq === verdict.seq;
-                const subj = verdict.subjects[0];
-                const extraSubjects = Math.max(0, verdict.subjects.length - 1);
-                const subjIsImg = subj?.preview?.kind === "file" && isImagePath(subj.preview.path);
-                return (
-                  <li key={verdict.seq}>
-                    <button
-                      type="button"
-                      data-stage-rail-row=""
-                      data-check-history-row={round}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        openInboxCheck(target.task, target.item, verdict.seq);
-                        if (narrow) setHistoryOpen(false);
-                      }}
-                      className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 py-2 text-left"
-                    >
-                      {subj && <span className={ROW_THUMB}>
-                        {subjIsImg ? (
-                          <img
-                            alt=""
-                            className="size-full object-cover"
-                            src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
-                          />
-                        ) : (
-                          <span>{deliverableTypeBadge(subj.preview?.path)}</span>
-                        )}
-                      </span>}
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-xs">
-                          <VerdictSquare kind={verdict.kind} />
-                          <strong className={cn("font-semibold tabular-nums", CHECK_TONE[verdict.kind])}>
-                            {t("turns.checklist.timeline.nthResult", {
-                              n: round,
-                              what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                            })}
-                          </strong>
-                          {!subj && (
-                            <time className="ml-auto shrink-0 tabular-nums text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
+            <NewsList deps={[reversedVerdicts]}>
+              <ol className="m-0 list-none space-y-0.5 p-2">
+                {reversedVerdicts.map(({ verdict, round }) => {
+                  const isSelected = activeEntry?.verdict.seq === verdict.seq;
+                  const subj = verdict.subjects[0];
+                  const extraSubjects = Math.max(0, verdict.subjects.length - 1);
+                  const subjIsImg = subj?.preview?.kind === "file" && isImagePath(subj.preview.path);
+                  return (
+                    <li key={verdict.seq} data-motion-key={verdict.seq} data-motion-row="">
+                      <button
+                        type="button"
+                        data-stage-rail-row=""
+                        data-check-history-row={round}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          openInboxCheck(target.task, target.item, verdict.seq);
+                          if (narrow) setHistoryOpen(false);
+                        }}
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 py-2 text-left"
+                      >
+                        {subj && <span className={ROW_THUMB}>
+                          {subjIsImg ? (
+                            <img
+                              alt=""
+                              className="size-full object-cover"
+                              src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
+                            />
+                          ) : (
+                            <span>{deliverableTypeBadge(subj.preview?.path)}</span>
+                          )}
+                        </span>}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 text-xs">
+                            <VerdictSquare kind={verdict.kind} />
+                            <strong className={cn("font-semibold tabular-nums", CHECK_TONE[verdict.kind])}>
+                              {t("turns.checklist.timeline.nthResult", {
+                                n: round,
+                                what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                              })}
+                            </strong>
+                            {!subj && (
+                              <time className="ml-auto shrink-0 tabular-nums text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
+                            )}
+                          </span>
+                          {subj && (
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
+                              <span className="min-w-0 truncate">
+                                {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
+                                {t("deliverable.version", { n: subj.version })}
+                                {extraSubjects > 0 ? ` (+${extraSubjects})` : ""}
+                              </span>
+                              <time className="ml-auto shrink-0 text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
+                            </span>
                           )}
                         </span>
-                        {subj && (
-                          <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
-                            <span className="min-w-0 truncate">
-                              {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
-                              {t("deliverable.version", { n: subj.version })}
-                              {extraSubjects > 0 ? ` (+${extraSubjects})` : ""}
-                            </span>
-                            <time className="ml-auto shrink-0 text-soft in-aria-pressed:text-muted">{formatClock(verdict.at)}</time>
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </NewsList>
           </aside>
         )}
 
