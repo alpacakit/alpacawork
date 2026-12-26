@@ -17,6 +17,8 @@
 @property --layout-side-col { syntax: "*"; inherits: false; }
 @property --layout-right-track { syntax: "*"; inherits: false; }
 @property --layout-cols { syntax: "*"; inherits: false; }
+@property --desk-second { syntax: "*"; inherits: false; }
+@property --desk-side { syntax: "*"; inherits: false; }
 @property --layout-peek-w { syntax: "<length>"; inherits: false; initial-value: 200px; }
 
 @layer components {
