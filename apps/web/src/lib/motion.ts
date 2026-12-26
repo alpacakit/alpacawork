@@ -157,6 +157,18 @@ export function syncStartTimes(animations: readonly Animation[], baseStart?: CSS
 /** How long `move` has been drawn, in ms, up to now. The page's own reading stops at its last frame, while the compositor goes on. */
 export const elapsed = ({ startTime, currentTime }: Animation) => startTime === null ? Number(currentTime ?? 0) : performance.now() - Number(startTime);
 
+/** What `read` finds with `animations` where they are drawn now (`elapsed`): each with a clock is read there and left on it. */
+function asDrawnNow<T>(animations: readonly Animation[], read: () => T): T {
+  const running = animations.flatMap(animation => animation.startTime !== null && animation.playState === "running" ? [[animation, animation.startTime] as const] : []);
+  for (const [animation] of running) animation.currentTime = elapsed(animation);
+  const found = read();
+  for (const [animation, startTime] of running) animation.startTime = startTime;
+  return found;
+}
+/** How far through its curve `animation` is drawn now. */
+const drawnProgress = (animation: Animation) => asDrawnNow([animation], () =>
+  animation.playState === "finished" ? 1 : animation.effect?.getComputedTiming().progress ?? 0);
+
 /**
  * Single compositor-FLIP primitive for 1D vertical glides (shared by list motion, folds, framed boxes, and content
  * rooms). Defaults to animating from `translateY(fromY)` back to `"none"`, or to `translateY(to)` when provided.
@@ -2026,7 +2038,7 @@ const flowsIn = (root: HTMLElement, since = glidesMade) => {
   for (const animation of root.getAnimations?.({ subtree: true }) ?? []) {
     const glide = flowGlides.get(animation), at = (animation.effect as KeyframeEffect | null)?.target;
     if (!glide || !at) continue;
-    const now = lerp(glide.from, glide.to, animation.effect!.getComputedTiming().progress ?? 0);
+    const now = lerp(glide.from, glide.to, drawnProgress(animation));
     const { by, begun, glides } = flows.get(at) ?? { by: 0, begun: 0, glides: [] };
     flows.set(at, { by: by + now, begun: begun + (glide.made === frame || glide.order > since && animation.pending ? now : 0), glides: [...glides, animation] });
   }
@@ -2046,19 +2058,34 @@ type Moves = Map<string, { animation: Animation; by: number; level: number | und
 /** A move as it was when a change stopped it: where it started from its place, when (null: not yet), its timing and level. */
 type UnderWay = { by: number; started: Animation["startTime"]; timing: KeyframeAnimationOptions; level: number | undefined };
 /**
+ * A move with no clock yet may be drawn well on already: while the page is busy the compositor starts it and tells the
+ * page only later. Stopped and made again from what the page reads, it would jump back to where it began. One still
+ * to wait out a delay is drawn where it began, and one whose element has left the page has nothing to run on.
+ */
+const unread = (animation: Animation) => animation.startTime === null && animation.playState === "running"
+  && !!(animation.effect as KeyframeEffect | null)?.target?.isConnected && !animation.effect!.getTiming().delay;
+/** A move left running counts as a glide on its item's way (`flowsIn`): read with the places, and added to. */
+const runOn = (animation: Animation, from: number) => flowGlides.set(animation, { from, to: 0, made: -1, order: 0 });
+/**
  * How far each key's item is drawn from its place now, read from its move's eased progress (0 while it waits, drawn as
  * it starts; none once it is over). Read for every key before anything ends, so a row parting into two, or two joining,
  * each keep what was drawn under their own keys; `stop` then ends every move, so the list is measured where it stands.
- * `underWay` is what each was, for the items whose place the change leaves as it was: their move goes on.
+ * `underWay` is what each was, for the items whose place the change leaves as it was: their move goes on. One that
+ * cannot be read (`unread`) is not ended: it runs on, and the change is laid on top of it.
  */
 const drawnOffs = (moves: Moves, stop: boolean) => {
   const offs = new Map<string, number>(), underWay = new Map<string, UnderWay>();
+  const left = new Set<Animation>();
   for (const [key, { animation, by, level }] of moves) {
+    if (stop && unread(animation)) { left.add(animation); runOn(animation, by); continue; }
     const over = animation.playState === "finished" || animation.playState === "idle";
-    offs.set(key, over ? 0 : by * (1 - (animation.effect?.getComputedTiming().progress ?? 0)));
+    offs.set(key, over ? 0 : by * (1 - drawnProgress(animation)));
     if (!over && animation.effect) underWay.set(key, { by, started: animation.startTime, timing: animation.effect.getTiming() as KeyframeAnimationOptions, level });
   }
-  if (stop) { for (const { animation, ground } of new Set(moves.values())) { animation.cancel(); ground?.cancel(); } moves.clear(); }
+  if (stop) {
+    for (const { animation, ground } of new Set(moves.values())) if (!left.has(animation)) { animation.cancel(); ground?.cancel(); }
+    moves.clear();
+  }
   return { offs, underWay };
 };
 /** How far the item under `key`, standing in the items `within`, is drawn from its place: its own move and theirs. */
@@ -3228,12 +3255,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // what is drawn, so none outlives the change: an item that shrank, or a change that moves nothing, keeps no clip.
     // One whose item and the item under it land where they did goes on with their moves.
     const hiding = new Map<string, number>(), revealsOn = new Map<string, Reveal & { started: Animation["startTime"] }>();
+    const ended: Animation[] = [];
     for (const [key, reveal] of reveals) {
-      const off = reveal.animation.playState === "finished" ? 0 : (reveal.inner ? liftOff : footOff)(reveal.box);
+      // Left running (`unread`), a lifted one takes its item along on the way.
+      if (revealAnimations(reveal).some(unread)) { if (reveal.inner) runOn(reveal.animation, -liftOff(reveal.box)); continue; }
+      ended.push(...revealAnimations(reveal));
+      const off = reveal.animation.playState === "finished" ? 0 : asDrawnNow(revealAnimations(reveal), () => (reveal.inner ? liftOff : footOff)(reveal.box));
       for (const each of [key, ...keysOf(reveal.item)]) hiding.set(each, off);
       if (reveal.animation.playState !== "finished") revealsOn.set(key, { ...reveal, started: reveal.animation.startTime });
     }
-    for (const animation of [...reveals.values()].flatMap(revealAnimations)) animation.cancel();
+    for (const animation of ended) animation.cancel();
     reveals.clear();
     const holding = held.current(root);
     const still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;

@@ -45,7 +45,7 @@ function stubMotion() {
     let ready!: () => void;
     return Object.assign(move, { playState: "running", cancel() {}, finished: new Promise(() => {}),
       ready: new Promise<void>(resolve => { ready = resolve; }), drawn: (time: number) => { move.startTime = time; ready(); },
-      effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0.5 }) } }) as unknown as Animation;
+      effect: { target: this, getTiming: () => timing, getComputedTiming: () => ({ progress: 0.5 }) } }) as unknown as Animation;
   } as unknown as Element["animate"];
   return { moves, at: (time: number) => { now = time; } };
 }
@@ -63,6 +63,22 @@ test("a row on its way keeps its one move when another change leaves where it la
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
   expect(moves.find(({ key }) => key === "d")).toMatchObject({ from: "translateY(45px)", startTime: null });
+});
+
+test("a move the page has no clock for yet runs on when a change takes its row further", () => {
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["b", "c"]} />);
+  const first = moves.splice(0).find(({ key }) => key === "c")!;
+  const cancelled = vi.spyOn(first as unknown as Animation, "cancel");
+  // Busy, the page is not told when the compositor started it, though it may be drawn well on: ended and made again
+  // from what the page reads, it would jump back to where it began.
+  at(2100);
+  rerender(<List rows={["c"]} />);
+  expect(cancelled).not.toHaveBeenCalled();
+  // Only what this change adds is laid on it.
+  expect(moves.filter(({ key }) => key === "c").map(({ from }) => from)).toEqual(["translateY(30px)"]);
 });
 
 test("changes drawn before a frame is painted move the rows from where the painted frame showed them", () => {
