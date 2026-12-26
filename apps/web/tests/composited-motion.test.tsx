@@ -276,6 +276,28 @@ describe("motion rules", () => {
     }
   });
 
+  test("words changing again while their line is carried elsewhere keep the frame on the line, from the width it was seen at", () => {
+    const spy = installAnimateSpy(true);
+    try {
+      const line = document.createElement("div");
+      line.style.border = "1px solid rgb(0, 0, 0)";
+      document.body.append(line);
+      const { rerender } = renderHook(({ words }) => useWidthMove({ current: line }, words), { initialProps: { words: "a long notice" } });
+      const boxes = [new DOMRect(0, 600, 300, 32)];
+      line.getBoundingClientRect = () => boxes.shift() ?? new DOMRect(0, 600, 200, 32);
+      rerender({ words: "a notice" });
+      // The keyboard came up meanwhile, and the line stands higher.
+      line.getBoundingClientRect = () => new DOMRect(0, 250, 100, 32);
+      spy.calls.length = 0;
+      rerender({ words: "work" });
+      expect(spy.calls.length).toBeGreaterThan(0);
+      expect(line.querySelector<HTMLElement>("[data-clip-frame]")!.style.height).toBe("32px");
+      line.remove();
+    } finally {
+      spy.restore();
+    }
+  });
+
   test("clipFramedBox hands an easing ground to its frame and back at once, so the ground never fades out and in", async () => {
     const spy = installAnimateSpy(false);
     try {

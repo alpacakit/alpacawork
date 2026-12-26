@@ -34,6 +34,7 @@
     "clearFailed": "No se pudo borrar la conversación.",
     "clearingHint": "Borrando la conversación",
     "clearUnknown": "No se pudo confirmar si la conversación se borró.",
+    "closeKeyboard": "Cerrar el teclado",
     "completeHint": "Marcar {{id}} como completada",
     "conflict": "ya llegó otro contenido con el mismo ID",
     "context": {
