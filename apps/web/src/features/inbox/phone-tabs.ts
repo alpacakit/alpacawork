@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { updateChangeHistory } from "@/features/change-history/open";
-import { historyLinkView } from "@/features/change-history/tabs";
 import { navigate } from "@/lib/history";
-import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
-import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { carriedTab, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
+import { closeBeside, closePhonePanel, type ViewerPosition } from "@/state/history-step";
+import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
+import { besideAddress } from "./beside-tab";
+import { carriedTab, isFaceDeskKind, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; openers: Map<string, string>; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
@@ -16,7 +15,10 @@ type PhoneTabStore = {
   turnTo: (task: string) => void;
 };
 
-/** Open tabs belong to the task for this workspace session. The URL only selects the visible resource. */
+/**
+ * Open tabs belong to the task, or to the face they stand over (its name in the task's place), for this workspace
+ * session. The URL only selects the visible resource.
+ */
 export const usePhoneTabs = create<PhoneTabStore>((set) => ({
   tasks: {},
   show: (task, tab) => set((state) => {
@@ -86,9 +88,8 @@ export function usePhoneTabReading(task: string, id: string | undefined) {
 }
 
 function select(task: string, tab: InboxTab) {
-  if (task === "changes") {
-    const view = historyLinkView(tab);
-    if (view) updateChangeHistory({ view });
+  if (isFaceDeskKind(task)) {
+    useViewStore.getState().showBeside(besideAddress(tab));
     return;
   }
   const { pane, view, path } = tabAddress(task, tab);
@@ -100,7 +101,8 @@ function select(task: string, tab: InboxTab) {
 
 function isOpenContext(task: string) {
   const state = useViewStore.getState();
-  return task === "changes" ? !!state.changes && !storedReaderTask(state) : storedReaderTask(state) === task;
+  const reading = storedReaderTask(state);
+  return isFaceDeskKind(task) ? faceOf(state) === task && !reading && !state.automation : reading === task;
 }
 
 /** Change what the visible tab shows without leaving it or adding a browser step. */
@@ -139,13 +141,13 @@ export function closePhoneTab(task: string, id: string) {
     const reader = useViewStore.getState();
     const path = reader.filePath?.taskId === task ? reader.filePath.path : undefined;
     // Back and Forward can restore a view whose underlying folder differs from the one kept in the tabs.
-    const underlying = task !== "changes" && reader.view ? tabFromView(task, reader.reader.pane, null, path, "phone") : null;
+    const underlying = !isFaceDeskKind(task) && reader.view ? tabFromView(task, reader.reader.pane, null, path, "phone") : null;
     const active = open.active.id === id ? tabs.find(tab => tab.id === opener) ?? tabs[at] ?? tabs[at - 1] : open.active;
     if (!active) {
       const remaining = { ...tasks };
       delete remaining[task];
       usePhoneTabs.setState({ tasks: remaining });
-      if (task === "changes") closeChangeHistoryView();
+      if (isFaceDeskKind(task)) closeBeside();
       else if (underlying) select(task, underlying);
       else closePhonePanel();
       return;

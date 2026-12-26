@@ -1,7 +1,9 @@
+import { navigate } from "@/lib/history";
 import { readerOn, useViewStore, type Navigation } from "@/state/view-store";
+import { besideAddress, besideTab } from "./beside-tab";
 import { tabAddress, tabFromView, tabOwner, type TabRef } from "./tab-kinds";
 
-export function linkedReaderTab(navigation: Navigation): TabRef | null {
+function linkedReaderTab(navigation: Navigation): TabRef | null {
   const owner = readerOn(navigation);
   if (!owner) return null;
   const { pane, view, path, event } = navigation;
@@ -11,7 +13,7 @@ export function linkedReaderTab(navigation: Navigation): TabRef | null {
     : { kind: "task", owner, event: event ?? undefined });
 }
 
-export function addressLinkedReaderTab(tab: TabRef) {
+function addressLinkedReaderTab(tab: TabRef) {
   const state = useViewStore.getState();
   const owner = tabOwner(state.selected ?? "", tab);
   if (!owner) return;
@@ -27,4 +29,31 @@ export function addressLinkedReaderTab(tab: TabRef) {
     if (address.view) state.setView(address.view, address.pane);
     if (address.path !== undefined) state.setFilePath(owner, address.path);
   }
+}
+
+/** The tab a face's desk shows over the face's own: a task or what is read of it, an automation, or what belongs to no task. */
+export function openedFaceTab(navigation: Navigation): TabRef | null {
+  return linkedReaderTab(navigation)
+    ?? (navigation.automation ? { kind: "automation-preview", ...navigation.automation } : besideTab(navigation.beside));
+}
+
+/** Opens what an address names in a tab beside a face's own content; pressed again, it comes forward where it was covered. */
+export const openBeside = (address: string) => navigate(() => useViewStore.getState().showBeside(address), { bound: true, opening: { maximize: false } });
+
+/** Addresses a tab opened over a face. */
+export function addressOpenedTab(tab: TabRef) {
+  const state = useViewStore.getState();
+  const beside = besideAddress(tab);
+  if (tab.kind === "automation-preview") {
+    if (state.automation?.id !== tab.id) state.openAutomation(tab.id, tab.pane);
+    else if (state.automation.pane !== tab.pane) state.setAutomationPane(tab.pane);
+  } else if (beside) state.showBeside(beside);
+  else addressLinkedReaderTab(tab);
+}
+
+/** Addresses the face's own tab: nothing stands over it. */
+export function closeOpenedTab() {
+  const state = useViewStore.getState();
+  if (state.reader.open || state.automation) state.closeReader();
+  if (state.beside) state.showBeside(null);
 }

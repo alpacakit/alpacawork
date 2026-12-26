@@ -22,7 +22,8 @@ type LiveController = {
 const LiveContext = createContext<LiveController | null>(null);
 export const AnalysisReadVisibility = createContext(true);
 /** A read that just failed is said as failed, and not asked again by being drawn; a press or the next change of the workspace asks it. */
-export const justFailed = ({ status, errorUpdatedAt }: { status: string; errorUpdatedAt: number }) => status === "error" && Date.now() - errorUpdatedAt < FRESH_AFTER_MS;
+export const justFailed = ({ status, errorUpdatedAt }: { status: string; errorUpdatedAt: number }, pressed = 0) =>
+  status === "error" && errorUpdatedAt >= pressed && Date.now() - errorUpdatedAt < FRESH_AFTER_MS;
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function createController(client: QueryClient): LiveController {

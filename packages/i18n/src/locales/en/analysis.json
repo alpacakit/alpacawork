@@ -82,9 +82,8 @@
     "unclear_request": "Unclear request"
   },
   "change": {
-    "failed": "Changes could not be read",
-    "legend": "Model or policy change",
-    "openDay": "Open the changes of {{day}}"
+    "failed": "Harness changes could not be read",
+    "title": "Harness changes"
   },
   "chart": {
     "partial": "so far",

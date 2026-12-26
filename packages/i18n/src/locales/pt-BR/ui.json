@@ -517,7 +517,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "Novo",
     "tabs": {
       "closeTab": "Fechar",
       "rightLabel": "Abas da direita",
@@ -599,6 +598,7 @@
     },
     "side": "Resumo",
     "history": "Histórico",
+    "unread": "Não lido",
     "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",
     "emptyTitle": "Selecione uma tarefa para ver o histórico",

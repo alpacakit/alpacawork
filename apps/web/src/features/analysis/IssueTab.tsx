@@ -25,14 +25,14 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   const { t } = useTranslation("analysis");
   const [chosen, setCounted] = useKept<CheckMetric>("counted", "firstNg");
   const [order, setOrder] = useKept<AnalysisCheckOrder>("order", chosen);
-  // The columns of the table change with its rows.
+  // The columns of the table change with its rows; the one of what is counted is the same column, whatever that is.
   const counted = useDeferredValue(chosen);
   const { folder, size, model }: CompareFilters = filters;
   const [judge, setJudge] = useKept<By>("reasonsBy", "user");
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
   const whole = useProcess(project, span), rework = useRework(project, span, judge === "user");
   const columns: Column<CheckRow>[] = [
-    { key: counted, label: t(`overview.metric.${counted}`), cell: row => partOf(row[counted], row.judged), sort: row => row[counted] },
+    { key: "counted", label: t(`overview.metric.${counted}`), cell: row => partOf(row[counted], row.judged), sort: row => row[counted] },
     { key: "share", label: t("issues.share"), cell: row => shareOf(row[counted], row.judged), sort: counted === "firstNg" ? row => row.firstNg / row.judged : undefined },
     { key: "rework", label: t("issues.rework"), cell: row => usd(row.rework.total), sort: row => row.rework.total },
     { key: "weeks", label: t("issues.weeks"), cell: row => <WeekShares weeks={row.weeks} /> },
@@ -49,7 +49,7 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
           name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
-          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
+          go={row => openCheck(row.key)} sort={order === chosen ? "counted" : order} onSort={key => setOrder(key === "counted" ? chosen : key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
           : <NoRecord filtered={filtered} span={span} />;
       }}</ReadPart></div>
       <AllNg read={whole} open={open} />

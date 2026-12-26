@@ -198,10 +198,11 @@ export const useChangesOf = (project: string | null, span: Span, kind: SettingKi
 export function useChangeDates(project: string | null, span: Span, kind: readonly SettingKind[], enabled = true): PartRead<AllChanges> {
   const root = useWorkspaceInfo(info => info.root);
   const read = usePages(resources.analysisChangeDates(root, { ...scope(project, span), kind, limit: "100" }), enabled), { data } = read;
-  const all = useMemo(() => data && { ...data.pages[0]!, changes: data.pages.flatMap(page => page.changes) }, [data]);
+  const all = useMemo(() => data && { head: data.pages[0]!.head, changes: data.pages.flatMap(page => page.changes) }, [data]);
+  // Added to the read, not copied from it: a copy would touch every field of the query's result, and draw again for each.
   return Object.create(read, { data: { value: all } });
 }
-type AllChanges = Pick<ChangeDatesView, "head" | "historyFrom" | "changes">;
+type AllChanges = Pick<ChangeDatesView, "head" | "changes">;
 
 /** One change: what it changed, and the work counted before and after it. */
 export function useChangeResult(project: string | null, change: string | null) {

@@ -2,7 +2,7 @@ import type { DrilldownSelection } from "./place";
 import type { LaunchFilter } from "./series";
 import { openHarnessChanges } from "./open";
 import { isTokenUnit } from "@/domain/tokens";
-import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -11,10 +11,11 @@ import { subscribeStep } from "@/state/history-step";
 import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
-import { LINE, MarkRoom, OpenMark, PRESS_ROW, tip, tipAround, WAY } from "./parts";
+import { LINE, MarkRoom, OpenMark, PRESS_ROW, tipAround, WAY } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
+import { KIND_ICON, KIND_INK, kindLabel } from "@/features/change-history/format";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
 
@@ -174,7 +175,7 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
         shown), so pointing at a day never makes the row taller nor runs it into the next. */}
     <RowSpanLeft row={row} left={left} />
-    {children && <div className={ANALYSIS_GRID_BODY}>{children}</div>}
+    {children && <div className={cn("relative", ANALYSIS_GRID_BODY)}>{children}{row === 0 && <ChangeTip />}</div>}
     {/* After the chart, so the keys go from the chart to its day's parts; drawn over the left's room. Escape there
         lets go of the day and gives the focus to the chart. */}
     <RowDayOverlay row={row} />
@@ -267,13 +268,17 @@ export type DayList = { drill: DrilldownSelection; from: string; to: string } | 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** The day pointed at, its row, and (under a finger) the box of the bin pressed, the window's place. */
 type Pointed = { at: number; row: number; box: Box | null };
-/**
- * The days (YYYY-MM-DD) marked over a group's first chart, and the day their record begins (`from`, null with none);
- * "reading" until they are read, or "failed" when they could not be. The marks' line stands in each, so nothing moves
- * when they arrive. A group without marks leaves them out.
- */
-export type SettingMarks = { days: readonly string[]; from: string | null } | "reading" | "failed";
-const readMarks = (marks: SettingMarks | undefined) => typeof marks === "object" ? marks : null;
+/** The kinds of the harness's settings whose changes the charts say, in this order. */
+export const CHANGED_KINDS = ["policy", "model-rule", "check", "automation"] as const;
+export type ChangeCount = { kind: typeof CHANGED_KINDS[number]; count: number };
+/** What changed on each day (YYYY-MM-DD; a day without a change is absent); "reading" until read, "failed" when it could not be. */
+export type DayChanges = ReadonlyMap<string, readonly ChangeCount[]> | "reading" | "failed";
+/** Every kind that changed, with the most settings of it that did on a day. */
+const mostChanges = (changes: ReadonlyMap<string, readonly ChangeCount[]>) => CHANGED_KINDS.flatMap(kind => {
+  const count = Math.max(0, ...[...changes.values()].map(of => of.find(each => each.kind === kind)?.count ?? 0));
+  return count ? [{ kind, count }] : [];
+});
+const changesOn = (changes: DayChanges | undefined, day: string): readonly ChangeCount[] => typeof changes === "object" && changes.get(day) || [];
 /** The ground of days on which nothing was on record yet: nothing drawn there means nothing. */
 const UNRECORDED = "bg-[repeating-linear-gradient(135deg,var(--line)_0_1px,transparent_1px_6px)]";
 /**
@@ -291,13 +296,38 @@ type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; nar
   opens: (at: number, row: number, part?: number) => boolean; chartOf: (row: number) => HTMLElement | null;
   partStyle: () => CSSProperties | undefined };
 const GroupContext = createContext<GroupState | null>(null);
-const MarksContext = createContext<SettingMarks | undefined>(undefined);
-/** Provides the marks independently so their arrival redraws only what says them, not the charts' bars. */
-export function ChartMarks({ value, children }: { value: SettingMarks; children: ReactNode }) {
-  return <MarksContext value={value}>{children}</MarksContext>;
+const ChangesContext = createContext<DayChanges | undefined>(undefined);
+/** Provides the changes independently so their arrival redraws only what says them, not the charts' bars. */
+export function ChartChanges({ value, children }: { value: DayChanges; children: ReactNode }) {
+  return <ChangesContext value={value}>{children}</ChangesContext>;
+}
+/** The kinds that changed on a day and how many settings of each did, in a line that wraps between kinds. */
+function ChangeCounts({ of, className }: { of: readonly ChangeCount[]; className?: string }) {
+  const { t } = useTranslation("changes");
+  return <span className={cn("flex flex-wrap items-baseline gap-x-3 text-sm", className)}>{of.map(({ kind, count }) =>
+    <span key={kind} className="flex items-baseline whitespace-nowrap text-muted"><TextMark className="me-1"><Icon name={KIND_ICON[kind]} className={cn("size-3.5", KIND_INK[kind])} /></TextMark>
+      {kindLabel(t, kind)}<b className="ms-1 font-semibold text-ink tabular-nums">{count}</b></span>)}</span>;
 }
 /**
- * The day pointed at, split into hover (`hovered`/`chosen`, read by Dots and MarkStrip) and the settled row legend
+ * What changed in the harness on the day pointed at (a computer's), over the row's charts, straight above the day so the
+ * pointer goes up into it: pressed, it opens those changes. Where the charts' top is scrolled away it stays in sight,
+ * over them. Nothing stands there on a day without a change.
+ */
+function ChangeTip() {
+  const group = useGroup(), pointed = useContext(PointedRowContext), changes = useContext(ChangesContext);
+  const { t } = useTranslation("analysis");
+  if (group.narrow || !pointed) return null;
+  const day = group.bins[pointed.at]!.from, of = changesOn(changes, day), place = (pointed.at + 0.5) / group.bins.length * 100;
+  if (!of.length) return null;
+  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-[calc(var(--stick-top,0px)+--spacing(20))]">
+    <button type="button" data-change-tip="" onClick={() => openHarnessChanges(day)} style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
+      onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group.chartOf(pointed.row)?.focus({ preventScroll: true }); group.point(null); }}
+      className="group/open surface-raised pointer-events-auto absolute bottom-full flex w-max max-w-full cursor-pointer items-baseline gap-3 rounded-box border border-lit-line px-3 py-1.5 text-start text-sm shadow-float">
+      <span className="whitespace-nowrap text-ink">{t("change.title")}</span><ChangeCounts of={of} /><OpenMark /></button>
+  </div></div>;
+}
+/**
+ * The day pointed at, split into hover (`hovered`/`chosen`, read by Dots) and the settled row legend
  * (`PointedRowContext`, read only by each row's left column) so passing over bins redraws neither charts nor legends.
  */
 type PointedState = { hovered: number | null; chosen: number | null };
@@ -455,9 +485,12 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   const roomOf = (say: RowSay) => { let room = rooms.get(say); if (!room) rooms.set(say, room = legendRoom(say, names)); return room; };
   const openDay = (list: (bin: Bin) => DayList) => { const day = now.current; if (!day) return; remember(day.at, day.row); close(); open(list(bins[day.at]!)); };
   // What the day chosen says, read out as it changes (the keys move it a day at a time).
+  const changes = useContext(ChangesContext), { t: changeWords } = useTranslation("changes"), { t } = useTranslation("analysis");
+  const changed = shown ? changesOn(changes, bins[shown.at]!.from) : [];
   const said = shown ? [dayName(shown.at), rows[shown.row]!.name, rows[shown.row]!.total(shown.at),
     ...(rows[shown.row]!.parts?.(shown.at) ?? []).map(part => `${part.name} ${part.value}`),
-    ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`)].join(", ") : "";
+    ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`),
+    ...changed.length ? [t("change.title"), ...changed.map(({ kind, count }) => `${kindLabel(changeWords, kind)} ${count}`)] : []].join(", ") : "";
   // What the charts are drawn from changes with their days and rows, not with the day pointed at; what acts reads the
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
   const acts = useRef({ point, pointSoon, press, pressed, openDay });
@@ -472,8 +505,8 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
     press: (...args) => acts.current.press(...args), opens: (...args) => !!acts.current.pressed(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
   const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen }), [passing, shown, chosen]);
-  // Index chart `[data-bin]` nodes once per bin/content commit (excluding MarkStrip, which lights its own diamonds),
-  // so following the pointer toggles only the previously and newly lit bin elements with zero querySelectorAll walks.
+  // Index chart `[data-bin]` nodes once per bin/content commit, so following the pointer toggles only the previously and
+  // newly lit bin elements with zero querySelectorAll walks.
   const binIndex = useRef<Map<number, HTMLElement[]>>(new Map());
   const litNodes = useRef<HTMLElement[]>([]);
   const chosenNodes = useRef<HTMLElement[]>([]);
@@ -482,7 +515,6 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     const index = new Map<number, HTMLElement[]>();
     if (root) {
       for (const element of root.querySelectorAll<HTMLElement>("[data-bin]")) {
-        if (element.closest("[data-mark-strip]")) continue;
         const at = Number(element.dataset.bin);
         const list = index.get(at);
         if (list) list.push(element); else index.set(at, [element]);
@@ -609,7 +641,8 @@ function useBinName() {
 function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, first, last }: { day: string; date: string; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
   onList: (() => void) | null; onPart: (list: (bin: Bin) => DayList) => void; onStep: (step: -1 | 1) => void; first: boolean; last: boolean }) {
   const { t } = useTranslation("analysis");
-  const marks = useContext(MarksContext);
+  const changes = useContext(ChangesContext);
+  const changed = changesOn(changes, date), changedMost = typeof changes === "object" ? mostChanges(changes) : [];
   const self = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const window = self.current;
@@ -662,11 +695,15 @@ function DayWindow({ day, date, say, room, at, box, onList, onPart, onStep, firs
         {line.base && <div className="ps-5 text-soft">{line.base(at)}</div>}
       </Fragment>)}
     </div>}
-    {(onList || marks) && <div className="mt-2 flex justify-between gap-6 border-t border-line pt-1">
+    {onList && <div className="mt-2 flex justify-between gap-6 border-t border-line pt-1">
       <button type="button" data-window-list="" disabled={!onList} onClick={() => onList?.()} className={cn(WAY, "disabled:invisible")}>{t("window.list")}<OpenMark /></button>
-      {/* Its room stays on a day without a change, so stepping to another day moves nothing. */}
-      {marks && <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)}
-        className={cn(WAY, !readMarks(marks)?.days.includes(date) && "invisible")}><TextMark className="me-1"><MarkDiamond className="size-2" /></TextMark>{t("change.legend")}<OpenMark /></button>}
+    </div>}
+    {/* The room of the most any day says stays, so stepping to another day moves nothing. */}
+    {changedMost.length > 0 && <div className={cn("mt-1 border-t border-line pt-1", !changed.length && "invisible")}>
+      <button type="button" data-window-changes="" onClick={() => openHarnessChanges(date)} className={cn("group/open -mx-2 grid w-[calc(100%+--spacing(4))] gap-y-1 rounded-control px-2 py-1 text-start", PRESS)}>
+        <span className="flex items-baseline justify-between text-muted">{t("change.title")}<OpenMark /></span>
+        <ChangeCounts of={changed} className="col-start-1 row-start-2" />
+        <span aria-hidden className="invisible col-start-1 row-start-2"><ChangeCounts of={changedMost} /></span></button>
     </div>}
   </div>;
 }
@@ -733,14 +770,11 @@ function SpanFrame() {
 }
 /**
  * The frame every chart is drawn in: its height, the scale's mark over its top left, its lines' names over its top
- * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the
- * marks of the changes and the keys.
+ * right. Charts of one row stand on each other, each on its own scale; those that `follow` the first leave it the keys.
  */
 function Frame({ row, scale, lines = [], height, follow, amounts, children }: { row: number; scale: string; /** Amounts stand over the bars: room for one over the top. */ amounts?: boolean; lines?: { label: string; color?: string }[]; height: string; follow?: boolean; children: ReactNode }) {
-  const group = useGroup(), all = useContext(MarksContext);
-  const marks = row === 0 && !follow ? all : undefined;
+  const group = useGroup(), first = row === 0 && !follow, unread = useContext(ChangesContext) === "failed" && first;
   const { t } = useTranslation("analysis");
-  const from = readMarks(marks)?.from;
   // On a computer a chart takes the focus once: the arrows (Home, End) choose its day, starting from the span's last,
   // and its legend says it; Enter opens that day's tasks; Escape lets go.
   const keys = group.narrow || follow ? {} : {
@@ -753,12 +787,11 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
       else if (event.key === "Escape" && pointed) { event.preventDefault(); group.point(null); }
     },
   };
-  return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
+  return <div data-chart-row={row} {...keys} className={cn("relative rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale}</span>
-      {(marks || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
-        {marks && <span className="flex items-baseline"><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}
-          {from && group.bins[0]!.from < from && <>{t("sep")}{t("chart.since", { date: dayLabel(from) })}</>}</span>}
+      {(unread || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+        {unread && <span>{t("change.failed")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>
@@ -770,33 +803,6 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
       <div className="absolute inset-0 border-b border-lit-line">{children}</div>
       {!group.narrow && group.stacked && <Columns layer="front" />}
     </div>
-  </div></>;
-}
-
-/** The mark of a day on which something changed: over its bin, and before its name in the legend. */
-const MarkDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-hidden {...props} className={cn("block aspect-square rotate-45 bg-muted", className)} />;
-/**
- * The days on which how the AI is picked or told to work (model rules, policies) changed, each a mark over its bin, so
- * the numbers before and after are read down the charts below it. Pressed on a computer, a mark opens the changes of its
- * day; under a finger the pressed day's window does (a bin there is narrower than a finger). The row stands from the
- * first, while the days are read too, so their arrival moves no chart.
- */
-function MarkStrip() {
-  const { t } = useTranslation("analysis");
-  const group = useGroup(), { hovered, chosen } = usePointed(), marks = useContext(MarksContext);
-  const read = readMarks(marks), days = useMemo(() => new Set(read?.days), [read]);
-  if (marks === undefined) return null;
-  return <div data-mark-strip="" className="grid h-5 auto-cols-[minmax(0,1fr)] grid-flow-col">
-    {group.bins.map((bin, at) => {
-      if (!days.has(bin.from)) return <span key={bin.from} className={read?.from && bin.to < read.from ? UNRECORDED : undefined} />;
-      // Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it.
-      const mark = <MarkDiamond data-lit={hovered === at || chosen === at ? "" : undefined} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />;
-      const look = "flex items-center justify-center";
-      return group.narrow ? <span key={bin.from} data-mark={bin.from} className={look}>{mark}</span>
-        : <button key={bin.from} type="button" data-mark={bin.from} {...tip(t("change.openDay", { day: spanLabel(bin.from, bin.to) }))}
-          onMouseEnter={() => group.point(at, 0)} onMouseLeave={() => group.point(null)} onClick={() => openHarnessChanges(bin.from)}
-          className={cn(look, "relative z-2 rounded-control", PRESS)}>{mark}</button>;
-    })}
   </div>;
 }
 

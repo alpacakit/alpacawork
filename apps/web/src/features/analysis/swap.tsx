@@ -14,8 +14,8 @@ import { Waiting } from "./today";
  * stays as it was drawn; then all of it changes at once. The controls read the choice as it is now, so they answer at once.
  */
 type Choice = { project: string | null; span: Span; filters: CompareFilters };
-/** `changing`: whether what is being drawn is for another choice than the one on screen (not when nothing is yet). */
-type Change = { changing: () => boolean; started: Set<Query> };
+/** `changing`: whether what is being drawn is for another choice than the one on screen (not when nothing is yet). `at`: when it was made. */
+type Change = { changing: () => boolean; started: Set<Query>; at: number };
 const Changing = createContext<Change | null>(null);
 const ChosenNow = createContext<Choice | null>(null);
 
@@ -23,16 +23,16 @@ const ChosenNow = createContext<Choice | null>(null);
 export function Swap<T extends Choice>({ choice, children }: { choice: T; children: (shown: T) => ReactNode }) {
   const client = useQueryClient();
   // A choice made anew with the same values is no other choice.
-  const chosen = JSON.stringify(choice), now = useMemo(() => choice, [chosen]);
+  const chosen = JSON.stringify(choice), now = useMemo(() => ({ choice, at: Date.now() }), [chosen]);
   const shown = useDeferredValue(now);
-  const drawn = useRef<T | null>(null);
+  const drawn = useRef<typeof now | null>(null);
   useLayoutEffect(() => { drawn.current = shown; }, [shown]);
   const [started] = useState(() => new Set<Query>());
-  const change = useMemo(() => ({ changing: () => drawn.current !== null && drawn.current !== shown, started }), [shown, started]);
+  const change = useMemo(() => ({ changing: () => drawn.current !== null && drawn.current !== shown, started, at: shown.at }), [shown, started]);
   // Passed over for yet another choice, what was read for this one is waited for by nobody.
   useEffect(() => () => { for (const query of started) dropUnwatched(query); started.clear(); }, [client, now, started]);
-  return <ChosenNow value={now}><Waiting value={shown !== now}><Changing value={change}>
-    <Suspense fallback={null}>{children(shown)}</Suspense>
+  return <ChosenNow value={now.choice}><Waiting value={shown !== now}><Changing value={change}>
+    <Suspense fallback={null}>{children(shown.choice)}</Suspense>
   </Changing></Waiting></ChosenNow>;
 }
 
@@ -70,12 +70,12 @@ export type Reading = { wait: Promise<void> | null; behind: boolean };
 type Asked<O> = { options: O; hash: string; enabled: boolean };
 /** What to ask, one render behind what was asked for: the answer on screen stands in the render that takes the press. */
 function useAsked<O extends { queryKey: QueryKey }>(options: O, enabled: boolean) {
-  const client = useQueryClient();
+  const client = useQueryClient(), pressed = useContext(Changing)?.at;
   const hash = hashKey(options.queryKey);
   const now = useMemo<Asked<O>>(() => ({ options, hash, enabled }), [hash, enabled]);
   const asked = useDeferredValue(now);
   useEffect(() => () => dropUnwatched(readQuery(client, now.options.queryKey)), [client, hash]);
-  const state = { enabled: (query: { state: Query["state"] }) => asked.enabled && !justFailed(query.state), staleTime: "static" as const };
+  const state = { enabled: (query: { state: Query["state"] }) => asked.enabled && !justFailed(query.state, pressed), staleTime: "static" as const };
   return { asked, state, behind: asked.hash !== hash };
 }
 

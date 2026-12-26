@@ -17,14 +17,14 @@ import { ChangeTab } from "./ChangeTab";
 import { IssueTab } from "./IssueTab";
 import { ModelTab } from "./ModelTab";
 import { useAnalysisRebuild } from "./rebuild";
-import { useSettingChanges } from "./setting-marks";
+import { useSettingChanges } from "./day-changes";
 import { SkillTab } from "./SkillTab";
 import { Swap, WaitFor } from "./swap";
 import { TrendTab } from "./TrendTab";
 import type { CoreTasksView, CostTasksView, ReworkTasksView } from "./contract";
 import { useCore, useRework, useTasksCost } from "./data";
 import { daysBetween, shortSpan, spanLabel } from "./format";
-import { KeptIn, useKeptScroll } from "./kept";
+import { KeptIn, useHeldPress, useKeptScroll } from "./kept";
 import { AnalysisLiveProvider } from "./live";
 import { openLayer, showFace } from "./open";
 import { PointerTip, ReadPart } from "./parts";
@@ -49,6 +49,7 @@ function AnalysisBody({ place, mode }: Props) {
   const span = place.span;
   const tab = place.tab ?? ANALYSIS_TABS[0], filters = place.filters ?? NO_FILTERS;
   const head = useCore(project, span).data?.head;
+  useHeldPress(root);
   useKeptScroll(root, [tab, filters.change].filter(Boolean).join(":"));
   // The days answer with the length pressed: they are told from the span itself, not from the numbers still to come.
   const days = head ? spanDays(span, head.today, head.firstDay) : null;
@@ -144,7 +145,7 @@ function Trend({ project, span, root, open, openList }: TabProps) {
   return <>
     <ReadPart reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
       {([core, cost, rework]) => <TrendTab project={project} span={span} open={open} openList={openList} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
-        changes={changes.data} changesFailed={changes.isError} />}
+        settings={changes.data} settingsFailed={changes.isError} />}
     </ReadPart>
     <WaitFor reads={[changes]} />
   </>;

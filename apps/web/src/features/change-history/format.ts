@@ -14,7 +14,7 @@ import { followsFiles, gitForm, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
-  check: "checks", automation: "play", "automation-approval": "lock", policy: "compass", "model-rule": "agent",
+  check: "checks", automation: "play", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
   skill: "book", file: "file", git: "changes",
 };
 /** The ink a kind's mark takes. Files and Git, which are not settings, keep the second ink. */

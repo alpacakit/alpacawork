@@ -2,7 +2,7 @@ import type { HistoryEntry } from "@alpacawork/contract";
 import type { ComponentProps, ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { NewDot } from "@/components/ui/new-mark";
+import { readInk } from "@/components/ui/new-mark";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useProjectNames } from "./data";
@@ -54,8 +54,8 @@ function OtherMakers({ makers }: { makers: readonly LineMaker[] }) {
 
 /**
  * One line of the changes, wherever it is listed: the thing that changed and when, and under it who did what to it, as
- * one sentence. Where the list is wide the two stand side by side. Read and unread keep one form; unread adds the dot,
- * weight and ink. It is drawn in a `@container/changes`.
+ * one sentence. Where the list is wide the two stand side by side. Read and unread keep one form, told apart by
+ * weight and ink (readInk). It is drawn in a `@container/changes`.
  */
 export function LineRow({ line, changing = false, dated = false, own = false, inTask, inAutomation, className, ...props }: {
   line: HistoryLine;
@@ -64,6 +64,8 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
   dated?: boolean;
   /** Listed under words that say the user had it made. */
   own?: boolean;
+  /** Whether it stands open beside the list. */
+  "data-active"?: boolean;
 } & ListedFor & Omit<ComponentProps<"button">, "children">) {
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
@@ -82,12 +84,11 @@ export function LineRow({ line, changing = false, dated = false, own = false, in
     )}
     {...props}
   >
-    <span className="flex h-lh w-1.5 flex-none items-center text-sm">{unread && <NewDot aria-hidden="true" />}</span>
     <span title={kindLabel(t, kind)} className={cn("flex h-lh flex-none items-center text-sm", unread ? "text-muted" : "text-soft")}>
       <Icon name={KIND_ICON[kind]} className="size-3.5" />
     </span>
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 @2xl/changes:flex-row @2xl/changes:items-baseline @2xl/changes:gap-6">
-      <span data-change-title dir="auto" className={cn("truncate text-sm @2xl/changes:flex-3", unread ? "font-semibold text-ink" : "text-muted")}>
+      <span data-change-title dir="auto" className={cn("truncate text-sm @2xl/changes:flex-3", readInk(unread || !!props["data-active"]))}>
         {unread && <span className="sr-only">{t("line.unread")} </span>}
         {historyEntryTitle(entry, t, projectNames)}
       </span>

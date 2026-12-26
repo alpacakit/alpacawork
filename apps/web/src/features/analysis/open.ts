@@ -1,6 +1,6 @@
-import { openChangeHistory } from "@/features/change-history/open";
-import { changeHistoryPlace } from "@/features/change-history/place";
+import { changeListAddress } from "@/features/change-history/place";
 import { checkCatalogAddress } from "@/domain/viewer-target";
+import { openBeside } from "@/features/inbox/desk-reader-address";
 import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { analysisFace, analysisHome, belowLayer, layerOn, type AnalysisFace, type AnalysisPlace, type CompareFilters, type Span } from "./place";
@@ -37,8 +37,7 @@ export const setSpanHere = (span: Span) => showFaceHere({ span });
 
 /** The group of the change history that alpacawork makes itself (the harness: how the AI is picked, told and checked). */
 const HARNESS_GROUP = 1;
-/** Opens what changed in the harness on a day; going back returns to the analysis. */
-export const openHarnessChanges = (day: string) => openChangeHistory(changeHistoryPlace({ group: HARNESS_GROUP, day }));
-/** Opens a check's settings beside its changes; going back returns to the analysis. */
-export const openCheckSettings = (project: string, check: string) =>
-  openChangeHistory(changeHistoryPlace({ kind: "check", target: check, view: checkCatalogAddress(project, { check }) }));
+/** Opens what changed in the harness on a day, beside the analysis. */
+export const openHarnessChanges = (day: string) => openBeside(changeListAddress({ group: HARNESS_GROUP, day }));
+/** Opens a check's settings beside the analysis; its changes are read from there. */
+export const openCheckSettings = (project: string, check: string) => openBeside(checkCatalogAddress(project, { check }));
