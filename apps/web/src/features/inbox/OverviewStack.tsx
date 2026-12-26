@@ -31,7 +31,7 @@ export function OverviewStack({ cards }: { cards: readonly StackedCard[] }) {
     if (!by || !event.altKey || !onHeading(event.target)) return;
     event.preventDefault();
     const held = event.target as HTMLElement;
-    flushSync(() => move(card.key, index + by));
+    flushSync(() => drag.move(card.key, index + by));
     // Its element changed places in the document, which takes the focus off it.
     held.focus({ preventScroll: true });
     held.closest("[data-overview-card]")!.scrollIntoView?.({ block: "nearest" });

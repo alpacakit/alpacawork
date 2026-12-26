@@ -219,7 +219,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       const listQuery = { entries, data: { pages: [] }, read: "all", isPending: false, isError: false, hasNextPage: false,
         isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: vi.fn(), refetch: vi.fn() } as unknown as ComponentProps<typeof ChangeHistoryList>["listQuery"];
       return <TestWorkspace data={makeWorkspace()}><ChangeHistoryList listQuery={listQuery} dayGroups={groupEntriesByDay(entries)} openSeq={null}
-        onOpen={() => {}} onOpenView={() => {}} narrowed={false} scoped={false} empty={{ title: "none" }} /></TestWorkspace>;
+        onOpen={() => {}} onOpenView={() => {}} narrowed={false} empty={{ title: "none" }} /></TestWorkspace>;
     };
     const { rerender } = render(list([2, 1]));
     const there = document.querySelector('[data-change-line="1"]');

@@ -10,6 +10,8 @@ export type ReadingKeeper = {
   column: HTMLElement;
   /** Scrolls by as much as what is read has moved down the column. For a change to call before it reads any places. */
   keep: () => void;
+  /** Takes the column as it next stands: what the hand rearranges goes where it was put. */
+  forget: () => void;
   release: () => void;
 };
 
@@ -33,7 +35,7 @@ function laidAt(column: HTMLElement, node: Element): Laid {
 
 /**
  * What is read in `node` within `view`, as it comes: what starts in view, looked for inside what reaches over its top;
- * one reaching over it with nothing starting in view inside is read itself (a long paragraph).
+ * words reaching over it with nothing starting in view inside are read themselves (a long paragraph).
  */
 function readIn(node: Element, view: { top: number; bottom: number }, found: Element[]): void {
   for (const child of node.children) {
@@ -50,7 +52,8 @@ function readIn(node: Element, view: { top: number; bottom: number }, found: Ele
     if (height && top >= view.top - 0.5) { found.push(child); continue; }
     const before = found.length;
     readIn(child, view, found);
-    if (height && found.length === before) found.push(child);
+    const worded = !child.firstElementChild || [...child.childNodes].some(each => each.nodeType === Node.TEXT_NODE && each.textContent!.trim());
+    if (height && worded && found.length === before) found.push(child);
   }
 }
 
@@ -84,7 +87,7 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
   };
   const keep = () => {
     const at = column.scrollTop;
-    if (scrolled > 0 && at > 0 && column.getClientRects().length) {
+    if (at > 0 && column.getClientRects().length) {
       const now = seen.flatMap((was, index) => {
         if (!column.contains(was.node)) return [];
         const is = laidAt(column, was.node);
@@ -122,6 +125,7 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
   const keeper = {
     column,
     keep,
+    forget: () => { seen = []; },
     users: 0,
     release: () => {
       if (--keeper.users) return;
@@ -143,4 +147,9 @@ export function keepReading(column: HTMLElement): ReadingKeeper {
   keepers.set(column, keeper);
   keeper.users++;
   return keeper;
+}
+
+/** For rows in `element` the hand is about to rearrange: the columns around it do not hold what was read in place. */
+export function forgetReading(element: Element): void {
+  for (let at = element.parentElement; at; at = at.parentElement) keepers.get(at)?.forget();
 }

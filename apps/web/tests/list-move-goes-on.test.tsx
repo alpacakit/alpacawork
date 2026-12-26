@@ -1,7 +1,9 @@
 import { useRef } from "react";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { glideFlowAround, letGo, useListMotion, useRowsMove } from "../src/lib/motion";
+import { useRowDrag } from "../src/lib/row-drag";
+import { flushScroll } from "../src/lib/scroll-hub";
 
 /** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
 afterEach(() => {
@@ -106,19 +108,25 @@ test("read below its top, rows move from where they were seen around the row the
   expect(moves.filter(({ from }) => from !== "translateY(-6px)")).toEqual([]);
 });
 
-/** A list in a scrolling column that nothing else keeps: a card of rows with a 20px foot, then rows on their own. */
-function ScrolledColumn({ card, rows }: { card: string[]; rows: string[] }) {
+/** A list in a scrolling column: a card of rows with a 20px foot, then rows on their own. */
+function ScrolledColumn({ card, rows, hand }: { card: string[]; rows: string[]; hand: { move?: () => void } }) {
   const box = useRef<HTMLDivElement>(null);
+  const drag = useRowDrag(box, () => {});
+  hand.move = () => drag.move(rows[0]!, 0);
   useListMotion(box, [card.join(), rows.join()], () => true, undefined, { keepsReading: true });
   const items = (keys: string[]) => keys.map(key => <div key={key} data-motion-key={key} />);
   return <div data-column style={{ overflowY: "auto" }}><div ref={box}><section data-motion-key="card" data-motion-holder>{items(card)}</section>{items(rows)}</div></div>;
 }
 
-test("scrolled down a list, what is read stays put as rows arrive or it narrows, and a row arriving in view pushes rows down", () => {
+test("scrolled down a column, what is first in view stays where it stands, unless it moved by itself or the hand moved it", () => {
   const { moves, at } = stubMotion();
   let scrolled = 0, width = 300, tall = 30;
+  const view = 100;
+  const content = (column: Element) => column.querySelectorAll("div[data-motion-key]").length * tall + 20;
   vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => width);
   vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(view);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return content(this); });
   const resized: ResizeObserverCallback[] = [];
   const Resize = globalThis.ResizeObserver;
   onTestFinished(() => { globalThis.ResizeObserver = Resize; });
@@ -129,37 +137,50 @@ test("scrolled down a list, what is read stays put as rows arrive or it narrows,
   vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
     const column = this.closest("[data-column]")!, card = column.querySelector("section")!;
     const row = [...column.querySelectorAll("div[data-motion-key]")].indexOf(this);
-    const top = row < 0 ? 0 : row * tall + (card.contains(this) ? 0 : 20), height = this === card ? card.children.length * tall + 20 : tall;
-    const y = this === column ? 0 : top - scrolled;
+    const top = row < 0 ? 0 : row * tall + (card.contains(this) ? 0 : 20);
+    const height = this === column ? view : this === card ? card.children.length * tall + 20 : row < 0 ? content(column) : tall;
+    const y = this === column ? 0 : top - column.scrollTop;
     return { top: y, bottom: y + height, height, left: 0, right: width, width, x: 0, y, toJSON() {} } as DOMRect;
   });
-  const { container, rerender, unmount } = render(<ScrolledColumn card={["a", "b"]} rows={["c", "d"]} />);
-  Object.defineProperty(container.firstElementChild, "scrollTop", { get: () => scrolled, set: (top: number) => { scrolled = top; } });
+  const hand: { move?: () => void } = {};
+  const draw = (card: string[], rows: string[]) => <ScrolledColumn card={card} rows={rows} hand={hand} />;
+  const rows = ["c", "d", "e", "f", "g"];
+  const { container, rerender, unmount } = render(draw(["a", "b"], rows));
+  const column = container.firstElementChild as HTMLElement;
+  // Held within what the column holds, as a browser clamps it.
+  Object.defineProperty(column, "scrollTop", { get: () => Math.max(0, Math.min(scrolled, content(column) - view)), set: (top: number) => { scrolled = Math.max(0, Math.min(top, content(column) - view)); } });
+  const scrollTo = (top: number) => { scrolled = top; fireEvent.scroll(column); flushScroll(column); };
   const glides = () => moves.splice(0).filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]);
-  // Only the card's foot is in view of it: a row joining it lands above the view.
-  scrolled = 65;
-  at(2000);
-  rerender(<ScrolledColumn card={["a", "b", "x"]} rows={["c", "d"]} />);
-  expect([scrolled, glides()]).toEqual([95, []]);
-  at(4000);
-  rerender(<ScrolledColumn card={["a", "b", "x"]} rows={["c", "y", "d"]} />);
-  expect([scrolled, glides()]).toEqual([95, [["d", "translateY(-30px)"]]]);
-  // Two changes drawn before a frame is painted are measured from that frame, not one on top of the other.
-  at(6000);
-  rerender(<ScrolledColumn card={["a", "b", "x", "z"]} rows={["c", "y", "d"]} />);
-  rerender(<ScrolledColumn card={["a", "b", "x", "z", "w"]} rows={["c", "y", "d"]} />);
-  expect(scrolled).toBe(155);
+  const change = (when: number, card: string[], rows: string[]) => {
+    at(when);
+    rerender(draw(card, rows));
+    return [column.scrollTop, glides()];
+  };
+  // Only the card's foot is in view of it: a row joining it lands above what is read.
+  scrollTo(65);
+  expect(change(4000, ["a", "b", "x"], rows)).toEqual([95, []]);
   // Narrower, every row wraps taller: what was read is put back before the new size is painted, with nothing moving.
-  at(7000);
+  scrollTo(65);
   width = 200; tall = 40;
-  moves.splice(0);
-  const list = container.firstElementChild!.firstElementChild!;
-  act(() => { for (const resize of resized) resize([{ target: list, contentRect: { width, height: 340 } } as unknown as ResizeObserverEntry], {} as ResizeObserver); });
-  expect([scrolled, glides()]).toEqual([205, []]);
-  // Rows trading places, as ones a hand reorders, are nothing arriving above: the column stays.
-  at(8000);
-  rerender(<ScrolledColumn card={["a", "b", "x", "z", "w"]} rows={["d", "c", "y"]} />);
-  expect(scrolled).toBe(205);
+  act(() => { for (const resize of resized) resize([{ target: column.firstElementChild!, contentRect: { width, height: 340 } } as unknown as ResizeObserverEntry], {} as ResizeObserver); });
+  expect([column.scrollTop, glides()]).toEqual([85, []]);
+  // A row from below going to the top does not take what is read down with it.
+  scrollTo(135);
+  expect(change(6000, ["a", "b", "x"], ["g", "c", "d", "e", "f"])[0]).toBe(175);
+  // The first row in view trading places with the next is not followed, and a row arriving in view pushes down only what is below it.
+  scrollTo(145);
+  expect(change(8000, ["a", "b", "x"], ["c", "g", "d", "e", "f"])[0]).toBe(145);
+  expect(change(10000, ["a", "b", "x"], ["c", "g", "h", "d", "e", "f"])[0]).toBe(145);
+  // Rows the hand rearranges go where it puts them.
+  hand.move!();
+  expect(change(12000, ["a", "b", "x"], ["h", "c", "g", "d", "e", "f"])[0]).toBe(145);
+  // Read to the end, the column growing shorter above keeps what is read, however the browser clamps it.
+  scrollTo(content(column) - view);
+  const end = column.scrollTop;
+  expect(change(14000, ["a", "b"], ["h", "c", "g", "d", "e", "f"])[0]).toBe(end - 40);
+  // At the top nothing is read above: the rows make room.
+  scrollTo(0);
+  expect(change(16000, ["a", "b"], ["i", "h", "c", "g", "d", "e", "f"])[0]).toBe(0);
   // The tests after this one place rows by their order in the whole document.
   unmount();
 });

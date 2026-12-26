@@ -102,7 +102,7 @@ export function AiStack({ title, lead, single, kind, rows, agents, excluded, onC
           issues={issues.filter(issue => issue.rowId === row.id)} repeats={repeatedRow(rows, index, agents)} excluded={!!excluded?.(row)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
           drag={drag.row(row.id, index)} handle={drag.handle(row.id, index)} dragging={drag.active}
-          onStep={by => move(row.id, index + by)}
+          onStep={by => drag.move(row.id, index + by)}
           onRemove={() => { onChange(rows.filter(was => was.id !== row.id)); setFocus({ row: (rows[index + 1] ?? rows[index - 1])?.id ?? null, part: 'remove' }); }} />)}
       </ol>
     </div>

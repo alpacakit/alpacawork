@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { swallowDragClick } from '@/lib/drag-click';
+import { forgetReading } from '@/lib/keep-reading';
 import { letGo } from '@/lib/motion';
 
 /** `room`: what the rows it passes give way by, its height and the gap between rows. */
@@ -30,7 +31,7 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
  * it passes make room; letting go calls `drop` with its new place, and Escape puts it back. Near the edge of what
  * scrolls the list, it scrolls on. The list's own children are its rows, and a handle may be a button of its own: a press
  * that moves the row does not click it. The list moves by `useListMotion`, which takes the rows to their places once
- * they are let go.
+ * they are let go. A row moved by key goes by `move`, as a dragged one does.
  */
 export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: string, to: number) => void) {
   const [held, setHeld] = useState<Held | null>(null);
@@ -39,6 +40,11 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
   latest.current = drop;
   const dropped = useRef<Map<HTMLElement, number> | null>(null);
   useEffect(() => () => end.current?.(false), []);
+  // Rows the hand rearranges go where it puts them: the column does not scroll to hold what was read.
+  const move = (id: string, to: number) => {
+    if (list.current) forgetReading(list.current);
+    latest.current(id, to);
+  };
   // Let go, the rows are drawn at their places again: the list moves each there from where it was seen.
   useLayoutEffect(() => {
     if (held || !dropped.current) return;
@@ -110,7 +116,7 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
       swallowDragClick();
       dropped.current = new Map(Array.from(root.children, row => [row as HTMLElement, row.getBoundingClientRect().top]));
       setHeld(null);
-      if (keep && now.to !== from) latest.current(id, now.to);
+      if (keep && now.to !== from) move(id, now.to);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -122,6 +128,7 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
   const shift = (index: number) => !held ? 0 : index > held.from && index <= held.to ? -1 : index < held.from && index >= held.to ? 1 : 0;
   return {
     active: !!held,
+    move,
     /** The place the row at `index` would take if the held one were let go now. */
     place: (index: number) => held?.from === index ? held.to : index + shift(index),
     handle: (id: string, index: number): { onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void } => ({
