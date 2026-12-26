@@ -153,7 +153,7 @@ function GroupFields({ group, fresh, edit, onRemoved }: {
     </label>}
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={HEADING}>{t("group.records")}</legend>
-      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 narrow:grid-cols-2 narrow:justify-stretch">
+      <div className="mt-1 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 narrow:grid-cols-[repeat(2,auto)] narrow:justify-stretch">
         {changeGroupRecordSchema.options.map((record) => <span key={record} className="flex items-center gap-1.5"><label className={CHECK}>
           <input type="checkbox" name="group-record" value={record} className="size-4 flex-none accent-ink" checked={records.includes(record)}
             onChange={(event) => press({ records: event.target.checked ? [...records, record] : records.filter((each) => each !== record) })} />
