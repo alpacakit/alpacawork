@@ -159,7 +159,7 @@ const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
 const signedKey = (line: string) => line.slice(0, line.lastIndexOf("@"));
 
 const CARD_ICON: Record<TaskCardKey, IconName> = {
-  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changes", stats: "activity", dependencies: "swap", policy: "compass",
+  artifacts: "folder", checklist: "checks", automations: "play", family: "family", context: "file", changes: "changeHistory", stats: "activity", dependencies: "swap", policy: "compass",
 };
 
 function widget(key: InboxSectionKey, items: Item[], extra: Partial<Widget> = {}, limit = AT_REST): Widget {
@@ -522,7 +522,7 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
   if (placement === "pinned") {
     return (
       <div aria-hidden="true" data-inbox-right="pinned" data-inbox-right-skeleton className="animate-placeholder">
-        <div data-inbox-right-panel data-state="pinned">
+        <div data-inbox-right-panel data-inbox-right-surface data-state="pinned">
           <div data-inbox-right-head className="pane-side items-center">
             <Bar className="h-3.5 w-10" />
             <span className="flex size-(--control) flex-none items-center justify-center">

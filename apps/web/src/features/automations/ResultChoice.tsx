@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWriteDisabled } from "@/data/queries";
-import { moveMenuFocus } from "@/features/chrome/menu-move";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import { cn } from "@/lib/utils";
 import { useResultChoice } from "./data";
 import type { Automation } from "./shape";

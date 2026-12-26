@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { navigate } from "@/lib/history";
+import { navigate, type Write } from "@/lib/history";
 import { closeBeside, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { besideAddress } from "./beside-tab";
@@ -105,8 +105,8 @@ function isOpenContext(task: string) {
   return isFaceDeskKind(task) ? faceOf(state) === task && !reading && !state.automation : reading === task;
 }
 
-/** Change what the visible tab shows without leaving it or adding a browser step. */
-export function changePhoneTab<K extends ItemKind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>) {
+/** Change what the visible tab shows without leaving it, in the same browser step unless `write` says otherwise. */
+export function changePhoneTab<K extends ItemKind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>, write: Write = "over") {
   navigate(() => {
     if (!isOpenContext(task)) return;
     const active = usePhoneTabs.getState().tasks[task]?.active;
@@ -116,7 +116,7 @@ export function changePhoneTab<K extends ItemKind>(task: string, tab: TabRef<K>,
     if (tabAddress(task, active).view === tabAddress(task, next).view) return;
     updatePhoneTab(task, next);
     select(task, next);
-  }, { bound: true, write: "over" });
+  }, { bound: true, write });
 }
 
 export function activatePhoneTab(task: string, id: string) {

@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { FilterButton } from "@/components/ui/filter-button";
+import { FilterMenu, type FilterChoice } from "@/components/ui/filter-menu";
 import { Icon } from "@/components/ui/icon";
-import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
+import { menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Seg } from "@/components/ui/tabs";
-import { moveMenuFocus } from "@/features/chrome/menu-move";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import { SearchField } from "@/features/chrome/SearchField";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -17,49 +17,10 @@ import { actions, actors, conditions, hooks, results, states, triggers, type Aut
 import type { Run } from "./shape";
 import { runWeight, taskStateText } from "./words";
 
-type Choice<K extends string> = { value: K; name: string; count?: number; hint?: string };
-type Stage = "trigger" | "condition" | "action" | "result" | "from" | "to" | "state" | "period";
-
-/** One filter of the automations or their runs: a button that says what is chosen, and its choices. */
-export function FilterMenu<K extends string>({ stage, label, title = label, current, choices, active, onChange }: {
-  stage: Stage; label: string; title?: string; current: K; choices: Choice<K>[]; active: boolean; onChange: (value: K) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = choices.find(choice => choice.value === current);
-  const short = choices.every(choice => !choice.hint);
-  const hasValue = !!selected && selected.value !== "";
-  // Keep the stage label when unselected, when a non-empty default narrows the list (e.g. Result: Ran), or when "All" alone would be ambiguous.
-  const showLabel = !active || selected?.value === "all";
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild>
-      <FilterButton aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu" data-automation-filter={stage} className="flex-none"
-        label={showLabel ? label : undefined} value={hasValue ? selected.name : undefined} active={active} />
-    </PopoverTrigger>
-    <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
-      pad="menu" className={cn("max-w-[calc(100vw-16px)]", short ? "w-60" : "w-80")}>
-      <div aria-hidden className={MENU_GROUP}>{title}</div>
-      {choices.map(({ value, name, count, hint }) => <button key={value} type="button"
-        role="menuitemradio" aria-checked={current === value} data-automation-filter-choice={value}
-        disabled={count === 0 && current !== value && value !== "" && value !== "ran" && value !== "all"}
-        className={cn(menuRow(current === value), "group text-sm", !short && "items-start narrow:py-2")}
-        onClick={() => { onChange(value); setOpen(false); }}>
-        <MenuTick checked={current === value} className={!short ? "mt-0.5" : undefined} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate">{name}</span>
-            {count !== undefined && <span className="ms-auto flex-none text-xs font-normal tabular-nums text-muted group-disabled:text-soft">{count}</span>}
-          </span>
-          {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
-        </span>
-      </button>)}
-    </PopoverContent>
-  </Popover>;
-}
-
 type Trigger = AutomationsPlace["trigger"];
 export function TriggerFilter({ current, countFor, onChange }: { current: Trigger; countFor: (value: Trigger) => number; onChange: (value: Trigger) => void }) {
   const { t } = useTranslation("automations");
-  return <FilterMenu<NonNullable<Trigger> | ""> stage="trigger" label={t("filter.stage.trigger")} current={current ?? ""} active={!!current}
+  return <FilterMenu<NonNullable<Trigger> | ""> name="trigger" label={t("filter.stage.trigger")} current={current ?? ""} active={!!current}
     choices={[{ value: "", name: t("filter.all"), count: countFor(undefined) }, ...triggers.flatMap(value => {
       const count = countFor(value);
       return count || current === value ? [{ value, name: t(`filter.trigger.${value}`), count, hint: t(`filter.triggerHint.${value}`) }] : [];
@@ -70,9 +31,9 @@ type Result = AutomationsPlace["result"];
 export function ResultFilter({ current, runs, onChange }: { current: Result; runs: readonly Run[] | undefined; onChange: (value: Result) => void }) {
   const { t } = useTranslation("automations");
   const hints: Partial<Record<NonNullable<Result>, string>> = { ran: t("filter.resultHint.ran"), all: t("filter.resultHint.all") };
-  return <FilterMenu stage="result" label={t("filter.stage.result")} current={current ?? "ran"} active={!!current}
+  return <FilterMenu name="result" label={t("filter.stage.result")} current={current ?? "ran"} active={!!current}
     choices={results.map(value => ({
-      value, name: t(`filter.result.${value}`), hint: hints[value],
+      value, name: t(`filter.result.${value}`), hint: hints[value], whole: value in hints,
       count: runs?.reduce((sum, run) => sum + (matchesResult(run, value) ? runWeight(run) : 0), 0),
     }))} onChange={value => onChange(value === "ran" ? undefined : value)} />;
 }
@@ -133,8 +94,8 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
     useViewStore.getState().showAutomations(filterChoice(place, key, value));
   const countFor = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
     facts.filter(item => matchesAutomation(item, filterChoice(place, key, value), query)).length;
-  const menu = <K extends "trigger" | "condition" | "action">(stage: K, label: string, options: Choice<NonNullable<AutomationsPlace[K]>>[]) =>
-    <FilterMenu stage={stage} label={label} current={place[stage] ?? ""} active={!!place[stage]}
+  const menu = <K extends "trigger" | "condition" | "action">(stage: K, label: string, options: FilterChoice<NonNullable<AutomationsPlace[K]>>[]) =>
+    <FilterMenu name={stage} label={label} current={place[stage] ?? ""} active={!!place[stage]}
       choices={[{ value: "", name: all, count: countFor(stage, undefined) }, ...options]}
       onChange={value => choose(stage, value || undefined)} />;
   const trigger = <TriggerFilter current={place.trigger} countFor={value => countFor("trigger", value)} onChange={value => choose("trigger", value)} />;
@@ -150,7 +111,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
     }];
   }));
   const result = isRuns && <ResultFilter current={place.result} runs={runs} onChange={value => choose("result", value)} />;
-  const stateMenu = (key: "from" | "to") => <FilterMenu stage={key} label={t(`filter.${key}`)} title={t(`filter.${key}Menu`)}
+  const stateMenu = (key: "from" | "to") => <FilterMenu name={key} label={t(`filter.${key}`)} title={t(`filter.${key}Menu`)}
     current={place[key] ?? ""} active={!!place[key]} onChange={value => choose(key, value || undefined)}
     choices={[{ value: "", name: t("filter.anyState"), count: countFor(key, undefined) }, ...states.map(value => ({
       value, name: taskStateText(t, value), count: countFor(key, value),

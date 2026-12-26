@@ -134,22 +134,21 @@ try {
       await installedWorker(tab);
       if (versions.length) {
         await tab.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
-        await tab.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state === 'installed');
       } else {
         assert.equal(await tab.evaluate(() => navigator.serviceWorker.controller), null, 'first install does not claim the open page');
       }
-      // Select the actual new worker: old and waiting workers share the same scriptURL.
+      // Select the actual new worker: old and new workers share the same scriptURL.
       const next = await until(async () => {
         for (const candidate of context.serviceWorkers())
           if (await candidate.evaluate('BUILD.version').catch(() => null) === expectedVersion) return candidate;
         return false;
       }, 'installed build worker');
-      // Natural activation requires all old controlled documents to close. No claim/skipWaiting/unregister.
-      await tab.close();
+      // The complete new worker takes over while the old document is still open.
       await until(() => next.evaluate(`(async () => {
         const keys = (await caches.keys()).filter(name => name.startsWith('alpacawork-'));
         return self.serviceWorker.state === 'activated' && keys.length === 1 && keys[0] === ${JSON.stringify(expectedCache)};
-      })()`), 'natural SW activation and old cache cleanup');
+      })()`), 'SW takeover and old cache cleanup');
+      await tab.close();
       tab = await context.newPage();
       await tab.goto(app.url); await tab.getByText('Synthetic development project', { exact: true }).filter({ visible: true }).first().waitFor();
       await until(() => tab.evaluate(async expected => {

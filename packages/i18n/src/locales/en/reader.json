@@ -31,7 +31,6 @@
     "itemTotal_one": "{{count}} item",
     "itemTotal_other": "{{count}} items",
     "itemSearch": "Filter items by name",
-    "itemSearchClear": "Clear filter",
     "itemNoMatch": "No matching items",
     "previousItem": "Previous item",
     "nextItem": "Next item",
@@ -393,7 +392,7 @@
     "refusedStop": "Could not stop <subject>“<title>{{title}}</title>”</subject>",
     "unknownDone": "Could not confirm whether marking <subject>“<title>{{title}}</title>”</subject> as done was saved",
     "unknownHold": "Could not confirm whether putting <subject>“<title>{{title}}</title>”</subject> on hold was saved",
-    "unknownRestore": "Could not confirm whether restoring <subject>“<title>{{title}}</title>”</subject> was saved",
+    "unknownRestore": "Could not confirm whether <subject>“<title>{{title}}</title>”</subject> was moved back to awaiting review",
     "unknownSend": "Could not confirm whether your instruction for <subject>“<title>{{title}}</title>”</subject> arrived",
     "unknownStop": "Could not confirm whether stopping <subject>“<title>{{title}}</title>”</subject> was saved"
   },

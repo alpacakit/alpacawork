@@ -2,7 +2,7 @@ import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
-import { tabFromView } from "@/features/inbox/tab-kinds";
+import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { readOpenAutomation } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
@@ -33,10 +33,16 @@ export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: bool
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[] };
-/** The step the browser stands on, when this page wrote it. */
+/**
+ * The step the browser stands on, when alpacawork wrote it. A step outlives a reload, so another build may have written
+ * it (an update, or the offline copy): a tab of a kind this build lacks is left out.
+ */
 export function currentEntry(): HistoryEntry | null {
-  const entry = history.state as Partial<HistoryEntry> | null;
-  return entry?.[HISTORY_KEY] === 1 ? entry as HistoryEntry : null;
+  const state = history.state as Partial<HistoryEntry> | null;
+  if (state?.[HISTORY_KEY] !== 1) return null;
+  const entry = state as HistoryEntry;
+  if (!entry.desk || entry.desk.items.every(({ ref }) => isKnownTab(ref))) return entry;
+  return { ...entry, desk: { ...entry.desk, items: entry.desk.items.filter(({ ref }) => isKnownTab(ref)) } };
 }
 export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
 export const isTurnSequenceNavigation = () => currentEntry()?.turnSequence === true;

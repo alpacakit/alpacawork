@@ -30,7 +30,6 @@
     "itemList": "項目一覧",
     "itemTotal_other": "{{count}}件",
     "itemSearch": "項目名で絞り込み",
-    "itemSearchClear": "絞り込みをクリア",
     "itemNoMatch": "一致する項目はありません",
     "previousItem": "前の項目",
     "nextItem": "次の項目",
@@ -375,7 +374,7 @@
     "refusedStop": "<subject>「<title>{{title}}</title>」</subject>を中止にできませんでした",
     "unknownDone": "<subject>「<title>{{title}}</title>」</subject>の完了が保存されたか確認できません",
     "unknownHold": "<subject>「<title>{{title}}</title>」</subject>の保留が保存されたか確認できません",
-    "unknownRestore": "<subject>「<title>{{title}}</title>」</subject>の復元が保存されたか確認できません",
+    "unknownRestore": "<subject>「<title>{{title}}</title>」</subject>を確認待ちに戻せたか確認できません",
     "unknownSend": "<subject>「<title>{{title}}</title>」</subject>への指示が届いたか確認できません",
     "unknownStop": "<subject>「<title>{{title}}</title>」</subject>の中止が保存されたか確認できません"
   },
