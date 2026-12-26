@@ -12,13 +12,13 @@ import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useSurfaceDocument } from "@/lib/surface";
 import { useLeaveMotion } from "@/lib/leave-motion";
-import { notify } from "@/lib/notify";
+import { notify, recordFailure } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
 import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
-import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, returnVideo, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
-import { viewerButton, videoControlRowHeight } from "./VideoControls";
+import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, returnVideos, TaskAudio, TaskVideo, videoPlaces, VideoPoster } from "./TaskMedia";
+import { viewerButton, viewerPill, videoControlRowHeight } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
@@ -40,6 +40,8 @@ const canDrag = (embla: EmblaCarouselType, event: MouseEvent | TouchEvent) => {
   if ("button" in event) return (target === embla.containerNode() || within(target, "[data-image-slider-large]")) && !within(target, "video");
   return true;
 };
+/** ‹ and › on a phone held sideways: over the edge of the items beside the picture. */
+const pagerBeside = "low:z-1 low:row-start-2 low:mx-3 low:size-12 low:self-center low:border low:border-white/25 low:bg-scrim/70 low:hover:bg-scrim low:disabled:opacity-0";
 const instant = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One image viewing surface for reports and Task files. Embla moves the slides; `active` follows its selection. */
@@ -49,11 +51,11 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   const { t } = useTranslation("reader");
   const dialog = useRef<HTMLDivElement>(null);
   const image = images[active]!;
-  const playing = mediaKind(image.path) === "video" && image.showable !== false;
   // Opened from a body's player: its video goes on here from the same moment, and there again once this closes.
   const [from] = useState(() => openedVideo(image.src));
   const goesOn = useRef(!!from?.playing);
-  const videoPositions = useRef(new Map(from ? [[from.src, from.time]] : []));
+  // Every other video too starts from where it stands in the body, and goes back to where it is left here.
+  const [places] = useState(videoPlaces);
   const [brokenSrc, setBrokenSrc] = useState<ReadonlySet<string>>(() => new Set());
   const [embla, setEmbla] = useState<EmblaCarouselType>();
   const multiple = images.length > 1;
@@ -107,15 +109,14 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     if (image.src !== from?.src) goesOn.current = false;
   }, [from, image.src]);
   useLayoutEffect(() => {
-    if (!from) return;
     const root = dialog.current!;
     // Runs before the slide's own cleanup, which stops its video.
     return () => {
-      const video = shown.current === from.src ? root.querySelector<HTMLVideoElement>("[data-image-slider-current] video") : null;
-      if (video?.readyState) returnVideo(video.currentTime, !video.paused && !video.ended);
-      else returnVideo(videoPositions.current.get(from.src), false);
+      const video = root.querySelector<HTMLVideoElement>("[data-image-slider-current] video");
+      if (video?.readyState) places.set(shown.current, video.currentTime);
+      returnVideos(places, shown.current === from?.src && !!video && !video.paused && !video.ended);
     };
-  }, [from]);
+  }, [from, places]);
   useEffect(() => {
     if (!embla) return;
     const follow = () => { if (embla.selectedScrollSnap() !== active) select(embla.selectedScrollSnap()); };
@@ -138,18 +139,25 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   // The URL moved the selection itself (Back, Forward, a link): jump there.
   useEffect(() => { if (embla && embla.selectedScrollSnap() !== active) embla.scrollTo(active, true); }, [embla, active]);
   useEffect(() => {
-    const onArrow = (event: KeyboardEvent) => {
-      // Over a video the arrows move in it (videoKey); with Shift they move between the items there too.
+    const onKey = (event: KeyboardEvent) => {
+      const audio = dialog.current!.querySelector<HTMLAudioElement>("[data-image-slider-current] audio");
+      if (audio && event.key === " " && !event.repeat && !within(event.target, `button,a,${input},${player}`)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (audio.paused) audio.play().catch(error => recordFailure(error, "task sound in the viewer")); else audio.pause();
+        return;
+      }
+      // The same over every kind of item, a video too: with Shift they move in the video (videoKey).
       if (!multiple || viewerInFullscreen(dialog.current) || (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
-        (playing && !event.shiftKey) || event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event) ||
+        event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event) ||
         within(event.target, `${input},${player}`)) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "ArrowLeft") embla?.scrollPrev(instant()); else embla?.scrollNext(instant());
     };
-    at.addEventListener("keydown", onArrow, true);
-    return () => at.removeEventListener("keydown", onArrow, true);
-  }, [embla, multiple, playing, at]);
+    at.addEventListener("keydown", onKey, true);
+    return () => at.removeEventListener("keydown", onKey, true);
+  }, [embla, multiple, at]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation(); // Portals still bubble through the opener's React tree (forms and expandable reports).
     if (event.key !== "Tab" || !dialog.current || viewerInFullscreen(dialog.current)) return;
@@ -180,10 +188,14 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
         // Only a person's click: the one handed to Embla after a wheel leaves focus where it was.
         if (event.nativeEvent.isTrusted && !within(event.target, "button,a,video,audio,input,[data-video-controls]")) dialog.current?.focus();
       }} onMouseDown={event => { if (within(event.target, "button")) event.preventDefault(); }}
-      className="flex h-full w-full flex-col items-center overflow-clip py-4 outline-none [--slide-width:min(72vw,1400px)] narrow:[--slide-width:calc(100vw-40px)] [touch-action:pan-y_pinch-zoom]">
-      {/* One line for the viewer's own things, so the picture has the rest: what this is, where it stands among the others, and Close. */}
-      <div className="flex w-full flex-none items-center gap-2 px-4 pb-3 narrow:px-2">
-        <div data-image-slider-details className="flex min-w-0 flex-1 text-sm">
+      className={cn("grid h-full w-full grid-cols-[1fr_var(--slide-width)_1fr] grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip py-4 outline-none [touch-action:pan-y_pinch-zoom]",
+        "[--slide-width:min(72vw,1400px)] narrow:[--slide-width:calc(100vw-40px)] [--picture-height:calc(100dvh-88px)]",
+        multiple && "[--picture-height:calc(100dvh-144px)] low:[--picture-height:calc(100dvh-88px)]",
+        "[--video-height:calc(var(--picture-height)-52px)] narrow:[--video-height:calc(var(--picture-height)-80px)]")}>
+      {/* What this is, over the picture whatever its shape; Close in the corner. */}
+      <div className="col-span-full row-start-1 flex items-center gap-1 px-4 pb-3 narrow:px-2">
+        <div className="flex-1 narrow:hidden" />
+        <div data-image-slider-details className="flex min-w-0 items-center text-sm">
           {image.source !== undefined ? <span data-image-slider-caption className="inline-flex min-h-11 min-w-0 items-center px-2"><span className="min-w-0 truncate">{image.alt}</span></span>
             : <a data-image-slider-caption href={link.href} {...link.saves ? { download: "" } : { target: "_blank", rel: "noreferrer noopener" }}
               aria-label={link.saves ? t("imageSlider.saveOriginal", { name: image.alt || image.path }) : t("imageSlider.openOriginalInNewTab", { name: image.alt || image.path })}
@@ -191,20 +203,11 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
               <span className="min-w-0 truncate">{image.alt}</span><span aria-hidden="true" className="flex-none">{link.saves ? "↓" : "↗"}</span>
             </a>}
         </div>
-        {multiple && <div data-image-slider-pager className="flex flex-none items-center text-sm">
-          <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.previousMedia") : t("imageSlider.previousImage")}
-            disabled={active === 0} onClick={() => embla?.scrollPrev(instant())}
-            className={viewerButton}><Icon name="left" /></Button>
-          <span data-image-slider-count className="min-w-12 text-center tabular-nums">{t("imageSlider.position", { current: active + 1, total: images.length })}</span>
-          <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.nextMedia") : t("imageSlider.nextImage")}
-            disabled={active === images.length - 1} onClick={() => embla?.scrollNext(instant())}
-            className={viewerButton}><Icon name="right" /></Button>
-        </div>}
-        <div className="flex flex-1 justify-end narrow:flex-none"><Button data-image-slider-close variant="quiet" size="icon"
+        <div className="flex flex-1 justify-end"><Button data-image-slider-close variant="quiet" size="icon"
           aria-label={mixed ? t("imageSlider.closeMedia") : t("imageSlider.closeImage")} className={viewerButton}
           onClick={close}><Icon name="close" /></Button></div>
       </div>
-      <div data-image-slider-track className="flex min-h-0 w-full flex-1 gap-3 narrow:gap-2">
+      <div data-image-slider-track className="col-span-full row-start-2 flex min-h-0 min-w-0 gap-3 narrow:gap-2">
         {images.map((item, index) => {
           const current = index === active;
           const kind = mediaKind(item.path);
@@ -222,9 +225,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                 ? <span {...neighbor} className={cn("text-center text-sm", look)}>{current ? mediaUnavailable(t, kind, item.alt || item.path) : item.alt}</span>
                 : item.source !== undefined
                 ? <span className="contents [&_[data-diagram-failed]]:text-center [&_[data-diagram-failed]]:text-white"><MermaidImage {...neighbor} data-image-slider-large={current ? "" : undefined} source={item.source} alt={current ? item.alt : ""}
-                    enlarge={2} fit="(100dvh - 88px)"
-                    className={cn("block h-auto min-h-0 max-h-[calc(100dvh-88px)] w-auto max-w-full object-contain", look)}
-                    fallback={<CodeFrame className="mt-2 mb-type-block max-h-[calc(100dvh-128px)] max-w-full overflow-auto text-ink">
+                    enlarge={2} fit="var(--picture-height)"
+                    className={cn("block h-auto min-h-0 max-h-(--picture-height) w-auto max-w-full object-contain", look)}
+                    fallback={<CodeFrame className="mt-2 mb-type-block max-h-[calc(var(--picture-height)-40px)] max-w-full overflow-auto text-ink">
                       <CodeCopy text={item.source} className="float-end -me-1 -mt-1 ms-2 size-7 min-h-7" />
                       <Pre className="m-0 border-0 bg-transparent p-0">{item.source}</Pre></CodeFrame>} /></span>
                 : kind === "audio"
@@ -233,24 +236,35 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                   : <span {...neighbor} className={cn("block w-full max-w-md", look)}><AudioTile className="h-14 w-full rounded-box" /></span>
                 : kind === "video"
                 ? current
-                  ? <TaskVideo viewer data-image-slider-large src={item.src} aria-label={item.alt || item.path}
-                      startAt={videoPositions.current.get(item.src)}
-                      goOn={goesOn.current} poster={from?.src === item.src ? from.frame : undefined}
-                      onPositionChange={time => videoPositions.current.set(item.src, time)}
+                  ? <TaskVideo viewer paged={multiple} data-image-slider-large src={item.src} aria-label={item.alt || item.path}
+                      startAt={places.get(item.src)}
+                      goOn={goesOn.current && from?.src === item.src} poster={from?.src === item.src ? from.frame : undefined}
+                      onPositionChange={time => places.set(item.src, time)}
                       onError={broken}
-                      className="block h-auto min-h-0 max-h-[calc(100dvh-140px)] w-auto max-w-full rounded-box object-contain" />
-                  : <><span {...neighbor} data-video-poster className={cn("block max-h-[calc(100dvh-140px)] max-w-full overflow-hidden rounded-box", look)}>
-                      <VideoPoster src={item.src} className="max-h-[calc(100dvh-140px)] max-w-full" badge={false} />
+                      className="block h-auto min-h-0 max-h-(--video-height) w-auto max-w-full rounded-box object-contain" />
+                  : <><span {...neighbor} data-video-poster className={cn("block max-h-(--video-height) max-w-full overflow-hidden rounded-box", look)}>
+                      <VideoPoster src={item.src} className="max-h-(--video-height) max-w-full" badge={false} />
                     </span><div aria-hidden="true" className={cn("mt-2 flex-none", videoControlRowHeight)} /></>
                 : current && item.annotations?.length
                 ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />
                 : <img {...neighbor} data-image-slider-large={current ? "" : undefined} src={item.src} alt={current ? item.alt : ""} draggable={false}
                   onError={broken}
-                  className={cn("block h-auto min-h-0 max-h-[calc(100dvh-88px)] w-auto max-w-full object-contain", look)} />}
+                  className={cn("block h-auto min-h-0 max-h-(--picture-height) w-auto max-w-full object-contain", look)} />}
             </figure>
           </div>;
         })}
       </div>
+      {/* Under the picture, in a thumb's reach and in one place for every kind of item. On a phone held sideways the
+          row would take a fifth of the picture, so there its parts stand in the room beside it. */}
+      {multiple && <div data-image-slider-pager className={cn(viewerPill, "col-span-full row-start-3 mx-auto mt-3 low:contents")}>
+        <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.previousMedia") : t("imageSlider.previousImage")}
+          disabled={active === 0} onClick={() => embla?.scrollPrev(instant())}
+          className={cn(viewerButton, pagerBeside, "low:col-start-1 low:justify-self-end")}><Icon name="left" /></Button>
+        <span data-image-slider-count className="min-w-14 text-center tabular-nums low:col-start-1 low:row-start-1 low:h-11 low:justify-self-start low:px-4 low:leading-11">{t("imageSlider.position", { current: active + 1, total: images.length })}</span>
+        <Button type="button" variant="quiet" size="icon" aria-label={mixed ? t("imageSlider.nextMedia") : t("imageSlider.nextImage")}
+          disabled={active === images.length - 1} onClick={() => embla?.scrollNext(instant())}
+          className={cn(viewerButton, pagerBeside, "low:col-start-3 low:justify-self-start")}><Icon name="right" /></Button>
+      </div>}
     </div>
   </div>, container ?? at.body);
 }
@@ -285,7 +299,7 @@ function SliderAnnotatedImage({
   // stage, or larger than natural dimensions) so percentage annotations stay aligned on landscape and portrait images.
   const boxStyle = natural
     ? {
-        width: `min(100%, ${natural.w}px, calc((100dvh - 88px) * ${natural.w / natural.h}))`,
+        width: `min(100%, ${natural.w}px, calc(var(--picture-height) * ${natural.w / natural.h}))`,
         aspectRatio: `${natural.w} / ${natural.h}`,
       }
     : undefined;
@@ -294,7 +308,7 @@ function SliderAnnotatedImage({
     <div
       data-image-slider-large=""
       style={boxStyle}
-      className={cn("relative max-h-[calc(100dvh-88px)] max-w-full", className)}
+      className={cn("relative max-h-(--picture-height) max-w-full", className)}
     >
       <img
         ref={imgRef}
@@ -310,7 +324,7 @@ function SliderAnnotatedImage({
         onError={onError}
         className={cn(
           "block object-contain",
-          natural ? "h-full w-full" : "h-auto min-h-0 max-h-[calc(100dvh-88px)] w-auto max-w-full",
+          natural ? "h-full w-full" : "h-auto min-h-0 max-h-(--picture-height) w-auto max-w-full",
         )}
       />
       <ImageAnnotationsOverlay natural={natural} annotations={annotations} />

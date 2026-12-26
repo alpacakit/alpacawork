@@ -13,6 +13,8 @@ import { notify, recordFailure } from "@/lib/notify";
 // Videos and sounds, including portals in the coordinator's document. Independently opened original-file tabs are not Task players.
 const taskMedia = new Set<HTMLMediaElement>();
 const taskVideos = new Set<HTMLVideoElement>();
+/** The players in the bodies, with their sources: the viewer takes each video from where it stands there, and puts it back. */
+const bodyVideos = new Map<HTMLVideoElement, string>();
 
 /** A person may start another video or sound, but two Task players never play together. */
 export function pauseTaskMedia(except?: HTMLMediaElement) {
@@ -49,8 +51,7 @@ function shareSpeed(from: HTMLVideoElement) {
 }
 
 /**
- * The body's player the viewer was opened from, and what it was showing then. The viewer goes on from that moment, and
- * hands its own back as it closes, so one recording plays on through both. One at a time: only one viewer is open.
+ * The body's player the viewer was opened from, and what it was showing then, so one recording plays on through both. One at a time: only one viewer is open.
  */
 type Opened = { video: HTMLVideoElement; src: string; time: number; playing: boolean; frame: string | undefined };
 let opened: Opened | null = null;
@@ -67,22 +68,33 @@ function frameOf(video: HTMLVideoElement): string | undefined {
   } catch { return undefined; } // Only the wait looks different: the video itself is still opened.
 }
 
-/** Where the viewer goes on, when it opens on the video a body's player was opened from. */
+/** What the viewer goes on from, when it opens on the video a body's player was opened from. */
 export const openedVideo = (src: string): Readonly<Opened> | null => opened?.src === src ? opened : null;
 
-/** The viewer closes: the player it was opened from takes back the place, and plays on if the viewer was playing it. */
-export function returnVideo(time: number | undefined, playing: boolean) {
+/** Where the videos stand in the bodies as the viewer opens, by source; one still at its start has no place. */
+export function videoPlaces(): Map<string, number> {
+  const places = new Map([...bodyVideos].filter(([video]) => video.currentTime > 0).map(([video, src]) => [src, video.currentTime]));
+  if (opened) places.set(opened.src, opened.time);
+  return places;
+}
+
+/** The viewer closes: the bodies' videos take the places it leaves them at, and the one it was opened from plays on if the viewer was `playing` it. */
+export function returnVideos(places: ReadonlyMap<string, number>, playing: boolean) {
   const from = opened;
   opened = null;
-  if (!from?.video.isConnected || time === undefined) return;
-  from.video.currentTime = time;
-  if (playing) from.video.play().catch(error => recordFailure(error, "task video going on after the viewer"));
+  bodyVideos.forEach((src, video) => {
+    const time = places.get(src);
+    if (time !== undefined && time !== video.currentTime) video.currentTime = time;
+  });
+  if (playing && from?.video.isConnected) from.video.play().catch(error => recordFailure(error, "task video going on after the viewer"));
 }
 
 type TaskVideoProps = VideoHTMLAttributes<HTMLVideoElement> & {
   src: string; viewer?: boolean; startAt?: number; onPositionChange?: (time: number) => void;
   /** Play from `startAt` as soon as it can. */
   goOn?: boolean;
+  /** The arrow keys move between this and the items beside it; with Shift they move in the video. */
+  paged?: boolean;
   /** Opens the viewer from a body's player; without it, the row's last button goes to the full screen. */
   expand?: { open: (from: HTMLElement | null) => void; props?: Record<string, string | undefined> };
 };
@@ -99,7 +111,7 @@ export function TaskVideo(props: TaskVideoProps) {
   return <TaskVideoSource key={props.src} {...props} />;
 }
 
-function TaskVideoSource({ src, className, controls = true, viewer = false, startAt = 0.001, goOn = false, expand, poster, onPositionChange,
+function TaskVideoSource({ src, className, controls = true, viewer = false, paged = false, startAt = 0.001, goOn = false, expand, poster, onPositionChange,
   onLoadedMetadata, onPlay, onError, onClick, ...props }: TaskVideoProps) {
   const { t } = useTranslation("reader");
   const [video, setVideo] = useState<WebKitVideo | null>(null);
@@ -160,6 +172,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, star
     state.alive = true;
     taskVideos.add(video);
     taskMedia.add(video);
+    if (controls && !viewer) bodyVideos.set(video, src);
     // Probe a disposable element, never the person's playing volume. Some platforms deliberately make this read-only.
     if (controls) {
       try { const probe = at.createElement("video"); probe.volume = 0.5; state.volumeSettable = probe.volume === 0.5; }
@@ -190,6 +203,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, star
       state.alive = false; state.request++; state.pending = false; state.webkit = false;
       taskVideos.delete(video);
       taskMedia.delete(video);
+      bodyVideos.delete(video);
       at.defaultView?.removeEventListener("pagehide", stop);
       events.forEach(name => video.removeEventListener(name, refresh));
       video.removeEventListener("ratechange", rate);
@@ -258,7 +272,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, star
   // One step larger, and from the full screen back.
   const grow = () => { if (busy) void exitFullscreen(); else if (expand) open(); else void fullScreen(); };
   const onKey = (event: KeyboardEvent) => {
-    if (!video || !videoKey(event, video, { ...act, grow })) return;
+    if (!video || !videoKey(event, video, { ...act, grow }, paged && !busy)) return;
     event.preventDefault();
     event.stopPropagation();
   };

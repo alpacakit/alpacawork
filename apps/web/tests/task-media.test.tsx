@@ -40,11 +40,8 @@ test("equal media notifications retain the rendered controls while still publish
   expect(screen.getByRole("slider", { name: "Playback position" }).getAttribute("aria-valuetext")).toBe("0:26 / 2:00");
 });
 
-test("only a slider opts into the control row; live media events drive its state and unknown duration cannot seek", () => {
-  const view = render(<TaskVideo src="clip.webm" aria-label="clip" />);
-  expect(element().controls).toBe(true);
-  expect(screen.queryByRole("slider")).toBeNull();
-  view.rerender(<TaskVideo viewer src="clip.webm" aria-label="clip" />);
+test("live media events drive the control row and unknown duration cannot seek", () => {
+  render(<TaskVideo viewer src="clip.webm" aria-label="clip" />);
   expect(element().controls).toBe(false);
   expect((screen.getByRole("slider", { name: "Playback position" }) as HTMLInputElement).disabled).toBe(true);
   metadata();
@@ -212,4 +209,25 @@ test("both ranges own focus on pointer start and seek arrows move five seconds i
   const volume = screen.getByRole("slider", { name: "Volume" });
   fireEvent.pointerDown(volume, { pointerType: "touch" });
   expect(document.activeElement).toBe(volume);
+});
+
+test("a body's video takes the player's keys while the focus is in it, and leaves typing and shortcuts alone", async () => {
+  const open = vi.fn();
+  render(<><TaskVideo src="clip.webm" expand={{ open }} /><input aria-label="note" /></>);
+  metadata(element(), 120);
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  const press = (key: string, more = {}) => fireEvent.keyDown(frame, { key, ...more });
+  await act(async () => { press(" "); });
+  expect(element().paused).toBe(false);
+  await act(async () => { press("k"); });
+  expect(element().paused).toBe(true);
+  press("ArrowRight"); press("ArrowRight"); press("ArrowLeft");
+  expect(element().currentTime).toBe(5);
+  press("m"); expect(element().muted).toBe(true);
+  press(">"); expect(element().playbackRate).toBe(2);
+  press("<"); expect(element().playbackRate).toBe(1);
+  press("f"); expect(open).toHaveBeenCalledTimes(1);
+  press("f", { metaKey: true });
+  fireEvent.keyDown(screen.getByLabelText("note"), { key: "f" });
+  expect(open).toHaveBeenCalledTimes(1);
 });

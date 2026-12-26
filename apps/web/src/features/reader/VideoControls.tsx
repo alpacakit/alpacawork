@@ -12,11 +12,11 @@ import { durationText } from "@/lib/media-time";
  * target; its keyboard ring is white to show over the picture, and drawn inside as the row and the viewer clip what runs past.
  */
 export const viewerButton = "min-h-11 min-w-11 focus-inset rounded-full text-white hover:bg-white/10 hover:text-white focus-visible:outline-white disabled:opacity-40 narrow:min-h-11 narrow:w-11";
-/** The pager's pill: the row under a video is the same shape, so the two read as the viewer's controls. */
-export const viewerPill = "flex min-h-11 items-center rounded-full border border-white/20 bg-scrim/70 px-1 text-sm text-white";
+/** The pager's pill. */
+export const viewerPill = "flex min-h-11 items-center rounded-full border border-white/20 px-1 text-sm";
 
 /** The viewer's row under its video; neighbouring slides reserve the same height. */
-export const videoControlRowHeight = "h-11";
+export const videoControlRowHeight = "h-11 narrow:h-18";
 const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.focus({ preventScroll: true });
 
 /**
@@ -41,9 +41,10 @@ const seekStep = (duration: number) => duration < 30 ? 1 : 5;
 
 /**
  * The keys of a Task video, the ones video sites share. Returns whether the key was one: a letter typed into a field,
- * a key with a modifier, and Space on a button the keyboard walked to are not.
+ * a key with a modifier, and Space on a button the keyboard walked to are not. The arrows move in the video; where they
+ * already move between items (`paged`), they do so with Shift.
  */
-export function videoKey(event: KeyboardEvent, video: HTMLVideoElement, act: VideoControlsActs & { grow: () => void }): boolean {
+export function videoKey(event: KeyboardEvent, video: HTMLVideoElement, act: VideoControlsActs & { grow: () => void }, paged: boolean): boolean {
   if (event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event)) return false;
   const target = event.target as Element | null;
   const on = (selector: string) => typeof target?.closest === "function" && !!target.closest(selector);
@@ -57,7 +58,7 @@ export function videoKey(event: KeyboardEvent, video: HTMLVideoElement, act: Vid
     case " ": if (on("button,a")) return false; if (!event.repeat) act.toggle(); break;
     case "k": case "K": if (!event.repeat) act.toggle(); break;
     case "ArrowLeft": case "ArrowRight":
-      if (event.shiftKey || on("[data-video-volume]")) return false;
+      if ((paged && !event.shiftKey) || on("[data-video-volume]")) return false;
       seek(event.key === "ArrowRight" ? 1 : -1); break;
     case "m": case "M": if (!event.repeat) act.toggleMute(); break;
     case "f": case "F": if (!event.repeat) act.grow(); break;
@@ -100,26 +101,25 @@ export function VideoControls({ look, act, grow, viewer }: { look: VideoControls
   const face = viewer ? viewerButton : undefined;
   /** An icon's name, and with it the key that does the same. */
   const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: `${label} (${key})`, "aria-keyshortcuts": shortcut });
-  return <div data-video-controls className={cn("@container/media-row flex min-w-full max-w-full flex-none items-center text-sm",
-    viewer ? cn(videoControlRowHeight, "mt-2 w-112 text-white") : "mt-1 w-80 text-ink")}>
+  return <div data-video-controls className={cn("@container/media-row flex min-w-full max-w-full flex-none flex-wrap content-center items-center text-sm",
+    viewer ? cn(videoControlRowHeight, "mt-2 w-144 text-white") : "mt-1 w-80 text-ink")}>
     <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
       onClick={act.toggle} className={cn("text-current", face)}><Icon name={look.paused ? "play" : "pause"} /></Button>
-    {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). A row under 320px
-        (a phone) keeps the seek wide enough to drag and says the length only to a screen reader. */}
+    {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). */}
     <span data-video-time className="flex-none px-1 whitespace-nowrap tabular-nums">
-      {timeWords}{known && <span className="opacity-70 tightrow:hidden"> / {durationWords}</span>}
+      {timeWords}{known && <span className="opacity-70"> / {durationWords}</span>}
     </span>
     <input type="range" name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       min={0} max={known ? look.duration : 0} step="any" value={known ? time : 0} disabled={!known}
       style={{ "--played": `${known && look.duration ? (time / look.duration) * 100 : 0}%` } as CSSProperties}
-      onPointerDown={focusRange} onChange={event => act.seek(Number(event.currentTarget.value))} className="media-range mx-2 min-w-0 flex-1" />
+      onPointerDown={focusRange} onChange={event => act.seek(Number(event.currentTarget.value))} className="media-range mx-2 min-w-0 flex-1 tightrow:order-first tightrow:h-7 tightrow:basis-full" />
     <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
-      onClick={act.toggleMute} className={cn("text-current", face)}>
+      onClick={act.toggleMute} className={cn("text-current tightrow:ml-auto", face)}>
       <Icon name={quiet ? "muted" : "sound"} /></Button>
     {/* The level is the viewer's; a phone's width keeps the mute button alone, as the device sets the level. */}
     {viewer && look.volumeSettable && <input type="range" name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
       min={0} max={1} step={0.05} value={level} style={{ "--played": `${level * 100}%` } as CSSProperties}
-      onPointerDown={focusRange} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="media-range mr-1 w-20 flex-none narrow:hidden" />}
+      onPointerDown={focusRange} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="media-range mr-1 w-20 flex-none narrow:hidden low:hidden" />}
     <VideoSpeed speed={look.speed} choose={act.setSpeed} className={cn("flex-none px-1",
       viewer ? "min-h-11 min-w-11 rounded-full hover:bg-white/10 focus-visible:outline-white" : "h-(--control) min-w-10 rounded-control text-muted hover:bg-hover hover:text-ink")} />
     <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={cn("text-current", face)}>
