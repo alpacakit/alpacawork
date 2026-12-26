@@ -24,7 +24,7 @@ export function DeliverableGitInfo({ id, task, version, parts, base }: {
       return reference ? [{ version, part, reference }] : [];
     });
     const savedPullRequests = new Set(entries.flatMap(({ part, reference }) =>
-      part.observedPr ? [reference.url] : []));
+      part.kind === "file" ? [reference.url] : []));
     return entries.filter(({ part, reference }) => part.kind !== "pr" || !savedPullRequests.has(reference.url));
   });
 

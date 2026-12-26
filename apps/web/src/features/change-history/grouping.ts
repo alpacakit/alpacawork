@@ -1,4 +1,4 @@
-import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, gitTargetKey, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
+import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -34,7 +34,6 @@ export type LineChunk =
 const GIT_FORMS = ["uncommitted", "pull", "commit"] as const;
 export const gitForm = (entry: Pick<HistoryEntry, "target" | "action">): typeof GIT_FORMS[number] =>
   entry.action === "uncommitted" ? "uncommitted" : isCommitRef(entry.target.id) ? "commit" : "pull";
-export const gitRefKey = (entry: Pick<HistoryEntry, "target">) => gitTargetKey(entry.target.id);
 
 /** Whether an entry follows files: its one row is rewritten as they change. */
 export const followsFiles = (entry: Pick<HistoryEntry, "target" | "action">) =>
@@ -70,7 +69,7 @@ export function historyLines(entries: readonly HistoryEntry[], byTarget = false)
     const newest = members[0]!;
     const line = { id, at: newest.at, entries: members, seqs: new Set(members.map((entry) => entry.seq)) };
     if (newest.target.kind !== "git") return { ...line, entry: newest, refs: [] };
-    const named = [...new Map([...members].reverse().map((entry) => [gitRefKey(entry), entry])).values()]
+    const named = [...new Map([...members].reverse().map((entry) => [entry.target.id, entry])).values()]
       .sort((a, b) => GIT_FORMS.indexOf(gitForm(a)) - GIT_FORMS.indexOf(gitForm(b)) || b.at - a.at || b.seq - a.seq);
     return { ...line, entry: named[0]!, refs: named };
   });

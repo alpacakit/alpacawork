@@ -103,8 +103,8 @@ export const deliverableItemChanges = z.object({
 export const isDeliverableItem = (kind: string) => kind !== 'pr' && kind !== 'commit';
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   ordinal: z.number().int().nonnegative().optional(),
-  path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional(),
-  observedPr: z.object({ ref: z.string(), url: z.string() }).optional(),
+  path: z.string().nullable(), /** For a file: the pull request whose diff it holds. */ ref: z.string().nullable(),
+  repo: z.string().nullable().optional(), bound_version: positive.optional(),
   source_label: z.string().nullable().optional(),
   area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });

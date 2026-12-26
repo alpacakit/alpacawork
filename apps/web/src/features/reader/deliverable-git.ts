@@ -23,6 +23,6 @@ function pullRequest(ref: string, label: string): GitReference {
 
 export function gitReference(part: StoredPart | undefined): GitReference | undefined {
   if (part?.kind === "commit" && part.ref) return { kind: "commit", ref: part.ref.slice(0, 7) };
-  if (part?.kind === "pr" && part.ref) return pullRequest(part.ref, part.label);
-  if (part?.observedPr) return pullRequest(part.observedPr.url, part.label);
+  // A file with a reference holds that pull request's diff.
+  if ((part?.kind === "pr" || part?.kind === "file") && part.ref) return pullRequest(part.ref, part.label);
 }

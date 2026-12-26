@@ -77,6 +77,17 @@ export type StepHead = z.infer<typeof stepHeadSchema>;
 /** `whole`: the digest covers all of it; false when the agent cut what came back, so it covers the start alone. */
 export const stepOutputSchema = z.object({ chars: z.number().int().nonnegative(), digest: z.string().regex(/^[0-9a-f]{16}$/), whole: z.boolean() }).strict();
 export type StepOutput = z.infer<typeof stepOutputSchema>;
+const commitSha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+/**
+ * What Git itself showed by the end of a step: the commits made while it ran, from the work copy's own log, and the pull
+ * requests the Run merged, once the remote's branches as fetched hold them. A merge can show a step or more later.
+ */
+const stepGitSchema = z.object({
+  commits: z.array(z.object({ sha: commitSha, /** The commit it amended. */ previous: commitSha.optional(), at: z.iso.datetime({ offset: true }),
+    branch: z.string().nullable(), subject: z.string(), /** Where its repository is hosted. */ remote: z.string().nullable() }).strict()),
+  merged: z.array(z.object({ url: z.string(), sha: commitSha, at: z.iso.datetime({ offset: true }) }).strict()),
+}).strict();
+export type StepGit = z.infer<typeof stepGitSchema>;
 /**
  * One line of a Run's step journal (RUN_FILES.steps), appended by the Run's manager as a step starts or ends and never
  * rewritten. `line` is the number (from 0) of the output line that started the step: with `id` it names the step, so
@@ -89,7 +100,7 @@ export const stepJournalEntrySchema = z.discriminatedUnion('event', [
     parentId: z.string().min(1).max(RUN_TOOL_ID_LIMIT).nullable() }).strict(),
   z.object({ event: z.literal('end'), line: z.number().int().nonnegative(), id: z.string().min(1).max(RUN_TOOL_ID_LIMIT),
     at: z.iso.datetime({ offset: true }), source: stepTimeSourceSchema,
-    state: z.enum(['done', 'failed', 'unknown']), output: stepOutputSchema.nullable() }).strict(),
+    state: z.enum(['done', 'failed', 'unknown']), output: stepOutputSchema.nullable(), git: stepGitSchema.optional() }).strict(),
 ]);
 export type StepJournalEntry = z.infer<typeof stepJournalEntrySchema>;
 /** How many steps one read of a Run's steps gives at most. */

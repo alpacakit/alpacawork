@@ -6,6 +6,7 @@ import { faultReason } from '@alpacawork/core';
 import { isTaskRun, runFolder, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runtimeAdapter } from '../agents/registry.js';
 import { RunStepIndex } from '../runs/run-steps.js';
+import { copiesAt } from '../runs/step-git.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { realPath, slashed, within } from './places.js';
 
@@ -13,7 +14,7 @@ export type Writer = { actor: 'run' | 'coordinator' | 'automation' | 'deploy'; t
 /** When a change happened: between two looks, or at the time the file itself keeps. */
 export type Span = { from: number; to: number };
 
-type Write = Span & { paths: string[]; commit: { dir: string | null; shas: string[] } | null };
+type Write = Span & { paths: string[]; /** The commits it made; while it goes on, the work copies it may commit in. */ commits: string[]; commitsIn: string[] };
 type Held = { index: RunStepIndex; writer: Writer; writes: Write[]; seen: number };
 
 /** Output and the file system note one write at slightly different times. */
@@ -66,21 +67,21 @@ export class RunWriters {
   committed(top: string, sha: string, at: number): Writer | null {
     // Git keeps whole seconds.
     const span = { from: at, to: at + 1_000 };
-    return this.latest(({ commit }) => !!commit?.shas.some(short => sha.startsWith(short)), span)
-      ?? this.latest(({ commit }) => !!commit && !commit.shas.length && commit.dir !== null && within(slashed(realPath(commit.dir)), slashed(top)), span);
+    return this.latest(({ commits }) => commits.includes(sha), span) ?? this.latest(({ commitsIn }) => commitsIn.includes(slashed(top)), span);
   }
 }
 
 function writesOf(index: RunStepIndex): Write[] {
   const writes: Write[] = [];
-  for (const { entry, evidence } of index.observations()) {
+  for (const { entry, evidence, git } of index.observations()) {
     const paths = [...evidence?.writes ?? [], ...evidence?.targets ?? []];
-    const committed = evidence?.production?.actions.has('commit') ? evidence.production : null;
-    if (!entry.startedAt || entry.state === 'failed' && !evidence?.targets || !paths.length && !committed) continue;
+    const commits = git?.commits.map(({ sha }) => sha) ?? [];
+    const commitsIn = entry.endedAt === null ? copiesAt(evidence?.commitsIn ?? []).map(({ top }) => slashed(top)) : [];
+    if (!entry.startedAt || !commits.length && !commitsIn.length && (entry.state === 'failed' && !evidence?.targets || !paths.length)) continue;
     writes.push({
       from: Date.parse(entry.startedAt), to: entry.endedAt ? Date.parse(entry.endedAt) : entry.state === 'running' ? Infinity : Date.parse(entry.startedAt),
       paths: [...new Set(paths)].map(path => slashed(realPath(path))),
-      commit: committed && { dir: committed.dir, shas: evidence?.produced?.commits.map(({ sha }) => sha) ?? [] },
+      commits, commitsIn,
     });
   }
   return writes;

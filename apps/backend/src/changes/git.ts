@@ -59,7 +59,7 @@ export async function uncommitted(copy: WorkCopy, places: readonly string[]): Pr
   return list(output).map(entry => ({ path: entry.slice(3), removed: entry[1] === 'D' || entry[0] === 'D' && entry[1] === ' ' }));
 }
 
-export type LoggedCommit = { sha: string; previous: string; at: number; amended: boolean; subject: string };
+export type LoggedCommit = { sha: string; previous: string; at: number; amended: boolean; subject: string; /** The branch the copy later left it on, when it did. */ left: string | null };
 const LOG_LINE = /^([a-f0-9]{40,64}) ([a-f0-9]{40,64}) .* (\d+) [+-]\d{4}\t(commit|revert|cherry-pick)(?: \(([a-z]+)\))?: ?(.*)$/;
 
 /**
@@ -72,11 +72,14 @@ export function loggedCommits(copy: WorkCopy, after: string | null, since: numbe
   const lines = text.split('\n').filter(Boolean), found = after === null ? -1 : lines.lastIndexOf(after);
   // Git keeps whole seconds.
   const from = Math.trunc(since / 1000) * 1000;
-  const commits = lines.slice(found + 1).flatMap(line => {
+  const read = lines.slice(found + 1), commits = read.flatMap((line, index) => {
     const match = LOG_LINE.exec(line);
     if (!match || match[5] === 'merge') return [];
     const at = Number(match[3]) * 1000;
-    return at < from ? [] : [{ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim() }];
+    if (at < from) return [];
+    const left = read.slice(index + 1).find(next => next.includes('\tcheckout: moving from '));
+    return [{ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim(),
+      left: left ? /\tcheckout: moving from (\S+) to /.exec(left)?.[1] ?? null : null }];
   });
   return { commits, last: lines.at(-1) ?? after };
 }
@@ -111,18 +114,28 @@ export async function knownCommits(dir: string, refs: readonly string[]): Promis
   return known;
 }
 
+/** Where a repository is hosted, without a login its address may hold; null for one that has no remote. */
+export const hostedAt = (address: string) => address.trim().replace(/^(https?:\/\/)[^/]*@/i, '$1') || null;
+export const remoteOf = (dir: string): Promise<string | null> =>
+  git(dir, ['remote', 'get-url', 'origin']).then(address => hostedAt(address.toString('utf8')), () => null);
+
+/** The pull request a commit on the main branch says it merged. */
+export const pullRequestNumber = (subject: string): string | null =>
+  (/\(#([1-9]\d*)\)$/.exec(subject) ?? /^Merge pull request #([1-9]\d*) /.exec(subject))?.[1] ?? null;
+
 /** Commits of merged pull requests by their address, read from the remote's main branch as last fetched. */
 export async function mergedPullRequests(dir: string, wanted: ReadonlySet<string>, since: number): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   let repository: string | null, output: Buffer;
   try {
-    repository = githubRepository((await git(dir, ['remote', 'get-url', 'origin'])).toString('utf8'));
+    repository = githubRepository(await remoteOf(dir));
     if (!repository) return found;
     const branch = await git(dir, ['rev-parse', '--abbrev-ref', 'origin/HEAD']).then(name => name.toString('utf8').trim(), () => 'origin/main');
     output = await git(dir, ['log', '--first-parent', `--since=${new Date(since).toISOString()}`, '-z', '--format=%H %s', branch, '--']);
   } catch { return found; }
   for (const line of list(output)) {
-    const [, sha, number] = /^([a-f0-9]+) .*\(#(\d+)\)$/.exec(line) ?? [];
+    const [, sha, subject] = /^([a-f0-9]+) (.*)$/s.exec(line) ?? [], number = subject && pullRequestNumber(subject);
+    if (!number) continue;
     const url = `https://github.com/${repository}/pull/${number}`;
     if (sha && wanted.has(url) && !found.has(url)) found.set(url, sha);
   }

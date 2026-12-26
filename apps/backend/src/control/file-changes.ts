@@ -4,22 +4,21 @@
  * sources tell of it. The watcher (changes/watcher.ts) finds the changes; these rows follow them.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { gitTargetKey } from '@alpacawork/contract';
 import { calendar, serverZone } from '../analysis/calendar.js';
 import type { Writer } from '../changes/writers.js';
 import { commitTitle } from '../git-references.js';
 import { insertHistoryEntry } from './change-history-record.js';
+import { markReplaced, replaceCommit, saveGitRef, type GitRef } from './git-refs.js';
 
 export type FoundFiles = { kind: 'skill' | 'file'; path: string; title: string; at: number; writer: Writer | null;
   files: { path: string; before: string | null; after: string | null }[] };
-export type FoundCommit = { copy: string; repository: string; sha: string; subject: string; at: number; files: string[]; patchId: string | null; writer: Writer | null;
+export type FoundCommit = { copy: string; repository: string; remote: string | null; sha: string; subject: string; at: number; files: string[]; patchId: string | null; writer: Writer | null;
   /** Whether it changed a watched place; one that does not is only told so that the commit it replaces goes. */
   touched: boolean; project: string | null; replaces: { sha: string; patchId: string | null } | null };
 export type FoundState = { copy: string; place: string; target: string; title: string; project: string | null;
   /** Each uncommitted file, by its path in the copy, with the stamp it had. */ state: Record<string, string>;
   /** The files the row shows. */ files: string[];
   /** When a file was last written; null when files only left, by a commit or an undo. */ at: number | null; writer: Writer | null };
-export type FoundRef = { ref: string; repository: string; sha: string; patchId: string | null; files: string[] };
 export type ChangeBatch = {
   started: { path: string; since: number }[];
   stopped: string[];
@@ -33,7 +32,7 @@ export type ChangeBatch = {
   logs: { copy: string; line: string | null }[];
   /** Work copies that are gone. */
   gone: string[];
-  refs: FoundRef[];
+  refs: GitRef[];
   named: { kind: 'skill' | 'file' | 'git'; target: string; at: number; writer: Writer }[];
 };
 
@@ -99,15 +98,6 @@ function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => s
   noteTime(db, seq, at, found.writer, day);
 }
 
-function saveReference(db: DatabaseSync, found: FoundRef): void {
-  db.prepare(`INSERT INTO git_refs(ref,repo,sha,patch_id) VALUES (?,?,?,?)
-    ON CONFLICT(ref) DO UPDATE SET repo=excluded.repo,sha=excluded.sha,patch_id=excluded.patch_id`).run(found.ref, found.repository, found.sha, found.patchId);
-  const save = db.prepare('INSERT OR IGNORE INTO git_ref_files(ref,path) VALUES (?,?)');
-  for (const path of found.files) save.run(found.ref, path);
-}
-
-const COMMIT_ROWS = "kind='git' AND action='committed' AND substr(target_id,1,7)=?";
-
 /** Whoever is known to have written what a commit holds, for one that no output says who made. */
 function uncommittedWriter(db: DatabaseSync, { copy, files }: FoundCommit): Writer | null {
   const row = db.prepare(`SELECT actor,task FROM change_history h WHERE work_copy=? AND action='uncommitted' AND actor IS NOT NULL
@@ -116,32 +106,18 @@ function uncommittedWriter(db: DatabaseSync, { copy, files }: FoundCommit): Writ
 }
 
 function recordCommit(db: DatabaseSync, found: FoundCommit): void {
-  const ref = gitTargetKey(found.sha);
-  if (found.replaces) {
-    // A rebase gives a commit a new SHA with nothing recorded of it, so an amended one is also found by its difference.
-    const replaced = gitTargetKey(found.replaces.sha);
-    const old = db.prepare('SELECT ref FROM git_refs WHERE replaced_by IS NULL AND ref<>?1 AND (ref=?2 OR patch_id=?3)')
-      .all(ref, replaced, found.replaces.patchId).map(row => String(row.ref));
-    // An agent's own record of the old commit stays when nothing will record the new one.
-    const goes = found.touched || found.writer ? '' : ' AND run_id IS NULL';
-    for (const key of new Set([...old, replaced])) {
-      db.prepare(`DELETE FROM change_history WHERE ${COMMIT_ROWS}${goes}`).run(key);
-      db.prepare(`INSERT INTO git_refs(ref,repo,sha,replaced_by) VALUES (?,?,?,?) ON CONFLICT(ref) DO UPDATE SET replaced_by=excluded.replaced_by`)
-        .run(key, found.repository, key === replaced ? found.replaces.sha : key, ref);
-    }
-  }
+  const ref = found.sha;
+  // An agent's own record of the old commit stays when nothing will record the new one.
+  if (found.replaces) replaceCommit(db, found.replaces, ref, !found.touched && !found.writer);
   if (!found.touched) return;
-  const twin = found.patchId === null ? undefined : db.prepare(`SELECT r.ref FROM git_refs r WHERE r.patch_id=? AND r.ref<>? AND r.replaced_by IS NULL
-    AND EXISTS (SELECT 1 FROM change_history WHERE kind='git' AND action='committed' AND substr(target_id,1,7)=r.ref)`).get(found.patchId, ref);
-  if (twin) {
-    db.prepare('INSERT INTO git_refs(ref,repo,sha,patch_id,replaced_by) VALUES (?,?,?,?,?) ON CONFLICT(ref) DO NOTHING')
-      .run(ref, found.repository, found.sha, found.patchId, twin.ref!);
-    return;
-  }
-  saveReference(db, { ref, repository: found.repository, sha: found.sha, patchId: found.patchId, files: found.files });
-  if (db.prepare(`SELECT 1 FROM change_history WHERE ${COMMIT_ROWS}`).get(ref)) return;
+  const recorded = db.prepare("SELECT 1 FROM change_history WHERE action='committed' AND target_id=?").get(ref);
+  const twin = recorded || found.patchId === null ? undefined : db.prepare(`SELECT r.ref FROM git_refs r WHERE r.patch_id=? AND r.ref<>? AND r.replaced_by IS NULL
+    AND EXISTS (SELECT 1 FROM change_history WHERE action='committed' AND target_id=r.ref)`).get(found.patchId, ref);
+  if (twin) { markReplaced(db, ref, String(twin.ref)); return; }
+  saveGitRef(db, { ref, remote: found.remote, repo: found.repository, patchId: found.patchId, files: found.files });
+  if (recorded) return;
   const writer = found.writer ?? uncommittedWriter(db, found);
-  insertHistoryEntry(db, { at: found.at, kind: 'git', targetId: found.sha, project: projectOf(db, writer, found.project), title: found.subject || commitTitle(found.sha),
+  insertHistoryEntry(db, { at: found.at, kind: 'git', targetId: ref, project: projectOf(db, writer, found.project), title: found.subject || commitTitle(ref),
     action: 'committed', actor: writer?.actor ?? null, task: writer?.task ?? null, workCopy: found.copy });
 }
 
@@ -229,7 +205,7 @@ export function recordFileChanges(db: DatabaseSync, batch: ChangeBatch): void {
   for (const path of batch.stopped) stopCopies(db, path);
   for (const { copy, line } of batch.logs) db.prepare(`INSERT INTO change_copies(copy,log_line) VALUES (?,?)
     ON CONFLICT(copy) DO UPDATE SET log_line=excluded.log_line`).run(copy, line);
-  for (const ref of batch.refs) saveReference(db, ref);
+  for (const ref of batch.refs) saveGitRef(db, ref);
   for (const named of batch.named) nameWriter(db, named);
   // Only what a place holds now, and what a row shows, is kept.
   const drop = db.prepare(`DELETE FROM change_contents WHERE digest=?1 AND NOT EXISTS (SELECT 1 FROM change_place_files WHERE digest=?1)
@@ -261,7 +237,7 @@ export function readWatchedState(db: DatabaseSync): WatchedState {
 
 /** The Git references of the history whose files are not known yet. */
 export function unresolvedReferences(db: DatabaseSync): { ref: string; at: number }[] {
-  const known = new Set(db.prepare('SELECT ref FROM git_refs').all().map(row => String(row.ref)));
-  return db.prepare("SELECT target_id,min(at) AS at FROM change_history WHERE kind='git' AND action<>'uncommitted' GROUP BY target_id").all()
-    .map(row => ({ ref: String(row.target_id), at: Number(row.at) })).filter(({ ref }) => !known.has(gitTargetKey(ref)));
+  return db.prepare(`SELECT target_id,min(at) AS at FROM change_history h WHERE kind='git' AND action<>'uncommitted'
+    AND NOT EXISTS (SELECT 1 FROM git_refs WHERE ref=h.target_id AND repo IS NOT NULL) GROUP BY target_id`).all()
+    .map(row => ({ ref: String(row.target_id), at: Number(row.at) }));
 }

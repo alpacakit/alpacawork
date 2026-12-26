@@ -7,10 +7,11 @@
 import { basename, join, relative } from 'node:path';
 import { faultReason } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
-import { gitTargetKey, isCommitRef, type ChangeGroupRecord } from '@alpacawork/contract';
-import { worktreeTarget, type ChangeBatch, type FoundCommit, type FoundRef, type WatchedState } from '../control/file-changes.js';
+import { isCommitRef, type ChangeGroupRecord } from '@alpacawork/contract';
+import { worktreeTarget, type ChangeBatch, type FoundCommit, type WatchedState } from '../control/file-changes.js';
+import type { GitRef } from '../control/git-refs.js';
 import { FileReader } from './file-reader.js';
-import { commitFacts, ignoredFolders, ignoredPaths, knownCommits, loggedCommits, mergedPullRequests, uncommitted, workCopies, type LoggedCommit } from './git.js';
+import { commitFacts, ignoredFolders, ignoredPaths, knownCommits, loggedCommits, mergedPullRequests, remoteOf, uncommitted, workCopies, type LoggedCommit } from './git.js';
 import { gitLogFolder, PathWatch, watchFolder, type FolderBudget } from './path-watch.js';
 import { canonicalPath, entryAt, groupPlaces, isGone, outermost, slashed, subjectOf, within, workCopyOf, type Place, type WorkCopy } from './places.js';
 import { RunWriters, type Span, type Writer } from './writers.js';
@@ -64,7 +65,7 @@ export class ChangeWatcher {
     root: string; home: string;
     setup: () => WatchSetup;
     state: WatchedState;
-    /** Every Git reference in the history whose files are not known yet, by its key, with when it was recorded. */
+    /** Every Git reference in the history whose files are not known yet, with when it was recorded. */
     unresolved: () => { ref: string; at: number }[];
     save: (batch: ChangeBatch) => Promise<boolean>;
   }) {
@@ -371,14 +372,14 @@ export class ChangeWatcher {
   private async foundCommits(repository: Repository, copy: WorkCopy, commits: readonly LoggedCommit[], places: readonly string[]): Promise<FoundCommit[]> {
     if (!commits.length) return [];
     const wanted = [...new Set(commits.flatMap(({ sha, previous, amended }) => amended ? [sha, previous] : [sha]))];
-    const here = [...(await knownCommits(copy.top, wanted)).values()], facts = await commitFacts(copy.top, here);
+    const here = [...(await knownCommits(copy.top, wanted)).values()], facts = await commitFacts(copy.top, here), remote = await remoteOf(copy.top);
     return commits.flatMap(({ sha, previous, at, amended, subject }): FoundCommit[] => {
       const fact = facts.get(sha);
       if (!fact) return [];
       const files = fact.files.slice(0, FILES_KEPT).map(path => `${repository.main}/${path}`);
       const touched = places.some(place => at + 1_000 > this.since.get(place)! && files.some(path => within(path, place)));
       if (!touched && !amended) return [];
-      return [{ copy: copy.top, repository: repository.main, sha, subject, at, files, patchId: fact.patchId, touched, project: this.projectAt(repository.main),
+      return [{ copy: copy.top, repository: repository.main, remote, sha, subject, at, files, patchId: fact.patchId, touched, project: this.projectAt(repository.main),
         writer: this.writers.committed(copy.top, sha, at),
         replaces: amended ? { sha: previous, patchId: facts.get(previous)?.patchId ?? null } : null }];
     });
@@ -391,13 +392,14 @@ export class ChangeWatcher {
     const commits = unresolved.filter(({ ref }) => isCommitRef(ref)).map(({ ref }) => ref);
     const pulls = new Set(unresolved.filter(({ ref }) => !isCommitRef(ref)).map(({ ref }) => ref));
     const since = Math.min(...unresolved.map(({ at }) => at)) - 86_400_000;
-    const refs = new Map<string, FoundRef>();
+    const refs = new Map<string, GitRef>();
     for (const { main } of this.repositories.values()) {
       const found = [...await knownCommits(main, commits), ...pulls.size ? await mergedPullRequests(main, pulls, since) : []];
-      const facts = await commitFacts(main, [...new Set(found.map(([, sha]) => sha))]);
+      if (!found.length) continue;
+      const facts = await commitFacts(main, [...new Set(found.map(([, sha]) => sha))]), remote = await remoteOf(main);
       for (const [ref, sha] of found) {
-        const fact = facts.get(sha), key = gitTargetKey(ref);
-        if (fact && !refs.has(key)) refs.set(key, { ref: key, repository: main, sha, patchId: isCommitRef(ref) ? fact.patchId : null,
+        const fact = facts.get(sha), key = isCommitRef(ref) ? sha : ref;
+        if (fact && !refs.has(key)) refs.set(key, { ref: key, repo: main, ...isCommitRef(ref) ? { remote, patchId: fact.patchId } : { mergeSha: sha },
           files: fact.files.slice(0, FILES_KEPT).map(path => `${main}/${path}`) });
       }
     }

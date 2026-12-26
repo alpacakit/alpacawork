@@ -1429,14 +1429,14 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.equal(badVersions, 0);
 
     // Parts & blobs match exact kinds and content (including nested composite file & PR parts).
-    const parts = nextDb.prepare('SELECT kind, blob, path, ref, repo FROM deliverable_parts ORDER BY id').all() as Array<{
-      kind: string; blob: string | null; path: string | null; ref: string | null; repo: string | null;
+    const parts = nextDb.prepare('SELECT p.kind, p.blob, p.path, p.ref, g.remote FROM deliverable_parts p LEFT JOIN git_refs g USING(ref) ORDER BY p.id').all() as Array<{
+      kind: string; blob: string | null; path: string | null; ref: string | null; remote: string | null;
     }>;
     assert.equal(parts.length, 7);
     assert.ok(parts.some(p => p.kind === 'file' && p.blob === reportDigest && p.path === 'work/report.md'));
     assert.ok(parts.some(p => p.kind === 'file' && p.blob === nestedDigest && p.path === 'work/nested.md'));
     assert.ok(parts.some(p => p.kind === 'pr' && p.ref === 'https://github.com/acme/app/pull/42'));
-    assert.ok(parts.some(p => p.kind === 'commit' && p.ref === '0123456789abcdef0123456789abcdef01234567' && p.repo === 'https://github.com/acme/app'));
+    assert.ok(parts.some(p => p.kind === 'commit' && p.ref === '0123456789abcdef0123456789abcdef01234567' && p.remote === 'https://github.com/acme/app'));
     assert.ok(parts.some(p => p.kind === 'url' && p.ref === 'https://example.com/docs/v2'));
     assert.ok(parts.some(p => p.kind === 'pr' && p.ref === 'https://github.com/acme/app/pull/99'));
     assert.ok(parts.some(p => p.kind === 'pr' && p.ref === 'https://github.com/acme/app/pull/101'));

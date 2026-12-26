@@ -1,9 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
+import { DIFF_LIMITS, parseReportDiff, reportDiffHead } from '@alpacawork/contract/report-diff';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { attachmentLimit } from '../agents-settings.js';
 import { eventsOf, foldChecklist } from './checklist-events.js';
+import { githubPullRequestReference } from '../git-references.js';
 import { prepareBlob, registerBlob } from './deliverable-blobs.js';
+import { saveGitRef } from './git-refs.js';
 
 type Crop = { label: string; versionId?: number; area?: readonly [number, number, number, number] };
 export type VersionPart = { label: string; role: 'whole' | 'change' } & (
@@ -12,7 +15,7 @@ export type VersionPart = { label: string; role: 'whole' | 'change' } & (
   { kind: 'pr' | 'url'; ref: string });
 export type VersionInput = { parts?: readonly VersionPart[]; drop?: readonly string[]; basedOn?: number; change?: string; addresses?: readonly string[] };
 export type PreparedBlob = ReturnType<typeof prepareBlob>;
-type PreparedPart = Exclude<VersionPart, { kind: 'file' }> | (Omit<Extract<VersionPart, { kind: 'file' }>, 'bytes'> & { blob: PreparedBlob });
+type PreparedPart = Exclude<VersionPart, { kind: 'file' }> | (Omit<Extract<VersionPart, { kind: 'file' }>, 'bytes'> & { blob: PreparedBlob; /** The pull request whose diff it holds. */ ref: string | null });
 export type PreparedVersion = Omit<VersionInput, 'parts'> & { parts?: readonly PreparedPart[] };
 
 const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
@@ -42,25 +45,35 @@ export function validatePartSelection(parts: readonly (VersionPart | PreparedPar
   }
 }
 
+/** A diff saved for a report says in its head which pull request it is of. */
+function diffPullRequest(bytes: Uint8Array): string | null {
+  if (bytes.length > DIFF_LIMITS.inputBytes) return null;
+  const url = parseReportDiff(reportDiffHead(Buffer.from(bytes).toString('utf8')))?.source.url;
+  return url ? githubPullRequestReference(url)?.ref ?? null : null;
+}
+
 export function prepareVersion(root: string, input: VersionInput): PreparedVersion {
   validatePartSelection(input.parts ?? [], input.drop);
   if (input.addresses?.some(reference => !/^C?[1-9]\d*$/.test(reference))) throw invalid('Invalid NG reference');
   const limit = input.parts?.some(part => part.kind === 'file') ? attachmentLimit(root) : 0;
   return { ...input, parts: input.parts?.map(part => {
+    if (part.kind === 'commit') return { ...part, ref: part.ref.toLowerCase() };
     if (part.kind !== 'file') return part;
     const { bytes, ...descriptor } = part;
-    return { ...descriptor, blob: prepareBlob(root, bytes, limit) };
+    return { ...descriptor, blob: prepareBlob(root, bytes, limit), ref: part.role === 'whole' ? diffPullRequest(bytes) : null };
   }) };
 }
-const contentColumns = ['kind','blob','path','ref','repo','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;
+const contentColumns = ['kind','blob','path','ref','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;
 
-export const partColumns = `v.role,v.label,v.ordinal,v.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,p.repo,
+export const partColumns = `v.role,v.label,v.ordinal,v.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,g.remote AS repo,
   p.source_version_id,s.number AS source_number,s.deliverable_id AS source_deliverable,p.source_label,p.area_x,p.area_y,p.area_w,p.area_h`;
+/** What `partColumns` reads from, beside the link `v`. */
+export const partTables = `JOIN deliverable_parts p ON p.id=v.part_id LEFT JOIN blobs b ON b.digest=p.blob
+  LEFT JOIN deliverable_versions s ON s.id=p.source_version_id LEFT JOIN git_refs g ON p.kind='commit' AND g.ref=p.ref`;
 export type Part = ReturnType<typeof partsOf>[number];
 
 export function partsOf(db: DatabaseSync, version: number) {
-  return db.prepare(`SELECT ${partColumns} FROM version_parts v
-    JOIN deliverable_parts p ON p.id=v.part_id LEFT JOIN blobs b ON b.digest=p.blob LEFT JOIN deliverable_versions s ON s.id=p.source_version_id WHERE v.version_id=? ORDER BY v.ordinal`).all(version);
+  return db.prepare(`SELECT ${partColumns} FROM version_parts v ${partTables} WHERE v.version_id=? ORDER BY v.ordinal`).all(version);
 }
 
 /** An item's last NG that counted, in the task that owns the deliverable: the checklist fold decides which one it is. */
@@ -114,12 +127,13 @@ export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersi
           if (!sourceTask) throw invalid('The source version does not exist');
           authorizeTask(String(sourceTask.external_id));
         }
+        if (part.kind === 'commit') saveGitRef(db, { ref: part.ref, remote: part.repo });
         const values = [part.kind, part.kind === 'file' ? registerBlob(db, part.blob, at) : null,
-          path ?? null, part.kind === 'file' ? null : part.ref, part.kind === 'commit' ? part.repo : null,
+          path ?? null, part.ref,
           source ? source.versionId ?? version : null, source?.label ?? null, ...(source?.area ?? [null,null,null,null])];
         if (!prior || contentColumns.some((key, i) => prior[key] !== values[i])) {
-          partId = db.prepare(`INSERT INTO deliverable_parts(kind,blob,path,ref,repo,source_version_id,source_label,area_x,area_y,area_w,area_h)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(...values).lastInsertRowid;
+          partId = db.prepare(`INSERT INTO deliverable_parts(kind,blob,path,ref,source_version_id,source_label,area_x,area_y,area_w,area_h)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`).run(...values).lastInsertRowid;
         }
       }
       insertLink.run(version, role, label, ordinal, partId!);

@@ -61,7 +61,7 @@ export function recordVerdictVersions(db: DatabaseSync, caller: Caller, task: st
   for (const [id, group] of groups) {
     const parts = group.map(entry => ({
       kind: 'file' as const, role: entry.source ? 'change' as const : 'whole' as const,
-      label: entry.label, path: entry.path, blob: entry.blob,
+      label: entry.label, path: entry.path, blob: entry.blob, ref: null,
       // Reconstruct the 4-tuple for non-strict configs (e.g. tsconfig.tests.json) where Zod widens z.tuple output.
       source: entry.source && {
         versionId: resolveVersion(entry.source.version).version,

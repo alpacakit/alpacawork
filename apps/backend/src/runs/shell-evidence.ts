@@ -161,20 +161,6 @@ export function checkoutAt(cwd: string, shell: NonNullable<ReturnType<typeof she
   } catch { return null; }
 }
 
-export type ShellProduction = 'commit' | 'created' | 'merged';
-export function shellProduction(script: string): Set<ShellProduction> {
-  const matches = new Set<ShellProduction>();
-  for (const words of simpleInvocations(script)) {
-    const [program, ...args] = invocation(words);
-    if (program === 'git' && commandDirectoryOption(args).args[0] === 'commit') matches.add('commit');
-    if (program === 'gh' && args[0] === 'pr') {
-      if (args[1] === 'create') matches.add('created');
-      if (args[1] === 'merge' && !args.includes('--auto') && !args.includes('--disable-auto')) matches.add('merged');
-    }
-  }
-  return matches;
-}
-
 /** Commands that write to every file they name, and those that write only to the last one. */
 const writesOperands = new Set(['rm', 'rmdir', 'mv', 'tee', 'touch', 'truncate', 'mkdir', 'unlink', 'patch']);
 const writesLast = new Set(['cp', 'rsync', 'ln', 'install']);

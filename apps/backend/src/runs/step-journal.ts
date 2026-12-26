@@ -14,6 +14,7 @@ import { RUN_FILES, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, clipRunText, runOutp
 import { hasCode } from '@alpacawork/core';
 import type { ActivityEvent } from './activity-events.js';
 import { checkoutAt, rawInputDigest, shellInput } from './shell-evidence.js';
+import { StepGitReader } from './step-git.js';
 import { stepInputDocument } from '../agents/adapters/activity.js';
 
 const short = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -110,6 +111,7 @@ export class StepJournal {
   /** The line of the last step each call ID named, once it ended. */
   private readonly closed = new Map<string, number>();
   private held: Map<string, StepTime> | null = null;
+  private git: StepGitReader | undefined;
   private failed = false;
 
   constructor(private readonly folder: string, private readonly cwd?: string) {}
@@ -142,7 +144,9 @@ export class StepJournal {
       // A step is one the index of steps lists: it has a tool name.
       if (typeof event.toolName !== 'string' || !event.toolName) return null;
       this.open.set(id, line);
-      const at = timeOf('start', line, id);
+      const at = timeOf('start', line, id), started = this.heldNames().get(key('start', line, id)) ?? at;
+      const ran = this.git && started && shellInput(event.call, String(event.stepTool ?? event.toolName), event.input);
+      if (ran) this.git!.started(key('end', line, id), ran, Date.parse(started.at));
       if (at && !this.heldNames().has(key('start', line, id))) {
         const rawDigest = rawInputDigest(event, this.cwd);
         const shell = shellInput(event.call, String(event.stepTool ?? event.toolName), event.input);
@@ -157,9 +161,8 @@ export class StepJournal {
     const opened = this.open.get(id)!;
     this.open.delete(id); this.closed.set(id, opened);
     const at = timeOf('end', opened, id);
-    if (at) this.append({ event: 'end', line: opened, id, ...at,
-      state: event.outcome?.unknown ? 'unknown' : event.outcome?.failed ? 'failed' : 'done',
-      output: stepOutput(event.outcome?.output ?? (event.outcome?.result.text ? { text: event.outcome.result.text, omitted: 0 } : undefined)) });
+    if (at) this.end(opened, id, at, event.outcome?.unknown ? 'unknown' : event.outcome?.failed ? 'failed' : 'done',
+      stepOutput(event.outcome?.output ?? (event.outcome?.result.text ? { text: event.outcome.result.text, omitted: 0 } : undefined)));
     return opened;
   }
 
@@ -173,17 +176,26 @@ export class StepJournal {
   settle(state: 'done' | 'failed' | 'unknown', timeOf: StepTimeOf): void {
     for (const [id, line] of [...this.open, ...this.settled, ...this.unended]) {
       const at = timeOf('end', line, id);
-      if (at) this.append({ event: 'end', line, id, ...at, state, output: null });
+      if (at) this.end(line, id, at, state, null);
       this.closed.set(id, line);
     }
     this.open.clear(); this.settled.clear(); this.unended.length = 0;
+  }
+
+  private end(line: number, id: string, at: StepTime, state: 'done' | 'failed' | 'unknown', output: StepOutput | null): void {
+    const name = key('end', line, id);
+    if (this.heldNames().has(name)) return;
+    const git = this.git?.ended(name, Date.parse(at.at), state !== 'done');
+    this.append({ event: 'end', line, id, ...at, state, output, ...(git && { git }) });
   }
 
   /** What the journal holds, by entry, with where its time came from (the first written stands). */
   private heldNames(): Map<string, StepTime> {
     if (!this.held) {
       this.held = new Map();
-      for (const entry of readStepJournal(this.folder))
+      const kept = readStepJournal(this.folder);
+      if (this.cwd !== undefined) this.git = new StepGitReader(this.cwd, kept);
+      for (const entry of kept)
         if (!this.held.has(key(entry.event, entry.line, entry.id))) this.held.set(key(entry.event, entry.line, entry.id), { at: entry.at, source: entry.source });
     }
     return this.held;

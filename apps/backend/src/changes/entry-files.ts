@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { inflateRawSync } from 'node:zlib';
 import { lstat, readFile, readlink } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
-import { gitTargetKey, type HistoryEntry, type HistoryFiles } from '@alpacawork/contract';
+import type { HistoryEntry, HistoryFiles } from '@alpacawork/contract';
 import { excludedFiles } from '../control/change-exclusions.js';
 import { blobs } from './git.js';
 import { isSecretDigest } from './file-reader.js';
@@ -54,7 +54,7 @@ export function entryFiles(db: DatabaseSync, entry: HistoryEntry, places: readon
     return { source: main === undefined ? { kind: 'none' } : { kind: 'uncommitted', main: slashed(main), copy: entry.workCopy! },
       paths: paths.slice(0, FILES), total: paths.length, excluded, times, unread, base: main ?? '' };
   }
-  const ref = gitTargetKey(entry.target.id), found = db.prepare('SELECT repo,sha FROM git_refs WHERE ref=?').get(ref);
+  const ref = entry.target.id, found = db.prepare('SELECT repo,coalesce(merge_sha,ref) AS sha FROM git_refs WHERE ref=? AND repo IS NOT NULL').get(ref);
   if (!found) return { source: { kind: 'none' }, paths: [], total: 0, excluded, times, unread, base: '' };
   const paths = db.prepare('SELECT path FROM git_ref_files WHERE ref=? ORDER BY path').all(ref).map(row => String(row.path)).filter(shown);
   const main = String(found.repo);

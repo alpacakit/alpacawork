@@ -46,7 +46,7 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
         case 'declare': break;
         case 'add':
           body = appendVersion(db, id, input, run, at, task => authorize(db, caller, { name: 'task.read' }, { task, quote: null }));
-          recordDeliverableGitHistory(db, { root: store.root, deliverableId: id, version: body.number!, changed: body.changed ?? [],
+          recordDeliverableGitHistory(db, { deliverableId: id, version: body.number!, changed: body.changed ?? [],
             parts: input.parts ?? [], at, caller });
           break;
         case 'drop':
