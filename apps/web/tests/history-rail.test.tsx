@@ -4,6 +4,7 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { jumpFromInboxTurns, openInboxTurns, shownHistoryMove, useHistoryShowing, useInboxStore } from "../src/features/inbox/state";
+import { closePhonePanel } from "../src/state/history-step";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
 import { useDesk, useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
@@ -610,6 +611,34 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
   fireEvent.click(reopen()!);
   await waitFor(() => expect(current()).toBe("D1"));
   await waitFor(() => expect(view()).toBe("turns:T1?turn=D1"));
+});
+
+test("on a phone a turn's tag opens its checks every time, and the turn list comes back as it was left", async () => {
+  const summary = { ok: 0, ng: 0, unchecked: 1, excluded: 0 };
+  const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" }, addedBy: null,
+    version: 1, generation: 1, status: "unchecked", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
+    ] };
+  const { row } = await twoTurns({ surface: "phone", checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+  const toggle = () => document.querySelector<HTMLButtonElement>('[data-phone-panel="turns"] [data-turn-accordion-toggle]')!;
+  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]')!;
+  const leave = async () => { act(() => closePhonePanel()); await waitFor(() => expect(toggle()).toBeNull()); };
+
+  act(() => openInboxTurns("T1"));
+  await waitFor(() => expect(toggle()?.getAttribute("aria-expanded")).toBe("true"));
+  const turn = toggle().dataset.turnAccordionToggle!;
+  fireEvent.click(toggle());
+  await leave();
+  fireEvent.click(reopen());
+  await waitFor(() => expect(toggle()?.getAttribute("aria-expanded")).toBe("false"));
+  await leave();
+  for (let press = 0; press < 2; press++) {
+    fireEvent.click(row(turn === "D0" ? "E0" : "E1").querySelector("[data-history-turn-trigger]")!);
+    await waitFor(() => expect(toggle()?.getAttribute("aria-expanded")).toBe("true"));
+    fireEvent.click(toggle());
+    await leave();
+  }
 });
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {

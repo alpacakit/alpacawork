@@ -225,6 +225,7 @@ for (const width of [1440, 320]) {
       if (gaps.length) {
         await report.locator('[data-history-turn-trigger]').click();
         await expect(listed.last().locator('[aria-current="location"]')).toBeVisible();
+        await expect(listed.last().locator('[data-turn-check-row]').first()).toBeInViewport({ ratio: 1 });
         await listed.nth(1).locator('[data-turn-jump]').click();
         const second = page.locator(`[data-report-key="log:${task}:${task}-result-2"]`);
         await atHistoryTop(second);

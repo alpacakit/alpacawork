@@ -53,9 +53,8 @@ test("the turn list tab opens the newest turn that checked anything, all of it, 
   const list = checklist([item("C1", "One", [added(t(10)), sent("ok", t(20))]), ...many]);
   const turns = [boundary("T3", t(120), null, 3), boundary("T2", t(60), t(120), 2), boundary("T1", t(0), t(60), 1)];
   const jumped: string[] = [];
-  const view = (focusedTurn?: string) => wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="tab" focusedTurn={focusedTurn}
-    onSelectItem={() => {}} onJumpTurn={key => jumped.push(key)} />);
-  const { container, rerender } = render(view());
+  const { container } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="tab"
+    onSelectItem={() => {}} onJumpTurn={key => jumped.push(key)} />));
   const toggle = (key: string) => container.querySelector<HTMLButtonElement>(`[data-turn-accordion-toggle="${key}"]`);
   const open = () => ["T3", "T2", "T1"].filter(key => toggle(key)?.getAttribute("aria-expanded") === "true");
   expect(toggle("T3")).toBeNull();
@@ -64,12 +63,20 @@ test("the turn list tab opens the newest turn that checked anything, all of it, 
   fireEvent.click(toggle("T2")!);
   expect(open()).toEqual([]);
   expect(jumped).toEqual([]);
-  // The turn History asks for opens too.
-  rerender(view("T1"));
-  expect(open()).toEqual(["T1"]);
   // A turn that checked nothing can still be gone to.
   fireEvent.click(container.querySelector('[data-turn-index-row="T3"] [data-turn-jump]')!);
   expect(jumped).toEqual(["T3"]);
+});
+
+test("a turn that comes in while the turn list is read stays folded", () => {
+  const first = item("C1", "One", [added(t(10)), sent("ok", t(20))]), second = item("C2", "Two", [added(t(70)), sent("ok", t(80))]);
+  const t1 = boundary("T1", t(0), t(60), 1), t2 = boundary("T2", t(60), null, 2);
+  const view = (items: Item[], turns: TurnBoundary[]) => wrap(<TurnCheckIndexList checklist={checklist(items)} turns={turns} mode="tab" onSelectItem={() => {}} />);
+  const { container, rerender } = render(view([first], [t1]));
+  const open = (key: string) => container.querySelector(`[data-turn-accordion-toggle="${key}"]`)?.getAttribute("aria-expanded");
+  expect(open("T1")).toBe("true");
+  rerender(view([first, second], [t2, t1]));
+  expect([open("T2"), open("T1")]).toEqual(["false", "true"]);
 });
 
 test("loading more turns keeps the fold open until switching tasks", () => {

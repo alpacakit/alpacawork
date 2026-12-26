@@ -1,5 +1,6 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
+import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -727,7 +728,8 @@ export function PastTurnCheckFooter({
 }
 
 const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press narrow:min-h-11";
-const TURN_INDEX_DETAILS = "px-0.5 pb-2";
+// Positioned, so that the rows' words for a screen reader are cut off with them and a folded turn leaves no room to scroll.
+const TURN_INDEX_DETAILS = "relative px-0.5 pb-2";
 
 function EarlierChecks({
   items,
@@ -821,12 +823,24 @@ function TurnJump({ onClick }: { onClick: () => void }) {
   const { t } = useTurnWords();
   const label = t("turns.checklist.turnView.showInHistory");
   return (
-    <button type="button" data-turn-jump aria-label={label} title={label} onClick={onClick}
-      className="touch-target focus-inset absolute end-0 top-2 inline-flex size-7 items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink active:bg-press">
-      <Icon name="history" className="size-3.5" />
-    </button>
+    <Button type="button" variant="quiet" size="icon" data-turn-jump aria-label={label} title={label} onClick={onClick}
+      className="focus-inset absolute end-0 top-1.5 narrow:-end-1 narrow:top-1">
+      <Icon name="history" className="size-4" />
+    </Button>
   );
 }
+
+type TurnFolds = { taskId: string | undefined; /** None until a turn to open on is there. */ open: ReadonlySet<string> | null; asked: number | null };
+
+/** What the `tab` keeps outside itself: it is unmounted while another tab, or a check opened from it, is read. */
+export type TurnOpening = {
+  /** A press that asked for the list: opened on one turn, or on the newest with checks. The same turn can be asked for again. */
+  asked: { turnKey?: string; nonce: number } | null;
+  onShown: (nonce: number) => void;
+  /** The turns that stood open when the list was last read. */
+  kept?: readonly string[];
+  onFolds: (open: string[]) => void;
+};
 
 /**
  * Turn-by-turn checks, each turn's folded under its row. The `tab` is about the turns: it opens on one, shows all of its
@@ -845,6 +859,7 @@ export function TurnCheckIndexList({
   onSelectItem,
   onJumpTurn,
   focusedTurn,
+  opening,
 }: {
   checklist: TaskChecklistView | null | undefined;
   turns: readonly TurnBoundary[];
@@ -858,31 +873,55 @@ export function TurnCheckIndexList({
   onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
   focusedTurn?: string;
+  opening?: TurnOpening;
 }) {
   const { t } = useTurnWords();
+  const list = useRef<HTMLDivElement>(null);
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
-  // The tab opens on the turn it was asked for, or on the newest that checked anything.
-  const opensOn = mode === "tab" ? focusedTurn ?? visible.find(row => row.checks.total > 0)?.key : undefined;
-  const [folds, setFolds] = useState<{ taskId: string | undefined; opensOn: string | undefined; open: ReadonlySet<string> }>(
-    () => ({ taskId, opensOn, open: new Set(opensOn ? [opensOn] : []) }));
-  if (folds.taskId !== taskId || folds.opensOn !== opensOn) {
-    // Turns already open stay open, so the row just pressed keeps its place.
-    setFolds({ taskId, opensOn, open: new Set([...(folds.taskId === taskId ? folds.open : []), ...(opensOn ? [opensOn] : [])]) });
+  const asked = opening?.asked ?? null;
+  const newest = visible.find(row => row.checks.total > 0)?.key;
+  const [folds, setFolds] = useState<TurnFolds>(() => ({ taskId, open: opening?.kept ? new Set(opening.kept) : null, asked: null }));
+  let next = folds.taskId === taskId ? folds : { taskId, open: null, asked: null };
+  if (mode === "tab" && (!next.open || (asked && asked.nonce !== next.asked))) {
+    // Opened only when asked: a turn that comes in while the list is read stays folded and moves nothing.
+    const turn = asked ? asked.turnKey ?? newest : focusedTurn ?? newest;
+    if (turn) next = { taskId, open: new Set([...(next.open ?? []), turn]), asked: asked?.nonce ?? null };
   }
+  if (next !== folds) setFolds(next);
+  const open = next.open;
+
+  const onFolds = opening?.onFolds;
+  useEffect(() => { if (open) onFolds?.([...open]); }, [open, onFolds]);
+
+  // A turn asked for comes into view with its checks. One that is only marked, as by its History button, moves no further than its row.
+  const target = asked ? asked.turnKey ?? newest : focusedTurn;
+  const targetShown = visible.some(row => row.key === target);
+  // Undefined only while a turn the list was first drawn for has yet to be shown.
+  const placed = useRef(focusedTurn && !opening?.kept ? undefined : focusedTurn ?? null);
+  const nonce = asked?.nonce, onShown = opening?.onShown;
+  useLayoutEffect(() => {
+    if (!target || !targetShown || (nonce === undefined && placed.current === target)) return;
+    const row = list.current?.querySelector(`[data-turn-index-row="${CSS.escape(target)}"]`);
+    const marked = nonce === undefined && placed.current !== undefined;
+    (marked ? row?.firstElementChild : row)?.scrollIntoView?.({ block: "nearest" });
+    placed.current = target;
+    if (nonce !== undefined) onShown?.(nonce);
+  }, [target, targetShown, nonce, onShown]);
+
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setFolds(current => {
-      const open = new Set(current.open);
-      if (!open.delete(key)) open.add(key);
-      return { ...current, open };
+      const turned = new Set(current.open);
+      if (!turned.delete(key)) turned.add(key);
+      return { ...current, open: turned };
     });
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
   const renderRow = (row: IndexedTurn) => {
-    const open = folds.open.has(row.key);
+    const open = !!next.open?.has(row.key);
     return (
       <li key={row.key} data-turn-index-row={row.key} className="relative py-1">
         <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
@@ -921,7 +960,7 @@ export function TurnCheckIndexList({
     </>
   );
   return (
-    <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
+    <div ref={list} data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
         <WidgetDisclosure
