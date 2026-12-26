@@ -88,9 +88,8 @@
     "unclear_request": "Solicitud poco clara"
   },
   "change": {
-    "failed": "No se pudieron leer los cambios",
-    "legend": "Cambio del harness",
-    "openDay": "Abrir los cambios del {{day}}"
+    "failed": "No se pudieron leer los cambios del harness",
+    "legend": "Cambio del harness"
   },
   "chart": {
     "partial": "parcial",

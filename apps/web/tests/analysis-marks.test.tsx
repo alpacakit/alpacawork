@@ -4,8 +4,8 @@ import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { PointerTip, TIP_NEAREST, tipOpens } from "../src/features/analysis/parts";
-import { BarChart, barPeak, ChartMarks, ChartGroup, LineLanes, lineDots, linePaths, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
-import { markedDays, marksFor } from "../src/features/analysis/setting-marks";
+import { BarChart, barPeak, ChartChanges, ChartGroup, LineLanes, lineDots, linePaths, Parts, Row } from "../src/features/analysis/rows";
+import { changesByDay, changesFor } from "../src/features/analysis/day-changes";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
@@ -434,23 +434,25 @@ test("the parts' number columns are measured again as their words or the group's
   view.unmount();
 });
 
-test("the marks' line stands while the days are read, so their arrival moves no chart, and the marks are named only where one stands", () => {
-  const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
+test("what changed in the harness is said only over a day pointed at on which something did, and its keys do not move the day", () => {
+  const bins = ["2026-11-24", "2026-11-25"].map(day => ({ from: day, to: day, complete: true }));
   const rows = [{ name: "終わったタスク", total: () => "1" }];
-  const group = (changes: SettingMarks) => <ChartMarks value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
-    <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
-  </ChartGroup></ChartMarks>;
-  const view = render(group("reading"));
-  const strip = () => view.container.querySelector("[data-mark-strip]");
-  const named = () => !view.container.querySelector("[data-mark-name]")!.classList.contains("invisible");
-  expect(strip()).not.toBeNull();
-  expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(0);
-  view.rerender(group(["2026-11-25"]));
-  expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(1);
-  expect(named()).toBe(true);
-  view.rerender(group([]));
-  expect(strip()).not.toBeNull();
-  expect(named()).toBe(false);
+  const view = render(<ChartChanges value={new Map([["2026-11-25", [{ kind: "policy", count: 2 }]]])}>
+    <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
+      <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
+    </ChartGroup></ChartChanges>);
+  const said = () => view.container.querySelector<HTMLElement>("[data-change-tip]"), columns = view.container.querySelectorAll("[data-day-column]");
+  expect(said()).toBeNull();
+  fireEvent.mouseMove(columns[0]!, { clientX: 10, clientY: 10 });
+  expect(said()).toBeNull();
+  fireEvent.mouseMove(columns[1]!, { clientX: 20, clientY: 10 });
+  expect(said()?.textContent).toContain("2");
+  // Its keys are its own: an arrow does not choose another day under it.
+  fireEvent.keyDown(said()!, { key: "ArrowLeft" });
+  expect(said()).not.toBeNull();
+  fireEvent.keyDown(said()!, { key: "Escape" });
+  expect(said()).toBeNull();
+  expect(document.activeElement).toBe(view.container.querySelector("[data-chart-row]"));
   view.unmount();
 });
 
@@ -460,15 +462,17 @@ test("only the changes of the project and days the charts show are drawn on them
   const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
   const answer = (of: typeof week) => ({ data: { head: of, changes: [] }, isError: false });
   // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
-  expect(marksFor(answer(month), week)).toBe("reading");
-  expect(marksFor(answer(head("2026-11-11", "2026-12-08", "P2")), month)).toBe("reading");
-  expect(marksFor({ data: undefined, isError: true }, month)).toBe("failed");
-  expect(marksFor(answer(month), month)).toMatchObject({ changes: [] });
+  expect(changesFor(answer(month), week)).toBe("reading");
+  expect(changesFor(answer(head("2026-11-11", "2026-12-08", "P2")), month)).toBe("reading");
+  expect(changesFor({ data: undefined, isError: true }, month)).toBe("failed");
+  expect(changesFor(answer(month), month)).toMatchObject({ changes: [] });
 });
 
-test("only a change the change history holds is marked, on its day in the server's zone", () => {
-  expect(markedDays([{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo"))
-    .toEqual(["2026-12-22"]);
+test("only changes the change history holds are counted, by kind, on their day in the server's zone", () => {
+  expect([...changesByDay([
+    { kind: "check", editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }, { kind: "check", editsInHistory: ["2026-12-22T01:00:00Z"] },
+    { kind: "policy", editsInHistory: [] }, { kind: "policy", editsInHistory: ["2026-12-22T14:00:00Z"] },
+  ], "Asia/Tokyo")]).toEqual([["2026-12-22", [{ kind: "policy", count: 1 }, { kind: "check", count: 3 }]]]);
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {
