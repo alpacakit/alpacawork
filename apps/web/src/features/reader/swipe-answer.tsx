@@ -2,8 +2,9 @@ import { useTaskReport } from './use-task-report';
 import { countUse } from '@/features/telemetry/count';
 import { hasNext, useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { fingerMoved, onceShownOrMovedOn } from "@/lib/later";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
-import { settleDeparture } from "./departure";
+import { setOff, settleDeparture } from "./departure";
 import { cardCover, carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
 import { Stamp, stampDrawn, stampPlace } from "./stamp";
 import { cn } from "@/lib/utils";
@@ -84,14 +85,15 @@ function ownsSideways(target: EventTarget | null, area: HTMLElement) {
  * answers, unless the finger is flicked back; short of it, only a flick outward does. A stand-in for the next card shows behind
  * (next-card.tsx). A card let go without answering springs back into place from where it was let go at the finger's speed
  * (settle), and a finger that catches it on the way carries it from where it is. One that answers goes on off the screen
- * (departure.ts, given how far its stamp was drawn in `data-carried`). With no answer on the right (`refuse`), the card
+ * at once (departure.ts, setOff) and is answered as soon as that has been drawn, or at once if anything else comes first;
+ * it is told how far its stamp was drawn in `data-carried`. With no answer on the right (`refuse`), the card
  * follows the finger up to half its own shorter line, then is held back more the further it goes, with no stamp; let go past that line or
  * flicked as it would answer, it springs back and says why as it settles. Let go short of the line, it only comes back.
  */
 export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: RefObject<HTMLElement | null>,
   stamp: RefObject<HTMLElement | null>, on: boolean, actions: Actions, identity: string) {
-  const latest = useRef(actions);
-  latest.current = actions;
+  const latest = useRef({ ...actions, identity });
+  latest.current = { ...actions, identity };
   useLayoutEffect(() => {
     const area = reading.current, aside = card.current, mark = stamp.current;
     if (!on || !area || !aside || !mark) return;
@@ -111,6 +113,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     const own = {};
     let next: NextCard | null = null;
     const putNextAway = () => { putAway(next, own); next = null; };
+    // Answers a card let go, while it still waits for the frame that shows it going.
+    let sending: (() => void) | null = null;
     const veil = mark.querySelector<HTMLElement>("[data-swipe-veil]");
     // The card on its way back, and where it is on that way at a time on the page's clock.
     let settling: { animation: Animation; path: number[] } | null = null;
@@ -212,6 +216,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         if (!refusing) { carry(true); mark.style.setProperty("--card-paper", paperOf(aside)); next ??= reducedMotion() ? null : takeNextCard(aside, own, latest.current.more()); }
       }
       event.preventDefault();
+      fingerMoved();
       dx = mx;
       trail = [...trail.slice(-1), { x: event.clientX, t: event.timeStamp }];
       aside.style.transition = "none";
@@ -242,19 +247,38 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         if (armed || go) { countUse('swipe.refused'); telling = window.setTimeout(() => latest.current.refuse?.(), duration("fast")); }
         return;
       }
-      if (!go || !action) return back(speed);
-      // Eligibility may have changed while the finger was down (recording, upload, sending, task update).
-      const current = dx > 0 ? latest.current.answer : latest.current.hold;
-      if (!current || current.kind !== action.kind) return back(speed);
-      // The gesture owns the live transform only while the finger is down. Sending owns its eventual admission;
-      // a copy already made by a synchronous retirement keeps its own geometry independently of this cleanup.
-      // The copy goes on with its stamp as it is now, read from here when it is made.
-      aside.dataset.carried = armed ? `1 ${performance.now() - armedAt}` : String(way());
-      hide();
-      let admission: ReaderAdmission = 'rejected';
-      try { admission = current.run(); } finally { if (admission === 'retired') { reset(); drawn = 0; putNextAway(); } else back(speed); }
-      // As the button and Enter count, only a swipe that was taken; one refused is swipe.refused's.
-      if (admission !== 'rejected') countUse(SWIPE_USE[current.kind]);
+      const side = dx > 0 ? 'answer' : 'hold', released = latest.current[side];
+      if (!go || !action || released?.kind !== action.kind) return back(speed);
+      answerWith(side, released, speed);
+    };
+    /**
+     * The finger is done with the card: it goes at once, and is answered when that has been drawn. Answering takes long
+     * enough on a phone that the card would otherwise stand where it was let go until it was done.
+     */
+    const answerWith = (side: 'answer' | 'hold', released: SwipeAction, speed: number) => {
+      start = null; sideways = false;
+      clearTimeout(telling);
+      const stop = setOff(aside, released.kind, veil, next?.sheet ?? null);
+      const home = () => { drawn = stop() ?? drawn; back(speed); };
+      // A press or a key meanwhile finds the card answered already.
+      sending = onceShownOrMovedOn(() => {
+        sending = null;
+        // Eligibility may have changed since the finger came down (recording, upload, sending, task update). Another
+        // card's actions are not this one's: its own, as let go, check again for themselves.
+        const current = latest.current.identity === identity ? latest.current[side] : released;
+        if (current?.kind !== released.kind) return home();
+        // The gesture owns the live transform only while the finger is down. Sending owns its eventual admission;
+        // a copy already made by a synchronous retirement keeps its own geometry independently of this cleanup.
+        // The copy goes on with its stamp as it is now, read from here when it is made.
+        aside.dataset.carried = armed ? `1 ${performance.now() - armedAt}` : String(way());
+        hide();
+        let admission: ReaderAdmission = 'rejected';
+        try { admission = current.run(); } finally {
+          if (admission === 'retired') { stop(); reset(); drawn = 0; putNextAway(); } else home();
+        }
+        // As the button and Enter count, only a swipe that was taken; one refused is swipe.refused's.
+        if (admission !== 'rejected') countUse(SWIPE_USE[current.kind]);
+      });
     };
     const cancel = (event: PointerEvent) => {
       if (!start || event.pointerId !== start.id) return;
@@ -264,7 +288,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     // Once the card has the finger, the browser does not also take it as a pan of what it started on (a strip of tabs
     // that scrolls across, a link): told so on every move, listened to all along, as a sheet's press is (sheet-press).
     const keep = (event: TouchEvent) => { if (sideways && event.cancelable) event.preventDefault(); };
-    const leave = () => { reset(); putNextAway(); };
+    // Hidden, left or turned to another card, what was let go is still answered.
+    const leave = () => { sending?.(); reset(); putNextAway(); };
     const visibility = () => { if (document.visibilityState === 'hidden') leave(); };
     area.addEventListener("pointerdown", down);
     area.addEventListener("pointermove", move, { passive: false });

@@ -42,12 +42,16 @@ export const behindPose = (way: number) => {
   return { translate: `0px ${y}px`, scale: String(scale) };
 };
 /**
- * The same, on the sheet behind a carried card, written on every move. It is `transform` on a sheet with a layer of its own
- * (`will-change`), which only moves what is drawn: `translate` and `scale` have the sheet, and the blur on it, drawn again.
+ * The same as one `transform`, for the sheet behind a carried card. That sheet has a layer of its own (`will-change`), and
+ * a transform only moves what is drawn: `translate` and `scale` have the sheet, and the blur on it, drawn again.
  */
-export function carryBehind(sheet: HTMLElement, way: number) {
+export const behindTransform = (way: number) => {
   const { y, scale } = behindAt(way);
-  sheet.style.transform = `translateY(${y}px) scale(${scale})`;
+  return `translateY(${y}px) scale(${scale})`;
+};
+/** Written on every move of the finger. */
+export function carryBehind(sheet: HTMLElement, way: number) {
+  sheet.style.transform = behindTransform(way);
 }
 
 /** The color drawn behind `element`: its own, or of what holds it (a docked reader is drawn on its pane). */
