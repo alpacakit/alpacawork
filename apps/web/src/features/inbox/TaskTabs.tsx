@@ -55,7 +55,7 @@ import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
-import type { ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
@@ -157,11 +157,11 @@ export function useTabPresentation(
       case "changes":
       case "app-changes":
         name = t("inbox.view.changes");
-        icon = "changes";
+        icon = "changeHistory";
         break;
       case "change-list":
         name = [t("inbox.view.changes"), shown.changes.target].filter(Boolean).join(" · ");
-        icon = "changes";
+        icon = "changeHistory";
         break;
       case "app-group":
         name = groupTitle(tc, changeGroups?.find(({ id }) => id === shown.group));
@@ -494,8 +494,11 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
 
   if (activeTab.kind === "change-list") {
     const { Surface } = changeListSurface;
-    const update = (changes: ChangeHistoryPlace) => inPanel ? changePhoneTab(task, activeTab, { changes })
-      : desk && changeDeskTab(desk, activeTab, { changes });
+    const update = (changes: ChangeHistoryPlace) => {
+      const write = changeHistoryMoved(activeTab.changes, changes) ? "step" : "over";
+      if (inPanel) changePhoneTab(task, activeTab, { changes }, write);
+      else if (desk) changeDeskTab(desk, activeTab, { changes }, write);
+    };
     return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} onChange={update} /></DeskTabReading>;
   }
 

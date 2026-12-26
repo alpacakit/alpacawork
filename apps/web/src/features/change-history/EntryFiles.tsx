@@ -2,18 +2,17 @@ import { exclusionRule, type HistoryEntry, type HistoryFiles } from "@alpacawork
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TaskId } from "@/components/ui/task-id";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { offerBack } from "@/lib/notify";
-import { useViewStore } from "@/state/view-store";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
-import { formatActor, formatEntryClock } from "./format";
+import { formatEntryClock, makerAt, makerOf, sameMaker, severalMakers } from "./format";
+import { Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
 
@@ -35,9 +34,10 @@ export function EntryFiles({ entry, group, times = false }: {
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
   if (!query.data) return <RegionSkeleton shape="rows" />;
   const { files, more, excluded } = query.data;
+  if (!times && files.length === 0 && more === 0 && excluded === 0) return null;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
-      {times && <ChangeTimes entry={entry} times={query.data.times} />}
+      {times && <ChangeTimes entries={[entry]} times={query.data.times} />}
       {files.length > 0 && <ul className="m-0 list-none p-0">
         {files.map((file) => <li key={file.path}>
           <FileChange file={file} open={chosen[file.path] ?? files.length === 1}
@@ -64,18 +64,25 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
   </Button>;
 }
 
-/** When an entry changed, oldest first, and by whom. */
-export function ChangeTimes({ entry, times }: { entry: HistoryEntry; times: HistoryFiles["times"] }) {
+type Times = readonly HistoryFiles["times"][number][];
+
+/** When the entries changed, oldest first, and by whom: those one maker made in a row share its name. */
+export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
   const { t } = useTranslation("changes");
-  const all = times.length > 0 ? times : [entry];
+  const all: Times = times.length > 0 ? times : entries, [whole, setWhole] = useState(false);
+  const uncommitted = entries.at(-1)?.action === "uncommitted", named = severalMakers(entries);
+  if (all.length === 1 && !named && !uncommitted) return null;
+  const turns: Times[number][][] = [];
+  for (const time of whole ? all : all.slice(-TIMES)) {
+    const last = turns.at(-1);
+    if (last && sameMaker(last[0]!, time)) last.push(time); else turns.push([time]);
+  }
   return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
-    {all.length > TIMES && <li>{t("detail.earlierTimes", { count: all.length - TIMES })}</li>}
-    {all.slice(-TIMES).map(({ at, actor, task }, index, shown) => <li key={`${at}-${index}`}>
-      <span className="tabular-nums">{formatEntryClock(at)}</span>{" "}
-      {actor === null ? t("actor.unknownWriter") : formatActor(actor, t)}
-      {task && <>{" "}<Button type="button" variant="ref" data-change-task-link={task} className="touch-target [--touch-room-y:--spacing(4)]"
-        onClick={() => useViewStore.getState().openTask(task, { reader: true })}><TaskId id={task} /></Button></>}
-      {index === shown.length - 1 && entry.action === "uncommitted" && ` · ${t("action.uncommitted")}`}
+    {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
+    {turns.map((turn, index) => <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+      {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
+      {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={makerOf(makerAt(entries, turn[0]!), false, {})!} linked form="actor" /></span>}
+      {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
     </li>)}
   </ul>;
 }

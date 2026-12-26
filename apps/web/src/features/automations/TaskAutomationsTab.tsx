@@ -3,17 +3,19 @@ import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { PaneBar } from "@/components/ui/detail-bar";
+import { FilterMenu } from "@/components/ui/filter-menu";
 import { GearButton } from "@/components/ui/gear-button";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Seg } from "@/components/ui/tabs";
 import { CHANGE_HISTORY_DAY_PRESETS, dayFilterBounds } from "@/features/change-history/place";
+import { DETAIL_WIDTH } from "@/features/change-history/widths";
 import { OnlyThisTask, useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { openInboxAutomationRun } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useNow } from "@/state/clock";
-import { FilterMenu, ResultFilter, TriggerFilter } from "./AutomationFilters";
+import { ResultFilter, TriggerFilter } from "./AutomationFilters";
 import { AutomationLine, RunLine } from "./BesideRows";
 import { useAutomationNames, useAutomationsBeside, useRunsBeside } from "./data";
 import { describeAutomation, matchesAutomation, matchesResult } from "./filters";
@@ -36,7 +38,7 @@ export function TaskAutomationsTab({ task }: { task: string }) {
   const List = list === "runs" ? Runs : Automations;
   return <div data-app-content="automations" className="flex min-h-0 flex-1 flex-col">
     <PaneBar>
-      <div className="mx-auto flex max-w-4xl items-center gap-2">
+      <div className={`mx-auto flex items-center gap-2 ${DETAIL_WIDTH.band}`}>
         <Seg label={t("list.views")} value={list} onChange={value => show({ list: value })}
           items={[["automations", t("list.tabList")], ["runs", t("runs.title")]]} />
         <OnlyThisTask content="automations" />
@@ -44,7 +46,7 @@ export function TaskAutomationsTab({ task }: { task: string }) {
       </div>
     </PaneBar>
     <div key={`${only ? task : "all"} ${list}`} ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 pb-8 scroll-gutter">
-      <div className="mx-auto max-w-4xl"><List task={task} only={only} /></div>
+      <div className={`mx-auto ${DETAIL_WIDTH.column}`}><List task={task} only={only} /></div>
     </div>
   </div>;
 }
@@ -69,7 +71,7 @@ function Automations({ task, only }: ListProps) {
   if (!automations.length) return <Message tone="empty" size="region" title={t(only ? "taskTab.empty" : "empty.title")} />;
   return <>
     <div className={FILTERS}>
-      <FilterMenu stage="state" label={t("filter.stage.state")} current={state ?? ""} active={!!state} onChange={value => show({ state: value || undefined })}
+      <FilterMenu name="state" label={t("filter.stage.state")} current={state ?? ""} active={!!state} onChange={value => show({ state: value || undefined })}
         choices={[{ value: "", name: t("filter.all"), count: matching({ trigger }).length },
           ...(["on", "off"] as const).map(value => ({ value, name: t(`mark.${value}`), count: matching({ trigger, state: value }).length }))]} />
       <TriggerFilter current={trigger} countFor={value => matching({ state, trigger: value }).length} onChange={value => show({ trigger: value })} />
@@ -94,7 +96,7 @@ function Runs({ task, only }: ListProps) {
   return <>
     <div className={FILTERS}>
       <ResultFilter current={result} runs={within} onChange={value => show({ result: value })} />
-      <FilterMenu stage="period" label={t("filter.stage.period")} current={period ?? ""} active={!!period} onChange={value => show({ period: value || undefined })}
+      <FilterMenu name="period" label={t("filter.stage.period")} current={period ?? ""} active={!!period} onChange={value => show({ period: value || undefined })}
         choices={[{ value: "", name: t("filter.all") }, ...CHANGE_HISTORY_DAY_PRESETS.map(value => ({ value, name: t(`changes:filters.dayPreset.${value}`) }))]} />
     </div>
     {shown.length ? <RunDays runs={shown} directory row={run =>
