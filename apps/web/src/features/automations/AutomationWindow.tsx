@@ -14,6 +14,7 @@ import { TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
 import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg, TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
@@ -85,11 +86,15 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
     else useViewStore.getState().setAutomationPane(next);
   }, [inTab, preview]);
   const { automation, read } = useShownAutomation(id);
+  // Read beside it, not after it, so the history stands whole one read sooner.
+  useAutomationRuns(pane === "log" ? id : null);
   const openedResult = useOpenedResult(id);
   const sheet = useSheetControl();
   const layout = useAutomationListLayout(), listed = useListNavigation();
   // Beside a list that draws this automation, the pager follows it; the results tab does.
   const navigation = listed.ids.includes(id) ? listed : layout.navigation;
+  // The head is drawn from its row in the list until the automation is read.
+  const known = automation ?? layout.automations?.find(each => each.id === id);
   const header = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
@@ -111,11 +116,11 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
     <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          {automation && <AutomationScopeTile project={automation.project} />}
+          {known && <AutomationScopeTile project={known.project} />}
           <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
             <TaskId id={id} />
-            <InsertButton id={id} disabled={!automation}
-              onInsert={() => automation ? automationInDraft({ id, name: automation.name, run: openedResult }, { pressed: true }) : false} />
+            <InsertButton key={id} id={id} disabled={!known}
+              onInsert={() => known ? automationInDraft({ id, name: known.name, run: openedResult }, { pressed: true }) : false} />
           </div>
         </span>
         {(!inTab || preview) && navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
@@ -125,9 +130,12 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
       </div>
     </header>
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
+      {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
+      <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
         {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
+      </OpenedPlace>
         <SheetScrollRoom />
     </div>
   </aside>;
@@ -152,7 +160,8 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
   const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
-  useEffect(() => { if (!inTab && pressed) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed, inTab]);
+  const shown = useOpeningState() === "shown";
+  useEffect(() => { if (!inTab && pressed && shown) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed, inTab, shown]);
   useEffect(() => {
     if (!focusBeforeOn) return;
     setReading(automation.latest.digest);
@@ -183,7 +192,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
         banded={pane === "about" && (beforeOn || !!automation.live)} />
       <PaneTabs pane={pane} setPane={choosePane} />
     </div>
-    <div ref={body} className={COLUMN.body}>
+    <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
       {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
         : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} /> : <>
@@ -196,7 +205,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
           onDeleted={onDeleted} />
       </>}
-    </div>
+    </div></OpenedPlace></div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
       onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
       onTried={() => { setTrying(false); setPane("log"); }} />}

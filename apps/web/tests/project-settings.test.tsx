@@ -7,6 +7,7 @@ import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
 import { ProjectStep } from "../src/features/setup/ProjectStep";
+import { SettingsHost } from "../src/features/shell/DialogHost";
 import { Workbench } from "../src/features/shell/Workbench";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
@@ -359,6 +360,34 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   const fieldSet = await waitFor(() => { const call = fetcher.mock.calls.find(([url]: unknown[]) => String(url).includes("/api/commands/field/set")); expect(call).toBeTruthy(); return call!; });
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).toMatchObject({ field: "goal", required: true });
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).not.toHaveProperty("title");
+});
+
+test("Settings' Projects stay under the opened project's head until it is read, and it can be closed meanwhile", async () => {
+  let answerView = () => {};
+  const read = new Promise<void>(resolve => { answerView = resolve; });
+  const reply = serve([refusal(404)]).getMockImplementation()!;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).includes("/api/task/view")) await read;
+    return reply(url, init);
+  });
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
+  const go = async () => {
+    act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
+    fireEvent.click(await screen.findByRole("button", { name: /default/ }));
+    await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
+    const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
+    expect(kept.querySelector(`[data-project-row]`)).toBeTruthy();
+    const names = screen.getAllByRole("heading", { level: 1 });
+    expect(names.map(name => [name.textContent, !!name.closest("[inert]")])).toEqual([["Project settings", false]]);
+    return kept;
+  };
+  await go();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  const kept = await go();
+  await act(async () => answerView());
+  await waitFor(() => expect(kept.isConnected).toBe(false));
+  expect(body().value).toBe("# Goal");
 });
 
 test("the name menu opens the settings of the project in view", async () => {

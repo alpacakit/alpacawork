@@ -1,3 +1,4 @@
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Task } from "@/data/types";
@@ -255,6 +256,15 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   );
 }
 
+/**
+ * The tab a panel's title names: the one its body shows (OpenedPlace), so the body kept while the next one is read is not
+ * moved by a title of another height.
+ */
+export function useTitledTab(tab: InboxTab | null) {
+  const [shown, setShown] = useState(tab);
+  return { titled: tab?.id === shown?.id ? tab : shown, onShown: () => setShown(tab) };
+}
+
 /** A task's opened item over the task: the task's own tab row, then the item's name and body. */
 export function PhoneItemPanels({ data, tab, row }: {
   data: PanelData; tab: InboxTab | null; row: Omit<ComponentProps<typeof PhoneTabRow>, "shown" | "tabProps" | "figures">;
@@ -262,16 +272,16 @@ export function PhoneItemPanels({ data, tab, row }: {
   const task = data.task.id;
   const reading = usePhoneTabReading(task, tab?.id);
   const [sources, setSources] = useState<Record<string, boolean>>({});
+  const { titled, onShown } = useTitledTab(tab);
   const id = useId();
   return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} onDismiss={closePhonePanel}
     head={tab && <>
       <PhoneTabRow {...row} shown={tab} tabProps={{ id: `${id}-tab`, "aria-controls": `${id}-content` }} />
-      <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={tab} describe={row.describe} task={data.task} /></div>
+      <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /></div>
       <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
     </>}>
-    {tab && <ViewerReadingScope value={reading}>
+    {tab && <OpenedPlace id={tab.id} within={task} onShown={onShown}><ViewerReadingScope value={reading}>
       <OpenTaskTabBody
-        key={tab.id}
         task={task}
         project={data.task.projectId}
         files={tab.kind === "files" ? data.detail : undefined}
@@ -282,7 +292,7 @@ export function PhoneItemPanels({ data, tab, row }: {
         showSource={!!sources[tab.id]}
         onShowSource={(next) => setSources((current) => ({ ...current, [tab.id]: next }))}
       />
-    </ViewerReadingScope>}
+    </ViewerReadingScope></OpenedPlace>}
   </PhonePanel>;
 }
 

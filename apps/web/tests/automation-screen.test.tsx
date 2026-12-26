@@ -63,6 +63,20 @@ const opened = (id: string) => { useViewStore.setState({ automation: { id, pane:
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
   render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
 
+test("going on to an automation not read yet moves the head at once and keeps what was read until it is", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine, switchedOff]));
+  queryClient.removeQueries({ queryKey: ["automation", data.info.root, "A10"] });
+  vi.spyOn(api, "request").mockImplementation(() => new Promise(() => {}));
+  const at = (id: string) => <TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>;
+  const { rerender } = render(at("A2"));
+  rerender(at("A10"));
+  expect(text("[data-automation-id]")).toContain("A10");
+  expect([...document.querySelectorAll("[data-automation-content] [data-reader-title]")].map(title => title.textContent)).toEqual(["Morning"]);
+  act(() => seedOne(data, switchedOff));
+  await waitFor(() => expect([...document.querySelectorAll("[data-automation-content] [data-reader-title]")].map(title => title.textContent)).toEqual(["Paused"]));
+});
+
 test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
   const data = screenData();
   const failed = run(4, { automationId: failing.id, state: "failed", httpStatus: 503, reasonKind: "program_failed" });

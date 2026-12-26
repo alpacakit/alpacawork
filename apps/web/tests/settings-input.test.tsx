@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -82,4 +82,11 @@ test("a change in input preserves another selected tab", () => {
   expect(active()).toBe("Notifications");
   changePointer(false);
   expect(active()).toBe("Notifications");
+});
+
+test("settings already open and sent to a part of another tab take the focus there", async () => {
+  useDialogStore.getState().open("settings", { tab: "snippets" });
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" }));
+  await waitFor(() => expect(document.activeElement?.id).toBe("settings-notifications"));
 });

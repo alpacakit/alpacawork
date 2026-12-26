@@ -223,6 +223,22 @@ test("with a document open beside the Files tab, its chips still move to their l
   }
 });
 
+test("the Files tab kept while the next tab is read keeps the document opened over it", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  const file = (name: string) => ({ name, size: 8, revision: "a".repeat(64), at });
+  const data = screenData(tree({ tasks: [dto({ files: [file("notes.md"), file("work/a.txt")] })] }));
+  history.replaceState(null, "", "/?task=T1&tab=files&path=work%2F&view=T1%2Fnotes.md");
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  const opened = await waitFor(() => {
+    const viewer = document.querySelector("[data-inbox-center] + [data-viewer]");
+    expect(viewer).toBeTruthy();
+    return viewer!;
+  });
+  history.pushState(null, "", "/?task=T1&view=T1%2Fwork%2Fa.txt");
+  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  expect(opened.closest("[inert]")).toBeTruthy();
+});
+
 test("a confirmed missing file drops the empty viewer toolbar", async () => {
   const { findByText, container } = render(
     <TestWorkspace data={workspace()}>

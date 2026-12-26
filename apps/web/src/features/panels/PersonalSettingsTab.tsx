@@ -1,6 +1,7 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useOpeningState } from '@/components/ui/opened-place';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
@@ -230,12 +231,17 @@ const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
  * what every project's tasks tell (a project can decide its own), what this PC tells, then when it is held back.
  */
-export function NotificationSettingsTab() {
+export function NotificationSettingsTab({ focus = false, request }: { focus?: boolean; request?: number }) {
   const { t } = useTranslation('panels');
+  const top = useRef<HTMLDivElement>(null);
+  const shown = useOpeningState() === 'shown';
+  useEffect(() => {
+    if (focus && shown) top.current?.querySelector<HTMLElement>('#settings-notifications')?.focus();
+  }, [focus, request, shown]);
   const notifications = shownIn('notifications');
   const hasQuietHours = personalSettings.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
-  return <div>
+  return <div ref={top}>
     <PersonalReadState />
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
       <PushSection />

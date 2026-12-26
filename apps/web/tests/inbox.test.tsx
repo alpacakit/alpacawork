@@ -622,8 +622,9 @@ test("a task over a face desk opens in History, Overview opens in its own tab, a
     fireEvent.click(view.container.querySelector("[data-desk-slot] [data-reader-overview-button]")!);
     await waitFor(() => expect(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"] [role="tab"][aria-selected="true"]')).toBeTruthy());
     expect(view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='context']")).toBeTruthy();
-    expect(jumpButtons()).toHaveLength(0);
     expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+    // History stays on screen until the Overview's cards are whole.
+    await waitFor(() => expect(jumpButtons()).toHaveLength(0));
 
     fireEvent.click(view.container.querySelector('[data-desk-slot] [data-desk-tab="task:T1"] [role="tab"]')!);
     await waitFor(() => expect(jumpButtons()).toHaveLength(1));
@@ -636,7 +637,7 @@ test("a task over a face desk opens in History, Overview opens in its own tab, a
 
     fireEvent.click(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"] [role="tab"]')!);
     await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
-    expect(view.container.querySelector("[data-desk-slot] [data-read-failure]")).toBeNull();
+    await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-report-feed]")).toBeNull());
     expect(jumpButtons()).toHaveLength(0);
   } finally {
     moveHistoryTo.mockRestore();

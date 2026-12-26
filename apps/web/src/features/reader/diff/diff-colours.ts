@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { recordFailure } from "@/lib/notify";
 import type { CodeFile, DiffColours, StructuredDiffDocument } from "./diff-types";
 
@@ -77,5 +78,6 @@ export function useColoursSettled(colours: DiffColours | null): boolean {
     const timer = setTimeout(() => setWaited(true), WAIT_MS);
     return () => clearTimeout(timer);
   }, [colours, waited]);
+  useHoldsOpening(!colours && !waited);
   return !!colours || waited;
 }

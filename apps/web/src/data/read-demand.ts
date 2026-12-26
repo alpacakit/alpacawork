@@ -2,6 +2,9 @@ import type { Query as QueryRecord } from '@tanstack/react-query';
 
 type Query = QueryRecord<any, any, any, any>;
 
+/** One opening asks for a read from several places as they are drawn: what came for one of them stands for the others. */
+export const OPENING_READ_MS = 3_000;
+
 /**
  * What one execution reads: the resource again (`full`; for a History window, its newest part as history-window.ts asks
  * for it), or the next page below what is held (`older`). A Query runs one execution at a time, so a History window
