@@ -101,8 +101,8 @@ function departure(el: HTMLElement, speed?: number) {
  */
 export function fallSheet(el: HTMLElement, speed?: number) {
   if (typeof el.animate !== 'function' || document.hidden || reducedMotion()) return null;
-  const way = departure(el, speed);
-  return { ...way, motion: el.animate(way.frames, way.timing) };
+  const way = departure(el, speed), asked = document.timeline?.currentTime ?? null;
+  return { ...way, asked, motion: el.animate(way.frames, way.timing) };
 }
 
 /**
@@ -112,9 +112,10 @@ export function fallSheet(el: HTMLElement, speed?: number) {
 export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTMLElement) => void,
   fall?: ReturnType<typeof fallSheet>) {
   if (!el.isConnected || typeof el.animate !== 'function' || document.hidden) return;
-  // A fall already on the screen goes on from the same start: the live sheet's place read now is as old as the last
-  // frame the page drew, while the screen has gone on moving it. One not shown yet, or called off since, has no start.
-  const start = fall?.motion.startTime ?? null;
+  // A fall goes on from the same start: the live sheet's place read now is as old as the last frame the page drew, while
+  // the screen has gone on moving it. The screen may be moving it before the page is told its start; when it was asked
+  // for is never later than that, so the copy is not drawn higher than the sheet was. One called off has no start.
+  const start = fall && fall.motion.playState !== 'idle' ? fall.motion.startTime ?? fall.asked : null;
   // Read the original and its motion tokens before appending the picture invalidates page style.
   const { frames, timing } = start === null ? departure(el, speed) : fall!;
   const { copy: ghost, place, remove } = stillCopy(el);
