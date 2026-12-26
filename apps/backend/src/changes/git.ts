@@ -72,8 +72,8 @@ export type LoggedCommit = { sha: string; previous: string; at: number; amended:
 const LOG_LINE = /^([a-f0-9]{40,64}) ([a-f0-9]{40,64}) .* (\d+) [+-]\d{4}\t(commit|revert|cherry-pick)(?: \(([a-z]+)\))?: ?(.*)$/;
 
 const TAIL = 256 * 1024;
-/** The end of a work copy's log, far enough back to hold every line since `from`: a log only grows, and is read often. */
-function logSince(path: string, from: number): string {
+/** The end of a work copy's log, back to the line `after` or to a line from before `from`: a log only grows, and is read often. */
+function logSince(path: string, from: number, after: string | null): string {
   const fd = openSync(path, 'r');
   try {
     const { size } = fstatSync(fd);
@@ -82,7 +82,7 @@ function logSince(path: string, from: number): string {
       const text = bytes.toString('utf8', 0, readSync(fd, bytes, 0, bytes.length, start));
       if (!start) return text;
       const whole = text.slice(text.indexOf('\n') + 1), first = / (\d+) [+-]\d{4}\t/.exec(whole);
-      if (first && Number(first[1]) * 1000 < from) return whole;
+      if (first && Number(first[1]) * 1000 < from || after !== null && whole.includes(after)) return whole;
     }
   } finally { closeSync(fd); }
 }
@@ -95,17 +95,19 @@ export function loggedCommits(copy: WorkCopy, after: string | null, since: numbe
   // Git keeps whole seconds.
   const from = Math.trunc(since / 1000) * 1000;
   let text: string;
-  try { text = logSince(join(copy.gitDir, 'logs', 'HEAD'), from); } catch { return { commits: [], last: after }; }
+  try { text = logSince(join(copy.gitDir, 'logs', 'HEAD'), from, after); } catch { return { commits: [], last: after }; }
   const lines = text.split('\n').filter(Boolean), found = after === null ? -1 : lines.lastIndexOf(after);
-  const read = lines.slice(found + 1), commits = read.flatMap((line, index) => {
+  const commits: LoggedCommit[] = [];
+  // From the end, so that the checkout after a commit, which names the branch it was made on, is known by then.
+  let left: string | null = null;
+  for (const line of lines.slice(found + 1).reverse()) {
+    left = /\tcheckout: moving from (\S+) to /.exec(line)?.[1] ?? left;
     const match = LOG_LINE.exec(line);
-    if (!match || match[5] === 'merge') return [];
+    if (!match || match[5] === 'merge') continue;
     const at = Number(match[3]) * 1000;
-    if (at < from) return [];
-    const left = read.slice(index + 1).find(next => next.includes('\tcheckout: moving from '));
-    return [{ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim(),
-      left: left ? /\tcheckout: moving from (\S+) to /.exec(left)?.[1] ?? null : null }];
-  });
+    if (at >= from) commits.push({ previous: match[1]!, sha: match[2]!, at, amended: match[5] === 'amend', subject: match[6]!.trim(), left });
+  }
+  commits.reverse();
   return { commits, last: lines.at(-1) ?? after };
 }
 
@@ -145,7 +147,7 @@ const REMOTE = ['remote', 'get-url', 'origin'] as const;
 export const remoteOf = (dir: string): Promise<string | null> => git(dir, REMOTE).then(address => hostedAt(address.toString('utf8')), () => null);
 export const remoteNow = (dir: string): string | null => hostedAt(gitNow(dir, REMOTE) ?? '');
 
-export type PullRequestMerge = { number: string; url: string; sha: string; at: number };
+export type PullRequestMerge = { repository: string; number: string; url: string; sha: string; at: number };
 /** A merge is a commit GitHub itself made on a branch of the remote: anyone may write a pull request's number in a subject. */
 const mergeLog = (since: number) =>
   ['log', '--remotes=origin', '--committer=<noreply@github.com>', `--since=${new Date(since).toISOString()}`, '--format=%H %ct %s'];
@@ -157,9 +159,17 @@ function mergesIn(log: string, remote: string | null): PullRequestMerge[] {
     const number = (/\(#([1-9]\d*)\)$/.exec(subject) ?? /^Merge pull request #([1-9]\d*) /.exec(subject))?.[1];
     if (!number) continue;
     const at = Number(seconds) * 1000, held = merges.get(number);
-    if (!held || at < held.at) merges.set(number, { number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at });
+    if (!held || at < held.at) merges.set(number, { repository, number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at });
   }
   return [...merges.values()];
+}
+/** Changes whenever a fetch or push moves a remote branch: Git replaces a file in the branch's folder, or the packed ones. */
+export function remoteStamp(common: string): string {
+  const changed = (path: string) => { try { return statSync(path).mtimeMs; } catch { return 0; } }, origin = join(common, 'refs', 'remotes', 'origin');
+  let folders: string[] = [];
+  try { folders = readdirSync(origin, { withFileTypes: true, recursive: true }).filter(entry => entry.isDirectory()).map(entry => join(entry.parentPath, entry.name)); }
+  catch { /* None is loose. */ }
+  return [join(common, 'packed-refs'), join(common, 'reftable'), origin, ...folders].map(changed).join();
 }
 /** The pull requests merged into the remote's branches, as last fetched. */
 export const pullRequestMerges = (dir: string, since: number): Promise<PullRequestMerge[]> =>

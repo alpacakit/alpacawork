@@ -4,6 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { mergesAsked } from '@alpacawork/backend/test-dist/runs/merge-commands.js';
 import { StepGitReader } from '@alpacawork/backend/test-dist/runs/step-git.js';
 
 // The reader asks Git as the server does: this computer's own settings may rewrite an address.
@@ -59,6 +60,7 @@ test('a commit is found however the command is written and wherever it goes, by 
     [`W=${side}; cd "$W" && git commit -q -F - <<'M'\ntext\nM`, side, 'side'],
     [`out=$(cd '${side}' && git commit -m five)`, side, 'side'],
     ['git -C app status; git -C side commit -q -m six', side, 'side'],
+    ['git -C app -C ../side commit -q -m seven', side, 'side'],
   ] as const) {
     seconds += 100;
     const found = step(seconds, seconds + 2, script, () => { sha = commit(dir, seconds + 1, `Subject ${seconds}`); });
@@ -84,6 +86,30 @@ test('a commit another made, or made at another time, is not the step\'s', t => 
   commit(repo, 150, 'Between the steps');
   assert.equal(step(200, 202, `cd ${repo} && git commit -q -m x`), undefined);
   assert.equal(step(300, 302, `cd ${repo} && git status`, () => commit(repo, 301, 'By another')), undefined);
+});
+
+test('each merge is read from its own command, whatever else the script names', () => {
+  const PR = '"$PR"';
+  for (const [script, ...asked] of [
+    ['gh api repos/cli/cli/releases/latest; gh pr merge 15 --squash', [undefined, '15']],
+    ['gh pr merge --squash --body "see https://github.com/acme/other/pull/3; gh" 15 && gh run list -R acme/tools', [undefined, '15']],
+    ['gh pr merge 15 -R Acme/Other; gh pr merge 16', ['acme/other', '15'], [undefined, '16']],
+    ['gh pr merge -Racme/other 15 | cat', ['acme/other', '15']],
+    ['gh pr merge "15" --repo=github.com/acme/other', ['acme/other', '15']],
+    ['GH_REPO=acme/other timeout 60 gh pr merge 15; gh pr merge 16', ['acme/other', '15'], [undefined, '16']],
+    ['export GH_REPO="acme/other"\ngh pr merge 15', ['acme/other', '15']],
+    ['gh pr merge \\\n  --subject \'Fix 9 rows\' \\\n  15', [undefined, '15']],
+    ['gh pr merge https://github.com/acme/other/pull/15 --squash', ['acme/other', '15']],
+    ['out=$(gh pr merge 15 --squash 2>&1)', [undefined, '15']],
+    ["bash -c 'cd app && gh pr merge 15'", [undefined, '15']],
+    [`for PR in 15 16; do gh pr merge ${PR} -R "$REPO"; done`, [null, null]],
+    ['gh pr merge --squash --delete-branch', [undefined, undefined]],
+    ['gh api -X PUT repos/acme/other/pulls/15/merge -f merge_method=squash', ['acme/other', '15']],
+    ['gh api --method PUT "repos/$REPO/pulls/$PR/merge"', [null, null]],
+    ['gh api "repos/{owner}/{repo}/pulls/15/merge" -XPUT', [undefined, '15']],
+    ['gh api repos/acme/app/pulls/15/merge; gh pr view 15; gh pr checks 15 --watch'],
+  ] as [string, ...[string | null | undefined, string | null | undefined][]][])
+    assert.deepEqual(mergesAsked(script).map(({ repository, number }) => [repository, number]), asked, script);
 });
 
 test('a merge that prints nothing is found once the main branch is fetched, in the same step or a later one', t => {
@@ -116,6 +142,8 @@ test('a pull request another merged is not the step\'s', t => {
   assert.equal(step(7000, 7010, `cd ${repo} && gh pr merge 14 --auto && git fetch`, () => mergedThere(7005, 'Written on a branch (#14)', 'fixture@example.invalid')), undefined,
     'a commit GitHub did not make merges nothing');
   assert.equal(step(8000, 8010, `cd ${repo} && gh pr merge 15 -R acme/other; git fetch`, () => mergedThere(8005, 'The same number here (#15)')), undefined);
+  assert.deepEqual(step(9000, 9010, `cd ${repo} && gh pr merge 16 -R acme/other; gh pr merge 17; git fetch`, () => { mergedThere(9004, 'By another (#16)'); mergedThere(9005, 'Mine (#17)'); })
+    ?.merged.map(item => item.url), [pull(17)]);
 });
 
 test('a restarted manager does not tell again what the journal holds, and a folder outside Git is passed over', t => {

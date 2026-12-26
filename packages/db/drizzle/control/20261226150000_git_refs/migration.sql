@@ -17,7 +17,7 @@ SELECT CASE WHEN r.ref GLOB '*://*' THEN r.ref ELSE r.sha END, CASE WHEN r.ref G
 FROM git_refs r;
 --> statement-breakpoint
 INSERT INTO git_refs_new(ref,remote)
-SELECT lower(ref), coalesce(max(CASE WHEN repo GLOB 'https://github.com/*' OR repo GLOB 'git@github.com:*' THEN repo END), max(repo)) FROM deliverable_parts WHERE kind='commit' GROUP BY lower(ref)
+SELECT lower(ref), coalesce(max(CASE WHEN lower(repo) GLOB 'https://github.com/*' OR lower(repo) GLOB 'git@github.com:*' THEN repo END), max(repo)) FROM deliverable_parts WHERE kind='commit' GROUP BY lower(ref)
 ON CONFLICT(ref) DO UPDATE SET remote=excluded.remote;
 --> statement-breakpoint
 CREATE TABLE git_ref_files_new (ref TEXT NOT NULL REFERENCES git_refs(ref) ON DELETE CASCADE, path TEXT NOT NULL, PRIMARY KEY(ref, path)) STRICT, WITHOUT ROWID;
@@ -99,12 +99,14 @@ CREATE TABLE deliverable_parts_new (
 INSERT INTO deliverable_parts_new(id,kind,blob,path,ref,source_version_id,source_label,area_x,area_y,area_w,area_h)
 SELECT p.id, p.kind, p.blob, p.path,
   CASE p.kind WHEN 'commit' THEN lower(p.ref)
-    WHEN 'file' THEN coalesce(pull.ref, CASE WHEN p.source_version_id IS NULL AND p.path GLOB '[^/]*/[^/]*/pull-[1-9]*.diff'
-        AND p.path NOT GLOB '*/*/*/*' AND substr(p.path, instr(p.path,'/pull-')+6) NOT GLOB '*[^0-9]*.diff'
-      THEN 'https://github.com/' || lower(substr(p.path, 1, instr(p.path,'/pull-')-1)) || '/pull/' || replace(substr(p.path, instr(p.path,'/pull-')+6), '.diff', '') END)
+    WHEN 'file' THEN coalesce(pull.ref, CASE WHEN p.source_version_id IS NULL AND name.stem GLOB '[^/]*/[^/]*/pull-' AND name.stem NOT GLOB '*/*/*/*'
+        AND name.rest GLOB '[1-9]*.diff' AND name.rest NOT GLOB '*[^0-9]*.diff'
+      THEN 'https://github.com/' || lower(replace(name.stem || '|', '/pull-|', '')) || '/pull/' || replace(name.rest, '.diff', '') END)
     ELSE p.ref END,
   p.source_version_id, p.source_label, p.area_x, p.area_y, p.area_w, p.area_h
 FROM deliverable_parts p LEFT JOIN (
+  SELECT id, rtrim(path, '.0123456789dif') AS stem, substr(path, length(rtrim(path, '.0123456789dif')) + 1) AS rest FROM deliverable_parts
+) name ON name.id=p.id LEFT JOIN (
   SELECT v.part_id, h.target_id AS ref, min(h.seq) FROM change_history h
   JOIN version_parts v ON v.version_id=h.deliverable_version_id AND v.label=h.deliverable_part GROUP BY v.part_id
 ) pull ON pull.part_id=p.id;

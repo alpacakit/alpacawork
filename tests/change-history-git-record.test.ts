@@ -95,7 +95,8 @@ test('the migration gives each commit and pull request one home, named by its wh
     INSERT INTO deliverable_parts(id,kind,blob,path,ref,repo) VALUES
       (1,'commit',NULL,NULL,'${sure.toUpperCase()}','https://github.com/acme/app'),(2,'file','${'d'.repeat(64)}','pull-7.diff',NULL,NULL),
       (3,'file','${'d'.repeat(64)}','plain.txt',NULL,NULL),
-      (4,'commit',NULL,NULL,'${sure}','/local/clone'),(5,'file','${'d'.repeat(64)}','Acme/App/pull-8.diff',NULL,NULL);
+      (4,'commit',NULL,NULL,'${sure}','/local/clone'),(5,'file','${'d'.repeat(64)}','Acme/App/pull-8.diff',NULL,NULL),
+      (6,'file','${'d'.repeat(64)}','acme/pull-tools/pull-42.diff',NULL,NULL),(7,'file','${'d'.repeat(64)}','acme/app/pull-request.diff',NULL,NULL);
     INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES (1,'whole','commit',0,1),(1,'whole','diff',1,2),(1,'whole','plain',2,3);
     INSERT INTO change_history(seq,at,kind,target_id,title,action,run_id,git_branch,work_copy) VALUES
       (1,1,'git','${known}','By the work copy','committed',NULL,NULL,'/copy/app'),(2,2,'git','abc1234','By the Run','committed',1,'main',NULL),
@@ -111,7 +112,8 @@ test('the migration gives each commit and pull request one home, named by its wh
     [known, null, null, '/copy/app', 'patch', null], [twin, null, null, '/copy/app', null, known],
     [sure, 'https://github.com/acme/app', null, null, null, null], [pull, null, merge, '/copy/app', null, null]]);
   assert.deepEqual(all('SELECT ref,path FROM git_ref_files ORDER BY path'), [[known, 'a.txt'], [pull, 'b.txt']]);
-  assert.deepEqual(all('SELECT ref FROM deliverable_parts ORDER BY id'), [[sure], [pull], [null], [sure], ['https://github.com/acme/app/pull/8']]);
+  assert.deepEqual(all('SELECT ref FROM deliverable_parts ORDER BY id'), [[sure], [pull], [null], [sure], ['https://github.com/acme/app/pull/8'],
+    ['https://github.com/acme/pull-tools/pull/42'], [null]]);
   assert.deepEqual(all("SELECT * FROM pragma_foreign_key_check WHERE parent<>'runs'"), []);
   assert.deepEqual(all("SELECT rowid FROM change_history_search('\"By the Run\"')"), [[2]]);
   assert.throws(() => db.exec(`INSERT INTO deliverable_parts(kind,ref) VALUES ('commit','${'9'.repeat(40)}')`), /Unknown commit/);
@@ -559,4 +561,12 @@ test('a link once known stays, one merge has one entry, and a Run keeps a commit
   assert.deepEqual(shown(), [first, second, pull]);
   store.write(db => recordFileChanges(db, batch(second)));
   assert.equal(store.connection.prepare('SELECT remote FROM git_refs WHERE ref=?').get(second)!.remote, 'https://github.com/acme/app.git');
+
+  // Amending one of two commits with the same difference takes that one's place alone; one a rebase renamed is known by its difference.
+  const amended = (sha: string, previous: string, patchId: string) => { const next = batch(sha); Object.assign(next.commits[0]!, { patchId: 'patch of ' + sha[0], replaces: { sha: previous, patchId } }); return next; };
+  const [third, fourth] = ['c', 'd'].map(letter => letter.repeat(40)) as [string, string];
+  store.write(db => recordFileChanges(db, amended(third, second, 'patch')));
+  assert.deepEqual(shown(), [first, pull, third]);
+  store.write(db => recordFileChanges(db, amended(fourth, 'e'.repeat(40), 'patch of c')));
+  assert.deepEqual(shown(), [first, pull, fourth]);
 });

@@ -21,7 +21,7 @@ export type GitRef = {
 export function saveGitRef(db: DatabaseSync, { ref, remote, mergeSha, repo, patchId, files = [] }: GitRef): void {
   const held = db.prepare('SELECT remote FROM git_refs WHERE ref=?').get(ref)?.remote as string | null | undefined;
   db.prepare(`INSERT INTO git_refs(ref,remote,merge_sha,repo,patch_id) VALUES (?,?,?,?,?)
-    ON CONFLICT(ref) DO UPDATE SET remote=excluded.remote,merge_sha=coalesce(excluded.merge_sha,merge_sha),
+    ON CONFLICT(ref) DO UPDATE SET remote=excluded.remote,merge_sha=coalesce(merge_sha,excluded.merge_sha),
       repo=coalesce(excluded.repo,repo),patch_id=coalesce(excluded.patch_id,patch_id)`)
     .run(ref, (githubRepository(held) ? held : remote ?? held) ?? null, mergeSha ?? null, repo ?? null, patchId ?? null);
   const save = db.prepare('INSERT OR IGNORE INTO git_ref_files(ref,path) VALUES (?,?)');
@@ -37,13 +37,14 @@ function markReplaced(db: DatabaseSync, ref: string, by: string): void {
 }
 
 /**
- * `ref` took the place of an amended commit, whose entry goes. A rebase gives a commit a new SHA with nothing recorded
- * of it, so the amended one is also found by its difference. `keepRuns`: an agent's own record of it stays, when nothing
- * will record the new one.
+ * `ref` took the place of an amended commit, whose entry goes. A rebase before that gave the commit a SHA nothing is known
+ * of; its entry is then the one that holds the same difference, where there is one alone. `keepRuns`: an agent's own record
+ * of it stays, when nothing will record the new one.
  */
 export function replaceCommit(db: DatabaseSync, previous: { sha: string; patchId?: string | null }, ref: string, keepRuns = false): void {
-  const old = db.prepare('SELECT ref FROM git_refs WHERE replaced_by IS NULL AND ref<>? AND patch_id=?').all(ref, previous.patchId ?? null);
-  for (const sha of new Set([previous.sha, ...old.map(row => String(row.ref))])) {
+  const known = db.prepare('SELECT 1 FROM git_refs WHERE ref=?').get(previous.sha);
+  const same = known ? [] : db.prepare('SELECT ref FROM git_refs WHERE replaced_by IS NULL AND ref<>? AND patch_id=? LIMIT 2').all(ref, previous.patchId ?? null);
+  for (const sha of [previous.sha, ...same.length === 1 ? [String(same[0]!.ref)] : []]) {
     db.prepare(`DELETE FROM change_history WHERE action='committed' AND target_id=?${keepRuns ? ' AND run_id IS NULL' : ''}`).run(sha);
     markReplaced(db, sha, ref);
   }
