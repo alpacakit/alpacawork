@@ -84,7 +84,7 @@ import { useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
-import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { cardTurn, carriesAnswer, feedTurns, isWaitingReview, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WORK_TRAY, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -127,10 +127,8 @@ const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!r
   && ((report.by !== undefined && (isInstruction(report) || report.kind === "answer")) || report.kind === "dialogue");
 
 const questionInBody = (report: ReportEvent) => report.note?.description ? undefined : report.question;
-const isWaitingReview = (report: ReportEvent) =>
-  !!report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done"));
 const waitingCheckRecord = (turn: Pick<FeedTurn, "above">) =>
-  turn.above.find(({ report }) => questionInBody(report) || isWaitingReview(report));
+  turn.above.find(row => questionInBody(row.report) || isWaitingReview(row));
 
 /** A closed row's picture: under its ⌄ from the words' line, never up across it, its foot reaching into the head's own
  * room below (-mb-2) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares. */
@@ -484,7 +482,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
-  const activePlaced = hasWorkingRows ? placed?.key : undefined;
+  const activePlaced = hasWorkingRows ? cardTurn(placed) : undefined;
   const layout = useMemo(() => buildFeedLayout(days, activePlaced, selfFlow), [days, activePlaced, selfFlow]);
   const totalPlaces = useMemo(() => countLayoutPlaces(layout), [layout]);
   // Until its turn is drawn the card stands at the top of History, but not over a question or review waiting on you that
@@ -821,9 +819,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const liveCard = useMemo((): FeedLiveCard | null => placed ? { task, liveWorkingTurn } : null,
     [placed, task, liveWorkingTurn]);
   const unplacedNamed = namedWork && liveTurn && liveTurn.key === namedWork.turnKey ? namedWork.target : null;
-  const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow
+  const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow && cardTurn(turns.find(turn => turn.key === askedNow))
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
-    [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
+    [placed, askedNow, turns, task, liveTurn, liveWorkingTurn, unplacedNamed]);
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
@@ -1351,7 +1349,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const asks = questionInBody(report);
   // The checks of this turn share the exact same server `[from, to)` span (`turnHeadSpan`) as the Overview turn index,
   // working strip, and resultless footer so History and Overview never disagree on checks added after a report or question.
-  const awaitingDone = isWaitingReview(report);
+  const awaitingDone = isWaitingReview(row);
   const pastResult = !!turnHead && !awaitingDone && !asks;
   const checkSpan = (awaitingDone || asks || pastResult) && turnHead ? turnHeadSpan(turnHead) : null;
   const { checks, checksHeld } = useTurnChecks(checkSpan);
