@@ -25,15 +25,33 @@ type Laid = { node: Element; top: number; height: number };
 /** Something read, and what stood above and below it or what holds it. */
 type Seen = Laid & { above: Element[]; below: Element[] };
 
-/** What only draws an element elsewhere for now (a row on its way) is left out of where it is laid out. */
-function laidAt(column: HTMLElement, node: Element): Laid {
-  const rect = node.getBoundingClientRect();
-  let top = rect.top - column.getBoundingClientRect().top + column.scrollTop;
-  for (let at: Element | null = node; at && at !== column; at = at.parentElement) {
-    const { transform, translate } = getComputedStyle(at);
-    if (transform && transform !== "none") top -= new DOMMatrixReadOnly(transform).m42;
-    if (translate && translate !== "none") top -= Number.parseFloat(translate.split(" ")[1] ?? "") || 0;
-  }
+/** One look at the column as it stands: an element is asked once, however much of what is read it holds. */
+function look() {
+  const boxes = new Map<Element, DOMRect>(), styles = new Map<Element, CSSStyleDeclaration>(), shifts = new Map<Element, number>();
+  const kept = <T,>(from: Map<Element, T>, node: Element, ask: () => T): T => {
+    let had = from.get(node);
+    if (had === undefined) from.set(node, had = ask());
+    return had;
+  };
+  const style = (node: Element) => kept(styles, node, () => getComputedStyle(node));
+  return {
+    box: (node: Element) => kept(boxes, node, () => node.getBoundingClientRect()),
+    style,
+    /** How far down an element is only drawn from where it is laid out (a row on its way). */
+    shift: (node: Element) => kept(shifts, node, () => {
+      const { transform, translate } = style(node);
+      return (transform && transform !== "none" ? new DOMMatrixReadOnly(transform).m42 : 0)
+        + (translate && translate !== "none" ? Number.parseFloat(translate.split(" ")[1] ?? "") || 0 : 0);
+    }),
+  };
+}
+type Look = ReturnType<typeof look>;
+
+/** What only draws an element elsewhere for now is left out of where it is laid out. */
+function laidAt(seeing: Look, column: HTMLElement, node: Element): Laid {
+  const rect = seeing.box(node);
+  let top = rect.top - seeing.box(column).top + column.scrollTop;
+  for (let at: Element | null = node; at && at !== column; at = at.parentElement) top -= seeing.shift(at);
   return { node, top, height: rect.height };
 }
 
@@ -41,17 +59,17 @@ function laidAt(column: HTMLElement, node: Element): Laid {
  * What is read in `node` within `view`, as it comes: what starts in view, looked for inside what reaches over its top;
  * words reaching over it with nothing starting in view inside are read themselves (a long paragraph).
  */
-function readIn(node: Element, view: { top: number; bottom: number }, found: Element[]): void {
+function readIn(seeing: Look, node: Element, view: { top: number; bottom: number }, found: Element[]): void {
   // One to a line: what stands side by side moves as one, and would leave no room for what is below.
   const take = (each: Element, top: number) => {
     const last = found.at(-1);
-    if (!last || top >= last.getBoundingClientRect().bottom - 0.5) found.push(each);
+    if (!last || top >= seeing.box(last).bottom - 0.5) found.push(each);
   };
   for (const child of node.children) {
     if (found.length >= REMEMBERED) return;
-    const { top, bottom, height } = child.getBoundingClientRect();
+    const { top, bottom, height } = seeing.box(child);
     if (height && (bottom <= view.top || top >= view.bottom)) continue;
-    const { position, display } = getComputedStyle(child);
+    const { position, display } = seeing.style(child);
     if (position === "fixed" || position === "absolute" || (!height && display !== "contents")) continue;
     // Held at the top, it stays whatever moves under it, and what it covers is not read.
     if (position === "sticky") {
@@ -60,21 +78,21 @@ function readIn(node: Element, view: { top: number; bottom: number }, found: Ele
     }
     if (height && top >= view.top - 0.5) { take(child, top); continue; }
     const before = found.length;
-    readIn(child, view, found);
+    readIn(seeing, child, view, found);
     const worded = !child.firstElementChild || [...child.childNodes].some(each => each.nodeType === Node.TEXT_NODE && each.textContent!.trim());
     if (height && worded && found.length === before) take(child, top);
   }
 }
 
 /** What stands next to `node`, and to each element holding it, on one side: what it can trade places with. */
-function beside(column: Element, node: Element, side: "above" | "below"): Element[] {
+function beside(seeing: Look, column: Element, node: Element, side: "above" | "below"): Element[] {
   const found: Element[] = [];
   const next = side === "above" ? "previousElementSibling" : "nextElementSibling";
   for (let at: Element | null = node; at && at !== column; at = at.parentElement) {
-    const box = at.getBoundingClientRect();
+    const box = seeing.box(at);
     for (let each = at[next]; each; each = each[next]) {
-      const other = each.getBoundingClientRect();
-      if (!other.height || /absolute|fixed|sticky/.test(getComputedStyle(each).position)) continue;
+      const other = seeing.box(each);
+      if (!other.height || /absolute|fixed|sticky/.test(seeing.style(each).position)) continue;
       // One standing beside it, on the same line, is neither.
       if (side === "above" ? other.bottom <= box.top + 0.5 : other.top >= box.bottom - 0.5) found.push(each);
       break;
@@ -84,8 +102,8 @@ function beside(column: Element, node: Element, side: "above" | "below"): Elemen
 }
 
 /** How many of the things that stood above or below `was` are on its other side now. */
-function traded(column: HTMLElement, was: Seen, is: Laid): number {
-  const now = (node: Element) => column.contains(node) && node.getClientRects().length ? laidAt(column, node) : null;
+function traded(seeing: Look, column: HTMLElement, was: Seen, is: Laid): number {
+  const now = (node: Element) => column.contains(node) && node.getClientRects().length ? laidAt(seeing, column, node) : null;
   return was.above.filter(node => { const other = now(node); return other && other.top >= is.top + is.height - 0.5; }).length
     + was.below.filter(node => { const other = now(node); return other && other.top + other.height <= is.top + 0.5; }).length;
 }
@@ -100,22 +118,23 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
     seen = [];
     // At the top nothing is read above: what comes in there pushes the rest down.
     if (scrolled <= 0) return;
-    const box = column.getBoundingClientRect();
+    const seeing = look(), box = seeing.box(column);
     const covered = Number.parseFloat(getComputedStyle(column).scrollPaddingTop) || 0;
     const found: Element[] = [];
-    readIn(column, { top: box.top + column.clientTop + covered, bottom: box.bottom }, found);
-    seen = found.map(node => ({ ...laidAt(column, node), above: beside(column, node, "above"), below: beside(column, node, "below") }));
+    readIn(seeing, column, { top: box.top + column.clientTop + covered, bottom: box.bottom }, found);
+    seen = found.map(node => ({ ...laidAt(seeing, column, node), above: beside(seeing, column, node, "above"), below: beside(seeing, column, node, "below") }));
   };
   const keep = () => {
     const at = column.scrollTop;
     if (at > 0 && column.getClientRects().length) {
       // The first of those that traded the fewest places: what moved by itself is not followed.
       let off = 0, fewest = Infinity;
+      const seeing = look();
       for (const was of seen) {
         if (!column.contains(was.node)) continue;
-        const is = laidAt(column, was.node);
+        const is = laidAt(seeing, column, was.node);
         if (!is.height) continue;
-        const trades = traded(column, was, is);
+        const trades = traded(seeing, column, was, is);
         if (trades < fewest) [off, fewest] = [is.top - was.top, trades];
         if (!fewest) break;
       }
