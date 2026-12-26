@@ -71,6 +71,7 @@ import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { ChangesPane } from "./ChangesPane";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
+import { ringAsked } from "@/lib/asked-ring";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }: {
@@ -156,7 +157,8 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
 }) {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
-  const [reading, setReading] = useState<string | null>(null);
+  /** The version a press asked to turn on; each press is an object of its own, so pressing again is answered again. */
+  const [reading, setReading] = useState<{ digest: string } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   /** The run whose changes were asked for; choosing a tab goes back to all of them. */
@@ -167,38 +169,27 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
     setPane("changes");
     body.current?.closest("[data-sheet-scroll]")?.scrollTo?.({ top: 0 });
   };
-  const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
   const shown = useOpeningState() === "shown";
-  useEffect(() => { if (!inTab && pressed && shown) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed, inTab, shown]);
+  // Opened to turn it on, the band takes the focus instead (BeforeOnBand).
+  useEffect(() => { if (!inTab && pressed && shown && !focusBeforeOn && !reading) title.current?.focus({ preventScroll: true }); },
+    [automation.id, pressed, inTab, shown, focusBeforeOn, reading]);
   useEffect(() => {
     if (!focusBeforeOn) return;
-    setReading(automation.latest.digest);
+    setReading({ digest: automation.latest.digest });
     clearFocusBeforeOn();
   }, [focusBeforeOn, automation.latest.digest]);
   const read = () => {
     setPane("about");
-    setReading(automation.latest.digest);
+    setReading({ digest: automation.latest.digest });
   };
-  useEffect(() => {
-    if (!focusDestination || pane !== "about") return;
-    const frame = requestAnimationFrame(() => {
-      const fields = body.current?.querySelectorAll<HTMLElement>("[data-automation-destination]");
-      const missing = Array.from(fields ?? []).find(field => field.querySelector("[data-automation-destination-missing]"));
-      const edit = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]");
-      edit?.focus({ preventScroll: true });
-      edit?.scrollIntoView?.({ block: "nearest" });
-      setFocusDestination(false);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusDestination, pane]);
   // Never on, or off with a new version waiting: what turning on would do is said before it is asked for. With no AI to
   // run it, turning on is not offered.
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const standing = draft || !automation.enabled && automation.awaitingEnable && automation.disabledReason !== "ai_unavailable";
-  const asked = reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable);
-  const beforeOn = standing || asked;
+  const asked = reading?.digest === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable) ? reading : null;
+  const beforeOn = standing || asked !== null;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
@@ -217,14 +208,14 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
           action={<Button variant="outline" onClick={() => openSettings("ai")}>{t("ui:coordinatorCard.ai.settings")}</Button>}>
           <p className="m-0 text-sm text-muted">{t("builtin.configureAi")}</p>
         </BandFrame>}
-        {beforeOn ? <BeforeOnBand automation={automation} asked={asked} onBack={asked && !standing ? () => setReading(null) : undefined} />
+        {beforeOn ? <BeforeOnBand automation={automation} asked={shown ? asked : null} onBack={asked && !standing ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
           onDeleted={onDeleted} />
       </>}
     </div></OpenedPlace></div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
-      onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
+      onSettings={() => { setTrying(false); read(); }}
       onTried={() => { setTrying(false); setPane("log"); }} />}
   </>;
 }
@@ -395,8 +386,25 @@ function failureSentence(text: string, end: string) {
   return /\p{Sentence_Terminal}$/u.test(words) ? words : words + end;
 }
 
-function AwaitingBand({ automation, live, onRead }: { automation: Automation; live: Version; onRead: () => void }) {
+/** A band's title while a new version waits: that one is there, and since when. */
+function NewVersionTitle({ version }: { version: Version }) {
   const { t, i18n } = useTranslation("automations");
+  return t("band.awaitingTitle", { time: formatLogTime(version.savedAt, i18n.language) });
+}
+
+/** What turning a new version on changes from `base`, the one on now or last: who asked for it, its words, its program. */
+function NewVersion({ id, latest, base }: { id: string; latest: Version; base: NonNullable<Automation["lastEnabled"]> }) {
+  const { t } = useTranslation("automations");
+  return <>
+    {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
+    <VersionDiffEntry id={id} before={base.digest} after={latest.digest}>
+      <DiffPieces pieces={wordChanges(base.docs.run.summary, latest.docs.run.summary)} />
+    </VersionDiffEntry>
+  </>;
+}
+
+function AwaitingBand({ automation, live, onRead }: { automation: Automation; live: Version; onRead: () => void }) {
+  const { t } = useTranslation("automations");
   const act = useAutomationAct();
   const writeDisabled = useWriteDisabled();
   const busy = useAutomationBusy(automation.id);
@@ -419,11 +427,8 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     setDiscardReason("");
     act.reset();
   };
-  return <BandFrame data-automation-band="awaiting" title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}>
-    {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
-    <VersionDiffEntry id={automation.id} before={live.digest} after={latest.digest}>
-      <DiffPieces pieces={wordChanges(live.docs.run.summary, latest.docs.run.summary)} />
-    </VersionDiffEntry>
+  return <BandFrame data-automation-band="awaiting" title={<NewVersionTitle version={latest} />}>
+    <NewVersion id={automation.id} latest={latest} base={live} />
     {addsAccess(latest, live) &&
       <p data-automation-why className="m-0 mb-1 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     {approvalReason === "manual" && !needsBand && <label data-automation-always className="mb-1 flex items-center gap-2 text-sm narrow:min-h-8">
@@ -484,11 +489,28 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   </div>;
 }
 
-/** What turning on would do, and the button that does it. `asked`: a press on the switch led here, so it comes into sight. */
-function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; asked: boolean; onBack?: () => void }) {
+/**
+ * What turning on would do, and the button that does it. `asked`: the press that led here. The band comes into sight
+ * ringed, and the focus goes to what turning on waits for: a destination to enter, else the button.
+ */
+function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; asked: object | null; onBack?: () => void }) {
   const { t } = useTranslation("automations");
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (asked) box.current?.scrollIntoView({ block: "nearest" }); }, [asked]);
+  useEffect(() => {
+    if (!asked) return;
+    // After a dialog that led here has given its focus back.
+    const frame = requestAnimationFrame(() => {
+      const band = box.current?.querySelector<HTMLElement>("[data-automation-band]");
+      if (!band) return;
+      const missing = band.querySelector("[data-automation-destination-missing]")?.closest("[data-automation-destination]");
+      const next = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]") ?? band.querySelector<HTMLElement>("[data-automation-band-act]");
+      band.scrollIntoView?.({ block: "nearest" });
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
+      ringAsked(band);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [asked]);
   const act = useAutomationAct();
   const busy = useAutomationBusy(automation.id);
   const writeDisabled = useWriteDisabled();
@@ -501,7 +523,7 @@ function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; a
   // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
   const [entering, setEntering] = useState(0);
   const enter = useCallback((open: boolean) => setEntering(count => count + (open ? 1 : -1)), []);
-  const diffBase = automation.awaitingEnable ? (automation.live?.digest ?? automation.lastEnabledDigest) : null;
+  const base = automation.awaitingEnable ? automation.live ?? automation.lastEnabled : null;
   const enable = <div className={entering > 0 ? "narrow:hidden" : undefined}>
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
     <BandActs reason={{ id: `automation-before-reason-${automation.id}`, value: reason, onChange: setReason, disabled: writeDisabled || busy }}>
@@ -509,15 +531,15 @@ function BeforeOnBand({ automation, asked, onBack }: { automation: Automation; a
         onClick={() => { act.mutate({ act: "enable", automation, reason: changeReasonText(reason) }); }}>{t("band.turnOn")}</Button>
     </BandActs>
   </div>;
-  return <div ref={box}><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
+  return <div ref={box}><BandFrame data-automation-band="before-on" title={base ? <NewVersionTitle version={latest} /> : t("band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back onClick={onBack}>{t("cancel")}</Button>}>
+    {base && <NewVersion id={automation.id} latest={latest} base={base} />}
     <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
       <DirectEffects version={latest} />
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}
     </SummaryGrid>
-    {diffBase && diffBase !== latest.digest && <VersionDiffEntry id={automation.id} before={diffBase} after={latest.digest} />}
     {enable}
   </BandFrame></div>;
 }

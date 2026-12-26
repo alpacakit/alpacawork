@@ -56,7 +56,6 @@
   "band": {
     "aiUnavailable": "Não foi possível usar {{ai}}.",
     "awaitingTitle": "Nova versão disponível ({{time}})",
-    "beforeNewTitle": "Antes de ativar a nova versão",
     "beforeTitle": "Antes de ativar",
     "checkAi": "Confira as configurações de IA ou mude para outra IA.",
     "checkDelivery": "Verifique se chegou ao destino antes de tentar novamente.",
