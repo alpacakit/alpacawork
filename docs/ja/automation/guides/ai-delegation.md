@@ -22,7 +22,7 @@ AI に答えさせるだけなら `agent.run`、タスクを作って作業を�
 
 ## `config.uses.ai` とフォールバック配列
 
-特定のモデルを指定するときは、`config.uses.ai` に名前を定義し、操作の `ai` 引数に渡します。
+特定のモデルを指定するときは、`config.uses.ai` に名前を定義し、操作の `ai` 引数に渡します。例の `agent` と `model` は、自分の環境に登録してある AI に置き換えて使います。
 
 ```ts
 export const config = {

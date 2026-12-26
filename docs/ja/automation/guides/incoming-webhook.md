@@ -19,10 +19,15 @@ alpacawork automation hook new --automation "$AUTOMATION_ID" --expected-hash "$H
 alpacawork automation hook get --automation "$AUTOMATION_ID" | jq -er '.url'
 ```
 
+- 受信 URL を知る人は誰でも実行できるため、秘密として扱います。
 - 初めて作成するときは、保存した最新の版のトリガーが `signal` である必要があります。初回作成で `automation.hash` が変わるため、続けて有効化するときは `automation get` で取り直します。
 - `hook get` は `--public-host` が設定済みならその HTTPS URL、未設定なら接続先のホストを付けた URL を返します。先頭のオリジンだけを設定済みの HTTPS アドレスに差し替えて使うこともできます。
 
-### 2. HTTP POST で送る
+### 2. 自動化を有効にする
+
+受信 URL を作ったら、自動化を有効にします（[有効にする](../tutorial.md#4-有効にする) または [CLI での作成と更新](cli-workflow.md#5-内容を確認して有効にする)）。無効のまま送ると `204` が返ります。
+
+### 3. HTTP POST で送る
 
 有効な版のトリガーが `signal` の自動化へ `curl` で送る例です。`ALPACAWORK_WEBHOOK_URL` に受信 URL、`DELIVERY_ID` に出来事ごとの照合用 ID を渡します。再送時も同じ `DELIVERY_ID` を使います。
 

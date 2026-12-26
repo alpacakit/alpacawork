@@ -10,9 +10,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 | 端末やシェルスクリプトから自動化を呼び出す・今すぐ実行する | CLI（`automation signal`・`automation run now`） | [CLI・MCP からの実行](cli-and-mcp.md) |
 | AI ツール（MCP クライアント）から呼び出す | MCP（`alpacawork_read`・`alpacawork_write`） | [CLI・MCP からの実行](cli-and-mcp.md#mcp-からの実行) |
 | Node.js プログラムから呼び出す・タスクや履歴を扱う | SDK（`AlpacaworkClient`・`sendHook`） | [SDK のはじめ方](../sdk/README.md) |
-| 別の PC や CI から接続する | Tailscale Serve と `--public-host` | [リモート接続の設定](remote-connection.md) |
 | 自動化から外部 HTTPS サービスへ送信する | 送信 Webhook（`destinations.send`） | [送信 Webhook（外部への送信）](outgoing-webhook.md) |
-| 自分のリポジトリで自動化を作成・登録する | CLI（`automation new`・`save`・`enable`） | [CLI での作成と更新](cli-workflow.md) |
 
 - 内部の HTTP API を直接呼ぶ方法は互換性を約束していません。Node.js からは [SDK](../sdk/README.md)、HTTP からは [受信 Webhook](incoming-webhook.md) を使ってください。
 - 別の PC や CI から呼ぶには [リモート接続の設定](remote-connection.md) が必要です。
@@ -22,7 +20,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 外部から `signal` で実行できるのは、トリガーが外部呼び出し（`signal`）の自動化です。
 
-1. `signal` の自動化を作り、有効にします（[チュートリアル](../tutorial.md) または [CLI での作成と更新](cli-workflow.md)）。
+1. `signal` の自動化を作り、有効にします（[チュートリアル](../tutorial.md)・[CLI での作成と更新](cli-workflow.md)。`signal` の最小の `main.ts` は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む) にあります）。
 2. HTTP（`curl`）または SDK の `sendHook` で呼ぶ場合は、受信 URL を作成して控えます（[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信)）。CLI や `AlpacaworkClient` では受信 URL は不要です。
 3. alpacawork へ接続できるランナーを用意します（[リモート接続の設定](remote-connection.md)）。
 4. 受信 URL への POST、SDK（`sendHook`・`aw.automations.signal`）、CLI（`automation signal`）、または MCP（`alpacawork_write`）で呼び出します。
@@ -60,7 +58,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 ### 実行回の追跡
 
-CLI では、`automation signal` の応答から `receipt.runNumber` を取り出して `automation run get` に渡します。
+CLI では、新しく呼び出しを送って応答の `receipt.runNumber` を取り出し、`automation run get` に渡します。`--key` は出来事ごとに変えます。
 
 ```sh
 AUTOMATION_ID=A3
@@ -73,8 +71,8 @@ alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBE
 
 Node.js SDK では `aw.automations.runs.wait({ automationId, runNumber: sent.receipt.runNumber }, { timeoutMs })` で完了まで待てます（例は [自動化を呼び出して結果を読む](../sdk/README.md#自動化を呼び出して結果を読む)）。
 
-- `state` の意味は [実行の状態（AutomationRunState）](../sdk/reference.md#実行の状態automationrunstate)、CLI オプションは [CLI コマンド](../reference/cli.md#テスト実行履歴) にあります。受付後に見送られた理由は実行回の `run.reasonKind`・`run.reason` で確認します。
-- 同じ日・同じ理由で見送られた回（`skipped`）は先の回にまとまることがあります。その場合も `receipt.runNumber` で引けますが、まとめ先の回が返るため `run.number` や `event` が受け取った回と異なることがあります。
+- `state` の意味は [実行の状態（AutomationRunState）](../sdk/reference.md#実行の状態automationrunstate)、CLI オプションは [CLI コマンド](../reference/cli.md#テスト実行履歴) にあります。受付後にスキップされた理由は実行回の `run.reasonKind`・`run.reason` で確認します。
+- 同じ日・同じ理由でスキップされた回が先の回にまとまる場合の扱いは [実行履歴の取得と完了待ち](../sdk/reference.md#実行履歴の取得と完了待ち) にあります。
 - 呼び出しごとの結果を外部へ自動で返したいときは、呼び出し本文と `destinations.send` の両方に同じ照合用 ID を入れます（[送信コードの例](outgoing-webhook.md#送信コードの例)）。1 バッチで 20 件を超えた呼び出しは `event.items` から押し出されるため、呼び出し側にタイムアウト処理も置きます。
 
 ## 重複防止と受付記録の保持

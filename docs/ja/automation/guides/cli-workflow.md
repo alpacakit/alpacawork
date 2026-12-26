@@ -2,7 +2,9 @@
 
 自分で TypeScript / JavaScript のプログラムを書いて、CLI から登録・プレビュー・テスト・有効化・更新を行う手順です。各コマンドの全オプションは [CLI コマンド](../reference/cli.md)、`main.ts` の書式は [プログラムの書式](../reference/program.md) にあります。
 
-コマンドの出力は JSON です。`try`・`enable`・送信先の登録（`destination set`）は、自分の端末から実行します。
+コマンドの出力は JSON です。
+
+AI に打たせるとき（Claude Code や Codex の会話から実行するとき）は AI の操作として扱われます。`new`・`save`・`restore` には `--reason "変更の理由"` が必須になり、`try`・`enable`・送信先の登録（`destination set`）は断られます。これらは自分の端末から実行するか、テストと有効化は画面の「テスト実行」「有効にする」（[テスト実行する](../tutorial.md#3-テスト実行する)・[有効にする](../tutorial.md#4-有効にする)）で行います。
 
 ## 1. 型定義を書き出し、`main.ts` を保存する
 
@@ -12,7 +14,7 @@
 alpacawork automation types --dir ./my-automation
 ```
 
-同じフォルダに、最小の定期実行プログラムを `main.ts` として保存します。
+同じフォルダに、最小の定期実行プログラムを `main.ts` として保存します。`cron: '0 9 * * *'` は毎日 9 時を表し、時刻の基準は `config.timezone` で決まります（[定期実行（`schedule`）](../reference/triggers.md#定期実行schedule)）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -46,7 +48,7 @@ alpacawork automation new --under P1 --name "確認待ちの一覧" --dir ./my-a
 
 ## 3. プレビューする
 
-手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューして出力の `preview.hash` を控えます。定期実行では `--event` を省くと次の予定時刻でプレビューします。
+手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。出力の `preview.outcome` にある `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。定期実行では `--event` を省くと次の予定時刻でプレビューします。
 
 ```sh
 AUTOMATION_ID=ここに手順2のautomation.idを入れる
@@ -84,7 +86,7 @@ HASH=ここにautomation.hashを入れる
 alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
-有効にすると、次の予定時刻は `automation get` の `automation.nextAt`（UTC）で確認でき、報告はタスク一覧の「自動化」タブに出ます。
+有効にすると、次の予定時刻は `automation get` の `automation.nextAt`（UTC）で確認でき、予定の時刻に動いた後に報告がタスク一覧の「自動化」タブへ出ます。
 
 ## 定期実行以外のトリガーや送信先を使うとき
 
@@ -135,10 +137,12 @@ LIVE_DIGEST=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '
 alpacawork automation pull --automation "$AUTOMATION_ID" --version "$LIVE_DIGEST" --dir ./my-automation-live
 ```
 
-過去の版を最新版へ戻すときは `restore` を実行してから有効化します。
+過去の版を最新版へ戻すときは `restore` を実行し、`automation.hash` を取り直してから `enable` で有効化します。
 
 ```sh
 DIGEST=ここにversionsで確認したdigestを入れる
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation restore --automation "$AUTOMATION_ID" --expected-hash "$HASH" --version "$DIGEST"
+HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
+alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```

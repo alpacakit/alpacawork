@@ -159,9 +159,9 @@ for (const message of ctx.messages) {
 | `automation` | `{ id: string; project: string \| null }` | 対象の自動化 ID とプロジェクト ID |
 | `receipt.id` | `string` | 今回の呼び出しの UUID。`accepted` では開始された回の `event.ref` と一致する |
 | `receipt.at` | `string` | 受付時刻（ISO 8601、UTC） |
-| `receipt.runNumber` | `number` | この受付が属する実行回の番号（新規受付・`coalesced` のまとめ先・`skipped` の記録先。同じキーの再送では最初と同じ番号が返る）。そのまま `automations.runs.get`・`automations.runs.wait` に渡せる。同じ日・同じ理由で見送られた回（`skipped`）が先の回へまとめられたあともこの番号で引けるが、返る `run.number` はまとめ先の番号になり、受け取った番号と異なることがある |
+| `receipt.runNumber` | `number` | この受付が属する実行回の番号（新規受付・`coalesced` のまとめ先・`skipped` の記録先。同じキーの再送では最初と同じ番号が返る）。そのまま `automations.runs.get`・`automations.runs.wait` に渡せる（まとめられたスキップ回の扱いは [実行履歴の取得と完了待ち](#実行履歴の取得と完了待ち)） |
 | `receipt.status` | `'accepted' \| 'coalesced' \| 'skipped'` | 受付結果（新規受付・待機中の回へまとめ・受付時スキップ） |
-| `receipt.reasonKind` | `string \| null` | 受付時に `skipped` になった理由コード（型は非空の `string`）。現在の `signal` の受付で `skipped` になる理由は `'daily_limit'`（1 日の上限到達）と `'automation_expired'`（`limits.until` 超過）の 2 つ。`'accepted'`・`'coalesced'` では `null`（受付のあとに回が見送られたときの理由は、取得した実行回の `run.reasonKind` に入る） |
+| `receipt.reasonKind` | `string \| null` | 受付時に `skipped` になった理由コード（型は非空の `string`）。現在の `signal` の受付で `skipped` になる理由は `'daily_limit'`（1 日の上限到達）と `'automation_expired'`（`limits.until` 超過）の 2 つ。`'accepted'`・`'coalesced'` では `null`（受付のあとに回がスキップされたときの理由は、取得した実行回の `run.reasonKind` に入る） |
 | `duplicate` | `boolean` | 同じキーの受付記録と一致して前の結果を返したとき `true` |
 
 ### 実行履歴の取得と完了待ち
@@ -176,7 +176,7 @@ for (const message of ctx.messages) {
 - `runs.list` の絞り込みと失敗: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。存在しない `automationId` は `not_found` です。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれ、存在しない `projectId` を渡しても `not_found` にならず全プロジェクト向けの履歴（なければ空配列）が返ります。
 - `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 - `runs.wait` は `run.state` が `'waiting'` でも `'running'` でもなくなるまで `automations.runs.get` をポーリングし、`{ run }` を返します（すでに終了していれば即座に返します）。待機中の `temporary` や 1 回の試行の時間切れは `timeoutMs` の範囲内で再試行し、`abortSignal` で中断すると `aborted` を投げます（自動化の実行自体は止まりません）。
-- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
+- まとめられたスキップ回（`skipped`）の扱い: 同じ日・同じ理由でスキップされた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 

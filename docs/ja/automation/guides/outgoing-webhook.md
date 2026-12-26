@@ -151,4 +151,4 @@ createServer(async (req, res) => {
 }).listen(Number(process.env.PORT ?? 8080), '127.0.0.1');
 ```
 
-このサーバーをインターネット公開の HTTPS リバースプロキシの背後に置き、`WEBHOOK_SECRET` を設定して起動します。返した `204` は `destinations.send` の戻り値の `status` に入ります。
+このサーバーをインターネット公開の HTTPS リバースプロキシの背後に置き、`WEBHOOK_SECRET` を設定して起動します。返した `204` は `destinations.send` の戻り値の `status` に入ります。この例には処理済み `webhook-id` の記録が入っていないため、本番では自前の保存先で重複判定を足します。

@@ -2,7 +2,7 @@
 
 よくある自動化パターンの `main.ts` 全体例です。各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
-どの見本も特定のプロジェクト（`--under <projectId>`）に登録する前提です。全プロジェクト向け（`--under` なし）にする場合は、`agent.run`・`tasks.createAndRequest`・`coordinator.run` などに `projectId` を明示します。画面の AI の札に `purpose` と `ai` を出す条件は [引数を省略したときの既定値](../reference/context.md#引数を省略したときの既定値) にあります。
+どの見本も特定のプロジェクト（`--under <projectId>`）に登録する前提です。全プロジェクト向け（`--under` なし）にする場合は、`agent.run`・`tasks.createAndRequest`・`coordinator.run` などに `projectId` を明示します。`uses.ai` の `agent` と `model` は、自分の環境に登録してある AI に置き換えて使います。画面の AI の札に `purpose` と `ai` を出す条件は [引数を省略したときの既定値](../reference/context.md#引数を省略したときの既定値) にあります。
 
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
