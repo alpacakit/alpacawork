@@ -20,6 +20,8 @@ const REMEMBERED = 8;
 
 /** Where something is laid out down its column's content, and how tall. */
 type Laid = { node: Element; top: number; height: number };
+/** Something read, and what stood above and below it or what holds it. */
+type Seen = Laid & { above: Element[]; below: Element[] };
 
 /** What only draws an element elsewhere for now (a row on its way) is left out of where it is laid out. */
 function laidAt(column: HTMLElement, node: Element): Laid {
@@ -57,19 +59,33 @@ function readIn(node: Element, view: { top: number; bottom: number }, found: Ele
   }
 }
 
-/** The element before `node` that takes room, by which `node` is told to have traded places with what was above it. */
-function elementBefore(column: Element, node: Element): Element | null {
+/** What stands next to `node`, and to each element holding it, on one side: what it can trade places with. */
+function beside(column: Element, node: Element, side: "above" | "below"): Element[] {
+  const found: Element[] = [];
+  const next = side === "above" ? "previousElementSibling" : "nextElementSibling";
   for (let at: Element | null = node; at && at !== column; at = at.parentElement) {
-    for (let each = at.previousElementSibling; each; each = each.previousElementSibling) {
-      if (each.getBoundingClientRect().height) return each;
+    const box = at.getBoundingClientRect();
+    for (let each = at[next]; each; each = each[next]) {
+      const other = each.getBoundingClientRect();
+      if (!other.height || /absolute|fixed|sticky/.test(getComputedStyle(each).position)) continue;
+      // One standing beside it, on the same line, is neither.
+      if (side === "above" ? other.bottom <= box.top + 0.5 : other.top >= box.bottom - 0.5) found.push(each);
+      break;
     }
   }
-  return null;
+  return found;
+}
+
+/** How many of the things that stood above or below `was` are on its other side now. */
+function traded(column: HTMLElement, was: Seen, is: Laid): number {
+  const now = (node: Element) => column.contains(node) && node.getClientRects().length ? laidAt(column, node) : null;
+  return was.above.filter(node => { const other = now(node); return other && other.top >= is.top + is.height - 0.5; }).length
+    + was.below.filter(node => { const other = now(node); return other && other.top + other.height <= is.top + 0.5; }).length;
 }
 
 function watch(column: HTMLElement): ReadingKeeper & { users: number } {
-  // What was in view as the column was last seen, after the one element above it, and where it was scrolled to then.
-  let seen: Laid[] = [], above = 0, scrolled = 0;
+  // What was in view as the column was last seen, and where it was scrolled to then.
+  let seen: Seen[] = [], scrolled = 0;
   const see = () => {
     // Not drawn, it has no places: what was seen stands until it is.
     if (!column.getClientRects().length) return;
@@ -81,24 +97,21 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
     const covered = Number.parseFloat(getComputedStyle(column).scrollPaddingTop) || 0;
     const found: Element[] = [];
     readIn(column, { top: box.top + column.clientTop + covered, bottom: box.bottom }, found);
-    const before = found[0] && elementBefore(column, found[0]);
-    above = before ? 1 : 0;
-    seen = (before ? [before, ...found] : found).map(node => laidAt(column, node));
+    seen = found.map(node => ({ ...laidAt(column, node), above: beside(column, node, "above"), below: beside(column, node, "below") }));
   };
   const keep = () => {
     const at = column.scrollTop;
     if (at > 0 && column.getClientRects().length) {
-      const now = seen.flatMap((was, index) => {
-        if (!column.contains(was.node)) return [];
+      // The first of those that traded the fewest places: what moved by itself is not followed.
+      let off = 0, fewest = Infinity;
+      for (const was of seen) {
+        if (!column.contains(was.node)) continue;
         const is = laidAt(column, was.node);
-        return is.height ? [{ was, is, read: index >= above }] : [];
-      });
-      // The first still on the same side of its neighbours: one that traded places with them is not followed.
-      const stayed = now.find(({ is, read }, index) => {
-        const last = now[index - 1]?.is, next = now[index + 1]?.is;
-        return read && !(last && last.top >= is.top + is.height - 0.5) && !(next && next.top + next.height <= is.top + 0.5);
-      });
-      const off = stayed ? stayed.is.top - stayed.was.top : 0;
+        if (!is.height) continue;
+        const trades = traded(column, was, is);
+        if (trades < fewest) [off, fewest] = [is.top - was.top, trades];
+        if (!fewest) break;
+      }
       if (Math.abs(off) >= 0.5) {
         // Held at its end by its content having grown shorter, it is kept from where it was seen.
         const from = scrolled > at && at >= column.scrollHeight - column.clientHeight - 1 ? scrolled : at;
