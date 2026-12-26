@@ -68,7 +68,7 @@ export type Departure = { readonly release?: Release; answer: Answer; id: string
 type Sitting = {
   departures: Record<string, Departure>;
   outcomeKey: string;
-  /** The current home-list order on this shelf, projected without a separate sort. */
+  /** The current home-list order on this shelf, projected without a separate sort; the shown card keeps its place in it. */
   order: string[];
   /** Those of `order` the reader may go on to (useReaderShelf). */
   waiting: string[];
@@ -130,11 +130,23 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
     const departures = Object.fromEntries(Object.entries(state.departures).filter(([id, each]) => !renewed.has(id)
       && (!returned(each) || waiting.some(([task, turn]) => task === id && turn === each.turn))));
     const ends = left.length > 0 || card && changed && state.emptied?.taskId === card.taskId;
-    return { ...state, card, shelf: next, order: ids, waiting: left, departures, ...(card && changed && byHand ? { run: {} } : {}),
+    return { ...state, card, shelf: next, order: keepingPlace(card?.taskId, ids, state.order), waiting: left, departures, ...(card && changed && byHand ? { run: {} } : {}),
       ...(state.sent && renewed.has(state.sent.card.taskId) ? { sent: null } : {}),
       ...(ends && state.emptied ? roundEnded() : {}) };
   });
   projectDepartures();
+}
+
+/**
+ * The list order with the shown card where it stood when its own row has left the shelf (what was sent on it handed the
+ * Task over, or the server moved it): the reader still goes on to the row below.
+ */
+function keepingPlace(shown: string | undefined, order: string[], before: readonly string[]): string[] {
+  const at = shown === undefined || order.includes(shown) ? -1 : before.indexOf(shown);
+  if (at < 0) return order;
+  const below = before.slice(at + 1).find(id => order.includes(id));
+  const place = below === undefined ? order.length : order.indexOf(below);
+  return [...order.slice(0, place), shown!, ...order.slice(place)];
 }
 
 /**

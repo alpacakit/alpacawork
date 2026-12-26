@@ -285,6 +285,17 @@ test('a card answered on the way is not brought back while its row still waits, 
   await waitFor(() => expect(useSitting.getState().emptied?.taskId).toBe('T2'));
 });
 
+test('a card whose row has left the list while it stays open goes on to the row that was below it', async () => {
+  const tasks = [1, 2, 3, 4].map(at => waits(`T${at}`, at));
+  const { view, data } = show(tasks, 'T2');
+  // Handed over by a message sent on it: at work in the list, still the person's turn to the server. T3 leaves as well.
+  const home = homeFixture([{ taskId: 'T2', section: 'doing' }, { taskId: 'T3', section: 'doing' }, { taskId: 'T1', section: 'review' }, { taskId: 'T4', section: 'review' }]);
+  act(() => view.rerender(<TestWorkspace data={screenData(tree({ tasks, home }))}>{contents}</TestWorkspace>));
+  expect(useSitting.getState()).toMatchObject({ order: ['T1', 'T2', 'T4'], waiting: ['T1', 'T4'] });
+  act(() => { answeredInReader(useSitting.getState().card, 'T2', data.tasks.find(task => task.id === 'T2')!.ball, 'approve'); });
+  await waitFor(() => expect(shown()).toBe('T4'));
+});
+
 test("✔ sends Review OK to the API; once locally saved the card is stamped and fades, and the reader is on the next question without a toast", async () => {
   show([waits("T1", 1), waits("T2", 2), waits("T3", 3)], "T1");
   approve();
