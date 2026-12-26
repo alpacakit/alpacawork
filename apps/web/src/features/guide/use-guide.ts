@@ -97,7 +97,20 @@ function usePushOff(guide: GuideId, enabled: boolean): boolean {
     }) : undefined).catch((error: unknown) => { recordFailure(error, "push subscription read"); if (latest) setRead("failed"); });
     return () => { latest = false; };
   }, [guide, enabled, dialog, changing, looked]);
-  return enabled && pushOff(pushSupported(), read);
+  return enabled && pushSupported() && read === "reading" ? undefined : enabled && pushOff(pushSupported(), read);
+}
+
+/** Longer than the slowest read of what a tour makes (MODEL_READ_MS), so a reply that changed something is not taken for one that did not. */
+const SETTLE_MS = 3000;
+/** `value`, once it has held for `ms`; false until then, and as soon as it no longer holds. */
+function useHeldFor(value: boolean, ms: number): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!value) return;
+    const timer = setTimeout(() => setHeld(true), ms);
+    return () => { clearTimeout(timer); setHeld(false); };
+  }, [value, ms]);
+  return value && held;
 }
 
 /** What the input held when the first step was shown again (at `at`), and whether it still holds just that. */
@@ -268,6 +281,7 @@ function useTourFacts(guide: GuideId, stage: GoingStage, tasks: ReadonlyMap<stri
   return {
     /** What to note as already there, once, as the tour begins. */
     noting: isTour(guide) && at !== null && !known ? items?.map(each => each.key) : undefined,
+    read: items !== undefined,
     facts: { made, opened: false, enabled: false, checkOpen: false, ...made === null ? {} : look(made) },
   };
 }
@@ -344,7 +358,11 @@ export function useGuide(guide: GuideId, stage: GoingStage, reads: ReadonlySet<G
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId);
   const tour = useTourFacts(guide, stage, index.byId, selected);
-  const facts: GuideFacts = { ...tour.facts, guide, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
+  // Work the reply handed on (a Task made since the guide began, not yet at its result) is still to change something.
+  const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
+    (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
+  const settled = useHeldFor(isTour(guide) && tour.read && !coordinator.busy && !handedOn, SETTLE_MS);
+  const facts: GuideFacts = { ...tour.facts, settled, guide, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
     pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(facts, presented) : null;

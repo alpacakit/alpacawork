@@ -74,7 +74,8 @@
       "policySaved": "Every AI in this project reads what is written here.",
       "modelWait": "AI is changing the model settings.",
       "modelOpen": "The settings are changed. Check them under Models in Settings.",
-      "modelSet": "For this kind of work, an AI is picked in the order listed here."
+      "modelSet": "For this kind of work, an AI is picked in the order listed here.",
+      "nothing": "The AI has replied, but nothing changed. Read the reply and ask again, or finish here."
     },
     "overDetail": "You can try it again from How to use",
     "policyRequest": "Register a policy for this project: reports start with the conclusion, within three lines",

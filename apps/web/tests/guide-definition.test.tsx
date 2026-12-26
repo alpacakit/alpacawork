@@ -11,7 +11,7 @@ import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ guide: "computer", made: null, opened: false, enabled: false, checkOpen: false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
+  ({ guide: "computer", made: null, opened: false, enabled: false, checkOpen: false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
     open: null, reading: false, pushOff: false, apps: false, ...over });
 const step = (cursor: string, over: Partial<GuideFacts> = {}) =>
   advanceGuide(facts({ stage: { ...started, cursor }, ...over }));
@@ -117,6 +117,16 @@ test("the features are offered once a first guide is read to its end, not after 
 
 test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
   if (!i18n.isInitialized) startI18n();
+test("a tour whose reply changed nothing offers to finish instead of waiting on, and finishing ends it", () => {
+  const sent = { guide: "policy", sent: true, stage: { ...started, cursor: "policy-wait", seen: ["policy-ask", "policy-send"] } } as const;
+  const waiting = advanceGuide(facts(sent)).entry!;
+  expect([waiting.id, (waiting.next as (f: GuideFacts) => boolean)(facts(sent))]).toEqual(["policy-wait", false]);
+  const nothing = facts({ ...sent, settled: true });
+  expect((advanceGuide(nothing).entry!.next as (f: GuideFacts) => boolean)(nothing)).toBe(true);
+  const finished = facts({ ...sent, settled: true, stage: { ...sent.stage, seen: [...sent.stage.seen, "policy-wait"] } });
+  expect(advanceGuide(finished).next).toEqual({ stage: "done", read: true });
+});
+
   const said = (open: "question" | "result") => {
     const { entry } = step("phone-swipe", { guide: "phone", open });
     const { container, unmount } = render(<I18nextProvider i18n={i18n}><PhoneSwipePicture answer={entry!.picture!(facts({ open }))} /></I18nextProvider>);

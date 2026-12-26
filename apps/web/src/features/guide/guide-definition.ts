@@ -118,6 +118,8 @@ export type GuideFacts = {
   apps: boolean;
   /** What the tour's request made or changed, once it has (use-guide.ts TOUR_SOURCES says what that is for each). */
   made: string | null;
+  /** The reply has ended, with no work begun by it still under way, long enough ago for what it changed to be read. */
+  settled: boolean;
   /** That is open on the screen, the automation is on, and one of the Task's checks is open. */
   opened: boolean; enabled: boolean; checkOpen: boolean;
 };
@@ -183,7 +185,7 @@ export type GuideEntry = {
   repeatWhen?: (facts: GuideFacts) => boolean;
   /** A goal reached while this step is active. If already reached on arrival, offer Got it. */
   goal?: (facts: GuideFacts) => boolean;
-  next?: boolean;
+  next?: boolean | ((facts: GuideFacts) => boolean);
   /** What the button that puts the step away says, where "Next" would not fit. */
   nextLabel?: (t: TFunction) => string;
   /** A step's second button. */
@@ -230,6 +232,9 @@ const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.st
 const hasRow = (f: GuideFacts) => f.working + f.questions + f.results > 0;
 const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 && f.results > 0;
 
+/** A tour's request was answered and nothing it was to make or change came of it. */
+export const cameToNothing = (f: GuideFacts) => f.sent && f.settled && f.made === null;
+
 /** The requests the tours and the features' empty screens put in the input. */
 export const automationRequest = (t: TFunction) => t("tree:guide.automationRequest");
 export const checksRequest = (t: TFunction) => t("tree:guide.checksRequest");
@@ -252,9 +257,12 @@ export function showHome() {
 }
 
 type Look = Omit<GuideEntry, "phase" | "when"> & { when?: GuideEntry["when"] };
+/** What the button that ends a tour says, and where it leaves the person. */
+const ENDING = { nextLabel: (t: TFunction) => t("tree:guide.finishTour"), leave: showHome };
 /**
  * A tour, the same shape for every feature: its request is put in the input, sent, waited for, what it made or changed
- * is opened (`open`), and looked at (`looks`, the last of which finishes the tour).
+ * is opened (`open`), and looked at (`looks`, the last of which finishes the tour). Where the reply brought nothing to
+ * open, the wait offers to finish there, and the person may ask again instead.
  */
 function tour(name: GuideTour, { request, wait, open, looks }: {
   request: (t: TFunction) => string;
@@ -273,12 +281,14 @@ function tour(name: GuideTour, { request, wait, open, looks }: {
       completed: f => f.sent, repeatWhen: f => f.drafting && !f.sent, when: f => f.drafting,
       say: t => t("tree:guide.tour.send") },
     { id: `${name}-wait`, phase: name, part: "coordinator", clear: ["foot", "overInput"], side: "top",
-      completed: f => f.made !== null, when: f => f.sent && f.made === null, say: wait },
-    { id: `${name}-open`, phase: name, ...pointed,
+      completed: f => f.made !== null, when: f => f.sent && f.made === null,
+      next: cameToNothing, ...ENDING, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
+    // Finished at the wait, the steps about what was made are passed over.
+    { id: `${name}-open`, phase: name, ...pointed, past: cameToNothing,
       completed: f => f.opened, repeatWhen: f => f.made !== null && !f.opened, when: f => f.made !== null,
       ...run && { action: { label: (t: TFunction) => t("tree:guide.open"), run: (_t: TFunction, f: GuideFacts) => { if (f.made) run(f.made); } } } },
-    ...looks.map((look, at): GuideEntry => ({ when: f => f.opened, ...look, phase: name,
-      ...at === looks.length - 1 && { next: true, nextLabel: t => t("tree:guide.finishTour"), leave: showHome } })),
+    ...looks.map((look, at): GuideEntry => ({ when: f => f.opened, ...look, phase: name, past: cameToNothing,
+      ...at === looks.length - 1 && { next: true, ...ENDING } })),
   ];
 }
 
