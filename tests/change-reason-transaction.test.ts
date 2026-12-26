@@ -89,7 +89,7 @@ test('bulk restore commits one reason with both settings and rolls everything ba
   }
 
   // A check put back alone moves no task, so nothing else tells the open screens.
-  const checkSeq = result.restored.find(seq => store.read(db => readChangeHistory(db, seq, () => true)).entry.target.kind === 'check')!;
+  const checkSeq = result.restored.find(seq => store.read(db => readChangeHistory(db, root, seq, () => true)).entry.target.kind === 'check')!;
   const undo = historyRestorePlanSchema.parse(await ok(post('change-history/restore-plan', { mode: 'undo', seq: checkSeq })));
   const events = (await fetch(new URL('/api/events', url), { signal: AbortSignal.timeout(10_000) })).body!.getReader();
   await ok(post('change-history/restore', { ...undo.request, token: undo.token,

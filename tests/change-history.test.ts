@@ -393,7 +393,7 @@ test('a change says why it cannot be undone, how many settings changed after it 
   };
   let revision = 0;
   const says = (seq: number) => {
-    const { undo, laterRestorable, gone } = store.read(db => readChangeHistory(db, seq, () => true));
+    const { undo, laterRestorable, gone } = store.read(db => readChangeHistory(db, root, seq, () => true));
     return { undo, laterRestorable, gone };
   };
   const definition = (text: string) => ({ path: 'Quality', text, when: 'Before release', pass: 'Published', how: 'self', from: [] });
