@@ -491,7 +491,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "新着",
     "tabs": {
       "closeTab": "閉じる",
       "rightLabel": "右のタブ",
@@ -565,6 +564,7 @@
     },
     "side": "概要",
     "history": "履歴",
+    "unread": "未読",
     "nothingChosen": "タスクが選択されていません",
     "none": "ありません",
     "emptyTitle": "タスクを選択すると履歴が表示されます",

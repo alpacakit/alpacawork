@@ -1,15 +1,16 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** The dot that says something arrived that has not been looked at. */
+/**
+ * How a row's words say whether it has been read, wherever rows are listed (list.css says the same of the Task rows):
+ * bold in the full ink until it is, and while it stands open; then the regular weight in the second ink. No mark stands beside it.
+ */
+export const readInk = (lit: boolean) => lit ? "font-semibold text-ink" : "font-normal text-muted";
+
+/**
+ * The dot that says something arrived that has not been looked at, for what has no words of its own to say it with:
+ * an icon, or a name whose weight and ink already say something else (a tab, a card's heading).
+ */
 export function NewDot({ className, ...props }: ComponentProps<"span">) {
   return <span {...props} className={cn("inline-block size-1.5 flex-none rounded-full bg-accent", className)} />;
-}
-
-/** The dot with its word, on a row whose records have not been read. */
-export function FreshBadge({ children }: { children: string }) {
-  return <span className="inline-flex h-5 flex-none items-center gap-1 rounded-full border border-accent-line bg-accent-wash px-2 text-xs font-medium whitespace-nowrap text-accent">
-    <NewDot aria-hidden="true" />
-    <span>{children}</span>
-  </span>;
 }

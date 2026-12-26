@@ -236,7 +236,7 @@
     border-bottom: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
   }
 
-  /* Task rows: weight and ink together tell unread from read. A read title keeps its regular weight and takes the second
+  /* Task rows: weight and ink together tell unread from read (other rows: readInk, components/ui/new-mark.tsx). A read title keeps its regular weight and takes the second
      ink, whatever the Task's state, a step above its meta line. An unread title is bold in the full ink, as is the open
      row's on its own tint. */
   [data-inbox-list] [data-inbox-row-title]:not([data-unread]) {

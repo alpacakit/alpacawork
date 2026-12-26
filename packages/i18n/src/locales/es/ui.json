@@ -517,7 +517,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "Nuevo",
     "tabs": {
       "closeTab": "Cerrar",
       "rightLabel": "Pestañas de la derecha",
@@ -599,6 +598,7 @@
     },
     "side": "Resumen",
     "history": "Historial",
+    "unread": "Sin leer",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
     "emptyTitle": "Selecciona una tarea para ver su historial",

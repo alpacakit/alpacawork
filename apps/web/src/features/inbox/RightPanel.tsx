@@ -1,4 +1,4 @@
-import { FreshBadge, NewDot } from "@/components/ui/new-mark";
+import { NewDot, readInk } from "@/components/ui/new-mark";
 import { createPortal } from "react-dom";
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -457,10 +457,19 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   };
 }
 
+/** The arrival that opening a tab reads. */
+function arrivalKey(ref: TabRef): string | undefined {
+  switch (ref.kind) {
+    case "checklist": return ref.itemId && `checklist|${ref.itemId}`;
+    case "deliverable": return `artifacts|${ref.deliverableId}`;
+    case "file": return `artifacts|${ref.path}`;
+  }
+}
+
 /**
  * One arrival rule for every card:
  * - The first signature seen for a task and card is the baseline.
- * - While the column shows, records new since the baseline get the dot and the new pill until another task opens.
+ * - While the column shows, records new since the baseline are unread until each is opened, or another task is.
  * - While the column is folded, the card's icon on the thin rail gets the dot instead.
  */
 function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: boolean) {
@@ -492,6 +501,14 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
   }, [task, widgets, columnOpen, seen, markSeen]);
 
   const taskId = task?.id;
+  const { value: opened } = useVisibleTaskTab(arrival?.task === taskId ? taskId : undefined, (ref) => {
+    const key = arrivalKey(ref);
+    return key && arrival?.keys.has(key) ? key : undefined;
+  });
+  useEffect(() => {
+    if (opened) setArrival((prev) => prev && { ...prev, keys: new Set([...prev.keys].filter((key) => key !== opened)) });
+  }, [opened]);
+
   const fresh = useCallback(
     (key: InboxSectionKey) => {
       const card = widgets.find((w) => w.key === key);
@@ -510,10 +527,10 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
 
 export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
-/** New-arrival pill for rows with records the user has yet to see. */
-function FreshMark() {
+/** Says to a screen reader what an unread row's weight and ink say. */
+function UnreadWord() {
   const { t } = useTranslation("ui");
-  return <FreshBadge>{t("inbox.newBadge")}</FreshBadge>;
+  return <span className="sr-only">{t("inbox.unread")} </span>;
 }
 
 /** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
@@ -1243,8 +1260,7 @@ function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fr
         data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
         onClick={open} className={cn("flex min-w-0 cursor-pointer gap-2 text-left", sentence ? "items-start" : "items-center")}>
         <span className={sentence ? FIRST_LINE_MARK : "lead"}>{mark}</span>
-        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", dropped && "line-through opacity-60", !active && fresh && "font-medium")}>{name}</span>
-        {fresh && <FreshMark />}
+        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", readInk(fresh || active), dropped && "line-through opacity-60")}>{fresh && <UnreadWord />}{name}</span>
         {end}
       </button>
     </li>
@@ -1281,7 +1297,7 @@ const ListWidgetCard = memo(function ListWidgetCard({ card, label }: { card: Wid
 });
 /**
  * Calm, scannable file index for the right column.
- * Uses the exact same quiet FreshMark as Checklist and Runs; clicking opens the file in a wide center tab.
+ * An unread file reads as every unread row does (readInk); clicking opens the file in a wide center tab.
  */
 function ArtifactsScanList({
   task,
@@ -1344,7 +1360,7 @@ function ArtifactsScanList({
                 file={file}
                 title={
                   <>
-                    <span className="text-muted">{folderOf(relative(file.name))}</span>
+                    <span className="font-normal text-soft">{folderOf(relative(file.name))}</span>
                     {baseName(file.name)}
                   </>
                 }
@@ -1396,13 +1412,13 @@ function ScanFileRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1">
-          <span data-widget-row-title className={cn("min-w-0 truncate text-ink", !active && fresh && "font-medium")}>
+          <span data-widget-row-title className={cn("min-w-0 truncate", readInk(fresh || active))}>
+            {fresh && <UnreadWord />}
             {title}
           </span>
         </span>
       </span>
       <span className="flex flex-none flex-col items-end gap-0.5">
-        {fresh && <FreshMark />}
         <span data-widget-meta className="tabular-nums">{formatLogTime(file.at, i18n.language)}</span>
       </span>
     </button>
@@ -1785,11 +1801,12 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
             <span
               data-widget-row-title
               className={cn(
-                "min-w-0 flex-1 truncate text-ink",
+                "min-w-0 flex-1 truncate",
+                readInk(fresh || active),
                 item.dropped_at && "line-through opacity-60",
-                !active && fresh && "font-medium",
               )}
             >
+              {fresh && <UnreadWord />}
               {item.name}
             </span>
             {at && (
@@ -1883,15 +1900,14 @@ function CheckRow({
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-start gap-1">
-            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-medium")}>{item.text}</span>
+            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere", readInk(fresh || active))}>{fresh && <UnreadWord />}{item.text}</span>
           </span>
-          {(item.path || trail || subjectLabel || fresh) && (
+          {(item.path || trail || subjectLabel) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">
               <CheckFolderTag path={item.path} />
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
               {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
               {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
-              {fresh && <FreshMark />}
             </span>
           )}
         </span>
