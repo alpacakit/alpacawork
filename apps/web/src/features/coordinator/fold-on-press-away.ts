@@ -21,7 +21,8 @@ const sameSelection = (one: Selected, other: Selected) => !!one && !!other && on
  * step down, as Esc takes it (`away`): the conversation open, it folds and the input under it stays as it is (its
  * words, files, task, sending and recording); folded, the input goes down to its one line with its words kept. The
  * tap goes on to what it is on, as it would without the coordinator (nothing is laid over the screen to catch it),
- * unless `spends` says at the press that a tap there only puts the coordinator down: its click then reaches nothing else.
+ * unless `spends` says at the press that a press there is only for putting the coordinator down: whatever click comes of
+ * it, a slow or a slipping finger's too, does that and reaches nothing else.
  * Only a tap counts: let go where it was pressed, soon, by the one finger or the mouse's main button, not taken by the
  * browser meanwhile, and selecting nothing (a short drag over words selects them within a finger's slop). A finger
  * that scrolls, swipes or pulls, a press held to select words, a key's click, and a press that starts in the
@@ -51,16 +52,18 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
     let pending: (() => void) | undefined;
     const isAway = (target: EventTarget | null) => target instanceof Element && !latest.current.within(target)
       && !target.closest(`${OVER_FOOT}, ${INPUT_OWN}, [data-toaster]`) && !escapeLayerOver(layer, target.ownerDocument);
-    let press: { id: number; x: number; y: number; at: number; away: boolean; spent: boolean; up: boolean; selected: Selected; kept: HTMLElement | null } | null = null;
+    let press: { id: number; x: number; y: number; at: number; away: boolean; up: boolean; selected: Selected; kept: HTMLElement | null } | null = null;
+    // Kept apart from the press, which stops being a tap before the browser stops making a click of it.
+    let spent = false;
     const down = (event: PointerEvent) => {
       // A second finger makes it no tap (a pinch), and its own press is none either.
       if (!event.isPrimary || event.button !== 0) { press = null; return; }
       const target = event.target;
       press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, away: isAway(target), up: false,
-        // Asked at the press: by the click the focus may have left the input, and its keyboard with it.
-        spent: target instanceof Element && !!latest.current.spends?.(target),
         selected: selected(target),
         kept: event.pointerType === "mouse" || !(target instanceof Element) ? null : target.closest<HTMLElement>(BROWSER_CONTROLS) };
+      // Asked at the press: by the click the focus may have left the input, and its keyboard with it.
+      spent = press.away && target instanceof Element && !!latest.current.spends?.(target);
     };
     const move = (event: PointerEvent) => {
       if (press?.id === event.pointerId && !press.up && Math.hypot(event.clientX - press.x, event.clientY - press.y) > SLOP_PX) press = null;
@@ -93,11 +96,11 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
       return !now || sameSelection(now, was.selected);
     };
     const click = (event: MouseEvent) => {
-      const was = press;
+      const was = press, taken = spent && event.detail !== 0;
       press = null;
-      if (!was?.away || !was.up || event.detail === 0 || !tapped(was, event)) return;
-      if (was.spent) { event.preventDefault(); event.stopPropagation(); }
-      away();
+      spent = false;
+      if (taken) { event.preventDefault(); event.stopPropagation(); }
+      if (taken || was?.away && was.up && event.detail !== 0 && tapped(was, event)) away();
     };
     const away = () => {
       pending?.();

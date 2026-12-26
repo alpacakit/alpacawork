@@ -143,9 +143,9 @@ for (const submitted of [false, true]) test(`clear preserves an unsent draft but
 });
 
 /** A mouse's tap on what the coordinator stands over: pressed and let go in one place, soon (fold-on-press-away.ts). */
-async function tapOn(target: Element) {
-  const pointer = (type: string) => { const event = new Event(type, { bubbles: true }); Object.assign(event, { isPrimary: true, button: 0, pointerId: 1, clientX: 5, clientY: 5 }); fireEvent(target, event); };
-  pointer('pointerdown'); pointer('pointerup'); fireEvent.click(target, { detail: 1, clientX: 5, clientY: 5 });
+async function tapOn(target: Element, slip = 0) {
+  const pointer = (type: string, x = 5) => { const event = new Event(type, { bubbles: true }); Object.assign(event, { isPrimary: true, button: 0, pointerId: 1, clientX: x, clientY: 5 }); fireEvent(target, event); };
+  pointer('pointerdown'); if (slip) pointer('pointermove', 5 + slip); pointer('pointerup', 5 + slip); fireEvent.click(target, { detail: 1, clientX: 5 + slip, clientY: 5 });
   await act(() => new Promise(resolve => setTimeout(resolve, 0)));
 }
 
@@ -170,7 +170,7 @@ for (const phone of [false, true]) test(`a tap away and a send take the coordina
 });
 
 // The keyboard is closed by tapping the list, whose rows would otherwise open under the finger.
-test('with a phone\'s keyboard up, the first tap on the list only puts the input down with its words; the next opens the row', async () => {
+for (const slip of [0, 14]) test(`with a phone's keyboard up, the first tap on the list only puts the input down with its words; the next opens the row; slip=${slip}`, async () => {
   const narrow = narrowScreen(true), animations = Element.prototype.getAnimations;
   Element.prototype.getAnimations = () => [];
   const list = document.body.appendChild(document.createElement('div')); list.setAttribute('data-inbox-list-scroll', '');
@@ -178,7 +178,7 @@ test('with a phone\'s keyboard up, the first tap on the list only puts the input
   try {
     mount(); await write(); await input('Half a request');
     document.documentElement.setAttribute('data-keyboard-up', '');
-    await tapOn(row);
+    await tapOn(row, slip);
     expect(opened).not.toHaveBeenCalled();
     expect(useConversation.getState().open).toBe(false);
     expect(document.querySelector('[data-coordinator-card]')?.textContent).toContain('Half a request');
