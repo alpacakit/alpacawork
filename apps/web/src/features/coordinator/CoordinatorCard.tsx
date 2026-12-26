@@ -133,8 +133,9 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
 /**
  * Closes a phone's keyboard, at the right end of the row over the input, only while the keyboard is up. The
  * conversation open, it stays as it is read; folded, the input goes down to its one line with its words kept.
+ * As large as the tools beside it, so the row reads as one set; a finger may land a little outside it.
  */
-function KeyboardClose() {
+function KeyboardClose({ className }: { className?: string }) {
   const { t } = useTranslation("ui");
   // Its press leaves the focus in the input: taken at the press, the keyboard and this button would go before its click.
   return <button type="button" data-keyboard-close aria-label={t("coordinatorCard.closeKeyboard")} title={t("coordinatorCard.closeKeyboard")}
@@ -142,7 +143,7 @@ function KeyboardClose() {
       const { expanded, setOpen } = useConversation.getState();
       if (expanded) (document.activeElement as HTMLElement | null)?.blur(); else setOpen(false);
     }}
-    className={cn(quietTool, markTool, "pointer-events-auto ml-auto hidden w-11 text-ink [[data-task-action-slot]:not(:empty)~&]:ml-0 [:root[data-keyboard-up]_&]:inline-flex")}><Icon name="keyboardDown" className="size-5" /></button>;
+    className={cn(quietTool, markTool, "pointer-events-auto relative hidden before:absolute before:-inset-1 [:root[data-keyboard-up]_&]:inline-flex", className)}><Icon name="keyboardDown" className="size-5" /></button>;
 }
 
 /**
@@ -159,8 +160,8 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
     <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
       {active && <TaskActionSlot />}
+      {active && phone && <KeyboardClose />}
     </div>
-    {active && phone && <KeyboardClose />}
   </div>;
 }
 
@@ -502,7 +503,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         {folded && !soon && <RowReturns><ParkedReturn folded /></RowReturns>}
         {folded && foldedAccessory}
         {folded && <TaskActionSlot ref={foldTools} className="ml-auto" />}
-        {folded && mode === "viewport" && open && <KeyboardClose />}
+        {folded && mode === "viewport" && open && <KeyboardClose className="ml-auto [[data-task-action-slot]:not(:empty)~&]:ml-0" />}
       </div>
     </div>
     {own ? createPortal(<div data-coordinator-card data-inbox-controls data-coordinator-own-window aria-label={t("coordinatorCard.title")}

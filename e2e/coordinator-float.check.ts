@@ -121,6 +121,18 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await openCoordinator(page);
   const fold = phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]');
   await expect(fold).toBeInViewport();
+  // With the keyboard up, what closes it stands with the task's own tools as one set: one size, one gap.
+  await settled(page);
+  await page.evaluate(() => document.documentElement.setAttribute('data-keyboard-up', ''));
+  await expect(phone.locator('[data-keyboard-close]')).toBeVisible();
+  const tools = await phone.locator('[data-coordinator-end]').evaluate(row => [...row.querySelectorAll('[data-task-action-slot] button, [data-keyboard-close]')]
+    .map(tool => tool.getBoundingClientRect()).map(({ left, right, width }) => ({ left, right, width })));
+  expect(tools.length).toBeGreaterThan(1);
+  for (const [at, tool] of tools.slice(1).entries()) {
+    expect(tool.width).toBeCloseTo(tools[0]!.width, 0);
+    expect(tool.left - tools[at]!.right).toBeCloseTo(8, 0);
+  }
+  await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard-up'));
   await fold.click();
   await expect(phone).toHaveCount(0);
 });
