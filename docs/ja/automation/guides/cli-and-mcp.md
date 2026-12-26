@@ -4,9 +4,11 @@ CLI や AI ツール（MCP クライアント）から自動化を呼び出す�
 
 ## CLI からの実行
 
+`automation signal` には有効な `signal` の自動化（まだ無ければ [外部呼び出し（`signal`）のとき](cli-workflow.md#外部呼び出しsignalのとき) の手順で作ります）、`automation run now` には有効な自動化（[CLI での作成と更新](cli-workflow.md)）が必要です。
+
 ### 外部呼び出し（`automation signal`）
 
-有効な `signal` 自動化へ呼び出しを送信します。
+有効な `signal` 自動化へ呼び出しを送信します。`5499` は既定の番号です。違うときは `alpacawork status` に出る URL に置き換えます。
 
 ```sh
 # 同じ PC での例。別の PC では接続できる HTTPS のアドレスに置き換える
@@ -42,17 +44,24 @@ console.log(reply.receipt.status, reply.receipt.runNumber);
 
 ### 今すぐ 1 回実行する（`automation run now`）
 
-有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行され、自分の端末（人）からのみ呼べます。
+有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行され、自分の端末（人）からのみ呼べます。定期実行以外で渡す `ref` やイベント JSON の用意の仕方は [定期実行以外のとき](cli-workflow.md#定期実行以外のとき) にあります。
 
 ```sh
-# 定期実行の自動化を今すぐ 1 回実行する
-alpacawork automation run now --automation A2
+AUTOMATION_ID=A3
 
-# イベント系・signal の自動化に候補の ref またはイベント JSON を渡す
-alpacawork automation run now --automation A3 --event-file ./event.json
+# 定期実行のとき
+alpacawork automation run now --automation "$AUTOMATION_ID"
+
+# 定期実行以外のとき（候補の ref を使うときは --event-file の代わりに --event <ref>）
+alpacawork automation run now --automation "$AUTOMATION_ID" --event-file ./event.json
 ```
 
-出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあり、実行が始まった回の完了は `run.number` を `alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"` へ渡して確認します。
+出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあります。実行が始まった回は、終わりを待たずに `running` で返ります。出力の `run.number` を渡し、`run.finishedAt` に時刻が入るまで次のコマンドを繰り返します。結果の本文は `run.report` に入ります。
+
+```sh
+RUN_NUMBER=ここに出力のrun.numberを入れる
+alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
+```
 
 - 無効または削除済みの自動化は `conflict` になります。
 - `schedule` 以外のトリガーで `--event` も `--event-file` も省略すると入力エラー（`invalid_input`）になります。`--event-file` に渡す JSON の形式は [トリガーと event](../reference/triggers.md) にあります。
@@ -68,8 +77,8 @@ alpacawork setup --mcp on
 
 有効にすると、MCP クライアントは次のいずれかで接続できます。
 
-- HTTP: `http://127.0.0.1:5499/mcp`（別の PC からは [リモート接続の設定](remote-connection.md) で設定した HTTPS アドレスの `/mcp`）へ `POST` する
-- 標準入出力の中継: `alpacawork mcp` を起動する
+- HTTP: クライアントの MCP 設定の接続先 URL に `http://127.0.0.1:5499/mcp` を指定する（`5499` は既定の番号。違うときは `alpacawork status` に出る URL の後ろに `/mcp` を付ける。別の PC からは [リモート接続の設定](remote-connection.md) で設定した HTTPS アドレスの `/mcp`）
+- 標準入出力の中継: クライアントの MCP 設定で、起動コマンドに `alpacawork`、引数に `mcp` を指定する
 
 ### 公開ツールと呼び出し方
 
@@ -85,7 +94,13 @@ MCP サーバーが公開するツールは次の 2 つです。
 - `opId`（1〜256 文字の可視 ASCII）は、`automation signal` などの保存を伴う書き込みコマンド（`write`）では必須、それ以外の `alpacawork_write` 対象コマンドでは指定不可です（指定すると `invalid` になります）。結果が分からず送り直すときは同じ `opId` と同じ `input` を使います。
 - 失敗時は `isError: true` が付き、`content[0].text` に CLI と同じ `{ error: { code, message, retry, ... } }` の JSON 文字列が返ります。
 
-`alpacawork_write` で `automation signal` を呼ぶ入力例です。
+先に `alpacawork_read` を次の入力で呼び、応答の `restoreId` を控えます。
+
+```json
+{ "command": "automation list" }
+```
+
+控えた `restoreId` を渡し、`alpacawork_write` で `automation signal` を呼びます。
 
 ```json
 {
@@ -102,7 +117,7 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 ### MCP からは使えないコマンド
 
-外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。これらは自分の端末から CLI または画面で実行します。
+外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。次のコマンドは自分の端末の CLI で実行します（`run now`・`try`・`enable`・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
 - `automation run now`

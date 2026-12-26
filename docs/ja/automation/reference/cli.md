@@ -33,12 +33,12 @@
 
 | コマンド | 必須オプション | 任意オプション | 実行できる主体 | 成功時の主な JSON | 説明 |
 | --- | --- | --- | --- | --- | --- |
-| `automation preview` | `--automation <id>` または（`--dir <path>` / `--files <json>`） | `--under <projectId>`・`--run`・`--event <ref>`・`--event-file <path>` | 人・コーディネーター・AI | `{ events, preview }` | 候補イベントの一覧取得（`preview: null`）、または `condition`（`--run` 指定時は `run` も）をプレビューする（`--automation` と `--under` は併用不可、`--event` と `--event-file` も併用不可、`--dir` と `--files` を両方渡すと `--dir` を使う） |
+| `automation preview` | `--automation <id>` または（`--dir <path>` / `--files <json>`） | `--under <projectId>`・`--run`・`--event <ref>`・`--event-file <path>` | 人・コーディネーター・AI | `{ events, preview }` | 候補イベントの一覧取得（`preview: null`）、または `condition`（`--run` 指定時は `run` も）をプレビューする（`--automation` と `--dir` を両方渡すと、保存した版の代わりに手元のフォルダの内容を試す。`--automation` と `--under` は併用不可、`--event` と `--event-file` も併用不可、`--dir` と `--files` を両方渡すと `--dir` を使う） |
 | `automation try` | `--automation <id>`・`--preview-hash <hash>` | `--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 確認済みのプレビューを使ってテストとして 1 回実行する（最新版に対する 7 日以内の完了済みプレビューで `condition` を通過したものの `hash` が必要。`--run` なしでも可。イベント省略時はプレビュー時のイベントを使う） |
 | `automation run now` | `--automation <id>` | `--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 有効な自動化を上限の範囲内で今すぐ 1 回実行する（`schedule` 以外は `--event` か `--event-file` のどちらか一方が必須） |
 | `automation run list` | なし | `--automation <id>`・`--task <taskId>`・`--under <projectId>`・`--limit <1..200>`・`--cursor <token>`・`--before <number>` | 人・コーディネーター・AI | `{ runs, nextCursor }` | 実行履歴を新しい順に取得する（既定 `limit` 50。`--before` は `--automation` が必須で `--cursor` と併用不可） |
 | `automation run get` | `--automation <id>`・`--number <n>` | なし | 人・コーディネーター・AI | `{ run, event }` | 1 回分の実行詳細とイベントを取得する |
-| `automation result set` | `--automation <id>`・`--choice <urgent\|list\|history>` | なし | 人・コーディネーター | `{ automation }` | 結果の知らせ方を選ぶ（`urgent`: 一覧に出し、急ぎは通知する。`list`: 一覧に出すだけ。`history`: 「履歴」タブに残すだけ） |
+| `automation result set` | `--automation <id>`・`--choice <urgent\|list\|history>` | なし | 人・コーディネーター | `{ automation }` | 結果の知らせ方を選ぶ（`urgent`: 一覧に出し、急ぎは通知する。`list`: 一覧に出すだけ。`history`: 「実行履歴」タブに残すだけ） |
 | `automation run stop` | `--automation <id>`・`--number <n>`・`--expected-run-version <v>` | なし | 人・コーディネーター | `{ automation, run }` | 待機中または実行中の回を中止する |
 | `automation signal` | `--automation <id>` | `--key <1..512文字>`・`--data <json>` | 人・コーディネーター・AI | `{ automation, receipt, duplicate }` | 有効な `signal` 自動化を呼び出す（自動化が作ったタスクの AI は不可） |
 | `automation input` | `--task <taskId>` | `--request <requestId>` | 人・コーディネーター・同じプロジェクトの AI | `{ automation, run, data }` | タスクの依頼に添付された参考資料（`data`）を読む（`--request` 省略時は自分のタスク Run なら自分の依頼を優先し、それ以外は 1 つに特定できるときのみ解決。直接 SDK で付いた資料では `automation`・`run` が `null` になり得る） |
@@ -56,7 +56,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `automation destination set` | `--under <projectId>`・`--name <name>`・（`--url <https>` / `--url-file <path>` または `--source-request <id>` のいずれか 1 つ） | `--header <name: value>`・`--header-file <path>`・`--signing-key <whsec_...>` | 人（`--source-request` は画面のコーディネーター） | `{ destinations }` | プロジェクトの送信先を登録・更新する |
 | `automation destination list` | `--under <projectId>` | なし | 人・コーディネーター・AI | `{ destinations }` | 登録済みの送信先一覧（公開ホストのみ）を取得する |
-| `automation hook new` | `--automation <id>`・`--expected-hash <hash>` | なし | 人・コーディネーター | `{ automation }` | `signal` 自動化の受信 URL を作成する |
+| `automation hook new` | `--automation <id>`・`--expected-hash <hash>` | なし | 人・コーディネーター | `{ automation }` | `signal` 自動化の受信 URL を作成する（既に受信 URL がある場合は変わらない） |
 | `automation hook get` | `--automation <id>` | なし | 人 | `{ url }` | 受信 URL を取得する |
 | `automation hook rotate` | `--automation <id>`・`--expected-hash <hash>` | なし | 人 | `{ automation }` | 受信 URL のトークンを再発行し、古い URL を無効にする（URL 未作成時は `not_found`） |
 | `automation hook delete` | `--automation <id>`・`--expected-hash <hash>` | なし | 人 | `{ automation }` | 受信 URL のみを削除して失効させる（自動化の稼働版は維持、URL 未作成時は `not_found`） |

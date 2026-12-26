@@ -1,15 +1,18 @@
 # 見本のプログラム
 
-よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
+よくある自動化パターンの `main.ts` 全体例です。登録の手順は [CLI での作成と更新](cli-workflow.md)、各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
-画面の AI の札はハンドラーの第 2 引数（`aw`）を使った直接呼び出しを静的に解析して作ります。札に表示するには `ai` と `purpose` を呼び出しのオブジェクトに直接、文字どおりに書きます（フォールバック配列に文字列と変数が混在する場合は静的に読めた名前だけが札に出ます。スプレッド・計算プロパティを含む呼び出しや `ai` を変数で渡す呼び出しは実行できても札が出ず、`purpose` を変数にすると説明なしの札になります）。
+- どの見本も特定のプロジェクト（`--under <projectId>`）に登録する前提です。
+- 全プロジェクト向け（`--under` なし）で `schedule` または `signal` を使う場合は、`agent.run`・`tasks.createAndRequest`・`coordinator.run` などに `projectId` を明示します（タスクのトリガーではイベントのタスクのプロジェクトが既定になります）。
+- `uses.ai` の `agent` と `model` は、自分の環境に登録してある AI に置き換えて使います。
+- 自動化の「概要」タブの「条件」「実行」の欄に出る、使う AI の表示（AI の札）に `purpose` と `ai` を出す条件は [引数を省略したときの既定値](../reference/context.md#引数を省略したときの既定値) にあります。
 
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
-`condition` で短い指示を除外し、`agent.run` で構造化抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をコード側で行う例です。
+`condition` で短い指示を除き、`agent.run` に抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成をコード側で行う例です。
 
 ```ts
-import type { ConditionHandler, Config, RunHandler } from 'alpacawork';
+import type { AlpacaworkError, ConditionHandler, Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'request', where: { by: 'user' } },
@@ -26,7 +29,7 @@ export const config = {
 /** Ignore short or truncated instructions before running AI. */
 export const condition: ConditionHandler<typeof config> = async event => ({
   run: event.description.length >= 40 && !event.descriptionTruncated,
-  reason: 'Long enough to hold a rule',
+  reason: 'Only complete instructions of 40 characters or more',
 });
 
 type Rule = { rule: string; count: number; tasks: string[]; askedIn: string | null };
@@ -65,7 +68,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
       hit.tasks = [...hit.tasks.filter(id => id !== event.task.id), event.task.id].slice(-5);
     }
   }
-  const saved = await aw.folder.put({
+  await aw.folder.put({
     path: PATH, content: JSON.stringify(rules, null, 2), expectedDigest: file.digest,
   });
 
@@ -81,18 +84,29 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
     awaitReview: true,
   });
 
-  // 5. タスクができた後で「頼んだ」の印を書く
-  for (const r of ripe) r.askedIn = taskId;
-  await aw.folder.put({
-    path: PATH, content: JSON.stringify(rules, null, 2), expectedDigest: saved.digest,
-  });
+  // 5. タスクができた後で「頼んだ」の印を書く（ほかの回とぶつかったら読み直して付け直す）
+  const asked = new Set(ripe.map(r => r.rule));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const latest = await aw.folder.get({ path: PATH });
+    const current: Rule[] = JSON.parse(latest.content ?? '[]');
+    for (const r of current) {
+      if (asked.has(r.rule) && r.askedIn === null) r.askedIn = taskId;
+    }
+    try {
+      await aw.folder.put({
+        path: PATH, content: JSON.stringify(current, null, 2), expectedDigest: latest.digest,
+      });
+      break;
+    } catch (error) {
+      if ((error as AlpacaworkError).code !== 'conflict' || attempt === 2) throw error;
+    }
+  }
   return { summary: `Asked in ${taskId}.` };
 };
 ```
 
-- 人・CLI・タスク AI が同じ記憶ファイルを同時に書き換えると `folder.put` は `conflict` になるため、上書きを続ける場合は `folder.get` で読み直してから保存し直します。
-- 手順 5 の保存だけが失敗したときの重複作成を防ぎたい場合は、手順 4 の前に `tasks.list({ createdByThis: true, title: TITLE })` で確認します。
-- `tasks.create` と `tasks.request` を分けて書く場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。
+- 見本 1 の手順 3 の保存がほかの回と同時に書き換わって `conflict` になったときは、`folder.get` で読み直し、その内容から集計し直して保存します（手順 5 の印の保存はこの例のように読み直して付け直します）。
+- `tasks.create` と `tasks.request` を分ける場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。見本 1 の手順 4 の `createAndRequest` を次に置き換えます（先頭の `import type` に `AlpacaworkError` が無ければ追加します）。手順 5 はそのまま続けます。
 
 ```ts
 import type { AlpacaworkError } from 'alpacawork';
@@ -118,7 +132,7 @@ try {
 
 ## 見本 2: 知らせを仕分けして必要なときだけタスクにする
 
-`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや使う AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`agent.run` と `tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
+`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、スキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内のため、AI の返答を 1 行に整えて渡します。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -174,12 +188,12 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-- `tasks.createAndRequest` の `ai: reply.task.owner` は実行時に有効な書き方ですが、`ai` を変数で渡しているため、画面の AI の札にはこのタスク依頼（`purpose` を書いていても）は抽出されません。
-- コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext` の行・`data.coordinator`・プロンプトの 1 文を省きます。
+- `ai: reply.task.owner` のように `ai` を変数で渡す呼び出しは、実行はできますが画面の AI の札には出ません。
+- コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext`・`data.coordinator`・プロンプトの該当文を省きます。
 
 ## 見本 3: コーディネーター役の AI に判断からタスク作成・依頼まで任せる
 
-プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを、画面のコーディネーターと同じように `coordinator.run` へ任せる例です。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`coordinator.run` に `projectId` を明示しないと `invalid` になります）。
+プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを `coordinator.run` へ任せる例です。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -207,7 +221,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 見本 4: 朝の見回り（既存タスクを読み、必要なときだけ追加で依頼する）
 
-`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
+`tasks.list` で最新の 100 件から、最終更新から 2 日以上たち、いまあなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して追加依頼する例です。100 件を超える場合は `nextCursor` で続きを読む処理を加えます。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -220,16 +234,16 @@ export const config = {
 
 const TITLE = 'Morning patrol';
 const INSTRUCTION =
-  'The reference data lists tasks that have waited on the user for over 2 days. Say what each needs, shortest first.';
+  'The reference data lists tasks waiting on the user that have not been updated for over 2 days. Say what each needs, shortest first.';
 
-/** List tasks waiting on the user over 2 days and request a patrol summary. */
+/** Request a summary of waiting tasks not updated for over 2 days. */
 export const run: RunHandler<typeof config> = async (_event, aw) => {
-  // 1. 新しい順 100 件から、最終更新から 2 日以上あなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
+  // 1. 新しい順 100 件から、最終更新から 2 日以上たち、いまあなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60_000;
   const { tasks } = await aw.tasks.list({ state: ['doing', 'waiting'], limit: 100 });
   const stuck = tasks.filter(t =>
     (t.waitingFor === 'answer' || t.waitingFor === 'review') && Date.parse(t.updatedAt) < twoDaysAgo);
-  if (stuck.length === 0) return { summary: 'Nothing has waited over 2 days.' };
+  if (stuck.length === 0) return { summary: 'No waiting task has gone without updates for over 2 days.' };
   const data = {
     stuck: stuck.map(({ id, title, waitingFor, updatedAt }) => ({ id, title, waitingFor, updatedAt })),
   };

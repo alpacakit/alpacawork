@@ -86,8 +86,8 @@ export const config = {
 | 確認待ち・完了・中止・エラーから再開した | `task` | `{ action: 'doing', from: ['waiting', 'done', 'stopped', 'error'] }` |
 | あなたかコーディネーターが依頼した | `request` | `{ by: ['user', 'coordinator'] }` |
 | AI が別の AI に依頼した | `request` | `{ by: 'ai' }` |
-| 責任者の AI のターンが始まるたび | `run` | `{ action: 'started', role: 'owner' }` |
-| 責任者の AI のターンが終わるたび | `run` | `{ action: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
+| 責任者の AI の実行が始まるたび | `run` | `{ action: 'started', role: 'owner' }` |
+| 責任者の AI の実行が終わるたび | `run` | `{ action: ['succeeded', 'failed', 'stopped'], role: 'owner' }` |
 | 作業者の AI の結果が返った（失敗でも動かすなら `action` に `'failed'` も並べる） | `run` | `{ action: 'succeeded', role: 'member' }` |
 | AI があなたに質問した | `question` | `{ action: 'asked', askedTo: 'user' }` |
 | あなたあての質問に答えが出た | `question` | `{ action: 'answered', askedTo: 'user' }` |
@@ -431,7 +431,7 @@ export const config = {
 
 ## AI の実行（`run`）
 
-タスクの AI のターンが始まったとき、または成功・失敗・停止で終わったときに実行候補になります。終わり方をまだ確かめられない実行では発生せず、成功・失敗・停止のどれかに決まったときに発生します。
+タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに実行候補になります。終わり方をまだ確かめられない実行では発生せず、成功・失敗・停止のどれかに決まったときに発生します。
 
 失敗時に[予備の AI](../../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では発生せず、引き継いだ実行が成功・失敗・停止で終わったときに発生します。
 
@@ -579,7 +579,7 @@ export const config = {
 
 ## 定期実行（`schedule`）
 
-指定した曜日・時刻になると実行候補になります。時刻は `config.timezone`、省略時は設定画面の「タイムゾーン」を基準に計算します。
+指定した曜日・時刻になると実行候補になります。時刻は `config.timezone`、省略時は設定画面の「タイムゾーン」を基準に計算します。予定の時刻に PC や alpacawork が止まっていたときは、再開時に未処理の予定を 1 回分だけ扱い、次の予定へ進みます。実行制限に当たればスキップになります。
 
 ```ts
 export const config = {
@@ -676,5 +676,5 @@ CLI の `--event-file`（`preview`・`try`・`run now`）と、画面のテス�
 
 | 入力元 | 書く JSON の形 | 補足 |
 | --- | --- | --- |
-| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクのイベントでは `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
+| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクに関するイベント（`task`・`question`・`report` など）では `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
 | 画面の「JSON を手動入力」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。定期実行（`schedule`）は現在時刻で直接テストするため手動入力はなく、初期ひな形を書き換えられるのは `signal` とタスクに関するトリガーのみ（`signal` では渡す `data` そのもの、タスクのトリガーでは実在する `task.id` などを書き換える） |
