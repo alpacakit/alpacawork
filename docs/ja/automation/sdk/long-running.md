@@ -58,7 +58,7 @@ function track(job: Job) {
 async function start(input: TaskCreateAndRequestInput) {
   if (stopping.signal.aborted) throw new Error('Shutting down');
   const job = await db.jobs.insert({ opId: randomUUID(), input, taskId: null, runId: null, result: null, error: null });
-  track(job);
+  if (!stopping.signal.aborted) track(job);    // 停止が始まっていれば、次回起動で始める
 }
 
 async function send(job: Job): Promise<Job> {
