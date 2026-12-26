@@ -96,7 +96,8 @@ export interface Context {
   changed?: () => void;
   /** What the change history leaves out was changed. */
   exclusionsChanged?: () => void;
-  checkForUpdates?: () => Promise<void>;
+  /** False when the check got no answer about newer versions. */
+  checkForUpdates?: () => Promise<boolean>;
   reconcileUpdates?: () => void;
   /** The local CLI that administers the server: where it runs (`requireRoot`) and what it claims (`requireAdmin`). */
   cli?: { env: Readonly<Record<string, string | undefined>>; cwd: string };

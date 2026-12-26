@@ -90,3 +90,14 @@ test("settings already open and sent to a part of another tab take the focus the
   act(() => useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" }));
   await waitFor(() => expect(document.activeElement?.id).toBe("settings-notifications"));
 });
+
+test("a tab the keyboard reaches past the row's end is scrolled into view", () => {
+  useDialogStore.getState().open("settings", { tab: "general" });
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
+  const tab = screen.getByRole("tab", { name: "Resources" }), row = tab.closest<HTMLElement>("[role=tablist]")!;
+  vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 40));
+  vi.spyOn(tab, "getBoundingClientRect").mockReturnValue(new DOMRect(260, 0, 80, 36));
+  row.scrollLeft = 0;
+  act(() => tab.focus());
+  expect(row.scrollLeft).toBe(40);
+});

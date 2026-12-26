@@ -15,7 +15,7 @@ export function SettingsPromptChips({ guidance, className }: { guidance: ReturnT
         <Button type="button" variant="outline" size="small" title={label === words ? undefined : words}
           className="max-w-full text-start" onClick={() => exampleInDraft(words)}>
           <span dir="auto" className="min-w-0 truncate">{label}</span>
-          <Icon name="enter" aria-hidden className="size-3 flex-none translate-y-[0.5px] text-soft" />
+          <Icon name="edit" aria-hidden className="size-3 flex-none translate-y-[0.5px] text-soft" />
         </Button>
       </li>)}
     </ul>

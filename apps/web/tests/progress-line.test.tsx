@@ -103,7 +103,7 @@ test("a status left from another workspace does not silence this workspace's off
   queryClient.clear();
   const index = indexOf(tree());
   applyReadEvidence(queryClient, { ...index, root: "/previous-workspace" });
-  queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null });
+  queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, checkedAt: null, completion: null });
   applyReadEvidence(queryClient, index);
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
@@ -114,7 +114,7 @@ test("a status left from another workspace does not silence this workspace's off
 test("a switch under way in this workspace silences the offline notice", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
-  queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null });
+  queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, checkedAt: null, completion: null });
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(line()).toBeNull();
@@ -128,7 +128,7 @@ test("an offline notice already shown ends once the switch is known to be under 
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(offlineToasts()).toHaveLength(1);
-  act(() => { queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null }); });
+  act(() => { queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, checkedAt: null, completion: null }); });
   expect(offlineToasts()).toHaveLength(0);
 });
 

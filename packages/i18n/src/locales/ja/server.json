@@ -39,9 +39,9 @@
     "coordinator": "コーディネーター",
     "cpu": "CPU {{percent}}% が{{minutes}}分続いています",
     "disk": "ディスクの空きが {{gigabytes}} GB です",
-    "heaviest_other": "負荷の高い順に {{tasks}}（Run {{count}}件）",
+    "heaviest_other": "負荷の高い順に {{tasks}}（エージェント {{count}}件）",
     "memory": "メモリ {{percent}}% が{{minutes}}分続いています",
-    "noRuns": "実行中の Run はありません",
+    "noRuns": "実行中のエージェントはありません",
     "partSeparator": "・",
     "taskSeparator": "・",
     "title": "PC の負荷が高い"
@@ -172,7 +172,14 @@
       "replace": "上書き"
     },
     "skills": {
-      "baseMissing": "alpacawork スキルが見つかりません。このサーバーと同じ HOME で alpacawork setup を実行してから、もう一度お試しください。"
+      "baseMissing": "alpacawork スキルが見つかりません。このサーバーと同じ HOME で alpacawork setup を実行してから、もう一度お試しください。",
+      "locked": "スキルのフォルダで別の処理が動いていました。しばらくしてから、もう一度お試しください。",
+      "notPlaced": "インストーラーは終わりましたが、スキルのファイルが置かれていません。",
+      "error": "エラーの内容: {{message}}",
+      "toolNoNpm": "{{step}}: このサーバーから npm が見つかりません。",
+      "toolTimeout": "{{step}}: 時間内に終わりませんでした。",
+      "toolFailed": "{{step}}: エラーで終わりました。",
+      "toolMissing": "{{step}}: 終わりましたが、このサーバーから {{command}} コマンドが見つかりません。npm がコマンドを置く場所を確認してください。"
     },
     "skillWriteFailed": "スキルの上書きが完了しませんでした。ログに出ている原因を解消してから、もう一度 alpacawork setup を実行してください。",
     "startFailure": {

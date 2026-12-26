@@ -13,6 +13,7 @@ import { Pre } from "@/components/ui/pre";
 import { QrCode } from "@/components/ui/qr-code";
 import { textClip } from "@/lib/clipboard";
 import { useMobileAccess } from "@/data/mobile-access";
+import { isPhone, usePushDevices } from "@/data/push";
 import { cn } from "@/lib/utils";
 
 /** The command a person runs when they set the URL up without an AI; its placeholder is the same in every language. */
@@ -25,6 +26,7 @@ const PUBLIC_HOST_COMMAND = "alpacawork setup --yes --public-host <host>";
 export function AppGuideTab() {
   const { t } = useTranslation("panels");
   const connection = useMobileAccess();
+  const devices = usePushDevices();
   // Each opening reads the URL again: the steps keep the shape of the last answer meanwhile, and are first drawn once
   // there is one, so nothing below them moves when it comes.
   const answer = connection.isError ? undefined : connection.data ?? connection.last;
@@ -32,7 +34,7 @@ export function AppGuideTab() {
   const publicUrl = serving?.publicUrl;
   if (connection.isLoading) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
   return <div data-app-guide>
-    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.phoneLead")} spaced>
+    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={<>{t("settings.apps.phoneLead")}<span className="block">{t("settings.apps.keepAwake")}</span></>} spaced>
       <SettingList as="ol">
         <Step number={1} title={t("settings.apps.vpnTitle")} end={<OutLink href="https://tailscale.com/download">{t("settings.apps.vpnLink")}</OutLink>}>
           <FieldHint>{t("settings.apps.vpnBody")}</FieldHint>
@@ -53,17 +55,16 @@ export function AppGuideTab() {
             <dd className="m-0"><Trans t={t} i18nKey="settings.apps.installAndroidBody" components={{ ui: <UiName /> }} /></dd>
           </dl>
         </Step>
-        <Step number={5} title={t("settings.apps.notifyTitle")}>
+        <Step number={5} title={t("settings.apps.notifyTitle")} end={devices.data?.devices.some(isPhone) && <Ready />}>
           <FieldHint><Trans t={t} i18nKey="settings.apps.notifyBody" components={{ ui: <UiName /> }} values={{
             settings: t("settings.title"), notifications: t("settings.tabs.notifications"), subscribe: t("push.subscribe") }} /></FieldHint>
         </Step>
       </SettingList>
-      <FieldHint>{t("settings.apps.keepAwake")}</FieldHint>
     </SettingSection>
   </div>;
 }
 
-/** The step's state once the server has its URL, in place of how to get one. */
+/** The state of a step the server knows is done: it has its URL, or a phone is registered for notifications. */
 function Ready() {
   const { t } = useTranslation("panels");
   return <span className="flex items-center gap-1 text-sm text-done"><Icon name="done" aria-hidden="true" className="size-4" />{t("settings.apps.askReady")}</span>;
@@ -82,7 +83,10 @@ function GetUrl({ connection, answer }: { connection: ReturnType<typeof useMobil
     <CopyButton words label={t("settings.apps.copyPrompt")} clip={() => textClip(prompt)} />
     <Disclosure className="mt-2 text-sm text-muted" summary={t("settings.apps.manualTitle")}>
       <p className="mt-type-close">{t("settings.apps.manualBody")}</p>
-      <Pre>{PUBLIC_HOST_COMMAND}</Pre>
+      <div className="flex items-center gap-2">
+        <Pre className="min-w-0 flex-1">{PUBLIC_HOST_COMMAND}</Pre>
+        <CopyButton clip={() => textClip(PUBLIC_HOST_COMMAND)} label={t("settings.apps.copyCommand")} className="flex-none" />
+      </div>
       <p className="mb-type-close">{t("settings.apps.manualHost")}</p>
       <OutLink href="https://tailscale.com/docs/features/tailscale-serve">{t("settings.apps.manualLink")}</OutLink>
     </Disclosure>

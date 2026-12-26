@@ -318,7 +318,7 @@
     "calm": "余量充足",
     "cpu": "CPU",
     "disk": "磁盘",
-    "episodeRuns": "当时的运行",
+    "episodeRuns": "当时运行的智能体",
     "episodeRunsNote": "CPU 峰值 · 内存峰值",
     "episodes": "高负载时段",
     "episodesNote": "最近 90 天",
@@ -335,19 +335,17 @@
     "loadError": "无法加载这台电脑的状态。",
     "memory": "内存",
     "minutesGone": "逐分钟的记录保留 7 天。",
-    "moreRuns_other": "另有 {{count}} 次运行",
     "noDiskChart": "不记录磁盘的图表。",
     "noEpisodes": "暂无。",
-    "noEpisodesHint": "出现高负载时段时，会连同当时进行中的运行一起记录在这里。",
-    "noRuns": "没有进行中的运行。",
+    "noEpisodesHint": "出现高负载时段时，会连同当时运行的智能体一起记录在这里。",
+    "noRuns": "没有运行中的智能体。",
     "ongoing": "{{from}} – 持续中",
     "outside": "alpacawork 之外",
     "outsideNames": "{{names}} 等",
     "reasonCpu": "CPU {{value}}",
     "reasonDisk": "磁盘可用 {{value}}",
     "reasonMemory": "内存 {{value}}",
-    "runCount_other": "{{count}} 次运行",
-    "runs": "进行中的运行",
+    "runs": "运行中的智能体",
     "since": "自 {{time}} 起 · {{minutes}} 分钟",
     "span": "{{from}} – {{to}} · {{minutes}} 分钟",
     "tight": "高负载",
@@ -358,7 +356,9 @@
     "vram": "VRAM",
     "whole": "全程 {{minutes}} 分钟",
     "worker": "成员",
-    "yesterday": "昨天"
+    "yesterday": "昨天",
+    "more": "另外 {{count}} 个",
+    "runCount_other": "{{count}} 个智能体"
   },
   "project": {
     "alias": "简称",
@@ -375,7 +375,7 @@
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
     "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
     "locationNotSaved": "工作文件夹未能保存。其他字段已保存。",
-    "locationRoot": "留空时，智能体使用 {{path}}。",
+    "locationRoot": "留空时，智能体使用 alpacawork 的记录文件夹。",
     "name": "名称",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "例如：重写移动应用",
@@ -394,7 +394,7 @@
     "settingsTitle": "项目设置",
     "summary": "简介",
     "summaryEmpty": "留空时，协调员会在下次委托时写好",
-    "summaryHint": "用一句话说明这个项目做什么。协调员选择委托放在哪里时会读它，智能体在这里工作时也会读它。",
+    "summaryHint": "用一句话说明这个项目做什么。智能体会读它。",
     "title": "新建项目",
     "inheritedError": "无法加载“{{title}}”。",
     "tabs": {
@@ -407,14 +407,19 @@
       "fix": "修改“{{tab}}”中的“{{name}}”后即可保存",
       "fixHere": "修改“{{name}}”后即可保存"
     },
-    "within": "位于 {{title}} 下"
+    "within": "位于 {{title}} 下",
+    "parentHint": "可以让协调员移动它。"
   },
   "push": {
     "unsupportedDesktop": "这台电脑无法接收通知。",
     "desktopDevice": "桌面应用",
     "desktopHint": "应用窗口打开时，可以在这台电脑上接收通知。",
     "desktopSubscribed": "应用窗口打开时，这台电脑会接收通知。点击任务通知即可打开相应任务。",
-    "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
+    "denied": {
+      "site": "此网站的通知已被阻止。请点击浏览器地址左侧的图标允许通知，然后重新加载界面。",
+      "safari": "此网站的通知已被阻止。请在 Safari → 设置 → 网站 → 通知中允许，然后重新加载界面。",
+      "ios": "此应用的通知已被阻止。请在“设置”应用 → 通知 → alpacawork 中允许，然后重新打开应用。"
+    },
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",
     "none": "无",
@@ -426,13 +431,16 @@
     "title": "推送通知",
     "unsubscribe": "停止在此设备上接收",
     "unsubscribeFailed": "无法停止此设备上的通知",
-    "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。",
+    "unsupported": "此浏览器不支持通知。",
     "devicesError": "无法加载已注册的设备。",
     "removeConfirm": {
       "title": "移除“{{device}}”？",
       "description": "该设备将不再收到通知。如需再次接收，请在该设备上重新注册。",
       "cancel": "取消"
-    }
+    },
+    "registeredAt": "{{time}} 注册",
+    "insecure": "只有通过 HTTPS 打开的界面才能接收通知。请用电脑设置的“{{phone}}”中创建的 URL 打开。",
+    "homeScreen": "在 iPhone 或 iPad 上，请先添加到主屏幕，再从该图标打开。"
   },
   "settings": {
     "ask": {
@@ -540,11 +548,12 @@
       "qrLabel": "用于在手机上打开此应用的二维码",
       "readError": "无法检查已配置的 URL。",
       "scanBody": "iPhone 和 iPad 用 Safari 打开，Android 用 Chrome 打开。",
-      "scanLater": "URL 创建好后，重新打开设置，这里就会显示二维码。",
+      "scanLater": "URL 创建好后，这里会显示二维码。",
       "scanTitle": "用相机扫描二维码",
       "vpnBody": "这是只把你自己的设备相互连接起来的 VPN 应用。手机请从应用商店安装，两边用同一个账号（例如 Google）登录。已连接的设备无需密码即可打开 alpacawork，所以不要添加其他人的设备。",
       "vpnLink": "获取 Tailscale",
-      "vpnTitle": "在电脑和手机上安装 Tailscale"
+      "vpnTitle": "在电脑和手机上安装 Tailscale",
+      "copyCommand": "复制命令"
     },
     "discard": "放弃更改",
     "down": "下移",
@@ -794,7 +803,9 @@
           "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。您在其中所做的修改会丢失。",
           "confirm": "替换并更新"
         }
-      }
+      },
+      "lead": "推荐与 alpacawork 一起使用的技能。安装后，AI 的工作方式和能做的事会改变。",
+      "busy": "正在处理的技能完成后可用"
     },
     "snippets": {
       "add": "添加快捷短语",
@@ -1024,7 +1035,8 @@
       "recovering": "正在撤销切换…",
       "runsActive": "智能体工作期间无法切换",
       "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送停止指示，待其停止后重试。你可以继续使用当前版本。",
-      "withdrawn": "{{version}} 已撤回，因此保持当前版本。"
+      "withdrawn": "{{version}} 已撤回，因此保持当前版本。",
+      "checkedAt": "上次检查：{{time}}"
     },
     "changed": "更新状态已变化。请查看当前显示的内容。",
     "checkFailed": "无法检查更新。请重试。",
@@ -1064,7 +1076,8 @@
     "start": "更新",
     "startNow": "立即更新",
     "unavailable": "现在无法开始更新。请稍后重试。",
-    "loadError": "无法加载更新状态。"
+    "loadError": "无法加载更新状态。",
+    "appUpdatesApart": "应用和服务器分别更新。"
   },
   "workspaceStop": {
     "failed": "无法显示界面。",

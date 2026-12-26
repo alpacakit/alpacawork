@@ -318,7 +318,7 @@
     "calm": "余裕あり",
     "cpu": "CPU",
     "disk": "ディスク",
-    "episodeRuns": "このとき実行中だった Run",
+    "episodeRuns": "このとき動いていたエージェント",
     "episodeRunsNote": "最大の CPU · メモリ",
     "episodes": "高負荷の履歴",
     "episodesNote": "過去90日",
@@ -335,19 +335,17 @@
     "loadError": "PC の状態を読み込めませんでした。",
     "memory": "メモリ",
     "minutesGone": "1分ごとの記録は7日で消えます。",
-    "moreRuns_other": "ほかの Run {{count}}件",
     "noDiskChart": "ディスクはグラフを記録していません。",
     "noEpisodes": "まだありません。",
-    "noEpisodesHint": "負荷が高くなると、そのとき実行中だった Run と一緒にここに記録されます。",
-    "noRuns": "実行中の Run はありません。",
+    "noEpisodesHint": "負荷が高くなると、そのとき動いていたエージェントと一緒にここに記録されます。",
+    "noRuns": "実行中のエージェントはありません。",
     "ongoing": "{{from}} – 継続中",
     "outside": "alpacawork 以外",
     "outsideNames": "{{names}} など",
     "reasonCpu": "CPU {{value}}",
     "reasonDisk": "ディスクの空き {{value}}",
     "reasonMemory": "メモリ {{value}}",
-    "runCount_other": "Run {{count}}件",
-    "runs": "実行中の Run",
+    "runs": "実行中のエージェント",
     "since": "{{time}} から{{minutes}}分",
     "span": "{{from}} – {{to}} · {{minutes}}分",
     "tight": "負荷が高い",
@@ -358,7 +356,9 @@
     "vram": "VRAM",
     "whole": "{{minutes}}分間ずっと",
     "worker": "作業者",
-    "yesterday": "昨日"
+    "yesterday": "昨日",
+    "more": "ほか {{count}}件",
+    "runCount_other": "エージェント {{count}}件"
   },
   "project": {
     "alias": "略称",
@@ -376,7 +376,7 @@
     "inheritedError": "「{{title}}」を読み込めませんでした。",
     "locationInherits": "空のままなら、上のプロジェクトの {{path}} を使います。",
     "locationNotSaved": "作業フォルダは保存できませんでした。ほかの項目は保存しました。",
-    "locationRoot": "空のままなら {{path}} を使います。",
+    "locationRoot": "空のままなら、alpacawork の記録のフォルダを使います。",
     "name": "名前",
     "namePlaceholder": "例: モバイルアプリの作り直し",
     "named": "{{title}}　{{id}}",
@@ -399,7 +399,7 @@
     "settingsTitle": "プロジェクトの設定",
     "summary": "概要",
     "summaryEmpty": "空のままなら、次の依頼のときにコーディネーターが書きます",
-    "summaryHint": "何を扱うプロジェクトかの1文です。コーディネーターが依頼の置き先を選ぶときと、エージェントが作業するときに読みます。",
+    "summaryHint": "何を扱うプロジェクトかを1文で書きます。エージェントが読みます。",
     "tabs": {
       "basic": "基本",
       "models": "モデル",
@@ -407,14 +407,19 @@
       "behavior": "動作"
     },
     "title": "プロジェクトを作成",
-    "within": "{{title}} の配下"
+    "within": "{{title}} の配下",
+    "parentHint": "コーディネーターに頼むと移せます。"
   },
   "push": {
     "unsupportedDesktop": "この PC では通知を利用できません。",
     "desktopDevice": "デスクトップアプリ",
     "desktopHint": "アプリのウィンドウを開いている間、この PC で通知を受け取れます。",
     "desktopSubscribed": "アプリのウィンドウを開いている間、この PC で通知を受け取ります。タスクの通知を押すと、そのタスクを開きます。",
-    "denied": "このサイトの通知がブロックされています。ブラウザの設定で許可してから、もう一度お試しください。",
+    "denied": {
+      "site": "このサイトの通知がブロックされています。ブラウザのアドレスの左にあるアイコンから許可して、画面を再読み込みしてください。",
+      "safari": "このサイトの通知がブロックされています。Safari の「設定」→「Webサイト」→「通知」で許可して、画面を再読み込みしてください。",
+      "ios": "このアプリの通知がブロックされています。「設定」アプリ →「通知」→「alpacawork」で許可して、アプリを開き直してください。"
+    },
     "devices": "登録した端末",
     "hint": "「{{events}}」で選んだ変化を、画面を閉じていても通知します。",
     "none": "なし",
@@ -426,13 +431,16 @@
     "title": "プッシュ通知",
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
-    "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
+    "unsupported": "このブラウザは通知に対応していません。",
     "devicesError": "登録した端末を読み込めませんでした。",
     "removeConfirm": {
       "title": "「{{device}}」を削除しますか？",
       "description": "削除した端末には通知が届かなくなります。もう一度受け取るには、その端末で登録し直してください。",
       "cancel": "キャンセル"
-    }
+    },
+    "registeredAt": "{{time}} に登録",
+    "insecure": "通知は、HTTPS で開いた画面でだけ受け取れます。PC の設定の「{{phone}}」で作る URL から開いてください。",
+    "homeScreen": "iPhone・iPad では、先にホーム画面に追加して、そのアイコンから開いてください。"
   },
   "settings": {
     "ask": {
@@ -540,11 +548,12 @@
       "qrLabel": "スマホでこのアプリを開く QR コード",
       "readError": "設定されている URL を確認できませんでした。",
       "scanBody": "iPhone・iPad は Safari、Android は Chrome で開きます。",
-      "scanLater": "URL ができたら、設定を開き直すと、ここに QR コードが出ます。",
+      "scanLater": "URL ができると、ここに QR コードが出ます。",
       "scanTitle": "カメラで QR コードを読み取る",
       "vpnBody": "自分の端末どうしだけをつなぐ VPN アプリです。スマホにはアプリストアからインストールし、どちらも同じアカウント（Google など）でログインします。つないだ端末では alpacawork がパスワードなしで開くので、ほかの人の端末は登録しないでください。",
       "vpnLink": "Tailscale を入手",
-      "vpnTitle": "PC とスマホに Tailscale をインストールする"
+      "vpnTitle": "PC とスマホに Tailscale をインストールする",
+      "copyCommand": "コマンドをコピー"
     },
     "discard": "変更を破棄",
     "down": "下へ",
@@ -794,7 +803,9 @@
           "replaces": "<folder>{{folder}}</folder> の中身を、GitHub の最新版に置き換えます。手で直した内容は消えます。",
           "confirm": "置き換えて更新"
         }
-      }
+      },
+      "lead": "alpacawork で使うことを勧めるスキルです。インストールすると、AI の進め方やできることが変わります。",
+      "busy": "処理中のスキルが終わると押せます"
     },
     "snippets": {
       "add": "スニペットを追加",
@@ -1024,7 +1035,8 @@
       "recovering": "切り替えを元に戻しています…",
       "runsActive": "エージェントの実行中は切り替えられません",
       "runsActiveBody_other": "実行中のエージェント（{{count}}件）が終了すると切り替えられます。停止指示をコーディネーターに送り、停止後に再試行してください。現在のバージョンのまま利用できます。",
-      "withdrawn": "{{version}} は取り下げられたため、現在のバージョンのままです。"
+      "withdrawn": "{{version}} は取り下げられたため、現在のバージョンのままです。",
+      "checkedAt": "最終確認 {{time}}"
     },
     "changed": "アップデートの状態が変わりました。今の表示を確認してください。",
     "checkFailed": "アップデートを確認できませんでした。もう一度お試しください。",
@@ -1064,7 +1076,8 @@
     "start": "アップデート",
     "startNow": "今すぐアップデート",
     "unavailable": "今はアップデートを始められません。しばらくして、もう一度お試しください。",
-    "loadError": "アップデートの状態を読み込めませんでした。"
+    "loadError": "アップデートの状態を読み込めませんでした。",
+    "appUpdatesApart": "アプリとサーバーは別々に更新されます。"
   },
   "workspaceStop": {
     "failed": "画面を表示できませんでした。",

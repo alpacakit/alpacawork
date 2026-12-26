@@ -39,11 +39,11 @@
     "coordinator": "Coordenador",
     "cpu": "CPU em {{percent}}% por {{minutes}} min",
     "disk": "{{gigabytes}} GB livres em disco",
-    "heaviest_one": "Maior carga: {{tasks}} ({{count}} execução)",
-    "heaviest_many": "Maior carga: {{tasks}} ({{count}} execuções)",
-    "heaviest_other": "Maior carga: {{tasks}} ({{count}} execuções)",
+    "heaviest_one": "Maior carga: {{tasks}} ({{count}} agente)",
+    "heaviest_many": "Maior carga: {{tasks}} ({{count}} agentes)",
+    "heaviest_other": "Maior carga: {{tasks}} ({{count}} agentes)",
     "memory": "Memória em {{percent}}% por {{minutes}} min",
-    "noRuns": "Nenhuma execução em andamento",
+    "noRuns": "Nenhum agente ativo",
     "partSeparator": "; ",
     "taskSeparator": ", ",
     "title": "Este PC está com carga alta"
@@ -174,7 +174,14 @@
       "replace": "sobrescrever"
     },
     "skills": {
-      "baseMissing": "A skill alpacawork não foi encontrada. Execute alpacawork setup com o mesmo HOME deste servidor e tente novamente."
+      "baseMissing": "A skill alpacawork não foi encontrada. Execute alpacawork setup com o mesmo HOME deste servidor e tente novamente.",
+      "locked": "Havia outra operação em andamento na pasta de skills. Tente novamente mais tarde.",
+      "notPlaced": "O instalador terminou, mas os arquivos da skill não foram colocados.",
+      "error": "Erro: {{message}}",
+      "toolNoNpm": "{{step}}: o npm não foi encontrado neste servidor.",
+      "toolTimeout": "{{step}}: não terminou a tempo.",
+      "toolFailed": "{{step}}: terminou com um erro.",
+      "toolMissing": "{{step}}: terminou, mas este servidor não encontra o comando {{command}}. Verifique onde o npm instala os comandos globais."
     },
     "skillWriteFailed": "Não foi possível sobrescrever a skill. Corrija a causa mostrada no log e execute alpacawork setup novamente.",
     "startFailure": {

@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); useDialogStore.setState(useDialogStore.getInitialSt
 
 test("without a Service Worker or the Push API the section only explains", () => {
   render(<TestWorkspace><PushSection /></TestWorkspace>);
-  expect(screen.getByText(/Not available here/)).toBeTruthy();
+  expect(screen.getByText(/only on a screen opened over HTTPS/)).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
 });
 

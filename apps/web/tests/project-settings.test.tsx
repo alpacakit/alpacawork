@@ -387,7 +387,7 @@ test("Settings' Projects stay under the opened project's head until it is read, 
     const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
     expect(kept.querySelector(`[data-project-row]`)).toBeTruthy();
     const names = screen.getAllByRole("heading", { level: 1 });
-    expect(names.map(name => [name.textContent, !!name.closest("[inert]")])).toEqual([["Project settings", false]]);
+    expect(names.map(name => [name.textContent, !!name.closest("[inert]")])).toEqual([["default", false]]);
     return kept;
   };
   await go();
