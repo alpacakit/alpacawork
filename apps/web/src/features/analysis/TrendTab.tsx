@@ -16,7 +16,7 @@ import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figu
 import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
-import { useSettingMarks } from "./setting-marks";
+import { useDayChanges } from "./day-changes";
 import { WorkBand } from "./WorkBand";
 
 type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null };
@@ -26,7 +26,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
   const { t } = useTranslation("analysis");
   const { open, openList, project, span } = details;
   const { counts: { value }, daily, head } = core;
-  const marks = useSettingMarks(project, span, head);
+  const changes = useDayChanges(project, span, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
   // The seven days the moving numbers end on are the days shown: their last value is the number of the days itself.
   const week = daysBetween(head.period.from, head.period.to) === 7;
@@ -51,7 +51,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
     {head.firstDay === null ? <p className="mb-5 text-soft">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
     <LeadFigures core={core} cost={cost} open={open} />
     <LayerTitle name="quality" />
-    <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" marks={marks}
+    <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" changes={changes}
       series={[
         series("withoutChoiceOrCorrection", colors.good, value.withoutChoiceOrCorrection, point => point.withoutChoiceOrCorrection),
         series("withChoiceWithoutCorrection", colors.choice, value.withChoiceWithoutCorrection, point => point.withChoiceWithoutCorrection),
@@ -87,7 +87,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       })}
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
-    <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" marks={marks} series={roles}
+    <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" changes={changes} series={roles}
       lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), told: true, values: cost.daily.map(point => point.rolling7), format: usd }] }]}
       info={<><Meanings of={[...roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.roleWhole.${role}`) })), { key: "costMedian", name: metric("rollingMedian") }]} />
         <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />

@@ -76,9 +76,8 @@
     "unclear_request": "依頼が曖昧"
   },
   "change": {
-    "failed": "変更を読めませんでした",
-    "legend": "モデル・方針の変更",
-    "openDay": "{{day}} の変更を開く"
+    "failed": "ハーネスの変更を読めませんでした",
+    "title": "ハーネスの変更"
   },
   "chart": {
     "partial": "途中",
