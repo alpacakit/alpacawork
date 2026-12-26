@@ -226,6 +226,36 @@ test("a record that arrives in the overview is unread until it is opened", async
   expect(card().querySelector("[data-widget-more] [data-unread]")).not.toBeNull();
 });
 
+test("what arrived while a phone showed History is unread in Overview, folded and unfolded", async () => {
+  const one = tree({ tasks: [dto({ id: "T1", title: "First", files: ["old.md", "new.md"].map((name) => ({ name, size: 8, revision: "r1", at: "2026-09-24T09:00:00Z" })) })] });
+  const index = indexOf(one);
+  seedViews(one);
+  seedHistory(one);
+  seedAutomations(screenData(one), listOf([]));
+  useViewStore.setState((state) => ({ selected: "T1", view: "", reader: { ...state.reader, open: true, pane: "task" } }));
+  const store = createWorkspaceStore(toWorkspaceData(index)), foldFlow = createRef<HTMLDivElement>();
+  const phone = (open: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceContext value={store}>
+        <TooltipProvider><PhoneDetails task={store.getState().tasks[0]!} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} /></TooltipProvider>
+      </WorkspaceContext>
+    </QueryClientProvider>
+  );
+  const { container, rerender } = render(phone(false));
+  const seen = () => useInboxStore.getState().seen.T1?.artifacts;
+  await vi.waitFor(() => expect(seen()).toContain("new.md"));
+  // As if new.md had come after History was opened.
+  act(() => useInboxStore.getState().markSeen("T1", "artifacts", seen()!.split("\n").filter((line) => !line.startsWith("new.md")).join("\n")));
+  rerender(phone(true));
+  const head = container.querySelector<HTMLButtonElement>('[data-inbox-widget="artifacts"] [data-widget-fold-head]')!;
+  // Folded, the card names only old.md, so its heading says that another is unread.
+  await vi.waitFor(() => expect(head.querySelector(".bg-accent")).not.toBeNull());
+  fireEvent.click(head);
+  expect(head.querySelector(".bg-accent")).toBeNull();
+  const unread = () => [...container.querySelectorAll('[data-inbox-widget="artifacts"] [data-widget-row-title]')].filter((row) => row.textContent!.includes("Unread")).map((row) => row.textContent);
+  await vi.waitFor(() => expect(unread()).toEqual(["Unread new.md"]));
+});
+
 test("a card can be added to a task that has nothing for it", () => {
   const one = tree({ tasks: [dto({ id: "T1", title: "First" })] });
   seedViews(one);
