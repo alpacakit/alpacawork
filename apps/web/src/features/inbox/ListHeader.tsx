@@ -315,14 +315,14 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       )}
       {open ? (
         // The frame is the field as it looks, so the button that closes the search stands inside it, beside the input.
-        <div data-inbox-search-field className={cn(toolbarField, HEADER_CONTROL_H, "flex min-w-0 items-center text-muted")}>
+        <div data-inbox-search-field className={cn(toolbarField, HEADER_CONTROL_H, "frame-control-0 frame-lined border-field-line flex min-w-0 items-center text-muted")}>
           <SearchField scope={scope} className="h-auto min-w-0 flex-1 self-stretch rounded-none border-0 bg-transparent pe-0" />
           <Button
             type="button"
             variant="quiet"
             size="icon"
             // As high as the frame inside its borders, with its focus ring inside too.
-            className="size-[calc(var(--header-control,var(--control))-2px)] focus-inset"
+            className="size-[calc(var(--header-control,var(--control))-2px)] rounded-inner focus-inset"
             data-header-action="search-close"
             onClick={() => dismissSearch(scope, { restoreFocus: true })}
             aria-label={t("ui:inbox.searchClose")}

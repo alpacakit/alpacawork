@@ -94,7 +94,7 @@ export function RunRow({ automation, run, facts, autoOpen = false, onShowChanges
   }, [autoOpen]);
   const line = runLine(t, run) ?? outcomeWord(t, run);
   return <li data-automation-run={run.number} data-run-state={run.state}
-    className={cn(LIST_ROW, "transition-colors hover:bg-hover")}>
+    className={LIST_ROW}>
     <div ref={headRef} className="relative grid grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm">
       <RunMark run={run} />
       <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}

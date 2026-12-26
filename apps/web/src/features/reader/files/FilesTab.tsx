@@ -178,7 +178,7 @@ function DeliverableRow({ taskId, item }: { taskId: string; item: NonNullable<Re
   const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "deliverable" && ref.deliverableId === item.id ? true : undefined);
   const ng = item.verdict_summary?.ng ?? 0;
   const hasThumb = item.latest !== null && !!item.thumbnail;
-  return <button type="button" aria-current={shown || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control py-3 text-left transition-colors duration-(--motion-fast) ease-out hover:bg-hover aria-[current=true]:bg-tint"
+  return <button type="button" aria-current={shown || undefined} data-deliverable-pick={item.id} className="hang group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control row-ground py-3 text-left hover:[--row-ground:var(--hover)] aria-[current=true]:[--row-ground:var(--tint)]"
     onClick={() => shown ? close() : openInboxDeliverable(taskId, item.id)}>
     <span className="grid aspect-[4/3] w-[4.5rem] flex-none place-items-center overflow-hidden rounded-control border border-line bg-well text-xs font-semibold text-muted">
       {hasThumb ? <img className="size-full object-cover" alt="" loading="lazy"
@@ -208,13 +208,13 @@ function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; n
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
   const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "file" && ref.path === file.name ? true : undefined);
   const toggle = () => shown ? close() : openReaderFile(taskId, file.name, { sourcePane: "files" });
-  return <Button variant="quiet" size="touch" aria-current={shown || undefined} data-file-row={file.name}
-    className={cn("flex w-full min-w-0 items-center justify-start gap-2 px-1 text-left text-base text-ink active:bg-press", shown && "bg-tint hover:bg-tint")}
+  return <button type="button" aria-current={shown || undefined} data-file-row={file.name}
+    className="row-press flex min-h-11 min-w-0 touch-manipulation items-center gap-2 py-1 text-left text-base [--row-inset:--spacing(1)] active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]"
     onClick={toggle}>
     <Icon name="file" className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
     <span className="text-sm text-muted"><FileMeta file={file} /></span>
-  </Button>;
+  </button>;
 }
 
 /** A row's name over its file's path in small letters. */

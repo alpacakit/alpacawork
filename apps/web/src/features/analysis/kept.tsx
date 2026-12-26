@@ -30,7 +30,7 @@ export const useKept = <T,>(name: string, first: T) => useKeptEverywhere(useCont
  */
 export function KeptDisclosure({ name, ...props }: { name: string } & Omit<ComponentProps<typeof Disclosure>, "open" | "onOpenChange" | "className" | "rowClassName" | "bodyClassName">) {
   const [open, setOpen] = useKept(`unfolded:${name}`, false);
-  return <Disclosure className="border-t border-line" rowClassName="[--hang:0px] min-h-9 text-sm hover:bg-hover narrow:min-h-11" bodyClassName="min-w-0 pt-2 pb-5"
+  return <Disclosure className="border-t border-line" rowClassName="[--hang:0px] row-press min-h-9 text-sm narrow:min-h-11" bodyClassName="min-w-0 pt-2 pb-5"
     {...props} open={open} onOpenChange={setOpen} />;
 }
 

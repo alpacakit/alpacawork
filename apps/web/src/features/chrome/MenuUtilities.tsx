@@ -36,7 +36,7 @@ export function useMenuUtilities({ present, triggerRef, close, search, searchLab
       {end}
     </button>;
   return {
-    rows: <div role="group" aria-label={t("appBar.menu")} className="flex-none border-t border-line p-1">
+    rows: <div role="group" aria-label={t("appBar.menu")} className="-mx-1 mt-1 flex-none border-t border-line px-1 pt-1">
       {row("search", <Icon name="search" className="size-4" />, searchLabel, search,
         searchKey && <kbd className="flex-none font-sans text-xs text-soft">{searchKey}</kbd>)}
       {howShown && row("how-it-works", <Icon name="info" className="size-4" />, t("howItWorks.button"), () => then(() => setHowOpen(true)))}

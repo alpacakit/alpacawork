@@ -16,9 +16,9 @@ export const ROW_COVER = "focus-cover";
 
 /**
  * A row of the automations screen (the table, all runs, one automation's history): its ground is a rounded box hanging
- * past the text rail, and only a rule stands between rows. A picked (`aria-current`) row has no rule against its ground.
+ * past the text rail, clear of the rules between rows (`row-ground`).
  */
-export const LIST_ROW = "hang relative rounded-control before:absolute before:inset-x-(--hang) before:top-0 before:h-px before:bg-line before:content-[''] first:before:hidden aria-[current=true]:before:hidden [[aria-current=true]+&]:before:hidden";
+export const LIST_ROW = "hang row-ground hover:[--row-ground:var(--hover)] before:absolute before:inset-x-(--hang) before:top-0 before:h-px before:bg-line before:content-[''] first:before:hidden";
 
 /** Shows the owning project's tile (matching task rows) or a globe icon for a global automation. */
 export function AutomationScopeTile({ project }: { project: string | null }) {
