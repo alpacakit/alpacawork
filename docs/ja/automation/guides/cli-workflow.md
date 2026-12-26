@@ -1,72 +1,77 @@
 # CLI での作成と更新
 
-自分で TypeScript / JavaScript のプログラムを書いて、CLI から下書き登録・プレビュー・テスト・有効化・更新を行う手順です。各コマンドの全オプションは [CLI コマンド](../reference/cli.md)、`main.ts` の書式は [プログラムの書式](../reference/program.md) にあります。
+自分で TypeScript / JavaScript のプログラムを書いて、CLI から登録・プレビュー・テスト・有効化・更新を行う手順です。各コマンドの全オプションは [CLI コマンド](../reference/cli.md)、`main.ts` の書式は [プログラムの書式](../reference/program.md) にあります。
 
-`try`・`enable`・送信先の登録（`destination set`）は、AI の実行や会話に紐づかない自分の端末から実行します。コマンドの出力は JSON です。
+コマンドの出力は JSON です。`try`・`enable`・送信先の登録（`destination set`）は、自分の端末から実行します。
 
-## 1. 型定義とひな形を書き出す
+## 1. 型定義を書き出し、`main.ts` を保存する
 
-作業用フォルダに型定義（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と `examples/` を書き出します。
+作業用フォルダに型定義とひな形を書き出します。
 
 ```sh
 alpacawork automation types --dir ./my-automation
 ```
 
-同じフォルダに `main.ts` を作ると、エディタで補完と型検査が効きます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録や保存のときに自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約) にあります）。
+同じフォルダに、最小の定期実行プログラムを `main.ts` として保存します。
+
+```ts
+import type { Config, RunHandler } from 'alpacawork';
+
+export const config = {
+  on: { event: 'schedule', where: { cron: '0 9 * * *' } },
+  limits: { perDay: 1 },
+} satisfies Config;
+
+/** 確認待ちのタスクを一覧にする。 */
+export const run: RunHandler<typeof config> = async (_event, aw) => {
+  const { tasks } = await aw.tasks.list({ state: 'waiting' });
+  return {
+    summary: `確認待ちは ${tasks.length} 件です`,
+    report: tasks.map(task => `- ${task.id} ${task.title}`).join('\n') || 'なし',
+  };
+};
+```
+
+`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。
 
 ## 2. 下書きとして登録する
 
-プロジェクト ID（例 `P1`）は `alpacawork task list --kind project` で調べます。登録後の出力から `automation.id`（例 `A2`）を控えます。
+プロジェクト ID（例 `P1`）を `alpacawork task list --kind project` で調べ、下書きとして登録します。出力の `automation.id`（例 `A2`）を控えます。
 
 ```sh
-alpacawork automation new --under P1 --name "通知" --dir ./my-automation
+alpacawork automation new --under P1 --name "確認待ちの一覧" --dir ./my-automation
 ```
 
-- `--under` を省略すると、どのプロジェクトにも属さない全プロジェクト向けの自動化になります（送信先は使えません）。
+`--under` を省略すると全プロジェクト向けの自動化になります。全プロジェクト向けの自動化では送信先を使えません。
 
-## 3. 送信先を登録する（使う場合のみ）
+## 3. プレビューする
 
-`config.uses.destinations` に宣言した送信先を、手順 2 と同じプロジェクトに登録します。画面または CLI での登録手順（署名鍵の指定を含む）は [送信先の登録](outgoing-webhook.md#送信先の登録) にあります。
-
-## 4. 候補イベントを確認し、プレビューする
-
-定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベント（最大 5 件）を確認します（この段階ではプログラムは実行されません）。出力の `events[]` の各要素にある `ref` を次の手順で使います。なお、未保存の `signal` 自動化（`--dir`・`--files` でプレビューするとき）には履歴候補がないため、`--event-file` を渡します。
+`--run` を付けてプレビューし、出力の `preview.hash` を控えます。定期実行では `--event` を省くと次の予定時刻でプレビューします。
 
 ```sh
 AUTOMATION_ID=A2
-alpacawork automation preview --automation "$AUTOMATION_ID"
+alpacawork automation preview --automation "$AUTOMATION_ID" --run
 ```
 
-`events[]` から選んだ `ref` を `--event` に渡してプレビューを実行し、出力の `preview.hash` を控えます。`--run` を付けると `run` までプレビューし、省略すると `condition` だけ実行します（`condition` が `run: false` を返すと `--run` を付けても `run` は実行されません）。
+## 4. テストとして 1 回実行する
 
-```sh
-EVENT_REF=L123
-alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVENT_REF"
-```
-
-- 定期実行の場合: `--event` を省略すると次の予定時刻でプレビューします。
-- 過去 7 日に候補がない場合: `event` の JSON をファイルに書き、`--event` の代わりに `--event-file ./event.json` を渡します。書き方と画面の手動入力との違いは [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式) にあります。
-- プレビューとテストの挙動の違いは [プレビューとテストの違い](../reference/program.md#プレビューとテストの違い) にあります。
-
-## 5. テストとして 1 回実行する
-
-手順 4 で成功したプレビュー（最新版に対する 7 日以内の完了済みプレビューで、`condition` を通過したもの）の `preview.hash` を渡すと、テスト（`mode: 'trial'`）として 1 回だけ実際に実行されます。プレビュー時のイベントは `preview.hash` に紐づくため、`--event` の再指定は不要です（`--run` なしで `condition` を通過したプレビューでも実行できますが、予定の処理を確認するため手順 4 で `--run` を付けます。`condition` が `run: false` で止まったプレビューは `conflict` になります）。画面の「実行」と同じ動作で、タスクの作成・依頼・コメント・送信先への送信も実際に動きます。
+控えた `preview.hash` を渡してテスト（`mode: 'trial'`）として 1 回実行します。画面の「実行」と同じ動作で、タスク作成や外部送信がある場合は実際に動きます。
 
 ```sh
 PREVIEW_HASH=ここにpreview.hashを入れる
 alpacawork automation try --automation "$AUTOMATION_ID" --preview-hash "$PREVIEW_HASH"
 ```
 
-出力の `run.number` を控え、実行結果を CLI または画面の「履歴」タブで確認します。
+出力の `run.number` を控え、CLI または画面の「実行履歴」タブで結果を確認します。
 
 ```sh
 RUN_NUMBER=1
 alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
 ```
 
-## 6. 内容を確認して有効にする
+## 5. 内容を確認して有効にする
 
-現在の `automation.hash` を取得し、内容を確認したうえで有効化します。
+現在の `automation.hash` を確認し、有効化します。
 
 ```sh
 alpacawork automation get --automation "$AUTOMATION_ID"
@@ -77,17 +82,30 @@ HASH=ここにautomation.hashを入れる
 alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
+## 定期実行以外のトリガーや送信先を使うとき
+
+- **候補イベントからプレビューする**: 定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
+
+  ```sh
+  alpacawork automation preview --automation "$AUTOMATION_ID"
+  alpacawork automation preview --automation "$AUTOMATION_ID" --run --event L123
+  ```
+
+- **候補が無いとき・未保存の `signal` 自動化のとき**: イベント JSON をファイルに書き、`--event` の代わりに `--event-file ./event.json` を渡します（書き方は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式)）。
+- **送信先を使うとき**: `config.uses.destinations` に宣言した送信先を、手順 2 と同じプロジェクトに登録してからプレビューします（[送信先の登録](outgoing-webhook.md#送信先の登録)）。
+- プレビューとテストで動く操作の違いは [プレビューとテストの違い](../reference/program.md#プレビューとテストの違い) にあります。
+
 ## 稼働中の自動化の取り出しと更新
 
-### 既存のソースを手元に取り出す
+### ソースを手元に取り出す
 
-書き出すパスが既存のファイルと重なると `conflict` で失敗するため、取り出し先には空のフォルダを指定します。`--version` を省略すると**最新の保存版**が取り出されます（未有効の新しい版がある場合、稼働中の版とは異なります）。
+空のフォルダを指定して取り出します。`--version` を省略すると最新の保存版が取り出されます。
 
 ```sh
 alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-pull
 ```
 
-稼働中の版を取り出したいときは、`automation get` の `automation.live.digest` を `--version` に渡します。過去の版を取り出すときは、`alpacawork automation versions --automation "$AUTOMATION_ID"` で確認した `digest` を渡します。
+稼働中の版を取り出すときは `automation.live.digest` を、過去の版を取り出すときは `alpacawork automation versions --automation "$AUTOMATION_ID"` で確認した `digest` を `--version` に渡します。
 
 ```sh
 LIVE_DIGEST=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.live.digest')
@@ -96,14 +114,14 @@ alpacawork automation pull --automation "$AUTOMATION_ID" --version "$LIVE_DIGEST
 
 ### 修正して新しい版を保存する
 
-`automation get` で最新の `automation.hash` を確認し、`save` で新しい版を保存します。
+最新の `automation.hash` を取得し、`save` で新しい版を保存します。
 
 ```sh
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
 ```
 
-稼働中の自動化は、保存と同時に新しい版に切り替わります。権限や送信先が増える版と、「新しい版の確認」を確認する（`manual`）にした自動化の版は切り替わらず、手順 4〜6（プレビュー → テスト → 有効化）を実行すると切り替わります。この設定は、全体・プロジェクト（`settings set --key automations.edit_approval`）・自動化個別（`automation approval set`）で変えられます。過去の版を最新版へ戻す場合は `restore` を実行してから有効化します。
+稼働中の自動化は、保存と同時に新しい版へ切り替わります。権限や送信先が増える版と、「新しい版の確認」を `manual` にした自動化の版は切り替わらないため、手順 3〜5（プレビュー → テスト → 有効化）で切り替えます。過去の版を戻すときは `restore` を実行してから有効化します。
 
 ```sh
 DIGEST=ここにversionsで確認したdigestを入れる

@@ -1,23 +1,20 @@
 # 送信 Webhook（外部への送信）
 
-自動化から登録済みの外部 HTTPS サービスへ通知やデータを送信する手順と仕様です。`run` の中で `aw.destinations.send` を呼び出し、送信する本文はコード側で組み立てます（操作の仕様は [destinations.send](../reference/context.md#destinationssend) にあります）。
-
-## 送信先の条件
-
-- 送信先は、alpacawork サーバーから接続できる公開 IP の HTTPS ホストが必要です。
-- ループバック、プライベートアドレス、Tailscale のアドレス帯などは拒否されます。リダイレクトは追いません。
+自動化から登録済みの外部 HTTPS サービスへ通知やデータを送信する手順と仕様です。`run` の中で `aw.destinations.send` を呼びます（操作の仕様は [destinations.send](../reference/context.md#destinationssend)）。
 
 ## 送信先の登録
 
-送信先は、`config.uses.destinations` に宣言した名前でプロジェクトに登録します。署名鍵を付けない場合は画面でも CLI でも登録できます。署名鍵を付ける場合は CLI で登録します。
+送信先は `config.uses.destinations` に宣言した名前でプロジェクトへ登録します。送信先には alpacawork サーバーから接続できる公開 IP の HTTPS ホストが必要です。ループバック・プライベート IP・Tailscale のアドレス帯は拒否され、リダイレクトは追いません。
+
+署名鍵を付けない場合は画面でも CLI でも登録できます。署名鍵を付ける場合は CLI で登録します。
 
 ### 画面から登録する（署名鍵なし）
 
 1. 送信先を使う自動化の「概要」タブを開きます。
-2. 「送信先」の欄で「設定」（変更するときは「変更」）を押します。
-3. 「送信先 URL」と、必要なら「認証ヘッダー」（例 `Authorization: Bearer ...` や `X-API-Key: abc123`）を入力し、「保存」を押します。
+2. 「送信先」の欄で「設定」または「変更」を押します。
+3. 「送信先 URL」と、必要なら「認証ヘッダー」（例 `Authorization: Bearer ...`）を入力し、「保存」を押します。
 
-URL と認証ヘッダーは保存後に画面には表示されません。画面には署名鍵の入力欄がないため、署名鍵が付いている送信先を画面から保存し直すと既存の署名鍵は外れます。
+URL と認証ヘッダーは保存後に表示されません。署名鍵が付いた送信先を画面から保存し直すと、既存の署名鍵は外れます。
 
 ### CLI から登録する（署名鍵あり・なし）
 
@@ -27,7 +24,7 @@ URL と認証ヘッダーは保存後に画面には表示されません。画�
 printf 'whsec_%s\n' "$(openssl rand -base64 32)"
 ```
 
-自分の端末から `destination set` で登録します（認証ヘッダーが不要な場合は `--header` を、署名鍵が不要な場合は `--signing-key` を省きます）。URL や認証ヘッダーをコマンド引数へ直接書かずに渡したい場合は、代替オプション `--url-file`・`--header-file` を使えます。
+自分の端末から `destination set` で登録します。不要な `--header` や `--signing-key` は省きます。
 
 ```sh
 export RECEIVER_URL=https://receiver.example.com/hook
@@ -39,7 +36,7 @@ alpacawork automation destination set --under P1 --name notify \
   --signing-key "$WEBHOOK_SECRET"
 ```
 
-ファイルや標準入力から渡す例です。
+コマンド引数に直接書きたくない場合は、`--url-file` や `--header-file` でファイルまたは標準入力（`-`）から渡せます（仕様は [送信先と受信 URL](../reference/cli.md#送信先と受信-url)）。
 
 ```sh
 printf '%s' "Authorization: Bearer ..." | \
@@ -49,32 +46,23 @@ printf '%s' "Authorization: Bearer ..." | \
     --signing-key "$WEBHOOK_SECRET"
 ```
 
-| オプション | 役割と指定条件 |
-| --- | --- |
-| `--url-file <path>` | `--url` の代わりに UTF-8 の通常ファイル（絶対パス）または `-`（標準入力）から URL を読む。`--url` とは併用不可 |
-| `--header-file <path>` | `--header` の代わりに UTF-8 の通常ファイル（絶対パス）または `-`（標準入力）から認証ヘッダーを読む。`--header` とは併用不可 |
+成功すると `{"destinations":[{"name":"notify","host":"receiver.example.com","ready":true,"usedBy":[]}]}` の形式で返ります。
 
-- 標準入力（`-`）は 1 回のコマンドで 1 項目にだけ使えます（`--url-file -` と `--header-file -` の併用は不可）。
-
-成功すると `{"destinations":[{"name":"notify","host":"receiver.example.com","ready":true,"usedBy":[]}]}` の形式で返ります（URL 全体・認証ヘッダー・署名鍵は応答に含まれません）。
-
-- `--signing-key` は、`whsec_` に続けて Base64 で表した 24〜64 バイトの共有鍵を受け付けます。
-- 鍵を付けずに `destination set` で保存し直すと、既存の署名鍵は外れます。
-- 署名鍵がある送信先への `destinations.send`（テストでの実送信を含む）では、`webhook-id`・`webhook-timestamp`・`webhook-signature` ヘッダーが自動で付きます。
-- `destinations.get` には署名は付きません。`--header` で `webhook-` から始まるヘッダーを上書きすることはできません。
+- `--signing-key` は `whsec_` に続けて Base64 で表した 24〜64 バイトの共有鍵を受け付けます。鍵なしで保存し直すと既存の署名鍵は外れます。
+- 署名鍵がある送信先への `destinations.send` では、`webhook-id`・`webhook-timestamp`・`webhook-signature` ヘッダーが自動で付きます。`destinations.get` には署名は付かず、`--header` で `webhook-` 始まりのヘッダーは上書きできません。
 
 ### 登録時の接続確認で失敗するとき
 
-登録時にサーバーから送信先への接続確認が行われます。確認するのは名前解決・TCP 接続・TLS 証明書の検証のみで、指定パスへの HTTP リクエストは送りません。URL の形式検証や接続確認で失敗すると、`error.code` は `invalid_input` になり、具体的な原因が `error.reason.kind` に入ります。
+登録時にサーバーから名前解決・TCP 接続・TLS 証明書の検証を行います（HTTP リクエストは送りません）。失敗すると `error.code` は `invalid_input` になり、`error.reason.kind` に原因が入ります。
 
 | `error.reason.kind` | 主な原因と確認点 |
 | --- | --- |
-| `http_destination_invalid` | `https://` でない、URL に認証情報（`user:pass@`）やフラグメント（`#...`）が含まれる、または URL 形式・ホスト名が不正。正しい HTTPS URL を指定する |
-| `http_destination_blocked` | ループバック・プライベート IP・Tailscale などの非公開アドレスに解決された。公開 IP の HTTPS ホストを指定する |
-| `http_destination_unreachable` | 名前解決できない、タイムアウト、またはポートへ接続できない。alpacawork サーバーから対象ホストへ接続できるか確認する |
-| `http_destination_certificate` | TLS 証明書の期限切れ・ホスト名不一致・自己署名など、証明書の検証に失敗した。有効な証明書を設定する |
+| `http_destination_invalid` | `https://` でない、認証情報や `#...` を含む、または URL 形式・ホスト名が不正 |
+| `http_destination_blocked` | ループバック・プライベート IP・Tailscale などの非公開アドレスに解決された |
+| `http_destination_unreachable` | 名前解決できない、タイムアウト、またはポートへ接続できない |
+| `http_destination_certificate` | TLS 証明書の期限切れ・ホスト名不一致・自己署名など |
 
-署名鍵の形式が合わない場合も `error.code` は `invalid_input` になります。`whsec_` で始まり、残りが Base64 デコード時に 24〜64 バイトになるかを確認します。
+署名鍵の形式不正も `invalid_input` になります。`whsec_` の後ろが Base64 デコード時に 24〜64 バイトかを確認します。
 
 ## 送信コードの例
 
@@ -106,18 +94,18 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 配信仕様と再送
 
-- `destinations.send` では、`body` を指定すると `JSON.stringify` した UTF-8 本文として送信され、`Content-Type: application/json`・`Content-Length`・登録済みの認証ヘッダーが付きます。`body` を省略した場合は空の本文で送信され、この場合も `Content-Type: application/json` と `Content-Length: 0` が付きます。
+- `destinations.send` は `body` を JSON の UTF-8 本文として送り、`Content-Type: application/json`・`Content-Length`・登録済みの認証ヘッダーを付けます。`body` 省略時は空本文（`Content-Length: 0`）になります。
 - 1 回の HTTP 送受信の制限時間は 10 秒です。
-- `destinations.send` と `destinations.get` のどちらも、`429`・`500` 以上の応答、名前解決失敗・接続拒否などの再送可能な失敗では、初回を含め最大 3 回、全体で 60 秒まで試行します。再送間隔は通常 1 回目 250 ミリ秒、2 回目 500 ミリ秒で、有効な `Retry-After` があればその値に従います。
-- `destinations.send` で届いたか確認できず `unknown_result`（[操作のエラー](../reference/context.md#操作のエラーalpacaworkerror)）になった場合、alpacawork は自動再送しません。受信側で処理後に `5xx` が返るなどして同じ配信が再送されることもあるため、署名付き配信では再送時も同じ `webhook-id` を維持し（`webhook-timestamp` と `webhook-signature` は各試行ごとに計算し直します）、受信側では `webhook-id` で重複を判定します。
+- `destinations.send` と `destinations.get` は、`429`・`500` 以上、名前解決失敗・接続拒否で初回を含め最大 3 回、全体で 60 秒まで試行します。再送間隔は 250 ミリ秒・500 ミリ秒で、有効な `Retry-After` があれば従います。
+- 届いたか確定できず `unknown_result`（[操作のエラー](../reference/context.md#操作のエラーalpacaworkerror)）になった場合、自動再送しません。署名付き配信では再送時も同じ `webhook-id` を維持し、`webhook-timestamp` と `webhook-signature` は試行ごとに計算し直します。受信側では `webhook-id` で重複を判定します。
 
 ## 受信側での署名検証
 
-受信側には送信先に登録した `whsec_` 付きの共有鍵を設定します。HMAC-SHA256 の鍵には、`whsec_` を除いた部分を Base64 デコードしたバイト列を使います。`webhook-id`、`webhook-timestamp`（Unix 秒）、受け取ったままの生本文を `.` でつないで署名を計算し、`webhook-signature` と照合します。
+受信側には `whsec_` 付きの共有鍵を設定します。`whsec_` を除いた部分を Base64 デコードした鍵で、`${webhook-id}.${webhook-timestamp}.${rawBody}` の HMAC-SHA256 を計算し、`webhook-signature` と照合します。
 
-alpacawork が送る署名は `v1,<Base64の署名>` の 1 つですが、[Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures) では鍵の切り替えなどで空白区切りの複数署名が入ることがあるため、いずれかが一致すれば受け付けます。本文を JSON 解析する前に検証し、検証後に `webhook-id` を記録して二重処理を防ぎます。
+alpacawork が送る署名は `v1,<Base64の署名>` の 1 つですが、[Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures) では空白区切りの複数署名が入ることがあるため、いずれかが一致すれば受け付けます。本文を JSON 解析する前に検証し、検証後に `webhook-id` を記録して二重処理を防ぎます。
 
-次の例は現在時刻の前後 5 分（300 秒）を許容する検証関数と受信サーバーです。
+現在時刻の前後 5 分（300 秒）を許容する検証関数と受信サーバーの例です。
 
 ```js
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -163,4 +151,4 @@ createServer(async (req, res) => {
 }).listen(Number(process.env.PORT ?? 8080), '127.0.0.1');
 ```
 
-このサーバーをインターネットに公開した HTTPS の入口（リバースプロキシなど）の背後に置き、`WEBHOOK_SECRET` に共有鍵を設定して起動します。返した `204` は `destinations.send` の戻り値の `status` に入ります。
+このサーバーをインターネット公開の HTTPS リバースプロキシの背後に置き、`WEBHOOK_SECRET` を設定して起動します。返した `204` は `destinations.send` の戻り値の `status` に入ります。

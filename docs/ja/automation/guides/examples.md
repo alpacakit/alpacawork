@@ -1,12 +1,12 @@
 # 見本のプログラム
 
-よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
+よくある自動化パターンの `main.ts` 全体例です。各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
-画面の AI の札はハンドラーの第 2 引数（`aw`）を使った直接呼び出しを静的に解析して作ります。札に表示するには `ai` と `purpose` を呼び出しのオブジェクトに直接、文字どおりに書きます（フォールバック配列に文字列と変数が混在する場合は静的に読めた名前だけが札に出ます。スプレッド・計算プロパティを含む呼び出しや `ai` を変数で渡す呼び出しは実行できても札が出ず、`purpose` を変数にすると説明なしの札になります）。
+どの見本も特定のプロジェクト（`--under <projectId>`）に登録する前提です。全プロジェクト向け（`--under` なし）にする場合は、`agent.run`・`tasks.createAndRequest`・`coordinator.run` などに `projectId` を明示します。画面の AI の札に `purpose` と `ai` を出す条件は [引数を省略したときの既定値](../reference/context.md#引数を省略したときの既定値) にあります。
 
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
-`condition` で短い指示を除外し、`agent.run` で構造化抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をコード側で行う例です。
+`condition` で短い指示を除き、`agent.run` に抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成をコード側で行う例です。
 
 ```ts
 import type { ConditionHandler, Config, RunHandler } from 'alpacawork';
@@ -90,9 +90,9 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-- 人・CLI・タスク AI が同じ記憶ファイルを同時に書き換えると `folder.put` は `conflict` になるため、上書きを続ける場合は `folder.get` で読み直してから保存し直します。
-- 手順 5 の保存だけが失敗したときの重複作成を防ぎたい場合は、手順 4 の前に `tasks.list({ createdByThis: true, title: TITLE })` で確認します。
-- `tasks.create` と `tasks.request` を分けて書く場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。
+- 同じ記憶ファイルが同時に書き換わると `folder.put` は `conflict` になるため、`folder.get` で読み直してから保存し直します。
+- 手順 5 の保存だけが失敗したときの重複作成を防ぐには、手順 4 の前に `tasks.list({ createdByThis: true, title: TITLE })` で確認します。
+- `tasks.create` と `tasks.request` を分ける場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。
 
 ```ts
 import type { AlpacaworkError } from 'alpacawork';
@@ -118,7 +118,7 @@ try {
 
 ## 見本 2: 知らせを仕分けして必要なときだけタスクにする
 
-`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや使う AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`agent.run` と `tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
+`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、スキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内のため、AI の返答を 1 行に整えて渡します。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -174,12 +174,12 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-- `tasks.createAndRequest` の `ai: reply.task.owner` は実行時に有効な書き方ですが、`ai` を変数で渡しているため、画面の AI の札にはこのタスク依頼（`purpose` を書いていても）は抽出されません。
-- コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext` の行・`data.coordinator`・プロンプトの 1 文を省きます。
+- `ai: reply.task.owner` のように `ai` を変数で渡す呼び出しは、実行はできますが画面の AI の札には出ません。
+- コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext`・`data.coordinator`・プロンプトの該当文を省きます。
 
 ## 見本 3: コーディネーター役の AI に判断からタスク作成・依頼まで任せる
 
-プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを、画面のコーディネーターと同じように `coordinator.run` へ任せる例です。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`coordinator.run` に `projectId` を明示しないと `invalid` になります）。
+プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを `coordinator.run` へ任せる例です。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -207,7 +207,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 見本 4: 朝の見回り（既存タスクを読み、必要なときだけ追加で依頼する）
 
-`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
+`tasks.list` で最新の 100 件から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して追加依頼する例です。100 件を超える場合は `nextCursor` で続きを読む処理を加えます。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
