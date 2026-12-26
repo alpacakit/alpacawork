@@ -446,7 +446,7 @@
       "review_send_back_goes_current_responsible_with_held_decision_and_reviewed_run": "Una devolución debe ir al responsable actual, con la decisión en pausa y la ejecución revisada",
       "review_submission_carries_no_estimate": "--estimate-minutes no se puede usar al volver a poner resultados en revisión",
       "review_submission_requires_user_requested_task": "Solo una tarea que pidió el usuario se puede volver a poner en revisión",
-      "reviewed_result_and_placement_must_still_be_current": "El resultado o el agente que estabas revisando cambió. Revísalo de nuevo",
+      "reviewed_result_and_placement_must_still_be_current": "El resultado que estabas revisando o el responsable de la tarea cambió. Revísalo de nuevo",
       "reviewed_run_no_longer_conversation_head": "La ejecución revisada ya no es la última ejecución de la conversación",
       "root_use_retry_after_current_operation": "La raíz está en uso. Vuelve a intentarlo cuando termine la operación actual",
       "run_acts_only_own_project_and_run_s_project_was_not_read": "Una ejecución solo puede actuar en su propio proyecto, pero ese proyecto no se leyó",

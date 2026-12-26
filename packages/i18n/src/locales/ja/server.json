@@ -89,6 +89,11 @@
     },
     "withReport": "{{label}}: {{reportTitle}}"
   },
+  "roleName": {
+    "owner": "責任者",
+    "member": "作業者",
+    "agent": "エージェント"
+  },
   "serviceCommands": {
     "alreadyRunning": "alpacawork はすでに稼働中です。",
     "conflict": "保存したサーバーの設定と一致しません。alpacawork setup で修復してください。",
@@ -138,7 +143,7 @@
       "off": "無効",
       "on": "有効",
       "private": "接続先を tailnet 内に限るには Tailscale Serve を使います。",
-      "runs": "起動された担当には alpacawork mcp --run を登録します。Claude Code や Codex の全体設定に登録すると、Run の認証情報を受け取らない担当も、あなたのコーディネーターと同じ範囲にアクセスできます。",
+      "runs": "起動されたエージェントには alpacawork mcp --run を登録します。Claude Code や Codex の全体設定に登録すると、Run の認証情報を受け取らないエージェントも、あなたのコーディネーターと同じ範囲にアクセスできます。",
       "settings": "MCP から、今後の AI の起動に使う設定を保存できます。",
       "verify": "Tailscale の転送設定を確認できませんでした。/mcp に tailnet 内からだけ届くことを確認し、--confirm-private-tailnet を付けてください。"
     },
