@@ -1050,7 +1050,7 @@
       "appSkill": "The skill for using alpacawork",
       "handEdits": "If you edited any of these skills manually, the new version replaces your edits.",
       "targets": "Update targets",
-      "targetsNote": "alpacawork and the skills that come with it move to the new version together. No skill needs updating on its own."
+      "targetsNote": "alpacawork and the skills listed here move to the new version together. Update other skills in Settings, under “Recommended skills”."
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
     "reload": "Reload",

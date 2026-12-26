@@ -49,8 +49,15 @@ export const skillJobItemSchema = z.discriminatedUnion('state', [
   z.object({ name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict(),
 ]);
 const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items.map(item => item.name)).size === items.length;
+/**
+ * What a person pressed: put it on this PC, link it to Claude Code, bring it up to date, or replace bundled files placed
+ * by hand and record them, so updates of alpacawork reach them from then on. Bundled files already there stay as they
+ * are for every press but the last. The job keeps it, since what a job leaves half done does not tell what was asked.
+ */
+export const skillPressSchema = z.enum(['install', 'connect', 'update', 'takeOver']);
+export type SkillPress = z.infer<typeof skillPressSchema>;
 export const skillJobSchema = z.object({
-  id: z.string().min(1), items: z.array(skillJobItemSchema).min(1).max(SKILL_OFFERS.length).refine(uniqueNames), finished: z.boolean(),
+  id: z.string().min(1), press: skillPressSchema, items: z.array(skillJobItemSchema).min(1).max(SKILL_OFFERS.length).refine(uniqueNames), finished: z.boolean(),
 }).strict().refine(job => job.finished === job.items.every(item => item.state === 'done' || item.state === 'failed'));
 export type SkillJob = z.infer<typeof skillJobSchema>;
 export const skillsResponseSchema = z.object({
@@ -63,14 +70,10 @@ export const skillsLatestResponseSchema = z.object({
 }).strict();
 export type SkillsLatestResponse = z.infer<typeof skillsLatestResponseSchema>;
 const bundledNames: ReadonlySet<SkillName> = new Set(SKILL_OFFERS.filter(offer => offer.from.kind === 'bundled').map(offer => offer.name));
-/**
- * `takeOver` replaces bundled skills placed by hand with this release's files and records them, so updates of alpacawork
- * reach them from then on. Without it, bundled files that are already there stay as they are: only the links are made.
- */
 export const skillInstallRequestSchema = z.object({
+  press: skillPressSchema,
   names: z.array(skillNameSchema).min(1).max(SKILL_OFFERS.length).refine(names => new Set(names).size === names.length),
-  takeOver: z.literal(true).optional(),
-}).strict().refine(request => !request.takeOver || request.names.every(name => bundledNames.has(name)), 'Only bundled skills can be taken over');
+}).strict().refine(request => request.press !== 'takeOver' || request.names.every(name => bundledNames.has(name)), 'Only bundled skills can be taken over');
 export type SkillInstallRequest = z.infer<typeof skillInstallRequestSchema>;
 export const skillInstallResponseSchema = z.object({ job: skillJobSchema }).strict();
 /**

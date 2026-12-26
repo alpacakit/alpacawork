@@ -36,7 +36,7 @@ test('unknown and duplicate skill names start no processes and preserve the setu
   const service = new FirstRunSkills({ ...f, run: async (...args) => { calls.push(args); return ''; } });
   t.after(() => service.close());
   for (const names of [['unknown'], ['agent-browser;touch /tmp/no'], ['agent-browser', 'agent-browser'], []])
-    assert.throws(() => service.install({ names }), { status: 400 });
+    assert.throws(() => service.install({ press: 'install', names }), { status: 400 });
   assert.throws(() => skillInstallCommand('unknown'), { status: 400 });
   assert.deepEqual(calls, []);
   assert.deepEqual(new InstalledSkillsStore(f.root).read()!.receipt.skills.map(item => item.name), ['alpacawork']);
@@ -60,10 +60,10 @@ test('selected bundled and repository skills share the update lock; private skil
   const acquired = new Promise<void>(resolve => { locked = resolve; });
   const hold = new InstalledSkillsStore(f.root).session(async () => { locked(); await new Promise<void>(resolve => { releaseLock = resolve; }); });
   await acquired;
-  const accepted = service.install({ names: ['alpacawork-betterquality', 'agent-browser'] }, 'replay-key');
-  assert.equal(service.install({ names: ['alpacawork-betterquality', 'agent-browser'] }, 'replay-key').job.id, accepted.job.id);
-  assert.throws(() => service.install({ names: ['agent-desktop'] }, 'replay-key'), { code: 'idempotency_conflict' });
-  assert.throws(() => service.install({ names: ['agent-desktop'] }), { status: 409 });
+  const accepted = service.install({ press: 'install', names: ['alpacawork-betterquality', 'agent-browser'] }, 'replay-key');
+  assert.equal(service.install({ press: 'install', names: ['alpacawork-betterquality', 'agent-browser'] }, 'replay-key').job.id, accepted.job.id);
+  assert.throws(() => service.install({ press: 'install', names: ['agent-desktop'] }, 'replay-key'), { code: 'idempotency_conflict' });
+  assert.throws(() => service.install({ press: 'install', names: ['agent-desktop'] }), { status: 409 });
   await delay(40); assert.equal(calls.includes('npx'), false, 'the same writer lock blocks external commands');
   releaseLock(); await hold;
   const result = await settled(service);
@@ -77,7 +77,7 @@ test('a conflicting Claude link is preserved and returned as a failed selected r
   const f = await fixture(t); mkdirSync(join(f.home, '.claude/skills/agent-browser'), { recursive: true });
   const marker = join(f.home, '.claude/skills/agent-browser/SKILL.md'); writeFileSync(marker, 'personal content');
   const calls: string[] = [], service = new FirstRunSkills({ ...f, run: async (cmd, args) => { calls.push(args.includes('--list') ? 'probe' : cmd); return ''; } });
-  t.after(() => service.close()); service.install({ names: ['agent-browser'] });
+  t.after(() => service.close()); service.install({ press: 'install', names: ['agent-browser'] });
   const result = await settled(service);
   assert.deepEqual(result.job?.items.map(item => item.state === 'failed' && item.reason), ['link_conflict']);
   assert.equal(calls.includes('npx'), false); assert.equal(readFileSync(marker, 'utf8'), 'personal content');
@@ -110,7 +110,7 @@ test('shutdown cancels a job waiting behind the shared update lock without start
   let started = false;
   const service = new FirstRunSkills({ ...f, run: async (_cmd, args) => { if (!args.includes('--list')) started = true; return ''; } });
   try {
-    service.install({ names: ['agent-browser'] });
+    service.install({ press: 'install', names: ['agent-browser'] });
     await Promise.race([service.close(), delay(500).then(() => { throw new Error('shutdown waited for an unrelated installation'); })]);
     assert.equal(started, false);
   } finally { releaseLock(); await holder; await service.close(); }
@@ -126,7 +126,7 @@ test('listing skills never starts commands, including concurrent reads during an
   const reads = await Promise.all(Array.from({ length: 8 }, () => service.status()));
   assert.equal(calls, 0);
   assert.ok(reads.every(read => read.skills.filter(skill => SKILL_OFFERS.some(offer => offer.name === skill.name && offer.from.kind === 'repo')).every(skill => skill.available === 'unknown')));
-  service.install({ names: ['agent-browser'] });
+  service.install({ press: 'install', names: ['agent-browser'] });
   try {
     const progress = await Promise.race([service.status(), delay(100).then(() => { throw new Error('Progress waited for an installer'); })]);
     assert.equal(progress.job?.finished, false);
@@ -145,7 +145,7 @@ test('a Claude skills folder linked to the shared root exposes the reinstalled s
   const service = new FirstRunSkills({ ...f, run: async () => { writeFileSync(skill, 'updated'); return ''; } });
   t.after(() => service.close());
   assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.claudeLink, 'ok');
-  service.install({ names: ['agent-browser'] });
+  service.install({ press: 'install', names: ['agent-browser'] });
   assert.equal((await settled(service)).job?.items[0]?.state, 'done');
   assert.equal(readFileSync(join(f.home, '.claude/skills/agent-browser/SKILL.md'), 'utf8'), 'updated');
 });
@@ -155,7 +155,7 @@ test('a missing setup skill returns a recovery action for the selected bundled s
   for (const missing of ['files', 'record']) {
     const f = await fixture(t); rmSync(join(f.root, missing === 'files' ? 'alpacawork' : '.alpacawork/installed.json'), { recursive: true });
     const service = new FirstRunSkills({ ...f, locale: () => 'ja', run: async () => { throw new Error('No process is needed'); } });
-    t.after(() => service.close()); service.install({ names: ['alpacawork-betterquality'] });
+    t.after(() => service.close()); service.install({ press: 'install', names: ['alpacawork-betterquality'] });
     const item = (await settled(service)).job!.items[0]!;
     assert.equal(item.state, 'failed');
     assert.ok(item.state === 'failed' && item.detail?.includes('alpacawork setup'));
@@ -168,7 +168,7 @@ test('an installer that writes no files leaves no link, and a broken skill canno
     const f = await fixture(t); mkdirSync(join(f.home, '.claude'));
     if (sharedFolder) symlinkSync(f.root, join(f.home, '.claude/skills'), 'dir');
     const service = new FirstRunSkills({ ...f, run: async () => '' });
-    t.after(() => service.close()); service.install({ names: ['agent-browser'] });
+    t.after(() => service.close()); service.install({ press: 'install', names: ['agent-browser'] });
     assert.equal((await settled(service)).job!.items[0]!.state, 'failed');
     assert.equal(lstatSync(join(f.home, '.claude/skills/agent-browser'), { throwIfNoEntry: false }), undefined);
     symlinkSync(join(f.root, 'agent-browser'), join(f.root, 'agent-browser'), 'dir');
@@ -187,13 +187,13 @@ test('owned links with a missing destination can be reinstalled, while a self li
     if (command !== 'npx') return '';
     calls++; mkdirSync(join(f.root, 'agent-browser')); writeFileSync(join(f.root, 'agent-browser/SKILL.md'), 'synthetic'); return '';
   } });
-  t.after(() => service.close()); service.install({ names: ['agent-browser', 'alpacawork-betterquality'] });
+  t.after(() => service.close()); service.install({ press: 'install', names: ['agent-browser', 'alpacawork-betterquality'] });
   assert.ok((await settled(service)).job!.items.every(item => item.state === 'done'));
   assert.equal(calls, 1);
   rmSync(join(f.root, 'agent-browser'), { recursive: true });
   symlinkSync(join(f.root, 'agent-browser'), join(f.root, 'agent-browser'), 'dir');
   assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.claudeLink, 'conflict');
-  service.install({ names: ['agent-browser'] });
+  service.install({ press: 'install', names: ['agent-browser'] });
   const item = (await settled(service)).job!.items[0]!;
   assert.ok(item.state === 'failed' && item.reason === 'link_conflict');
   assert.equal(calls, 1);
@@ -214,27 +214,27 @@ test('a skill that drives a command installs the command first and counts as ins
   } });
   t.after(() => service.close());
   const browser = async () => (await service.status()).skills.find(skill => skill.name === 'agent-browser')!;
-  service.install({ names: ['agent-browser'] });
+  service.install({ press: 'install', names: ['agent-browser'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.deepEqual(calls, ['npm install --global agent-browser', 'npx agent-browser']);
   assert.equal((await browser()).installedAt, '2026-12-01T00:00:00Z');
   // An update whose command step stops leaves no version, so Settings offers it again, and the row names the step.
-  npmFails = true; service.install({ names: ['agent-browser'] });
+  npmFails = true; service.install({ press: 'install', names: ['agent-browser'] });
   const stopped = (await settled(service)).job!.items[0]!;
   assert.ok(stopped.state === 'failed' && stopped.detail?.startsWith('npm install --global agent-browser:'));
   assert.equal((await browser()).installedAt, null);
   npmFails = false;
   // An installer that fails after placing the files records no version either: the date waits until the row is done.
-  npxFailsAfterPlacing = true; service.install({ names: ['agent-browser'] });
+  npxFailsAfterPlacing = true; service.install({ press: 'install', names: ['agent-browser'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'failed');
   assert.equal((await browser()).installedAt, null);
-  npxFailsAfterPlacing = false; service.install({ names: ['agent-browser'] });
+  npxFailsAfterPlacing = false; service.install({ press: 'install', names: ['agent-browser'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.equal((await browser()).installedAt, '2026-12-01T00:00:00Z');
   rmSync(join(bin, 'agent-browser'));
   assert.equal((await browser()).installed, false, 'the skill alone is not enough');
   // npm that leaves the command where the server cannot run it fails the row before the skill is fetched.
-  npmPlaces = false; calls.length = 0; service.install({ names: ['agent-desktop'] });
+  npmPlaces = false; calls.length = 0; service.install({ press: 'install', names: ['agent-desktop'] });
   const item = (await settled(service)).job!.items[0]!;
   assert.ok(item.state === 'failed' && item.detail?.startsWith('npm install --global agent-desktop:'));
   assert.deepEqual(calls, ['npm install --global agent-desktop']);
@@ -250,11 +250,14 @@ test('files placed by hand stay out of the app\'s updates until they are taken o
   const read = async () => (await service.status()).skills.find(skill => skill.name === name)!;
   assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp], ['missing', false]);
   // Installing again only links it.
-  service.install({ names: [name] });
+  service.install({ press: 'install', names: [name] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp, readFileSync(file, 'utf8')], ['ok', false, 'edited by hand']);
-  service.install({ names: [name], takeOver: true });
+  service.install({ press: 'takeOver', names: [name] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp, readFileSync(file, 'utf8')], ['ok', true, name]);
-  assert.throws(() => service.install({ names: ['agent-browser'], takeOver: true }), { status: 400 });
+  assert.throws(() => service.install({ press: 'takeOver', names: ['agent-browser'] }), { status: 400 });
+  // A damaged installation record leaves the list readable.
+  writeFileSync(join(f.root, '.alpacawork/installed.json'), '{');
+  assert.equal((await read()).updatesWithApp, false);
 });

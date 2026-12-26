@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { SKILL_OFFERS, type SkillJob, type SkillName } from "@alpacawork/contract";
+import { SKILL_OFFERS, type SkillJob, type SkillName, type SkillPress } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
@@ -15,7 +15,7 @@ import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useSkillInstall, useSkillLatest, useSkills } from "@/data/skills";
 import { formatCalendarDate } from "@/domain/time";
-import { deriveSkillsSettingsView, type SkillBulkView, type SkillGroup, type SkillPress, type SkillRowView } from "@/domain/skill-version";
+import { deriveSkillsSettingsView, type SkillBulkView, type SkillGroup, type SkillRowView } from "@/domain/skill-version";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
@@ -46,7 +46,7 @@ export function SkillsSettingsTab() {
   const skillsFailure = useReadFailure(skills);
   const latest = useSkillLatest();
   const { install, start, follow } = useSkillInstall();
-  const started = useRef<SkillPress | null>(null);
+  const started = useRef(false);
   const notifiedJobId = useRef<string | null>(null);
   const [kept, setKept] = useState<ReadonlyMap<SkillName, SkillGroup>>(new Map());
   const [takingOver, setTakingOver] = useState<SkillName | null>(null);
@@ -58,8 +58,8 @@ export function SkillsSettingsTab() {
   // Announce once that what was started here finished with no failures: an installed skill's row moves to another group, out of sight on a phone.
   useEffect(() => {
     if (install.phase !== "finished" || !started.current) return;
-    const press = started.current, { items } = install.job;
-    started.current = null;
+    const { press, items } = install.job;
+    started.current = false;
     if (notifiedJobId.current === install.job.id) return;
     if (!items.every(item => item.state === "done")) return;
     notifiedJobId.current = install.job.id;
@@ -79,23 +79,23 @@ export function SkillsSettingsTab() {
     statuses: skills.data.skills,
     latest: latest.data?.skills ?? null,
     job,
-    sendingNames: install.phase === "sending" ? install.names : null,
+    sending: install.phase === "sending" ? install.asked : null,
     busy: install.phase === "running" || install.phase === "sending" || !!server,
     kept,
   });
 
   const run = (names: SkillName[], press: SkillPress) => {
-    started.current = press;
+    started.current = true;
     setKept(before => new Map([...before, ...view.rows.filter(row => row.status.installed && names.includes(row.offer.name))
       .map(row => [row.offer.name, row.group] as const)]));
-    void start({ names, ...(press === "takeOver" && { takeOver: true }) });
+    void start({ press, names });
   };
-  const press = (row: SkillRowView) => row.press === "takeOver" ? setTakingOver(row.offer.name) : run([row.offer.name], row.press);
+  const press = ({ offer, press }: SkillRowView) => { if (press === "takeOver") setTakingOver(offer.name); else if (press) run([offer.name], press); };
   const update = (names: SkillName[]) => run(names, "update");
 
   return <div data-settings-skills>
     {install.phase === "failed" && <FailureLine
-      text={t(`settings.skills.press.${started.current ?? "update"}.notStarted`)}
+      text={t(`settings.skills.press.${install.press}.notStarted`)}
       detail={problemText(install.error)} />}
     {GROUPS.map(group => {
       const rows = view.rows.filter(row => row.group === group);
@@ -189,10 +189,10 @@ function SkillDetails({ row: { offer, group, status, state, latestAt }, place }:
         <dt>{t("settings.skills.details.source")}</dt>
         <dd>GitHub <a className="inline-link [overflow-wrap:anywhere]" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer">{offer.from.repo}</a></dd>
         {/* A row that is behind says both days itself. */}
-        {latestAt && state !== "behind" && <><dt>{t("settings.skills.details.version")}</dt>
+        {(latestAt || status.installedAt) && state !== "behind" && <><dt>{t("settings.skills.details.version")}</dt>
           <dd><span className={PARTS}>
             {status.installedAt && state !== "current" && <span className="tabular-nums">{t("settings.skills.versions.installed", { version: day(status.installedAt) })}</span>}
-            <span className={cn(status.installedAt && state !== "current" && PARTED)}><LatestLink offer={offer} latestAt={latestAt} /></span>
+            {latestAt && <span className={cn(status.installedAt && state !== "current" && PARTED)}><LatestLink offer={offer} latestAt={latestAt} /></span>}
           </span></dd></>}
       </>}
       {offer.from.kind === "bundled" && state === "absent" && <><dt>{t("settings.skills.details.update")}</dt><dd>{t("settings.skills.standing.withApp")}</dd></>}
@@ -279,9 +279,11 @@ function LatestLink({ offer, latestAt, className }: { offer: SkillRowView["offer
 }
 
 /** How an installed skill stands, beside its name in the row. One that is up to date says so at the row's end instead. */
-function Standing({ row: { offer, status, state, latestAt, incompleteUpdate }, checking }: { row: SkillRowView; checking: boolean }): ReactNode {
+function Standing({ row: { offer, status, state, latestAt, incompleteUpdate, action }, checking }: { row: SkillRowView; checking: boolean }): ReactNode {
   const { t } = useTranslation("panels");
   const day = useDay();
+  // The files are being replaced, so neither the day nor the link read meanwhile says how it stands.
+  if (action.kind === "running") return null;
   if (incompleteUpdate) return <span className={cn(PARTED, "font-medium text-warn")}>{t("settings.skills.versions.incomplete")}</span>;
   switch (state) {
     case "absent": case "current": return null;

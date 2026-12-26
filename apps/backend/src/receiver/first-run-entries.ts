@@ -26,7 +26,7 @@ export const firstRunNodes = [
     screenEndpoint('skills', 'GET', {}, async (_input, context) => skillsResponseSchema.parse(await need(context.skills).status())),
   ], children: [
     defineEntryNode({ name: 'install', description: 'Install selected offered skills', endpoints: [
-      screenEndpoint('install', 'POST', { names: 'required', takeOver: 'optional' }, (input, context) => skillInstallResponseSchema.parse(need(context.skills).install(input, context.opId))),
+      screenEndpoint('install', 'POST', { press: 'required', names: 'required' }, (input, context) => skillInstallResponseSchema.parse(need(context.skills).install(input, context.opId))),
     ] }),
     defineEntryNode({ name: 'latest', description: 'Latest versions of offered repository skills', endpoints: [
       screenEndpoint('latest', 'GET', {}, async (_input, context) => skillsLatestResponseSchema.parse(await need(context.skills).latest())),

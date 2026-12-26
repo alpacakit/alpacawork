@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { problemText } from "@/features/forms/problem-text";
 import { useSkillInstall, useSkills } from "@/data/skills";
+import { isUsable, skillState, type SkillOfferEntry } from "@/domain/skill-version";
 import { FailureLine, StepAction, StepButtons } from "./parts";
 import { SkillOfferText } from "./SkillOfferRow";
 
@@ -39,13 +40,15 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     notify.success(t("skills.done", { count: install.job.items.length }));
     onNext();
   }, [install]);
-  const selectable = (name: SkillName) => { const status = catalog?.skills.find(each => each.name === name); return !!status && canSelectSkill(status); };
+  const statusOf = (name: SkillName) => catalog?.skills.find(each => each.name === name);
+  const selectable = (name: SkillName) => { const status = statusOf(name); return !!status && canSelectSkill(status); };
+  // This step only puts skills in place, so it never asks GitHub how new they are.
+  const stateOf = (offer: SkillOfferEntry) => { const status = statusOf(offer.name); return status ? skillState(status, offer, null) : null; };
   // A row the last job did not finish (waiting, installing or failed) is not done, even when its files are already there.
   // Nor is one that Claude Code cannot see: installing it again links it.
-  const linkOf = (name: SkillName) => catalog?.skills.find(status => status.name === name)?.claudeLink;
-  const done = (name: SkillName) => !!catalog?.skills.find(status => status.name === name)?.installed && linkOf(name) !== "missing"
-    && (job?.items.find(each => each.name === name)?.state ?? "done") === "done";
-  const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && !done(name) && selectable(name));
+  const done = (offer: SkillOfferEntry) => { const state = stateOf(offer); return state !== null && isUsable(state)
+    && (job?.items.find(each => each.name === offer.name)?.state ?? "done") === "done"; };
+  const toInstall = SKILL_OFFERS.filter(offer => ticked.has(offer.name) && !done(offer) && selectable(offer.name)).map(offer => offer.name);
   const showInstall = toInstall.length > 0 || installing;
   const loadingText = t("loading", { ns: "ui" });
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
@@ -54,8 +57,8 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     <ul className="m-0 list-none p-0">
       {SKILL_OFFERS.map(offer => {
         const item = job?.items.find(each => each.name === offer.name);
-        const finished = done(offer.name), status = catalog?.skills.find(each => each.name === offer.name);
-        const standing = status?.claudeLink === "conflict" ? "conflict" : status?.installed && status.claudeLink === "missing" ? "unlinked" : null;
+        const finished = done(offer), state = stateOf(offer);
+        const standing = state === "conflict" || state === "unlinked" ? state : null;
         return <li key={offer.name} data-setup-skill={offer.name} className="group grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 border-b border-line">
           <label className={cn("col-span-2 grid grid-cols-subgrid items-baseline py-3 group-first:pt-0",
             catalog && !finished && !installing && selectable(offer.name) && "cursor-pointer")}>
@@ -89,7 +92,7 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
         ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || installing} className="narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
       {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-next={catalog && !showInstall ? "" : undefined}
         className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
-        disabled={!catalog || installing} onClick={showInstall ? () => void start({ names: toInstall }) : onNext}>
+        disabled={!catalog || installing} onClick={showInstall ? () => void start({ press: "install", names: toInstall }) : onNext}>
         {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("next")}
       </StepAction>}
     </StepButtons>

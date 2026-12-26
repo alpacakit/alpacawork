@@ -16,11 +16,11 @@ function view(over: Partial<Record<SkillName, Partial<SkillStatus>>> = {}, input
   const derived = deriveSkillsSettingsView({
     offers: SKILL_OFFERS, statuses: SKILL_OFFERS.map(each => status(each.name, over[each.name])),
     latest: SKILL_OFFERS.filter(each => each.from.kind === "repo").map(each => ({ name: each.name, latestAt: each.name in latest ? latest[each.name]! : NEW })),
-    job: null, sendingNames: null, busy: false, ...rest,
+    job: null, sending: null, busy: false, ...rest,
   });
   return { ...derived, row: (name: SkillName) => derived.rows.find(row => row.offer.name === name)! };
 }
-const job = (finished: boolean, ...items: SkillJob["items"]): SkillJob => ({ id: "job", finished, items });
+const job = (finished: boolean, ...items: SkillJob["items"]): SkillJob => ({ id: "job", press: "update", finished, items });
 
 describe("skillState", () => {
   const cases: [string, SkillName, Partial<SkillStatus>, string | null, string][] = [
@@ -75,7 +75,7 @@ describe("deriveSkillsSettingsView", () => {
   });
 
   it("follows an update of several from asking to its partial failure", () => {
-    const sending = view({}, { sendingNames: ["agent-browser", "agent-desktop"], busy: true });
+    const sending = view({}, { sending: { press: "update", names: ["agent-browser", "agent-desktop"] }, busy: true });
     expect(sending.bulk).toEqual({ kind: "busy", done: 0, total: 2, progress: 0 });
     expect(sending.row("agent-desktop").action).toEqual({ kind: "waiting" });
     const kept = new Map([["agent-browser", "update"], ["agent-desktop", "update"]] as const);
@@ -90,8 +90,16 @@ describe("deriveSkillsSettingsView", () => {
   it("keeps offering the others while one updates, and leaves a failed install out of the updates", () => {
     expect(view({}, { busy: true, job: job(false, { name: "agent-browser", state: "installing" }) }).bulk)
       .toMatchObject({ kind: "available", disabled: true });
-    const mixed = view({ "agent-browser": { installed: false } }, { job: job(true, { name: "agent-browser", state: "failed", reason: "npm" }) });
+    const mixed = view({ "agent-browser": { installed: false } }, { job: { ...job(true, { name: "agent-browser", state: "failed", reason: "npm" }), press: "install" } });
     expect(mixed.bulk).toMatchObject({ kind: "available", names: ["agent-desktop"] });
     expect(mixed.row("agent-browser")).toMatchObject({ group: "install", press: "install", action: { kind: "retry" } });
+  });
+
+  it("tells a running or failed press by what was pressed, not by the state it left halfway", () => {
+    const placed = { "agent-browser": { claudeLink: "missing" as const, installedAt: null } };
+    expect(view(placed, { busy: true, job: { ...job(false, { name: "agent-browser", state: "installing" }), press: "install" } }).row("agent-browser"))
+      .toMatchObject({ state: "unlinked", press: "install", action: { kind: "running" } });
+    expect(view(placed, { job: { ...job(true, { name: "agent-browser", state: "failed", reason: "npm" }), press: "install" } }).row("agent-browser"))
+      .toMatchObject({ state: "unlinked", press: "install", incompleteUpdate: false, action: { kind: "retry" } });
   });
 });

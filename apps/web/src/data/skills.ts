@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { skillInstallRequestSchema, skillInstallResponseSchema, skillJobSchema, skillsLatestResponseSchema, skillsResponseSchema,
-  type SkillInstallRequest, type SkillJob, type SkillName } from "@alpacawork/contract";
+  type SkillInstallRequest, type SkillJob, type SkillPress } from "@alpacawork/contract";
 import { ApiError, retryOf } from "./client";
 import { workspaceWriteBasis } from "./connection";
 import { useWorkspaceInfo } from "./queries";
@@ -35,9 +35,9 @@ export function useSkillLatest() {
 export type SkillInstall =
   | { phase: "idle" }
   /** Asked, its answer not come yet: nothing else is asked meanwhile. */
-  | { phase: "sending"; names: readonly SkillName[] }
+  | { phase: "sending"; asked: SkillInstallRequest }
   | { phase: "running" | "finished"; job: SkillJob }
-  | { phase: "failed"; error: unknown; names: readonly SkillName[] };
+  | { phase: "failed"; error: unknown; press: SkillPress };
 
 const POLL_MS = 1000;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -69,7 +69,7 @@ export function useSkillInstall() {
         // The job is gone (the server restarted): what it had done stands, the rest did not finish.
         job = read.job?.id === job.id ? read.job : { ...job, finished: true, items: job.items.map(item => item.state === "done" || item.state === "failed"
           ? item : { name: item.name, state: "failed" as const, reason: "other" as const }) };
-      } catch (error) { if (live.current) setInstall({ phase: "failed", error, names: job.items.map(item => item.name) }); return; }
+      } catch (error) { if (live.current) setInstall({ phase: "failed", error, press: job.press }); return; }
     }
     if (live.current && !refreshed) {
       try {
@@ -80,11 +80,10 @@ export function useSkillInstall() {
     if (live.current) setInstall({ phase: "finished", job });
   };
   const start = async (asked: SkillInstallRequest) => {
-    const { names } = asked;
     const same = sent.current && JSON.stringify(sent.current.asked) === JSON.stringify(asked) ? sent.current : null;
     const request = same ?? { asked, opId: crypto.randomUUID() };
     sent.current = request;
-    setInstall({ phase: "sending", names });
+    setInstall({ phase: "sending", asked });
     let job: SkillJob;
     try {
       ({ job } = await api.request("skills/install", skillInstallResponseSchema, undefined,
@@ -95,7 +94,7 @@ export function useSkillInstall() {
       if (!running || !running.success) {
         // Only an answer that never came is sent again as it was; a refusal starts afresh.
         if (retryOf(error) !== "check") sent.current = null;
-        if (live.current) setInstall({ phase: "failed", error, names });
+        if (live.current) setInstall({ phase: "failed", error, press: asked.press });
         return;
       }
       job = running.data;

@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
+import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillNameSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
-import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
+import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore, SkillsRefused } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
 import { installationSkillsRoot } from './setup.js';
 import { ManagedSkillsWriter } from './skills.js';
@@ -20,8 +20,8 @@ const SKILLS_PACKAGE = 'skills@1.8.1';
 class ToolStepFailure extends Error {}
 const sourceUrl = (repo: string) => `https://github.com/${repo}.git`;
 export function skillInstallCommand(raw: unknown, sha?: string): string[] {
-  const { names } = parseInput(skillInstallRequestSchema, { names: [raw] });
-  const offer = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === names[0]);
+  const name = parseInput(skillNameSchema, raw);
+  const offer = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
   if (!offer) throw new Problem(PROBLEM_CODE.invalidInput, 'This skill is bundled');
   const source = sourceUrl(offer.from.repo) + (sha ? `#${sha}` : '');
   return ['--yes', SKILLS_PACKAGE, 'add', source, '--global', '--agent', 'codex', '--skill', offer.name, '--yes', '--json'];
@@ -60,10 +60,14 @@ export class FirstRunSkills {
     return links.some(link => link.action === 'conflict') ? 'conflict' : links.length === 0 ? 'none'
       : links.every(link => link.action === 'keep') ? 'ok' : 'missing';
   }
-  /** The skills an update of alpacawork replaces: those its installation record lists. */
+  /**
+   * The skills an update of alpacawork replaces: those its installation record lists. A damaged record lists none, as
+   * an update refuses to run on it too; the skills stay readable, and a press that needs the record says what is wrong.
+   */
   private recorded(): ReadonlySet<string> {
-    const receipt = statSync(this.root, { throwIfNoEntry: false }) ? new InstalledSkillsStore(this.root).read()?.receipt : null;
-    return new Set(receipt?.skills.map(skill => skill.name));
+    if (!statSync(this.root, { throwIfNoEntry: false })) return new Set();
+    try { return new Set(new InstalledSkillsStore(this.root).read()?.receipt.skills.map(skill => skill.name)); }
+    catch (error) { if (error instanceof SkillsRefused) return new Set(); throw error; }
   }
   async status(): Promise<SkillsResponse> {
     const versions = this.installedVersions.read(), recorded = this.recorded();
@@ -77,7 +81,7 @@ export class FirstRunSkills {
   }
   latest() { return this.repositoryVersions.latest(); }
   install(raw: unknown, opId?: string): { job: SkillJob } {
-    const asked = parseInput(skillInstallRequestSchema, raw), { names } = asked;
+    const asked = parseInput(skillInstallRequestSchema, raw), { press, names } = asked;
     if (opId && this.request?.opId === opId && this.job) {
       if (!isDeepStrictEqual(this.request.asked, asked)) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to another skill selection', undefined,
         { reason: { kind: 'operation_id_has_different_input' } });
@@ -87,10 +91,10 @@ export class FirstRunSkills {
       { reason: { kind: 'skill_installation_running' } });
     if (this.abort.signal.aborted) throw new Problem(PROBLEM_CODE.unavailable, 'Server is closing', undefined,
       { reason: { kind: 'server_closing' } });
-    this.job = { id: randomUUID(), items: names.map(name => ({ name, state: 'waiting' })), finished: false };
+    this.job = { id: randomUUID(), press, items: names.map(name => ({ name, state: 'waiting' })), finished: false };
     this.request = opId ? { opId, asked } : undefined;
     const response = { job: structuredClone(this.job) };
-    this.work = this.perform(this.job, asked.takeOver ?? false).catch(() => {
+    this.work = this.perform(this.job).catch(() => {
       for (let at = 0; at < this.job!.items.length; at++) {
         const item = this.job!.items[at]!;
         if (item.state !== 'done' && item.state !== 'failed') this.job!.items[at] = { name: item.name, state: 'failed', reason: 'other', detail: 'Skill installation could not acquire or use the shared installation lock.' };
@@ -99,7 +103,7 @@ export class FirstRunSkills {
     });
     return response;
   }
-  private async perform(job: SkillJob, takeOver: boolean) {
+  private async perform(job: SkillJob) {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     await new InstalledSkillsStore(this.root).session(async session => {
       for (let at = 0; at < job.items.length; at++) {
@@ -122,7 +126,7 @@ export class FirstRunSkills {
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
             await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 });
             installedAt = [repository.name, revision?.date ?? null];
-          } else if (takeOver || !this.installed(name)) {
+          } else if (job.press === 'takeOver' || !this.installed(name)) {
             // An offer this release carries is copied from it, after the alpacawork skill it adds to.
             const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
             if (bundled && (!session.current?.receipt.skills.some(skill => skill.name === 'alpacawork') ||

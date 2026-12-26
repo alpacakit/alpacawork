@@ -1,9 +1,6 @@
-import { canSelectSkill, type SKILL_OFFERS, type SkillJob, type SkillName, type SkillStatus } from "@alpacawork/contract";
+import { canSelectSkill, type SKILL_OFFERS, type SkillJob, type SkillInstallRequest, type SkillName, type SkillPress, type SkillStatus } from "@alpacawork/contract";
 
 export type SkillOfferEntry = typeof SKILL_OFFERS[number];
-
-/** What a press on a skill does. */
-export type SkillPress = "install" | "connect" | "update" | "takeOver";
 
 /**
  * Where one offered skill stands on this PC. The first that fits, in this order, is the one it is in:
@@ -33,6 +30,9 @@ export function skillState(status: SkillStatus, offer: SkillOfferEntry, latestAt
   return Date.parse(latestAt) > Date.parse(status.installedAt) ? "behind" : "current";
 }
 
+/** Installed where the agents on this PC read it. */
+export const isUsable = (state: SkillState): boolean => state !== "conflict" && state !== "absent" && state !== "unlinked";
+
 /** The one press each state offers. */
 const PRESS: Record<SkillState, SkillPress | null> = {
   conflict: null, absent: "install", unlinked: "connect", unread: null, undated: "update", behind: "update", current: null,
@@ -56,8 +56,8 @@ export type SkillRowView = {
   status: SkillStatus;
   latestAt: string | null;
   state: SkillState;
-  /** What the row's press does, or what is running or failed. */
-  press: SkillPress;
+  /** What the row's press does, or what was pressed while that runs or after it failed; null when there is nothing to press. */
+  press: SkillPress | null;
   failed: SkillRowFailure | null;
   /** An update that failed after clearing the recorded day, so some files may be the new ones and some the old. */
   incompleteUpdate: boolean;
@@ -82,18 +82,19 @@ export function deriveSkillsSettingsView(input: {
   statuses: readonly SkillStatus[];
   latest: readonly { name: SkillName; latestAt: string | null }[] | null;
   job: SkillJob | null;
-  sendingNames: readonly SkillName[] | null;
+  sending: SkillInstallRequest | null;
   busy: boolean;
   kept?: ReadonlyMap<SkillName, SkillGroup>;
 }): SkillsSettingsView {
-  const { offers, statuses, latest, sendingNames, busy, kept } = input;
+  const { offers, statuses, latest, sending, busy, kept } = input;
   const statusByName = new Map(statuses.map(each => [each.name, each]));
   const latestByName = new Map((latest ?? []).map(each => [each.name, each.latestAt]));
   // Asked but not answered yet reads as the job it is about to be; the job before it no longer speaks.
-  const items: SkillJob["items"] = sendingNames
-    ? sendingNames.map((name, index) => ({ name, state: index === 0 ? "installing" as const : "waiting" as const }))
+  const asked = sending?.press ?? input.job?.press ?? null;
+  const items: SkillJob["items"] = sending
+    ? sending.names.map((name, index) => ({ name, state: index === 0 ? "installing" as const : "waiting" as const }))
     : input.job?.items ?? [];
-  const running = busy && items.length > 0 && (sendingNames !== null || !input.job?.finished);
+  const running = busy && items.length > 0 && (sending !== null || !input.job?.finished);
 
   const rows = offers.map((offer): SkillRowView => {
     const status = statusByName.get(offer.name)!, item = items.find(each => each.name === offer.name);
@@ -102,11 +103,11 @@ export function deriveSkillsSettingsView(input: {
     // Refused because of the item still in the way: the state says so.
     const failed: SkillRowFailure | null = item?.state === "failed" && !(state === "conflict" && item.reason === "link_conflict")
       ? { reason: item.reason, ...(item.detail ? { detail: item.detail } : {}) } : null;
-    const press = PRESS[state] ?? (!status.installed ? "install" : offer.from.kind === "repo" ? "update" : "connect");
     const active = running && (item?.state === "installing" || item?.state === "waiting") ? item.state : null;
+    const press = active || failed ? asked : PRESS[state];
     const action: SkillRowAction = active ? { kind: active === "installing" ? "running" : "waiting" }
       : failed ? { kind: "retry", disabled: busy || !canSelectSkill(status) }
-      : PRESS[state] ? { kind: "press", disabled: busy || !canSelectSkill(status) }
+      : press ? { kind: "press", disabled: busy || !canSelectSkill(status) }
       : { kind: "none" };
     const group: SkillGroup = !status.installed ? "install"
       : kept?.get(offer.name) ?? (state === "behind" || press === "update" && (active || failed) ? "update" : "installed");
