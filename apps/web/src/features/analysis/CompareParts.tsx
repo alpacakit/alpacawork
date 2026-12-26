@@ -140,11 +140,11 @@ export function Section({ name, aside, note, info, children }: { name: string; a
   </section>;
 }
 
-/** What an amount of money does not hold, told where the amount is explained: work with no known price is left out, work with no usage on record is told for less. */
-export function CostGaps({ unpriced = 0, unrecorded = 0 }: { unpriced?: number; unrecorded?: number }) {
+/** What an amount of money does not hold, told where the amount is explained: work with no known price is left out, work with no usage on record is told for less. `runs`: the amount is counted by launch. */
+export function CostGaps({ unpriced = 0, unrecorded = 0, runs }: { unpriced?: number; unrecorded?: number; runs?: boolean }) {
   const { t } = useTranslation("analysis");
   if (!unpriced && !unrecorded) return null;
-  return <>{unpriced > 0 && <p>{t("compare.unpriced", { count: unpriced })}</p>}{unrecorded > 0 && <p>{t("compare.unrecorded", { count: unrecorded })}</p>}</>;
+  return <>{unpriced > 0 && <p>{t(runs ? "compare.unpricedRuns" : "compare.unpriced", { count: unpriced })}</p>}{unrecorded > 0 && <p>{t(runs ? "compare.unrecordedRuns" : "compare.unrecorded", { count: unrecorded })}</p>}</>;
 }
 
 /** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */

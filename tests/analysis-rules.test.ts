@@ -76,6 +76,7 @@ test('the totals of every Run reach back past the period, and only the Runs with
   assert.deepEqual(told(day), [[4, 10, 46, 40, 10], [null, 50, 0, 0, 0]]);
   assert.deepEqual(told(week), [[2, 7, 26, 20, 7], [4, 60, 46, 40, 10]]);
   assert.deepEqual(told(month), [[1, 5, 16, 10, 5], [6, 67, 72, 60, 17]]);
+  assert.deepEqual(month.map(({ unpriced, unrecorded }) => [unpriced, unrecorded]), [[0, 0], [0, 1]]);
   assert.equal(outputSpeed(launches.slice(2).map(({ run }) => run), Date.parse('2026-12-26') + 30 * 60_000), 40 / 600);
   assert.equal(outputSpeed([launches[3]!.run], 0), null);
 });

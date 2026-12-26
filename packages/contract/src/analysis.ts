@@ -436,10 +436,12 @@ export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
 /**
  * What every Run started on some days came to. `cost`: at public prices, the Runs without one left out; null when none has one. `outputMs`: the run
  * time of the Runs whose tokens are recorded, which wrote `output`; `runMs` also has the time of the others, those still running included.
+ * `unpriced`, `unrecorded`: the Runs `cost` does not hold, as `analysisUsageCostViewSchema` counts them.
  */
 const usageDays = z.strictObject({
   from: analysisDaySchema, to: analysisDaySchema, /** Whether the record holds the whole of the days. */ complete: z.boolean(),
-  cost: dollars.nullable(), runMs: measurement, tokens: count, output: count, outputMs: measurement,
+  cost: dollars.nullable(), unpriced: count, unrecorded: count,
+  runMs: measurement, tokens: count, output: count, outputMs: measurement,
 });
 const costPart = z.strictObject({ roles: roleCosts, total: dollars });
 /** Every Run started in the period, whatever became of its task; `unpriced` counts those with no price, `unrecorded` those of a minute or more with no usage. */

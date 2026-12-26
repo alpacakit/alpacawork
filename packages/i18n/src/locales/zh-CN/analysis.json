@@ -703,6 +703,8 @@
     },
     "unpriced_other": "金额不含单价不明的 {{count}} 件。",
     "unrecorded_other": "用量记录不完整的 {{count}} 件，实际金额高于显示。",
+    "unpricedRuns_other": "金额不含单价不明的启动 {{count}} 次。",
+    "unrecordedRuns_other": "用量记录不完整的启动 {{count}} 次，实际金额高于显示。",
     "notPlaced": "未在图中显示（已知规模的工作不足10件）：{{models}}",
     "cheaper": "较便宜",
     "dearer": "较贵",

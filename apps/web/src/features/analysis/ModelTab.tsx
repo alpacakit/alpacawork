@@ -67,7 +67,7 @@ function RuleResults({ project, span, size, note }: Place & { size?: string; not
       sort: row => row.adopted === null || !row.decided ? null : row.adopted / row.decided },
   ];
   return <Section name="rules" note={note} info={<><Meanings of={[{ key: "adopted", name: t("rules.adopted") }, { key: "costRun", name: t("rules.costOne") }, { key: "named", name: t("rules.named") }]} />
-    <CostGaps {...read.data?.pages[0]?.counted} /></>}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    <CostGaps runs {...read.data?.pages[0]?.counted} /></>}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
     const page = pagesOf(data, "rule")[0]!, rows = [...page.rows].sort((a, b) => b.totalCost - a.totalCost);
     if (!rows.length) return <p className="text-sm text-muted">{t(size ? "empty.filtered" : "empty.period")}</p>;
     return <>
@@ -234,7 +234,7 @@ function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null 
       cell: row => <span className="-me-1 block rounded-mark px-1 py-0.5" style={{ background: `color-mix(in oklab, var(--color-series-1) ${Math.round(row.roles[role] / most * 55)}%, transparent)` }}>
         {row.roles[role] < 0.01 ? "—" : usd(row.roles[role])}</span> })),
     { key: "total", label: t("compare.total"), sort: (row: Pick<SpendRow, "roles" | "total">) => row.total, cell: (row: Pick<SpendRow, "roles" | "total">) => <b className="font-medium">{usd(row.total)}</b> }];
-    return <Section name="modelSpend" info={<CostGaps unpriced={unpriced} unrecorded={unrecorded} />} aside={rows.length ? `${t("compare.total")} ${usd(total)}` : undefined}>
+    return <Section name="modelSpend" info={<CostGaps runs unpriced={unpriced} unrecorded={unrecorded} />} aside={rows.length ? `${t("compare.total")} ${usd(total)}` : undefined}>
       {rows.length ? <CompareTable label={t("overview.row.modelSpend")} heading={t("overview.metric.model")} columns={columns} rows={rows} rowKey={row => row.name}
         name={row => row.parts === rows.at(-1)?.parts && rest.length ? row.name : <ModelKey name={row.name} />} detail={row => <>
           <CompareTable label={row.name} heading={rest.length && row === rows.at(-1) ? t("overview.metric.model") : t("usage.by.effort")} columns={columns} rows={row.parts} rowKey={part => part.name} name={part => part.name} sort="total" />

@@ -46,11 +46,15 @@ function dayOf({ cost, runMs, tokens, output, outputMs, ...days }: Point, firstD
   return { ...days, cost: cost === null ? null : cost / count, runMs: runMs / count, tokens: tokens / count, output: output / count, outputMs: outputMs / count };
 }
 
-function TotalCharts({ usage: { head, totals, unpriced, unrecorded }, bucket, openList }: { usage: CostUsageView; bucket: Bucket; openList: OpenList }) {
+function TotalCharts({ usage: { head, totals }, bucket, openList }: { usage: CostUsageView; bucket: Bucket; openList: OpenList }) {
   const { t } = useTranslation("analysis");
   const points = totals[bucket];
   // One day says little of how much is done: beside the days stands the last week's day on average, against the week before.
   const [before, now] = (bucket === "day" ? totals.week.map(week => dayOf(week, head.firstDay)) : points).slice(-2) as [Point, Point];
+  // What is drawn and the two compared both end on the last day, so the longer of them holds the Runs of the other.
+  const missed = (key: "unpriced" | "unrecorded") =>
+    Math.max(...[points, [before, now]].map(shown => shown.reduce((sum, point) => sum + point[key], 0)));
+  const unpriced = missed("unpriced"), unrecorded = missed("unrecorded");
   const metric = (kind: TrendMetric<Point>["kind"], name: string, value: ListValue, read: TrendMetric<Point>["read"], more?: Partial<TrendMetric<Point>>): TrendMetric<Point> =>
     ({ kind, name, read, color: colors.total, bars: true, write: amount => format(kind, amount),
       list: at => read(points[at]!) ? { set: "used", value, from: points[at]!.from, to: points[at]!.to } : null, ...more });
@@ -59,7 +63,7 @@ function TotalCharts({ usage: { head, totals, unpriced, unrecorded }, bucket, op
     open={entry => { if ("set" in entry) openList({ set: entry.set, value: entry.value, group: null, member: null, days: { from: entry.from, to: entry.to } }); }}
     metrics={[
       metric("money", t("overview.layer.cost"), "cost", point => point.cost,
-        { info: (unpriced > 0 || unrecorded > 0) && <CostGaps unpriced={unpriced} unrecorded={unrecorded} /> }),
+        { info: (unpriced > 0 || unrecorded > 0) && <CostGaps runs unpriced={unpriced} unrecorded={unrecorded} /> }),
       metric("hours", t("card.runMs"), "runMs", point => point.runMs, { note: t("trend.runMsNote") }),
       metric("tokens", t("usage.tokens"), "tokens", point => point.tokens),
       metric("speed", t("trend.speed"), "outputSpeed", point => point.outputMs ? point.output / point.outputMs * 1000 : null, { note: t("trend.speedNote"), color: colors.good, bars: false }),

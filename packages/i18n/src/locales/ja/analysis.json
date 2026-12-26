@@ -703,6 +703,8 @@
     },
     "unpriced_other": "単価不明の {{count}}件は金額に含みません。",
     "unrecorded_other": "使用量の記録が不完全な {{count}}件は、実際の金額より低く表示しています。",
+    "unpricedRuns_other": "単価不明の起動 {{count}}回は金額に含みません。",
+    "unrecordedRuns_other": "使用量の記録が不完全な起動 {{count}}回は、実際の金額より低く表示しています。",
     "notPlaced": "図にないモデル（規模の分かる仕事が10件未満）: {{models}}",
     "cheaper": "割安",
     "dearer": "割高",

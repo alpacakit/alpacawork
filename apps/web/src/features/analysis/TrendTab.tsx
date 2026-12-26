@@ -215,7 +215,7 @@ function ModelCostRow({ view, trend, openList }: { view: CostUsageView; trend: C
   });
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
-    <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
+    <BlockTitle name="modelCost" info={<CostGaps runs unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
     <Figure label={t("compare.total")} value={usd(view.total)} open={view.total ? () => openList({ set: "used", value: "cost", group: null, member: null }) : undefined} />
     {view.weeks.length > 1 && <Parts items={items.map(item => ({ color: item.color, name: item.name, value: usd(item.total), share: shareOf(item.total, view.total),
       }))} />}

@@ -4,14 +4,17 @@ import { runUsageMs, runUsageTokens, totalTokenCounters } from '@alpacawork/cont
 import type { RunFigures } from './compared-work.js';
 import { accumulatorAt } from './daily-metrics.js';
 import type { FactLaunch } from './facts.js';
+import { usageUnrecorded } from './run-cost.js';
 import type { Slices } from './slices.js';
 import { trendDays } from './trend-days.js';
 
 type Totals = AnalysisUsageCostView['totals'];
 type Sum = Omit<Totals['day'][number], 'from' | 'to' | 'complete'>;
-const none = (): Sum => ({ cost: null, runMs: 0, tokens: 0, output: 0, outputMs: 0 });
+const none = (): Sum => ({ cost: null, unpriced: 0, unrecorded: 0, runMs: 0, tokens: 0, output: 0, outputMs: 0 });
 const add = (sum: Sum, more: Sum) => {
   if (more.cost !== null) sum.cost = (sum.cost ?? 0) + more.cost;
+  sum.unpriced += more.unpriced;
+  sum.unrecorded += more.unrecorded;
   sum.runMs += more.runMs;
   sum.tokens += more.tokens;
   sum.output += more.output;
@@ -19,7 +22,7 @@ const add = (sum: Sum, more: Sum) => {
 };
 
 /** What a Run put out and the time it took for it: a Run with no tokens on record says nothing of the speed. */
-export function runOutput(run: FactLaunch, now: number) {
+function runOutput(run: FactLaunch, now: number) {
   const tokens = runUsageTokens(run);
   return tokens ? { output: tokens.output, outputMs: runUsageMs(run, now) } : { output: 0, outputMs: 0 };
 }
@@ -38,10 +41,11 @@ export function outputSpeed(runs: readonly FactLaunch[], now: number): number | 
 export async function usageTotals(head: AnalysisHead, launches: Iterable<{ day: string; run: FactLaunch }>, figures: RunFigures, now: number, slices: Slices): Promise<Totals> {
   const days = new Map<string, Sum>();
   for (const { day, run } of launches) {
-    const runMs = runUsageMs(run, now), tokens = runUsageTokens(run);
-    // A Run with no tokens on record costs 0 to the other sums; here it says nothing of the price.
-    add(accumulatorAt(days, day, none), { cost: tokens && figures.cost(run), runMs,
-      tokens: tokens ? totalTokenCounters(tokens) : 0, ...runOutput(run, now) });
+    const runMs = runUsageMs(run, now), counters = runUsageTokens(run), tokens = counters ? totalTokenCounters(counters) : 0;
+    // A Run that used no tokens costs 0 to the other sums; here it says nothing of the price.
+    const cost = tokens ? figures.cost(run) : null;
+    add(accumulatorAt(days, day, none), { cost, unpriced: tokens && cost === null ? 1 : 0, unrecorded: usageUnrecorded(run) ? 1 : 0,
+      runMs, tokens, ...runOutput(run, now) });
     if (slices.due) await slices.pause();
   }
   const counted = (bucket: AnalysisBucket) => trendDays(head, bucket).map(point => {
