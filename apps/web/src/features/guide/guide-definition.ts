@@ -210,7 +210,9 @@ export type GuideEntry = {
   /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
   story?: (t: TFunction) => GuideStory;
   minutes?: number;
-  /** What the screen does as the step is put away with its own button: a tour's last step goes back to where it was offered. */
+  /** What the screen does as the step is put away with its own button. A tour goes back to where it was offered both
+   *  as its last look is put away this way, so that its end is said there, and as the end is: the person's own act may
+   *  have put that look away, leaving the screen where it was. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
@@ -327,7 +329,7 @@ function tour(name: GuideTour, { story, intro, ask, wait, open, looks, end }: {
     ...looks.map((look, at): GuideEntry => ({ when: f => f.opened, ...look, phase: name, past: f => cameToNothing(f) || !!look.past?.(f),
       ...at === looks.length - 1 && { leave: showHome } })),
     { id: `${name}-end`, phase: name, part: "input", ...AT_INPUT, align: "end", past: cameToNothing, when: () => true,
-      next: true, nextLabel: finish, ...end },
+      next: true, nextLabel: finish, leave: showHome, ...end },
   ];
 }
 

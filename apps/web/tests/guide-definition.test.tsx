@@ -8,6 +8,8 @@ import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../s
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf } from "../src/features/guide/balloon-frame";
 import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
+import { automationsHome } from "../src/features/automations/place";
+import { useViewStore } from "../src/state/view-store";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
@@ -108,7 +110,12 @@ test("a tour follows what its request made, stays where it is meanwhile, and is 
   expect(tour("automation-wait", { sent: true, made: "A2" }).entry?.id).toBe("automation-open");
   expect(tour("automation-open", { sent: true, made: "A2", opened: true }).entry?.id).toBe("automation-about");
   // Back on the page's own screen, what has changed is said before it is over.
-  expect(advanceGuide(facts({ guide: "automation", stage: { ...started, cursor: "automation-on", seen: ["automation-about", "automation-on"] }, made: "A2" })).entry?.id).toBe("automation-end");
+  const end = advanceGuide(facts({ guide: "automation", stage: { ...started, cursor: "automation-on", seen: ["automation-about", "automation-on"] }, made: "A2" })).entry;
+  expect(end?.id).toBe("automation-end");
+  // The switch turned on puts the last look away with no press, so the end's own button goes back.
+  useViewStore.getState().showAutomations(automationsHome);
+  end?.leave?.();
+  expect(useViewStore.getState().automations).toBeNull();
   const read = { ...started, cursor: "automation-end", seen: ["automation-about", "automation-on", "automation-end"] };
   expect(advanceGuide(facts({ guide: "automation", stage: read, made: "A2", opened: true })).next).toEqual({ stage: "done", read: true });
 });

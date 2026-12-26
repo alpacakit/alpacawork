@@ -13,9 +13,9 @@ export function StoryPicture({ story }: { story: GuideStory }) {
   const { t } = useTranslation("tree");
   const c = TONES.balloon;
   const card = (each: StoryCard, lit = false) => <Box c={c} lit={lit} title={each.title} under={each.note}
-    className="min-w-0 justify-center py-1 [&>span]:max-w-full [&>span]:whitespace-normal" />;
+    className="min-w-0 justify-center px-0.5 py-1 [&>span]:max-w-full [&>span]:whitespace-normal" />;
   const row = (cards: readonly StoryCard[]) => cards.map((each, at) => <Fragment key={at}>{card(each)}</Fragment>);
-  return <div aria-hidden="true" data-guide-story className="w-90 min-w-full max-w-full py-1.5 pr-2 text-xs">
+  return <div aria-hidden="true" data-guide-story className="w-90 min-w-full max-w-full py-1.5 text-xs">
     {"flow" in story ? <div className="flex items-stretch">
       {/* The second step, the AI's proposal, is what is new. */}
       {story.flow.map((step, at) => <Fragment key={step}>

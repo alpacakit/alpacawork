@@ -159,19 +159,22 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
   return <BalloonSurface placed={placed}>
-    {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
-    {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
-    {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
+    {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
-      {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
-          stands a little further apart. */}
-      <p ref={words} className="m-0 flex-1 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
-        <Sentences words={say} />
-      </p>
+      <div className="min-w-0 flex-1">
+        {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
+        {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
+        {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
+        {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
+            stands a little further apart. */}
+        <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
+          <Sentences words={say} />
+        </p>
+        {entry.picture && !again && <PhoneSwipePicture answer={entry.picture(facts)} />}
+      </div>
       <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={t("guide.close")} title={t("guide.close")}
         onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
-    {entry.picture && !again && <PhoneSwipePicture answer={entry.picture(facts)} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
