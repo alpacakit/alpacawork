@@ -216,7 +216,7 @@ for (const width of [1440, 320]) {
       await expect(listed).toHaveCount(titles.length);
       for (const [offset, title] of [...titles].reverse().entries()) {
         await expect(listed.nth(offset)).toContainText(title);
-        await expect(listed.nth(offset).locator('[data-turn-check-counts]')).toBeVisible();
+        await expect(listed.nth(offset).locator('[data-turn-check-counts]').first()).toBeVisible();
       }
       if (after || gaps.length) await expect(report).toHaveCount(0);
       await listed.last().locator('[data-turn-jump]').click();
