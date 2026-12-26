@@ -30,6 +30,12 @@ export function SettingsDialog() {
   </>;
 }
 
+/** Brings a tab, the one chosen or the one the keyboard is on, clear of the row's faded ends. */
+function showTab(row: HTMLElement, tab: Element) {
+  const fade = parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0;
+  bringIntoRow(row, tab, Math.min(fade, Math.max(0, (row.clientWidth - tab.getBoundingClientRect().width) / 2)));
+}
+
 function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "settings" }> }) {
   const { tab: requestedTab = SETTINGS_TABS[0], request, focus } = opening;
   const navigation = useSettingsLeave()!;
@@ -62,14 +68,12 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const tabsMore = useScrollMore(list);
   useEffect(() => {
     const active = list?.querySelector('[data-state="active"]');
-    if (!list || !active) return;
-    const fade = parseFloat(getComputedStyle(list).scrollPaddingInlineStart) || 0;
-    const clear = Math.min(fade, Math.max(0, (list.clientWidth - active.getBoundingClientRect().width) / 2));
-    bringIntoRow(list, active, clear);
+    if (list && active) showTab(list, active);
   }, [list, tab]);
 
   // Translated labels can change the overflow without resizing the row or its active marker.
   const tabList = <TabsList key={i18n.resolvedLanguage} aria-label={t("settings.title")} ref={setList} data-more={tabsMore}
+    onFocus={event => showTab(event.currentTarget, event.target)}
     className="scroll-more-x min-w-0 flex-auto gap-0.5 border-b-0 py-1">
     {SETTINGS_TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
       className={cn(value === "update" && updateMarked
