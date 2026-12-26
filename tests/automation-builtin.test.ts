@@ -387,6 +387,28 @@ async function a1Fixture(t: TestContext) {
   return { flow: f, server: f.server, a1, setWorkerEnabled, post: f.postAuto, runInstruction, readRules, proposalTasks };
 }
 
+test('each standard automation asks for its task when its own trigger fires', async t => {
+  const { flow, post } = await a1Fixture(t);
+  const task = await flow.plan('Work of the past week');
+  const at = new Date().toISOString();
+  const weekly = { kind: 'schedule', scheduledAt: at };
+  const triggers = {
+    'send-back-check': { kind: 'report', action: 'sent_back',
+      task: { id: task, title: 'Sample task', state: 'waiting', userRequested: true, origin: null, projectId: 'P1', parentId: null },
+      title: 'Sent back', description: 'Not what I asked for', descriptionTruncated: false, by: { kind: 'user' } },
+    'weekly-snippet': weekly,
+    'weekly-skill': weekly,
+  };
+  for (const [builtin, event] of Object.entries(triggers)) {
+    const automation = flow.store(store => listBundleAutomations(store.connection, null)).find(each => each.builtin === builtin)!;
+    const { preview } = automationProgramPreviewResultSchema.parse(await post('preview', {
+      automation: automation.id, run: true, syntheticEvent: { ref: 'fired', at, manual: true, ...event },
+    }));
+    assert.equal(preview?.outcome.state, 'done', `${builtin}: ${JSON.stringify(preview?.outcome)}`);
+    assert.deepEqual(preview.operations.filter(op => op.name === 'tasks.createAndRequest').map(op => op.outcome), ['done'], builtin);
+  }
+});
+
 test('instruction-lessons tallies rules in rules.json, keeps preview read-only, marks askedIn after task creation, and creates one review task at 3 counts', async t => {
   const { flow, a1, setWorkerEnabled, post, runInstruction, readRules, proposalTasks } = await a1Fixture(t);
 

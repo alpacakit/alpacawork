@@ -1,36 +1,68 @@
 import type { UiLocale } from '@alpacawork/core/ui-language';
 
 /**
- * The automations offered ready-made and turned off: each one makes a task that asks an AI to do the upkeep, and the
- * task comes back for review. The programs are the smallest ones that work.
+ * The automations offered ready-made and turned off: each one makes tasks that ask an AI to do the upkeep, and those
+ * come back for review. The programs are the smallest ones that work.
  */
 export type SampleWords = { name: string; condition: string; runDetail: string; title: string; instruction: string; summary: string };
+/** `idle`: the summary of a week that left nothing to ask about. */
+type WeeklyWords = SampleWords & { idle: string };
 
 const jsdoc = (summary: string, detail: string) => `/**\n * ${summary}\n *\n * ${detail}\n */`;
 
-function sample(words: Record<UiLocale, SampleWords>, on: string, data: string) {
+function sample<Words extends SampleWords>(words: Record<UiLocale, Words>, on: string, tasksPerRun: number, body: (words: Words) => string) {
   return (locale: UiLocale) => {
-    const { name, condition, runDetail, title, instruction, summary } = words[locale];
+    const { name, condition, runDetail } = words[locale];
     return { name, change: null, files: [{ path: 'main.ts', source: `import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: ${on},
-  limits: { perDay: 3, tasksPerRun: 1 },
+  limits: { perDay: 3, tasksPerRun: ${tasksPerRun} },
 } satisfies Config;
 
 ${jsdoc(condition, runDetail)}
 export const run: RunHandler<typeof config> = async (event, aw) => {
-  const { taskId } = await aw.tasks.createAndRequest({
-    title: ${JSON.stringify(title)},
-    instruction: ${JSON.stringify(instruction)},
-    data: ${data},
-    awaitReview: true,
-  });
-  return { summary: ${JSON.stringify(summary)} + ' ' + taskId };
+${body(words[locale])}
 };
 ` }] };
   };
 }
+
+/** One task about the result that was sent back, in that result's project. */
+const aboutSendBack = ({ title, instruction, summary }: SampleWords) => `  const { taskId } = await aw.tasks.createAndRequest({
+    title: ${JSON.stringify(title)},
+    instruction: ${JSON.stringify(instruction)},
+    data: { task: event.task.id, sentBack: event.description },
+    awaitReview: true,
+  });
+  return { summary: ${JSON.stringify(summary)} + ' ' + taskId };`;
+
+const weeklyProjects = 5;
+/**
+ * One task in each project the past week's work was in: a project's AI reads only its own project's records. Tasks an
+ * automation made do not count, so these do not keep a project going by themselves.
+ */
+const perProject = ({ title, instruction, summary, idle }: WeeklyWords) => `  const since = new Date(Date.parse(event.scheduledAt) - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const projects = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await aw.tasks.list({ since, limit: 100, cursor });
+    for (const task of page.tasks) if (!task.origin) projects.add(task.projectId);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor && projects.size < ${weeklyProjects});
+
+  const taskIds: string[] = [];
+  for (const projectId of [...projects].slice(0, ${weeklyProjects})) {
+    const { taskId } = await aw.tasks.createAndRequest({
+      projectId,
+      title: ${JSON.stringify(title)},
+      instruction: ${JSON.stringify(instruction)},
+      data: { since },
+      awaitReview: true,
+    });
+    taskIds.push(taskId);
+  }
+  return { summary: taskIds.length ? ${JSON.stringify(summary)} + ' ' + taskIds.join(', ') : ${JSON.stringify(idle)} };`;
 
 const weekly = `{ event: 'schedule', where: { cron: '0 9 * * 1' } }`;
 
@@ -60,60 +92,60 @@ export const sendBackCheck = sample({
     title: 'Registrar uma verificação a partir de uma devolução',
     instruction: 'Os dados anexados são um resultado que o usuário devolveu. Escreva uma verificação que teria pegado a falha e registre-a com alpacawork checklist set. Se uma verificação existente já cobre o caso, não mude nada e diga isso.',
     summary: 'Verificação pedida em' },
-}, `{ event: 'report', where: { action: 'sent_back' } }`, `{ task: event.task.id, sentBack: event.description }`);
+}, `{ event: 'report', where: { action: 'sent_back' } }`, 1, aboutSendBack);
 
 export const weeklySnippet = sample({
   en: { name: 'Register the instructions you often send as snippets', condition: 'Every Monday at 9:00.',
-    runDetail: 'An AI reads what you sent and registers the sentences you repeat as snippets.',
+    runDetail: 'In each project with new tasks that week (up to 5), an AI reads what you sent and registers the sentences you repeat as snippets.',
     title: 'Register often sent instructions as snippets',
-    instruction: 'Read the instructions the user sent in the past week. Register the sentences they repeat as snippets with alpacawork snippet set, skipping ones already registered.',
-    summary: 'Asked for snippets in' },
+    instruction: 'Read the instructions the user sent in this project in the past week. Register the sentences they repeat as snippets with alpacawork snippet set, skipping ones already registered.',
+    summary: 'Asked for snippets in', idle: 'No project had new tasks in the past week, so nothing was asked.' },
   ja: { name: 'よく送る指示をスニペットに登録', condition: '毎週月曜 9:00',
-    runDetail: '送った指示を AI が読み、繰り返し使っている文をスニペットに登録します。',
+    runDetail: 'この1週間にタスクができたプロジェクトごとに（5件まで）、送った指示を AI が読み、繰り返し使っている文をスニペットに登録します。',
     title: 'よく送る指示をスニペットに登録する',
-    instruction: 'この1週間に利用者が送った指示を読み、繰り返し使っている文を alpacawork snippet set でスニペットに登録してください。登録済みの文は足さないでください。',
-    summary: 'スニペットの登録を頼みました：' },
+    instruction: 'この1週間にこのプロジェクトで利用者が送った指示を読み、繰り返し使っている文を alpacawork snippet set でスニペットに登録してください。登録済みの文は足さないでください。',
+    summary: 'スニペットの登録を頼みました：', idle: 'この1週間にタスクができたプロジェクトが無いため、何も頼んでいません。' },
   'zh-CN': { name: '把常发的指示登记为快捷短语', condition: '每周一 9:00',
-    runDetail: 'AI 读取你发过的指示，把反复使用的句子登记为快捷短语。',
+    runDetail: '在过去一周有新任务的每个项目中（最多 5 个），AI 读取你发过的指示，把反复使用的句子登记为快捷短语。',
     title: '把常发的指示登记为快捷短语',
-    instruction: '请读取用户过去一周发送的指示，用 alpacawork snippet set 把反复使用的句子登记为快捷短语。已登记的句子不要重复添加。',
-    summary: '已请求登记快捷短语：' },
+    instruction: '请读取用户过去一周在本项目中发送的指示，用 alpacawork snippet set 把反复使用的句子登记为快捷短语。已登记的句子不要重复添加。',
+    summary: '已请求登记快捷短语：', idle: '过去一周没有项目新增任务，因此没有发出请求。' },
   es: { name: 'Guardar como fragmentos las instrucciones frecuentes', condition: 'Cada lunes a las 9:00.',
-    runDetail: 'La IA lee lo que enviaste y guarda como fragmentos las frases que repites.',
+    runDetail: 'En cada proyecto con tareas nuevas esa semana (hasta 5), la IA lee lo que enviaste y guarda como fragmentos las frases que repites.',
     title: 'Guardar como fragmentos las instrucciones frecuentes',
-    instruction: 'Lee las instrucciones que el usuario envió la semana pasada. Registra como fragmentos las frases que repite con alpacawork snippet set, sin repetir las ya registradas.',
-    summary: 'Fragmentos pedidos en' },
+    instruction: 'Lee las instrucciones que el usuario envió en este proyecto la semana pasada. Registra como fragmentos las frases que repite con alpacawork snippet set, sin repetir las ya registradas.',
+    summary: 'Fragmentos pedidos en', idle: 'Ningún proyecto tuvo tareas nuevas la semana pasada, así que no se pidió nada.' },
   'pt-BR': { name: 'Salvar como trechos as instruções frequentes', condition: 'Toda segunda às 9h.',
-    runDetail: 'A IA lê o que você enviou e salva como trechos as frases que você repete.',
+    runDetail: 'Em cada projeto com tarefas novas na semana (até 5), a IA lê o que você enviou e salva como trechos as frases que você repete.',
     title: 'Salvar como trechos as instruções frequentes',
-    instruction: 'Leia as instruções que o usuário enviou na última semana. Registre como trechos as frases repetidas com alpacawork snippet set, sem repetir as já registradas.',
-    summary: 'Trechos pedidos em' },
-}, weekly, `{ since: event.scheduledAt }`);
+    instruction: 'Leia as instruções que o usuário enviou neste projeto na última semana. Registre como trechos as frases repetidas com alpacawork snippet set, sem repetir as já registradas.',
+    summary: 'Trechos pedidos em', idle: 'Nenhum projeto teve tarefas novas na última semana, então nada foi pedido.' },
+}, weekly, weeklyProjects, perProject);
 
 export const weeklySkill = sample({
   en: { name: 'Turn procedures that worked into skills', condition: 'Every Monday at 9:00.',
-    runDetail: 'An AI reads the finished tasks and writes or updates a skill for a repeated procedure.',
+    runDetail: 'In each project with new tasks that week (up to 5), an AI reads the finished tasks and writes or updates a skill for a repeated procedure.',
     title: 'Turn a procedure that worked into a skill',
-    instruction: 'Read the tasks finished in the past week. When the same procedure was repeated, write it as a skill, or update the skill that covers it, and report what changed.',
-    summary: 'Asked for a skill in' },
+    instruction: 'Read the tasks of this project finished in the past week. When the same procedure was repeated, write it as a skill, or update the skill that covers it, and report what changed.',
+    summary: 'Asked for a skill in', idle: 'No project had new tasks in the past week, so nothing was asked.' },
   ja: { name: 'うまくいった手順をスキルにまとめる', condition: '毎週月曜 9:00',
-    runDetail: '終わったタスクを AI が読み、繰り返している手順をスキルとして作るか直します。',
+    runDetail: 'この1週間にタスクができたプロジェクトごとに（5件まで）、終わったタスクを AI が読み、繰り返している手順をスキルとして作るか直します。',
     title: 'うまくいった手順をスキルにまとめる',
-    instruction: 'この1週間に終わったタスクを読み、同じ手順を繰り返していたら、その手順をスキルとして作るか、今あるスキルを直して、何を変えたか報告してください。',
-    summary: 'スキルの作成を頼みました：' },
+    instruction: 'この1週間にこのプロジェクトで終わったタスクを読み、同じ手順を繰り返していたら、その手順をスキルとして作るか、今あるスキルを直して、何を変えたか報告してください。',
+    summary: 'スキルの作成を頼みました：', idle: 'この1週間にタスクができたプロジェクトが無いため、何も頼んでいません。' },
   'zh-CN': { name: '把行之有效的步骤整理成技能', condition: '每周一 9:00',
-    runDetail: 'AI 读取已完成的任务，为反复执行的步骤创建或修改技能。',
+    runDetail: '在过去一周有新任务的每个项目中（最多 5 个），AI 读取已完成的任务，为反复执行的步骤创建或修改技能。',
     title: '把行之有效的步骤整理成技能',
-    instruction: '请读取过去一周完成的任务。如果同样的步骤反复出现，请把它写成技能，或修改已有的相关技能，并报告改了什么。',
-    summary: '已请求创建技能：' },
+    instruction: '请读取本项目过去一周完成的任务。如果同样的步骤反复出现，请把它写成技能，或修改已有的相关技能，并报告改了什么。',
+    summary: '已请求创建技能：', idle: '过去一周没有项目新增任务，因此没有发出请求。' },
   es: { name: 'Convertir en skills los procedimientos que funcionaron', condition: 'Cada lunes a las 9:00.',
-    runDetail: 'La IA lee las tareas terminadas y crea o actualiza una skill para los procedimientos repetidos.',
+    runDetail: 'En cada proyecto con tareas nuevas esa semana (hasta 5), la IA lee las tareas terminadas y crea o actualiza una skill para los procedimientos repetidos.',
     title: 'Convertir en skill un procedimiento que funcionó',
-    instruction: 'Lee las tareas terminadas la semana pasada. Si se repitió el mismo procedimiento, escríbelo como skill o actualiza la que ya lo cubre, e informa de lo que cambiaste.',
-    summary: 'Skill pedida en' },
+    instruction: 'Lee las tareas de este proyecto terminadas la semana pasada. Si se repitió el mismo procedimiento, escríbelo como skill o actualiza la que ya lo cubre, e informa de lo que cambiaste.',
+    summary: 'Skill pedida en', idle: 'Ningún proyecto tuvo tareas nuevas la semana pasada, así que no se pidió nada.' },
   'pt-BR': { name: 'Transformar em skills os procedimentos que deram certo', condition: 'Toda segunda às 9h.',
-    runDetail: 'A IA lê as tarefas concluídas e cria ou atualiza uma skill para os procedimentos repetidos.',
+    runDetail: 'Em cada projeto com tarefas novas na semana (até 5), a IA lê as tarefas concluídas e cria ou atualiza uma skill para os procedimentos repetidos.',
     title: 'Transformar em skill um procedimento que deu certo',
-    instruction: 'Leia as tarefas concluídas na última semana. Se o mesmo procedimento se repetiu, escreva-o como skill ou atualize a que já o cobre, e informe o que mudou.',
-    summary: 'Skill pedida em' },
-}, weekly, `{ since: event.scheduledAt }`);
+    instruction: 'Leia as tarefas deste projeto concluídas na última semana. Se o mesmo procedimento se repetiu, escreva-o como skill ou atualize a que já o cobre, e informe o que mudou.',
+    summary: 'Skill pedida em', idle: 'Nenhum projeto teve tarefas novas na última semana, então nada foi pedido.' },
+}, weekly, weeklyProjects, perProject);
