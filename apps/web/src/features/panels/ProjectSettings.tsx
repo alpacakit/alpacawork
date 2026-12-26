@@ -98,9 +98,9 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const partNames = { title: t("project.name"), alias: t("project.alias"), summary: t("project.summary"), color: t("project.color"),
     cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
   const differs = (now: unknown, was: unknown) => JSON.stringify(now) !== JSON.stringify(was);
-  const changed = [...new Set((Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part])),
+  const changed = [...(Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part]),
     ...SCOPED_SETTING_KEYS.filter(key => differs(scoped[key], base.draft.scoped[key])).map(settingName)];
-  const status = draftStatus({ saving: isSubmitting, refused: !!issues || form.blocked && !dirty, changed });
+  const status = draftStatus({ saving: isSubmitting, silent: !!issues || form.blocked && !dirty, changed });
   const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start text-warn decoration-current [word-break:auto-phrase]"
     onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
     {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}

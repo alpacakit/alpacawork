@@ -319,6 +319,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   const pending = intent.status === 'pending';
   const uncertain = intent.status === 'unconfirmed';
   const dirty = drafts.size > 0;
+  // A row being named is a change that Discard takes back too; Add makes it one that Save writes.
+  const naming = adding ? workName.trim() : '';
   const discard = () => {
     setDrafts(new Map());
     setRemovals(new Map());
@@ -333,7 +335,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     setName('');
     if (!uncertain) intent.reset();
   };
-  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, tabs: MODEL_DRAFT_TABS, discard });
+  useSettingsDraft({ dirty: dirty || !!naming, busy: pending || !!restoring, tabs: MODEL_DRAFT_TABS, discard });
   const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons, nextWork = editor?.nextWork) => {
     if (!next.size) return discard();
     if (!nextWork) return;
@@ -975,7 +977,7 @@ export function ModelSettings({ project, actions, focus, request }: {
             )}
             {replacing && <span className="text-sm text-warn">{t('models.replacing')}</span>}
             <SettingsActions
-              status={draftStatus({ saving: pending, refused: uncertain || !!failure, changed: [...drafts.values()].map(row => rulePlace(row.key)) })}
+              status={draftStatus({ saving: pending, silent: uncertain || !!failure, changed: [...[...drafts.values()].map(row => rulePlace(row.key)), ...naming ? [naming] : []] })}
               issues={
                 (overLimit || failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
                   <FieldError className="mt-0">
@@ -1027,7 +1029,7 @@ export function ModelSettings({ project, actions, focus, request }: {
                 )
               }
             >
-              <Button variant="outline" disabled={!dirty || pending || uncertain || !!restoring} onClick={discard}>
+              <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
               <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>

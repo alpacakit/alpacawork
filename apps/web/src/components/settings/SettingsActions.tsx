@@ -3,20 +3,23 @@ import { useTranslation } from "react-i18next";
 import { FieldHint } from "@/components/ui/field";
 import { useOfflineShown } from "@/data/reach";
 
-/** How many changed parts the save row names before it counts the rest. */
-const NAMED = 4;
+/** What the save row names before it counts the rest: this many changed parts, in about this many letters. */
+const NAMED = 4, NAMED_LETTERS = 48;
 
 /**
- * How a settings draft stands, in the words every save row uses. `changed` names what Save writes and Discard takes
- * back; `refused`: the row already says why a save did not happen, which is then the one thing it says.
+ * How a settings draft stands, in the words every save row uses. `changed` names what Discard takes back, each name said
+ * once; `silent`: the row says something else instead (why a save did not happen), or there is nothing to say yet.
  */
 export function useDraftStatus() {
   const { t } = useTranslation("panels");
-  return ({ saving, refused = false, changed }: { saving: boolean; refused?: boolean; changed: readonly string[] }): string => {
+  return ({ saving, silent = false, changed }: { saving: boolean; silent?: boolean; changed: readonly string[] }): string => {
     if (saving) return t("settings.personal.saving");
-    if (refused) return "";
+    if (silent) return "";
     if (!changed.length) return t("settings.status.saved");
-    const places = changed.slice(0, NAMED).join(t("settings.status.placeSeparator")), count = changed.length - NAMED;
+    const names = [...new Set(changed)];
+    let letters = 0;
+    const named = names.slice(0, NAMED).filter((name, at) => (letters += name.length) <= NAMED_LETTERS || at === 0);
+    const places = named.join(t("settings.status.placeSeparator")), count = names.length - named.length;
     return count > 0 ? t("settings.status.dirtyMore", { places, count }) : t("settings.status.dirty", { places });
   };
 }

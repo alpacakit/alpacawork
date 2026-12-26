@@ -81,7 +81,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await page.getByRole('tab', { name: 'Models' }).click();
   const unchanged = page.getByRole('button', { name: 'Edit "Default"', exact: true });
   const available = await unchanged.innerText();
-  // The Models tab's bar stands only while there is something to save, or a save just made.
+  // The Models tab's bar stands at all times, and says so once everything is saved.
   await expect(save(page)).toBeDisabled();
   await page.getByRole('button', { name: 'Edit "Coordinator AI"', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');

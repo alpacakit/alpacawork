@@ -186,7 +186,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
     </fieldset>
     {actions && createPortal(<div data-snippet-save>
       {/* A new one with nothing written is not saved yet, and there is nothing to say of it. */}
-      <SettingsActions status={status({ saving: save.isPending, refused: problem?.at === 'form' || !before && !dirty, changed: changed.map(part => t(`settings.snippets.${part}`)) })}
+      <SettingsActions status={status({ saving: save.isPending, silent: problem?.at === 'form' || !before && !dirty, changed: changed.map(part => t(`settings.snippets.${part}`)) })}
         issues={problem?.at === 'form' && <FieldError className="w-full">{problem.text}</FieldError>}>
         <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setProblem(null); write({ ...draft, now: opened }); }}>{t('settings.discard')}</Button>
         <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>

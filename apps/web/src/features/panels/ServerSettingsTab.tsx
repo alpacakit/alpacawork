@@ -46,29 +46,18 @@ function readableSettings(settings?: ServerSettings): settings is ServerSettings
   return Boolean(settings?.hash && !settings.error);
 }
 
-/** Where a part of the draft stands: the AI tab, or General's Advanced options. */
 type ConfigDraft = Pick<ServerDraft, 'agents' | 'limits'>;
-type DraftPlace = "ai" | "advanced";
-/**
- * Each part of config.yaml the draft edits, by the name serve gives it (serverSettingsSchema): the draft field it is
- * drawn in and where that stands. A refused field is shown there, and an unsaved change is named by it.
- */
-const DRAFT_PARTS = {
-  limits: { field: "limits", place: "advanced" },
-  agents: { field: "agents", place: "ai" },
-  agentsText: { field: "agents", place: "ai" },
-} as const satisfies Record<string, { field: keyof ServerDraft; place: DraftPlace }>;
-const PLACE_ORDER: readonly DraftPlace[] = ["ai", "advanced"];
-const partOf = (name: string) => Object.hasOwn(DRAFT_PARTS, name) ? DRAFT_PARTS[name as keyof typeof DRAFT_PARTS] : undefined;
+/** The draft field that holds each part of config.yaml the draft edits, by the name serve gives the part (serverSettingsSchema). */
+const DRAFT_FIELDS: Readonly<Record<string, keyof ConfigDraft>> = { limits: "limits", agents: "agents", agentsText: "agents" };
 /**
  * The draft field a path serve names stands for: a limit by its name, the agents as a
  * whole (their cards say which value). None: said in the save row.
  */
 function draftFieldOf(path: string): FieldPath<ConfigDraft> | null | undefined {
   const [head = "", next, field] = path.split(".");
-  const part = partOf(head);
+  const part = Object.hasOwn(DRAFT_FIELDS, head) ? DRAFT_FIELDS[head] : undefined;
   if (!part) return undefined;
-  if (part.field === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ConfigDraft> : "limits";
+  if (part === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ConfigDraft> : "limits";
   // An agent's command belongs to that card's control, which the AI tab draws from the refused issue itself.
   return field === "command" ? null : "agents";
 }
@@ -80,6 +69,14 @@ function refusedCommands(issues: readonly Issue[], agents: AgentsDraft): AgentDr
     const agent = agents.agents.find(agent => agent.name === name);
     return agent ? [{ agentId: agent.id, field: "command" as const, message: issue.message, path: [name, "command"] }] : [];
   });
+}
+
+/** The agents a draft adds, changes or removes, by name. */
+function changedAgents(before: ConfigDraft["agents"], now: ConfigDraft["agents"]): string[] {
+  if (!before.ok || !now.ok) return [];
+  const was = new Map(before.value.agents.map(agent => [agent.id, agent])), kept = new Set(now.value.agents.map(agent => agent.id));
+  return [...now.value.agents.filter(agent => JSON.stringify(agent) !== JSON.stringify(was.get(agent.id))),
+    ...before.value.agents.filter(agent => !kept.has(agent.id))].map(agent => agent.name);
 }
 
 /** After the tab just shown has drawn. */
@@ -248,21 +245,21 @@ export function ServerDraftProvider({ show, children }: {
 
 /**
  * One action row for the server draft. It stands on the AI tab, all of which it saves; on General, where most settings
- * apply at once, only while the draft has something to say.
+ * apply at once, only while the limits it saves are open or the draft has something to say.
  */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, actions, reload, recovery, saveNotice, save, discard, ready } = useServerDraft();
-  const { isDirty, isSubmitting, isSubmitSuccessful, errors, dirtyFields } = useFormState({ control: form.control });
+  const { form, actions, reload, recovery, saveNotice, save, discard, ready, advancedOpen } = useServerDraft();
+  const { isDirty, isSubmitting, errors, defaultValues } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
   const draftStatus = useDraftStatus();
-  if (!ready || (tab !== "ai" && !isDirty && !recovery && !isSubmitting && !isSubmitSuccessful && !hasIssues)) return null;
+  if (!ready || (tab !== "ai" && !advancedOpen && !isDirty && !recovery && !isSubmitting && !hasIssues)) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
-  const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
-  const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
-  const status = draftStatus({ saving: isSubmitting, refused: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !isDirty,
-    changed: changed.map(placeName) });
+  const { limits, agents } = form.getValues(), was = defaultValues as ConfigDraft;
+  const changed = [...changedAgents(was.agents, agents), ...LIMIT_KEYS.filter(name => !Object.is(limits[name], was.limits[name])).map(name => t(`settings.server.limit.${name}`))];
+  const status = draftStatus({ saving: isSubmitting, silent: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !isDirty,
+    changed });
   return <SettingsFooter data-settings-foot>
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>
       {/* Announced by the refusal's own alert where there is one. */}

@@ -12,5 +12,8 @@ test("the save row names what is unsaved, counts what it has no room for, and gi
   const many = status({ saving: false, changed });
   expect(many).toMatch(/Name.*Color.*Policy.*Fields.*2/);
   expect(many).not.toContain("Location");
-  expect(status({ saving: false, refused: true, changed })).toBe("");
+  // Two changes to one part are one name, and long names leave room for the count.
+  expect(status({ saving: false, changed: ["Color", "Color"] })).toBe(status({ saving: false, changed: ["Color"] }));
+  expect(status({ saving: false, changed: ["Longest name ".repeat(4), "Policy"] })).toMatch(/Longest.*1/);
+  expect(status({ saving: false, silent: true, changed })).toBe("");
 });
