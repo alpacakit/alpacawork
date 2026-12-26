@@ -279,7 +279,7 @@
     "instructions": "AGENTS.md 和 CLAUDE.md",
     "paths": "另外显示的文件和文件夹",
     "pathLabel": "文件或文件夹的路径",
-    "pathPlaceholder": "例如：~/project/AGENTS.md",
+    "pathPlaceholder": "例如：~/project/docs",
     "pathInvalid": "请输入以 / 或 ~/ 开头的路径",
     "addPath": "添加",
     "removePath": "从此分组中移除 {{path}}",
@@ -297,7 +297,10 @@
     "useBuiltin": "“{{name}}”是默认自带的分组，汇集准则、技能等决定 AI 工作方式的内容的变更。",
     "about": "分组的用途",
     "instructionsAbout": "包含的文件",
-    "instructionsProject": "不包含项目内的 AGENTS.md 等文件。如需查看，请在下方添加其路径。"
+    "instructionsIn": {
+      "home": "所有项目共用",
+      "project": "各项目的工作文件夹"
+    }
   },
   "card": {
     "empty": "没有变更",
@@ -320,21 +323,21 @@
   },
   "openScreen": "打开变更历史页面",
   "exclusions": {
-    "title": "从变更历史中排除的文件",
-    "note": "每行一条，写法与 .gitignore 相同。被排除的文件不会显示在任何分组或“全部变更”中。变更仍会记录，删除该行后会重新显示。",
+    "title": "不在变更历史中显示的文件",
+    "note": "每行一条，写法与 .gitignore 相同。这些文件不会显示在“全部变更”和任何分组中。变更仍会记录，删除该行后会重新显示。",
     "examples": "写法示例",
     "example": {
-      "name": "排除名称以 .tsv 结尾的所有文件",
-      "keep": "即使上面的行会排除 keep.tsv，也仍显示它。如果排除的是整个文件夹，则对其中的文件无效",
-      "folder": "排除名为 cache 的文件夹中的所有内容",
-      "within": "排除任意位置名为 docs 的文件夹中直接包含的 .md 文件",
-      "place": "排除此位置的文件夹中的所有内容。~/ 表示主文件夹，开头的 / 表示磁盘的最上层"
+      "name": "不显示名称以 .tsv 结尾的所有文件",
+      "keep": "即使符合上面的行，也仍显示 keep.tsv。如果指定的是整个文件夹，则对其中的文件无效",
+      "folder": "不显示名为 cache 的文件夹中的所有内容",
+      "within": "不显示任意位置名为 docs 的文件夹中直接包含的 .md 文件",
+      "place": "不显示此位置的文件夹中的所有内容。~/ 表示主文件夹，开头的 / 表示磁盘的最上层"
     },
     "exclude": {
-      "file": "从变更历史中排除此文件",
-      "folder": "从变更历史中排除此技能"
+      "file": "不显示此文件的变更",
+      "folder": "不显示此技能的变更"
     },
-    "done": "已从变更历史中排除 {{name}}",
+    "done": "已不再显示 {{name}} 的变更",
     "undo": "撤销",
     "unsaved": {
       "changed": "规则已先在其他位置更改，你输入的内容尚未保存。",

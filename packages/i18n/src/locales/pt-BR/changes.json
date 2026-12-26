@@ -317,7 +317,7 @@
     "instructions": "AGENTS.md e CLAUDE.md",
     "paths": "Outros arquivos e pastas para mostrar",
     "pathLabel": "Caminho de um arquivo ou pasta",
-    "pathPlaceholder": "Exemplo: ~/project/AGENTS.md",
+    "pathPlaceholder": "Exemplo: ~/project/docs",
     "pathInvalid": "Digite um caminho que comece com / ou ~/",
     "addPath": "Adicionar",
     "removePath": "Tirar {{path}} deste grupo",
@@ -335,7 +335,10 @@
     "useBuiltin": "“{{name}}” é o grupo que já vem pronto: reúne as alterações no que decide como os agentes trabalham, como políticas e skills.",
     "about": "Para que servem os grupos",
     "instructionsAbout": "Arquivos incluídos",
-    "instructionsProject": "Não inclui os AGENTS.md que ficam dentro de um projeto. Para vê-los, adicione o caminho abaixo."
+    "instructionsIn": {
+      "home": "Comuns a todos os projetos",
+      "project": "Pasta de trabalho de cada projeto"
+    }
   },
   "card": {
     "empty": "Nenhuma alteração",
@@ -362,21 +365,21 @@
   },
   "openScreen": "Abrir a tela do histórico de alterações",
   "exclusions": {
-    "title": "Arquivos fora do histórico de alterações",
-    "note": "Um por linha, escritos como em um .gitignore. Eles deixam de aparecer em todos os grupos e em Todas as alterações. Continuam sendo registrados, então ao apagar uma linha voltam a aparecer.",
+    "title": "Arquivos ocultos no histórico de alterações",
+    "note": "Um por linha, escritos como em um .gitignore. Eles não aparecem em Todas as alterações nem em nenhum grupo. Continuam sendo registrados, então ao apagar uma linha voltam a aparecer.",
     "examples": "Exemplos",
     "example": {
-      "name": "Deixa de fora todos os arquivos cujo nome termina em .tsv",
-      "keep": "Mostra keep.tsv mesmo que uma linha acima o deixe de fora. Não tem efeito dentro de uma pasta deixada de fora por inteiro",
-      "folder": "Deixa de fora tudo o que está nas pastas chamadas cache",
-      "within": "Deixa de fora os arquivos .md que estão diretamente em qualquer pasta chamada docs, onde quer que ela esteja",
-      "place": "Deixa de fora tudo o que está na pasta desse caminho. ~/ é a sua pasta pessoal e uma / no início é a raiz do disco"
+      "name": "Oculta todos os arquivos cujo nome termina em .tsv",
+      "keep": "Mostra keep.tsv mesmo que uma linha acima o oculte. Não tem efeito dentro de uma pasta oculta por inteiro",
+      "folder": "Oculta tudo o que está nas pastas chamadas cache",
+      "within": "Oculta os arquivos .md que estão diretamente em qualquer pasta chamada docs, onde quer que ela esteja",
+      "place": "Oculta tudo o que está na pasta desse caminho. ~/ é a sua pasta pessoal e uma / no início é a raiz do disco"
     },
     "exclude": {
-      "file": "Deixar este arquivo fora do histórico de alterações",
-      "folder": "Deixar esta skill fora do histórico de alterações"
+      "file": "Ocultar as alterações deste arquivo",
+      "folder": "Ocultar as alterações desta skill"
     },
-    "done": "{{name}} ficou fora do histórico de alterações",
+    "done": "As alterações de {{name}} não aparecem mais",
     "undo": "Desfazer",
     "unsaved": {
       "changed": "As regras foram alteradas antes em outro lugar, então o que você digitou ainda não foi salvo.",

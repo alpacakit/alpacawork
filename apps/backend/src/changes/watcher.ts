@@ -167,7 +167,7 @@ export class ChangeWatcher {
         }
         const states = await this.copyStates(repository, item, added).catch(() => null);
         for (const [place, files] of states ?? []) {
-          batch.states.push({ copy: item.copy.top, place, target: worktreeTarget(item.copy.top, place), title: basename(place), project: null,
+          batch.states.push({ copy: item.copy.top, place, target: worktreeTarget(item.copy.top, place), title: this.titleOf(place), project: null,
             state: files, files: Object.keys(files).map(path => `${main}/${path}`), at: null, writer: null });
           settle.push(() => item.states.set(place, files));
         }
@@ -281,7 +281,7 @@ export class ChangeWatcher {
       const writer: Writer | null = this.writers.wrote(change.path, change.span)
         ?? (subject.kind === 'skill' && this.deployed(change.path, change.span.to) ? { actor: 'deploy', task: null } : null);
       const key = JSON.stringify([subject, writer]);
-      const held = found.get(key) ?? { ...subject, title: basename(subject.path), at: 0, writer, files: [], spans: [] };
+      const held = found.get(key) ?? { ...subject, title: this.titleOf(subject.path), at: 0, writer, files: [], spans: [] };
       held.at = Math.max(held.at, change.span.to);
       held.files.push({ path: change.path, before: change.before, after: change.after });
       held.spans.push({ path: change.path, span: change.span });
@@ -309,6 +309,10 @@ export class ChangeWatcher {
       files[path] = stat ? `${stat.size}:${stat.mtimeMs}` : '-';
     }
     return states;
+  }
+
+  private titleOf(path: string): string {
+    return this.places.find(place => place.path === path)?.title ?? basename(path);
   }
 
   private projectAt(path: string): string | null {
@@ -343,7 +347,7 @@ export class ChangeWatcher {
         if (spans.length < 50) spans.push({ path: `${top}/${path}`, span });
       }
       const target = worktreeTarget(top, place);
-      batch.states.push({ copy: top, place, target, title: basename(place), project: this.projectAt(repository.main), state: files,
+      batch.states.push({ copy: top, place, target, title: this.titleOf(place), project: this.projectAt(repository.main), state: files,
         files: Object.keys(files).map(path => `${repository.main}/${path}`), at, writer: writer?.by ?? null });
       if (at !== null && !writer) this.lookUpLater({ kind: 'git', target, at, paths: spans, tries: 0 });
     }

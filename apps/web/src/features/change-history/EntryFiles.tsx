@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
@@ -45,13 +46,12 @@ export function EntryFiles({ entry, group, times = false }: {
       </ul>}
       {more > 0 && <p className="m-0 text-xs text-muted">{t("detail.moreFiles", { count: more })}</p>}
       {excluded > 0 && <p data-change-files-excluded className="m-0 text-xs text-muted">{t("detail.excluded", { count: excluded, place: t("group.settings"), setting: t("exclusions.title") })}</p>}
-      {entry.target.kind === "skill" && files.length > 0 && <ExcludeButton path={entry.target.id} holds="folder" />}
     </div>
   );
 }
 
 /** Leaves a file, or a skill's folder, out of the change history by a rule of its own, which can be taken back. */
-function ExcludeButton({ path, holds }: { path: string; holds: "file" | "folder" }) {
+export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "folder" }) {
   const { t } = useTranslation("changes");
   const edit = useChangeExclusionsEdit(), rule = exclusionRule(path, holds);
   const exclude = () => edit.mutate({ rule }, { onSuccess: ({ rules, revision }) => {
@@ -59,8 +59,8 @@ function ExcludeButton({ path, holds }: { path: string; holds: "file" | "folder"
     offerBack("change-excluded", "success", t("exclusions.done", { name: path.split("/").at(-1) }), t("exclusions.undo"),
       () => edit.mutate({ rules: lines.filter((_, at) => at !== lines.lastIndexOf(rule)).join("\n"), expectedRevision: revision }));
   } });
-  return <Button type="button" variant="outline" size="note" data-change-exclude={path} className="self-start" disabled={edit.isPending} onClick={exclude}>
-    {t(`exclusions.exclude.${holds}`)}
+  return <Button type="button" variant="quiet" size="note" data-change-exclude={path} className="-ms-2 flex-none self-start" disabled={edit.isPending} onClick={exclude}>
+    <Icon name="hide" className="size-3.5" />{t(`exclusions.exclude.${holds}`)}
   </Button>;
 }
 
@@ -95,7 +95,7 @@ function FileChange({ file, open, onToggle }: { file: ChangedFile; open: boolean
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
     </DisclosureRow>
     <DisclosureBody open={open} release>
-      <div className="pt-1 pb-3">{diff.patch && <DiffBlock bare text={diff.patch} className="my-0" />}<ExcludeButton path={path} holds="file" /></div>
+      <div className="flex flex-col gap-1 pt-1 pb-3">{diff.patch && <DiffBlock bare text={diff.patch} className="my-0" />}<ExcludeButton path={path} holds="file" /></div>
     </DisclosureBody>
   </div>;
 }

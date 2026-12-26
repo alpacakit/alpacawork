@@ -298,7 +298,7 @@
     "instructions": "AGENTS.md and CLAUDE.md",
     "paths": "More files and folders to show",
     "pathLabel": "Path of a file or folder",
-    "pathPlaceholder": "Example: ~/project/AGENTS.md",
+    "pathPlaceholder": "Example: ~/project/docs",
     "pathInvalid": "Enter a path that starts with / or ~/",
     "addPath": "Add",
     "removePath": "Take {{path}} out of this group",
@@ -316,7 +316,10 @@
     "useBuiltin": "{{name}} is the group that is there from the start: changes to what decides how agents work, such as policies and skills.",
     "about": "What groups are for",
     "instructionsAbout": "Files covered",
-    "instructionsProject": "An AGENTS.md inside a project is not covered. To see one, add its path below."
+    "instructionsIn": {
+      "home": "Shared by all projects",
+      "project": "Each project's working folder"
+    }
   },
   "card": {
     "empty": "No changes",
@@ -341,21 +344,21 @@
   },
   "openScreen": "Open the change history screen",
   "exclusions": {
-    "title": "Files to leave out of the change history",
-    "note": "One per line, written as in a .gitignore. They no longer show in any group or in All changes. They are still recorded, so deleting a line shows them again.",
+    "title": "Files hidden from the change history",
+    "note": "One per line, written as in a .gitignore. They are hidden from All changes and from every group. They are still recorded, so deleting a line shows them again.",
     "examples": "Examples",
     "example": {
-      "name": "Leaves out every file whose name ends in .tsv",
-      "keep": "Shows keep.tsv although a line above leaves it out. It has no effect inside a folder left out as a whole",
-      "folder": "Leaves out everything in folders named cache",
-      "within": "Leaves out the .md files directly in any folder named docs, wherever it is",
-      "place": "Leaves out everything in the folder at this place. ~/ is your home folder, and a leading / is the top of the disk"
+      "name": "Hides every file whose name ends in .tsv",
+      "keep": "Shows keep.tsv although a line above hides it. It has no effect inside a folder hidden as a whole",
+      "folder": "Hides everything in folders named cache",
+      "within": "Hides the .md files directly in any folder named docs, wherever it is",
+      "place": "Hides everything in the folder at this place. ~/ is your home folder, and a leading / is the top of the disk"
     },
     "exclude": {
-      "file": "Leave this file out of the change history",
-      "folder": "Leave this skill out of the change history"
+      "file": "Hide changes to this file",
+      "folder": "Hide changes to this skill"
     },
-    "done": "{{name}} is left out of the change history",
+    "done": "Changes to {{name}} are now hidden",
     "undo": "Undo",
     "unsaved": {
       "changed": "The rules were changed elsewhere first, so what you typed is not saved yet.",

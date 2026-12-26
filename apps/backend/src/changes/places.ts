@@ -7,7 +7,7 @@ import { lstatSync, readFileSync, readdirSync, realpathSync, type BigIntStats, t
 import { opendir } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { hasCode } from '@alpacawork/core';
-import { PERSONAL_INSTRUCTIONS, type ChangeGroupRecord } from '@alpacawork/contract';
+import { PERSONAL_INSTRUCTIONS, PROJECT_INSTRUCTIONS, type ChangeGroupRecord } from '@alpacawork/contract';
 import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import { PROJECT_SKILL_FOLDERS } from '../runs/conditions.js';
 
@@ -64,8 +64,8 @@ export function canonicalPath(path: string): string {
   return slashed(copy && copy.main !== copy.top ? join(copy.main, relative(copy.top, real)) : real);
 }
 
-/** What a place holds: skills, each its own folder in it; one skill; or files someone named. */
-export type Place = { path: string; holds: 'skills' | 'skill' | 'files' };
+/** What a place holds: skills, each its own folder in it; one skill; or files someone named. `title` is what the history calls it where its own name says too little. */
+export type Place = { path: string; holds: 'skills' | 'skill' | 'files'; title?: string };
 export type PlaceEnvironment = { home: string; projects: readonly string[] };
 
 /** A skills folder, and each skill in it that a link leads to elsewhere. */
@@ -87,14 +87,19 @@ const skillFolders = ({ home, projects }: PlaceEnvironment) => [
   ...projects.flatMap(project => PROJECT_SKILL_FOLDERS.map(folder => join(project, folder))),
 ];
 
+/** Every one of them is called CLAUDE.md or AGENTS.md, so its title says whose it is. */
+const instructionPlaces = ({ home, projects }: PlaceEnvironment) => [
+  ...PERSONAL_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(home, path)), holds: 'files', title: `~/${path}` })),
+  ...projects.flatMap(project => PROJECT_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(project, path)), holds: 'files', title: `${basename(project)}/${path}` }))),
+];
+
 const enteredPath = (path: string, home: string) => /^~[/\\]/.test(path) ? join(home, path.slice(2)) : path;
 
 /** Where the files a group shows are. The first place that names a path stands for it. */
 export function groupPlaces(group: { records: readonly ChangeGroupRecord[]; paths: readonly string[] }, environment: PlaceEnvironment): Place[] {
   const places = [
     ...group.records.includes('skill') ? skillFolders(environment).flatMap(skillPlaces) : [],
-    ...group.records.includes('instructions')
-      ? PERSONAL_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(environment.home, path)), holds: 'files' })) : [],
+    ...group.records.includes('instructions') ? instructionPlaces(environment) : [],
     ...group.paths.map((path): Place => ({ path: canonicalPath(enteredPath(path, environment.home)), holds: 'files' })),
   ];
   const named = new Map<string, Place>();

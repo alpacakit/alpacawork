@@ -1,4 +1,4 @@
-import { CHANGE_EXCLUSIONS_LIMIT, CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, PERSONAL_INSTRUCTIONS, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
+import { CHANGE_EXCLUSIONS_LIMIT, CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, PERSONAL_INSTRUCTIONS, PROJECT_INSTRUCTIONS, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -160,8 +160,12 @@ function GroupFields({ group, fresh, edit, onRemoved }: {
           {record === "instructions" ? t("group.instructions") : kindLabel(t, record)}
         </label>
         {record === "instructions" && <HelpTip label={t("group.instructionsAbout")} heading={t("group.instructionsAbout")} trigger={{ "data-change-instructions-about": true }}>
-          <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 font-mono">{PERSONAL_INSTRUCTIONS.map((path) => <li key={path}>~/{path}</li>)}</ul>
-          <p className="mt-2 mb-0">{t("group.instructionsProject")}</p>
+          <dl className="m-0 mt-2 flex flex-col gap-3">
+            {([["home", PERSONAL_INSTRUCTIONS.map((path) => `~/${path}`)], ["project", PROJECT_INSTRUCTIONS]] as const).map(([where, paths]) => <div key={where}>
+              <dt className="font-medium">{t(`group.instructionsIn.${where}`)}</dt>
+              {paths.map((path) => <dd key={path} className="m-0 mt-1 font-mono text-muted">{path}</dd>)}
+            </div>)}
+          </dl>
         </HelpTip>}</span>)}
       </div>
     </fieldset>

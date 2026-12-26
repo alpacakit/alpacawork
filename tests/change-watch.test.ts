@@ -15,7 +15,7 @@ import { addExclusion, readExclusions, setExclusions } from '@alpacawork/backend
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
 import { hasUnreadBefore, listChangeHistory, readChanges, summarizeChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { entryFiles, readEntryFiles } from '@alpacawork/backend/test-dist/changes/entry-files.js';
-import { describePath, holdsSecret, secretText, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
+import { describePath, groupPlaces, holdsSecret, secretText, isUnwatchable } from '@alpacawork/backend/test-dist/changes/places.js';
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { NO_AGENT_CONFIG } from './coordinator-caller.fixture.ts';
@@ -44,18 +44,19 @@ function folders(t: TestContext) {
 }
 
 /** A watcher looked with by hand, so nothing waits for the file system's notices. */
-function watched(t: TestContext) {
+function watched(t: TestContext, projects: (at: ReturnType<typeof folders>) => { id: string; path: string }[] = () => []) {
   const at = folders(t), store = new ControlStore(at.root);
   t.after(() => store.close());
   const group = store.write(db => createGroup(db, { name: 'Tests', paths: [join(at.repo, 'tests')] }));
   const open = () => new ChangeWatcher({ root: at.root, home: at.home,
-    setup: () => ({ groups: store.read(readGroupDefinitions), projects: [] }), state: store.read(readWatchedState),
+    setup: () => ({ groups: store.read(readGroupDefinitions), projects: projects(at) }), state: store.read(readWatchedState),
     unresolved: () => store.read(unresolvedReferences),
     save: async batch => { store.write(db => recordFileChanges(db, batch)); return true; } });
   let watcher = open();
   t.after(() => watcher.close());
   const rows = (id?: number): HistoryEntry[] =>
-    store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id }, held => held.paths)).entries;
+    store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id },
+      held => groupPlaces(held, { home: at.home, projects: projects(at).map(({ path }) => path) }).map(({ path }) => path))).entries;
   return { ...at, store, group, rows, look: () => watcher.sweep(),
     addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths })),
     read: ({ unread }: { unread?: number | null }) => store.write(db => readChanges(db, { marks: [unread!] }, () => [])),
@@ -91,6 +92,19 @@ test('a file outside Git has one row a day, which goes when the file holds again
   write(skill, 'one\n');
   await look();
   assert.deepEqual(rows(), []);
+});
+
+test('the instruction files of a project are in the history, in a repository and outside one', async t => {
+  const { base, look, rows, store, write } = watched(t, ({ base, repo }) => [{ id: 'P1', path: repo }, { id: 'P2', path: join(base, 'plain') }]);
+  mkdirSync(join(base, 'plain'));
+  write('plain/AGENTS.md', 'one\n');
+  await look();
+  write('plain/AGENTS.md', 'two\n');
+  write('repo/CLAUDE.md', 'new\n');
+  write('repo/readme.md', 'not one of them\n');
+  await look();
+  const instructions = store.write(db => createGroup(db, { name: 'Instructions', records: ['instructions'] }));
+  assert.deepEqual(rows(instructions).map(({ target, title }) => [target.kind, title]).sort(), [['file', 'plain/AGENTS.md'], ['git', 'repo/CLAUDE.md']]);
 });
 
 test('a file several changed in a day names each of them, in the order they first did', async t => {
