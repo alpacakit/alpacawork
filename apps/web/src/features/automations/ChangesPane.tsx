@@ -7,7 +7,7 @@ import { Seg } from "@/components/ui/tabs";
 import { ChangeHistoryList } from "@/features/change-history/ChangeHistoryList";
 import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
 import { groupEntriesByDay } from "@/features/change-history/grouping";
-import { openChangeHistoryDetailTab } from "@/features/change-history/open";
+import { openViewBeside } from "@/features/inbox/state";
 import { useAutomationChangeSummary, useAutomationChangeVersion } from "./data";
 
 type Part = "made" | "settings";
@@ -67,7 +67,7 @@ function Changes({ automation, scope, empty }: {
   return <>
     {openSeq !== null && <DetailBar back={t("list.back")} onBack={() => setOpenSeq(null)} />}
     <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={openSeq} onOpen={setOpenSeq}
-    onOpenView={openChangeHistoryDetailTab} shownAutomation={automation}
+    onOpenView={openViewBeside} shownAutomation={automation}
     narrowed empty={{ title: empty }} />
   </>;
 }

@@ -7,6 +7,7 @@ import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, typ
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
+import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
@@ -17,6 +18,8 @@ import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, u
 
 import { activateDeskTab, changeDeskTab, showDeskHistoryFrom, useDeskTabs } from "./desk-tabs";
 import { activatePhoneTab, changePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
+import { besideTab } from "./beside-tab";
+import { openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
@@ -313,6 +316,34 @@ export function showGroupInTab(taskId: string, from: number, group: number) {
 export function openInboxView(taskId: string, view: string) {
   const tab = tabFromView(taskId, "task", view, undefined, isNarrow() ? "phone" : "desk");
   if (tab) openItem(taskId, tab);
+}
+
+/** The task whose own tabs what is opened now joins: the one read, where its tabs are on screen rather than a face's. */
+function hostTask() {
+  const state = useViewStore.getState();
+  return isNarrow() || faceOf(state) === "use" ? storedReaderTask(state) : null;
+}
+
+/** Opens what an address names as a tab of its own, beside what is on screen: the task read, or else the face. */
+export function openViewBeside(view: string) {
+  const task = hostTask();
+  if (task) openInboxView(task, view);
+  else if (besideTab(view)) openBeside(view);
+}
+
+/** Opens the change history at a place beside what is on screen; on its own face it is that face, brought forward. */
+export function openChangesBeside(place: ChangeHistoryPlace) {
+  leaveSettingsFace(() => {
+    if (!hostTask() && useViewStore.getState().changes) openChangeHistory(place);
+    else openViewBeside(changeListAddress(place));
+  });
+}
+
+/** Opens an automation beside what is on screen: as a tab of the task read, or else in the reader's window. */
+export function openAutomationBeside(id: string) {
+  const task = hostTask();
+  if (task) openItem(task, itemTab({ kind: "automation", automationId: id }));
+  else openAutomation(id);
 }
 
 export function showInboxHistory() {

@@ -23,7 +23,7 @@ import { useProjects } from "@/data/queries";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
-import { openItemChangeHistory } from "@/features/change-history/open";
+import { openChangesBeside } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 import { CHECK_LINE, CHECK_WELL } from "@/components/ui/check-look";
 
@@ -263,7 +263,7 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
     <div className="pt-2">
       <Button type="button" variant="quiet" size="note" data-check-change-history
-        onClick={() => openItemChangeHistory({ kind: "check", target: full.id, project: full.project })}
+        onClick={() => openChangesBeside({ kind: "check", target: full.id })}
         className="hang-start [--touch-room-y:--spacing(2)]">
         <Icon name="history" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>

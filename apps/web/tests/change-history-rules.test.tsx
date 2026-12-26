@@ -1,7 +1,7 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
@@ -27,13 +27,12 @@ import {
 } from "../src/features/change-history/grouping";
 import {
   changeHistoryMoved,
-  changeHistorySurfaces,
   changeHistoryValues,
   dayFilterBounds,
   localDayKey,
   readChangeHistory,
 } from "../src/features/change-history/place";
-import { historyLinkFromView, historyLinkView } from "../src/features/change-history/tabs";
+import { besideAddress, besideTab } from "../src/features/inbox/beside-tab";
 import { screenData } from "./fixtures";
 
 function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number }): HistoryEntry {
@@ -73,6 +72,22 @@ test("a group's list shows the user's own changes at once where it is narrowed, 
   expect(fold(true)).toBe("true");
   cleanup();
   expect(fold(false)).toBe("false");
+});
+
+test("a fold of changes reads as unread while one it hides is", async () => {
+  startI18n(); await i18n.changeLanguage("en");
+  const at = new Date(2026, 6, 23, 12).getTime(), own = { actor: "human", at } as const;
+  const fold = (unread: number | null) => {
+    const row = renderList([makeEntry({ seq: 1, ...own }), makeEntry({ seq: 2, ...own, unread })], { group: 1 }).querySelector<HTMLElement>("[data-change-fold] [aria-expanded]")!;
+    const said = () => row.querySelector("[data-unread]") !== null;
+    const before = said();
+    act(() => row.click());
+    const after = said();
+    cleanup();
+    return [before, after];
+  };
+  expect(fold(null)).toEqual([false, false]);
+  expect(fold(2)).toEqual([true, false]);
 });
 
 test("a line says who or what did it, and leaves out the task or automation whose changes are listed", async () => {
@@ -123,7 +138,6 @@ describe("change history URL place rules", () => {
       chQ: "schedule",
       chDay: "2026-12-18",
       chSeq: "42",
-      chView: "deliverable:D71@2?part=diff",
     });
     const place = readChangeHistory(params);
     expect(place).toEqual({
@@ -132,7 +146,6 @@ describe("change history URL place rules", () => {
       q: "schedule",
       day: "2026-12-18",
       seq: 42,
-      view: "deliverable:D71@2?part=diff",
     });
     expect(changeHistoryValues(place)).toEqual([
       ["face", "changes"],
@@ -141,9 +154,7 @@ describe("change history URL place rules", () => {
       ["chQ", "schedule"],
       ["chDay", "2026-12-18"],
       ["chSeq", "42"],
-      ["chView", "deliverable:D71@2?part=diff"],
     ]);
-    expect(changeHistorySurfaces(place)).toEqual(["changes-view:deliverable:D71@2?part=diff"]);
 
     const invalid = readChangeHistory(
       new URLSearchParams({
@@ -151,11 +162,9 @@ describe("change history URL place rules", () => {
         chKind: "unknown",
         chDay: "2026-02-31",
         chSeq: "0",
-        chView: "T1/file.md",
       }),
     );
     expect(invalid).toEqual({});
-    expect(changeHistorySurfaces(invalid)).toEqual([]);
   });
 
   test("distinguishes history steps from in-place filter and row expansion edits", () => {
@@ -163,16 +172,8 @@ describe("change history URL place rules", () => {
     expect(changeHistoryMoved({}, null)).toBe(true);
     // Filter edits and row expansion replace current history entry.
     expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today", seq: 10 })).toBe(false);
-    // Narrowing to an item or switching detail tabs is a step.
+    // Narrowing to an item is a step.
     expect(changeHistoryMoved({}, { target: "K18" })).toBe(true);
-    expect(
-      changeHistoryMoved(
-        { view: "check-catalog:P1/K18" },
-        { view: "automation:A14" },
-      ),
-    ).toBe(true);
-    // Closing a detail tab is handled by closeSurface, not a new forward step.
-    expect(changeHistoryMoved({ view: "check-catalog:P1/K18" }, {})).toBe(false);
   });
 
   test("computes half-open local day bounds for presets and calendar dates", () => {
@@ -287,11 +288,11 @@ describe("change history grouping, folding, and pagination", () => {
   });
 
   test("keeps revisions in the same linked tab and different deliverables in separate tabs", () => {
-    const oldVersion = historyLinkFromView("deliverable:D12@3?part=patch");
-    const newVersion = historyLinkFromView("deliverable:D12@4?part=summary");
+    const oldVersion = besideTab("deliverable:D12@3?part=patch");
+    const newVersion = besideTab("deliverable:D12@4?part=summary");
     expect(oldVersion?.id).toBe(newVersion?.id);
-    expect(oldVersion?.id).not.toBe(historyLinkFromView("deliverable:D13")?.id);
-    expect(newVersion && historyLinkView(newVersion)).toBe("deliverable:D12@4?part=summary");
+    expect(oldVersion?.id).not.toBe(besideTab("deliverable:D13")?.id);
+    expect(newVersion && besideAddress(newVersion)).toBe("deliverable:D12@4?part=summary");
   });
 });
 
