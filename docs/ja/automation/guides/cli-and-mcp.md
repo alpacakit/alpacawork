@@ -52,7 +52,12 @@ alpacawork automation run now --automation A2
 alpacawork automation run now --automation A3 --event-file ./event.json
 ```
 
-出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあり、実行が始まった回の完了は `run.number` を `alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"` へ渡して確認します。
+出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあります。実行が始まった回の完了は、出力の `run.number` を渡して確認します。
+
+```sh
+RUN_NUMBER=ここに出力のrun.numberを入れる
+alpacawork automation run get --automation A2 --number "$RUN_NUMBER"
+```
 
 - 無効または削除済みの自動化は `conflict` になります。
 - `schedule` 以外のトリガーで `--event` も `--event-file` も省略すると入力エラー（`invalid_input`）になります。`--event-file` に渡す JSON の形式は [トリガーと event](../reference/triggers.md) にあります。
@@ -68,8 +73,8 @@ alpacawork setup --mcp on
 
 有効にすると、MCP クライアントは次のいずれかで接続できます。
 
-- HTTP: `http://127.0.0.1:5499/mcp`（別の PC からは [リモート接続の設定](remote-connection.md) で設定した HTTPS アドレスの `/mcp`）へ `POST` する
-- 標準入出力の中継: `alpacawork mcp` を起動する
+- HTTP: クライアントの MCP 設定の接続先 URL に `http://127.0.0.1:5499/mcp`（別の PC からは [リモート接続の設定](remote-connection.md) で設定した HTTPS アドレスの `/mcp`）を指定する
+- 標準入出力の中継: クライアントの MCP 設定で、起動コマンドに `alpacawork`、引数に `mcp` を指定する
 
 ### 公開ツールと呼び出し方
 
@@ -102,7 +107,7 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 ### MCP からは使えないコマンド
 
-外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。これらは自分の端末から CLI または画面で実行します。
+外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。これらは自分の端末の CLI で実行します（`run now`・`try`・`enable`・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
 - `automation run now`

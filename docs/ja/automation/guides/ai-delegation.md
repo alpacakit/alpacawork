@@ -64,7 +64,9 @@ AI が作成・依頼したタスクも `limits.tasksPerRun` に数えられ、�
 
 ## 結果を待って読む
 
-`tasks.createAndRequest`・`tasks.request`・`coordinator.run` は依頼の受付までで返ります。自動化の中でタスクの完了を待って結果を読むときは、`tasks.wait` と `runs.get` を使います。
+`tasks.createAndRequest`・`tasks.request` は依頼の受付までで返り、`coordinator.run` はコーディネーター役の返答まで待ちます（作られたタスクの完了は待ちません）。自動化の中でタスクの完了を待って結果を読むときは、`tasks.wait` と `runs.get` を使います。
+
+外部呼び出し（`signal`）の自動化で、[`config.uses.ai` とフォールバック配列](#configusesai-とフォールバック配列) に定義した `worker` を使ってタスクを依頼する例です。AI が質問したときは答えを待たずに終えます。
 
 ```ts
 const { taskId } = await aw.tasks.createAndRequest({

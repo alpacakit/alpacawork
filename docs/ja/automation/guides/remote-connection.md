@@ -1,34 +1,36 @@
 # リモート接続の設定
 
-別の PC や CI ランナーから、受信 Webhook・SDK・CLI・MCP で alpacawork サーバーへ接続する設定手順です。同じ PC 内から使うときは設定不要です。サーバー全体のインターネット公開はサポート対象外で、Tailscale Serve などの非公開 HTTPS ホストを使います。
+別の PC や CI ランナーから、受信 Webhook・SDK・CLI・MCP で alpacawork サーバーへ接続する設定手順です。同じ PC 内から使うときは設定不要です。サーバー全体のインターネット公開はサポート対象外で、Tailscale Serve などの非公開 HTTPS ホストを使います。GitHub の標準ランナーを使う場合は、先に [CI ランナーと GitHub Webhook の注意点](#ci-ランナーと-github-webhook-の注意点) を確認してください。
 
 ## Tailscale Serve と `--public-host` の設定
 
-1. alpacawork を動かす PC と呼び出し側（別の PC や CI ランナー）を、同じ Tailscale の tailnet に参加させます。
+あらかじめ、alpacawork を動かす PC と呼び出し側（別の PC や CI ランナー）の両方に Tailscale を入れておきます。
+
+1. alpacawork を動かす PC と呼び出し側を、Tailscale の同じネットワーク（tailnet）に参加させます。
 2. alpacawork を動かす PC で `alpacawork workspace url` を実行し、`status` が `'serving'` であることを確認します。
    - `localUrl` と `publicUrl` が両方 `null` のときは、`alpacawork start` でサーバーを起動してからやり直します。
    - `publicUrl` にすでに呼び出し側から接続できる HTTPS URL が出ていれば、手順 5 へ進みます（[スマートフォンで使う](../../remote.md#スマートフォンで使う) を済ませていれば設定済みのことがあります）。
-3. `tailscale serve status` で HTTPS の入口を確認します。無ければ、手順 2 の `localUrl` のポート番号（既定 `5499`）を `PORT` に入れて入口を作ります。Linux では `sudo` が必要なことがあります。
+3. `tailscale serve status` で HTTPS の入口を確認します。すでに HTTPS の入口があり、転送先が手順 2 の `localUrl` なら、そこに出ている URL を手順 4 で使います。無ければ、`localUrl` のポート番号（既定 `5499`）を `PORT` に入れて入口を作ります。Linux では `sudo` が必要なことがあります。
 
-```sh
-PORT=5499
-tailscale serve --bg --https=443 "http://127.0.0.1:${PORT}"
-```
+   ```sh
+   PORT=5499
+   tailscale serve --bg --https=443 "http://127.0.0.1:${PORT}"
+   ```
 
 4. 出力された HTTPS URL から `https://` と末尾の `/` を除いた小文字のホスト名を `alpacawork setup` に渡します（例 `work.example.ts.net`、[コマンド](../../reference.md#コマンド)）。ポート番号があるときはポートも含めます。サーバーが再起動します。
 
-```sh
-alpacawork setup --yes --public-host work.example.ts.net
-```
+   ```sh
+   alpacawork setup --yes --public-host work.example.ts.net
+   ```
 
 5. 呼び出し側へ接続先を渡します。
 
-| 呼び出し方法 | 渡す値 |
-| --- | --- |
-| HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3` を実行して取得した受信 URL |
-| CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 または 4 の HTTPS オリジン（例 `https://work.example.ts.net`） |
+   | 呼び出し方法 | 渡す値 |
+   | --- | --- |
+   | HTTP（`curl`・SDK の `sendHook`） | alpacawork を動かす PC の自分の端末で `alpacawork automation hook get --automation A3` を実行して取得した受信 URL（未作成なら先に [受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) で作る） |
+   | CLI・MCP・SDK の `AlpacaworkClient` | 手順 2 または 4 の HTTPS オリジン（例 `https://work.example.ts.net`） |
 
-設定できたら、呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確認します（CLI が無ければ下の節で入れて試すか、受信 URL へ送って応答を確認します）。
+6. 呼び出し側からつながることを確認します。呼び出し側で `alpacawork --server https://work.example.ts.net automation list` を実行して一覧が返るか確かめます（CLI が無ければ [別の PC から CLI を使う](#別の-pc-から-cli-を使う) の手順で入れて試すか、受信 URL へ送って応答を確認します）。
 
 ## 別の PC から CLI を使う
 

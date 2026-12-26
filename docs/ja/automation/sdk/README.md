@@ -10,7 +10,7 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 ## 必要なもの
 
 - Node.js 22 以上、ESM（`import`）専用です。CommonJS とブラウザは対象外です。
-- 自動化に対応した版の alpacawork サーバーが動いている必要があります。本体の `alpacawork` npm パッケージは不要で、型定義も SDK に含まれます。
+- 自動化に対応した版の alpacawork サーバーが動いている必要があります（`alpacawork automation -h` で使い方が表示されれば対応しています）。本体の `alpacawork` npm パッケージは不要で、型定義も SDK に含まれます。
 
 ## インストール
 
@@ -112,7 +112,10 @@ try {
 }
 ```
 
-時間切れになっても AI の作業は続くため、同じ `taskId` で `tasks.wait` をもう一度呼びます（最初から実行すると別のタスクがもう 1 件できます）。`unknown_result`（送った結果が分からない）のときは、表示された `opId` を `createAndRequest` の第 2 引数 `{ opId }` に渡し、同じ内容で送り直せば二重に作られません（[呼び出し側が送り直すときの重複防止](reference.md#呼び出し側が送り直すときの重複防止)）。すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
+- 時間切れ（`timeout`）になっても AI の作業は続きます。待つだけにするには、例の `({ taskId } = await aw.tasks.createAndRequest(…));` を表示された ID を入れた `taskId = 'T12';` に替えて実行します（最初から実行すると別のタスクがもう 1 件できます）。
+- `unknown_result`（送った結果が分からない）のときは、表示された `opId` を `createAndRequest` の第 2 引数 `{ opId }` に渡し、同じ内容で送り直せば二重に作られません（[呼び出し側が送り直すときの重複防止](reference.md#呼び出し側が送り直すときの重複防止)）。
+
+すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
 
 ### 質問への回答・追加の依頼・`ai` の指定
 
@@ -180,7 +183,7 @@ export const run: RunHandler<typeof config> = async (event) => ({
 });
 ```
 
-準備ができたら、次のコードを `signal.mts` として保存し、`AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.mts` で実行します。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。
+準備ができたら、次のコードを `signal.mts` として保存し、`server` を自分の環境に合わせて `AUTOMATION_ID=A3 DELIVERY_KEY=build-42 node signal.mts` で実行します。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した ID を渡します。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
@@ -225,7 +228,7 @@ console.log({
 
 `AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 URL の作成と送信](../guides/incoming-webhook.md#受信-url-の作成と送信)）へ JSON を送る例です。別の PC や CI から呼ぶときは、先に [リモート接続の設定](../guides/remote-connection.md) を済ませます。
 
-次のコードを `send-hook.mts` として保存し、発行した受信 URL を `ALPACAWORK_HOOK_URL`、出来事ごとに変える文字列を `DELIVERY_KEY` に渡して実行します。手元では `ALPACAWORK_HOOK_URL='…' DELIVERY_KEY=local-1 node send-hook.mts` のように渡し、同じキーの 2 回目は新しく動かず前の結果が返ります。GitHub Actions では `DELIVERY_KEY` に `${{ github.run_id }}-${{ github.run_attempt }}` を渡します。
+次のコードを `send-hook.mts` として保存し、発行した受信 URL を `ALPACAWORK_HOOK_URL`、出来事ごとに変える文字列を `DELIVERY_KEY` に渡して実行します。手元では `ALPACAWORK_HOOK_URL='…' DELIVERY_KEY=local-1 node send-hook.mts` のように渡します。同じキーと同じ `data` を送り直すと新しく動かず前の結果が返ります。GitHub Actions では `DELIVERY_KEY` に `${{ github.run_id }}-${{ github.run_attempt }}` を渡します。
 
 ```ts
 import { sendHook } from '@alpacakit/alpacawork-sdk';

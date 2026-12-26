@@ -2,7 +2,7 @@
 
 よくある自動化パターンの `main.ts` 全体例です。登録の手順は [CLI での作成と更新](cli-workflow.md)、各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
-どの見本も特定のプロジェクト（`--under <projectId>`）に登録する前提です。全プロジェクト向け（`--under` なし）にする場合は、`agent.run`・`tasks.createAndRequest`・`coordinator.run` などに `projectId` を明示します。`uses.ai` の `agent` と `model` は、自分の環境に登録してある AI に置き換えて使います。自動化の「概要」タブの「条件」「実行」の欄に出る、使う AI の表示（AI の札）に `purpose` と `ai` を出す条件は [引数を省略したときの既定値](../reference/context.md#引数を省略したときの既定値) にあります。
+どの見本も特定のプロジェクト（`--under <projectId>`）に登録する前提です。全プロジェクト向け（`--under` なし）で `schedule` または `signal` を使う場合は、`agent.run`・`tasks.createAndRequest`・`coordinator.run` などに `projectId` を明示します（タスクのトリガーではイベントのタスクのプロジェクトが既定になります）。`uses.ai` の `agent` と `model` は、自分の環境に登録してある AI に置き換えて使います。自動化の「概要」タブの「条件」「実行」の欄に出る、使う AI の表示（AI の札）に `purpose` と `ai` を出す条件は [引数を省略したときの既定値](../reference/context.md#引数を省略したときの既定値) にあります。
 
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
@@ -90,7 +90,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-- 同じ記憶ファイルが同時に書き換わると `folder.put` は `conflict` になるため、`folder.get` で読み直してから保存し直します。
+- 同じ記憶ファイルが同時に書き換わると `folder.put` は `conflict` になるため、`folder.get` で読み直し、その内容から集計し直して保存します。
 - 手順 5 の保存だけが失敗したときの重複作成を防ぐには、手順 4 の前に `tasks.list({ createdByThis: true, title: TITLE })` で確認します。
 - `tasks.create` と `tasks.request` を分ける場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。
 
@@ -207,7 +207,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 見本 4: 朝の見回り（既存タスクを読み、必要なときだけ追加で依頼する）
 
-`tasks.list` で最新の 100 件から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して追加依頼する例です。100 件を超える場合は `nextCursor` で続きを読む処理を加えます。
+`tasks.list` で最新の 100 件から、最終更新から 2 日以上たち、いまあなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して追加依頼する例です。100 件を超える場合は `nextCursor` で続きを読む処理を加えます。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -224,7 +224,7 @@ const INSTRUCTION =
 
 /** List tasks waiting on the user over 2 days and request a patrol summary. */
 export const run: RunHandler<typeof config> = async (_event, aw) => {
-  // 1. 新しい順 100 件から、最終更新から 2 日以上あなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
+  // 1. 新しい順 100 件から、最終更新から 2 日以上たち、いまあなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60_000;
   const { tasks } = await aw.tasks.list({ state: ['doing', 'waiting'], limit: 100 });
   const stuck = tasks.filter(t =>

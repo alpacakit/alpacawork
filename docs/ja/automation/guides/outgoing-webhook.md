@@ -4,9 +4,13 @@
 
 ## 送信先の登録
 
-送信先は `config.uses.destinations` に宣言した名前でプロジェクトへ登録します。画面から登録するには、その送信先名を `uses.destinations` に宣言した自動化が先に必要です（宣言した自動化を下書きで登録 → 送信先を登録 → プレビュー・テストの順に進めます）。送信先には alpacawork サーバーから接続できる公開 IP の HTTPS ホストが必要です。ループバック・プライベート IP・Tailscale のアドレス帯は拒否され、リダイレクトは追いません。
+送信先には、alpacawork サーバーから接続できる公開 IP の HTTPS ホストが必要です。ループバック・プライベート IP・Tailscale のアドレス帯は拒否され、リダイレクトは追いません。
 
-署名鍵を付けない場合は画面でも CLI でも登録できます。署名鍵を付ける場合は CLI で登録します。
+送信先は `config.uses.destinations` に宣言した名前でプロジェクトへ登録します。次の順で進めます。
+
+1. 送信先名を `config.uses.destinations` に宣言した自動化を下書きで登録する（[CLI での作成と更新](cli-workflow.md)・例は [送信コードの例](#送信コードの例)）。
+2. 送信先を登録する。署名鍵を付けない場合は画面でも CLI でも登録でき、署名鍵を付ける場合は CLI で登録する。
+3. プレビューとテストを実行する。
 
 ### 画面から登録する（署名鍵なし）
 
@@ -105,7 +109,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 alpacawork が送る署名は `v1,<Base64の署名>` の 1 つですが、[Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures) では空白区切りの複数署名が入ることがあるため、いずれかが一致すれば受け付けます。本文を JSON 解析する前に検証し、検証後に `webhook-id` を記録して二重処理を防ぎます。
 
-現在時刻の前後 5 分（300 秒）を許容する検証関数と受信サーバーの例です。
+現在時刻の前後 5 分（300 秒）を許容する検証関数と受信サーバーの例です。`receiver.mjs` として保存し、インターネット公開の HTTPS リバースプロキシの背後に置いて `WEBHOOK_SECRET='whsec_…' node receiver.mjs` で起動します。この例には処理本体と処理済み `webhook-id` の重複判定が入っていないため、本番では自前の処理と保存先での重複判定を足します。
 
 ```js
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -151,4 +155,4 @@ createServer(async (req, res) => {
 }).listen(Number(process.env.PORT ?? 8080), '127.0.0.1');
 ```
 
-このサーバーをインターネット公開の HTTPS リバースプロキシの背後に置き、`WEBHOOK_SECRET` を設定して起動します。返した `204` は `destinations.send` の戻り値の `status` に入ります。この例には処理済み `webhook-id` の記録が入っていないため、本番では自前の保存先で重複判定を足します。
+返した `204` は `destinations.send` の戻り値の `status` に入ります。

@@ -34,7 +34,7 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
 };
 ```
 
-`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。ほかのトリガーの書き方は [トリガーと event](../reference/triggers.md)、報告と通知の返し方は [結果の届き方](../reference/program.md#結果の届き方) にあります。
+`limits.perDay` と `run` の直前の `/** … */` は必須で、無いと登録が断られます。書き出した `.d.ts` ファイルと変更していない `examples/` は、登録時に自動で除かれます（ファイル数やサイズの上限は [ファイル構成と制約](../reference/program.md#ファイル構成と制約)）。ほかのトリガーの書き方は [トリガーと event](../reference/triggers.md)、報告と通知の返し方は [結果の届き方](../reference/program.md#結果の届き方) にあります。タスクのトリガーは、既定では自動化が作ったタスクを含みません（含めるときは `includeAutomated: true`、[共通の絞り込み](../reference/triggers.md#共通の絞り込み)）。
 
 ## 2. 下書きとして登録する
 
@@ -48,16 +48,35 @@ alpacawork automation new --under P1 --name "確認待ちの一覧" --dir ./my-a
 
 ## 3. プレビューする
 
-手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。定期実行では `--event` を省くと次の予定時刻でプレビューします。出力の `preview` が `null` のときは何も試されていないため、定期実行以外のトリガーでは [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき) に従ってイベントを渡します。`preview.outcome` の `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。
+`config.uses.destinations` に宣言した送信先を使うときは、手順 2 と同じプロジェクトに送信先を登録してからプレビューします（[送信先の登録](outgoing-webhook.md#送信先の登録)）。
+
+手順 2 で控えた `automation.id` を使い、`--run` を付けてプレビューします。出力の `preview` が `null` のときは何も試されていないため、`preview.outcome` の `summary` と `report` で想定どおりかを確かめ、`preview.hash` を控えます。
+
+### 定期実行のとき
+
+`--event` を省くと次の予定時刻でプレビューします。
 
 ```sh
 AUTOMATION_ID=ここに手順2のautomation.idを入れる
 alpacawork automation preview --automation "$AUTOMATION_ID" --run
 ```
 
+### 定期実行以外のとき
+
+まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
+
+```sh
+AUTOMATION_ID=ここに手順2のautomation.idを入れる
+alpacawork automation preview --automation "$AUTOMATION_ID"
+EVENT_REF=ここにevents[]のrefを入れる
+alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVENT_REF"
+```
+
+過去 7 日間に候補が無いときや未保存の `signal` 自動化のときは、イベント JSON をファイルに書いて `--event` の代わりに `--event-file ./event.json` を渡します（書き方は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式)）。
+
 ## 4. テストとして 1 回実行する
 
-控えた `preview.hash` を渡してテスト（`mode: 'trial'`）として 1 回実行します。画面の「実行」と同じ動作で、タスク作成や外部送信がある場合は実際に動きます。
+控えた `preview.hash` を渡してテスト（`mode: 'trial'`）として 1 回実行します。画面の「テスト実行」で「実行」を押したときと同じ動作で、タスク作成や外部送信がある場合は実際に動きます（[プレビューとテストの違い](../reference/program.md#プレビューとテストの違い)）。
 
 ```sh
 PREVIEW_HASH=ここにpreview.hashを入れる
@@ -67,7 +86,7 @@ alpacawork automation try --automation "$AUTOMATION_ID" --preview-hash "$PREVIEW
 `try` は実行の終わりを待たずに返ります。出力の `run.number` を控え、`run.finishedAt` に時刻が入るまで `run get` を繰り返して結果を確認します（画面の「実行履歴」タブでも確認できます）。
 
 ```sh
-RUN_NUMBER=1
+RUN_NUMBER=ここに出力のrun.numberを入れる
 alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
 ```
 
@@ -84,27 +103,13 @@ HASH=ここにautomation.hashを入れる
 alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
-有効にすると、次の予定時刻は `automation get` の `automation.nextAt`（UTC）で確認でき、予定の時刻に動いた後に報告がタスク一覧の「自動化」タブへ出ます。
+有効にすると、定期実行では次の予定時刻を `automation get` の `automation.nextAt`（UTC）で確認できます（定期実行以外は `null`）。動いた後に報告がタスク一覧の「自動化」タブへ出ます。
 
-自動化を止めるときは無効にします。もう一度動かすときは、上の手順で有効にします。
+自動化を止めるときは無効にします。もう一度動かすときは、手順 5 のコマンドで有効にします。
 
 ```sh
 alpacawork automation disable --automation "$AUTOMATION_ID"
 ```
-
-## 定期実行以外のトリガーや送信先を使うとき
-
-定期実行以外の自動化をプレビューするときは、まず `--event` なしで過去 7 日間の候補イベントを確認し、出力の `events[]` の `ref` を `--event` に渡します。
-
-```sh
-alpacawork automation preview --automation "$AUTOMATION_ID"
-EVENT_REF=ここにevents[]のrefを入れる
-alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVENT_REF"
-```
-
-過去 7 日間に候補が無いときや未保存の `signal` 自動化のときは、イベント JSON をファイルに書いて `--event` の代わりに `--event-file ./event.json` を渡します（書き方は [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式)）。
-
-`config.uses.destinations` に宣言した送信先を使うときは、手順 2 と同じプロジェクトに送信先を登録してからプレビューします（[送信先の登録](outgoing-webhook.md#送信先の登録)）。プレビューとテストで動く操作の違いは [プレビューとテストの違い](../reference/program.md#プレビューとテストの違い) にあります。
 
 ## 稼働中の自動化の取り出しと更新
 
@@ -118,7 +123,7 @@ alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-p
 
 ### 修正して試してから新しい版を保存する
 
-稼働中の自動化は、`save` で保存すると同時に新しい版へ切り替わります。保存する前に、`--automation` と `--dir` を両方指定し、手元のフォルダの内容をプレビューで試します。出力の `preview` が `null` のときは何も試されていません。
+稼働中の自動化では、権限や送信先が増えず、「新しい版の確認」（[`automation approval set`](../reference/cli.md#作成更新管理)）が `manual` でない場合、`save` で保存すると同時に新しい版へ切り替わります（それ以外の版は保存時に切り替わらないため、手順 3〜5 でプレビュー・テスト・有効化を行います）。保存する前に、`--automation` と `--dir` を両方指定し、手元のフォルダの内容をプレビューで試します。出力の `preview` が `null` のときは何も試されていません。
 
 ```sh
 # 定期実行のとき
@@ -128,7 +133,7 @@ alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automatio
 alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automation-pull --run --event "$EVENT_REF"
 ```
 
-`EVENT_REF` の調べ方と、過去の候補が無いときに代わりに渡す `--event-file` は [定期実行以外のトリガーや送信先を使うとき](#定期実行以外のトリガーや送信先を使うとき) にあります。
+`EVENT_REF` の調べ方と、過去の候補が無いときに代わりに渡す `--event-file` は [定期実行以外のとき](#定期実行以外のとき) にあります。
 
 `preview.outcome` の `summary` と `report` が想定どおりなら、最新の `automation.hash` を取得し、`save` で新しい版を保存します（以下のコマンド例には `jq` が要ります）。
 
@@ -136,8 +141,6 @@ alpacawork automation preview --automation "$AUTOMATION_ID" --dir ./my-automatio
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH" --dir ./my-automation-pull
 ```
-
-権限や送信先が増える版と、「新しい版の確認」を `manual` にした自動化（[`automation approval set`](../reference/cli.md#作成更新管理)）の版は保存時に切り替わらないため、手順 3〜5（プレビュー → テスト → 有効化）で切り替えます。
 
 ### 稼働中の版・過去の版を取り出して戻す
 
@@ -148,7 +151,7 @@ LIVE_DIGEST=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '
 alpacawork automation pull --automation "$AUTOMATION_ID" --version "$LIVE_DIGEST" --dir ./my-automation-live
 ```
 
-過去の版を最新版へ戻すときは `restore` を実行し、`automation.hash` を取り直してから `enable` で有効化します。
+過去の版を最新版へ戻すときは `restore` を実行します。`restore` だけでは稼働中の版は変わらず、続く `enable`（画面では「新しい版に切り替え」）で切り替わります。`restore` のあとに `automation.hash` を取り直してから `enable` を実行します。
 
 ```sh
 DIGEST=ここにversionsで確認したdigestを入れる
