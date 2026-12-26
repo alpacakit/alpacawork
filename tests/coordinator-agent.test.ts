@@ -44,7 +44,7 @@ test('each coordinator input snapshots the saved reply language at admission, le
   };
   const unset = send();
   assert.equal(prompt(unset.id).split('\n').slice(1).join('\n'), unset.text);
-  const set = async (value: string | null) => settings.set('ai.language', value, (await settings.get()).revision);
+  const set = async (value: string | null) => settings.save({ 'ai.language': value }, (await settings.get()).revision);
   await set('ja-JP');
   const japanese = send(), original = prompt(japanese.id);
   assert.equal(original.split('\n')[0] + '\n', languageLine('ja-JP'));

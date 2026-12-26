@@ -9,17 +9,18 @@ import { errorBody } from '@alpacawork/core';
 import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import {
-  appendBundleSignal, bundleAutomationView, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
+  appendBundleSignal, bundleAutomationView, bundleLimit, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { workspaceDay } from '@alpacawork/backend/test-dist/automations/bundle-operation-ledger.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, type BundleAutomation,
+  automationLocalDay, bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, runnableConfig,
+  type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { automationNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { createPersonSettings, savedTimeZone } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
@@ -44,10 +45,10 @@ async function fixture(t: TestContext, options: { destinations?: string[] } = {}
   return { root, project, write, create };
 }
 
-function admit(db: DatabaseSync, automation: BundleAutomation, ref: string, date: string, mode: 'live' | 'trial' = 'live') {
+function admit(db: DatabaseSync, root: string, automation: BundleAutomation, ref: string, date: string, mode: 'live' | 'trial' = 'live') {
   const at = when(date).toISOString();
   const event: ProgramAutomationEvent = { kind: 'signal', ref, at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
-  return enqueueBundleRun(db, automation, automation.latest, event, mode, when(date));
+  return enqueueBundleRun(db, root, automation, automation.latest, event, mode, when(date));
 }
 
 test('enabling names the same missing destinations shown before enabling', async t => {
@@ -89,13 +90,13 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
     const draft = create(db, 'Synthetic delivery');
     const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
     const failedAt = '2026-01-08T12:00:01.000Z';
-    const failed = admit(db, a, 'failure', failedAt);
+    const failed = admit(db, root, a, 'failure', failedAt);
     db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
       VALUES ('failed-send',?,?,?,1,'destinations.send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
     db.prepare("INSERT INTO automation_operation_data(operation_id,data) VALUES ('failed-send',?)").run(JSON.stringify({ input, result }));
-    settleBundleRun(db, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
-    const later = admit(db, a, 'later', '2026-01-08T12:00:03Z');
-    settleBundleRun(db, a, later.number, when('2026-01-08T12:00:04Z'), { state: 'skipped', kind: 'daily_limit' });
+    settleBundleRun(db, root, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
+    const later = admit(db, root, a, 'later', '2026-01-08T12:00:03Z');
+    settleBundleRun(db, root, a, later.number, when('2026-01-08T12:00:04Z'), { state: 'skipped', kind: 'daily_limit' });
     return { id: a.id, number: failed.number };
   });
   const context = { actor: human, caller: () => human };
@@ -136,12 +137,12 @@ test('shared automation reads show only execution evidence from the caller’s p
     const a = create(null, 'Shared task automation', "{ event: 'task', where: { action: 'done' } }");
     const record = (taskId: string, number: number, state: 'done' | 'failed') => {
       const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
-      const run = enqueueBundleRun(db, a, a.latest, {
+      const run = enqueueBundleRun(db, root, a, a.latest, {
         kind: 'task', ref: String(number), at: recordedAt, manual: false, action: 'done', change: { from: 'doing', to: 'done' }, by: { kind: 'user' },
         task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null, projectId: 'P1', parentId: null }, title: '',
         description: 'Event content', descriptionTruncated: false,
       }, 'live', time);
-      settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
+      settleBundleRun(db, root, a, run.number, time, { state, report: `Report ${number}`,
         ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }
           : {}) });
       return run.number;
@@ -155,8 +156,8 @@ test('shared automation reads show only execution evidence from the caller’s p
     operation.run('nested-create', a.uuid, foreignRun, 'tasks.create', at, day, day);
     operation.run('nested-comment', a.uuid, foreignRun, 'tasks.comment', at, day, day);
     const scheduled = create(null, 'Shared schedule', "{ event: 'schedule', where: { cron: '* * * * *' } }");
-    const unknown = enqueueBundleRun(db, scheduled, scheduled.latest, { kind: 'schedule', ref: at, at, manual: false, scheduledAt: at }, 'live', start);
-    settleBundleRun(db, scheduled, unknown.number, start, { state: 'done' });
+    const unknown = enqueueBundleRun(db, root, scheduled, scheduled.latest, { kind: 'schedule', ref: at, at, manual: false, scheduledAt: at }, 'live', start);
+    settleBundleRun(db, root, scheduled, unknown.number, start, { state: 'done' });
     return { id: a.id, scheduledId: scheduled.id, ownRun, foreignRun, unknownRun: unknown.number };
   });
   const person = { actor: human, caller: () => human };
@@ -212,36 +213,36 @@ test('weekly counts use local days and count runs independently of trials and fo
       db.prepare('UPDATE automation_runs SET run_started_at=? WHERE automation_id=? AND number=?')
         .run(when(date).toISOString(), a.uuid, number);
     // This older match is outside the cohort, but its start still counts against the daily limit.
-    const older = admit(db, a, 'older', '2026-01-01T14:59:00Z');
+    const older = admit(db, root, a, 'older', '2026-01-01T14:59:00Z');
     start(older.number, '2026-01-01T15:00:00Z');
-    settleBundleRun(db, a, older.number, when('2026-01-01T15:01:00Z'), { state: 'done' });
+    settleBundleRun(db, root, a, older.number, when('2026-01-01T15:01:00Z'), { state: 'done' });
 
-    const failed = admit(db, a, 'failed', '2026-01-01T15:02:00Z');
+    const failed = admit(db, root, a, 'failed', '2026-01-01T15:02:00Z');
     start(failed.number, '2026-01-01T17:02:00Z');
-    settleBundleRun(db, a, failed.number, when('2026-01-01T17:03:00Z'), { state: 'failed', reason: 'Synthetic failure' });
+    settleBundleRun(db, root, a, failed.number, when('2026-01-01T17:03:00Z'), { state: 'failed', reason: 'Synthetic failure' });
 
-    const rejected = appendBundleSignal(db, a, 'signal', 'folded-deliveries', {
+    const rejected = appendBundleSignal(db, root, a, 'signal', 'folded-deliveries', {
       at: '2026-01-08T01:00:00.000Z', by: human, key: 'first', data: null,
     }, when('2026-01-08T01:00:00Z'));
-    appendBundleSignal(db, a, 'signal', 'coalesced-delivery', {
+    appendBundleSignal(db, root, a, 'signal', 'coalesced-delivery', {
       at: '2026-01-08T01:01:00.000Z', by: human, key: 'second', data: null,
     }, when('2026-01-08T01:01:00Z'));
     const skip = { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' } as const;
-    settleBundleRun(db, a, rejected.number, when('2026-01-08T01:01:00Z'), skip);
-    const next = admit(db, a, 'another-skip', '2026-01-08T02:00:00Z');
-    settleBundleRun(db, a, next.number, when('2026-01-08T02:00:01Z'), skip);
-    const oldSkip = admit(db, a, 'previous-week-skip', '2026-01-01T14:59:00Z');
-    settleBundleRun(db, a, oldSkip.number, when('2026-01-08T02:05:00Z'), skip);
+    settleBundleRun(db, root, a, rejected.number, when('2026-01-08T01:01:00Z'), skip);
+    const next = admit(db, root, a, 'another-skip', '2026-01-08T02:00:00Z');
+    settleBundleRun(db, root, a, next.number, when('2026-01-08T02:00:01Z'), skip);
+    const oldSkip = admit(db, root, a, 'previous-week-skip', '2026-01-01T14:59:00Z');
+    settleBundleRun(db, root, a, oldSkip.number, when('2026-01-08T02:05:00Z'), skip);
 
-    const later = admit(db, a, 'later', '2026-01-08T03:00:00Z');
+    const later = admit(db, root, a, 'later', '2026-01-08T03:00:00Z');
     start(later.number, '2026-01-08T03:00:01Z');
-    settleBundleRun(db, a, later.number, when('2026-01-08T03:00:02Z'), { state: 'done' });
-    const stopped = admit(db, a, 'stopped', '2026-01-08T04:00:00Z');
+    settleBundleRun(db, root, a, later.number, when('2026-01-08T03:00:02Z'), { state: 'done' });
+    const stopped = admit(db, root, a, 'stopped', '2026-01-08T04:00:00Z');
     start(stopped.number, '2026-01-08T04:00:01Z');
-    settleBundleRun(db, a, stopped.number, when('2026-01-08T04:00:02Z'), { state: 'stopped' });
-    const trial = admit(db, a, 'trial', '2026-01-08T05:00:00Z', 'trial');
+    settleBundleRun(db, root, a, stopped.number, when('2026-01-08T04:00:02Z'), { state: 'stopped' });
+    const trial = admit(db, root, a, 'trial', '2026-01-08T05:00:00Z', 'trial');
     start(trial.number, '2026-01-08T05:00:01Z');
-    settleBundleRun(db, a, trial.number, when('2026-01-08T05:00:02Z'), { state: 'failed' });
+    settleBundleRun(db, root, a, trial.number, when('2026-01-08T05:00:02Z'), { state: 'failed' });
     return bundleAutomationView(db, root, a, now).week;
   });
   assert.deepEqual(week, { matched: 5, started: 3, done: 1, skipped: 2, failed: 1, stopped: 1, busiestDay: 2,
@@ -252,18 +253,18 @@ test('the all-automation runs command pages by time with stable ties', async t =
   const { root, project, write, create } = await fixture(t);
   const [first, second] = await write(db => {
     const first = create(db, 'First automation'), second = create(db, 'Second automation');
-    admit(db, second, 'earliest', '2026-01-08T01:00:00Z');
-    admit(db, first, 'first tie', '2026-01-08T02:00:00Z');
-    admit(db, second, 'other tie', '2026-01-08T02:00:00Z');
-    admit(db, second, 'second tie', '2026-01-08T02:00:00Z');
-    admit(db, first, 'newest', '2026-01-08T03:00:00Z');
+    admit(db, root, second, 'earliest', '2026-01-08T01:00:00Z');
+    admit(db, root, first, 'first tie', '2026-01-08T02:00:00Z');
+    admit(db, root, second, 'other tie', '2026-01-08T02:00:00Z');
+    admit(db, root, second, 'second tie', '2026-01-08T02:00:00Z');
+    admit(db, root, first, 'newest', '2026-01-08T03:00:00Z');
     return [first, second];
   });
   const page = (cursor?: string, filters: { automation?: string; ids?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
     bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, ...filters }, { actor: human, caller: () => human }));
   const firstPage = page();
   assert.ok(firstPage.nextCursor);
-  await write(db => admit(db, first, 'new arrival', '2026-01-08T04:00:00Z'));
+  await write(db => admit(db, root, first, 'new arrival', '2026-01-08T04:00:00Z'));
   const secondPage = page(firstPage.nextCursor);
   assert.ok(secondPage.nextCursor);
   const thirdPage = page(secondPage.nextCursor);
@@ -294,12 +295,12 @@ test('the runs of a task are those its events started and those that made or ask
     const a = createBundleAutomation(db, project, 'Task automation', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
     for (const [index, task] of [parent.id, child, other.id].entries()) {
       const at = new Date(now.getTime() + index * 1000);
-      enqueueBundleRun(db, a, a.latest, { kind: 'task', ref: task, at: at.toISOString(), manual: false,
+      enqueueBundleRun(db, root, a, a.latest, { kind: 'task', ref: task, at: at.toISOString(), manual: false,
         action: 'done', change: { from: 'doing', to: 'done' }, by: { kind: 'user' }, task: { id: task, title: '', state: 'done', userRequested: true, origin: null, projectId: 'P1', parentId: null }, title: '',
         description: '', descriptionTruncated: false }, 'live', at);
     }
-    admit(db, a, 'made a task', '2026-01-08T13:00:00Z');
-    const asked = admit(db, a, 'asked a task', '2026-01-08T14:00:00Z');
+    admit(db, root, a, 'made a task', '2026-01-08T13:00:00Z');
+    const asked = admit(db, root, a, 'asked a task', '2026-01-08T14:00:00Z');
     db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
       VALUES('asked-by-automation',?,?,1,'synthetic','continue','Do the work','instruction',?,'2026-01-08T14:00:00Z','recorded_unconfirmed')`)
       .run(other.id, other.placementId, JSON.stringify({ kind: 'automation', automationId: a.id, runNumber: asked.number }));
@@ -320,11 +321,11 @@ test('the latest runs leave out the skipped, and the order automations last ran 
   const [busy, quiet, skipping] = await write(db => {
     const busy = create(db, 'Busy automation'), quiet = create(db, 'Quiet automation'), skipping = create(db, 'Skipping automation');
     create(db, 'Automation that never ran');
-    admit(db, quiet, 'quiet', '2026-01-08T01:00:00Z');
-    for (let hour = 2; hour < 6; hour++) admit(db, busy, `busy ${hour}`, `2026-01-08T0${hour}:00:00Z`);
-    settleBundleRun(db, busy, 4, when('2026-01-08T05:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
-    const skipped = admit(db, skipping, 'skipped', '2026-01-08T06:00:00Z');
-    settleBundleRun(db, skipping, skipped.number, when('2026-01-08T06:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
+    admit(db, root, quiet, 'quiet', '2026-01-08T01:00:00Z');
+    for (let hour = 2; hour < 6; hour++) admit(db, root, busy, `busy ${hour}`, `2026-01-08T0${hour}:00:00Z`);
+    settleBundleRun(db, root, busy, 4, when('2026-01-08T05:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
+    const skipped = admit(db, root, skipping, 'skipped', '2026-01-08T06:00:00Z');
+    settleBundleRun(db, root, skipping, skipped.number, when('2026-01-08T06:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
     return [busy, quiet, skipping];
   });
   const read = (input: { latest: number; automation?: string; under?: string }) => {
@@ -352,7 +353,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   assert.deepEqual(read(original.cursor), { automations: [], aiLimit: null, removed: [], cursor: original.cursor });
 
   await write(db => {
-    admit(db, first, 'recorded', '2026-01-08T03:00:00Z');
+    admit(db, root, first, 'recorded', '2026-01-08T03:00:00Z');
     touch(db, { kind: 'task', id: 'T1' });
     bundleLifecycle(db, root, second, { kind: 'deleted' }, 'Synthetic delete', human, now);
   });
@@ -385,27 +386,27 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
     const live = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
 
     // 1. Live done run (5s own duration) + live agent.run (100 in + 50 out = 150 tokens) + trial/preview agent.run (ignored)
-    const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');
+    const run1 = admit(db, root, live, 'live-1', '2026-01-08T01:00:00Z');
     db.prepare('UPDATE automation_runs SET started_at=?,run_started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T01:00:00.000Z', '2026-01-08T01:00:01.000Z', live.uuid, run1.number);
-    settleBundleRun(db, live, run1.number, when('2026-01-08T01:00:05Z'), { state: 'done' });
+    settleBundleRun(db, root, live, run1.number, when('2026-01-08T01:00:05Z'), { state: 'done' });
     addAutomationStats(db, { uuid: live.uuid }, { tokens: 150 });
 
     // 2. Folded skipped runs 8 hours apart (1s each -> 2s total, NOT 8h!) + trial run (ignored) + waiting signal (ignored)
     const skip = { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' } as const;
-    const skip1 = admit(db, live, 'skip-1', '2026-01-08T02:00:00Z');
+    const skip1 = admit(db, root, live, 'skip-1', '2026-01-08T02:00:00Z');
     db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T02:00:00.000Z', live.uuid, skip1.number);
-    settleBundleRun(db, live, skip1.number, when('2026-01-08T02:00:01Z'), skip);
-    const skip2 = admit(db, live, 'skip-2', '2026-01-08T10:00:00Z');
+    settleBundleRun(db, root, live, skip1.number, when('2026-01-08T02:00:01Z'), skip);
+    const skip2 = admit(db, root, live, 'skip-2', '2026-01-08T10:00:00Z');
     db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T10:00:00.000Z', live.uuid, skip2.number);
-    settleBundleRun(db, live, skip2.number, when('2026-01-08T10:00:01Z'), skip);
-    const trial = admit(db, live, 'trial-1', '2026-01-08T02:02:00Z', 'trial');
+    settleBundleRun(db, root, live, skip2.number, when('2026-01-08T10:00:01Z'), skip);
+    const trial = admit(db, root, live, 'trial-1', '2026-01-08T02:02:00Z', 'trial');
     db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T02:02:00.000Z', live.uuid, trial.number);
-    settleBundleRun(db, live, trial.number, when('2026-01-08T02:02:30Z'), { state: 'done' });
-    appendBundleSignal(db, live, 'signal', 'waiting-sig', {
+    settleBundleRun(db, root, live, trial.number, when('2026-01-08T02:02:30Z'), { state: 'done' });
+    appendBundleSignal(db, root, live, 'signal', 'waiting-sig', {
       at: '2026-01-08T02:05:00.000Z', by: human, key: 'w', data: null,
     }, when('2026-01-08T02:05:00Z'));
     return live;
@@ -480,10 +481,10 @@ test('a result is listed until opened, and only an urgent one the person has not
   const { root, project, write, create } = await fixture(t);
   const context = { actor: human, caller: () => human };
   let minute = 0;
-  const settle = (id: string, outcome: Partial<Parameters<typeof settleBundleRun>[4]>, mode: 'live' | 'trial' = 'live') => write(db => {
+  const settle = (id: string, outcome: Partial<Parameters<typeof settleBundleRun>[5]>, mode: 'live' | 'trial' = 'live') => write(db => {
     const at = `2026-01-08T12:${String(++minute).padStart(2, '0')}:00Z`, automation = readBundleAutomation(db, id);
-    const { number } = admit(db, automation, `result-${minute}`, at, mode);
-    settleBundleRun(db, automation, number, when(at), { state: 'done', summary: `Result ${number}`, ...outcome });
+    const { number } = admit(db, root, automation, `result-${minute}`, at, mode);
+    settleBundleRun(db, root, automation, number, when(at), { state: 'done', summary: `Result ${number}`, ...outcome });
     return number;
   });
   const { id } = await write(db => bundleLifecycle(db, root, create(db, 'Synthetic results'), { kind: 'enabled' }, 'Synthetic setup', human, now));
@@ -529,10 +530,10 @@ test('a result is listed until opened, and only an urgent one the person has not
 
   // A task that was only created has no work under way that would end in a review, so the run still tells its own result.
   const at = '2026-01-08T13:00:00Z';
-  const number = await write(db => admit(db, readBundleAutomation(db, id), 'created-only', at).number);
+  const number = await write(db => admit(db, root, readBundleAutomation(db, id), 'created-only', at).number);
   const made = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'To review', awaitReview: true,
     origin: { automationId: id, revision: 1, runNumber: number, digest: read().latest.digest, name: 'Synthetic results' } }));
-  await write(db => settleBundleRun(db, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
+  await write(db => settleBundleRun(db, root, readBundleAutomation(db, id), number, when(at), { state: 'done', notify: true }));
   assert.equal(delivery(number), 'urgent');
   assert.deepEqual(read().results.latest?.tasks, [{ id: made.id, title: 'To review', state: 'todo' }]);
 });
@@ -543,11 +544,11 @@ test('the list says the workspace has used up its AI calls for the day, also to 
   t.after(journal.close);
   const context = { actor: human, caller: () => human };
   const list = (cursor?: string) => automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, { cursor }, context));
-  const at = new Date();
+  const at = new Date(), day = (time: Date) => automationLocalDay(savedTimeZone(root), time);
   const call = (from: number, to: number) => write(db => {
     const add = db.prepare(`INSERT INTO automation_operations(id,ordinal,name,at,local_day,workspace_day,outcome,call_id)
       VALUES (?,1,'agent.run',?,?,?,'done',?)`);
-    for (let n = from; n <= to; n++) add.run(`call-${n}`, at.toISOString(), workspaceDay(at), workspaceDay(at), `call-${n}`);
+    for (let n = from; n <= to; n++) add.run(`call-${n}`, at.toISOString(), day(at), day(at), `call-${n}`);
   });
   await call(1, 199);
   const before = list();
@@ -555,7 +556,29 @@ test('the list says the workspace has used up its AI calls for the day, also to 
   await call(200, 200);
   const { aiLimit } = list(before.cursor);
   assert.equal(aiLimit?.calls, 200);
-  assert.equal(workspaceDay(when(aiLimit!.until)) > workspaceDay(at), true);
+  assert.equal(day(when(aiLimit!.until)) > day(at), true);
+});
+
+test('the daily run limit of an automation that names no time zone counts the days of the setting', async t => {
+  const { root, project, write } = await fixture(t);
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, limits: { perDay: 1 } };
+    /** Record a synthetic result. */
+    export function run() { return { summary: 'Recorded' }; }
+  ` }]);
+  const settings = createPersonSettings(root);
+  const refusedAfterMidnightInTokyo = async (timezone: string) => {
+    await settings.save({ timezone }, null);
+    return write(db => {
+      const a = createBundleAutomation(db, project, timezone, prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+      const run = admit(db, root, a, 'first', '2026-01-08T14:00:00Z');
+      db.prepare('UPDATE automation_runs SET run_started_at=? WHERE automation_id=? AND number=?')
+        .run('2026-01-08T14:00:00.000Z', a.uuid, run.number);
+      return bundleLimit(db, a, runnableConfig(root, prepared.config), when('2026-01-08T16:00:00Z'))?.kind;
+    });
+  };
+  assert.equal(await refusedAfterMidnightInTokyo('UTC'), 'daily_limit');
+  assert.equal(await refusedAfterMidnightInTokyo('Asia/Tokyo'), undefined);
 });
 
 test('a task created from a follow-up on a result is news of the automation and listed with that result, to a reader of the task\'s project', async t => {
@@ -569,8 +592,8 @@ test('a task created from a follow-up on a result is news of the automation and 
     const draft = createBundleAutomation(db, project, 'Synthetic digest', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
     const automation = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
     return [draft.id, ...['2026-01-08T12:01:00Z', '2026-01-08T12:02:00Z'].map(at => {
-      const { number } = admit(db, automation, at, at);
-      settleBundleRun(db, automation, number, when(at), { state: 'done', report: 'Body' });
+      const { number } = admit(db, root, automation, at, at);
+      settleBundleRun(db, root, automation, number, when(at), { state: 'done', report: 'Body' });
       return number;
     })] as const;
   });

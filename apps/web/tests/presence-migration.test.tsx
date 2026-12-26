@@ -114,5 +114,5 @@ test('notification menu opens settings and controls persist threshold and quiet 
   await waitFor(() => expect(usePersonalSettings.getState().values['push.quietFrom']).toBe('21:30'));
   fireEvent.change(screen.getByLabelText('End time'), { target: { value: '07:30' } });
   await waitFor(async () => expect((await h.settings()).values).toMatchObject({
-    'push.awayAfter': '2', 'push.quiet': true, 'push.quietFrom': '21:30', 'push.quietTo': '07:30', 'push.timeZone': 'Asia/Tokyo' }));
+    'push.awayAfter': '2', 'push.quiet': true, 'push.quietFrom': '21:30', 'push.quietTo': '07:30' }));
 });

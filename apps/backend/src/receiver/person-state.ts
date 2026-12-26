@@ -6,11 +6,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { closeSync, fstatSync, readFileSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
 import { PROBLEM_CODE, Problem, hasCode, originalTextIndex, platform, textExcerpt } from '@alpacawork/core';
-import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, validSetting, validSettingWrite,
+import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, readSettingValue, validSettingWrite,
   deleteSnippet, foldSnippet, markSnippets, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
   type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
   type SnippetMark, type SnippetProblem, type SnippetsResponse } from '@alpacawork/contract';
+import type { SdkSettings } from '@alpacawork/contract/automation-program';
 import { morningUntil, quietEnd } from '@alpacawork/contract';
+import { serverZone } from '../analysis/calendar.js';
 import { FileWriter } from '../raw/storage.js';
 import { applyFirstRun, firstRunSchema, type FirstRunChange, type FirstRunResponse } from '@alpacawork/contract';
 
@@ -104,14 +106,35 @@ export const UNSAVED_SETTINGS = 'unsaved';
 export function createPersonSettings(root: string, definitions: readonly SettingDefinition[] = personalSettings) {
   // The file keeps the choices made; readers see them over the defaults.
   const parse = (value: unknown) => readStoredSettings(definitions, value);
-  const view = (stored: SettingValues | undefined): SettingValues => ({ ...defaultSettings(definitions), ...stored });
+  const view = (stored: SettingValues | undefined): SettingValues => ({ ...defaultSettings(definitions), timezone: serverZone(), ...stored });
   const result = (state: { value: SettingValues; revision: string }) => ({ values: view(state.value), revision: state.revision });
-  const changePause = async (duration: PauseChoice | null, timeZone?: string) => {
-    if (timeZone !== undefined && !validSetting(definitions, 'push.timeZone', timeZone))
-      throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid time zone', undefined, { reason: { kind: 'invalid_time_zone' } });
+  /** Choices as they are saved, whichever way they came in. */
+  const checked = (choices: Record<string, unknown>): SettingValues => Object.fromEntries(Object.entries(choices).map(([key, raw]) => {
+    const value = readSettingValue(definitions, key, raw);
+    if (!validSettingWrite(definitions, key, value))
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid setting or value', undefined, { reason: { kind: 'invalid_setting_or_value' } });
+    return [key, value];
+  }));
+  /** Saves choices together; `expectedRevision` null changes them whatever else was saved since they were read. */
+  const save = async (input: Record<string, unknown>, expectedRevision: string | null) => {
+    const choices = checked(input);
     const state = await transaction(root, 'personal-settings.json', parse, (current, put) => {
-      const next: SettingValues = { ...current?.value,
-        ...(timeZone === undefined ? {} : { 'push.timeZone': timeZone }) };
+      if (expectedRevision !== null && (current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
+        throw new Problem(PROBLEM_CODE.conflict, 'Settings changed in another view', undefined, { reason: { kind: 'settings_changed_another_view' } });
+      const next: SettingValues = { ...current?.value, ...choices };
+      // Quiet hours the person ended early start over when the hours themselves move.
+      const before = view(current?.value);
+      if ('push.quiet' in choices || 'push.quietFrom' in choices || 'push.quietTo' in choices ||
+        ('timezone' in choices && choices.timezone !== before.timezone))
+        next['push.quietResumedUntil'] = null;
+      const stored = parse(next);
+      return isDeepStrictEqual(current?.value ?? {}, stored) ? current : put(stored);
+    });
+    return state ? result(state) : { values: view(undefined), revision: UNSAVED_SETTINGS };
+  };
+  const changePause = async (duration: PauseChoice | null) => {
+    const state = await transaction(root, 'personal-settings.json', parse, (current, put) => {
+      const next: SettingValues = { ...current?.value };
       const now = Date.now(), seen = view(next);
       if (duration === null) {
         next['push.mutedUntil'] = null;
@@ -141,28 +164,24 @@ export function createPersonSettings(root: string, definitions: readonly Setting
         current && 'language' in current.value ? current : put({ ...current?.value, language }));
       return state!.revision;
     },
-    set: async (key: string, value: unknown, expectedRevision: string, timeZone?: string) => {
-      if (!validSettingWrite(definitions, key, value))
-        throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid setting or value', undefined, { reason: { kind: 'invalid_setting_or_value' } });
-      if (timeZone !== undefined && !validSetting(definitions, 'push.timeZone', timeZone))
-        throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid time zone', undefined, { reason: { kind: 'invalid_time_zone' } });
-      const state = await transaction(root, 'personal-settings.json', parse, (current, put) => {
-        if ((current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
-          throw new Problem(PROBLEM_CODE.conflict, 'Settings changed in another view', undefined, { reason: { kind: 'settings_changed_another_view' } });
-        const next: SettingValues = { ...current?.value, [key]: value,
-          ...(timeZone === undefined ? {} : { 'push.timeZone': timeZone }) };
-        if (key === 'push.quiet' || key === 'push.quietFrom' || key === 'push.quietTo' ||
-          (timeZone !== undefined && timeZone !== view(current?.value)['push.timeZone']))
-          next['push.quietResumedUntil'] = null;
-        const stored = parse(next);
-        return current && isDeepStrictEqual(current.value, stored) ? current : put(stored);
-      });
-      return result(state!);
-    },
-    pause: (duration: PauseChoice, timeZone: string) => changePause(duration, timeZone),
+    save,
+    /** The values as a save of these choices would leave them. */
+    preview: (choices: Record<string, unknown>) =>
+      ({ ...view(readPerson(root, 'personal-settings.json', parse)?.value), ...checked(choices) }),
+    pause: (duration: PauseChoice) => changePause(duration),
     resume: () => changePause(null),
   };
 }
+/**
+ * The workspace's time zone at this moment: the one chosen, or the server computer's. Settings that cannot be read throw,
+ * since work done in a guessed zone would run at the wrong time.
+ */
+export function savedTimeZone(root: string): string {
+  return String(createPersonSettings(root).values().timezone);
+}
+/** The settings the SDK reads and changes, as its contract names them. */
+export const sdkSettings = (values: SettingValues): SdkSettings =>
+  ({ timezone: String(values.timezone), language: uiLocaleOrDefault(values.language) });
 /**
  * The theme saved for the screen when it is light or dark, else null (following the OS). Settings that cannot be read
  * name none: the page still opens and shows that failure itself.

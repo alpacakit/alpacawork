@@ -34,7 +34,7 @@ function mount(clock: string, paused = false) {
     return new Original(locales, { timeZone: 'Asia/Tokyo', ...options });
   });
   seedPersonal({ status: 'ready', values: { ...defaultSettings(),
-    'push.quiet': true, 'push.quietTo': '11:00', 'push.timeZone': 'UTC' }, revision: 'r1' });
+    'push.quiet': true, 'push.quietTo': '11:00', timezone: 'Asia/Tokyo' }, revision: 'r1' });
   queryClient.setQueryData(['update-status'], { kind: 'unmanaged' });
   const data = screenData();
   if (paused) data.info.presence = { state: 'muted', until: '2026-10-16T02:00:00.000Z' };
@@ -44,11 +44,11 @@ function mount(clock: string, paused = false) {
 }
 
 for (const [clock, day] of [['00:30', 'today'], ['10:59', 'today'], ['11:00', 'tomorrow']] as const) {
-  test(`morning menu says ${day} at ${clock} JST and sends the browser zone`, async () => {
+  test(`morning menu says ${day} at ${clock} JST in the chosen zone`, async () => {
     const fetcher = mount(clock);
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: `Pause until 11:00 ${day}` })); });
     const pause = fetcher.mock.calls.find(([url]) => String(url).endsWith('/pause'));
-    expect(JSON.parse(String(pause?.[1]?.body))).toEqual({ duration: 'morning', timeZone: 'Asia/Tokyo' });
+    expect(JSON.parse(String(pause?.[1]?.body))).toEqual({ duration: 'morning' });
   });
 }
 
