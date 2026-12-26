@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * - no tone: what kind of thing it is (beta, a skill, one an AI added on its own judgment): a small round outline in
  *   muted ink, since it asks nothing of the person.
  * - filled: the same, on a faint grey ground, for a mark that is looked for down a list or a history (what an automation
- *   made, a turn's number). It comes with an icon before its word.
+ *   made, a turn's number).
  * - recommended: what is urged on the person who has yet to choose, in the colour of their turn.
  * - ok, ng: a check's verdict on the words it stands by, filled with the verdict's colour.
  * - ok-tint, ng-tint, error-tint, neutral-tint: a verdict or outcome told among other words, on a faint ground of its
