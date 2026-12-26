@@ -6,7 +6,7 @@ import { tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { readOpenAutomation } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
-import { changeHistorySurfaces, readChangeHistory } from "@/features/change-history/place";
+import { readBeside } from "@/features/inbox/beside-tab";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -99,11 +99,11 @@ export function surfacesOf(search: string): string[] {
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
   }).map(([kind, value]) => `${kind}:${value}`)];
 }
-/** The face's own surfaces, under the reader's window: analysis layers or a change history detail tab. */
-const faceSurfaces = (url: URLSearchParams): string[] => [
-  ...analysisSurfaces(readAnalysis(url)),
-  ...changeHistorySurfaces(readChangeHistory(url)),
-];
+/** The face's own surfaces, under the reader's window: analysis layers, and what is open beside the face's content. */
+const faceSurfaces = (url: URLSearchParams): string[] => {
+  const beside = url.has("face") ? readBeside(url) : null;
+  return [...analysisSurfaces(readAnalysis(url)), ...beside ? [`beside:${beside}`] : []];
+};
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
 
@@ -220,16 +220,15 @@ export function closeReaderStep() {
 export function closeAnalysisLayer(depth: number) {
   navigate(() => closeSurface(depth, () => {
     const { analysis, showAnalysis } = useViewStore.getState();
+    // What stands beside it is over its layers, and closes with them.
     if (analysis) showAnalysis(belowLayer(analysis, depth));
   }), { write: "over" });
 }
 
-/** A detail tab opened from change history closed (its ×, Esc, or clicking the timeline tab). */
-export function closeChangeHistoryView() {
-  navigate(() => closeSurface(0, () => {
-    const { changes, showChanges } = useViewStore.getState();
-    if (changes?.view) showChanges({ ...changes, view: undefined });
-  }), { write: "over" });
+/** What is open beside the face's own content closed (a phone's sheet put away, the face pressed again). */
+export function closeBeside() {
+  if (!useViewStore.getState().beside) return;
+  navigate(() => closeSurface(readerDepth(location.search) - 1, () => useViewStore.getState().showBeside(null)), { write: "over" });
 }
 
 /**

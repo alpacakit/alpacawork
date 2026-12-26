@@ -15,6 +15,12 @@ export const taskChangesSurface = defineLazySurface(
   <PendingRegion pending shape="rows" />,
 );
 
+export const changeListSurface = defineLazySurface(
+  () => import("./TaskChangesTab"),
+  (mod) => mod.ChangeListTab,
+  <PendingRegion pending shape="rows" />,
+);
+
 export const taskGroupSurface = defineLazySurface(
   () => import("./TaskChangesTab"),
   (mod) => mod.TaskGroupTab,

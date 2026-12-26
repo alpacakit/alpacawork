@@ -21,6 +21,7 @@ import { useInboxPage, usePageFlag } from "@/features/inbox/inbox-page";
 import { HEADER_CONTROL_SIZE } from "@/features/chrome/header-layout";
 import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
+import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { Reader, readerBox } from "@/features/reader/Reader";
 import { keepFocusInside } from "@/features/reader/TaskSheet";
@@ -34,7 +35,7 @@ import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
 import { sheetShare, useSheetCover } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
-import { awaitedTask, storedReaderTask, useViewStore } from "@/state/view-store";
+import { awaitedTask, faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 import { COORDINATOR_VIEWPORT_FOOT, COORDINATOR_VIEWPORT_FADE, COORDINATOR_PILL_FRAME, COORDINATOR_CAPSULE_FRAME } from "@/components/ui/coordinator-frame";
 
@@ -171,7 +172,11 @@ const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthT
     {/* The analysis view hangs out to the screen's edges itself; its words stand on its own pane line. */}
     <LazyAnalysisView place={analysis} mode="sheet" />
   </div> : null;
-  return <ListPane ready overlaid alternate={alternate} widthTier={widthTier} />;
+  const face = faceOf({ automations, analysis, changes });
+  return <>
+    <ListPane ready overlaid alternate={alternate} widthTier={widthTier} />
+    {face !== "use" && <PhoneBesideSheet key={face} face={face} />}
+  </>;
 });
 
 /** Whether the reader's sheet is open, including during a task lookup. */

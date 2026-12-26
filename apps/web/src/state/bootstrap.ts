@@ -1,4 +1,5 @@
 import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
+import { readBeside } from "@/features/inbox/beside-tab";
 import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
@@ -41,11 +42,12 @@ export function openScreenLink(href: string, { whole, fromSlot }: LinkOpening = 
   const url = new URL(href, location.href);
   // The agent view (`?agent=1`) belongs to this visit: following an internal screen link must not begin marking news read.
   const visit = new URL(location.href);
-  const { analysis, automations, changes } = useViewStore.getState();
+  const { analysis, automations, changes, beside } = useViewStore.getState();
   if (url.searchParams.has("task") && !url.searchParams.has("face")) {
     const face = automations ? automationsValues(automations) : changes ? changeHistoryValues(changes)
       : analysis && !isNarrow() ? analysisValues(analysis) : [];
     for (const [key, value] of face) url.searchParams.set(key, value);
+    if (face.length && beside) setUrlValue("beside", beside, url);
   }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
   unfoldLinkedFolder(url.searchParams.get("task"), url.searchParams.get("path"));
@@ -100,7 +102,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
   if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog";
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-list";
 }
 
 /** The phone panel accepts any resource it can place. */
@@ -228,7 +230,8 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
     image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
-    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis, changes };
+    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis, changes,
+    beside: faceOf({ automations, analysis, changes }) === "use" ? null : readBeside(url.searchParams) };
 }
 
 /**
@@ -249,7 +252,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS, "beside"] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
@@ -258,6 +261,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.path) setUrlValue("path", navigation.path, url);
   if (navigation.query) setUrlValue("q", navigation.query, url);
   if (navigation.list !== "inbox") setUrlValue(TASK_LIST_KEY, navigation.list, url);
+  if (navigation.beside) setUrlValue("beside", navigation.beside, url);
   if (task && navigation.image) setUrlValue("image", navigation.image, url);
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);

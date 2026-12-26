@@ -35,24 +35,29 @@ const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:b
 
 /**
  * The changes by day, newest first, with what narrows them, or in their place the one that was opened. The Change History
- * face draws it whole; a tab beside a task (`beside`) can show that task's alone, and leads to the face.
+ * face draws it whole; a tab beside another content (`beside`) has less width and leads to the face, and beside a task
+ * it can show that task's alone.
  */
 export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   place: ChangeHistoryPlace;
   update: (patch: Partial<ChangeHistoryPlace>) => void;
   onOpenView: (view: string) => void;
   beside?: {
-    task: string;
-    /** Shows only what the task and the tasks below it changed, and the control that chooses so. */
-    only: boolean;
-    choice: ReactNode;
-    /** Moves when the task may have changed something new. */
-    version: string | undefined;
+    /**
+     * The task it follows. `only`: shows only what the task and the tasks below it changed. `version` moves when the
+     * task may have changed something new.
+     */
+    task?: { id: string; only: boolean; version: string | undefined };
+    /** The control that chooses `only`. */
+    choice?: ReactNode;
   };
 }) {
   const { t, i18n } = useTranslation("changes");
-  const taskTree = beside?.only ? beside.task : undefined;
-  const projectId = useViewStore((state) => state.project);
+  const task = beside?.task;
+  const taskTree = task?.only ? task.id : undefined;
+  const inView = useViewStore((state) => state.project);
+  // One item's changes are its own, whichever project is in view.
+  const projectId = taskTree || place.target ? null : inView;
   const projects = useProjects();
   const projectNames = useProjectNames();
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -74,19 +79,19 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   const groups = useChangeGroups();
   const group = groups?.find(({ id }) => id === place.group);
   // A group deleted since the place was left shows all changes again.
-  const gone = !beside && place.group !== undefined && groups !== undefined && !group;
+  const gone = !task && place.group !== undefined && groups !== undefined && !group;
   useEffect(() => { if (gone) update({ group: undefined }); }, [gone, update]);
 
   const narrow = useNarrow();
   const listQuery = useChangeHistoryList({
-    project: taskTree ? null : projectId,
+    project: projectId,
     taskTree,
     group: place.group,
     kind: place.kind,
     target: place.target,
     q: place.q,
     day: place.day,
-  }, taskTree && beside?.version);
+  }, taskTree && task?.version);
 
   const entries = listQuery.entries;
   const inGroup = place.group !== undefined;
@@ -100,10 +105,10 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   /** What changed since the list was read stays unread. A search or a day shows a part of what this would read. */
   const readAll = !place.q && !place.day && through && entries.some((entry) => entry.unread) && <Button type="button" variant="quiet" size="note" data-change-read-all
     disabled={writeDisabled || reading} onClick={() => read({
-      list: { project: taskTree ? undefined : projectId ?? undefined, taskTree, group: place.group, kind: place.kind, target: place.target },
+      list: { project: projectId ?? undefined, taskTree, group: place.group, kind: place.kind, target: place.target },
       through,
     })}>{t("list.readAll")}</Button>;
-  const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group: place.group, kind: place.kind }))} />;
+  const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind } : { ...place, seq: undefined }))} />;
   const isFiltered = Boolean(place.q || place.kind || place.target || place.day);
   const hasNonTargetFilters = Boolean(place.q || place.day || (!place.target && place.kind));
   const attachScroll = useViewerScroll(useViewerReading());
@@ -153,6 +158,28 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     return keys;
   }, [dayGroups, place.day, i18n.language, t]);
 
+  const daySelect = <NativeSelect
+    data-change-day-filter
+    aria-label={t("filters.dayLabel")}
+    value={place.day ?? ""}
+    onChange={(event) =>
+      update({ day: event.target.value || undefined })
+    }
+    className={cn(toolbarField, beside ? "w-32 min-w-0 text-sm" : FILTER_SELECT)}
+  >
+    <option value="">{t("filters.dayAll")}</option>
+    {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
+      <option key={preset} value={preset}>
+        {t(`filters.dayPreset.${preset}`)}
+      </option>
+    ))}
+    {specificDayOptions.map((option) => (
+      <option key={option.key} value={option.key}>
+        {option.label}
+      </option>
+    ))}
+  </NativeSelect>;
+
   return (
     <>
       {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. A field's
@@ -185,10 +212,11 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
               search alone, so the selects and the list stay where they are. Beside a task, what is shown comes first. */}
           {beside && <div className="flex items-center gap-2">
             {beside.choice}
-            {groups && <ChangeViewSelect place={place} update={update} groups={groups} groupsOnly={inGroup && group !== undefined} className="w-40 min-w-0 text-sm" />}
+            {groups && <ChangeViewSelect place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} className="w-40 min-w-0 text-sm" />}
+            {!task && daySelect}
             <span className="ms-auto flex flex-none items-center">{readAll}{wholeScreen}</span>
           </div>}
-          {!(beside && inGroup) && <div className="flex items-center gap-2 narrow:flex-wrap">
+          {!(task && inGroup) && <div className="flex items-center gap-2 narrow:flex-wrap">
             <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">
               <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-3 text-muted")}>
                 <Icon name="search" className="size-4 flex-none" />
@@ -245,27 +273,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
 
             {!beside && <>{groups && <ChangeViewSelect place={place} update={update} groups={groups} settings className={FILTER_SELECT} />}
 
-            <NativeSelect
-              data-change-day-filter
-              aria-label={t("filters.dayLabel")}
-              value={place.day ?? ""}
-              onChange={(event) =>
-                update({ day: event.target.value || undefined })
-              }
-              className={cn(toolbarField, FILTER_SELECT)}
-            >
-              <option value="">{t("filters.dayAll")}</option>
-              {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
-                <option key={preset} value={preset}>
-                  {t(`filters.dayPreset.${preset}`)}
-                </option>
-              ))}
-              {specificDayOptions.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </NativeSelect>{!narrow && readAll}</>}
+            {daySelect}{!narrow && readAll}</>}
           </div>}
           </>}
         </div>

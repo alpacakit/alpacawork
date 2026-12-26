@@ -27,13 +27,12 @@ import {
 } from "../src/features/change-history/grouping";
 import {
   changeHistoryMoved,
-  changeHistorySurfaces,
   changeHistoryValues,
   dayFilterBounds,
   localDayKey,
   readChangeHistory,
 } from "../src/features/change-history/place";
-import { historyLinkFromView, historyLinkView } from "../src/features/change-history/tabs";
+import { besideAddress, besideTab } from "../src/features/inbox/beside-tab";
 import { screenData } from "./fixtures";
 
 function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number }): HistoryEntry {
@@ -123,7 +122,6 @@ describe("change history URL place rules", () => {
       chQ: "schedule",
       chDay: "2026-12-18",
       chSeq: "42",
-      chView: "deliverable:D71@2?part=diff",
     });
     const place = readChangeHistory(params);
     expect(place).toEqual({
@@ -132,7 +130,6 @@ describe("change history URL place rules", () => {
       q: "schedule",
       day: "2026-12-18",
       seq: 42,
-      view: "deliverable:D71@2?part=diff",
     });
     expect(changeHistoryValues(place)).toEqual([
       ["face", "changes"],
@@ -141,9 +138,7 @@ describe("change history URL place rules", () => {
       ["chQ", "schedule"],
       ["chDay", "2026-12-18"],
       ["chSeq", "42"],
-      ["chView", "deliverable:D71@2?part=diff"],
     ]);
-    expect(changeHistorySurfaces(place)).toEqual(["changes-view:deliverable:D71@2?part=diff"]);
 
     const invalid = readChangeHistory(
       new URLSearchParams({
@@ -151,11 +146,9 @@ describe("change history URL place rules", () => {
         chKind: "unknown",
         chDay: "2026-02-31",
         chSeq: "0",
-        chView: "T1/file.md",
       }),
     );
     expect(invalid).toEqual({});
-    expect(changeHistorySurfaces(invalid)).toEqual([]);
   });
 
   test("distinguishes history steps from in-place filter and row expansion edits", () => {
@@ -163,16 +156,8 @@ describe("change history URL place rules", () => {
     expect(changeHistoryMoved({}, null)).toBe(true);
     // Filter edits and row expansion replace current history entry.
     expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today", seq: 10 })).toBe(false);
-    // Narrowing to an item or switching detail tabs is a step.
+    // Narrowing to an item is a step.
     expect(changeHistoryMoved({}, { target: "K18" })).toBe(true);
-    expect(
-      changeHistoryMoved(
-        { view: "check-catalog:P1/K18" },
-        { view: "automation:A14" },
-      ),
-    ).toBe(true);
-    // Closing a detail tab is handled by closeSurface, not a new forward step.
-    expect(changeHistoryMoved({ view: "check-catalog:P1/K18" }, {})).toBe(false);
   });
 
   test("computes half-open local day bounds for presets and calendar dates", () => {
@@ -287,11 +272,11 @@ describe("change history grouping, folding, and pagination", () => {
   });
 
   test("keeps revisions in the same linked tab and different deliverables in separate tabs", () => {
-    const oldVersion = historyLinkFromView("deliverable:D12@3?part=patch");
-    const newVersion = historyLinkFromView("deliverable:D12@4?part=summary");
+    const oldVersion = besideTab("deliverable:D12@3?part=patch");
+    const newVersion = besideTab("deliverable:D12@4?part=summary");
     expect(oldVersion?.id).toBe(newVersion?.id);
-    expect(oldVersion?.id).not.toBe(historyLinkFromView("deliverable:D13")?.id);
-    expect(newVersion && historyLinkView(newVersion)).toBe("deliverable:D12@4?part=summary");
+    expect(oldVersion?.id).not.toBe(besideTab("deliverable:D13")?.id);
+    expect(newVersion && besideAddress(newVersion)).toBe("deliverable:D12@4?part=summary");
   });
 });
 
