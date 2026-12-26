@@ -60,8 +60,8 @@ function ChangesButton(props: StripButtonProps) {
 }
 
 function GroupButton(props: StripButtonProps) {
-  const { lines, more, before } = useGroupDay(props.task, groupOfCard(props.card.key)!);
-  return <StripButton {...props} figure={lines && unreadFigure(lines.filter(isUnread).length, more, before.data?.unread)} />;
+  const { lines, unread, more, before } = useGroupDay(props.task, groupOfCard(props.card.key)!);
+  return <StripButton {...props} figure={lines && unreadFigure(unread, more, before.data?.unread)} />;
 }
 
 /** The folded Overview: a button for each card in view, with what the reader would open it for. */

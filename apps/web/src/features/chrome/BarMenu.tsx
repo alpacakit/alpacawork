@@ -12,7 +12,7 @@ import { countUse } from "@/features/telemetry/count";
 import { usePreloadWhenOpen } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { moveMenuFocus } from "./menu-move";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import { useMenuUtilities } from "./MenuUtilities";
 import { ProjectChoices } from "./ProjectMenu";
 import { openSearchAndFocus } from "./search-ref";

@@ -221,7 +221,7 @@ test("task write operations render human-readable text for live, preview, and fa
   ];
   const lines = cases.map(op => operationText(t, op, facts));
   expect(lines).toEqual([
-    "Create task “Audit” and assign to AI",
+    "Create task \"Audit\" and assign to AI",
     "Created task T4 and assigned to AI",
     "Assign the new task to sol(high)",
     "Send a request to T7",

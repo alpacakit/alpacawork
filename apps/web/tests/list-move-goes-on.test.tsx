@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { glideFlowAround, letGo, useListMotion, useRowsMove } from "../src/lib/motion";
-import { keepReading } from "../src/lib/keep-reading";
+import { forgetReading, keepReading } from "../src/lib/keep-reading";
 import { useRowDrag } from "../src/lib/row-drag";
 import { flushScroll } from "../src/lib/scroll-hub";
 
@@ -245,6 +245,31 @@ test("the first row below a head held at its top stays, as a row comes in just a
   column.insertBefore(document.createElement("div"), column.children[21]!);
   keeper.keep();
   expect(scrollTop).toBe(970);
+});
+
+test("a row arriving after the hand opened something in the column is still made up for", async () => {
+  const column = document.body.appendChild(document.createElement("div"));
+  column.innerHTML = "<div><p>row</p><p>row</p><p>row</p><p>row</p></div>";
+  const list = column.firstElementChild!;
+  let scrollTop = 40;
+  Object.defineProperties(column, {
+    scrollTop: { get: () => scrollTop, set: (value: number) => { scrollTop = value; } },
+    scrollHeight: { value: 400 }, clientHeight: { value: 80 },
+  });
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this === column) return new DOMRect(0, 0, 300, 80);
+    if (this === list) return new DOMRect(0, -scrollTop, 300, list.children.length * 40);
+    return new DOMRect(0, [...list.children].indexOf(this) * 40 - scrollTop, 300, 40);
+  });
+  const keeper = keepReading(column);
+  onTestFinished(() => { keeper.release(); column.remove(); });
+  // An open takes its height as it starts, so nothing asks for another look as it lands.
+  forgetReading(list);
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  list.prepend(document.createElement("p"));
+  keeper.keep();
+  expect(scrollTop).toBe(80);
 });
 
 test("a row arriving where a row went appears as that fades, so the place is never drawn empty", () => {

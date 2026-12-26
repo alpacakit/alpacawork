@@ -166,7 +166,7 @@ describe('serve', () => {
       const fixture = noticeFixture('review', 'T2', at, '報告の題 / Report title');
       await store.observe([fixture.task], fixture.balls, settings, now);
       await store.tick(now, { state: 'away', until: null }, null, 'ja');
-      assert.deepEqual(delivered, [{ title: 'T2 Task T2', body: '要確認：報告の題 / Report title', url: '/?task=T2', tag: 'T2:LT2' }]);
+      assert.deepEqual(delivered, [{ title: 'T2 Task T2', body: '要確認: 報告の題 / Report title', url: '/?task=T2', tag: 'T2:LT2' }]);
     } finally { await store.close(); }
   });
 
@@ -414,7 +414,7 @@ describe('serve', () => {
     await store.observe([one, two], balls, pushSettings());
     await store.tick(Date.parse('2026-10-14T00:01:00Z'), { state: 'away', until: null });
     assert.equal(delivered.length, 1);
-    assert.equal(delivered[0]!.title, '2 updates');
+    assert.equal(delivered[0]!.title, '2 notifications');
     assert.equal(delivered[0]!.url, '/');
     assert.ok(pushFile().events.every(event => !event.pending));
 

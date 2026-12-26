@@ -253,7 +253,7 @@ test("a broken YAML read and a limit below its minimum block saving without drop
   fireEvent.change(parallel(), { target: { value: '0' } });
   fireEvent.click(save());
   expect(await screen.findByText('Use a whole number of at least 1')).toBeTruthy();
-  expect(screen.getByText('Cannot read agents in config.yaml. Fix the file, then choose “Load the latest”.')).toBeTruthy();
+  expect(screen.getByText('Cannot read agents in config.yaml. Fix the file, then choose "Load the latest".')).toBeTruthy();
   expect(saveCalls(fetcher)).toHaveLength(0);
 });
 

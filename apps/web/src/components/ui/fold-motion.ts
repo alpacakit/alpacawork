@@ -15,7 +15,7 @@ import {
   type FlowSiblingGlide,
 } from "@/lib/motion";
 import { forgetReading, readingKeeper } from "@/lib/keep-reading";
-import { SCROLL_LEAD, askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
+import { askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_SIBLING_ID = "fold-sibling";
 const FOLD_SURFACE_ID = "fold-surface";
@@ -461,10 +461,7 @@ export function startFold({
     carryScroll(session, scroller, {
       shrink,
       // The animation's own time: nothing has moved on screen while it waits to start.
-      progress: () => {
-        const at = Number(session.clipAnimation.currentTime ?? 0);
-        return at > 0 ? ease((at + SCROLL_LEAD) / time) : 0;
-      },
+      progress: () => ease(Number(session.clipAnimation.currentTime ?? 0) / time),
       left: back,
       moveTo,
       live: () => !session.finished,

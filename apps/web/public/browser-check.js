@@ -15,7 +15,7 @@
     en: {
       code: "en",
       script: "latn",
-      title: "This browser isn’t supported",
+      title: "This browser isn't supported",
       body: "Update to iOS or iPadOS 16.4 or later,\nor open it in Chrome or Edge 111, Safari 16.4, or Firefox 128 or later."
     },
     ja: {

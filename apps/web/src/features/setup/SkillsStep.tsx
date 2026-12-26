@@ -59,8 +59,8 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
             {/* The box centres on the capitals of the skill's name (CapCentred), on its first line when it wraps. */}
             <CapCentred>{catalog
               ? <input type="checkbox" name="skill" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
-                onChange={event => toggle(offer.name, event.target.checked)} className="size-4.5 cursor-pointer accent-ink disabled:cursor-default" />
-              : <span aria-hidden="true">{loading ? <Bar className="size-4.5 animate-placeholder" /> : null}</span>}
+                onChange={event => toggle(offer.name, event.target.checked)} className="size-4 cursor-pointer accent-ink disabled:cursor-default" />
+              : <span aria-hidden="true">{loading ? <Bar className="size-4 animate-placeholder" /> : null}</span>}
             </CapCentred>
             <SkillOfferText offer={offer} marked
               state={finished ? <span className="ml-auto text-sm whitespace-nowrap text-done">{t("skills.installed")}</span>

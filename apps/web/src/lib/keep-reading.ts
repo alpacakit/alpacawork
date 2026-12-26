@@ -181,6 +181,15 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
     see();
   };
 
+  // What the hand moves is not held, but what arrives after it is: the column is read anew once it has been laid out.
+  // Nothing else may ask for that: an open takes its whole height as it starts, and no size changes as it lands.
+  let anew = 0;
+  const forget = () => {
+    seen = [];
+    cancelAnimationFrame(anew);
+    anew = requestAnimationFrame(see);
+  };
+
   const anchoring = column.style.overflowAnchor;
   column.style.overflowAnchor = "none";
   const stopScroll = subscribeScroll(column, follow);
@@ -199,13 +208,14 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
     column,
     first,
     keep,
-    forget: () => { seen = []; },
+    forget,
     users: 0,
     release: () => {
       if (--keeper.users) return;
       keepers.delete(column);
       stopScroll();
       clearTimeout(waiting);
+      cancelAnimationFrame(anew);
       sizes?.disconnect();
       children?.disconnect();
       column.style.overflowAnchor = anchoring;

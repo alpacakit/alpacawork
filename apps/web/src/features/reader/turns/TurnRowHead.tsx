@@ -8,7 +8,7 @@ export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1 rounded-cont
  * The heading shared by turn rows in lists and version history: the turn's tag, the live mark, the time the turn began, and the
  * report's title. Checks and deliverables both start their turn rows with it, so a turn reads the same in each.
  */
-export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2, stackTime = false }: {
+export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2, stackTime = false, beside = false }: {
   /** The turn's tag, or the words that stand in its place for what belongs to no numbered turn yet. */
   number: number | string;
   live: boolean;
@@ -18,13 +18,15 @@ export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2,
   quiet?: boolean;
   lines?: 1 | 2;
   stackTime?: boolean;
+  /** Leaves the first line's end to a button that stands over it. */
+  beside?: boolean;
 }) {
   const { reader: t } = useFeedWords();
   const clock = useFeedClock(true);
   return (
     <>
       <span data-turn-summary-meta className={cn("w-full min-w-0 items-center gap-x-2 gap-y-0.5 text-xs",
-        stackTime ? "grid grid-cols-[auto_minmax(0,1fr)] justify-items-start" : "flex flex-wrap")}>
+        stackTime ? "grid grid-cols-[auto_minmax(0,1fr)] justify-items-start" : "flex flex-wrap", beside && "pe-8")}>
         {typeof number === "number" ? <TurnTag n={number} /> : (
           <span data-turn-head-words className="font-medium text-soft" title={stackTime ? number : undefined}>{number}</span>
         )}

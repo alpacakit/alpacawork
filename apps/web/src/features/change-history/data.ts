@@ -5,6 +5,7 @@ import {
   historyDetailSchema,
   historyFilesSchema,
   historyListSchema,
+  historyReadSchema,
   historyRestorePlanSchema,
   historyRestoreResultSchema,
   historySummarySchema,
@@ -21,15 +22,16 @@ import {
   type HistorySummary,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { z } from "zod";
+import { useTranslation } from "react-i18next";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { api, changeExclusionsKey, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
+import { offerBack } from "@/lib/notify";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -46,6 +48,13 @@ export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
 };
 
 type ListPage = { before?: string; nowMs?: number };
+
+/** A page with the version it was read for and the filters it answers. */
+type ListAnswer = HistoryList & { of?: string; asked: ChangeHistoryQueryFilters };
+
+/** Whether two reads are of the same project's, task's or item's changes, whatever narrows them. */
+const sameChanges = (one: ChangeHistoryQueryFilters, other: ChangeHistoryQueryFilters) =>
+  (["project", ...CHANGE_HISTORY_SCOPE_KEYS] as const).every((key) => key === "kind" || (one[key] ?? null) === (other[key] ?? null));
 
 function scopeParams(scope: ChangeHistoryScope & { project?: string | null; group?: number }): URLSearchParams {
   const params = new URLSearchParams();
@@ -78,9 +87,10 @@ export function changeHistoryListPath(
 /**
  * Fetches descending pages of change history entries using cursor pagination (`before`),
  * deduplicating by `seq` across pages so live updates cannot duplicate rows. When `version` moves, the pages read so
- * far are read again, so the list keeps up with a count read for the same version.
+ * far are read again, so the list keeps up with a count read for the same version. `narrowable`: while the same changes
+ * are read through other filters the last answer stays; `asked` says which filters what is held answers.
  */
-export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string) {
+export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string, narrowable = false) {
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
@@ -96,11 +106,12 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
+    placeholderData: (last: InfiniteData<ListAnswer, string | undefined> | undefined) => narrowable && last && sameChanges(last.pages[0]!.asked, filters) ? last : undefined,
     // Being read again draws nothing by itself; a list that keeps up with a version waits for that read to end.
-    notifyOnChangeProps: ["data", "error", "isError", "isPending", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
+    notifyOnChangeProps: ["data", "error", "isError", "isPending", "isPlaceholderData", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
       ...(version === undefined ? [] : ["isFetching" as const])],
-    queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
-      ({ ...await api.request(changeHistoryListPath(filters, { before: pageParam }), historyListSchema, signal), of: version }),
+    queryFn: async ({ pageParam, signal }): Promise<ListAnswer> =>
+      ({ ...await api.request(changeHistoryListPath(filters, { before: pageParam }), historyListSchema, signal), of: version, asked: filters }),
   });
   useKeptUp(query, query.data?.pages[0]?.of, version, version !== undefined);
 
@@ -117,16 +128,17 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     return combined;
   }, [query.data]);
 
-  // `read` names what the list reads: another one is another list.
-  return { ...query, entries, read: JSON.stringify(filters) };
+  const { isPlaceholderData: waiting, data } = query;
+  return { ...query, entries, waiting, asked: data?.pages[0]?.asked ?? filters,
+    hasNextPage: waiting ? data?.pages.at(-1)?.nextBefore != null : query.hasNextPage };
 }
 
 /** Reads a list on to its end while `on`: a day's lines and counts stand for all that was done that day. */
-export function useReadToEnd({ data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage }: ReturnType<typeof useChangeHistoryList>, on: boolean) {
+export function useReadToEnd({ data, waiting, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage }: ReturnType<typeof useChangeHistoryList>, on: boolean) {
   const pages = data?.pages.length;
   useEffect(() => {
-    if (on && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [on, pages, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+    if (on && !waiting && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [on, waiting, pages, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 }
 
 /** Whether something the scope shows from before `to` is still unread. */
@@ -143,13 +155,23 @@ export function useUnreadBefore(scope: Parameters<typeof scopeParams>[0], to: nu
   });
 }
 
-/** Marks changes as read. The server then tells every screen, which reads its lists again. */
-export function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
+/** Marks changes as read, or as unread again. The server then tells every screen, which reads its lists again. */
+function useReadChanges({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({
     meta: errorToast === false ? { errorToast } : undefined,
     mutationFn: (input: HistoryReadInput) =>
-      api.request("change-history/read", z.unknown(), undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
+      api.request("change-history/read", historyReadSchema, undefined, input, crypto.randomUUID(), workspaceWriteBasis()),
   });
+}
+
+/** Marks all a list shows as read, and offers to take that back. */
+export function useReadAllChanges() {
+  const { t } = useTranslation("ui");
+  const { mutate, isPending } = useReadChanges();
+  const readAll = (input: Extract<HistoryReadInput, { list: unknown }>) => mutate(input, { onSuccess: ({ read }) => {
+    if (read.length > 0) offerBack("changes-read", "success", t("allRead.done"), t("allRead.undo"), () => mutate({ unread: read }));
+  } });
+  return { readAll, isPending };
 }
 
 /**

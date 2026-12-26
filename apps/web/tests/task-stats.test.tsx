@@ -172,9 +172,9 @@ test("RowStatus TokenLines displays total row matching sum, orders output before
   const tip2 = document.querySelector("[data-time-tip]")!;
   expect(tip2.querySelector("[data-work-tokens]")).toBeTruthy();
   expect(tip2.querySelector('[data-work-token="total"]')?.textContent).toBe("合計記録なし");
-  expect(tip2.textContent).toContain("トークン数未取得の実行が 2 回あります。");
+  expect(tip2.textContent).toContain("トークン数未取得の実行が2回あります。");
   expect(tip2.textContent).not.toContain("終了した実行の合計です。");
-  expect(tip2.textContent).not.toContain("他 2 回");
+  expect(tip2.textContent).not.toContain("ほか 2回");
 });
 
 test("StatsCard clarifies self scope on desktop, phone, and finished parents, and resyncs when History marks change", async () => {
@@ -235,7 +235,7 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   expect(cards[0]?.textContent).toContain("このタスクのみ");
   expect(cards[0]?.textContent).toContain("記録なし");
   expect(cards[1]?.textContent).toContain("記録なし");
-  expect(cards[1]?.textContent).toContain("このタスクのみ：実行3回（実行中 1）");
+  expect(cards[1]?.textContent).toContain("このタスクのみ: 実行3回（実行中 1）");
   expect(cards[2]?.textContent).not.toContain("このタスクのみ");
 
   // When a run finishes and History's figures mark advances, StatsCard refetches via useKeptUp.
@@ -255,7 +255,7 @@ test("StatsCard clarifies self scope on desktop, phone, and finished parents, an
   await waitFor(() => expect(statsReads).toBeGreaterThan(readsBefore));
   await waitFor(() => expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("1.0M"));
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("1.0M");
-  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ：実行4回");
+  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ: 実行4回");
 
   // A record that moves the History but not the figures reads the History again, never the figures.
   const readsAfter = statsReads, historyRead = historyReads;

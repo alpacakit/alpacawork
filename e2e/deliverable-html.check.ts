@@ -150,7 +150,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     });
     expect(heights).toEqual([120]);
 
-    await stage.getByRole("button", { name: "HTMLを別タブで最大化" }).click();
+    await stage.getByRole("button", { name: "HTML を別タブで最大化" }).click();
     const htmlTab = page.locator('[data-inbox-tab="deliverable-html"]:visible');
     await expect(htmlTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
     await expect(stage).toHaveCount(0);
@@ -173,7 +173,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await page.locator(`[data-deliverable-item="${second}"]:visible`).click();
     const embeddedPreview = embedded.locator("iframe[data-html-frame]");
     await expect(embeddedPreview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
-    await embedded.getByRole("button", { name: "HTMLを別タブで最大化" }).click();
+    await embedded.getByRole("button", { name: "HTML を別タブで最大化" }).click();
     await expect(fill).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
     await htmlTab.locator("[data-inbox-tab-close]").click();
     await expect(embeddedPreview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);

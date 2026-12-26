@@ -40,22 +40,8 @@
   }
   /* While the edge is held the pointer keeps its shape wherever it goes, and nothing gets selected under it. */
   html[data-page-inbox-chat-held] [data-inbox] {
-    cursor: ns-resize;
+    cursor: row-resize;
     user-select: none;
-  }
-  [data-inbox] [data-inbox-chat-edge-bar] {
-    width: var(--layout-chat-edge-bar-w-near);
-    height: 3px;
-    border-radius: var(--radius-full);
-    background: var(--lit-line);
-    transform: scaleX(var(--layout-chat-edge-bar-rest-scale));
-    transition:
-      transform var(--motion-fast) var(--ease-out),
-      background-color var(--motion-fast) var(--ease-out);
-  }
-  [data-inbox] [data-inbox-chat-edge]:is(:hover, :focus-visible, [data-held]) [data-inbox-chat-edge-bar] {
-    transform: scaleX(1);
-    background: var(--muted);
   }
 
   /* The folded row over the input. Keyed on the document root so the same rules apply in an owned PiP window. */

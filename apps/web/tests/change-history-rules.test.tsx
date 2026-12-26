@@ -2,12 +2,14 @@ import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
 import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
 import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
 import type { useChangeHistoryList } from "../src/features/change-history/data";
+import { ChangeTimes } from "../src/features/change-history/EntryFiles";
+import { Told } from "../src/features/change-history/LineRow";
 import {
   buildCodeDiff,
   historyEntryTitle,
@@ -15,6 +17,7 @@ import {
   lineKindName,
   resolveDiffValue,
   restoreItemEffect,
+  tasksUnnamed,
 } from "../src/features/change-history/format";
 import {
   chunkLines,
@@ -97,7 +100,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
   const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
     const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
-      .map((row) => row.querySelector("[data-change-title]")!.nextElementSibling!.textContent);
+      .map((row) => row.querySelector("[data-change-told]")!.textContent);
     cleanup();
     return words;
   };
@@ -122,7 +125,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   expect(told([{ ...both, ...sweep, action: "created" }])).toBe("Added by T1Tidy up+1 more");
   expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("Removed by Nightly review+1 more");
   expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("Changed by Nightly review+1 more");
-  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("T1Tidy upChanging+1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("ChangingT1Tidy up+1 more");
   // It is the user's own only where nobody else changed it.
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
@@ -167,11 +170,13 @@ describe("change history URL place rules", () => {
     expect(invalid).toEqual({});
   });
 
-  test("distinguishes history steps from in-place filter and row expansion edits", () => {
+  test("opening a change is a step the browser goes back over, narrowing the list is not", () => {
     expect(changeHistoryMoved(null, {})).toBe(true);
     expect(changeHistoryMoved({}, null)).toBe(true);
-    // Filter edits and row expansion replace current history entry.
-    expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today", seq: 10 })).toBe(false);
+    expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today" })).toBe(false);
+    expect(changeHistoryMoved({ day: "today" }, { day: "today", seq: 10 })).toBe(true);
+    expect(changeHistoryMoved({ seq: 10 }, { seq: 9 })).toBe(true);
+    expect(changeHistoryMoved({ seq: 10 }, {})).toBe(false);
     // Narrowing to an item is a step.
     expect(changeHistoryMoved({}, { target: "K18" })).toBe(true);
   });
@@ -299,21 +304,22 @@ describe("change history grouping, folding, and pagination", () => {
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
 
-  test("a line says what kind of thing changed, what of it, and which one, without opening it", async () => {
+  test("a line says what kind of thing changed, how, and which one, without opening it", async () => {
     await i18n.loadLanguages("ja");
     const t = i18n.getFixedT("ja", "changes");
     const said = (...entries: Partial<HistoryEntry>[]) => {
       const line = historyLines(entries.map((entry, index) => makeEntry({ seq: 9 - index, at: 9 - index, target: { kind: "check", id: "K1" }, title: "文字が切れない", ...entry })), true)[0]!;
-      const { text, tone } = lineEffect(t, line);
-      return [lineKindName(t, line.entry), text, tone, historyEntryTitle(line.entry, t, new Map())];
+      const { did, tone } = lineEffect(t, line);
+      return [lineKindName(t, line.entry), did, tone, historyEntryTitle(line.entry, t, new Map())];
     };
-    const check = (...fields: NonNullable<HistoryEntry["check"]>["fields"]) => ({ folder: "画面", fields });
-    expect(said({ check: check("pass") })).toEqual(["画面", "合格条件を変更", "changed", "文字が切れない"]);
-    expect(said({ check: check("pass") }, { check: check("how") })[1], "a day's changes to one check").toBe("条件を変更");
-    expect(said({ check: check("pass") }, { action: "created", check: check("text") }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
-    expect(said({ action: "removed", check: check() }).slice(1, 3)).toEqual(["削除", "removed"]);
+    const check = { folder: "画面" };
+    expect(said({ check })).toEqual(["チェック · 画面", "変更", "changed", "文字が切れない"]);
+    expect(said({ check }, { action: "created", check }).slice(1, 3), "new that day").toEqual(["追加", "added"]);
+    expect(said({ action: "removed", check }).slice(1, 3)).toEqual(["削除", "removed"]);
+    expect(said({ action: "restored", actor: "human" }, { actor: "human" })[1]).toBe("戻した");
+    expect(said({ action: "restored", actor: "human" }, { actor: "run", task: "T5" })[1], "one undid what another changed").toBe("変更");
     expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["方針", "変更", "changed", "サンプル の方針"]);
-    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "3ファイル"]);
+    expect(said({ target: { kind: "skill", id: "/skills/a" }, title: "a", files: 3 }).slice(0, 2)).toEqual(["スキル", "変更"]);
   });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
@@ -370,4 +376,33 @@ describe("change history formatting, Git labels, code diffs, and restore effects
       }),
     ).toBe("update");
   });
+});
+
+test("the times of a day's changes name each maker by its title, and none that the opened change names already", () => {
+  const at = new Date(2026, 8, 10, 9).getTime(), minute = 60_000;
+  const named = (entries: HistoryEntry[]) => {
+    cleanup();
+    return [...render(<ChangeTimes entries={entries} times={entries} />).container.querySelectorAll("li")].map((line) => line.textContent);
+  };
+  const task = (seq: number, id: string, title: string) => makeEntry({ seq, at: at + seq * minute, actor: "run", task: id, taskTitle: title });
+  expect(named([task(1, "T4", "Sort results"), task(2, "T4", "Sort results"), task(3, "T5", "Shorten mail")]))
+    .toEqual(["09:0109:02T4Sort results", "09:03T5Shorten mail"]);
+  const alone = (seq: number) => makeEntry({ seq, at: at + seq * minute, actor: "system" });
+  expect(named([alone(1)])).toEqual([]);
+  expect(named([alone(1), alone(2)])).toEqual(["09:0109:02"]);
+});
+
+test("a task has a line of its own only where no name on the change opens it", () => {
+  const madeBy = { automationId: "A1", name: "Nightly check", runNumber: 1, revision: 1 };
+  const byTask = makeEntry({ seq: 1, at: 1, actor: "run", task: "T4", taskTitle: "Sort results" });
+  const byAutomation = makeEntry({ seq: 2, at: 2, actor: "run", task: "T6", taskTitle: "Review", madeBy });
+  const git = makeEntry({ ...byTask, target: { kind: "git", id: "abc1234" } });
+  expect(tasksUnnamed([byTask])).toEqual([]);
+  expect(tasksUnnamed([byTask, { ...byTask, writers: [byAutomation] }])).toEqual([{ id: "T6", title: "Review" }]);
+  expect(tasksUnnamed([git]), "titled by the task already").toEqual([{ id: "T4", title: null }]);
+
+  const links = (ui: ReactElement) => { cleanup(); return [...render(ui).container.querySelectorAll("[data-change-task-link]")].map((link) => link.textContent); };
+  const told = (entry: HistoryEntry) => <Told line={historyLines([entry])[0]!} changing={false} linked listedFor={{}} />;
+  expect(links(told(byTask))).toEqual(["T4Sort results"]);
+  expect(links(told(byAutomation)), "an automation's name does not lead to a task").toEqual([]);
 });

@@ -29,7 +29,7 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, classN
     <div className="flex items-center justify-between gap-2">
       {length !== null && <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="gap-1.5 text-xs narrow:min-h-11"
         onClick={() => openChangeHistory(changeHistoryPlace({ kind: "policy", target: policyKey(project) }))}>
-        <Icon name="history" className="size-3.5" />
+        <Icon name="changeHistory" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>
       </Button>}
       <FieldHint id={`${id}-count`} className="ms-auto mt-0 text-end tabular-nums" aria-hidden={length === null}>

@@ -1,6 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
+import { GAP } from "./column-fit";
 import { usePageFlag } from "./inbox-page";
 import { pixels } from "./preferences";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
@@ -12,7 +13,7 @@ const VARIABLE = "--layout-chat-h";
 const STEP_PX = 24;
 const LEAST_HEIGHT = 152;
 /** What stays clear between the header and the tallest conversation. */
-const HEADER_GAP = 4;
+const HEADER_GAP = GAP; // the edge's band stands there
 
 const KEPT = deviceValue<number | null>("alpacawork.inbox.chatHeight", pixels, null);
 /** The last height kept clearly smaller than the tallest: what ↙↗ puts back (null: the first height). */
@@ -130,8 +131,8 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, stageRef
       orientation="horizontal"
       label={t("inbox.chatHeightEdge")}
       data-inbox-chat-edge
-      // A band on the panel's top edge, clear of its corners, standing with the input.
-      className="inset-x-(--radius-box) top-[calc(var(--layout-chat-edge-h)/-2)] z-(--layer-coordinator-input) h-(--layout-chat-edge-h)"
+      // Clear of the panel's corners, standing with the input.
+      className="inset-x-(--radius-box) z-(--layer-coordinator-input)"
       onHold={(nextHeld) => {
         setHeld(nextHeld);
         if (nextHeld) {
@@ -152,8 +153,6 @@ export const ChatHeightEdge = memo(function ChatHeightEdge({ columnRef, stageRef
         settle(at.drawn);
       }}
       onReset={() => { const at = current(); if (at) keep(null, at); }}
-    >
-      <span aria-hidden="true" data-inbox-chat-edge-bar />
-    </ResizeEdge>
+    />
   );
 });

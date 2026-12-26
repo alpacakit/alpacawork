@@ -482,6 +482,9 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   view.rerender(shown(false));
 
   const at = (time: number) => { now = time; act(() => { for (const frame of frames.splice(0)) frame(time); }); return scroller.scrollTop; };
+  // On its first frame the scroll is no further on than the move: written ahead of it, the pressed row would be drawn
+  // going the wrong way.
+  expect(at(1)).toBeGreaterThan(495);
   const midway = at(60);
   expect(midway).toBeLessThan(500);
   expect(midway).toBeGreaterThan(200);

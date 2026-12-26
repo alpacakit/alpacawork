@@ -31,20 +31,20 @@
   "context": {
     "because": {
       "another_ai": "其他 AI",
-      "asked": "请求指定",
+      "asked": "委托指定",
       "directory_gone": "之前的工作已收尾",
       "handoff": "工作的节点",
       "unresumable": "无法继续"
     },
     "change": {
       "compacted": "压缩",
-      "new": "重新开始"
+      "new": "新对话"
     },
     "compacted": "对话刚刚被压缩。下一次回复后会显示用量。",
     "conversations": "此任务的对话",
     "cutLabel": "压缩减少的令牌（合计）",
     "cutTokens": "{{tokens}} 个令牌",
-    "help": "关于压缩和重新开始",
+    "help": "关于压缩和新对话",
     "helpCompacted": "对话变长时，AI 会把之前的内容总结变短后继续工作。",
     "helpFigures": "% 是对话用量占上限的比例，右边的数字是那次压缩减少的令牌数。",
     "helpNew": "不沿用之前的对话内容，带着任务记录（“上下文”标签页的内容）重新开始对话。有研究表明，迷失方向的对话整理要点后重新开始效果更好。",
@@ -69,7 +69,7 @@
   },
   "duration": {
     "days_other": "{{count}} 天",
-    "hours": "{{hours}}小时{{minutes}}分",
+    "hours": "{{hours}} 小时 {{minutes}} 分",
     "minutes_other": "{{count}} 分钟",
     "underMinute": "不到 1 分钟"
   },
@@ -119,8 +119,8 @@
         "unknown": "结果未知"
       },
       "unknown": "无法读取此步骤的结束记录，因此不确定是否成功",
-      "unreadable": "无法读取步骤",
-      "unreadableOne": "无法读取此步骤的内容"
+      "unreadable": "无法加载步骤",
+      "unreadableOne": "无法加载此步骤的内容"
     },
     "toolEvent": "{{tool}}：{{kind}}"
   },

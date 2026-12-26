@@ -28,7 +28,8 @@ export type ChangeHistoryDayGroup = {
 
 export type LineChunk =
   | { kind: "line"; line: HistoryLine }
-  | { kind: "minor-group"; id: string; lines: HistoryLine[] };
+  /** Folded under what they have in common. */
+  | { kind: "minor" | "git"; id: string; lines: HistoryLine[] };
 
 const GIT_FORMS = ["uncommitted", "pull", "commit"] as const;
 export const gitForm = (entry: Pick<HistoryEntry, "target" | "action">): typeof GIT_FORMS[number] =>
@@ -118,17 +119,22 @@ export function linesAcrossDays(entries: readonly HistoryEntry[]): HistoryLine[]
   return groupEntriesByDay(entries).flatMap((day) => day.lines.map((line) => ({ ...line, id: `${day.dayKey}-${line.id}` })));
 }
 
-/** Folds runs of lines whose change is `minor`, where the list folds them. */
-export function chunkLines(lines: readonly HistoryLine[], foldMinor: boolean): LineChunk[] {
-  if (!foldMinor) return lines.map((line) => ({ kind: "line", line }));
+/**
+ * A day's lines as the list draws them. `fold`: runs of `minor` changes stand folded where they are, and the day's work
+ * in Git, which outnumbers its settings, folded after them.
+ */
+export function chunkLines(lines: readonly HistoryLine[], fold: boolean): LineChunk[] {
+  if (!fold) return lines.map((line) => ({ kind: "line", line }));
+  const git = lines.filter((line) => line.entry.target.kind === "git"), foldsGit = git.length > 1;
   const chunks: LineChunk[] = [];
   let minorRun: HistoryLine[] = [];
   const flushMinor = () => {
     if (minorRun.length === 0) return;
-    chunks.push({ kind: "minor-group", id: `minor-${minorRun[0]!.id}`, lines: minorRun });
+    chunks.push({ kind: "minor", id: `minor-${minorRun[0]!.id}`, lines: minorRun });
     minorRun = [];
   };
   for (const line of lines) {
+    if (foldsGit && line.entry.target.kind === "git") continue;
     if (line.entry.minor) {
       minorRun.push(line);
     } else {
@@ -137,6 +143,7 @@ export function chunkLines(lines: readonly HistoryLine[], foldMinor: boolean): L
     }
   }
   flushMinor();
+  if (foldsGit) chunks.push({ kind: "git", id: "git", lines: git });
   return chunks;
 }
 

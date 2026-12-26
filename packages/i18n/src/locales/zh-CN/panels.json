@@ -181,7 +181,7 @@
       "insideDeleted": "位于已删除的项目中。",
       "restore": "恢复",
       "restoring": "正在恢复…",
-      "loadError": "无法读取已归档的项目。"
+      "loadError": "无法加载已归档的项目。"
     },
     "notice": {
       "archived": "已归档",
@@ -259,7 +259,7 @@
       "permissions": "其他用户可以读写它。请对它执行 chmod 600，使其只有你能读写。",
       "unreadable": "无法读取。它必须是服务器的用户可以读取的 UTF-8 文本。"
     },
-    "loadError": "无法读取环境变量文件的状态。"
+    "loadError": "无法加载环境变量文件的状态。"
   },
   "fields": {
     "add": "添加字段",
@@ -306,7 +306,7 @@
     "remove": "移除",
     "removeHint": "移除（已填写的内容会保留，重新添加此字段后会再次显示）",
     "system": "每个项目都需要此字段，因此无法移除",
-    "loadError": "无法读取字段。"
+    "loadError": "无法加载字段。"
   },
   "host": {
     "automationPreview": "自动化预览",
@@ -327,7 +327,7 @@
     "heavy": "负载明细",
     "lineCpu": "CPU · 90% 线",
     "lineMemory": "可用内存 · 10% 线",
-    "loadError": "无法读取主机状态。",
+    "loadError": "无法加载这台电脑的状态。",
     "memory": "可用内存",
     "memoryColumn": "内存",
     "moreRuns_other": "另有 {{count}} 次运行",
@@ -346,7 +346,7 @@
     "span": "{{from}} – {{to}} · {{minutes}} 分钟",
     "tight": "高负载",
     "today": "今天",
-    "unsupported": "暂时无法测量这台主机（{{platform}}）。",
+    "unsupported": "暂时无法显示这台电脑（{{platform}}）的状态。",
     "unsupportedHint": "支持 Linux、macOS 和 Windows。",
     "updated": "每 10 秒更新 · {{time}}",
     "vram": "VRAM",
@@ -384,10 +384,10 @@
     },
     "settingsTitle": "项目设置",
     "summary": "简介",
-    "summaryEmpty": "留空时，协调员会在下次请求时写好",
-    "summaryHint": "用一句话说明这个项目做什么。协调员选择请求放在哪里时会读它，智能体在这里工作时也会读它。",
+    "summaryEmpty": "留空时，协调员会在下次委托时写好",
+    "summaryHint": "用一句话说明这个项目做什么。协调员选择委托放在哪里时会读它，智能体在这里工作时也会读它。",
     "title": "新建项目",
-    "inheritedError": "无法读取“{{title}}”。",
+    "inheritedError": "无法加载“{{title}}”。",
     "tabs": {
       "basic": "基本",
       "models": "模型",
@@ -418,7 +418,7 @@
     "unsubscribe": "停止在此设备上接收",
     "unsubscribeFailed": "无法停止此设备上的通知",
     "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。",
-    "devicesError": "无法读取已注册的设备。"
+    "devicesError": "无法加载已注册的设备。"
   },
   "settings": {
     "ask": {
@@ -435,13 +435,13 @@
         },
         "specialist": {
           "label": "新增专用智能体",
-          "words": "我想新增一个专门做快速调研的智能体。请从可用模型中推荐候选，说明各自适合的请求类型，以及是否会影响现有 AI 的优先级。"
+          "words": "我想新增一个专门做快速调研的智能体。请从可用模型中推荐候选，说明各自适合的委托类型，以及是否会影响现有 AI 的优先级。"
         }
       },
       "snippets": {
         "review": {
-          "label": "保存评审模板",
-          "words": "请创建可用 `review` 呼出的评审请求快捷短语，保留对象和关注重点的占位符，并要求指出位置、影响和修改建议。如果同名键已存在，保存前先给我看差异。"
+          "label": "保存审查模板",
+          "words": "请创建可用 `review` 呼出的审查委托快捷短语，保留对象和关注重点的占位符，并要求指出位置、影响和修改建议。如果同名键已存在，保存前先给我看差异。"
         }
       },
       "notifications": {
@@ -461,7 +461,7 @@
       "general": {
         "timeout": {
           "label": "调整运行时间上限",
-          "words": "较长的调研任务有时会超时。请查看最近中止的运行和当前时间上限，为日常任务和长调研提出合适的上限建议。"
+          "words": "较长的调研任务有时会超时。请查看最近停止的运行和当前时间上限，为日常任务和长调研提出合适的上限建议。"
         }
       },
       "host": {
@@ -471,7 +471,7 @@
         }
       },
       "project": {
-        "placeholder": "请求修改设置 · {{project}}",
+        "placeholder": "提出设置修改 · {{project}}",
         "policy": {
           "label": "起草项目准则",
           "words": "请查看“{{project}}”（{{id}}）的目标和现有项目准则，先向我询问缺失信息，再整理一份涵盖工作方式和需确认操作的准则草稿。"
@@ -493,7 +493,7 @@
         },
         "child": {
           "label": "准备子项目",
-          "words": "请在“产品开发”下创建“用户调研”，继承父项目的工作目录，并添加初始任务“确定访谈对象”和“起草访谈提纲”。若有多个同名父项目，请先确认。"
+          "words": "请在“产品开发”下创建“用户调研”，继承父项目的工作文件夹，并添加初始任务“确定访谈对象”和“起草访谈提纲”。若有多个同名父项目，请先确认。"
         }
       }
     },
@@ -540,10 +540,10 @@
       "data": "数据",
       "server": "此服务器",
       "behavior": "行为",
-      "behaviorNote": "更改会自动保存，并成为所有项目的默认设置。可在各项目的设置 › 行为中单独更改。"
+      "behaviorNote": "更改会自动保存，并成为所有项目的默认设置。可在各项目的设置 → 行为中单独更改。"
     },
     "global": {
-      "readError": "无法读取项目设置。"
+      "readError": "无法加载项目设置。"
     },
     "leave": {
       "description": "如果现在离开，未保存的更改将丢失。",
@@ -588,11 +588,11 @@
       "pushDone": "任务完成时",
       "pushEvents": "通知条件",
       "pushFollowup": "收到需要你处理的回复时",
-      "pushHost": "主机高负载时",
+      "pushHost": "电脑高负载时",
       "pushQuestion": "任务向你提问时",
       "pushReview": "任务待验收时",
       "pushScope": "通知类型和时段会自动保存，并应用于所有已注册的设备。",
-      "pushStopped": "任务被停止时",
+      "pushStopped": "任务被中止时",
       "pushTiming": "免打扰",
       "quiet": "每日免打扰时段",
       "quietFrom": "开始时间",
@@ -606,15 +606,15 @@
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",
       "timeZone": "时区",
-      "pushEventsNote": "这是所有项目的默认设置。可在各项目的设置 › 通知中单独更改。",
-      "pushThisPc": "此主机"
+      "pushEventsNote": "这是所有项目的默认设置。可在各项目的设置 → 通知中单独更改。",
+      "pushThisPc": "这台电脑"
     },
     "policy": {
       "changedElsewhere": "此准则已在其他位置更改。再次保存将以你输入的内容覆盖。",
       "global": "全局准则",
       "globalExample": "例如：\n报告：先写结论，用通俗的话\n禁止：未经批准向外部发送内容",
       "globalNote": "会原样交给所有项目的每个智能体。与项目准则冲突时，以项目准则为准。",
-      "loadError": "无法读取准则。",
+      "loadError": "无法加载准则。",
       "projectsNote": "会原样交给该项目及其中各项目的每个智能体。",
       "savedEmpty": "没有内容",
       "savedNow": "当前已保存的准则",
@@ -661,7 +661,7 @@
         "coordinator_attachment_days": "协调员附件保留期限（天）",
         "coordinator_command_seconds": "协调员 AI 命令时限（秒）",
         "coordinator_run_minutes": "协调员 AI 运行时限（分钟）",
-        "depth": "最大委托层级",
+        "depth": "可委托的最大层级数",
         "parallel": "最大并发运行数"
       },
       "limits": "运行上限",
@@ -716,7 +716,7 @@
       },
       "waiting": "等待中",
       "withApp": "随 alpacawork 一起更新",
-      "loadError": "无法读取推荐技能。",
+      "loadError": "无法加载推荐技能。",
       "groups": {
         "update": "有可用更新",
         "install": "未安装",
@@ -759,7 +759,7 @@
       "uncategorized": "无分类",
       "undo": "撤销",
       "addShort": "添加",
-      "loadError": "无法读取快捷短语。"
+      "loadError": "无法加载快捷短语。"
     },
     "status": {
       "dirty": "有未保存的更改",
@@ -790,7 +790,7 @@
       "own": "单独设置",
       "automation": "自动化",
       "runs": "任务运行",
-      "readFailed": "无法读取设置",
+      "readFailed": "无法加载设置",
       "notSaved": "{{problem}}（未保存）",
       "changedElsewhere": "编辑期间，已保存的值变为“{{value}}”",
       "limit": {
@@ -863,7 +863,7 @@
       "failures_manager_lost": "失去对 AI 工作跟踪的次数",
       "failures_output": "无法读取 AI 输出的次数",
       "failures_timeout": "AI 工作超时的次数",
-      "id": "仅用于这台电脑使用数据的随机编号",
+      "id": "仅用于这台电脑使用数据的随机 ID",
       "node": "Node 主版本",
       "os": "操作系统类型",
       "schema": "报告格式编号",
@@ -884,11 +884,11 @@
     },
     "fieldsNote": "各字段的含义：",
     "hintAsk": "尚未选择。在你选择之前不会发送任何内容。",
-    "hintOn": "发送版本、操作系统、任务的大致数量等使用数据。绝不会发送你的对话、任务内容或文件。",
+    "hintOn": "发送版本、操作系统、任务的大致数量等使用数据。绝不会发送你的对话、任务标题和内容或文件。",
     "hintReask": "使用数据的发送方式有变，因此已暂停。开启后将按新方式发送。",
     "historyNote": "这台电脑将要发送和已经发送的全部内容。发送前总会先在这里保存一份副本，并且只发送这份副本。",
     "historyTitle": "发送内容",
-    "idLabel": "这台电脑的编号",
+    "idLabel": "这台电脑的 ID",
     "label": "发送使用数据，帮助改进 alpacawork",
     "more": "了解详情",
     "nothingSent": "尚未发送任何内容。",
@@ -902,7 +902,7 @@
       "noResponse": "无响应（可能已送达）",
       "notAccepted": "未被接受"
     },
-    "readFailed": "无法读取使用数据的设置。",
+    "readFailed": "无法加载使用数据的设置。",
     "reaskAdded": "使用数据中增加了以下字段。同意后，将包含这些字段继续发送；不同意则停止发送。在你回答之前不会发送任何内容。",
     "reaskChanged": "发送的内容或发送方式已改变。同意后，将按新方式继续发送；不同意则停止发送。在你回答之前不会发送任何内容。",
     "reaskNote": "你可以随时在“设置 → 通用”中查看发送的内容。详细说明：",
@@ -940,7 +940,7 @@
     },
     "automaticFailed": "无法更改自动更新设置。请重试。",
     "card": {
-      "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送暂停指示，它会通知运行中的智能体在合适节点停止，并终止无法在运行中接收指示的智能体。",
+      "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送停止指示，它会通知运行中的智能体在合适节点停止，并停止无法在运行中接收指示的智能体。",
       "applying": "正在切换到新版本…",
       "applyingBody": "界面会暂时不可用，结束后恢复。",
       "attention": "切换中途停止了",
@@ -951,7 +951,7 @@
       "checkOverdue": "暂时无法检查更新",
       "done": "已是新版本",
       "doneBody": "重新加载页面即可使用新版本。",
-      "failed": "更新未完成",
+      "failed": "更新失败",
       "failedBody": {
         "disk": "这台电脑的磁盘空间不足。请腾出空间后重试。你可以继续使用当前版本。",
         "network": "下载失败。请检查这台电脑的网络连接后重试。你可以继续使用当前版本。",
@@ -959,11 +959,11 @@
       },
       "latest": "已是最新版本",
       "overdue": "更新已等待超过 24 小时",
-      "overdueRuns_other": "仍有 {{count}} 个智能体正在运行。请复制暂停指示并发送给协调员，待其停止后即可更新。",
+      "overdueRuns_other": "仍有 {{count}} 个智能体正在运行。请复制停止指示并发送给协调员，待其停止后即可更新。",
       "preparing": "正在准备新版本…",
       "recovering": "正在撤销切换…",
       "runsActive": "智能体工作期间无法切换",
-      "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送暂停指示，待其停止后重试。你可以继续使用当前版本。",
+      "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送停止指示，待其停止后重试。你可以继续使用当前版本。",
       "withdrawn": "{{version}} 已撤回，因此保持当前版本。"
     },
     "changed": "更新状态已变化。请查看当前显示的内容。",
@@ -982,7 +982,7 @@
     },
     "continue": "继续",
     "continueFailed": "无法继续。请稍后重试。",
-    "copyPause": "复制暂停指示",
+    "copyPause": "复制停止指示",
     "failed": "无法开始更新。请稍后重试。",
     "held": {
       "unread": "正在等待更新切换。",
@@ -993,17 +993,17 @@
       "app": "alpacawork 本体",
       "appSkill": "使用 alpacawork 的技能",
       "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
-      "targets": "更新内容",
+      "targets": "更新对象",
       "targetsNote": "alpacawork 及其附带技能将一同更新至新版本，无需逐个更新。"
     },
     "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
     "reload": "重新加载",
-    "resumeHint": "如果更新前暂停了智能体，请让协调员恢复它们。",
+    "resumeHint": "如果更新前停止了智能体，请让协调员恢复它们。",
     "retry": "重试",
     "start": "更新",
     "startNow": "立即更新",
     "unavailable": "现在无法开始更新。请稍后重试。",
-    "loadError": "无法读取更新状态。"
+    "loadError": "无法加载更新状态。"
   },
   "workspaceStop": {
     "failed": "无法显示界面。",
@@ -1025,7 +1025,7 @@
     "global": "全局",
     "default": "默认",
     "defaultHint": "用于未单独指定的工作，或候选项均不可用时。",
-    "coordinatorHint": "接收输入框中的请求、讨论进度并分配任务。",
+    "coordinatorHint": "接收输入框中的委托，回应咨询并分派工作。",
     "works": "模型表",
     "name": "行名称",
     "editOrder": "编辑“{{name}}”",
@@ -1059,7 +1059,7 @@
     "reviewer": "试用审查人",
     "prefer": "优先于以下项目准则使用此顺序",
     "exclude": "不使用的 AI",
-    "history": "更改历史",
+    "history": "变更历史",
     "restore": "恢复到此版本",
     "restoring": "将恢复到 v{{version}}。保存后生效。",
     "restoringEndless": "将恢复到 v{{version}}，且不再有截止时间。保存后生效。",
@@ -1069,8 +1069,8 @@
     "user": "用户",
     "approved": "已批准",
     "automatic": "自动",
-    "separateReasons": "逐行填写更改原因",
-    "reason": "更改原因",
+    "separateReasons": "逐行填写变更原因",
+    "reason": "变更原因",
     "retry": "重新加载设置",
     "saveBlocked": "无法开始保存。请检查之前的保存结果或浏览器存储后重试。",
     "duplicateName": "同一层级中已有同名行。请输入其他名称。",
@@ -1103,7 +1103,7 @@
     "unfold": "展开“{{name}}”的{{children}}",
     "childCount_other": "{{count}} 个子行",
     "childRows": "子行",
-    "loadError": "无法读取模型设置。",
+    "loadError": "无法加载模型设置。",
     "deleted": "已删除的行",
     "noDeleted": "没有已删除的行。",
     "deletedLoadError": "无法加载已删除的行。",
@@ -1175,7 +1175,7 @@
     "excludedCount_other": "不使用的 AI：{{count}} 个",
     "versionCount_other": "{{count}} 个版本",
     "olderVersions_other": "显示更早的 {{count}} 个版本",
-    "lead": "这是所有项目的默认设置。可在各项目的设置 › 模型中单独更改。",
+    "lead": "这是所有项目的默认设置。可在各项目的设置 → 模型中单独更改。",
     "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。",
     "worksHint": "决定各项工作使用的模型。"
   }

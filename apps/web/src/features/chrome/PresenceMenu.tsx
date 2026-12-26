@@ -2,7 +2,7 @@ import { ApiError } from '@/data/client';
 import { postPresence } from '@/data/presence';
 import type * as React from 'react';
 import { useState } from 'react';
-import { moveMenuFocus } from './menu-move';
+import { moveMenuFocus } from '@/components/ui/menu-move';
 import { useTranslation } from 'react-i18next';
 import { morningUntil, type PauseChoice } from '@alpacawork/contract';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';

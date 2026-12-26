@@ -405,7 +405,7 @@ test("the check stage says when the confirming Run's timeline could not be read 
   const { container } = renderStage();
   const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details = (await within(stage).findByText("合格条件")).closest("[data-check-details]") as HTMLElement;
-  await waitFor(() => expect(within(details).getByText("経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）")).toBeTruthy());
+  await waitFor(() => expect(within(details).getByText("経緯の補足記録を読み込めませんでした（チェック結果はそのまま表示しています）")).toBeTruthy());
   for (const label of ["エージェント", "作業時間", "トークン"])
     expect(within(details).queryByText(label)).toBeNull();
   const retry = within(details).getByRole("button", { name: "再試行" });

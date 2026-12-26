@@ -42,13 +42,14 @@ import { SettingList } from '@/components/settings/SettingList';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Bar, RegionSkeleton } from '@/components/ui/skeleton';
 import { Tag } from '@/components/ui/tag';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { menuRow } from '@/components/ui/menu-rows';
 import { Message } from '@/components/ui/message';
-import { moveMenuFocus } from '@/features/chrome/menu-move';
+import { moveMenuFocus } from '@/components/ui/menu-move';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions } from '@/components/settings/SettingsActions';
@@ -919,9 +920,8 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
-            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')}
-              className="@max-xl/model-table:order-last @xl/model-table:w-56"
-              value={filter} onChange={event => setFilter(event.target.value)} />
+            <SearchInput value={filter} onSearch={setFilter} label={t('models.filter')}
+              className="@max-xl/model-table:order-last @max-xl/model-table:w-full @xl/model-table:w-56" />
             <div className="flex items-center gap-2">
               {adding?.parent !== null && <AddButton onClick={() => startRow(null)}>{t('models.add')}</AddButton>}
               <Popover open={menu} onOpenChange={setMenu}>

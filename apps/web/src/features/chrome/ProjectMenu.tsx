@@ -18,7 +18,7 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { HEADER_CONTROL_H, HEADER_SPECS } from "./header-layout";
-import { moveMenuFocus } from "./menu-move";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import { commandKey } from "./shortcut-label";
 import { usePresenceActivity } from "@/data/presence";
 import { countUse } from "@/features/telemetry/count";

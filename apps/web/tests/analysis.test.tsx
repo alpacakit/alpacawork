@@ -37,7 +37,7 @@ test("a list's heading says what it lists and how many tasks apart, in English t
   expect(headingOf({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
-    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
+    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Tasks with Output · 3 tasks");
     expect(headingOf({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
   } finally { await i18n.changeLanguage("ja"); }
 });

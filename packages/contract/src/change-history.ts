@@ -116,8 +116,8 @@ export const historyEntrySchema = z.object({
   writers: z.array(historyMakerSchema),
   minor: z.boolean(),
   unread: unreadMarkSchema.nullable(),
-  /** For a check or a folder of checks: the top folder it is in, and which of its fields changed. */
-  check: z.object({ folder: z.string().nullable(), fields: z.array(historyValueLabelSchema) }).nullable(),
+  /** For a check or a folder of checks: the top folder it is in. */
+  check: z.object({ folder: z.string().nullable() }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
   workCopy: z.string().nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
@@ -140,12 +140,21 @@ export const historyUnreadInputSchema = z.strictObject({ ...listScopeShape, to: 
 export type HistoryUnreadInput = z.infer<typeof historyUnreadInputSchema>;
 export const historyUnreadSchema = z.object({ unread: z.boolean() });
 
-/** What the reader has read: the marks of what they opened, or all a list holds up to the newest there was when it was read. */
+/** An unread mark and the entry it stood on. */
+const readMarkSchema = z.strictObject({ seq: sequence, mark: unreadMarkSchema });
+/**
+ * What the reader has read: the marks of what they opened, or all a list holds up to the newest there was when it was
+ * read. `unread` puts back the marks such a read took away.
+ */
 export const historyReadInputSchema = z.union([
   z.strictObject({ marks: z.array(unreadMarkSchema).min(1) }),
   z.strictObject({ list: z.strictObject(listScopeShape), through: unreadMarkSchema }),
+  z.strictObject({ unread: z.array(readMarkSchema).min(1) }),
 ]);
 export type HistoryReadInput = z.infer<typeof historyReadInputSchema>;
+/** The marks a read took away, which put back leave the changes unread as they were. */
+export const historyReadSchema = z.object({ read: z.array(readMarkSchema) });
+export type HistoryRead = z.infer<typeof historyReadSchema>;
 
 /** What the files of one row held: before the change and after it. */
 export const historyFilesSchema = z.object({

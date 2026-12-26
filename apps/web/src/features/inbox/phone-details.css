@@ -553,5 +553,5 @@ html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card] {
 /* Outside the layer: whichever part draws the scroller sets its own padding with utility classes. */
 [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
   padding-block-end: calc(var(--phone-panel-footer-h, 0px) + --spacing(2) + var(--phone-panel-header-h, 0px));
-  scroll-padding-block-end: var(--phone-panel-footer-h, 0px);
+  scroll-padding-block-end: calc(var(--phone-panel-footer-h, 0px) + var(--phone-panel-header-h, 0px));
 }

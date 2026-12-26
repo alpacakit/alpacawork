@@ -72,7 +72,7 @@
 | `alpacawork start`、`stop`、`restart` | 起動する、止める、再起動する |
 | `alpacawork status` | 動いているかと、画面の URL を表示する |
 | `alpacawork workspace url` | 画面の URL を表示する |
-| `alpacawork deploy npm:alpacawork` | 最新の版へ更新する |
+| `alpacawork deploy npm:alpacawork` | 最新のバージョンへ更新する |
 | `alpacawork uninstall` | この PC から外す。データの置き場は残る |
-| `alpacawork --version` | 入っている版を表示する |
+| `alpacawork --version` | 入っているバージョンを表示する |
 | `alpacawork telemetry off` | 使用統計データの送信を止める |

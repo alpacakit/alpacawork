@@ -1397,7 +1397,7 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(rows[0]!.textContent).toContain("−400k");
   expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
-  fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
+  fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and new conversations"]')!);
   const help = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-help]")!);
   expect(help.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)");
   expect([...help.querySelectorAll("[data-conversation-mark]")].map(el => el.getAttribute("data-conversation-mark"))).toEqual(["compacted", "new"]);
