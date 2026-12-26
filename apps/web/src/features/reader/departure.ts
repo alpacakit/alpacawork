@@ -138,6 +138,9 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const landing = letGo ? closing - (letGo.whole ?? 0) : 0;
   const go = reduced ? fast + read : letGo ? Math.max(closing, landing + fling / 3) + draw + fast : fast * 0.75 + draw + base;
   const up = reduced ? go : go + fling / 2, end = reduced ? go + fast : up + rise;
+  // Until then the stamp's strokes are being drawn (none are left of one the finger drew whole). Only the page's own work
+  // draws them, so the next card waits for them: drawing it would hold them still.
+  const drawnBy = letGo ? closing : reduced ? 0 : fast * 0.75 + draw;
   // From when what the reader shows next can be seen under its fading cover.
   const seen = reduced ? go + fling / 2 : up + rise / 3;
 
@@ -175,11 +178,16 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const covers = [...cover?.children ?? []], sheet = cover?.querySelector<HTMLElement>("[data-next-sheet]"), standIn = sheet?.firstElementChild;
   if (next) next.sheet.hidden = true;
   const running: Animation[] = [];
+  // What comes once the stamp has rested (from `go`) waits for the next card to be drawn under it: the compositor would
+  // run it on while that drawing holds the page, and uncover what is not there yet.
+  const resting: Animation[] = [];
+  let held = true;
   /** One part of the time line: `at` and `time` in ms from the answer. What comes in is there from the start; what goes waits as it was. */
   const play = (element: Element, frames: Keyframe[], at: number, time: number, curve: string, comes = true, rest = 0) => {
     const animation = element.animate(frames, { delay: at, duration: time, endDelay: rest, easing: curve, fill: comes ? "both" : "forwards" });
     void animation.finished.catch(() => {}); // Cancelled with the rest.
     running.push(animation);
+    if (at >= go) { animation.pause(); resting.push(animation); }
     return animation;
   };
   /** What setOff has begun goes on from where it has got to, not from the start again. */
@@ -265,6 +273,16 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     shown = true;
     runWaiting();
     if (standIn && !removed) play(standIn, [{ opacity: 1 }, { opacity: 0 }], 0, fast, "linear");
+    requestAnimationFrame(() => setTimeout(goAhead));
+  };
+  /** The next card is drawn: what waited for it goes on, the stamp having rested for as long as the drawing took. */
+  const goAhead = () => {
+    if (!held || removed) return;
+    held = false;
+    const at = Math.min(now(), go);
+    if (now() > go) clock.currentTime = go;
+    for (const each of resting) { each.currentTime = at; each.play(); }
+    follow();
   };
   /** The next card can be seen: it takes presses and keys again. */
   const release = () => {
@@ -291,7 +309,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   /** The shield and the end follow the time line; the end is also bounded when that never runs (paused, or no time line). */
   const follow = () => {
     clearTimeout(timer); clearTimeout(deadline);
-    const wait = () => { const rest = seen - now(); if (rest > 0) timer = setTimeout(wait, rest); else release(); };
+    const wait = () => { const rest = seen - now(); if (rest > 0) timer = setTimeout(wait, rest); else if (!held) release(); };
     wait();
     deadline = setTimeout(remove, Math.max(0, end - now()) + slow);
   };
@@ -304,6 +322,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     },
     leave() {
       show();
+      goAhead();
       if (removed || now() >= go) return;
       for (const each of running) if (Number(each.currentTime ?? 0) < go) each.currentTime = go;
       follow();
@@ -311,6 +330,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     settle() {
       show();
       if (removed) return;
+      held = false;
       const pose = sheet && getComputedStyle(card), covered = sheet && getComputedStyle(sheet).opacity;
       const at = pose && { translate: pose.translate, scale: pose.scale }, still = { translate: "0px 0px", scale: "1" };
       const ground = next && getComputedStyle(next.behind).opacity;
@@ -337,7 +357,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   flying = flight;
   follow();
   // A frame's callbacks run before it is painted; a task queued from them runs after.
-  requestAnimationFrame(() => setTimeout(show));
+  requestAnimationFrame(() => setTimeout(show, Math.max(0, drawnBy - now())));
   void clock.ready?.then(() => { if (!removed && flying === flight) follow(); }, () => {});
   void clock.finished.then(remove, () => {});
   return flight;
