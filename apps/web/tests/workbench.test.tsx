@@ -105,9 +105,8 @@ test("the right column offers Files when a task has work files and no deliverabl
   // The tab's body is the center's content, as History is, so the reader's own button styles apply inside it too.
   await waitFor(() => expect(document.querySelector('[data-inbox-center] [data-widget-page="files"]')).toBeTruthy());
 
-  // Escape returns from the tab to History once the pointer has left the column's temporary opening and the preview
-  // has finished closing: while it still closes, Escape belongs to the preview.
-  fireEvent.pointerLeave(document.querySelector("[data-inbox-right]")!, { pointerType: "mouse" });
+  // What was opened is in sight: the preview goes away under the pointer. Once it has finished closing Escape returns
+  // from the tab to History; until then Escape belongs to the preview.
   await waitFor(() => expect(document.querySelector("[data-inbox-right]")!.getAttribute("data-inbox-right")).toBe("closed"));
   await waitFor(() => expect(document.querySelector("[data-inbox-right-panel]")!.hasAttribute("data-exiting")).toBe(false));
   fireEvent.keyDown(document, { key: "Escape" });
@@ -138,11 +137,11 @@ test("the phone opens details over the list, lets the reader reach files and res
     await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
     expect(useViewStore.getState().reader.open).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(file));
-    // The panel's visible close button also returns focus to the file.
+    // The Overview in the panel's own row brings it back as well, and the focus with it.
     fireEvent.click(file);
-    const closePanel = await screen.findByRole("button", { name: "Collapse panel" });
-    closePanel.focus();
-    fireEvent.click(closePanel);
+    const overview = within(await screen.findByRole("dialog", { name: "notes.md" })).getByRole("button", { name: "Overview" });
+    overview.focus();
+    fireEvent.click(overview);
     await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(file));
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));

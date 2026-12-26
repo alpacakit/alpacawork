@@ -8,15 +8,15 @@ import type { Column, Slot } from "./tab-kinds";
 
 const splitRatio = "--desk-split-ratio";
 
-export function DeskColumn({ column, slots, ratio, paint, pin }: {
-  column: Column; slots: Slot[]; ratio: number | null; paint: (at: Slot, pin?: ReactNode) => ReactNode; pin?: ReactNode;
+export function DeskColumn({ column, slots, ratio, paint }: {
+  column: Column; slots: Slot[]; ratio: number | null; paint: (at: Slot) => ReactNode;
 }) {
   const divided = slots.length === 2;
   const style = divided ? { [splitRatio]: ratio ?? 0.5 } as CSSProperties : undefined;
   return <div data-desk-column={column} data-desk-divided={divided || undefined} style={style}>
     {slots.map((at, index) => <div key={at} data-desk-row>
       {divided && index === 1 && <SplitEdge column={column} />}
-      {paint(at, index === 0 ? pin : undefined)}
+      {paint(at)}
     </div>)}
   </div>;
 }

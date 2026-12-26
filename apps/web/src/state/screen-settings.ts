@@ -1,13 +1,5 @@
 import { navigate, replaceStep } from "@/lib/history";
 
-/** A smaller stage fits the window without overwriting the saved width. */
-export const READER_MIN_WIDTH = 420;
-/** The reader starts beside the list only when the narrowest reader leaves 480px. */
-export const MIN_WORKSPACE_WIDTH = 480;
-export const MIN_DOCK_VIEWPORT_WIDTH = READER_MIN_WIDTH + MIN_WORKSPACE_WIDTH;
-/** One rule for whether a window fits beside its list or overlays it instead. */
-export const canFitDock = (room: number) => room >= MIN_DOCK_VIEWPORT_WIDTH;
-
 type ScreenKey = "project" | "task" | "tasks" | "tab" | "summary" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "purpose" | "withSize" | "withFolder" | "withCheck" | "withModel" | "withSkill" | "withSince" | "withReviewers" | "withBase" | "withChange" | "automation" | "automationTab" | "automationRun" | "automations" | "chGroup" | "chKind" | "chTarget" | "chQ" | "chDay" | "chSeq" | "chView" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card" | "check" | "drill" | "drillTab" | "drillTask" | "drillCheck" | "drillMetric" | "drillCause" | "drillModel" | "drillEffort" | "drillSubjectMissing" | "drillFacet" | "drillBy" | "drillKey" | "drillDays" | "drillDecisionBy" | "drillDecisionCode" | "drillDecisionCause" | "drillDecisionAspect";
 
 export const urlValue = (key: ScreenKey, url = new URL(location.href)) => url.searchParams.get(key);

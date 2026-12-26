@@ -9,7 +9,6 @@ export type Slot = `${Column}.${"top" | "bottom"}`;
 
 type TabFields = {
   history: object;
-  overview: object;
   analysis: object;
   automations: object;
   changes: object;
@@ -40,7 +39,7 @@ type TabFields = {
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
 export type FaceDeskKind = "analysis" | "automations" | "changes";
-export type FixedKind = "history" | "overview" | FaceDeskKind;
+export type FixedKind = "history" | FaceDeskKind;
 export type AnalysisKind = "analysis-check" | "analysis-drill" | "analysis-list" | "analysis-card";
 export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview">;
 export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
@@ -67,7 +66,6 @@ const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
   history: { scope: "task", fixed: "center.top", address: historyAddress },
-  overview: { scope: "task", fixed: "right.top", address: historyAddress },
   analysis: { scope: "task", fixed: "center.top", address: historyAddress },
   automations: { scope: "task", fixed: "center.top", address: historyAddress },
   changes: { scope: "task", fixed: "center.top", address: historyAddress },

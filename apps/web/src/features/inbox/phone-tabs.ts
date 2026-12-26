@@ -139,18 +139,21 @@ export function closePhoneTab(task: string, id: string) {
     const reader = useViewStore.getState();
     const path = reader.filePath?.taskId === task ? reader.filePath.path : undefined;
     // Back and Forward can restore a view whose underlying folder differs from the one kept in the tabs.
+    const shown = task === "changes" ? !!reader.changes?.view : !!tabFromView(task, reader.reader.pane, reader.view, path, "phone");
     const underlying = task !== "changes" && reader.view ? tabFromView(task, reader.reader.pane, null, path, "phone") : null;
     const active = open.active.id === id ? tabs.find(tab => tab.id === opener) ?? tabs[at] ?? tabs[at - 1] : open.active;
     if (!active) {
       const remaining = { ...tasks };
       delete remaining[task];
       usePhoneTabs.setState({ tasks: remaining });
+      if (!shown) return;
       if (task === "changes") closeChangeHistoryView();
       else if (underlying) select(task, underlying);
       else closePhonePanel();
       return;
     }
     usePhoneTabs.setState({ tasks: { ...tasks, [task]: { ...open, tabs, active } } });
-    if (active !== open.active) select(task, underlying?.id === active.id ? underlying : active);
+    // Closed from beside History or the Overview, that stays in view.
+    if (shown && active !== open.active) select(task, underlying?.id === active.id ? underlying : active);
   }, { bound: true, write: "over" });
 }

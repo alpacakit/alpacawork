@@ -189,6 +189,7 @@
        --layout-left-w and --layout-right-w are non-inheriting custom properties declared directly on <main> (and mirrored
        to the unpinned strip) so dragging or resizing columns never cascades style recalculations into descendants. */
     --layout-left-min: 240px;
+    --layout-column-min: 400px;    /* a column of the desk */
     --layout-right-min: 280px;
     --layout-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
     --layout-chat-min-h: 320px;    /* least height the chat panel opens with */

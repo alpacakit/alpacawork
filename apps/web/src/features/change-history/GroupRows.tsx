@@ -19,23 +19,30 @@ import { groupTabPlace, useOpenedBeside } from "./tab-places";
 /** How many of the day's lines a card shows until it is unfolded. */
 const ROWS = 3;
 
-/** One group's changes of one day, today's until another is gone to, each opening the group's tab on it. */
-export function GroupRows({ task, group, onOpen }: { task: string; group: number; onOpen: (seq: number) => void }) {
-  const { t } = useTranslation("changes");
+/** One group's changes of the day `back` days ago, read to that day's end. `more` while others may follow. */
+export function useGroupDay(task: string, group: number, back = 0) {
   const now = useNow();
-  const [back, setBack] = useState(0);
-  const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
-  const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
   const project = useViewStore((state) => state.project), only = useOnlyThisTask(groupTabPlace(group));
   const version = useTaskChangeVersion(task);
-  const opened = useOpenedBeside(task, groupTabPlace(group));
   const scope = only ? { group, taskTree: task } : { group, project };
   const date = new Date(now), at = new Date(date.getFullYear(), date.getMonth(), date.getDate() - back, 12).getTime(), day = localDayKey(at);
   const list = useChangeHistoryList({ ...scope, day }, only ? version : undefined);
-  const { data, entries, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   useReadToEnd(list, true);
-  const before = useUnreadBefore(scope, dayFilterBounds(day).from!), earlier = !!before.data?.unread;
+  const { data, entries, hasNextPage } = list;
   const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
+  return { now, only, scope, at, day, list, lines, ownLines, more: hasNextPage };
+}
+
+/** One group's changes of one day, today's until another is gone to, each opening the group's tab on it. */
+export function GroupRows({ task, group, onOpen }: { task: string; group: number; onOpen: (seq: number) => void }) {
+  const { t } = useTranslation("changes");
+  const [back, setBack] = useState(0);
+  const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
+  const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
+  const { now, only, scope, at, day, list, lines, ownLines } = useGroupDay(task, group, back);
+  const opened = useOpenedBeside(task, groupTabPlace(group));
+  const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
+  const before = useUnreadBefore(scope, dayFilterBounds(day).from!), earlier = !!before.data?.unread;
   const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line) => <li key={line.id}>

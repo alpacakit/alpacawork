@@ -557,6 +557,7 @@
       "scope": {
         "task": "Esta tarefa"
       },
+      "opened": "Abas abertas",
       "wholeApp": "Todo o aplicativo"
     },
     "page": {
@@ -571,7 +572,8 @@
     "chatHeightEdge": "Alterar a altura da conversa",
     "columnEdge": {
       "left": "Alterar a largura da lista",
-      "right": "Alterar a largura do resumo"
+      "right": "Alterar a largura da coluna direita",
+      "overview": "Alterar a largura do resumo"
     },
     "widgets": {
       "card": {
@@ -599,12 +601,20 @@
     },
     "side": "Resumo",
     "history": "Histórico",
-    "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",
     "emptyTitle": "Selecione uma tarefa para ver o histórico",
     "onlyThisTask": {
       "label": "Esta tarefa",
       "hint": "Mostrar só esta tarefa e as tarefas abaixo"
+    },
+    "strip": {
+      "failed": "Com falha: {{n}}",
+      "turn": "Aguardando você: {{n}}",
+      "waitsFor": "Aguardando concluir: {{n}}",
+      "failedRuns": "Execuções com falha: {{n}}",
+      "running": "Em execução: {{n}}",
+      "unread": "Não lidas: {{n}}",
+      "fresh": "Novos: {{n}}"
     }
   }
 }

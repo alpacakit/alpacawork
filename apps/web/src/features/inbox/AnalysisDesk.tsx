@@ -5,20 +5,19 @@ import { AnalysisLiveProvider, AnalysisReadVisibility } from "@/features/analysi
 import { layerOn } from "@/features/analysis/place";
 import { useViewStore } from "@/state/view-store";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { DeskWorkspace, deskColumnClass, useSurface, type useDeskShape } from "./DeskWorkspace";
+import { DeskWorkspace, deskColumnClass, useSurface, type DeskShape } from "./DeskWorkspace";
 import { DeskTabsContext } from "./desk-tabs";
 import { DeskReaderTab } from "./DeskReaderTab";
-import type { RightPlacement } from "./column-width";
 import { useOpenTaskCore } from "./side-shared";
 
-export function AnalysisDesk({ placement, ...shape }: { placement: RightPlacement } & ReturnType<typeof useDeskShape>) {
+export function AnalysisDesk(shape: DeskShape) {
   const analysis = useViewStore(state => state.analysis);
   const project = useViewStore(state => state.project);
   const { deliverables, deliverableEntities } = useOpenTaskCore();
   const surface = useSurface();
 
   return <DeskTabsContext value={ANALYSIS_DESK}><AnalysisLiveProvider>
-    <DeskWorkspace placement={placement} {...shape} desk={ANALYSIS_DESK}
+    <DeskWorkspace {...shape} desk={ANALYSIS_DESK}
       words={{ checklist: undefined, deliverables, deliverableEntities }}
       paint={({ id, ref }) => {
         if (ref.kind === "analysis") return { body: <div className={deskColumnClass} ref={surface.place} /> };

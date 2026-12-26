@@ -523,6 +523,7 @@
       "scope": {
         "task": "此任务"
       },
+      "opened": "已打开的标签页",
       "wholeApp": "整个应用"
     },
     "page": {
@@ -537,7 +538,8 @@
     "chatHeightEdge": "调整对话高度",
     "columnEdge": {
       "left": "调整列表宽度",
-      "right": "调整概览宽度"
+      "right": "调整右侧列宽度",
+      "overview": "调整概览宽度"
     },
     "widgets": {
       "card": {
@@ -565,12 +567,20 @@
     },
     "side": "概览",
     "history": "历史",
-    "nothingChosen": "未选择任务",
     "none": "无",
     "emptyTitle": "选择任务以查看历史记录",
     "onlyThisTask": {
       "label": "此任务",
       "hint": "仅显示此任务及子任务"
+    },
+    "strip": {
+      "failed": "失败 {{n}}",
+      "turn": "等待你处理 {{n}}",
+      "waitsFor": "等待完成 {{n}}",
+      "failedRuns": "失败的运行 {{n}}",
+      "running": "运行中 {{n}}",
+      "unread": "未读 {{n}}",
+      "fresh": "新内容 {{n}}"
     }
   }
 }

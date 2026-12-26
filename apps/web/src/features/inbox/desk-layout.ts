@@ -24,7 +24,7 @@ const layoutFor = (fixedOrder: FixedKind[], itemLimit: number): DeskArrangement 
   maximized: null,
   itemLimit,
 });
-export const defaultLayout = () => layoutFor(["history", "overview"], 3);
+export const defaultLayout = () => layoutFor(["history"], 3);
 export const defaultAnalysisLayout = () => layoutFor(["analysis"], 4);
 export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor([face], 4);
 
@@ -43,6 +43,8 @@ export type DeskStep = {
   task: string;
   items: (Pick<Entry, "ref" | "at" | "from" | "maximizedFrom"> & { lastUsed?: number })[];
   shown: TaskTabs["shown"];
+  /** The selected tab used last: the one in view where the desk stands in one column. */
+  front?: string;
   maximized: Slot | null;
 };
 
@@ -55,6 +57,7 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
   return {
     task,
     shown,
+    front: frontOf(layout, tabs)?.id,
     maximized: layout.maximized,
     items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
       .map(({ ref, at, from, maximizedFrom, lastUsed }) => ({ ref, at, from, maximizedFrom, lastUsed })),
@@ -97,7 +100,12 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
     const at = id && placements.get(id);
     if (at && (at === from || !tabs.shown[at])) tabs.shown[at] = id;
   }
+  if (step.front !== undefined && frontOf(layout, tabs)?.id !== step.front) {
+    const lastUsed = Math.max(finiteLastUsed(options.now), maxLastUsed(open)) + 1;
+    tabs = { ...tabs, open: rowsOf(layout, tabs).map(tab => tab.id === step.front ? { ...tab, lastUsed } : tab) };
+  }
   if (addressed) {
+    const { open } = tabs;
     const id = tabId(addressed);
     const existing = open.find(tab => tab.id === id);
     const nextNow = Math.max(finiteLastUsed(options.now), maxLastUsed(open)) + 1;
@@ -109,7 +117,6 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
 }
 
 export const MIN_SLOT_HEIGHT = 140;
-export const minWidth = { center: 360, right: 280 } as const;
 
 const fixedEntry = Object.fromEntries(slots.map((at) => [
   at, Object.fromEntries(fixedKinds.map((kind) => [kind, { ref: { kind }, id: kind, at, lastUsed: 0 }])),
@@ -144,31 +151,74 @@ export function settleMaximize(layout: DeskArrangement, task: TaskTabs, placed?:
   return tabsAt(layout, task, layout.maximized).length ? layout : { ...layout, maximized: null };
 }
 
-export function visibleSlots(layout: DeskLayout, task: TaskTabs, rightVisible: boolean): Slot[] {
+export function visibleSlots(layout: DeskLayout, task: TaskTabs): Slot[] {
   const occupied = slots.filter((at) => tabsAt(layout, task, at).length);
-  if (layout.maximized && occupied.includes(layout.maximized)) return [layout.maximized];
-  const center = occupied.filter((at) => columnOf(at) === "center");
-  return rightVisible || !center.length ? occupied : center;
+  return layout.maximized && occupied.includes(layout.maximized) ? [layout.maximized] : occupied;
 }
 
-export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boolean, matches: (ref: TabRef) => boolean): Entry | undefined {
-  for (const at of visibleSlots(layout, task, rightVisible)) {
+export function showingTab(layout: DeskLayout, task: TaskTabs, matches: (ref: TabRef) => boolean): Entry | undefined {
+  for (const at of visibleSlots(layout, task)) {
     const entry = shownAt(layout, task, at);
     if (entry && matches(entry.ref)) return entry;
   }
   return undefined;
 }
 
+const latest = (entries: readonly Entry[]) => entries.reduce<Entry | undefined>((last, tab) =>
+  !last || tab.lastUsed > last.lastUsed ? tab : last, undefined);
+
+const shownIn = (layout: DeskLayout, task: TaskTabs, among: readonly Slot[]) =>
+  among.flatMap((at) => shownAt(layout, task, at) ?? []);
+
+const frontOf = (layout: DeskLayout, task: TaskTabs) => latest(shownIn(layout, task, visibleSlots(layout, task)));
+
+/** Where a slot is drawn: one column takes the right column's tabs into its first row. */
+export const drawnAt = (at: Slot, oneColumn: boolean): Slot => oneColumn && columnOf(at) === "right" ? "center.top" : at;
+
+type DrawnDesk = { layout: DeskArrangement; tabs: TaskTabs };
+
+/**
+ * The desk as a room for one column draws it: the right column's tabs stand after the first row's, and the one used last
+ * shows. The places the tabs have stay as they are, so a wider window has both columns again.
+ */
+export function foldDesk(layout: DeskArrangement, task: TaskTabs): DrawnDesk {
+  const rows = rowsOf(layout, task);
+  if (!rows.some((tab) => columnOf(tab.at) === "right")) return { layout, tabs: task };
+  const home = { ...layout.home };
+  for (const kind of layout.fixedOrder) home[kind] = drawnAt(home[kind], true);
+  const joined = slots.filter((at) => drawnAt(at, true) === "center.top");
+  return {
+    layout: { ...layout, home, split: { ...layout.split, right: null }, maximized: layout.maximized && drawnAt(layout.maximized, true) },
+    tabs: {
+      open: rows.map((tab) => columnOf(tab.at) === "right" ? { ...tab, at: drawnAt(tab.at, true) } : tab),
+      shown: { "center.top": latest(shownIn(layout, task, joined))?.id, "center.bottom": task.shown["center.bottom"] },
+    },
+  };
+}
+
+/** The last folding of each set of tabs, so reading the desk again gives the same tabs. */
+const folded = new WeakMap<TaskTabs, { of: DeskArrangement; desk: DrawnDesk }>();
+
+/** The desk as it is drawn, for the columns the window has room for. */
+export function drawnDesk(layout: DeskArrangement, tabs: TaskTabs, oneColumn: boolean): DrawnDesk {
+  if (!oneColumn) return { layout, tabs };
+  const last = folded.get(tabs);
+  if (last?.of === layout) return last.desk;
+  const desk = foldDesk(layout, tabs);
+  folded.set(tabs, { of: layout, desk });
+  return desk;
+}
+
 /** `from` is the slot whose content was pressed; `at` is the slot the person asked for. */
-type DeskDestination = { from?: Slot; at?: Slot; rightVisible: boolean };
+type DeskDestination = { from?: Slot; at?: Slot; oneColumn?: boolean };
 
 /**
  * Where a tab opens, the same for every kind: what was pressed stays in view, and no column is split. A pane on screen
- * that holds only opened items comes first, so History and Overview stay too; without one it is the column beside,
- * which appears if it had nothing in it. An open tab comes forward where it is, unless it is behind what was pressed.
+ * that holds only opened items comes first, so History stays too; without one it is the column beside, which appears if
+ * it had nothing in it. Where one column is drawn, a pane drawn apart from what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
  */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
-  const { from, at, rightVisible } = options;
+  const { from, at, oneColumn = false } = options;
   if (isFixedKind(ref.kind)) return fixedSlot(layout, ref.kind);
   if (layout.maximized) return layout.maximized;
   const id = tabId(ref);
@@ -176,15 +226,17 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   if (existing && (at || existing.at !== from || shownAt(layout, task, from)?.id === id)) return existing.at;
   if (at) return at;
   const source = from ?? fixedSlot(layout, layout.fixedOrder[0]!);
-  const visible = visibleSlots(layout, task, rightVisible);
+  const visible = visibleSlots(layout, task);
   const reachable = columns.flatMap((column) => {
     const panes = visible.filter((slot) => columnOf(slot) === column);
-    return panes.length || !rightVisible ? panes : [topOf(column)];
+    return panes.length ? panes : [topOf(column)];
   });
+  const covers = (slot: Slot) => drawnAt(slot, oneColumn) === drawnAt(source, oneColumn);
   const held = new Set(layout.fixedOrder.map((kind) => fixedSlot(layout, kind)));
   const lastItem = (slot: Slot) => maxLastUsed(task.open.filter((tab) => tab.at === slot && !isFixedKind(tab.ref.kind)));
   const [best] = reachable.filter((slot) => slot !== source).sort((a, b) =>
-    Number(held.has(a)) - Number(held.has(b))
+    Number(covers(a)) - Number(covers(b))
+    || Number(held.has(a)) - Number(held.has(b))
     || Number(columnOf(a) === columnOf(source)) - Number(columnOf(b) === columnOf(source))
     || lastItem(b) - lastItem(a));
   return best ?? source;
@@ -210,7 +262,7 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
 }
 
 export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, options: {
-  from?: Slot; at?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
+  from?: Slot; at?: Slot; oneColumn?: boolean; now: number; maximize?: boolean;
 }): { layout: DeskArrangement; tabs: TaskTabs; at: Slot } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
@@ -235,9 +287,7 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
 
 function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {
   const choices = tabsAt(layout, task, at).filter((tab) => tab.id !== leaving);
-  const next = choices.reduce<Entry | undefined>((latest, tab) =>
-    !latest || tab.lastUsed > latest.lastUsed ? tab : latest, undefined);
-  return { ...task, shown: { ...task.shown, [at]: next?.id } };
+  return { ...task, shown: { ...task.shown, [at]: latest(choices)?.id } };
 }
 
 function settleChange(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, placed?: Slot): DeskChange {
@@ -348,6 +398,17 @@ export function planSplit(layout: DeskLayout, task: TaskTabs, id: string, { colu
     remainder: split === "top" ? bottom : top,
     ratio: layout.split[column] ?? 0.5,
   };
+}
+
+/**
+ * What the person arranges in one column is what they see of it, so that arrangement is settled first: the right
+ * column's tabs then belong to the one they stand in, and none closes for it.
+ */
+export function moveTabInOneColumn(layout: DeskArrangement, tasks: Record<string, TaskTabs>, task: string, id: string, target: MoveTarget): DeskChange {
+  const seen = foldDesk(layout, tasks[task] ?? emptyTabs);
+  const { itemLimit } = layout;
+  const moved = moveTab({ ...seen.layout, itemLimit: Infinity }, { ...tasks, [task]: seen.tabs }, task, id, target);
+  return { layout: { ...moved.layout, itemLimit }, tasks: moved.tasks };
 }
 
 /** A pointer drop and its keyboard equivalent apply the same placement and ordering change. */

@@ -6,20 +6,19 @@ import { historyLinkFromView, historyLinkView } from "@/features/change-history/
 import { type OpenAutomation } from "@/features/automations/place";
 import { useViewStore } from "@/state/view-store";
 import { DeskReaderTab } from "./DeskReaderTab";
-import { DeskWorkspace, deskColumnClass, useDeskShape, useSurface } from "./DeskWorkspace";
+import { DeskWorkspace, deskColumnClass, useSurface, type DeskShape } from "./DeskWorkspace";
 import { closeDeskTab, DeskTabsContext } from "./desk-tabs";
-import { type RightPlacement } from "./column-width";
 import { type ResourceDeskKind } from "./resource-desk-address";
 import { useOpenTaskCore } from "./side-shared";
 import { navigate } from "@/lib/history";
 
-export function ResourceDesk({ desk, placement, ...shape }: { desk: ResourceDeskKind; placement: RightPlacement } & ReturnType<typeof useDeskShape>) {
+export function ResourceDesk({ desk, ...shape }: { desk: ResourceDeskKind } & DeskShape) {
   const surface = useSurface();
   const automations = useViewStore(state => state.automations);
   const changes = useViewStore(state => state.changes);
   const { deliverables, deliverableEntities } = useOpenTaskCore();
   return <DeskTabsContext value={desk}>
-    <DeskWorkspace desk={desk} placement={placement} {...shape}
+    <DeskWorkspace desk={desk} {...shape}
       words={{ checklist: undefined, deliverables, deliverableEntities }}
       paint={entry => {
         const { id, ref } = entry;

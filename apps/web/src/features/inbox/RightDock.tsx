@@ -1,84 +1,61 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
+import { memo, useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ColumnSlot } from "./column";
-import { ColumnEdge, type RightPlacement } from "./column-width";
-import { deskModel, useDeskPeekVisibility } from "./desk-tabs";
+import type { OverviewPlacement } from "./column-fit";
+import { ColumnEdge } from "./column-width";
 import { useRightPeek } from "./right-peek";
 import { PinIcon } from "./ui/pin-icon";
 import { inboxTip } from "./ui/tooltip";
 import { Button } from "@/components/ui/button";
 
-export type DockContent = {
-  key: string;
-  visible: boolean;
-  resize: boolean;
-  render: (pin: ReactNode, expanded: boolean) => ReactNode;
-  strip: (open: (event: MouseEvent<HTMLButtonElement>) => void, expanded: boolean) => ReactNode;
-};
-export function RightDock({ placement, desk, widgets, body }: {
-  placement: RightPlacement;
-  desk?: DockContent;
-  widgets?: (interaction: ReturnType<typeof useRightPeek>) => ReactNode;
-  body?: ReactNode;
+/**
+ * The Overview at the screen's end: pinned open as a column, or a strip whose panel slides out over the desk. `opened`
+ * changes with each tab the desk opens, which puts a panel that was slid out away. `onOpenChange` hears whether its
+ * cards are in sight.
+ */
+export function RightDock({ placement, opened, onOpenChange, strip, children }: {
+  placement: OverviewPlacement;
+  opened: string;
+  onOpenChange?: (open: boolean) => void;
+  strip: (interaction: ReturnType<typeof useRightPeek>) => ReactNode;
+  children: ReactNode;
 }) {
   const { t } = useTranslation("ui");
-  const key = desk?.key ?? null;
-  const { store, pin: preference } = deskModel(key);
-  const request = store(state => desk ? state.peekRequest : undefined);
-  const interaction = useRightPeek(placement === "pinned", request, desk?.visible ?? true, preference);
-  useLayoutEffect(() => {
-    if (request && store.getState().peekRequest === request) store.setState({ peekRequest: undefined });
-  }, [request, store]);
-  const { mode, pinned, peek, instant, exit } = interaction;
-  const deskExit = desk && exit;
-  useDeskPeekVisibility(key, !!desk?.visible && peek);
+  const interaction = useRightPeek(placement === "pinned", opened);
+  const { mode, pinned, instant, exit } = interaction;
+  const open = mode !== "closed";
+  useLayoutEffect(() => onOpenChange?.(open), [open, onOpenChange]);
   const label = t("inbox.side");
-  const togglePin = useRef(interaction.togglePin);
-  togglePin.current = interaction.togglePin;
-  const pin = useCallback(() => togglePin.current(), []);
-  const onPin = placement === "compact" ? undefined : pin;
-  const pinButton = useMemo(() => onPin && <PinButton pinned={pinned} onClick={onPin} />, [onPin, pinned]);
-  if (desk && !desk.visible) return null;
-  const panel = (
-    <div data-inbox-right={mode} data-desk-right={desk ? "" : undefined} ref={interaction.rootRef}>
+  return <ColumnSlot data-inbox-side={pinned ? "pinned" : "strip"}>
+    {pinned && <ColumnEdge column="overview" />}
+    <div data-inbox-right={mode} ref={interaction.rootRef}>
       {!pinned && (
         <section data-inbox-right-strip aria-label={label}>
-          {/* The desk strip stays beside its preview, so it owns the pin until the panel is pinned. */}
-          {onPin && <PinButton pinned={false} covered={peek && !desk} side="left" onClick={onPin} />}
-          {desk?.strip(interaction.openTab, peek)}
-          {widgets?.(interaction)}
+          {placement !== "compact" && <PinButton pinned={false} side="left" onClick={interaction.togglePin} />}
+          {strip(interaction)}
         </section>
       )}
       <aside id="inbox-right-panel" data-inbox-right-panel data-state={mode}
-        data-exiting={deskExit} data-instant={instant || undefined}
-        aria-label={label} aria-hidden={deskExit ? true : undefined} inert={mode === "closed" && deskExit !== "pointer-leave"}>
-        {desk ? <div className="contents" inert={deskExit === "pointer-leave"}>
-          {desk.render(pinned ? pinButton : undefined, pinned || peek || !!deskExit)}
-        </div> : <>
+        data-exiting={exit} data-instant={instant || undefined}
+        aria-label={label} aria-hidden={exit ? true : undefined} inert={mode === "closed" && exit !== "pointer-leave"}>
+        <div className="contents" inert={exit === "pointer-leave"}>
           <header data-inbox-right-head className="pane-side">
             <h2 className="min-w-0 truncate text-sm font-medium text-muted">{label}</h2>
-            {pinButton}
+            {pinned && <PinButton pinned onClick={interaction.togglePin} />}
           </header>
-          {(pinned || peek) && body}
-        </>}
+          {children}
+        </div>
       </aside>
     </div>
-  );
-  if (!desk) return panel;
-  return <ColumnSlot data-inbox-side={pinned ? "pinned" : "strip"}>
-    {pinned && desk.resize && <ColumnEdge column="right" desk={desk.key} />}
-    {panel}
   </ColumnSlot>;
 }
 
 const PinButton = memo(function PinButton({
   pinned,
-  covered = false,
   side,
   onClick,
 }: {
   pinned: boolean;
-  covered?: boolean;
   side?: "left";
   onClick: () => void;
 }) {
@@ -94,7 +71,6 @@ const PinButton = memo(function PinButton({
       onClick={onClick}
       aria-label={label}
       aria-pressed={pinned}
-      tabIndex={covered ? -1 : undefined}
       {...inboxTip(label, side)}
     >
       <PinIcon />

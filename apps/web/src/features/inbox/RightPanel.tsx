@@ -1,6 +1,5 @@
 import { FreshBadge, NewDot } from "@/components/ui/new-mark";
-import { createPortal } from "react-dom";
-import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -47,11 +46,14 @@ import { glanceOf } from "./glance";
 import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
-import type { RightPlacement } from "./column-width";
+import type { OverviewPlacement } from "./column-fit";
 import { FILTER_TAB } from "@/components/ui/tabs";
-import { useVisibleTaskTab } from "./desk-tabs";
+import { deskModel, useVisibleTaskTab } from "./desk-tabs";
+import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { OnlyThisTask } from "./OnlyThisTask";
-import { RightDock, type DockContent } from "./RightDock";
+import { RightDock } from "./RightDock";
+import { OverviewStrip } from "./OverviewStrip";
+import { capCount, checkFigure, childFigure, waitFigure, type Figure } from "./strip-figure";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
@@ -91,7 +93,7 @@ type Item =
 type DependencyRole = "waitsFor" | "waiter" | "done";
 type Lists = ReturnType<typeof useSideTaskData>["lists"];
 
-/** Compact figure and semantic tone shown on the collapsed right strip. */
+/** A card's count as its button's name and the phone's summary say it. */
 type WidgetBrief = {
   value: string;
   tone?: "ng" | "done";
@@ -126,13 +128,15 @@ type Summary = { bar?: BarPart[]; lines: Line[]; rest: Line[] };
  * A card of the right column. `summary` is what a computer shows of it; the phone unfolds it to all: `rows` show at rest, `rest` behind "n more", `folded` behind "OK n" (passed checks).
  * `signature` lists every record with its version, so a record whose line is new reads as arrived.
  */
-type Widget = {
+export type Widget = {
   key: InboxSectionKey;
   icon: IconName;
   /** A group's, which the reader named. */
   name?: string;
   count?: number;
   brief?: WidgetBrief;
+  /** What the strip shows of it. Cards that read their own records have theirs from `OverviewStrip`. */
+  figure?: Figure;
   /** Set on the cards the phone folds; a card without one always shows whole. */
   gist?: Gist;
   summary: Summary;
@@ -160,7 +164,6 @@ export type WidgetFacts = {
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
 const AT_REST = 3;
-const capCount = (n: number) => (n > 99 ? "99+" : String(n));
 const ITEM_SEP = "\n";
 const signatureOf = (items: readonly Item[], version: (item: Item) => string) =>
   items.map((item) => `${item.key}@${version(item)}`).join(ITEM_SEP);
@@ -265,6 +268,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       widget("checklist", shown, {
         folded,
         brief: { value: `${capCount(ok)}/${capCount(total)}`, ...(tone ? { tone } : {}), ...(ng > 0 ? { ng } : {}) },
+        figure: checkFigure(checklist.summary),
         gist: {
           tally: { ok: `${capCount(ok)}/${capCount(total)}`, ng },
           bar: checkShares(checklist.summary),
@@ -288,6 +292,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       widget("artifacts", ordered, {
         count: deliverableEntities.length,
         brief: { value: capCount(deliverableEntities.length) },
+        figure: { value: capCount(deliverableEntities.length), says: [] },
         gist: { lines: gistLines(ordered, 1) },
         summary: summaryOf(ordered),
         signature: signatureOf(ordered, (entry) => (entry.kind === "deliverable" ? `${entry.item.latest ?? 0}:${entry.item.updated_at ?? ""}` : "")),
@@ -301,6 +306,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
       widget("artifacts", newest, {
         count: deliverables.length,
         brief: { value: capCount(deliverables.length) },
+        figure: { value: capCount(deliverables.length), says: [] },
         gist: { lines: gistLines(newest, 1) },
         summary: summaryOf(newest),
         signature: signatureOf(newest, (entry) => (entry.kind === "file" ? (entry.file.revision ?? entry.file.at) : "")),
@@ -330,6 +336,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
         ? {
             progress,
             brief: { value: `${capCount(progress.done)}/${capCount(progress.total)}`, ...(progress.done === progress.total ? { tone: "done" as const } : {}) },
+            figure: childFigure(progress, going.filter((child) => childRank(child) === 0).length, going.filter((child) => childRank(child) === 1).length),
             gist: { bar: childShares(progress, going), lines: gistLines(pressing, 0) },
           }
         : { gist: { lines: gistLines(above, 1) } }),
@@ -346,6 +353,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     list.push(
       widget("dependencies", dependencies, {
         count: dependencies.length,
+        figure: waitFigure(dependencies.filter((item) => item.kind === "task" && item.role === "waitsFor").length),
         gist: { lines: gistLines(dependencies, 1) },
         summary: summaryOf(dependencies, { unfolds: true }),
       }),
@@ -457,13 +465,19 @@ export function useWidgets({ task, detail, detailStopped, shelves, index, lists,
   };
 }
 
+/** The records of `now` that `before` did not have at the same version. */
+function newSince(before: string, now: string): string[] {
+  const known = new Set(before.split(ITEM_SEP));
+  return now.split(ITEM_SEP).filter((line) => line && !known.has(line));
+}
+
 /**
  * One arrival rule for every card:
  * - The first signature seen for a task and card is the baseline.
  * - While the column shows, records new since the baseline get the dot and the new pill until another task opens.
- * - While the column is folded, the card's icon on the thin rail gets the dot instead.
+ * - While they are out of sight, the way back to them (the strip's button, a phone's Overview) says how many there are.
  */
-function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: boolean) {
+export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: boolean) {
   const seen = useInboxStore((state) => (task ? state.seen[task.id] : undefined));
   const markSeen = useInboxStore((state) => state.markSeen);
   const [arrival, setArrival] = useState<{ task: string; keys: ReadonlySet<string> } | null>(null);
@@ -476,11 +490,7 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
       if (before === undefined) {
         markSeen(task.id, card.key, card.signature);
       } else if (columnOpen && before !== card.signature) {
-        const known = new Set(before.split(ITEM_SEP));
-        const keys = card.signature
-          .split(ITEM_SEP)
-          .filter((line) => line && !known.has(line))
-          .map((line) => `${card.key}|${signedKey(line)}`);
+        const keys = newSince(before, card.signature).map((line) => `${card.key}|${signedKey(line)}`);
         if (keys.length) {
           setArrival((prev) =>
             prev?.task === task.id ? { task: task.id, keys: new Set([...prev.keys, ...keys]) } : { task: task.id, keys: new Set(keys) },
@@ -496,7 +506,7 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
     (key: InboxSectionKey) => {
       const card = widgets.find((w) => w.key === key);
       const before = seen?.[key];
-      return !columnOpen && !!card && card.signature !== undefined && before !== undefined && before !== card.signature;
+      return columnOpen || card?.signature === undefined || before === undefined ? 0 : newSince(before, card.signature).length;
     },
     [widgets, seen, columnOpen],
   );
@@ -517,7 +527,7 @@ function FreshMark() {
 }
 
 /** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
-export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: RightPlacement }) {
+export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: OverviewPlacement }) {
   if (placement === "pinned") {
     return (
       <div aria-hidden="true" data-inbox-right="pinned" data-inbox-right-skeleton className="animate-placeholder">
@@ -554,27 +564,15 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
   );
 });
 
-type DeskRight = DockContent & {
-  overviewHost: HTMLElement | null;
-  overviewShown: boolean;
-  overviewInRight: boolean;
-  showOverview: () => void;
-};
-
-export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }: { placement: RightPlacement; desk?: DeskRight }) {
+/** The Overview's column. Before its task is here it keeps its place with nothing in it. */
+export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { placement: OverviewPlacement }) {
   const { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError } = useSideTaskData();
-  const { t } = useTranslation("ui");
   const openData = useMemo<OpenTaskData | null>(
     () => (task ? { task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError } : null),
     [task, detail, detailStopped, shelves, index, lists, deliverables, deliverableEntities, deliverablesLoading, deliverablesError],
   );
-  return openData ? (
-    <TaskRightPanel placement={placement} data={openData} desk={desk} />
-  ) : (
-    <RightPanel placement={placement} widgets={EMPTY_WIDGETS} desk={desk}>
-      {() => <p className={EMPTY_NOTE}>{t("inbox.nothingChosen")}</p>}
-    </RightPanel>
-  );
+  return openData ? <TaskRightPanel placement={placement} data={openData} />
+    : <RightDock placement={placement} opened="" strip={() => null}>{null}</RightDock>;
 });
 
 /**
@@ -607,42 +605,20 @@ export function OverviewCards({ shown, arrived, phone, waited }: {
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
-function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
+function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: OverviewPlacement }) {
   const { shown, held, busy, waited } = useShownOverview(useWidgets(data));
-  // The rail's icons keep their places while the task is read, without the figures of the task left (WidgetStrip's `busy`).
-  return (
-    <RightPanel placement={placement} arrivalsTask={shown?.task} widgets={held?.widgets ?? EMPTY_WIDGETS} busy={busy} desk={desk}>
-      {({ arrived }) => <OverviewCards shown={shown} arrived={arrived} waited={waited} />}
-    </RightPanel>
-  );
-}
-
-function RightPanel({
-  placement,
-  arrivalsTask,
-  widgets,
-  busy = false,
-  desk,
-  children,
-}: {
-  placement: RightPlacement;
-  arrivalsTask?: Task;
-  widgets: Widget[];
-  busy?: boolean;
-  desk?: DeskRight;
-  children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
-}) {
-  const arrivals = useArrivals(arrivalsTask, widgets, desk?.overviewShown ?? placement === "pinned");
-  const overview = <div ref={measureScrollGutter} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
-  const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
-  return <>
-    <RightDock placement={placement} desk={desk} body={overview} widgets={(interaction) =>
-      <WidgetStrip widgets={desk && !desk.overviewInRight ? EMPTY_WIDGETS : widgets}
-        fresh={arrivals.fresh} peek={interaction.peek} busy={busy}
-        onOpen={(key, event) => interaction.openSection(key, event, desk?.showOverview)} />}
-    />
-    {portal}
-  </>;
+  const { id } = data.task, { store } = deskModel(id);
+  const opened = store((state) => `${id}:${maxLastUsed((state.tasks[id] ?? emptyTabs).open)}`);
+  // The strip's icons keep their places while the task is read, without the figures of the task left (its `busy`).
+  const widgets = held?.widgets ?? EMPTY_WIDGETS;
+  const [open, setOpen] = useState(placement === "pinned");
+  const arrivals = useArrivals(shown?.task, widgets, open);
+  return <RightDock placement={placement} opened={opened} onOpenChange={setOpen}
+    strip={({ peek, openSection }) => <OverviewStrip task={held?.task.id} widgets={widgets} fresh={arrivals.fresh} peek={peek} busy={busy} onOpen={openSection} />}>
+    <div ref={measureScrollGutter} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={busy || undefined} inert={busy}>
+      <OverviewCards shown={shown} arrived={arrivals.arrived} waited={waited} />
+    </div>
+  </RightDock>;
 }
 
 type Words = ReturnType<typeof useTranslation<"ui">>["t"];
@@ -694,58 +670,6 @@ export function stripButtonLabel(card: Pick<Widget, "key" | "name" | "brief" | "
 
 /** A section with nothing to list says so on the pane's line. */
 const EMPTY_NOTE = "m-0 px-pane py-4 text-sm text-soft";
-
-/** A strip button that carries a figure: the icon over it, from the top of a taller cell. */
-const STRIP_FIGURE_CELL = "h-(--layout-strip-cell-h) flex-col justify-start gap-0.5 pt-1.5";
-
-function WidgetStrip({
-  widgets,
-  fresh,
-  peek,
-  busy,
-  onOpen,
-}: {
-  widgets: Widget[];
-  fresh: (key: InboxSectionKey) => boolean;
-  peek: boolean;
-  busy: boolean;
-  onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
-}) {
-  const { t } = useTranslation("ui");
-  return (
-      <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
-        {widgets.map((card) => {
-          // While another task is read, a figure keeps its room and says nothing: it is the task left's.
-          const buttonLabel = busy ? cardLabel(card, t) : stripButtonLabel(card, t);
-          const tone = busy ? undefined : card.brief?.tone;
-          return (
-            <Button
-              key={card.key}
-              type="button"
-              variant="quiet"
-              size="icon"
-              data-tone={tone}
-              className={card.brief ? STRIP_FIGURE_CELL : undefined}
-              onClick={(event) => onOpen(card.key, event)}
-              aria-label={buttonLabel}
-              aria-expanded={peek}
-              aria-controls="inbox-right-panel"
-              tabIndex={peek ? -1 : undefined}
-              {...inboxTip(buttonLabel, "left")}
-            >
-              <Icon name={tone === "ng" ? CHECK_MARK.ng : card.icon} className={cn(tone === "ng" && "text-(--sent-back)", tone === "done" && "text-done")} />
-              {card.brief && (
-                <span aria-hidden="true" className={cn("text-center text-micro font-medium tabular-nums", tone === "ng" ? "text-(--sent-back)" : "text-muted")}>
-                  {!busy && card.brief.value}
-                </span>
-              )}
-              {!busy && fresh(card.key) && <NewDot className="absolute end-1.5 top-1.5" aria-hidden="true" />}
-            </Button>
-          );
-        })}
-      </div>
-  );
-}
 
 function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
   const { value } = useVisibleTaskTab(taskId, (ref) => matches(ref) ? true : undefined);

@@ -1,4 +1,4 @@
-import { test, expect, open, settleMotion } from './fixtures.ts';
+import { test, expect, open, settleMotion, pinOverview } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 // The task tree standing in the inbox screen's right column beside the reader. The sample's T1142 is a grandchild of T11,
@@ -27,11 +27,9 @@ test.describe('pc', () => {
 
   test('keeps the right panel open when the mouse moves from its header into Overview', async ({ page, runtime }) => {
     await open(page, runtime, '?task=T1142');
-    const column = page.locator('[data-desk-right]');
+    const column = page.locator('[data-inbox-right]');
     const surface = column.locator('[data-inbox-right-panel]');
     const panelPin = surface.locator('[data-inbox-right-pin]');
-    await panelPin.click();
-    await page.mouse.move(720, 80);
     const strip = (await column.locator('[data-inbox-right-strip]').boundingBox())!;
     await page.mouse.move(strip.x + strip.width / 2, strip.y + 24, { steps: 8 });
     await expect(widget(page)).toBeVisible();
@@ -39,7 +37,7 @@ test.describe('pc', () => {
     // The temporary panel and its strip share one pin: the strip keeps it while the panel peeks.
     await expect(column.locator('[data-inbox-right-pin]')).toHaveCount(1);
     await expect(panelPin).toHaveCount(0);
-    const header = (await surface.locator('[data-desk-tab-actions]').boundingBox())!;
+    const header = (await surface.locator('[data-inbox-right-head]').boundingBox())!;
     const content = (await surface.locator('[data-widget-right]').boundingBox())!;
     const x = header.x + header.width / 2;
     await page.mouse.move(x, header.y + header.height / 2, { steps: 8 });
@@ -59,6 +57,7 @@ test.describe('pc', () => {
   });
 
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
+    await pinOverview(page);
     await open(page, runtime, '?task=T1142');
     await shown(page, 'T1142');
     await expect(widget(page)).toHaveAccessibleName(/\S/);

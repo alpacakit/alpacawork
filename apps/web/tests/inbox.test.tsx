@@ -2,8 +2,8 @@ import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
-import { useDeskShape } from "@/features/inbox/DeskWorkspace";
-import { moveDeskTab, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { useDesk, useDeskShape } from "@/features/inbox/DeskWorkspace";
+import { deskModel, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
@@ -21,7 +21,7 @@ import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
 import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { expect,test,vi } from "vitest";
+import { afterEach,expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
 import { HISTORY_WINDOW_MAX } from "@alpacawork/contract/control";
@@ -44,10 +44,14 @@ import { useFocusedRun } from "../src/features/automations/open";
 import { Workbench } from "../src/features/shell/Workbench";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
-function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
-  useDeskPlacement("T1", placement === "pinned");
+afterEach(() => {
+  for (const face of ["automations", "changes"]) deskModel(face).store.setState(deskModel(face).store.getInitialState(), true);
+});
+
+function TestInboxDesk({ placement = "strip", oneColumn = false }: { placement?: "strip" | "pinned"; oneColumn?: boolean }) {
+  useDeskPlacement("T1", oneColumn);
   useUrlBootstrap();
-  return <InboxDesk placement={placement} {...useDeskShape("T1")} />;
+  return <InboxDesk placement={placement} {...useDeskShape(useDesk("T1"), oneColumn)} />;
 }
 
 function startDeskAtTask() {
@@ -319,7 +323,7 @@ test("opening a patch or a gallery in History leaves the reader in control", asy
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
   function HistoryDesk() {
-    return <InboxDesk placement="strip" {...useDeskShape("T1")} />;
+    return <InboxDesk placement="strip" {...useDeskShape(useDesk("T1"), false)} />;
   }
   const view = render(<TestWorkspace data={data}><TooltipProvider><HistoryDesk /></TooltipProvider></TestWorkspace>);
   try {
@@ -398,9 +402,6 @@ test("Overview offers a jump to History while the URL still names a file on the 
     });
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
-    act(() => moveDeskTab("T1", "file:notes.md", { column: "right", split: "bottom" }));
-    const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
-    fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
     const gears = () => [...view.container.querySelectorAll("[data-check-catalog-open]")].filter(gear => !gear.closest(".invisible"));
     expect(gears()).toHaveLength(1);
@@ -575,7 +576,7 @@ test("the Overview link generated on desktop opens the same task's Overview on a
         }));
         const details = mobile.container.querySelector<HTMLElement>("[data-phone-details]")!;
         expect(details).toBeTruthy();
-        expect(details.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
+        expect(mobile.container.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
         await waitFor(() => expect(details.querySelector("[data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
       } finally { mobile.unmount(); }
     } finally { phone.restore(); }
@@ -856,7 +857,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
   startDeskAtTask();
   const view = render(
     <TestWorkspace data={makeData("step-initial")}>
-      <TooltipProvider><TestInboxDesk /></TooltipProvider>
+      <TooltipProvider><TestInboxDesk oneColumn /></TooltipProvider>
     </TestWorkspace>,
   );
   try {
@@ -875,7 +876,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
     act(() => {
       view.rerender(
         <TestWorkspace data={makeData("step-while-hidden")}>
-          <TooltipProvider><TestInboxDesk /></TooltipProvider>
+          <TooltipProvider><TestInboxDesk oneColumn /></TooltipProvider>
         </TestWorkspace>,
       );
     });
