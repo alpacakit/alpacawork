@@ -14,6 +14,7 @@ import {
   trackOwnHeight,
   type FlowSiblingGlide,
 } from "@/lib/motion";
+import { readingKeeper } from "@/lib/keep-reading";
 import { SCROLL_LEAD, askedFor, carryScroll, scheduleFrame, scrollLost, TAKE_OVER_MS, takeOver } from "@/lib/scroll-hub";
 
 const FOLD_SIBLING_ID = "fold-sibling";
@@ -385,7 +386,8 @@ export function startFold({
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
   const shrink = from - to;
-  const back = (shorter: number) => owner?.lost(body, shorter) ?? scrollLost(scroller!, shorter);
+  // With a row held below the body, its owner takes the whole height back as it goes: nothing is carried meanwhile.
+  const back = (shorter: number) => owner?.lost(body, shorter) ?? (pinnedBelow ? 0 : scrollLost(scroller!, shorter));
   const flow = glideFlowAround(body, edge, {
     scrolls: scroller ? Math.max(0, back(shrink)) : 0,
     duration: time,
@@ -474,11 +476,17 @@ export function startFold({
 function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {
   let node = element.parentElement;
   while (node) {
-    const host = foldAnchors.get(node);
+    const host = foldAnchors.get(node) ?? keptColumn(node);
     if (host) return { scope: node, host };
     node = node.parentElement;
   }
   return null;
+}
+
+/** A column whose reading is kept answers for its folds where no reader does: what is read below one holds still. */
+function keptColumn(column: HTMLElement): FoldAnchorHost | null {
+  const keeper = readingKeeper(column);
+  return keeper ? { pinnedRow: keeper.first, keepRow: () => {}, foldsWhereSeen: false, onHeightCommit: keeper.keep } : null;
 }
 
 function isBelow(body: HTMLElement, target: HTMLElement): boolean {

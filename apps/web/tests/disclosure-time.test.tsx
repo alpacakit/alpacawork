@@ -3,6 +3,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
+import { keepReading } from "@/lib/keep-reading";
 import { glideFlowAround, useListMotion } from "@/lib/motion";
 import { afterDrawn, askedFor, carryScroll, flushFrame, takeOver } from "@/lib/scroll-hub";
 
@@ -488,6 +489,45 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   // 300 that go, in 500, it can scroll 100.
   tall = 900;
   expect(at(1000)).toBe(100);
+});
+
+// The row under it slid up out of place while the list's keeper, which reads where things are laid out, saw nothing
+// move, and was put back once the fold ended.
+test("a close above what is read in a kept column moves neither what is read nor the scroller until the height goes", async () => {
+  let now = 0, scrollTop = 200;
+  const frames: FrameRequestCallback[] = [];
+  const { recorded } = installWaapiHarness(() => now);
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // A 200px body, the 40px line read, and 160px more, in a column 100px tall.
+  let body: HTMLElement | null = null;
+  const tall = () => body?.style.height ? Number.parseFloat(body.style.height) || 0 : 200;
+  const at = () => Math.max(0, Math.min(scrollTop, tall() + 100));
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => at());
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((value: number) => { scrollTop = value; });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => tall() + 200);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 100);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 200);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.tagName === "SECTION") return new DOMRect(0, 0, 300, 100);
+    return this.tagName === "H3" ? new DOMRect(0, tall() - at(), 300, 40) : new DOMRect(0, -at(), 300, tall());
+  });
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
+  const page = (open: boolean) => <section style={{ overflowY: "auto" }}><DisclosureBody open={open}><p>rows</p></DisclosureBody><h3>read</h3></section>;
+  const view = render(page(true));
+  body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  const keeper = keepReading(view.container.querySelector("section")!);
+  // A frame asked for here is run even when this fails, or the next test's would never come.
+  onTestFinished(() => { act(() => { flushFrame(); }); keeper.release(); view.unmount(); });
+  view.rerender(page(false));
+  now = 100;
+  act(() => { for (const frame of frames.splice(0)) frame(now); });
+  expect(recorded.filter(entry => entry.target.tagName === "H3")).toEqual([]);
+  expect(scrollTop).toBe(200);
+  await act(async () => { for (const entry of recorded) entry.finish(); });
+  expect(scrollTop).toBe(0);
 });
 
 function Rows({ name, rows }: { name: string; rows: number }) {

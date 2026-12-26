@@ -8,6 +8,8 @@ import { keepScroll, subscribeScroll } from "./scroll-hub";
  */
 export type ReadingKeeper = {
   column: HTMLElement;
+  /** What is read first, to tell whether a change is above it. */
+  first: () => HTMLElement | null;
   /** Scrolls by as much as what is read has moved down the column. For a change to call before it reads any places. */
   keep: () => void;
   /** Takes the column as it next stands: what the hand rearranges goes where it was put. */
@@ -137,6 +139,7 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
 
   const keeper = {
     column,
+    first: () => (seen.find(each => column.contains(each.node) && each.node.getClientRects().length)?.node as HTMLElement | undefined) ?? null,
     keep,
     forget: () => { seen = []; },
     users: 0,
@@ -160,6 +163,11 @@ export function keepReading(column: HTMLElement): ReadingKeeper {
   keepers.set(column, keeper);
   keeper.users++;
   return keeper;
+}
+
+/** The keeper of `column`, if its reading is kept. */
+export function readingKeeper(column: HTMLElement): ReadingKeeper | undefined {
+  return keepers.get(column);
 }
 
 /** For rows in `element` the hand is about to rearrange: the columns around it do not hold what was read in place. */
