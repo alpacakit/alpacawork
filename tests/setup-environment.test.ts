@@ -142,7 +142,7 @@ for (const kind of ['absent', 'same', 'directory', 'file', 'different', 'broken'
   const placed = inspect(f.root)[0]!;
   assert.equal(placed.action, kind === 'absent' || kind === 'same' ? 'keep' : 'conflict');
   for (const lang of ['ja', 'en'] as const) assert.deepEqual(skillLinkConflicts([placed], lang),
-    placed.action === 'keep' ? [] : [lang === 'ja' ? `${path}：リンク未作成・既存の内容を保持` : `${path}: Link not created; existing content preserved`]);
+    placed.action === 'keep' ? [] : [lang === 'ja' ? `${path}: リンク未作成・既存の内容を保持` : `${path}: Link not created; existing content preserved`]);
   if (before) assert.equal(lstatSync(path).ino, before.ino);
   if (kind === 'directory') assert.equal(readFileSync(join(path, 'keep'), 'utf8'), 'keep');
   if (kind === 'file') assert.equal(readFileSync(path, 'utf8'), 'keep');

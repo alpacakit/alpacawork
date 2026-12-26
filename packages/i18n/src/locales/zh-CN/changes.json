@@ -6,7 +6,7 @@
     "global": "全局"
   },
   "tabs": {
-    "backToTimeline": "返回更改记录"
+    "backToTimeline": "返回变更历史"
   },
   "kind": {
     "check": "检查",
@@ -32,7 +32,7 @@
   },
   "gitStatus": {
     "merged": "已合并",
-    "open": "进行中",
+    "open": "开放中",
     "closed": "已关闭",
     "unknown": "状态未知"
   },
@@ -53,7 +53,7 @@
     "destinations": "发送目标",
     "policy": "准则",
     "summary": "摘要",
-    "cwd": "工作目录",
+    "cwd": "工作文件夹",
     "fields": "字段",
     "status": "状态",
     "branch": "分支",
@@ -65,7 +65,7 @@
     "savedVersion": "已保存版本",
     "liveVersion": "运行版本",
     "modelOrder": "AI 优先顺序",
-    "modelRow": "工作行",
+    "modelRow": "模型表的行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",
     "modelTrial": "试用审查人",
@@ -77,8 +77,8 @@
   "maker": {
     "unknown": "未知来源",
     "user": "你",
-    "coordinator": "协调者",
-    "run": "代理",
+    "coordinator": "协调员",
+    "run": "智能体",
     "automation": "自动化",
     "deploy": "alpacawork 更新",
     "more": "另有 {{others}} 方"
@@ -86,8 +86,8 @@
   "actor": {
     "unknown": "未知来源",
     "user": "你",
-    "run": "代理",
-    "coordinator": "协调者",
+    "run": "智能体",
+    "coordinator": "协调员",
     "automation": "自动化",
     "deploy": "alpacawork 更新"
   },
@@ -134,13 +134,13 @@
     "readAllNone": "没有未读变更"
   },
   "reason": {
-    "label": "更改原因（选填）",
+    "label": "变更原因（选填）",
     "customLabel": "{{label}}（选填）",
-    "placeholder": "填写此次更改的原因"
+    "placeholder": "填写此次变更的原因"
   },
   "empty": {
     "title": "尚无变更记录",
-    "body": "检查、自动化、准则、模型表、技能、你添加的文件以及 Git 引用的变更将按时间顺序显示在这里。",
+    "body": "检查、自动化、准则、模型表、技能、你添加的文件以及 Git 变更将按时间顺序显示在这里。",
     "filteredTitle": "没有符合条件的变更",
     "filteredBody": "已在标题、编号、任务名和分支名中搜索。",
     "task": "此任务及子任务尚无变更记录"
@@ -154,7 +154,7 @@
     "task": "任务",
     "affectedProjects": "受影响的项目：{{projects}}",
     "affected": "影响范围",
-    "relatedTitle_other": "同一任务中的关联记录（{{count}} 项）",
+    "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "变更原因",
     "systemReason": "系统已更新此设置",
     "systemReasons": {
@@ -169,7 +169,7 @@
       "auto_apply_edit": "按免确认设置自动切换"
     },
     "reasonEmpty": "无记录",
-    "reasonRestricted": "由于访问权限限制，无法显示更改原因",
+    "reasonRestricted": "由于访问权限限制，无法显示变更原因",
     "sameOperationTitle": "同一操作中的其他变更",
     "appliesTo": "适用范围",
     "openModelSettings": "打开模型设置",
@@ -198,7 +198,7 @@
   "diff": {
     "empty": "（无）",
     "sameAfterDay": "当天最初与最后的内容相同。",
-    "noFieldChanges": "此记录没有字段级差异。",
+    "noFieldChanges": "此变更没有字段级差异。",
     "codeLines_other": "{{count}} 行",
     "showCodeDiff": "查看差异",
     "hideCodeDiff": "隐藏差异",
@@ -214,24 +214,24 @@
     "conflictBody": "已使用最新状态重新计算撤销范围。请在确认更新后的内容后再执行。",
     "applyFailed": "无法撤销变更",
     "writeDisabledTitle": "工作区当前为只读",
-    "writeDisabledBody": "你可以在此查看撤销范围，但应用更改需要写入权限。",
+    "writeDisabledBody": "你可以在此查看撤销范围，但应用设置需要写入权限。",
     "planFailed": "无法计算撤销范围",
     "nothingTitle": "没有可撤销的设置",
     "nothingBody": "此范围内没有可由应用撤销的设置变更。",
-    "itemsHeading": "范围内的应用设置",
+    "itemsHeading": "要撤销的应用设置",
     "current": "当前",
     "afterRestore": "撤销后",
-    "pointSelectHint": "请勾选要撤销的设置。你本人所做的更改和细微变更默认未勾选。",
+    "pointSelectHint": "请勾选要撤销的设置。你本人所做的变更和细微变更默认未勾选。",
     "noneSelectedSummary": "请选择要撤销的设置",
     "automationSavedOnlyNote": "仅撤销已保存版本的变更。运行版本（{{version}}）保持不变。",
     "effect": {
       "removeTag": "将删除",
-      "removeCheck": "撤销创建会从列表中删除此检查。过去的任务结果会保留。",
+      "removeCheck": "撤销创建会从列表中删除此检查。过去的任务判定会保留。",
       "removeAutomation": "撤销创建会删除此自动化。由它创建的任务会保留。",
       "clearPolicyTag": "清空准则",
       "clearPolicy": "将清空准则内容。",
       "recreateTag": "重新添加",
-      "recreate": "撤销此变更将重新找回已删除的设置。"
+      "recreate": "将按原内容恢复已删除的设置。"
     },
     "selectableCount_other": "可撤销 {{count}} 项",
     "minorToggle_other": "细微变更（已选 {{selected}}/{{count}} 项）",
@@ -248,8 +248,8 @@
     "statusHint": {
       "changed-later": "此项存在更新的变更，因此保持不变。",
       "unsupported": "此项已被删除，或无法由应用撤销。",
-      "liveOnly": "仅运行版本发生了变化。请打开自动化以停用或切换版本。",
-      "removeLiveAutomation": "此自动化正在运行，无法在此删除。请先打开自动化将其停用。"
+      "liveOnly": "无法从这里撤销运行版本的切换。请打开自动化以关闭或切换版本。",
+      "removeLiveAutomation": "此自动化正在运行，无法在此删除。请先打开自动化将其关闭。"
     }
   },
   "git": {
@@ -281,7 +281,7 @@
     "addPath": "添加",
     "removePath": "从此分组中移除 {{path}}",
     "pathNote": {
-      "git": "也会显示代理此前的提交",
+      "git": "也会显示添加之前的提交",
       "files": "从添加时起记录变更",
       "missing": "当前不存在；创建后开始记录",
       "large": "文件夹较多，部分变更会延迟显示"

@@ -24,24 +24,24 @@
     "auto": "確認しない",
     "followGlobal": "全体と同じ（{{value}}）",
     "followProject": "「{{project}}」と同じ（{{value}}）",
-    "globalHint": "AI の修正や alpacawork の更新で自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える版は確認します。",
+    "globalHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える版は確認します。",
     "globalLabel": "自動化の新しい版を確認してから切り替える",
     "inherit": "上の設定のまま",
     "manual": "確認する",
-    "permissionRequired": "使える権限や送信先が増えるため、確認が要ります。",
+    "permissionRequired": "使える権限や送信先が増えるため、確認が必要です。",
     "projectLabel": "自動化の新しい版の確認",
     "rowLabel": "新しい版の確認",
     "globalDialogTitle": "自動化の新しい版の確認設定を変更しますか？",
     "dialogTitle": "{{id}}「{{name}}」の新しい版の確認を変更しますか？",
     "dialogConfirm": "変更する",
-    "projectHint": "AI の修正や alpacawork の更新で自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。「確認しない」でも、使える権限や送信先が増える版は確認します。"
+    "projectHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。「確認しない」でも、使える権限や送信先が増える版は確認します。"
   },
   "ai": {
-    "agent": "エージェントの実行：{{ai}}",
-    "coordinator": "コーディネーターの実行：{{ai}}",
-    "ownerOrDefault": "割り当て済みの AI（いなければ {{ai}}）",
-    "purpose": "{{purpose}}：{{ai}}",
-    "taskRequest": "タスクへの依頼：{{ai}}"
+    "agent": "エージェントの実行: {{ai}}",
+    "coordinator": "コーディネーターの実行: {{ai}}",
+    "ownerOrDefault": "タスクの責任者（いなければ {{ai}}）",
+    "purpose": "{{purpose}}: {{ai}}",
+    "taskRequest": "タスクへの依頼: {{ai}}"
   },
   "attention": {
     "failedOff": "失敗により無効",
@@ -64,9 +64,9 @@
     "direct": "直接実行される操作",
     "directNote": "プログラムが直接実行する操作は停止できません。",
     "discard": "破棄",
-    "instruction": "依頼内容：{{text}}",
+    "instruction": "依頼内容: {{text}}",
     "intentNothing": "タスク作成や外部送信などの操作はありません",
-    "madeByAsk": "依頼内容：「{{words}}」",
+    "madeByAsk": "依頼内容: 「{{words}}」",
     "readRuns": "履歴を表示",
     "switchVersion": "新しい版に切り替え",
     "tried": "テスト結果",
@@ -80,7 +80,7 @@
     "failed": "カレンダーを読み込めませんでした",
     "loading": "カレンダーを読み込み中…",
     "month": "月",
-    "more_other": "ほか {{count}} 件",
+    "more_other": "ほか {{count}}件",
     "next": "次の期間",
     "period": "表示期間",
     "previous": "前の期間",
@@ -102,13 +102,13 @@
     "versionNumber": "第{{number}}版",
     "versions": "版の切り替え",
     "versionsFailed": "版の一覧を読み込めませんでした",
-    "change": "変わった点：{{text}}",
+    "change": "変わった点: {{text}}",
     "switch": "切り替える",
     "switchTitle": "第{{number}}版に切り替えますか？",
     "switchTo": "この版に切り替える",
     "next": "有効にすると稼働"
   },
-  "colon": "：",
+  "colon": ": ",
   "delete": "削除",
   "deleteDialog": {
     "final": "削除した自動化は元に戻せません。",
@@ -125,7 +125,7 @@
     "reenter": "変更",
     "save": "保存",
     "url": "送信先 URL",
-    "usedBy": "ほかに使用している自動化：{{list}}"
+    "usedBy": "ほかに使用している自動化: {{list}}"
   },
   "discard": {
     "body": "新しい版を破棄します。現在の版はそのまま稼働します。",
@@ -165,7 +165,7 @@
     "sha": "コミット",
     "task": "タスク",
     "to": "変更後",
-    "action": "出来事",
+    "action": "イベント",
     "requestTo": "依頼先",
     "askedTo": "質問先"
   },
@@ -180,7 +180,7 @@
     "example": "呼び出し例（URL はシークレットから読み込みます）",
     "exampleCopy": "呼び出し例をコピー",
     "hide": "隠す",
-    "keyNote": "再送時は同じ <KEY> を使用します。データを渡す場合は <FILE> に JSON ファイルを指定してください。",
+    "keyNote": "再送信するときは同じ <KEY> を使用します。データを渡す場合は <FILE> に JSON ファイルを指定してください。",
     "offer": "外部ツールから HTTP で呼び出すには、<make>受信 URL を作成</make>してください（VPN 内からのみアクセス可能です）。",
     "remade": "新しい URL を発行しました。前の URL は無効（404）になるため、呼び出し側の設定を更新してください。",
     "remake": "再発行",
@@ -245,7 +245,7 @@
     "tomorrow": "明日 {{time}}"
   },
   "operation": {
-    "ask": "{{model}} を実行しました：{{answer}}",
+    "ask": "{{model}} を実行しました: {{answer}}",
     "comment": "{{task}} に記録を追加しました",
     "commentNew": "新規タスクに記録を追加",
     "create": "タスク {{task}} を作成しました",
@@ -263,9 +263,14 @@
     "requestNewFailed": "新規タスクに依頼できませんでした",
     "sendFailed": "{{host}} へ送信できませんでした",
     "sent": "{{host}} へ送信しました",
-    "stop": "タスク {{task}} を停止しました",
-    "stopFailed": "タスク {{task}} を停止できませんでした",
-    "stopNewFailed": "新規タスクを停止できませんでした",
+    "stop": "タスク {{task}} を中止しました",
+    "stopFailed": "タスク {{task}} を中止できませんでした",
+    "stopNewFailed": "新規タスクを中止できませんでした",
+    "folderFailed": "自動化フォルダへ書き込めませんでした",
+    "runCoordinatorFailed": "コーディネーターを実行できませんでした",
+    "disableFailed": "この自動化を無効にできませんでした",
+    "commentFailed": "{{task}} に記録を追加できませんでした",
+    "commentNewFailed": "新規タスクに記録を追加できませんでした",
     "wouldComment": "{{task}} に記録を追加",
     "wouldCreate": "タスク「{{title}}」を作成",
     "wouldCreateAsk": "タスク「{{title}}」を作成し、{{ai}} に依頼",
@@ -275,8 +280,12 @@
     "wouldRequestNew": "新規タスクを AI に依頼",
     "wouldRequestNewAi": "新規タスクを {{ai}} に依頼",
     "wouldSend": "{{host}} へ送信",
-    "wouldStop": "タスク {{task}} を停止",
-    "wouldStopNew": "新規タスクを停止"
+    "wouldStop": "タスク {{task}} を中止",
+    "wouldStopNew": "新規タスクを中止",
+    "wouldDisable": "この自動化を無効化",
+    "wroteFolder": "自動化フォルダへ書き込みました",
+    "wouldWriteFolder": "自動化フォルダへ書き込み",
+    "wouldRunCoordinator": "コーディネーターが必要なタスクを作成・依頼"
   },
   "origin": {
     "chip": "自動化",
@@ -295,8 +304,8 @@
     "changes": "変更履歴"
   },
   "reason": {
-    "consecutive_failures": "3 回連続で失敗しました。",
-    "program_contract_changed": "alpacawork の更新により、この版は実行できなくなりました。",
+    "consecutive_failures": "3回連続で失敗しました。",
+    "program_contract_changed": "alpacawork のアップデートにより、この版は実行できなくなりました。",
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
   },
@@ -321,10 +330,10 @@
     "judged": "AI 呼び出し",
     "noLine": "—",
     "output": "出力の末尾",
-    "pending_other": "外部呼び出し {{count}} 件を待機中です。実行可能になり次第、まとめて 1 回実行されます。",
+    "pending_other": "外部呼び出し{{count}}件を待機中です。実行可能になり次第、まとめて1回実行されます。",
     "reason": {
       "aborted": "操作が中断されました",
-      "ai_unavailable": "担当 AI を利用できませんでした（設定 → AI）",
+      "ai_unavailable": "エージェントを利用できませんでした（設定 → AI）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "有効期限を過ぎていました",
       "cancelled": "手動で停止しました",
@@ -348,7 +357,7 @@
       "previous_run_active": "前回の実行がまだ進行中でした",
       "previous_task_active": "前回のタスクが作業中でした",
       "previous_task_failed": "前回のタスクが失敗状態でした",
-      "program_contract_changed": "alpacawork の更新により実行できなくなりました",
+      "program_contract_changed": "alpacawork のアップデートにより実行できなくなりました",
       "program_failed": "プログラムがエラーで終了しました",
       "program_no_result": "プログラムが結果を返さずに終了しました",
       "program_start_failed": "プログラムを開始できませんでした",
@@ -356,7 +365,7 @@
       "program_unavailable": "この環境ではプログラムを実行できませんでした",
       "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
-      "signal_expired": "待機中に 7 日を経過したため失効しました",
+      "signal_expired": "待機中に7日を経過したため失効しました",
       "skill_usage_unavailable": "使用スキルを確認できませんでした（分析の集計が完了していません）",
       "start_wait_expired": "開始までの待機時間が上限を超えました",
       "task_not_active": "対象プロジェクトがアーカイブされています（設定 → プロジェクト）",
@@ -407,7 +416,7 @@
     "zone": "{{text}}（{{zone}}）"
   },
   "signal": {
-    "commandNote": "再送時は同じ <KEY> を使用します。データを渡す場合は --data-file で指定してください。",
+    "commandNote": "再送信するときは同じ <KEY> を使用します。データを渡す場合は --data-file で指定してください。",
     "copy": "呼び出しコマンドをコピー",
     "howToSend": "呼び出しコマンド"
   },
@@ -456,7 +465,7 @@
         "sent_back": "成果が差し戻されたとき"
       },
       "comment": {
-        "added": "コメントが追加されたとき"
+        "added": "記録が追加されたとき"
       },
       "run": {
         "started": "AI の実行が開始したとき",
@@ -488,7 +497,7 @@
         "sent_back": "成果の差し戻し"
       },
       "comment": {
-        "added": "コメント"
+        "added": "記録"
       },
       "run": {
         "started": "実行の開始",
@@ -513,8 +522,6 @@
     "declined": "条件に一致しないため、実行されません。",
     "directEffects": "プログラムが直接書き込みや通信を行います。テスト実行には CLI を使用してください。",
     "do": "実行",
-    "doWith": "実行（{{effects}}）",
-    "effectsJoin": "、",
     "fullText": "全文を表示",
     "hideText": "全文を閉じる",
     "intent": "実行予定の処理",
@@ -529,17 +536,11 @@
     "previewAi": "確認には AI を使用するため、費用が発生します。",
     "previewCost": "確認には AI を使用し、約 ${{usd}} かかります。",
     "previewFailed": "実行内容を確認できませんでした。",
-    "scheduleNow": "予定時刻を待たずに今すぐ1回テスト実行します。",
+    "realEffects": "テストでも、上の処理が実際に行われます。",
+    "scheduleNow": "予定時刻を待たずに、今すぐ1回実行します。",
+    "staysOff": "この自動化は無効のままです。",
     "startFailed": "実行を開始できませんでした。",
     "which": "テスト対象のイベント",
-    "willAsk": "タスク作成・AI 依頼（{{number}}件）",
-    "willComment": "タスクへ記録を追加",
-    "willCreate": "タスク作成（{{number}}件）",
-    "willDisable": "自動化を無効化",
-    "willRequest": "既存タスクへ依頼（{{number}}件）",
-    "willStop": "タスク停止（{{number}}件）",
-    "willWriteFolder": "自動化フォルダへ書き込み（{{path}}）",
-    "willSend": "{{names}} へ送信",
     "write": "JSON を手動入力",
     "writeLabel": "テストデータ（JSON）"
   },
@@ -568,14 +569,14 @@
   },
   "builtin": {
     "savedBy": "alpacawork が保存",
-    "badge": "内蔵",
-    "about": "alpacawork に内蔵されている自動化です。",
-    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。",
+    "badge": "標準",
+    "about": "alpacawork の標準の自動化です。",
+    "notice": "標準の自動化「繰り返される指示からルールを提案」を追加しました。",
     "dismiss": "閉じる",
-    "changed": "この自動化のコードは変更されています。alpacawork の更新で新しい版が出たとき、変更した内容は新しい版に引き継がれません。変更した版は「コード」に残り、いつでも戻せます。",
+    "changed": "この自動化のコードは変更されています。alpacawork のアップデートで新しい版が出たとき、変更した内容は新しい版に引き継がれません。変更した版は「コード」に残り、いつでも戻せます。",
     "edited": "変更した版",
     "configureAi": "AI の設定でエージェントを有効にしてから、この自動化を有効にしてください。",
-    "instructionLessonsAbout": "繰り返される指示からルールを見つけ、プロジェクト方針やチェックリストへの追加を提案する内蔵の自動化です。"
+    "instructionLessonsAbout": "繰り返される指示からルールを見つけ、プロジェクト方針やチェックリストへの追加を提案する標準の自動化です。"
   },
   "home": {
     "failedCount_other": "失敗 {{count}}",
@@ -601,7 +602,7 @@
       "request": "依頼",
       "question": "質問と回答",
       "report": "報告と成果の判断",
-      "comment": "コメント",
+      "comment": "記録",
       "run": "AI の実行",
       "task": "タスクの変化",
       "signal": "外部呼び出し"
@@ -611,7 +612,7 @@
       "request": "あなたや AI が AI に依頼したとき",
       "question": "AI が質問したとき・回答があったとき",
       "report": "途中や完了の報告・受け入れ・差し戻しがあったとき",
-      "comment": "タスクにコメントが追加されたとき",
+      "comment": "タスクに記録が追加されたとき",
       "run": "AI の実行が開始・終了したとき",
       "task": "作成・状態の変更・保留・アーカイブなどがあったとき",
       "signal": "HTTP / CLI から呼び出されたとき"
@@ -644,12 +645,12 @@
       "ai": "AI 実行",
       "send": "HTTP 通信",
       "local": "ローカル処理のみ",
-      "report": "報告・コメント"
+      "report": "報告・記録"
     },
     "actionHint": {
       "send": "外部 URL との送受信",
       "local": "タスク作成・AI・外部通信なし",
-      "report": "過去7日に報告やタスクへのコメントあり"
+      "report": "過去7日に報告やタスクへの記録あり"
     },
     "result": {
       "ran": "実行済み",
@@ -716,7 +717,7 @@
   "results": {
     "choice": {
       "label": "結果の知らせ方",
-      "button": "結果：{{choice}}",
+      "button": "結果: {{choice}}",
       "urgent": "急ぎだけ通知",
       "urgentHint": "急ぎの結果はスマホに通知し、ほかは「自動化」タブに出します",
       "list": "通知しない",
@@ -727,7 +728,7 @@
     },
     "unread_other": "未読 {{count}}回",
     "unreadMark": "未読あり",
-    "empty": "結果はまだありません。自動化が報告を返すか、確認の要るタスクを頼むと、ここに並びます。"
+    "empty": "結果はまだありません。自動化が報告を返すか、確認の必要なタスクを頼むと、ここに並びます。"
   },
   "aiLimit": {
     "title_other": "AI の呼び出しが、すべての自動化の合計で1日の上限（{{count}}回）に達しました。",

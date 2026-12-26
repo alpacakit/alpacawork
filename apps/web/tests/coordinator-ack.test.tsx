@@ -362,7 +362,7 @@ test(`a late server refusal is recoverable in the current conversation (occupied
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Return to input' }).disabled).toBe(true);
     act(() => { updateDraft(visible, { values: { ...useDraftStore.getState().entries[visible]!.values, doc: JSON.stringify(textDocument('')), phase: 'prepared' } }); });
     const notice = useToasts.getState().toasts.find(toast => toast.id === deliveryNoticeId(root, id));
-    expect(notice?.text).toContain("It is still in the chat");
+    expect(notice?.text).toContain("It is still in the conversation");
     if (attachments) expect(notice?.text).toContain(attachments === 1 ? 'Reattach report.txt.' : 'Reattach 4 attachments.');
     if (attachments) {
       expect(readDrafts().entries[outgoingKey(root, id)]!.values.attachments).toBeUndefined();

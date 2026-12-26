@@ -35,13 +35,13 @@
     "nextItem": "次の項目",
     "open": "開く",
     "openInTab": "タブで開く",
-    "openHtmlTab": "HTMLを別タブで最大化",
+    "openHtmlTab": "HTML を別タブで最大化",
     "openMaximized": "最大化して開く",
     "shownInTab": "タブで表示中",
     "latest": "最新: 版 {{n}}",
     "added": "版 {{n}} で追加",
     "removed": "版 {{n}} で削除",
-    "absentIn": "版 {{n}} には無し",
+    "absentIn": "版 {{n}} にはなし",
     "sameAs": "版 {{n}} と同じ",
     "changedSince": "版 {{n}} から変更",
     "showBeside": "版 {{n}} と並べる",
@@ -62,11 +62,11 @@
     "restartPromptBoundCommits": "この版（版 {{n}}）に紐づくコミット:",
     "restartPromptCarried": "前の版から引き継いだコミット・リンク（この版のファイルや画像を生成したとは限りません）:",
     "restartPromptCarriedFrom": "版 {{n}} から引き継ぎ",
-    "restartPromptUnrestorable": "ファイルもコミットも無く、当時の状態を復元できない要素:",
+    "restartPromptUnrestorable": "ファイルもコミットもなく、当時の状態を復元できない要素:",
     "restartPromptReason": "やり直す理由: ",
     "allVersions": "すべて",
     "verdictOnly": "判定のある版のみ",
-    "intermediateVersions_other": "途中の版 {{count}} 件",
+    "intermediateVersions_other": "途中の版 {{count}}件",
     "itemTurnBase": "ターン {{turn}} の版 {{version}} から",
     "itemTurnCounts": "変更 {{changed}} · 新規 {{added}}",
     "itemChanged": "変更",
@@ -96,7 +96,7 @@
   },
   "checkCatalog": {
     "count_other": "{{count}}件",
-    "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
+    "empty": "まだありません。同じ確認が2つのタスクで必要になったときに、AI が登録します。",
     "noMatch": "このキーワードを含むチェックはありません。",
     "open": "チェック一覧を開く",
     "scope": "{{project}} で使えるチェック",
@@ -130,7 +130,7 @@
     "tooWide": "最初の行だけで表の上限（{{maxCells}}セル）を超えるため、表にしません。",
     "truncated": "表にしたのは最初の{{rows}}行までです（上限 {{maxRows}}行・{{maxCells}}セル）。",
     "uneven": "行によって列の数が違います。",
-    "unevenHint": "その行に無い列は斜線で示しています。",
+    "unevenHint": "その行にない列は斜線で示しています。",
     "unreadable": "文字コードを判別できないため、表にしません。"
   },
   "diff": {
@@ -157,7 +157,7 @@
     "deletedFile": "このファイルは削除されました",
     "files_other": "{{count}}ファイル",
     "missing": "差分のファイルがありません: {{name}}",
-    "moreCommits_other": "残り {{count}}件を表示",
+    "moreCommits_other": "残り{{count}}件を表示",
     "noRows": "行の変更はありません",
     "notKept": "行が大きすぎるため保存されていません。",
     "notKeptHint": "このコマンドで見られます:",
@@ -212,12 +212,12 @@
     "otherFiles": "成果物以外のファイル"
   },
   "frontMatter": {
-    "invalid": "冒頭のYAMLを解析できませんでした。原文をそのまま表示します。",
-    "label": "YAMLのメタデータ",
-    "limit": "冒頭のYAMLが表の表示上限を超えています。全文をそのまま表示します。",
+    "invalid": "冒頭の YAML を解析できませんでした。原文をそのまま表示します。",
+    "label": "YAML のメタデータ",
+    "limit": "冒頭の YAML が表の表示上限を超えています。全文をそのまま表示します。",
     "source": "元の YAML",
-    "unclosed": "冒頭のYAMLが閉じていません。全文をそのまま表示します。",
-    "unsupported": "このYAMLは表にできません。原文をそのまま表示します。"
+    "unclosed": "冒頭の YAML が閉じていません。全文をそのまま表示します。",
+    "unsupported": "この YAML は表にできません。原文をそのまま表示します。"
   },
   "gathered": {
     "position": "{{current}} / {{total}}"
@@ -247,7 +247,7 @@
   "imageSlider": {
     "closeImage": "画像を閉じる",
     "closeMedia": "表示を閉じる",
-    "controlsFailed": "動画の操作を反映できませんでした。もう一度試してください。",
+    "controlsFailed": "動画の操作を反映できませんでした。もう一度お試しください。",
     "expandVideo": "動画を拡大表示",
     "fullScreen": "全画面",
     "fullScreenFailed": "全画面にできませんでした。もう一度試すか、元の動画を開いてください。",
@@ -283,7 +283,7 @@
     "allAnswered": "確認待ちへの回答が完了しました",
     "allAnsweredHeld": "保留タスクへの回答が完了しました",
     "autoSwipe": {
-      "hint": "オン: 「$t(tree:home.turn)」の質問や報告に返信すると、カードが右へ抜けて次のタスクへ移ります。オフ: 送信してもこのタスクに留まり、チャット欄も開いたままです。",
+      "hint": "オン: 「$t(tree:home.turn)」の質問や報告に返信すると、カードが右へ抜けて次のタスクへ移ります。オフ: 送信してもこのタスクに留まり、入力欄も開いたままです。",
       "label": "自動スワイプ",
       "toastOff": "自動スワイプをオフにしました",
       "toastOffDetail": "メッセージを送信しても、このタスクに留まります",
@@ -327,15 +327,15 @@
     "contextHelpOthersTitle": "作業者（手伝う AI）・子タスク",
     "contextHelpOwnerBody": "依頼のたびに、そのときの内容が渡ります。",
     "contextHelpOwnerTitle": "このタスクの責任者 AI",
-    "contextHelpUserNote": "一番上のタスクの「ユーザーの指示文」は、その下のすべてのタスクの AI に渡ります。",
+    "contextHelpUserNote": "一番上のタスクの「ユーザーの指示文」は、配下のすべてのタスクの AI に渡ります。",
     "createdAt": "作成 {{time}}",
     "empty": "本文はまだありません。",
-    "projectContextHelpLead": "プロジェクトの目的がここにまとまっているため、この下のどのタスクでも毎回説明し直さずに同じ前提で AI に任せられます。",
+    "projectContextHelpLead": "プロジェクトの目的がここにまとまっているため、配下のどのタスクでも毎回説明し直さずに同じ前提で AI に任せられます。",
     "projectContextHelpWhatBody": "「プロジェクトの概要」",
     "projectContextHelpWhatTitle": "渡る内容",
     "projectContextHelpWhenBody": "AI が動き出すたびに、そのときの内容が渡ります。",
     "projectContextHelpWhenTitle": "タイミング",
-    "projectContextHelpWhoBody": "このプロジェクトとその下のプロジェクトにあるすべてのタスクの AI（責任者・作業者）",
+    "projectContextHelpWhoBody": "このプロジェクトと配下のプロジェクトにあるすべてのタスクの AI（責任者・作業者）",
     "projectContextHelpWhoTitle": "渡る相手",
     "updatedAt": "更新 {{time}}"
   },
@@ -381,7 +381,7 @@
   "reportFeed": {
     "childWorking": {
       "fold": "折りたたむ",
-      "others_other": "他の子タスクを表示（{{count}}件）"
+      "others_other": "ほかの子タスクを表示（{{count}}件）"
     },
     "copy": "コピー",
     "empty": {
@@ -502,7 +502,7 @@
   },
   "taskActions": {
     "continue": "続けて指示",
-    "continueHint": "{{id}} を入力欄に追加します。指示を送信すると、このタスクの続きから実行します"
+    "continueHint": "{{id}} を入力欄に追加します。指示を送信すると、このタスクの続きから実行します。"
   },
   "turns": {
     "navigation": {
@@ -562,7 +562,7 @@
       },
       "timeline": {
         "nthResult": "{{n}}回目 {{what}}",
-        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）"
+        "unread": "経緯の補足記録を読み込めませんでした（チェック結果はそのまま表示しています）"
       },
       "title": "この依頼のチェック",
       "turn": {
@@ -573,25 +573,26 @@
       "turnView": {
         "targetSection": "↻ 解消・再確認 ({{n}})",
         "addedSection": "+ 新規追加 ({{n}})",
-        "showMore": "ほか {{n}} 件を表示",
+        "showMore": "ほか {{n}}件を表示",
         "collapse": "折りたたむ",
-        "resolved": "解消 {{n}} 件",
-        "toResolve": "解消対象 {{n}} 件",
-        "newCount": "新規 {{n}} 件",
+        "resolved": "解消 {{n}}件",
+        "toResolve": "解消対象 {{n}}件",
+        "newCount": "新規 {{n}}件",
         "noneInTurn": "追加・解消なし",
         "tagNgOk": "NG→OK",
         "tagNgTimesOk": "NG×{{n}}→OK",
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
-        "turnLabel": "ターン {{n}} · {{k}} 件",
+        "turnLabel": "ターン {{n}} · {{k}}件",
         "workingLabel": "ターン {{n}} のチェック",
-        "checksLabel_other": "チェック {{count}} 件",
+        "checksLabel_other": "チェック {{count}}件",
         "currentTurn": "作業中",
         "noReport": "報告なし",
         "olderTurns": "以前のターン",
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目",
-        "openCheck": "{{id}} の詳細を開く"
+        "openCheck": "{{id}} の詳細を開く",
+        "showInHistory": "履歴でこのターンを見る"
       },
       "taskOnly": "専用",
       "taskOnlyBadge": "このタスク専用",
@@ -635,14 +636,14 @@
     },
     "flow": {
       "again": "再依頼",
-      "assignee": "担当",
+      "assignee": "エージェント",
       "compactionCount_other": "会話の圧縮{{count}}回",
       "contextShare": "（上限の {{before}}% → {{after}}%）",
       "continuation": "継続",
       "conversation": "会話",
       "decision": "判断",
       "gap": "{{duration}}後",
-      "handoff": "引き継ぎ元の報告：{{title}}",
+      "handoff": "引き継ぎ元の報告: {{title}}",
       "handoffFrom": "{{name}}の報告からの継続",
       "held": "保留",
       "judgedBy": "{{judge}}が{{result}}",
@@ -672,8 +673,8 @@
           "none_other": "ほかに報告 {{count}}件を<b>採用</b>"
         },
         "some": {
-          "by_other": "{{who}}が報告 {{of}}件のうち {{count}}件を<b>採用</b>",
-          "none_other": "報告 {{of}}件のうち {{count}}件を<b>採用</b>"
+          "by_other": "{{who}}が報告 {{of}}件のうち{{count}}件を<b>採用</b>",
+          "none_other": "報告 {{of}}件のうち{{count}}件を<b>採用</b>"
         }
       },
       "afterFailure": "その後 {{at}} に報告あり",
@@ -697,7 +698,7 @@
       "reports_other": "報告 {{count}}件",
       "reportsFailed_other": "（エラー {{count}}件）"
     },
-    "noted": "：{{note}}",
+    "noted": ": {{note}}",
     "nothing": "作業の記録はありません",
     "order": {
       "new": "新しい順",
@@ -767,7 +768,7 @@
       "cancelled": "開始前に取り消されました",
       "failed": "実行中にエラーが発生しました",
       "launch": "エージェントを起動できませんでした",
-      "replaced": "担当を変更しました",
+      "replaced": "責任者を変更しました",
       "stopped": {
         "child": "子タスクの責任者が停止しました",
         "coordinator": "コーディネーターが停止しました",
@@ -790,7 +791,7 @@
       "to": "{{task}} へ依頼を送信"
     },
     "stats": {
-      "checksUnrecorded": "時間の記録なし：",
+      "checksUnrecorded": "時間の記録なし: ",
       "cacheRead": "キャッシュ読み取り",
       "cacheWrite": "キャッシュ書き込み",
       "ended": "作業時間と実行回数は実行中の分も含みます。トークンとスキル・MCP は終了した実行の集計です。",
@@ -809,20 +810,20 @@
       "roleRunsLive_other": "{{role}}・実行{{count}}回（実行中 {{live}}）",
       "runsTimes_other": "実行{{count}}回",
       "runsTimesLive_other": "実行{{count}}回（実行中 {{live}}）",
-      "runsWithScope": "{{scope}}：{{runs}}",
+      "runsWithScope": "{{scope}}: {{runs}}",
       "self": "このタスクのみ",
       "subtree": "配下のタスクも含む",
       "times_other": "{{count}}回",
       "title": "統計",
       "tokens": "{{tokens}} トークン",
-      "tokensUnknown_other": "トークンの記録がない実行が {{count}}回あります。",
+      "tokensUnknown_other": "トークンの記録がない実行が{{count}}回あります。",
       "total": "合計",
       "unread": "統計を読み込めませんでした",
-      "usesUnknown_other": "スキルと MCP の記録がない実行が {{count}}回あります。"
+      "usesUnknown_other": "スキルと MCP の記録がない実行が{{count}}回あります。"
     },
     "tally": {
       "adopted_other": "採用 {{count}}件",
-      "back_other": "差し戻し {{count}}回",
+      "back_other": "差し戻し{{count}}回",
       "dropped_other": "不採用 {{count}}件",
       "failed_other": "エラー {{count}}回"
     },
@@ -854,8 +855,8 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "legend": {
-      "label": "担当と線・記号の説明",
-      "seats": "担当",
+      "label": "人とエージェント、線と記号の説明",
+      "seats": "人とエージェント",
       "lines": "線と記号",
       "working": "動いていた時間",
       "waiting": "待っていた時間",
@@ -903,13 +904,13 @@
       "audio": "マイク入力を開始できませんでした",
       "lost": "音声認識が途中で止まりました",
       "noSpeech": "音声を検出できませんでした",
-      "permission": "マイクが許可されていません。ブラウザの設定で許可してください",
-      "permissionDesktop": "マイクが許可されていません。システムの設定で alpacawork のマイクの使用を許可してください",
-      "refused": "音声入力を開始できませんでした。音声設定を確認してください",
-      "tooLarge": "録音が長すぎます。短く区切ってください",
+      "permission": "マイクが許可されていません。ブラウザの設定で許可してください。",
+      "permissionDesktop": "マイクが許可されていません。システムの設定で alpacawork のマイクの使用を許可してください。",
+      "refused": "音声入力を開始できませんでした。音声設定を確認してください。",
+      "tooLarge": "録音が長すぎます。短く区切ってください。",
       "unreachable": "音声認識サービスに接続できませんでした",
-      "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます",
-      "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先を使用してください"
+      "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます。",
+      "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先を使用してください。"
     },
     "hint": "音声入力 (Alt+Shift+M)・1回60秒まで",
     "start": "音声入力を開始",

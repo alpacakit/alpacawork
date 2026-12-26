@@ -1,4 +1,5 @@
 import { matchUiLocale, uiLocaleFromAcceptLanguage, uiLocaleOrDefault, type UiLocale } from '@alpacawork/core/ui-language';
+import { serverText } from '@alpacawork/i18n/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
@@ -277,6 +278,8 @@ export function createFirstRunState(root: string, beforeFinish: () => void) {
  * and each owner's and member's Run. It is written plainly so that the user, the policy or another instruction
  * the agent follows can name a language for a particular output (a PR in English, a translation); which instruction
  * wins a conflict is the skill's ("Policy" in SKILL.md), not this sentence's.
+ * Where the screen has text in that language, the sentence also gives the names it uses for the roles, so that what
+ * an agent writes says them the same way.
  */
 export const languageLine = (tag: string) =>
   `Language: ${tag} (${new Intl.DisplayNames('en', { type: 'language' }).of(new Intl.Locale(tag).language)}). ` +
@@ -284,7 +287,15 @@ export const languageLine = (tag: string) =>
   'questions, records) in this language, ' +
   'even when what you receive is written in another. ' +
   'Where the user, the policy or other instructions you follow name a language for a particular output, ' +
-  'or the work itself needs another language, follow that.\n';
+  'or the work itself needs another language, follow that.' +
+  roleNames(tag) + '\n';
+function roleNames(tag: string): string {
+  const locale = matchUiLocale([tag]);
+  if (!locale) return '';
+  const t = serverText(locale);
+  return ` The screen calls the coordinator "${t('server:hostAlert.coordinator')}", an owner "${t('server:roleName.owner')}", ` +
+    `a member "${t('server:roleName.member')}" and an agent of any role "${t('server:roleName.agent')}": when you write in this language, use these names for them.`;
+}
 export function createNoticeState(root: string) {
   const name = 'notice-state.json';
   const parse = (value: unknown) => noticeStateSchema.parse(value);

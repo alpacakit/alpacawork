@@ -14,7 +14,7 @@
     "globalLinked": "Comprobación global vinculada ({{entry}})",
     "how": {
       "review": "Revisión por otra IA",
-      "self": "Autoverificación de la IA asignada",
+      "self": "Autocomprobación de la IA asignada",
       "test": "Ejecución de prueba"
     },
     "itemExcluded": "Elemento de la lista excluido ({{item}})"
@@ -25,10 +25,10 @@
     "stopped": "Detenido. No se cambió nada."
   },
   "deploy": {
-    "accepted": "Despliegue aceptado: {{opId}}",
+    "accepted": "Actualización aceptada: {{opId}}",
     "overwrite": {
-      "noRestore": "Una vez que empieza la sobrescritura de las skills, las copias de seguridad no pueden restaurar la aplicación anterior.",
-      "switch": "Si la base de datos y el FORMAT de ejecución coinciden, el cambio se hace mientras las ejecuciones continúan. Si no, vuelve a intentarlo cuando terminen todas las ejecuciones."
+      "noRestore": "Una vez que empieza la sobrescritura de las skills, las copias de seguridad no permiten volver a la versión anterior.",
+      "switch": "Si la base de datos y el formato de comunicación con los agentes no cambian, el cambio se hace con los agentes en marcha. Si la versión los cambia, vuelve a ejecutar el comando cuando todos los agentes hayan terminado."
     },
     "preview": "Destino: {{workspace}}\n{{current}} → {{target}}\nConfirmación: {{confirmation}}"
   },
@@ -54,7 +54,7 @@
     "automationFailed": "{{automation}} falló",
     "automationFailureAction": "Abre la automatización para ver el motivo.",
     "automationOff": "{{automation}} se desactivó",
-    "groupTitle": "{{updateCount}} novedades",
+    "groupTitle": "{{updateCount}} notificaciones",
     "reason": {
       "blocked": {
         "body": "No se pudo iniciar el agente. Comprueba el motivo",
@@ -70,7 +70,7 @@
       },
       "limit": {
         "body": "Se detuvo al llegar al límite. Decide si continuar",
-        "short": "En el límite"
+        "short": "Detenido por límite"
       },
       "question": {
         "body": "Necesita tu respuesta",
@@ -90,6 +90,11 @@
       }
     },
     "withReport": "{{label}}: {{reportTitle}}"
+  },
+  "roleName": {
+    "owner": "Responsable",
+    "member": "Miembro",
+    "agent": "Agente"
   },
   "serviceCommands": {
     "alreadyRunning": "alpacawork ya está en marcha.",
@@ -141,7 +146,7 @@
       "on": "Activado",
       "private": "Usa Tailscale Serve para limitar el acceso a tu tailnet.",
       "runs": "Registra los agentes iniciados con alpacawork mcp --run. Un registro global en Claude Code o Codex puede dar a los agentes sin credenciales de ejecución el mismo acceso que a tu coordinador.",
-      "settings": "MCP puede guardar ajustes que afectan a futuros inicios de IA.",
+      "settings": "MCP puede guardar configuración que afecta a futuros inicios de IA.",
       "verify": "No se ha podido verificar el reenvío de Tailscale. Confirma que /mcp solo es accesible desde tu tailnet y añade --confirm-private-tailnet."
     },
     "open": "Abrir: {{url}}",
@@ -156,7 +161,7 @@
       "overwrite": "Sobrescritura",
       "releases": "Versiones",
       "resume": "Reanudación",
-      "service": "Servicio",
+      "service": "Inicio automático",
       "skill": "Skills",
       "warning": "Advertencia"
     },

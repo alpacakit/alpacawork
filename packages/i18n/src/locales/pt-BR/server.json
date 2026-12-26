@@ -14,7 +14,7 @@
     "globalLinked": "Verificação global vinculada ({{entry}})",
     "how": {
       "review": "Revisão por outra IA",
-      "self": "Autoverificação da IA responsável",
+      "self": "Autoverificação da IA que fez o trabalho",
       "test": "Execução de teste"
     },
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"
@@ -25,10 +25,10 @@
     "stopped": "Interrompido. Nada foi alterado."
   },
   "deploy": {
-    "accepted": "Implantação aceita: {{opId}}",
+    "accepted": "Atualização aceita: {{opId}}",
     "overwrite": {
-      "noRestore": "Depois que a sobrescrita das skills começa, os backups não conseguem restaurar o aplicativo anterior.",
-      "switch": "A troca acontece com as execuções em andamento quando o banco de dados e o FORMAT de execução coincidem. Caso contrário, tente novamente depois que todas as execuções terminarem."
+      "noRestore": "Depois que a sobrescrita das skills começa, não é possível voltar à versão anterior a partir dos backups.",
+      "switch": "Se o banco de dados e o formato de comunicação com os agentes forem os mesmos de agora, a troca é feita com os agentes em execução. Se a versão mudar algum deles, execute o comando novamente depois que todos os agentes terminarem."
     },
     "preview": "Destino: {{workspace}}\n{{current}} → {{target}}\nConfirmação: {{confirmation}}"
   },
@@ -49,12 +49,12 @@
     "title": "Este PC está com carga alta"
   },
   "push": {
-    "automationConsecutiveFailures": "Foi desligada após falhar 3 vezes seguidas.",
-    "automationDefinitionChanged": "Foi desligada porque uma atualização do alpacawork a tornou incompatível.",
+    "automationConsecutiveFailures": "Foi desativada após falhar 3 vezes seguidas.",
+    "automationDefinitionChanged": "Foi desativada porque uma atualização do alpacawork a tornou incompatível.",
     "automationFailed": "{{automation}} falhou",
     "automationFailureAction": "Abra a automação para ver o motivo.",
-    "automationOff": "{{automation}} foi desligada",
-    "groupTitle": "{{updateCount}} atualizações",
+    "automationOff": "{{automation}} foi desativada",
+    "groupTitle": "{{updateCount}} notificações",
     "reason": {
       "blocked": {
         "body": "Não foi possível acionar o agente. Verifique o motivo",
@@ -69,7 +69,7 @@
         "short": "Erro"
       },
       "limit": {
-        "body": "Parou no limite de acionamentos. Decida se quer continuar",
+        "body": "Parou ao atingir o limite. Decida se quer continuar",
         "short": "No limite"
       },
       "question": {
@@ -91,17 +91,22 @@
     },
     "withReport": "{{label}}: {{reportTitle}}"
   },
+  "roleName": {
+    "owner": "Responsável",
+    "member": "Membro",
+    "agent": "Agente"
+  },
   "serviceCommands": {
-    "alreadyRunning": "alpacawork já está em execução.",
+    "alreadyRunning": "O alpacawork já está em execução.",
     "conflict": "A definição do servidor não corresponde à que foi salva. Execute alpacawork setup para corrigir.",
     "failed": "O gerenciador de serviços não conseguiu concluir a ação. Confira com alpacawork status.",
     "localOnly": "Execute este comando em um terminal fora de uma execução do alpacawork.",
     "repair": "O serviço do alpacawork não foi encontrado. Execute alpacawork setup para corrigir.",
     "restarting": "Reiniciando o alpacawork.",
-    "running": "alpacawork está em execução em {{url}}",
+    "running": "O alpacawork está em execução em {{url}}",
     "setup": "Execute alpacawork setup para instalar o servidor local.",
     "starting": "Iniciando o alpacawork.",
-    "stopped": "alpacawork está parado.",
+    "stopped": "O alpacawork está parado.",
     "restartLimit": "O alpacawork parou após {{restarts}} reinicializações automáticas. Último código de saída: {{exitCode}}. Log: {{log}}",
     "unavailable": "O gerenciador de serviços do usuário está indisponível.",
     "workspace": "Este comando usa o servidor instalado. Remova --workspace."
@@ -156,7 +161,7 @@
       "overwrite": "Sobrescrever",
       "releases": "Versões",
       "resume": "Retomar",
-      "service": "Serviço",
+      "service": "Início automático",
       "skill": "Skills",
       "warning": "Aviso"
     },

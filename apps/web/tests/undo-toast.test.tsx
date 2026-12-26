@@ -61,11 +61,11 @@ test("one frame a window: the newest offer in one line, how many more, and a lin
   expect(line().dataset.running).toBe("true");
   fireEvent.pointerOut(list());
   act(() => { offerUndo(offer("送信しました", { mark: "info" })); offerUndo(offer("T418 を完了にしました")); });
-  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 2 件", true]]);
+  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 2件", true]]);
   // No reading time or "three at once" takes it away while its offers last, nor keeps it once they end.
   act(() => { notify.success("コピーしました"); notify.info("限度です"); notify.success("保存しました"); notify.error("送れませんでした"); });
   act(() => vi.advanceTimersByTime(60_000));
-  expect(cards()).toEqual([["送れませんでした", "", false], ["T418 を完了にしました", "ほかに取り消せる操作 2 件", true]]);
+  expect(cards()).toEqual([["送れませんでした", "", false], ["T418 を完了にしました", "ほかに取り消せる操作 2件", true]]);
   act(() => { for (const each of useUndoOffers.getState().offers) endUndoOffer(each.id); });
   expect(cards()).toEqual([["送れませんでした", "", false]]);
 });
@@ -86,14 +86,14 @@ test("held: a new offer comes in at once and only counts; a press is said in pla
   act(() => { offerUndo(offer("T416 を保留にしました")); offerUndo(shown); });
   fireEvent.pointerOver(list());
   act(() => { offerUndo(offer("送信しました", { mark: "info" })); });
-  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 2 件", true]]);
+  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 2件", true]]);
   await press();
   expect(cards()).toEqual([["完了を取り消しました", "", false]]);
   act(() => endUndoOffer(shown.id));
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.queryByRole("button", { name: "取り消す" })).toBeNull();
   fireEvent.pointerOut(list());
-  expect(cards()).toEqual([["送信しました", "ほかに取り消せる操作 1 件", true]]);
+  expect(cards()).toEqual([["送信しました", "ほかに取り消せる操作 1件", true]]);
 });
 
 test("a finger or a key lets go before its press is answered: what it came to still stands SAID_FOR before the next", async () => {
@@ -101,7 +101,7 @@ test("a finger or a key lets go before its press is answered: what it came to st
   act(() => { offerUndo(offer("T416 を保留にしました")); offerUndo(offer("T418 を完了にしました")); });
   act(() => screen.getByRole("button", { name: "取り消す" }).focus());
   act(() => { offerUndo(offer("送信しました", { mark: "info" })); });
-  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 2 件", true]]);
+  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 2件", true]]);
   await press();
   // The button went with the focus on it, which lets the window go.
   expect(document.activeElement).toBe(document.body);
@@ -109,7 +109,7 @@ test("a finger or a key lets go before its press is answered: what it came to st
   act(() => vi.advanceTimersByTime(SAID_FOR - 1));
   expect(cards()).toEqual([["取り消しました", "", false]]);
   act(() => vi.advanceTimersByTime(1));
-  expect(cards()).toEqual([["送信しました", "ほかに取り消せる操作 1 件", true]]);
+  expect(cards()).toEqual([["送信しました", "ほかに取り消せる操作 1件", true]]);
 });
 
 test("while a press is under way no button shows, even for the next offer", async () => {
@@ -130,7 +130,7 @@ test("held: the shown offer's time ending takes only its button; let go, the fra
   act(() => { offerUndo(older); offerUndo(shown); });
   fireEvent.pointerOver(list());
   act(() => endUndoOffer(shown.id));
-  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 1 件", false]]);
+  expect(cards()).toEqual([["T418 を完了にしました", "ほかに取り消せる操作 1件", false]]);
   expect(document.querySelector("[data-toast-time]")).toBeNull();
   act(() => endUndoOffer(older.id));
   expect(cards()).toEqual([["T418 を完了にしました", "", false]]);
@@ -195,10 +195,10 @@ test("each window draws the frame of the offers pressed in it", () => {
     offerUndo(offer("もう一つ送信しました", { mark: "info", from: own.body }));
   });
   expect(cards()).toEqual([["T416 を保留にしました", "", true]]);
-  expect(cards(own)).toEqual([["もう一つ送信しました", "ほかに取り消せる操作 1 件", true]]);
+  expect(cards(own)).toEqual([["もう一つ送信しました", "ほかに取り消せる操作 1件", true]]);
   // When that window goes, its offers join the app's frame.
   pip.unmount();
-  expect(cards()).toEqual([["もう一つ送信しました", "ほかに取り消せる操作 2 件", true]]);
+  expect(cards()).toEqual([["もう一つ送信しました", "ほかに取り消せる操作 2件", true]]);
 });
 
 test("a frame that comes while another toast is held comes in at once, under it, so nothing under the pointer moves", () => {

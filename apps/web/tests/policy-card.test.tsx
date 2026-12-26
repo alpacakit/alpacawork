@@ -27,7 +27,9 @@ test("the policy card says a failed read, then shows the nearest policy written 
   expect(choices().map((each) => each.textContent)).toEqual(["Global", "Above", "Own"]);
   expect(opened()).toMatchObject({ kind: "project", project: "P1", focus: "policy" });
   fireEvent.click(choices()[2]!);
-  expect(glance()).toBe("Nothing is written");
+  expect(glance()).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P2", focus: "policy" });
   fireEvent.click(choices()[0]!);
   expect(glance()).toBe("Global rule");
   expect(opened()).toMatchObject({ kind: "settings", tab: "policy" });

@@ -33,7 +33,7 @@
       "accept": "Si está bien, <b>termina la tarea con este botón ({{finish}}).</b> Para pedir más, envía otra instrucción en lugar de terminarla.",
       "answer": "La IA asignada (el responsable) tiene una pregunta. Pulsa una opción para poner la respuesta en el cuadro de texto de abajo. <b>Envíala tal cual para responder.</b> Si prefieres, puedes responder con tus propias palabras sin elegir una opción.",
       "detail": "En este panel <b>puedes revisar el progreso y los resultados de cada tarea.</b>",
-      "label": "Esta etiqueta indica a la IA <b>de qué tarea o proyecto hablas</b>. Sin ella, lo deduce de la conversación. Prueba a quitarla y enviar tu petición.",
+      "label": "Esta etiqueta indica a la IA <b>de qué tarea o proyecto hablas</b>. Sin ella, lo deduce de la conversación. Prueba a quitarla y enviar tu solicitud.",
       "more": "Cuando hayas revisado el informe, <b>puedes seguir pidiendo.</b> Prueba a pedir otra versión para comparar.",
       "openRow": "<b>Al pulsar esta fila se abren los detalles de la tarea.</b> Prueba a abrirla.",
       "phone": "<b>También te recomendamos usarlo desde tu teléfono.</b> Puedes enviar instrucciones desde cualquier lugar y responder una pregunta con solo elegir y deslizar. Los pasos están en {{settings}}, en «{{apps}}».",
@@ -44,7 +44,7 @@
       "question": "<b>Te toca.</b> La IA asignada tiene una pregunta. Pulsa esta fila para abrirla.",
       "received": "<b>La IA de recepción (el coordinador)</b> recibió tu mensaje. Es la IA con la que chateas, y aquí mismo responde las preguntas cortas. Si le encargas un trabajo, <b>crea una tarea y se la pasa a la IA asignada (el responsable).</b>",
       "result": "<b>Llegó un informe.</b> Significa que la IA asignada terminó su trabajo. Pulsa esta fila para abrirlo.",
-      "send": "Este es el único cuadro de texto; todas las peticiones e instrucciones van desde aquí a la IA de recepción (el coordinador). <b>Primero, pulsa el botón de abajo para insertar un prompt de demostración y envíalo para probar el recorrido.</b>",
+      "send": "Este es el único cuadro de texto; todas las solicitudes e instrucciones van desde aquí a la IA de recepción (el coordinador). <b>Primero, pulsa el botón de abajo para insertar un prompt de demostración y envíalo para probar el recorrido.</b>",
       "sendAnswer": "Pulsa este botón para <b>enviar tu respuesta al coordinador.</b>",
       "sendReady": "Envíalo con este botón.",
       "stop": "Para detener la IA, elige <b>«{{stop}}»</b> aquí o pídelo en el cuadro de texto. Ahí también puedes pedir cambios en la configuración.",
@@ -145,9 +145,9 @@
     },
     "requesting": "Solicitando",
     "running": "En curso",
-    "runningRuns_one": "{{count}} agente en ejecución (incluidas las tareas inferiores)",
-    "runningRuns_many": "{{count}} agentes en ejecución (incluidas las tareas inferiores)",
-    "runningRuns_other": "{{count}} agentes en ejecución (incluidas las tareas inferiores)",
+    "runningRuns_one": "{{count}} agente en ejecución (incluidas las subtareas)",
+    "runningRuns_many": "{{count}} agentes en ejecución (incluidas las subtareas)",
+    "runningRuns_other": "{{count}} agentes en ejecución (incluidas las subtareas)",
     "tip": {
       "elapsed": "Transcurrido",
       "report": "Informe previsto"
@@ -156,17 +156,17 @@
       "cache": "Caché (contexto releído)",
       "cacheRead": "Lecturas",
       "cacheWrite": "Escrituras",
-      "heading": "Tokens usados (con las tareas inferiores)",
+      "heading": "Tokens usados (con las subtareas)",
       "input": "Entrada",
       "output": "Salida",
       "scope": "Solo ejecuciones terminadas.",
       "total": "Total",
-      "unknown_one": "{{count}} ejecución más no tiene recuento.",
-      "unknown_many": "{{count}} ejecuciones más no tienen recuento.",
-      "unknown_other": "{{count}} ejecuciones más no tienen recuento.",
-      "unknownOnly_one": "{{count}} ejecución no tiene recuento.",
-      "unknownOnly_many": "{{count}} ejecuciones no tienen recuento.",
-      "unknownOnly_other": "{{count}} ejecuciones no tienen recuento."
+      "unknown_one": "{{count}} ejecución más no tiene recuento de tokens.",
+      "unknown_many": "{{count}} ejecuciones más no tienen recuento de tokens.",
+      "unknown_other": "{{count}} ejecuciones más no tienen recuento de tokens.",
+      "unknownOnly_one": "{{count}} ejecución no tiene recuento de tokens.",
+      "unknownOnly_many": "{{count}} ejecuciones no tienen recuento de tokens.",
+      "unknownOnly_other": "{{count}} ejecuciones no tienen recuento de tokens."
     },
     "turn": {
       "children": "Límite de solicitudes",
@@ -189,7 +189,7 @@
       "minutes_other": "{{count}} min",
       "own": "Solo esta tarea",
       "separator": ", ",
-      "subtree": "Con las tareas inferiores"
+      "subtree": "Con las subtareas"
     }
   },
   "welcome": {
@@ -198,7 +198,7 @@
     "picture": {
       "listed": "Se ponen en la lista y las preguntas o informes aparecen en <b>«{{section}}»</b>",
       "own": "<b>La IA asignada</b> se encarga de cada tarea y la divide en subtareas si hace falta",
-      "send": "Envías una <b>petición</b> desde el cuadro de texto",
+      "send": "Envías una <b>solicitud</b> desde el cuadro de texto",
       "split": "<b>El coordinador</b> la organiza en tareas"
     },
     "title": "Te damos la bienvenida a alpacawork"

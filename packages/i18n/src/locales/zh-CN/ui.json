@@ -57,16 +57,16 @@
     "earlierMore": "加载更早的内容",
     "earlierReading": "加载中…",
     "error": {
-      "attachment": "无法读取附件",
+      "attachment": "无法加载附件",
       "attachmentSave": "无法保存回复中的附件",
-      "config": "无法读取智能体设置",
+      "config": "无法加载智能体设置",
       "conversationBusy": "对话正在使用中",
       "exit": "智能体未完成就退出了",
       "internal": "处理时出了问题",
       "interrupted": "已中断",
       "launch": "无法启动智能体",
       "output": "无法读取回复",
-      "server": "无法读取服务器连接信息",
+      "server": "无法加载服务器连接信息",
       "timeout": "超过时限，已停止",
       "tooLarge": "回复过大",
       "unreadable": "回复已损坏"
@@ -118,7 +118,7 @@
     "reattachFiles_other": "请重新添加 {{count}} 个附件。",
     "reattachNamedFiles": "请重新添加 {{names}}。",
     "refused": "未发送（{{reason}}）",
-    "refusedKept": "未发送（{{reason}}）。消息仍保留在聊天中。",
+    "refusedKept": "未发送（{{reason}}）。消息仍保留在对话中。",
     "refusedRestored": "未发送（{{reason}}）。已放回输入框。",
     "removeContext": "移除 {{id}}",
     "removeTask": "移除 {{id}}",
@@ -135,7 +135,7 @@
       "failed": "无法重置协调员。",
       "memo": "查看交接的备忘",
       "memoAfter": "备忘之后的消息也已交给 AI。",
-      "memoFailed": "无法读取备忘。",
+      "memoFailed": "无法加载备忘。",
       "memoNone": "没有备忘。之前的消息已交给 AI。",
       "memoReading": "加载中…",
       "memoTitle": "交接的备忘 · {{time}} 更新",
@@ -149,7 +149,7 @@
         "recovered": "回到了主 AI",
         "unresumable": "无法继续之前的对话"
       },
-      "unknown": "不确定协调员是否已重置。"
+      "unknown": "无法确认协调员是否已重置。"
     },
     "restore": "恢复对话大小",
     "retry": "重新发送",
@@ -220,7 +220,7 @@
   "copyFailed": "无法复制。请选中显示的文本后手动复制。",
   "defaultField": {
     "conclusion": {
-      "hint": "用 3 句话写出父任务和列表需要知道的事：发现了什么、决定了什么、推荐什么、是否在等回答。界面细节和数字写在备注或成果里。不要重复提问里的内容。",
+      "hint": "用不超过 3 句话写出父任务和列表需要知道的事：发现了什么、决定了什么、推荐什么、是否在等回答。界面细节和数字写在备注或交付物里。不要重复提问里的内容。",
       "title": "结论"
     },
     "decide": {
@@ -246,7 +246,7 @@
       "title": "提问类型"
     },
     "decide_note": {
-      "hint": "写运行中的示例在哪里、何时停止。不要重复选项的说明或检查记录。",
+      "hint": "写运行中的示例在哪里、何时停止。不要重复选项的说明或审查记录。",
       "title": "补充"
     },
     "decide_question": {
@@ -254,8 +254,8 @@
       "title": "待决定的事"
     },
     "decide_stop": {
-      "hint": "只在停止任务也是选择之一时填写：用 3 行说明在这里停止意味着什么。它会作为单独的选项（`<编号>-stop`）出现，选它的人不是回答，而是停止任务。不要把它写成选项之一。",
-      "title": "停止"
+      "hint": "只在中止任务也是选择之一时填写：用 3 行说明在这里中止意味着什么。它会作为单独的选项（`<编号>-stop`）出现，选它的人不是回答，而是中止任务。不要把它写成选项之一。",
+      "title": "中止"
     },
     "forbidden": {
       "hint": "只有此任务不能做的事。全局准则或项目准则已经禁止的不用再写。没有就不填。",
@@ -278,7 +278,7 @@
       "title": "准则"
     },
     "project_summary": {
-      "hint": "用一句话说明这个项目是做什么的：哪类工作放在这里。它显示在列表中项目名称旁边，选择新请求放在哪个项目下时会读它；它也放在项目准则之前，写入此项目中每一项工作的指示。工作怎么做写在项目准则里。",
+      "hint": "用一句话说明这个项目是做什么的：哪类工作放在这里。它显示在列表中项目名称旁边，选择新委托放在哪个项目下时会读它；它也放在项目准则之前，写入此项目中每一项工作的指示。工作怎么做写在项目准则里。",
       "title": "项目简介"
     },
     "remaining": {
@@ -338,14 +338,14 @@
     "skillsUnavailable": "无法确认可用的技能",
     "skipAnswer": "不回答这个提问",
     "snippetCategories": "分类",
-    "snippetExample": "完成后，让另一个 AI（不是制作者）检查，再向我汇报。",
+    "snippetExample": "完成后，让另一个 AI（不是制作者）审查，再向我汇报。",
     "snippetExampleMark": "示例",
     "snippetNew": "新",
     "snippets": "插入快捷短语",
     "snippetsAll": "全部",
     "snippetsManage": "管理",
     "snippetsNew": "插入快捷短语（有新的）",
-    "snippetsUnread": "无法读取快捷短语",
+    "snippetsUnread": "无法加载快捷短语",
     "storageUnavailable": "无法保存草稿。为避免重复发送，已暂停发送。关闭前请先复制你的文字。",
     "tasks": "插入任务或项目",
     "touchEnterHint": "Enter 换行 · 用按钮发送（⌘/Ctrl+Enter 也可发送）",
@@ -364,12 +364,12 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "无法启动 AI 的可执行文件。请选择换用其他 AI、重试或停止",
-      "modelCapacity": "模型繁忙，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或停止",
-      "modelLimit": "智能体已达到所用模型的用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
-      "sessionLimit": "智能体已达到 5 小时用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
-      "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
-      "weeklyLimit": "智能体已达到每周用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止"
+      "agentUnavailable": "无法启动 AI 的可执行文件。请选择换用其他 AI、重试或中止",
+      "modelCapacity": "模型繁忙，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或中止",
+      "modelLimit": "智能体已达到所用模型的用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
+      "sessionLimit": "智能体已达到 5 小时用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
+      "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
+      "weeklyLimit": "智能体已达到每周用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止"
     },
     "causeReason": {
       "agentUnavailable": "无法启动 AI 的可执行文件",
@@ -379,7 +379,7 @@
       "usageLimit": "已达到用量上限",
       "weeklyLimit": "已达到每周用量上限"
     },
-    "causeWithReset": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
+    "causeWithReset": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
     "limitName": {
       "agentUnavailable": "启动失败",
       "modelCapacity": "模型繁忙",
@@ -394,7 +394,7 @@
     "done": "已完成",
     "error": "出错",
     "held": "已搁置",
-    "stopped": "已停止",
+    "stopped": "已中止",
     "todo": "未开始",
     "waitingReview": "待验收"
   },
@@ -404,16 +404,16 @@
     "reason": {
       "children": "此次运行的委托数已达上限。请查看工作情况，必要时另行发送指示",
       "depth": "委托的层级已达上限。请查看结果，必要时发送新的指示",
-      "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或停止",
+      "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或中止",
       "limit_other": "自动执行已达上限并停止（{{count}} 条等待中）",
-      "noProfile": "任务智能体没有启动配置。",
+      "noProfile": "智能体没有启动配置。",
       "notResumable": "无法继续此智能体之前的对话。请发送指示以开始新对话",
       "refused": "后续的委托被拒绝。请确认原因后发送新的指示",
       "responsibleUnavailable": "无法启动给负责人的委托。请检查负责人的指派和启动配置，然后重新发送指示",
       "unconfirmed": "无法确认回复是否已送达智能体。请查看结果，必要时发送指示"
     },
     "retry": "用同一 AI 继续",
-    "stop": "停止",
+    "stop": "中止",
     "switch": "换一个 AI 继续",
     "taskSettings": "任务 AI 设置"
   },
@@ -494,7 +494,7 @@
     },
     "tabs": {
       "closeTab": "关闭",
-      "rightLabel": "右侧标签",
+      "rightLabel": "右侧标签页",
       "splitDown": "在同列下方拆分",
       "reopen_other": "重新打开{{name}}（{{count}} 个标签页）",
       "showHidden_other": "有 {{count}} 个隐藏标签页。滚动到最近的标签页",
@@ -506,7 +506,7 @@
       "dropCenter": "移到中间列",
       "mergeSplit": "合并上下分栏",
       "resizeSplit": "调整上下分栏高度",
-      "moveCenter": "移到中央列",
+      "moveCenter": "移到中间列",
       "moveRight": "移到右侧列",
       "resetLayout": "恢复默认布局",
       "maximize": "最大化",
@@ -544,7 +544,7 @@
     "widgets": {
       "card": {
         "checklist": "检查",
-        "artifacts": "成果物",
+        "artifacts": "交付物",
         "automations": "自动化",
         "stats": "统计",
         "context": "上下文"
@@ -562,8 +562,22 @@
       },
       "moved": "{{name}}已移到第 {{place}} 位",
       "choose": "添加或移除栏目",
-      "empty": "暂无内容",
-      "open": "打开{{name}}"
+      "open": "打开{{name}}",
+      "setUp": "设置",
+      "guide": {
+        "policy": "给 AI 的通用指示。\n写下后，每次都会遵守。",
+        "automations": "自动开始的 AI 工作。\n添加后，会按时间或事件开始。",
+        "checklist": "交付物的检查项。\n登记后，AI 会在完成前逐一确认。",
+        "projectContext": "项目概要。\n写下后，会传达给在此工作的 AI。",
+        "context": "任务的目的和背景。\nAI 会在工作中写下。",
+        "artifacts": "AI 制作的页面和文档。\n完成后会列在这里。",
+        "family": "工作的分工。\nAI 拆分工作后，子任务会列在这里。",
+        "dependencies": "任务的开始顺序。\n提出“在 T12 之后开始”，就会等 T12 完成后再开始。",
+        "stats": "工作时间和令牌的记录。\n工作开始后显示。",
+        "changes": "设置更改的记录。\n更改准则等设置后，会保留在这里。",
+        "builtinGroup": "决定 AI 行为的设置的更改。\n今天有更改时，会列在这里。",
+        "group": "本组所选内容的更改。\n今天有更改时，会列在这里。"
+      }
     },
     "side": "概览",
     "history": "历史",
@@ -576,7 +590,7 @@
     },
     "strip": {
       "failed": "失败 {{n}}",
-      "turn": "等待你处理 {{n}}",
+      "turn": "待你验收 {{n}}",
       "waitsFor": "等待完成 {{n}}",
       "failedRuns": "失败的运行 {{n}}",
       "running": "运行中 {{n}}",
