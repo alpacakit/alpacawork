@@ -1425,7 +1425,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // The closed row's line: its words, up to two lines, with its first picture and how many files it carries. One type for
   // every row's words, its body's own, so they stay as they are drawn when it opens.
   const hasThumb = !!shownMedia;
-  const closedLine = hasLine && <HandedLine hand={hand} className="col-span-4 col-start-1 grid grid-cols-subgrid">
+  const line = hasLine && <HandedLine hand={hand} className="col-span-4 col-start-1 grid grid-cols-subgrid">
     <span ref={hand.line} className="col-span-4 grid grid-cols-subgrid items-baseline">
       <span data-row-said-lines className={`${hasThumb ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 block min-w-0 overflow-y-clip`}>
         <span id={wordsId} ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 text-base ${uncut ? "" : "line-clamp-2"} ${strong ? "font-semibold" : "font-normal"} ${
@@ -1434,6 +1434,10 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="pointer-events-none col-start-4 row-start-1 flex flex-none items-center gap-0.5 text-xs text-muted">
         <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
     </span></HandedLine>;
+  // A row can be drawn before it has a line: a reply's stands with its slips until its words are written. The line then
+  // opens where nothing was, as a body does, and takes what stands under it down in the same move.
+  const [wordless] = useState(!hasLine);
+  const closedLine = wordless ? <DisclosureBody open={hasLine} className="col-span-4 col-start-1">{line}</DisclosureBody> : line;
   const heading = opens && !bodySaysIt && words !== null && <DisclosureBody key={waits ? "waits" : "measured"} open={open} takes={hand} release className="col-span-4 col-start-1">
     <span id={headingId} data-row-words dir="auto" title={same ? report.text : undefined} className={`mt-0.5 block min-w-0 text-base font-semibold ${LEADING_WORDS}`}>{words}</span></DisclosureBody>;
   const labelled = open ? (heading ? headingId : null) : hasLine ? wordsId : null;
@@ -1517,7 +1521,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation
         has: each opens what the Task was told under itself. A jump to one of those records lands on its slip
         (readerEventElement), which History opens as it does a row. */}
-    {handed.length > 0 && <ReplySlips of={report.key} handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</ReaderCardFrame>
+    {handed.length > 0 && <ReplySlips handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</ReaderCardFrame>
   </article>
     {/* How the turn's result was taken stands under the record it was taken on, its words on the record's own left
         edge (HISTORY_INSET): outside the record, so pointing at it does not point at the record, and a ground's room below it
@@ -1553,10 +1557,10 @@ function TakenRecordRowLead({ taskId, verdicts, ...rest }: Omit<RecordRowLeadPro
  * left the row, and its ground, pointed at, ended on the slip's edge. They are an item of the list too: words that come in
  * above them move them down, rather than leave them jumping under the row's new foot.
  */
-function ReplySlips({ of, handed, open, onToggle, task, context }: { of: string; handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
+function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonly HistoryRow[]; open: string; onToggle: (records: readonly string[], wasOpen: boolean) => void; task: RowTask; context: { task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } }) {
   const shown = open ? new Set(open.split(" ")) : null;
   const slips = groupReplySlips(handed);
-  return <div data-row-slips data-motion-key={`slips:${of}`} className="flex flex-col items-start gap-1.5 px-card pb-3 narrow:gap-3">{[...slips].map(([to, rows]) => {
+  return <div data-row-slips className="flex flex-col items-start gap-1.5 px-card pb-3 narrow:gap-3">{[...slips].map(([to, rows]) => {
     const records = rows.flatMap(each => [each.report, ...each.older]), told = records.filter(each => each.description);
     const isOpen = !!shown?.has(to), head = records[0]!.key;
     // Closed, it is no place of its own, so Back leaves it closed. Its way to the Task is the conversation's: no Task

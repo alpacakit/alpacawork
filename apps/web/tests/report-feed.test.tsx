@@ -316,6 +316,25 @@ test("what the Coordinator passed on with no reply to tell it yet stands on the 
   expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request sent to owner");
 });
 
+test("a reply's words arriving on a row that holds only its slips open there, rather than cover the slips at once", async () => {
+  const turn = (part: "ask" | "covered") => ({ key: "D4", part });
+  const data = (summary?: string) => screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    { id: "R4", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D4", turn: turn("covered"), title: "Show nothing for an empty search" },
+    { id: "D4", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", ...(summary && { summary }), turn: turn("ask") },
+    // A later turn, so this reply is drawn closed.
+    { id: "D5", kind: "dialogue", at: "2026-09-24T16:00:00Z", title: "And the next one", summary: "Done.", turn: { key: "D5", part: "ask" } }]) } }));
+  const feed = (of: ReturnType<typeof data>) => <TestWorkspace data={of}><ReportFeed task={of.tasks[0]!} people={of.people} onFollow={() => {}} /></TestWorkspace>;
+  const view = render(feed(data()));
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
+  expect(reply.querySelector("[data-row-words]")).toBeNull();
+  const written = data("I asked the Task.");
+  act(() => { written.seed(); });
+  view.rerender(feed(written));
+  await waitFor(() => expect(document.querySelector('[data-reply-of$=":D4"] [data-row-words]')).not.toBeNull());
+  // The fold that opens a body is what takes the slips under it along.
+  expect(document.querySelector('[data-reply-of$=":D4"] [data-row-words]')!.closest("[data-disclosure-body]")).not.toBeNull();
+});
+
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
