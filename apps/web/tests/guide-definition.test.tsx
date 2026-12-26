@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import type { Task } from "../src/data/types";
-import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
+import { advanceGuide, finishedHere, firstGuideRead, guideScreen, startsGuide, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
@@ -11,7 +11,7 @@ import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ guide: "computer", conversations: false, made: null, opened: false, enabled: false, checkOpen: false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
+  ({ guide: "computer", made: null, opened: false, enabled: false, checkOpen: false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, drafting: false,
     open: null, reading: false, pushOff: false, apps: false, ...over });
 const step = (cursor: string, over: Partial<GuideFacts> = {}) =>
   advanceGuide(facts({ stage: { ...started, cursor }, ...over }));
@@ -83,9 +83,9 @@ test("a report with no question leads to the report steps, and confirmed complet
   expect(step("more", report).next.stage).not.toBe("done");
   const done = { ...report, doneHere: true, talked: true, apps: true };
   expect(step("detail", done).entry?.id).toBe("phone");
-  // The last words come after the phone's, or in their place where Settings hold none; read, the guide is over.
-  expect(step("phone", { ...done, apps: false }).entry?.id).toBe("features");
-  expect(advanceGuide(facts({ ...done, stage: { ...started, cursor: "features", seen: ["features"] } })).next).toEqual({ stage: "done", read: true });
+  // The phone's words come last; read, or where Settings hold none, the guide is over.
+  expect(step("phone", { ...done, apps: false }).next).toEqual({ stage: "done", read: true });
+  expect(advanceGuide(facts({ ...done, stage: { ...started, cursor: "phone", seen: ["phone"] } })).next).toEqual({ stage: "done", read: true });
 });
 
 test("phone notifications wait through unloaded and closed cards until both card instructions are read", () => {
@@ -107,6 +107,12 @@ test("a tour follows what its request made, stays where it is meanwhile, and is 
   expect(tour("automation-open", { sent: true, made: "A2", opened: true }).entry?.id).toBe("automation-about");
   const read = { ...started, cursor: "automation-end", seen: ["automation-about", "automation-on", "automation-end"] };
   expect(advanceGuide(facts({ guide: "automation", stage: read, made: "A2", opened: true })).next).toEqual({ stage: "done", read: true });
+});
+
+test("the features are offered once a first guide is read to its end, not after one closed by hand", () => {
+  const swiped = { stage: "started", at: 1, seen: ["phone-grip", "phone-swipe"] } as const;
+  expect([firstGuideRead({ stage: "done", read: true }, null), firstGuideRead(null, swiped)]).toEqual([true, true]);
+  expect([firstGuideRead({ stage: "done" }, { stage: "done" }), firstGuideRead(null, null), firstGuideRead(started, null)]).toEqual([false, false, false]);
 });
 
 test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {

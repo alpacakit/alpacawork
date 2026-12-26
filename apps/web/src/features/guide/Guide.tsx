@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
+import { tutorialOver } from "./tutorial-over";
 import {
   BALLOON_PRIMARY,
   BALLOON_SECONDARY,
@@ -24,7 +25,7 @@ import {
   type Placed,
 } from "./balloon-frame";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { PARTS, GUIDES, shownAgainAt, stepsLeft, type GuideEntry, type GuideFacts, type GuideId } from "./guide-definition";
+import { PARTS, stepsLeft, type GuideEntry, type GuideFacts, type GuideId } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { useGuide } from "./use-guide";
@@ -40,8 +41,7 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dism
     dismiss();
     if (!before) return;
     closeGuide(guide);
-    notify.info(GUIDES[guide].closed(t as TFunction),
-      { id: "guide-closed", action: { label: t("guide.reopen"), run: () => { moveGuide(guide, { stage: "done" }, before); notify.hide("guide-closed"); } } });
+    tutorialOver(t, { label: t("guide.reopen"), run: () => { moveGuide(guide, { stage: "done" }, before); notify.hide("guide-closed"); } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
     <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
@@ -55,7 +55,7 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideId; dism
         returnFocus();
       }}>
       <DialogHeading title={t("guide.confirmExitTitle")}
-        description={canRestart ? t("guide.confirmExitDescription", shownAgainAt(t as TFunction)) : undefined} />
+        description={canRestart ? t("guide.confirmExitDescription") : undefined} />
       <DialogBody>
         <DialogFooter className="mt-2 flex-wrap narrow:mt-2">
           <Button variant="outline" onClick={endTutorial}>{t("guide.end")}</Button>
@@ -79,7 +79,9 @@ export function GoingBalloon({ guide, stage }: { guide: GuideId; stage: GoingSta
   const [restoreTick, setRestoreTick] = useState(0);
   const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep);
   const dialog = useDialogStore((state) => state.dialog);
-  const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part].replace("{made}", facts.made ?? "") : null;
+  const named = entry?.part ? PARTS[entry.part].replace("{made}", facts.made ?? "") : null;
+  // While settings (or another face) lie over the page, only what they hold is pointed at.
+  const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
   const balloon = useRef<HTMLDivElement>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const returnToGuide = useRef(false);
@@ -150,7 +152,7 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
     addEventListener("resize", fit);
     return () => { live = false; removeEventListener("resize", fit); };
   }, [say]);
-  const action = entry.action && (entry.action.shown?.(facts) ?? true) ? entry.action : undefined;
+  const action = entry.action;
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
   return <BalloonSurface placed={placed}>
@@ -171,7 +173,7 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
       {action && <Button variant={next ? "outline" : "primary"} data-guide-action
         className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); action.run(t as TFunction, facts); }}>{action.label(t as TFunction)}</Button>}
-      {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={read}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
+      {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}
   </BalloonSurface>;
 }

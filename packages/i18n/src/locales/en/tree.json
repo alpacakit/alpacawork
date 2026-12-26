@@ -11,18 +11,16 @@
       "working": "The AI on the task has your instructions and is continuing. When a question or report arrives, the task moves back to “{{section}}”."
     },
     "close": "End the tutorial",
-    "closed": "The tutorial has ended. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
-    "closedPhone": "The tutorial has ended.",
-    "confirmExitDescription": "You can show it again from the beginning in {{settings}} → {{tab}}, under “{{guide}}”.",
+    "confirmExitDescription": "You can try it again from the beginning in How to use.",
     "confirmExitTitle": "End the tutorial?",
     "continue": "Continue",
     "end": "End",
-    "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, then ask me which one is better.",
-    "moreExample": "Make one more version so I can compare them.",
+    "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, show it inside your question, and ask me which one is better.",
+    "moreExample": "Make one more version and show it in your report so I can compare them.",
     "next": "Next",
     "openNotifications": "Open notification settings",
     "openSteps": "Open the steps",
-    "over": "The tutorial is complete. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
+    "over": "Tutorial finished",
     "reopen": "Undo",
     "roles": {
       "task": "Task",
@@ -48,9 +46,7 @@
       "sendAnswer": "Press this button to <b>send your answer to the coordinator.</b>",
       "sendReady": "Send it with this button.",
       "stop": "To stop the AI, choose <b>“{{stop}}”</b> here, or ask in the input box. You can ask there to change settings, too.",
-      "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>",
-      "features": "You can turn what you keep having fixed in your Claude Code and Codex conversations into checks. Try the other features from How to use.",
-      "featuresOnly": "Try the other features from How to use."
+      "working": "This is a <b>task</b>. Each task has its own AI (the owner), which calls in helper AIs (members) when it needs them. <b>When a question or report makes it your turn, the task moves to “{{section}}”.</b>"
     },
     "tryExample": "Insert a demo prompt",
     "automationRequest": "Create an automation that tells me the tasks waiting for review every day at 9:00",
@@ -60,7 +56,6 @@
     "open": "Open",
     "openChecks": "Open the list",
     "finishTour": "Finish",
-    "dismiss": "Close",
     "tour": {
       "ask": "Put the request in with the button below. Nothing starts until you send it.",
       "send": "Send it with this button.",
@@ -73,9 +68,17 @@
       "checksOpen": "It is ready. Press this row to open it.",
       "checksList": "Each condition shows what the AI found. Press the OK row.",
       "checksEvidence": "This is why the AI judged it so.",
-      "checksEnd": "Register conditions you reuse under Checks in Settings."
+      "checksEnd": "Register conditions you reuse under Checks in Settings.",
+      "policyWait": "AI is writing the policy.",
+      "policyOpen": "The policy is registered. Check it under Policy in Settings.",
+      "policySaved": "Every AI in this project reads what is written here.",
+      "modelWait": "AI is changing the model settings.",
+      "modelOpen": "The settings are changed. Check them under Models in Settings.",
+      "modelSet": "For this kind of work, an AI is picked in the order listed here."
     },
-    "closedTour": "Walkthrough closed. Start it again from How to use."
+    "overDetail": "You can try it again from How to use",
+    "policyRequest": "Register a policy for this project: reports start with the conclusion, within three lines",
+    "modelRequest": "Use a faster model for research tasks"
   },
   "home": {
     "awaited": "Waiting",

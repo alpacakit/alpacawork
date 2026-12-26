@@ -45,6 +45,12 @@ export function escapeLayerOver(priority: number, at: Document) {
   return false;
 }
 
+/** Whether a popup, a sheet of its own or a dialog lies over the page of `at`. */
+export function windowOver(at: Document) {
+  for (const layer of layers.values()) if (layer.at === at && layer.priority > ESCAPE_LAYER.face && layer.priority <= ESCAPE_LAYER.popup) return true;
+  return false;
+}
+
 function closeTopEscape(event: KeyboardEvent, at: Document): boolean {
   const ordered = [...layers.values()].filter(layer => layer.at === at).sort((a, b) => b.priority - a.priority || b.order - a.order);
   for (const layer of ordered) if (layer.close(event) !== false) return true;

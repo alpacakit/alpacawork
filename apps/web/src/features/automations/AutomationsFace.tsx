@@ -96,8 +96,9 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
-        <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />
+        {/* Over the list: under it, a phone would not show it without scrolling. */}
         {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact />}
+        <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />
       </>}
   </div>;
 }
@@ -132,7 +133,7 @@ function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
     return { name: kind, label: words, words };
   });
   const box = "flex min-w-0 flex-1 flex-col gap-2 rounded-inner bg-raised p-3";
-  return <div data-automation-empty data-motion-key="empty" className={cn("w-full", compact ? "pt-6" : "py-4")}>
+  return <div data-automation-empty data-motion-key="empty" className={cn("w-full", compact ? "pb-4" : "py-4")}>
     <FeatureEmpty lead={t("empty.lead")} exampleMark={t("empty.example")} onPick={exampleInDraft}
       asks={writeDisabled ? undefined : { title: t("empty.examplesTitle"), examples: asks }}
       example={<div className="flex items-stretch gap-2 narrow:flex-col narrow:items-stretch">
@@ -140,7 +141,7 @@ function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
           <span className="text-xs font-medium text-muted">{t("empty.request")}</span>
           <p className="m-0 flex-1 text-sm text-ink [word-break:auto-phrase]">{request}</p>
           {!writeDisabled && <Button type="button" data-automation-guide-start className="self-start"
-            onClick={() => startTour("automation", request)}>{t("empty.fill")}</Button>}
+            onClick={() => startTour("automation", tree as TFunction)}>{t("empty.fill")}</Button>}
         </div>
         <Icon name="right" className="size-4 flex-none self-center text-soft narrow:rotate-90" />
         <div className={box}>

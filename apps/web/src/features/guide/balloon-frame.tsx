@@ -3,9 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { windowOver } from "@/lib/escape-layer";
 import type { GuideAlign, GuideSide } from "./guide-definition";
 
-export type Box = { left: number; top: number; width: number; height: number };
+/** A part's box on the screen; `radius` is the part's own corner radius, for the ring drawn around it. */
+export type Box = { left: number; top: number; width: number; height: number; radius?: string };
 export type Placed = { target: Box; x: number; y: number; side: GuideSide; arrow: number };
 
 const MARGIN = 8;
@@ -162,11 +164,13 @@ export function seenPart(box: Box, seen: { top: number; bottom: number }): Box {
  * stands over it there (frontPart: a detail widened over the list), from its middle or its head, whichever is in front.
  */
 export function seenBoxOf(element: HTMLElement): Box {
-  const pane = scrollerOf(element.parentElement);
-  const box = pane ? seenPart(boxOf(element), seenArea(pane)) : boxOf(element);
+  const pane = scrollerOf(element.parentElement), { borderRadius: radius, pointerEvents } = getComputedStyle(element);
+  const box = { ...pane ? seenPart(boxOf(element), seenArea(pane)) : boxOf(element), radius };
+  // A hit test passes through what takes no presses (a label's face in the input), so it cannot say what stands over it.
+  if (pointerEvents === "none") return box;
   const across = box.left + box.width / 2, front = (x: number, y: number) => inFront(element, x, y);
   const down = [box.top + box.height / 2, box.top + Math.min(box.height, HEAD) / 2].find(y => front(across, y));
-  return down === undefined ? box : frontPart(box, { x: across, y: down }, front);
+  return down === undefined ? box : { ...frontPart(box, { x: across, y: down }, front), radius };
 }
 
 /**
@@ -234,7 +238,7 @@ export const boxOf = (element: Element): Box => {
 };
 
 export const samePlaced = (a: Placed | null | undefined, b: Placed | null) => a === b || !!a && !!b && a.x === b.x && a.y === b.y && a.side === b.side && a.arrow === b.arrow
-  && a.target.left === b.target.left && a.target.top === b.target.top && a.target.width === b.target.width && a.target.height === b.target.height;
+  && a.target.left === b.target.left && a.target.top === b.target.top && a.target.width === b.target.width && a.target.height === b.target.height && a.target.radius === b.target.radius;
 
 /**
  * While the balloon (at `balloon`, or none) stands over a box that scrolls, that box gets room at its end as tall as
@@ -305,10 +309,12 @@ export function useBalloonPlacement({
     let over = false;
     const update = () => {
       if (over || latest.current.isPaused?.()) return;
-      let target = shownPart(selector);
+      // While a popup or a dialog lies over the page no balloon stands over it, whatever its step points at.
+      const covered = windowOver(document);
+      let target = covered ? null : shownPart(selector);
       const moves = target ? movesOf(target) : [];
       if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
-      if (!settled) {
+      if (!settled && !covered) {
         const away = outOfPane(selector);
         if (away) { bringIn(away); target = shownPart(selector); }
         settled = !!away || !!target;
@@ -353,24 +359,24 @@ export function useBalloonPlacement({
 /** The quiet highlight ring around the active guide target, animated smoothly when moving between targets. */
 export function GuideRing({ target }: { target: Box | null }) {
   const ringRef = useRef<HTMLDivElement>(null);
-  const prevTargetRef = useRef<BoxRect | null>(null);
+  const drawnRef = useRef<{ box: BoxRect; radius: string } | null>(null);
   useLayoutEffect(() => {
-    const prev = prevTargetRef.current;
-    prevTargetRef.current = target;
-    if (prev && target && ringRef.current) {
-      const radius = getComputedStyle(ringRef.current).borderRadius;
-      clipFramedBox(ringRef.current, prev, target, {
-        fromRadius: radius,
+    const prev = drawnRef.current, radius = ringRef.current && getComputedStyle(ringRef.current).borderRadius;
+    drawnRef.current = target && radius !== null ? { box: target, radius } : null;
+    if (prev && target && ringRef.current && radius !== null) {
+      clipFramedBox(ringRef.current, prev.box, target, {
+        fromRadius: prev.radius,
         toRadius: radius,
         duration: duration("fast"),
         easing: easing("in-out"),
       });
     }
-  }, [target?.left, target?.top, target?.width, target?.height]);
+  }, [target?.left, target?.top, target?.width, target?.height, target?.radius]);
   if (!target) return null;
   return <div ref={ringRef} aria-hidden="true" data-guide-ring
     className="pointer-events-none fixed z-(--layer-guide) rounded-control ring-2 ring-turn ring-offset-2 ring-offset-bg"
-    style={{ left: target.left, top: target.top, width: target.width, height: target.height }} />;
+    // The part's own corners, so the gap stays even all round; a part drawn without any keeps the control's.
+    style={{ left: target.left, top: target.top, width: target.width, height: target.height, borderRadius: target.radius === "0px" ? undefined : target.radius }} />;
 }
 
 /** A balloon's × : muted on the balloon's ink, and pressable although the balloon lets presses through. */

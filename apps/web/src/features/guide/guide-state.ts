@@ -1,15 +1,15 @@
 import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
-import { useViewStore } from "@/state/view-store";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { openAutomationsList } from "@/features/automations/open";
-import { TOURS, type GuideId, type GuideTour } from "./guide-definition";
+import { TOURS, TOUR_REQUESTS, showHome, type GuideId, type GuideTour } from "./guide-definition";
+import type { TFunction } from "i18next";
 
 /**
  * How far this browser is through a screen's getting-started guide: started (at the moment it began, so a request sent
  * afterwards is known as this guide's first one; `intro` while its first step is shown again whatever the work, until
  * another step holds), got as far as the person's turn (with the steps read and put away
  * since: `seen`), or over (`read` to its end, or closed by hand). `finished`: the Tasks the person pressed Done on since
- * it began. `known`: the automations there were before a tour's request, so the one it makes is known. Nothing stored is
+ * it began. `known`: what there was before a tour's request, so what it makes or changes is known. Nothing stored is
  * a browser that has never seen it.
  */
 type Progress = { seen: readonly string[]; cursor?: string; active?: string; finished?: readonly string[] };
@@ -33,13 +33,10 @@ const stored = (key: `alpacawork.${string}`) => deviceValue<GuideStage | null>(k
 export const guideStages: Record<GuideId, DeviceValue<GuideStage | null>> = {
   computer: stored("alpacawork.guide"),
   phone: stored("alpacawork.guide.phone"),
-  automation: stored("alpacawork.guide.automation"),
-  checks: stored("alpacawork.guide.checks"),
+  ...Object.fromEntries(TOURS.map(tour => [tour, stored(`alpacawork.guide.${tour}`)])) as Record<GuideTour, DeviceValue<GuideStage | null>>,
 };
 /** Ends a guide for good on this browser, closed by hand (read to its end, it is stored over as `read`: advanceGuide). */
 export const closeGuide = (guide: GuideId) => { guideStages[guide].set({ stage: "done" }); };
-/** Closes what lies over the list, so a guide's first step is seen beside the input. */
-const clearDetail = () => { if (useViewStore.getState().reader.open) useViewStore.getState().closeReader(); };
 /**
  * How to use's Try for the first request: the computer's guide starts over from its first step, whatever the work, with
  * nothing it keeps on this browser read (the steps put away).
@@ -47,19 +44,24 @@ const clearDetail = () => { if (useViewStore.getState().reader.open) useViewStor
 export const restartGuide = () => {
   for (const tour of TOURS) if (going(guideStages[tour].get())) closeGuide(tour);
   guideStages.computer.set({ stage: "started", at: Date.now(), seen: [], intro: true });
-  clearDetail();
+  // So its first step is seen beside the input.
+  showHome();
 };
+/** Shows the page's own screen with `request` put in its input. */
+export function askOnHome(request: string) {
+  showHome();
+  requestAnimationFrame(() => exampleInDraft(request));
+}
+
 /**
- * Starts a feature's tour from its first step, with its request put in the input. One tour goes on at a time, and stands
- * before the screen's own guide, which keeps its place.
+ * Starts a feature's tour from its first step, on the screen it is about, with its request put in the input. One tour
+ * goes on at a time, and stands before the screen's own guide, which keeps its place.
  */
-export function startTour(tour: GuideTour, request: string) {
+export function startTour(tour: GuideTour, t: TFunction) {
   for (const other of TOURS) if (other !== tour && going(guideStages[other].get())) closeGuide(other);
   guideStages[tour].set({ stage: "started", at: Date.now(), seen: [] });
-  clearDetail();
+  askOnHome(TOUR_REQUESTS[tour](t));
   if (tour === "automation") openAutomationsList();
-  else useViewStore.getState().showAutomations(null);
-  requestAnimationFrame(() => exampleInDraft(request));
 }
 /** A guide going on, or none (never started, or over): what decides whether anything else is read for it. */
 export type GoingStage = Exclude<GuideStage, { stage: "done" }>;

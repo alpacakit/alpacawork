@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { automationRequest } from "@/features/guide/guide-definition";
 import { startTour } from "@/features/guide/guide-state";
 import { Button } from "@/components/ui/button";
 import { FilterButton } from "@/components/ui/filter-button";
@@ -96,7 +95,7 @@ function AutomationHelpMenu() {
       data-automation-help-menu pad="menu" className="w-auto min-w-60 max-w-[min(20rem,calc(100vw-16px))]">
       <button type="button" role="menuitem" data-automation-guide-start
         className={cn(menuRow(false), "text-sm")}
-        onClick={() => { setOpen(false); startTour("automation", automationRequest(tree as TFunction)); }}>
+        onClick={() => { setOpen(false); startTour("automation", tree as TFunction); }}>
         <Icon name="play" className="size-3.5 text-muted" />
         <span className="min-w-0 flex-1 whitespace-nowrap">{t("help.tour")}</span>
       </button>
