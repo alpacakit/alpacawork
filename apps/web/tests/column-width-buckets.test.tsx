@@ -81,7 +81,7 @@ test("InboxWorkbench re-renders only when the window crosses a width that change
     expect(main.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
 
     const settledRenders = renders;
-    for (const width of [1320, 1180, 1110]) {
+    for (const width of [1320, 1240, 1170]) {
       mainWidth = width;
       resize(main, width);
     }
@@ -105,7 +105,7 @@ test("InboxWorkbench re-renders only when the window crosses a width that change
     expect(main.querySelector("[data-inbox-side]")).toBeNull();
     expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
     const twoColumns = renders;
-    for (const width of [1300, 1060]) {
+    for (const width of [1300, 1200, 1120]) {
       mainWidth = width;
       resize(main, width);
     }

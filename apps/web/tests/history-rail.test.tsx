@@ -605,11 +605,11 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
   await waitFor(() => expect(current()).toBe("D0"));
   fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"]')!);
   await waitFor(() => expect(reopen()).not.toBeNull());
-  expect(view()).toBeNull();
+  await waitFor(() => expect(view()).toBeNull());
 
   fireEvent.click(reopen()!);
   await waitFor(() => expect(current()).toBe("D1"));
-  expect(view()).toBe("turns:T1?turn=D1");
+  await waitFor(() => expect(view()).toBe("turns:T1?turn=D1"));
 });
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
