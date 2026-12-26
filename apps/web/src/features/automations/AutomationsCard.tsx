@@ -7,7 +7,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatNoticeTime } from "@/domain/time";
 import { CardGuide } from "@/features/inbox/CardGuide";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
-import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { useOnlyThisTask } from "@/features/inbox/only-this-task";
 import { openInboxAutomationRun } from "@/features/inbox/state";
 import { AutomationLine, groupRuns, RunLine, useRunWords } from "./BesideRows";
 import { isFailing } from "./attention";

@@ -8,7 +8,7 @@ import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
-import { CHANGES_TAB, groupTabPlace, updateTabPlace } from "@/features/change-history/tab-places";
+import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
@@ -17,7 +17,7 @@ import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { activateDeskTab, changeDeskTab, showDeskHistoryFrom, useDeskTabs } from "./desk-tabs";
-import { activatePhoneTab, changePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
+import { activatePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { besideTab } from "./beside-tab";
 import { openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
@@ -295,31 +295,44 @@ export type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
 
 /** Shows a tab of the add menu: where it already stands, else at the end of the tabs the button is of. */
 export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
-  const tab = itemTab({ kind });
-  const open = isNarrow() ? undefined : useDeskTabs.getState().tasks[taskId]?.open.find(entry => entry.id === tab.id);
-  if (open) activateDeskTab(taskId, open);
-  else if (isNarrow() && usePhoneTabs.getState().tasks[taskId]?.tabs.some(kept => kept.id === tab.id)) activatePhoneTab(taskId, tab.id);
-  else openItem(taskId, tab, null, undefined, { at });
+  showInboxTab(taskId, { kind }, at);
+}
+
+/** Where a task's tab stands open, with what it shows; it can stand covered by another. */
+const openedDeskTab = (taskId: string, id: string) => useDeskTabs.getState().tasks[taskId]?.open.find(entry => entry.id === id);
+const openedPhoneTab = (taskId: string, id: string) => usePhoneTabs.getState().tasks[taskId]?.tabs.find(kept => kept.id === id);
+
+/** Brings a tab forward as it was left where it already shows what is asked for, else opens it there. */
+function showInboxTab(taskId: string, ref: TabRef<ItemKind>, at?: Slot) {
+  const tab = itemTab(ref);
+  const holds = (kept: TabRef) => Object.entries(ref).every(([name, value]) => kept[name as keyof TabRef] === value);
+  const desk = isNarrow() ? undefined : openedDeskTab(taskId, tab.id), phone = isNarrow() ? openedPhoneTab(taskId, tab.id) : undefined;
+  if (desk && holds(desk.ref)) activateDeskTab(taskId, desk);
+  else if (phone && holds(phone)) activatePhoneTab(taskId, tab.id);
+  // Standing, it moves to what is asked for where it stands.
+  else openItem(taskId, tab, null, undefined, desk ? undefined : { at });
 }
 
 /** Opens the change history beside a task: on one change where `seq` names it, else on the whole list, or that of `kind`. */
 export function openInboxChanges(taskId: string, seq?: number, kind?: ChangeHistoryKind) {
-  updateTabPlace(taskId, CHANGES_TAB, seq !== undefined ? { seq } : { group: undefined, kind, target: undefined, q: undefined, day: undefined, seq });
-  addInboxTab(taskId, "app-changes");
+  if (seq === undefined) updateTabFilters(CHANGES_TAB, { group: undefined, kind, target: undefined, q: undefined, day: undefined });
+  openItem(taskId, itemTab({ kind: "app-changes", seq }));
 }
 
 /** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */
 export function openInboxGroup(taskId: string, group: number, seq?: number, at?: Slot) {
-  if (seq !== undefined) updateTabPlace(taskId, groupTabPlace(group), { seq, day: undefined });
-  const tab = itemTab({ kind: "app-group", group });
-  // A task has one such tab: where it already stands, it moves to this group.
-  const stands = !isNarrow() && useDeskTabs.getState().tasks[taskId]?.open.some(entry => entry.id === tab.id);
-  openItem(taskId, tab, null, undefined, stands ? undefined : { at });
+  if (seq !== undefined) updateTabFilters(groupTabPlace(group), { day: undefined });
+  showInboxTab(taskId, { kind: "app-group", group, ...(seq !== undefined && { seq }) }, at);
 }
 
-/** Moves the group tab beside a task to another group. */
-export function showGroupInTab(taskId: string, from: number, group: number) {
-  (isNarrow() ? changePhoneTab : changeDeskTab)(taskId, { kind: "app-group", group: from }, { group });
+/** Gives the list back in a tab of the changes beside a task, shown or covered: what was open may not be in another list of them. */
+export function closeOpenedChange(taskId: string, content: ChangesContent) {
+  const id = tabId(content === CHANGES_TAB ? { kind: "app-changes" } : { kind: "app-group", group: 0 });
+  const ref = isNarrow() ? openedPhoneTab(taskId, id) : openedDeskTab(taskId, id)?.ref;
+  if (ref?.kind !== "app-changes" && ref?.kind !== "app-group") return;
+  if (!ref.seq || ref.kind === "app-group" && groupTabPlace(ref.group) !== content) return;
+  if (isNarrow()) updatePhoneTab(taskId, { ...ref, seq: undefined });
+  else changeDeskTab(taskId, ref, { seq: undefined });
 }
 
 /** Opens what a change or a run points at as a tab of the task. */

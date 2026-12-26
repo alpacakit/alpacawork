@@ -106,20 +106,36 @@ function addressTab(task: string, tab: { ref: TabRef } | undefined) {
   else reader.setReaderPane(pane);
 }
 
+/**
+ * Bring the History of the desk's task forward if it is covered. The address keeps naming the tab it named (`addressed`)
+ * unless that one is what History now covers: with History in view already, nothing moved, even where it is maximized over that tab.
+ */
+function showDeskHistory(task: string, addressed: string | null | undefined) {
+  const shown = (id: string) => {
+    const view = deskInView(task);
+    return showingTab(view.layout, view.tabs, ref => tabId(ref) === id);
+  };
+  const covered = !shown("history");
+  if (covered) openDeskTab(task, { kind: "history" });
+  if (addressed) addressTab(task, covered ? shown(addressed) : deskInView(task).tabs.open.find(tab => tab.id === addressed));
+}
+
 /** Keep the source tab at its new place in the document and bring History forward if it is covered. */
 export function showDeskHistoryFrom(task: string, source: TabRef) {
   const state = useDeskTabs.getState();
   const tabs = state.tasks[task] ?? emptyTabs;
   const id = tabId(source);
   const addressed = urlTabId(task);
-  const shown = (kind: string) => {
-    const view = deskInView(task);
-    return showingTab(view.layout, view.tabs, ref => tabId(ref) === kind);
-  };
   const open = tabs.open.map(entry => entry.id === id ? { ...entry, ref: source } : entry);
   useDeskTabs.setState({ tasks: { ...state.tasks, [task]: { ...tabs, open } } });
-  if (!shown("history")) openDeskTab(task, { kind: "history" });
-  if (addressed === id || (addressed && !shown(addressed))) addressTab(task, shown(addressed));
+  showDeskHistory(task, addressed);
+}
+
+/** Before the task whose desk is in view is opened again: what then shows it, its History brought forward. */
+export function ownDeskHistory(task: string): (() => void) | undefined {
+  if (deskTask(screenNavigation()) !== task) return undefined;
+  const addressed = urlTabId(task);
+  return () => showDeskHistory(task, addressed);
 }
 
 function selectDeskTab(task: string, tab: Entry) {
@@ -159,15 +175,14 @@ export function activateDeskTab(task: string, tab: Entry) {
   }, { bound: true });
 }
 
-/** Change the view in its own slot, keeping the selection of other slots and, unless `write` says otherwise, the browser step. */
+/** Change what an open tab shows, in view or covered, keeping the selection of every slot and, unless `write` says otherwise, the browser step. */
 export function changeDeskTab<K extends Kind>(task: string, tab: TabRef<K>, changes: Partial<TabRef<K>>, write: Write = "over") {
   navigate(() => {
     const { store } = deskModel(task);
     const { tasks } = store.getState();
     const tabs = tasks[task] ?? emptyTabs;
     const id = tabId(tab);
-    const view = deskInView(task);
-    const entry = showingTab(view.layout, view.tabs, ref => tabId(ref) === id);
+    const entry = tabs.open.find(tab => tab.id === id);
     if (!entry) return;
 
     const ref = { ...entry.ref, ...changes } as TabRef;
@@ -211,6 +226,14 @@ function urlTabId(task: string) {
   return tabFromView(task, reader.pane, view, filePath?.path)?.id;
 }
 
+/**
+ * Whether a key is meant for a tab that stands in view: the address names it, or none of the tabs that close (the next
+ * task's address names its History while the tabs beside it stay).
+ */
+export const useDeskTabTakesKeys = (task: string | null, tab: TabRef) => useViewStore(() => {
+  const addressed = task && urlTabId(task);
+  return !addressed || addressed === tabId(tab);
+});
 export const useAddressedDeskTab = (task: string | null) => useViewStore(() => task ? urlTabId(task) : null);
 
 

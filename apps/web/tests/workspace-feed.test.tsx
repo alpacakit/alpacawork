@@ -10,7 +10,7 @@ import { serverPatch } from "./receipt-fixture";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { SILENT_STREAM_MS, UNANSWERED_TRY_MS, useWorkspace } from "../src/data/feed";
-import { readResource, receiveFullIndex, resources } from "../src/data/resources";
+import { changeDetailKey, readResource, receiveFullIndex, resources } from "../src/data/resources";
 import { applyConnection, canSendWrites, onBackInReach, useConnection } from "../src/data/connection";
 import { useWriteDisabled } from "../src/data/queries";
 import { ProgressLine } from "../src/features/chrome/ProgressLine";
@@ -67,7 +67,7 @@ const html = () => new Response("HTML", { headers: { "content-type": "text/html"
 type Subscription = {
   options: Options;
   /** An `index` (or `patch`) event, delivered as the library does: a throw from `onmessage` fails the subscription. */
-  send: (data: string, event?: "index" | "patch") => void;
+  send: (data: string, event?: "index" | "patch" | "changes") => void;
   /** The open stream fails (dropped, closed, unreadable), as the library reports it. */
   fail: (error: unknown) => void;
 };
@@ -579,6 +579,18 @@ test("a whole index replacing the held one makes the opened views and search old
   await waitFor(() => expect(view.result.current.data?.tasks[0]?.hash).toBe("c".repeat(64)));
   expect(queryClient.getQueryData(keys[0]!)).toBeUndefined();
   expect(queryClient.getQueryData(keys[1]!)).toBeUndefined();
+});
+
+test("an opened change is read again when the change history moved", async () => {
+  const key = [...changeDetailKey, snapshot.root, [5]];
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  act(() => current()!.send(snapshotData()));
+  queryClient.setQueryData(key, []);
+  act(() => current()!.send("read", "changes"));
+  expect(queryClient.getQueryState(key)?.isInvalidated, "having read a change moves nothing it shows").toBe(false);
+  act(() => current()!.send("entries", "changes"));
+  expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 });
 
 /**

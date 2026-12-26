@@ -209,12 +209,24 @@ export const historyGitSchema = z.object({
   branch: z.string().optional(),
 });
 
+/** Whether a planned restore can put a setting back, or what stands in its way. */
+export const historyRestoreStateSchema = z.enum(['ready', 'changed-later', 'builtin-automation', 'live-automation', 'live-version',
+  'project-gone', 'catalog-conflict']);
+
+/** The same for one change alone, which can also be of a kind never restored here, or leave nothing to put back. */
+export const historyUndoStateSchema = z.enum([...historyRestoreStateSchema.options, 'files', 'folder', 'settings', 'unchanged']);
+
 export const historyDetailSchema = z.object({
   entry: historyEntrySchema,
   changes: z.array(historyValueSchema),
-  canUndo: z.boolean(),
-  canRestorePoint: z.boolean(),
-  liveVersion: z.string().nullable().optional(),
+  /** Left out for Git work, which is not undone here. */
+  undo: historyUndoStateSchema.optional(),
+  /** How many settings changed after this can be put back to it. Left out where none changed, and for files. */
+  laterRestorable: z.number().int().nonnegative().optional(),
+  /** What has been deleted since: the project it was made in, with everything in it, or only what it is about. */
+  gone: z.enum(['project', 'target']).optional(),
+  /** A check an AI added on its own judgment. */
+  auto: z.literal(true).optional(),
   affectedProjects: z.array(z.string()).optional(),
   git: historyGitSchema.optional(),
   reason: historyReasonSchema.optional(),
@@ -233,8 +245,7 @@ export const historyRestorePlanSchema = z.object({
   items: z.array(z.object({
     entry: historyEntrySchema,
     changes: z.array(historyValueSchema),
-    status: z.enum(['ready', 'changed-later', 'unsupported']),
-    selected: z.boolean(),
+    status: historyRestoreStateSchema,
     expected: sequence,
     affectedProjects: z.array(z.string()).optional(),
     liveVersion: z.string().nullable().optional(),
@@ -260,6 +271,7 @@ export type HistoryReason = z.infer<typeof historyReasonSchema>;
 export type HistoryDetail = z.infer<typeof historyDetailSchema>;
 export type HistoryValue = z.infer<typeof historyValueSchema>;
 export type HistoryGit = z.infer<typeof historyGitSchema>;
+export type HistoryUndoState = z.infer<typeof historyUndoStateSchema>;
 export type HistoryRestoreInput = z.infer<typeof historyRestoreInputSchema>;
 export type HistoryRestorePlan = z.infer<typeof historyRestorePlanSchema>;
 export type HistoryRestoreApply = z.infer<typeof historyRestoreApplySchema>;

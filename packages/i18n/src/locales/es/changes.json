@@ -142,7 +142,9 @@
     "back": "Todos los cambios",
     "readAll": "Marcar todo como leído",
     "readAllNarrowed": "No disponible mientras una búsqueda o una fecha filtra la lista",
-    "readAllNone": "No hay nada sin leer"
+    "readAllNone": "No hay nada sin leer",
+    "above": "Cambio anterior de la lista",
+    "below": "Cambio siguiente de la lista"
   },
   "reason": {
     "label": "Motivo del cambio (opcional)",
@@ -163,11 +165,8 @@
     "project": "Proyecto",
     "liveVersion": "Versión activa: {{version}}",
     "task": "Tarea",
-    "affectedProjects": "Proyectos afectados: {{projects}}",
-    "affected": "Afecta a",
-    "relatedTitle_one": "{{count}} entrada relacionada en la misma tarea",
-    "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
-    "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
+    "affectedProjects": "Afecta ahora a: {{projects}}",
+    "affected": "Afecta ahora a",
     "reason": "Motivo del cambio",
     "systemReason": "La app lo cambió automáticamente",
     "systemReasons": {
@@ -182,12 +181,12 @@
       "builtin_enable": "Está activada de forma predeterminada",
       "auto_apply_edit": "Las versiones nuevas se aplican sin revisión"
     },
-    "reasonEmpty": "Sin registrar",
+    "reasonEmpty": "No se indicó ningún motivo",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
     "openModelSettings": "Abrir configuración de modelos",
-    "openCheck": "Abrir comprobación",
+    "openCheck": "Abrir la comprobación actual",
     "openAutomation": "Abrir automatización",
     "openPolicySettings": "Abrir configuración de política",
     "openProjectSettings": "Abrir configuración del proyecto",
@@ -212,7 +211,13 @@
     "excluded_one": "{{count}} archivo no se muestra (según «{{setting}}» en «{{place}}»)",
     "excluded_many": "{{count}} archivos no se muestran (según «{{setting}}» en «{{place}}»)",
     "excluded_other": "{{count}} archivos no se muestran (según «{{setting}}» en «{{place}}»)",
-    "dayHint": "Para deshacer un cambio, elige uno de ellos arriba."
+    "dayHint": "Para deshacer un cambio, elige uno de ellos arriba",
+    "checkGone": "Esta comprobación se ha eliminado",
+    "automationGone": "Esta automatización se ha eliminado",
+    "projectGone": "Este proyecto se ha eliminado",
+    "relatedTitle": "Otros cambios de la misma tarea en esta lista",
+    "reasonFiles": "Los cambios de archivos no registran un motivo",
+    "openFolder": "Abrir carpeta"
   },
   "diff": {
     "empty": "(ninguno)",
@@ -221,9 +226,9 @@
   },
   "restore": {
     "titleUndo": "Deshacer este cambio",
-    "titlePoint": "Deshacer los cambios posteriores",
-    "subtitleUndo": "Deshace el cambio de {{title}} ({{time}}).",
-    "subtitlePoint": "Deshace los cambios de configuración posteriores a {{title}} ({{time}}).",
+    "titlePoint": "Deshacer la configuración cambiada después",
+    "subtitleUndo": "Deshace el cambio de «{{title}}» ({{time}}).",
+    "subtitlePoint": "Deshace los cambios de configuración posteriores a «{{title}}» ({{time}}).",
     "conflictTitle": "La configuración cambió durante la revisión",
     "conflictBody": "Se volvió a calcular qué se deshará con los valores más recientes. Revísalo antes de aplicar.",
     "applyFailed": "No se pudieron deshacer los cambios",
@@ -233,10 +238,9 @@
     "nothingTitle": "No hay nada que deshacer",
     "nothingBody": "Esta selección no tiene cambios de configuración que se puedan deshacer aquí.",
     "itemsHeading": "Cambios de configuración de la app que se desharán",
-    "current": "Actual",
-    "afterRestore": "Después de deshacer",
-    "pointSelectHint": "Marca la configuración que quieres deshacer. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
-    "noneSelectedSummary": "Selecciona qué configuración deshacer",
+    "current": "Rojo: actual",
+    "afterRestore": "Verde: después de deshacer",
+    "pointSelectHint": "Selecciona la configuración que quieres deshacer",
     "automationSavedOnlyNote": "Solo deshace el cambio de la versión guardada. La versión activa ({{version}}) no cambia.",
     "effect": {
       "removeTag": "Se elimina",
@@ -264,14 +268,25 @@
     "done_many": "Se deshicieron los cambios de {{count}} ajustes",
     "done_other": "Se deshicieron los cambios de {{count}} ajustes",
     "status": {
-      "changed-later": "Cambiado después",
-      "unsupported": "No se puede deshacer"
+      "blocked": "No se puede deshacer",
+      "changedLater": "Cambiado después"
     },
-    "statusHint": {
-      "changed-later": "Existe un cambio más reciente para este elemento, por lo que no se modifica.",
-      "unsupported": "Este elemento fue eliminado o no se puede deshacer desde la app.",
-      "liveOnly": "El cambio de versión activa no se puede deshacer desde aquí. Abre la automatización para desactivarla o cambiar de versión.",
-      "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde aquí. Ábrela para desactivarla primero."
+    "titlePointCount_one": "Deshacer la configuración cambiada después ({{count}})",
+    "titlePointCount_many": "Deshacer la configuración cambiada después ({{count}})",
+    "titlePointCount_other": "Deshacer la configuración cambiada después ({{count}})",
+    "pointNone": "Ninguno de los cambios de configuración posteriores se puede deshacer desde aquí",
+    "pointInTask": "Para volver a este punto, desactiva «{{only}}»",
+    "blocked": {
+      "changed-later": "Hay un cambio más reciente, por lo que este no se puede deshacer por separado",
+      "builtin-automation": "Una automatización integrada no se puede eliminar, por lo que esto no se puede deshacer aquí. Si no la usas, abre la automatización y desactívala",
+      "live-automation": "Esta automatización está activa, por lo que no se puede eliminar aquí. Abre la automatización, desactívala y luego elimínala",
+      "live-version": "El cambio de versión activa no se puede deshacer aquí. Abre la automatización para desactivarla o cambiar de versión",
+      "project-gone": "Este proyecto ya no se usa, por lo que este cambio no se puede deshacer",
+      "catalog-conflict": "Ya no encaja con las comprobaciones actuales, por lo que no se puede deshacer. Edítalo en la lista de comprobaciones",
+      "files": "Los cambios de archivos no se pueden deshacer aquí. Edita el archivo",
+      "folder": "Los cambios de carpetas no se pueden deshacer aquí. Edita la carpeta en la lista de comprobaciones",
+      "settings": "Este ajuste no se puede deshacer aquí. Cámbialo en la configuración",
+      "unchanged": "La configuración ya es igual que antes de este cambio"
     }
   },
   "git": {
@@ -406,7 +421,7 @@
       "file": "Ocultar los cambios de este archivo",
       "folder": "Ocultar los cambios de esta skill"
     },
-    "done": "Los cambios de {{name}} ya no se muestran",
+    "done": "{{name}} se ha añadido a «{{setting}}» en «{{place}}»",
     "undo": "Deshacer",
     "unsaved": {
       "changed": "Las reglas se cambiaron antes en otro lugar, así que lo que escribiste aún no se ha guardado.",
@@ -418,5 +433,10 @@
     "savedNow": "Reglas guardadas actualmente",
     "savedEmpty": "No hay nada escrito",
     "takeSaved": "Descartar lo escrito y usar las reglas guardadas"
+  },
+  "versionHelp": {
+    "about": "Acerca de «{{name}}»",
+    "savedVersion": "La última versión guardada. No se usa en las ejecuciones hasta que la conviertas en la versión activa.",
+    "liveVersion": "La versión que se usa en las ejecuciones."
   }
 }

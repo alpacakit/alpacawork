@@ -356,6 +356,11 @@ export function useServerTask(id: string | null | undefined): Task | undefined {
  * (the header is drawn before it).
  */
 export const useProjects = () => useFrameSelector((data) => data?.info.projects ?? NO_PROJECTS);
+/** The project what is shown is of: the one chosen, or the only one there is; null shows several. */
+export function useProjectInView(): string | null {
+  const projects = useProjects(), chosen = useViewStore((state) => state.project);
+  return chosen ?? (projects.length === 1 ? projects[0]!.id : null);
+}
 const NO_PROJECTS: WorkspaceInfo["projects"] = [];
 const NO_MENU_COUNTS: WorkspaceInfo["counts"]["all"] = { turn: 0, running: 0 };
 /**

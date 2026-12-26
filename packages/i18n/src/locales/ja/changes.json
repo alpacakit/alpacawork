@@ -132,7 +132,9 @@
     "back": "変更の一覧",
     "readAll": "すべて既読にする",
     "readAllNarrowed": "検索や日付で絞り込んでいる間は使えません",
-    "readAllNone": "未読はありません"
+    "readAllNone": "未読はありません",
+    "above": "一覧の1つ上の変更",
+    "below": "一覧の1つ下の変更"
   },
   "reason": {
     "label": "変更理由（任意）",
@@ -153,9 +155,8 @@
     "project": "プロジェクト",
     "liveVersion": "稼働版: {{version}}",
     "task": "タスク",
-    "affectedProjects": "影響するプロジェクト: {{projects}}",
-    "affected": "影響先",
-    "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
+    "affectedProjects": "今の影響先: {{projects}}",
+    "affected": "今の影響先",
     "reason": "理由",
     "systemReason": "アプリが自動で変更したため",
     "systemReasons": {
@@ -170,12 +171,12 @@
       "builtin_enable": "標準で有効になる自動化のため",
       "auto_apply_edit": "新しい版を確認なしで使う設定のため"
     },
-    "reasonEmpty": "記録なし",
+    "reasonEmpty": "理由は書かれていません",
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
     "sameOperationTitle": "同じ操作で変更した履歴",
     "appliesTo": "適用先",
     "openModelSettings": "モデル設定を開く",
-    "openCheck": "チェックを開く",
+    "openCheck": "今のチェックを開く",
     "openAutomation": "自動化を開く",
     "openPolicySettings": "方針の設定を開く",
     "openProjectSettings": "プロジェクト設定を開く",
@@ -194,7 +195,13 @@
     "moreFiles_other": "ほか {{count}}ファイル",
     "earlierTimes_other": "これより前に{{count}}回",
     "excluded_other": "{{count}}ファイルは表示していません（「{{place}}」の「{{setting}}」で指定）",
-    "dayHint": "戻すには、上で1回分を選んでください。"
+    "dayHint": "戻すには、上で1回分を選んでください",
+    "checkGone": "このチェックは削除されています",
+    "automationGone": "この自動化は削除されています",
+    "projectGone": "このプロジェクトは削除されています",
+    "relatedTitle": "この一覧にある同じタスクの変更",
+    "reasonFiles": "ファイルの変更には理由の記録がありません",
+    "openFolder": "フォルダを開く"
   },
   "diff": {
     "empty": "（なし）",
@@ -203,9 +210,9 @@
   },
   "restore": {
     "titleUndo": "この変更を戻す",
-    "titlePoint": "これより後の変更を戻す",
-    "subtitleUndo": "{{title}}（{{time}}）の変更を戻します。",
-    "subtitlePoint": "{{title}}（{{time}}）の直後の状態へアプリ設定を戻します。",
+    "titlePoint": "この時点より後の設定を戻す",
+    "subtitleUndo": "「{{title}}」（{{time}}）の変更を戻します。",
+    "subtitlePoint": "「{{title}}」（{{time}}）の直後の状態へアプリ設定を戻します。",
     "conflictTitle": "確認中に設定が更新されました",
     "conflictBody": "最新の状態で戻す範囲を計算し直しました。内容を確認してから実行してください。",
     "applyFailed": "設定を戻せませんでした",
@@ -215,10 +222,9 @@
     "nothingTitle": "戻せる設定はありません",
     "nothingBody": "この範囲にアプリ側で戻せる設定変更はありません。",
     "itemsHeading": "戻す対象のアプリ設定",
-    "current": "現在",
-    "afterRestore": "戻した後",
-    "pointSelectHint": "戻す設定にチェックを入れてください。あなた自身の変更や細かい変更は既定では外しています。",
-    "noneSelectedSummary": "戻す設定を選択してください",
+    "current": "赤: 現在",
+    "afterRestore": "緑: 戻した後",
+    "pointSelectHint": "戻す設定を選んでください",
     "automationSavedOnlyNote": "保存版だけを戻します。稼働版（{{version}}）は変わりません。",
     "effect": {
       "removeTag": "削除",
@@ -238,14 +244,23 @@
     "submitting": "戻しています…",
     "done_other": "{{count}}件の設定を戻しました",
     "status": {
-      "changed-later": "後に更新あり",
-      "unsupported": "戻せません"
+      "blocked": "戻せません",
+      "changedLater": "後に更新あり"
     },
-    "statusHint": {
-      "changed-later": "より新しい変更があるため対象外にしています。",
-      "unsupported": "削除済みか、アプリから戻せない項目のため対象外です。",
-      "liveOnly": "稼働版の切り替えはここから戻せません。自動化を開いて停止や版の切り替えを行ってください。",
-      "removeLiveAutomation": "稼働中の自動化はここから削除できません。自動化を開いて停止してから削除してください。"
+    "titlePointCount_other": "この時点より後の設定を戻す（{{count}}件）",
+    "pointNone": "この後の設定の変更に、ここから戻せる物はありません",
+    "pointInTask": "時点に戻すには、「{{only}}」を外してください",
+    "blocked": {
+      "changed-later": "この後に新しい変更があるので、これだけは戻せません",
+      "builtin-automation": "標準の自動化は削除できないので、ここからは戻せません。使わない時は、自動化を開いて止めてください",
+      "live-automation": "この自動化は稼働中なので、ここからは消せません。自動化を開いて、止めてから削除してください",
+      "live-version": "稼働版の切り替えは、ここからは戻せません。自動化を開いて、止めるか版を切り替えてください",
+      "project-gone": "このプロジェクトはもう使っていないので、この変更は戻せません",
+      "catalog-conflict": "今のチェック一覧と合わないので、戻せません。チェック一覧で直してください",
+      "files": "ファイルの変更は、ここからは戻せません。ファイルを直してください",
+      "folder": "フォルダの変更は、ここからは戻せません。チェック一覧で直してください",
+      "settings": "この設定の変更は、ここからは戻せません。設定の画面で直してください",
+      "unchanged": "今の設定は、この変更の前と同じです"
     }
   },
   "git": {
@@ -316,8 +331,8 @@
     "git_other": "PR・コミット {{count}}件"
   },
   "line": {
-    "policyOf": "{{name}} の方針",
-    "modelOf": "{{name}}のモデル",
+    "policyOf": "{{name}}の方針",
+    "modelOf": "モデル: {{name}}",
     "unread": "未読",
     "from": {
       "created": "作成元",
@@ -364,7 +379,7 @@
       "file": "このファイルの変更を表示しない",
       "folder": "このスキルの変更を表示しない"
     },
-    "done": "{{name}} の変更を表示しないようにしました",
+    "done": "{{name}} を「{{place}}」の「{{setting}}」に追加しました",
     "undo": "元に戻す",
     "unsaved": {
       "changed": "ほかの場所で先に変更されたため、入力した内容はまだ保存されていません。",
@@ -376,5 +391,10 @@
     "savedNow": "現在保存されている内容",
     "savedEmpty": "何も書かれていません",
     "takeSaved": "入力を破棄して、保存されている内容に戻す"
+  },
+  "versionHelp": {
+    "about": "「{{name}}」の説明",
+    "savedVersion": "最後に保存した版です。稼働版に切り替えるまで、実行には使いません。",
+    "liveVersion": "実行に使っている版です。"
   }
 }

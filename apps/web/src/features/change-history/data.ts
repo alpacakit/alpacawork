@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
-import { api, changeExclusionsKey, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
+import { api, changeDetailKey, changeExclusionsKey, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
 import { offerBack } from "@/lib/notify";
@@ -240,7 +240,7 @@ export function useTaskChangeVersion(task: string) {
 export function useChangeHistoryDetails(seqs: readonly number[]) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
-    queryKey: ["change-history-detail", root, seqs] as const,
+    queryKey: [...changeDetailKey, root, seqs] as const,
     enabled: Boolean(root),
     // Whoever looked an entry up to place it hands it to the detail, which asks for the same.
     staleTime: 1000,
@@ -407,11 +407,9 @@ export function useRestoreApply() {
         throw error;
       }
     },
+    // The change history itself is read again on the server's word, as on every other screen.
     onSuccess: () => {
       for (const prefix of [
-        ...changeHistoryKey,
-        ...changeFilesKey,
-        "change-history-detail",
         "automations",
         "automation",
         "check-catalog",

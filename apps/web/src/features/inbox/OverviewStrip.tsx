@@ -15,7 +15,7 @@ import { useLiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { formatBadgeCount } from "./badge-count";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { useOnlyThisTask } from "./OnlyThisTask";
+import { useOnlyThisTask } from "./only-this-task";
 import { groupOfCard } from "./overview-layout";
 import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";

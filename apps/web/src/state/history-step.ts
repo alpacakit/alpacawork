@@ -268,11 +268,13 @@ export function backInSettings() {
  */
 export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, afterUrl: URL,
   write?: Write, beforeDesk?: DeskStep, afterDesk?: DeskStep): boolean {
-  if (write) return write === "step";
+  if (write && write !== "open") return write === "step";
   const was = surfacesOf(beforeUrl.search), now = surfacesOf(afterUrl.search);
   const opened = now.length > was.length && sameStack(now.slice(0, was.length), was);
   const selectedTab = !!beforeDesk && !!afterDesk && beforeDesk.task === afterDesk.task
     && (slots.some(at => beforeDesk.shown[at] !== afterDesk.shown[at]) || beforeDesk.maximized !== afterDesk.maximized);
   const moved = selectedTab || stepMoved(before, after);
-  return opened || moved;
+  // What stood over the task it leads to has gone (a phone's panel), or another tab is in front (a desk of one column).
+  const uncovered = write === "open" && (!sameStack(was, now) || beforeDesk?.front !== afterDesk?.front);
+  return opened || moved || uncovered;
 }
