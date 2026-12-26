@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { BottomSheetFrame, SheetGrip, useBottomSheet, type SheetControl } from "@/components/ui/bottom-sheet";
 import { usePageFlag } from "@/features/inbox/inbox-page";
@@ -33,7 +33,7 @@ export function TaskSheet({ whole, onWhole, onClose, rising, on = true, children
   }, [height, whole, on]);
   const control = useMemo(() => on ? { frame, grip, toggleWhole, whole } : null, [on, frame, grip, toggleWhole, whole]);
   return <SheetControlContext value={control}>
-    <BottomSheetFrame ref={frame} whole={whole} on={on} data-task-sheet={on ? "" : undefined} style={on ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))" } : undefined}>{children}</BottomSheetFrame>
+    <BottomSheetFrame ref={frame} whole={whole} on={on} data-task-sheet={on ? "" : undefined} style={on ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))", ...(height !== null && { "--sheet-rest": `${height}px` }) } as CSSProperties : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 
