@@ -480,7 +480,8 @@ function MeasureRead({ taskId }: { taskId: string | null }) {
 function ReaderSitting({ card, taskId, byHand }: { card: ReaderCard | null; taskId: string | undefined; byHand: boolean }) {
   // A card opened on a row of Your turn or Hold goes on through that shelf's questions, as the home list sections them.
   const section = useHomeList().rows.find((row) => row.taskId === taskId)?.section;
-  const shelf: Shelf | null = section === "review" || section === "held" ? section : null;
+  // What stopped stands among the waiting rows (listedSections).
+  const shelf: Shelf | null = section === "error" ? "review" : section === "review" || section === "held" ? section : null;
   const order = useReaderShelf(card, shelf);
   useMoveOn(order.waiting);
   useReaderReads();

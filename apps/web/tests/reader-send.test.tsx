@@ -92,7 +92,7 @@ test('a submitted swipe keeps its preview fact after live geometry is released',
   document.body.append(card);
   onTestFinished(() => { window.dispatchEvent(new Event('pagehide')); card.remove(); });
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null,
-    finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+    finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} }) as unknown as Animation);
   const accept = captureReaderSend(choose('Q1', 1), tasks, 'preview');
   card.removeAttribute('data-carried'); // The pointer ended before async preflight/receipt retired its card.
   expect(accept()).toBe(true);
