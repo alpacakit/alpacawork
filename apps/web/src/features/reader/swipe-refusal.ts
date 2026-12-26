@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
+import { ringAsked } from "@/lib/asked-ring";
 import { scrollMotion } from "@/lib/motion";
 import { notify, useToasts } from "@/lib/notify";
 import type { MissingAnswer } from "@/features/coordinator/reader-send";
@@ -11,8 +12,7 @@ import type { MissingAnswer } from "@/features/coordinator/reader-send";
  * need not say it again. One at a time: a later swipe takes over.
  */
 export const useAskedChoice = create<{ asked: MissingAnswer & { at: number; said: boolean } | null }>(() => ({ asked: null }));
-const SAYS_MS = 3000, RING_MS = 1600, CLEAR_PX = 12;
-let ring: { group: HTMLElement; timer: number } | null = null;
+const SAYS_MS = 3000, CLEAR_PX = 12;
 let says: number | undefined;
 type Box = { top: number; bottom: number; left: number; right: number };
 /**
@@ -129,9 +129,7 @@ function askChoice(area: HTMLElement | null, missing: MissingAnswer, why: (reaso
   const words = why(reason);
   if (!area || !question || !group?.getClientRects().length) { tell(words, missing, true); return; }
   const said = tell(words, missing);
-  if (ring) { clearTimeout(ring.timer); delete ring.group.dataset.asked; void ring.group.offsetWidth; }
-  group.dataset.asked = "";
-  ring = { group, timer: window.setTimeout(() => { delete group.dataset.asked; ring = null; }, RING_MS) };
+  ringAsked(group);
   const asked = { ...missing, at: performance.now(), said };
   useAskedChoice.setState({ asked });
   clearTimeout(says);

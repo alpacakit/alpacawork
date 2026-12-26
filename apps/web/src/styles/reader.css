@@ -386,8 +386,8 @@
    * specificity and stands above, so contain: none wins. */
   [data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; contain: none; }
 
-  /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
-   * out; under reduced motion the ring stands still until it goes. */
+  /* Where a press or a right swipe leads when it waits on you first (ringAsked): ringed in the turn's ink for a moment,
+   * fading out; under reduced motion the ring stands still until it goes. */
   [data-asked] { border-radius: var(--radius-control); outline: 2px solid var(--turn); outline-offset: 4px; animation: asked 1.6s var(--ease-in) both; }
   @media (prefers-reduced-motion: reduce) { [data-asked] { animation: none; } }
   /* Where a reply's explicit move lands (the answer's words, or the sent words coming back): ringed quietly while it is
