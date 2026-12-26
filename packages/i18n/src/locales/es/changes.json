@@ -19,12 +19,12 @@
     "file": "Archivo"
   },
   "action": {
-    "created": "Añadido",
-    "updated": "Cambiado",
-    "removed": "Eliminado",
+    "created": "Creación",
+    "updated": "Actualización",
+    "removed": "Eliminación",
     "restored": "Cambio deshecho",
-    "activated": "Activado",
-    "deactivated": "Desactivado",
+    "activated": "Activación",
+    "deactivated": "Desactivación",
     "referenced": "Referenciado",
     "committed": "Confirmado",
     "merged": "Fusionado",
@@ -80,8 +80,8 @@
     "coordinator": "el coordinador",
     "run": "un agente",
     "automation": "una automatización",
-    "deploy": "una actualización de alpacawork",
-    "more": "+{{others}} más"
+    "more": "+{{others}} más",
+    "moreChanged": "+{{others}} más lo cambiaron"
   },
   "actor": {
     "unknown": "Origen desconocido",
@@ -89,6 +89,7 @@
     "run": "Agente",
     "coordinator": "Coordinador",
     "automation": "Automatización",
+    "system": "La app (automático)",
     "deploy": "Actualización de alpacawork"
   },
   "day": {
@@ -153,11 +154,11 @@
     "body": "Los cambios en comprobaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
     "filteredBody": "Se buscó en títulos, ID, nombres de tareas y ramas.",
-    "task": "Aún no hay cambios registrados en esta tarea ni en sus subtareas"
+    "task": "No hay cambios vinculados a esta tarea.",
+    "taskGroup": "No hay cambios de {{name}} vinculados a esta tarea."
   },
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
-    "actor": "Origen",
     "id": "ID",
     "project": "Proyecto",
     "liveVersion": "Versión activa: {{version}}",
@@ -168,17 +169,18 @@
     "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
     "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
     "reason": "Motivo del cambio",
-    "systemReason": "El sistema actualizó esta configuración",
+    "systemReason": "La app lo cambió automáticamente",
     "systemReasons": {
-      "seed_model_recommendations": "Se añadió la configuración de modelos recomendada",
-      "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
-      "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
+      "seed_model_recommendations": "La app incluye ajustes recomendados",
+      "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
+      "program_contract_changed": "Cambió el contrato de automatización",
       "program_disabled": "El programa de automatización solicitó detenerse",
-      "ai_unavailable": "Se detuvo porque la IA no estaba disponible",
-      "builtin_install": "Se añadió una automatización integrada",
-      "builtin_update": "Se actualizó una automatización integrada a una nueva versión",
-      "builtin_enable": "Se activó una automatización integrada",
-      "auto_apply_edit": "Se aplicó automáticamente sin revisión"
+      "ai_unavailable": "La IA no estaba disponible",
+      "builtin_install": "Viene incluida en la app",
+      "builtin_update": "Se actualizó el valor predeterminado",
+      "builtin_language": "Cambió el idioma de la interfaz",
+      "builtin_enable": "Está activada de forma predeterminada",
+      "auto_apply_edit": "Las versiones nuevas se aplican sin revisión"
     },
     "reasonEmpty": "Sin registrar",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
@@ -194,7 +196,6 @@
     "openOnGitHub": "Abrir en GitHub",
     "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
-    "at": "Hora",
     "day": "Todo el día",
     "updates": "Cambios",
     "filesFailed": "No se pudieron cargar las diferencias",
@@ -274,6 +275,8 @@
     }
   },
   "git": {
+    "besides": "y {{refs}}",
+    "commit": "Commit {{id}}",
     "pulls_one": "{{count}} PR",
     "pulls_many": "{{count}} PR",
     "pulls_other": "{{count}} PR",
@@ -282,10 +285,21 @@
     "commits_other": "{{count}} commits",
     "summary_one": "{{count}} cambio de Git",
     "summary_many": "{{count}} cambios de Git",
-    "summary_other": "{{count}} cambios de Git"
+    "summary_other": "{{count}} cambios de Git",
+    "thing": {
+      "pull": "PR",
+      "commit": "commit"
+    },
+    "did": {
+      "created": "Creación de {{thing}}",
+      "merged": "Fusión de {{thing}}",
+      "referenced": "Referencia a {{thing}}",
+      "committed": "Adición de {{thing}}",
+      "uncommitted": "Cambios sin commit",
+      "changing": "Cambios sin commit en curso"
+    }
   },
   "live": {
-    "changing": "Cambiando",
     "files_one": "{{count}} archivo",
     "files_many": "{{count}} archivos",
     "files_other": "{{count}} archivos"
@@ -332,7 +346,8 @@
     "autosave": "Los cambios se guardan al hacerlos."
   },
   "card": {
-    "empty": "Sin cambios",
+    "all": "Ver todo",
+    "empty": "No hay cambios.",
     "more_one": "{{count}} más",
     "more_many": "{{count}} más",
     "more_other": "{{count}} más",
@@ -342,18 +357,38 @@
   },
   "line": {
     "policyOf": "Política de {{name}}",
-    "modelOf": "Modelos de {{name}}",
-    "removed": "Eliminado",
-    "added": "Añadido",
-    "changed": "Cambiado",
-    "pull": "PR",
-    "commit": "Commit",
-    "model": "Modelos",
+    "modelOf": "Modelos: {{name}}",
     "unread": "Sin leer",
-    "told": "<did/> por <who/>",
-    "times_one": "{{count}} vez",
-    "times_many": "{{count}} veces",
-    "times_other": "{{count}} veces"
+    "from": {
+      "created": "Creado por",
+      "updated": "Actualizado por",
+      "removed": "Eliminado por",
+      "changed": "Cambiado por",
+      "reason": "Motivo"
+    },
+    "globalPolicy": "Global",
+    "thing": {
+      "check": "comprobación",
+      "checkFolder": "carpeta de comprobaciones",
+      "automation": "automatización",
+      "policy": "política",
+      "model-rule": "reglas de modelos",
+      "automation-approval": "revisión de automatizaciones",
+      "skill": "skill",
+      "file": "archivo"
+    },
+    "what": {
+      "created": "Creación de {{thing}}",
+      "updated": "Actualización de {{thing}}",
+      "removed": "Eliminación de {{thing}}",
+      "restored": "Cambio deshecho en {{thing}}",
+      "activated": "Activación de {{thing}}",
+      "deactivated": "Desactivación de {{thing}}",
+      "changing": "Actualizando {{thing}}"
+    },
+    "times_one": "{{count}} cambio",
+    "times_many": "{{count}} cambios",
+    "times_other": "{{count}} cambios"
   },
   "openScreen": "Abrir la pantalla del historial de cambios",
   "exclusions": {

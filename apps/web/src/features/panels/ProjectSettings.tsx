@@ -3,21 +3,19 @@ import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
-import { Message } from "@/components/ui/message";
-import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
-import { policyChanged as isPolicyChanged, usePolicies, type PolicyNotSaved } from "@/data/policies";
-import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
+import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
+import { useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
@@ -25,13 +23,14 @@ import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
-import { ancestorsOf } from "@/domain/tasks";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
+import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
+import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
 import { ProjectBehaviorRows, ProjectNotificationRows, scopedFieldId, useScopedSettingName } from "./ScopedSettings";
-import { draftSummary, unreadableLimits, type ProjectDraft } from "./settings-draft";
+import { unreadableLimits, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
 import { useProjectSave, type Project } from "./use-project-save";
 
@@ -81,9 +80,15 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const failed = base === null ? [query, tasksSchema, scopedQuery, policiesQuery].filter((read) => read.isError) : [];
   // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
   if (tab === "models" && (failed.length || base === null || !task)) return null;
-  if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
+  if (failed.length) return <SettingFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
-  if (base === null || !task) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>;
+  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
+  if (base === null || !task) return tab !== "basic" ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
+    : <div className="py-1">
+      <SettingPlaceholder className="mb-6"><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
+      {[{ id: "project-policy-heading", title: t("project.policy"), note: t("project.policyNote") }, fieldsHeading].map(heading =>
+        <SettingSection key={heading.id} {...heading} spaced><SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder></SettingSection>)}
+    </div>;
 
   const parent = projects.find(({ id }) => id === project.parentId);
   const fields = draft.fields ?? [];
@@ -105,7 +110,6 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
     onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
     {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
   </Button>;
-  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
   return <FormProvider {...form}>
     {/* Basic stays mounted while another tab is shown, so its fields keep what was typed and a refusal finds them. */}
     <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
@@ -120,19 +124,19 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
-        <SettingRow id="project-parent-shown" group label={t("project.parent")} layout="field">
+        <SettingRow id="project-parent-shown" group label={t("project.parent")} hint={t("project.parentHint")} layout="field">
           <span id="project-parent-shown" className="block text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @min-[32rem]/setting-list:text-end">
             {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
         </SettingRow>
         <ProjectLocationRow project={project} projects={projects} />
       </SettingList>
-      <div className="mt-8" />
-      <ProjectPolicySection project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
+      <div className="mt-6" />
+      <ProjectPolicySection row={{ opened: focus === "policy" }} project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
         : <SettingSection {...fieldsHeading} spaced>
-          {catalog.isError ? <ReadFailure what={t("fields.loadError")} error={catalog.error} retry={() => void catalog.refetch()} />
+          {catalog.isError ? <SettingFailure what={t("fields.loadError")} error={catalog.error} retry={() => void catalog.refetch()} />
             : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={4} /></SettingPlaceholder>}
         </SettingSection>}
       </fieldset>
@@ -140,12 +144,12 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         onArchived={onArchived} />
     </div>
     </TabsContent>
-    <TabsContent value="notifications">
+    {tab === "notifications" && <TabsContent value="notifications" forceMount>
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectNotificationRows {...scopedRows} /></fieldset>
-    </TabsContent>
-    <TabsContent value="behavior">
+    </TabsContent>}
+    {tab === "behavior" && <TabsContent value="behavior" forceMount>
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
-    </TabsContent>
+    </TabsContent>}
     {actions && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={fix || status}
@@ -175,9 +179,9 @@ export function ProjectNameRow({ preview, stacked = false }: { preview?: string;
 function ProjectAliasRow() {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
-  return <SettingRow id="project-alias" layout="drop" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
+  return <SettingRow id="project-alias" layout="field" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
     <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
-      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" {...register("alias")} />
+      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} {...register("alias")} />
   </SettingRow>;
 }
 
@@ -206,7 +210,7 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
   const inherited = inheritedLocation(projects, project);
   // The label stays by the field while the folder list below it is open.
   return <SettingRow id="project-location" label={t("project.cwd")} layout={stacked ? "stack" : "field"} className="items-start"
-    hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot", { path: root }))} error={errors.cwd?.message}>
+    hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot"))} error={errors.cwd?.message}>
     <div className="min-w-0">
       <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
     </div>
@@ -214,26 +218,27 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
 }
 
 /** One free text: what to write is the person's own; the example only suggests what helps (how to work, what not to do). */
-export function ProjectPolicySection({ project, projects, note, unread, problem, onProblemSettled, short = false }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
+export function ProjectPolicySection({ project, projects, note, unread, problem, onProblemSettled, row }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
   /** Why the last save left the policy unsaved, until the policy saved elsewhere is taken in its place. */
   problem: PolicyNotSaved | null; onProblemSettled: () => void;
   /** Where it is read before the project has any inside it (setup), a note that names only this project's agents. */
   note?: string;
-  /** Setup's panel, which is short: the box starts lower. */
-  short?: boolean }) {
+  /** Where the policy is one of many settings, its box stands in a row that opens (from the start with `opened`). */
+  row?: { opened: boolean } }) {
   const { t } = useTranslation("panels");
   const { control, register, resetField } = useFormContext<ProjectDraft>();
   const policy = useWatch({ control, name: "policy" }) ?? "";
-  return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
-    {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
-    <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}
-      description={<>{t("project.policyVsAgentsMd.detail")}</>} />
+  const editor = <>
     <PolicyEditor key={unread === undefined ? "draft" : "unread"} id="project-policy" project={project.id} aria-labelledby="project-policy-heading"
       length={unread === undefined ? [...policy].length : null}
       problem={problem ?? undefined} onTakeSaved={() => { resetField("policy"); onProblemSettled(); }}
-      placeholder={unread ?? t("project.policyExample")} className={short ? "min-h-40" : "min-h-56"}
+      placeholder={unread ?? t("project.policyExample")}
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
-    <InheritedLines project={project} projects={projects} />
+    <InheritedPolicies project={project} projects={projects} />
+  </>;
+  return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
+    <PolicyVersusAgentsMd />
+    {row ? <SettingList><PolicyRow name={t("project.policyText")} length={[...policy].length} opened={row.opened} problem={problem}>{editor}</PolicyRow></SettingList> : editor}
   </SettingSection>;
 }
 
@@ -246,35 +251,3 @@ export function locationAbove(projects: WorkspaceInfo["projects"], parent: strin
   for (let at = projects.find(({ id }) => id === parent); at; at = projects.find(({ id }) => id === at!.parentId)) if (at.cwd) return at.cwd;
   return null;
 }
-
-/** What else this project's agents are given, folded: the global policy, then what each project above passes on, the nearest last. */
-function InheritedLines({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
-  const { t } = useTranslation("panels");
-  const { policyOf } = usePolicies(project.id);
-  const above = ancestorsOf(projects, project).reverse(), shared = policyOf(null)?.text ?? "";
-  if (!above.length && !shared) return null;
-  return <Disclosure className="mt-2 text-sm" data-project-inherited swap="" rowClassName="touch-target-y text-muted" summary={t("project.inherited")}>
-    {shared && <div className="mt-2" data-project-inherited-from="global">
-      <p className="m-0">{t("settings.policy.global")}</p>
-      <InheritedPolicy text={shared} />
-    </div>}
-    {above.map((each) => <AncestorContext key={each.id} project={each} policy={policyOf(each.id)?.text ?? ""} />)}
-  </Disclosure>;
-}
-
-/** What one project above passes on, as its agents are given it: its summary on one line, then its policy. */
-function AncestorContext({ project, policy }: { project: Project; policy: string }) {
-  const { t } = useTranslation("panels");
-  const task = useTask(project.id);
-  const { detail, query } = useTaskView(task);
-  if (!detail) return query.isError ? <ReadFailure what={t("project.inheritedError", { title: project.title })} error={query.error} className="mt-2" retry={() => void query.refetch()} /> : <RegionSkeleton shape="text" />;
-  const summary = draftSummary(detail.values.values);
-  return <div className="mt-2" data-project-inherited-from={project.id}>
-    <p className="m-0">{project.title}<span className="ml-2 text-soft tabular-nums">{project.id}</span></p>
-    {summary.trim() && <p dir="auto" data-project-inherited-summary className="m-0 mt-1 text-muted [overflow-wrap:anywhere]">{summary}</p>}
-    {policy && <InheritedPolicy text={policy} />}
-  </div>;
-}
-
-const InheritedPolicy = ({ text }: { text: string }) =>
-  <p dir="auto" className="m-0 mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{text}</p>;

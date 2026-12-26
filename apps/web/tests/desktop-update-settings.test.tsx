@@ -21,7 +21,7 @@ beforeAll(async () => { startI18n(); await activateLocale("en"); });
 beforeEach(() => {
   const config = { hash: "a".repeat(64), limits: DEFAULT_LIMITS, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog() };
   const responses: Record<string, unknown> = {
-    "/api/update/status": { kind: "managed", phase: { kind: "current" }, automatic: true, checkOverdue: false, completion: null },
+    "/api/update/status": { kind: "managed", phase: { kind: "current" }, automatic: true, checkOverdue: false, checkedAt: null, completion: null },
     "/api/commands/config/get": config,
     "/api/commands/config/inspect": config,
     "/api/telemetry/status": { state: "blocked", blockedBy: "fixture", digest: null, id: null },
@@ -84,7 +84,7 @@ test("desktop settings share one update feed, and an early push wins over the pe
   expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
   expect(screen.getByText(`Server ${APP_VERSION}`)).toBeTruthy();
   expect(await within(server).findByRole("switch", { name: update("automaticServer") })).toBeTruthy();
-  expect(within(server).getByRole("heading", { name: update("page.targets"), level: 5 })).toBeTruthy();
+  expect(screen.getByRole("region", { name: update("page.targets") })).toBeTruthy();
 
   emit({ ...installed, phase: ready });
   await act(async () => initial.resolve(installed));

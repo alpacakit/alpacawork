@@ -170,7 +170,7 @@ export type LimitItem = { key: string; label: string; value: string };
 
 /**
  * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
- * and AI call limits are immediately distinguishable and no configured setting is silently omitted.
+ * and AI call limits are immediately distinguishable; one that changes nothing (no wait, the screen's own zone) is left out.
  */
 export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   const { limits } = facts;
@@ -183,13 +183,14 @@ export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   items.push({ key: "tasksPerRun", label: t("limits.label.tasksPerRun"),
     value: limits.tasksPerRun > 0 ? t("limits.tasksPerRun", { count: limits.tasksPerRun }) : t("limits.tasksPerRunZero") });
   items.push({ key: "timeoutMinutes", label: t("limits.label.timeout"), value: minutesText(t, limits.timeoutMinutes) });
-  items.push({ key: "waitForPrevious", label: t("limits.label.overlap"),
-    value: limits.waitForPrevious ? t("limits.waitsForPrevious") : t("limits.noWaitForPrevious") });
+  if (limits.waitForPrevious)
+    items.push({ key: "waitForPrevious", label: t("limits.label.overlap"), value: t("limits.waitsForPrevious") });
   if (limits.cooldownMinutes > 0)
     items.push({ key: "cooldownMinutes", label: t("limits.label.cooldown"), value: t("limits.cooldown", { span: minutesText(t, limits.cooldownMinutes) }) });
   if (limits.until)
     items.push({ key: "until", label: t("limits.label.until"), value: t("limits.until", { date: limits.until }) });
-  if (limits.timezone)
+  // The screen's own zone goes without saying; another one is also said beside the schedule's times.
+  if (limits.timezone && limits.timezone !== screenZone())
     items.push({ key: "timezone", label: t("limits.label.timezone"), value: limits.timezone });
   return items;
 }
@@ -264,11 +265,14 @@ export function reasonText(t: T, run: Pick<Run, "reasonKind" | "reasonText"> & {
     return t("runs.reason.answered", { status: run.httpStatus });
   // That the program failed says nothing a person can act on: what it wrote itself says why (the server keeps it as
   // the run's reason); a failure the server names (the AI unavailable, the time limit) is said in the screen's words.
-  if (run.reasonKind && GENERAL_FAILURES.has(run.reasonKind)) return run.error?.message || run.reasonText || t("runs.reason.other");
+  if (programFailed(run)) return run.error?.message || run.reasonText || t("runs.reason.other");
   const code = run.error?.code;
   return (run.reasonKind && reasonWords(t, run.reasonKind)) || (code && reasonWords(t, code)) || run.reasonText || run.error?.message || (run.reasonKind ? t("runs.reason.other") : null);
 }
 const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
+/** Whether the program itself failed, so its reason is what it wrote rather than words of the screen's. */
+export const programFailed = (run: Pick<Run, "reasonKind"> & { httpStatus?: number | null }) =>
+  run.httpStatus == null && !!run.reasonKind && GENERAL_FAILURES.has(run.reasonKind);
 
 /** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
 export function reasonWords(t: T, kind: string): string | null {

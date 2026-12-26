@@ -144,7 +144,7 @@ const PhoneCoordinatorSkeleton = memo(function PhoneCoordinatorSkeleton() {
         COORDINATOR_VIEWPORT_FADE,
       )}
     >
-      <div className="mb-2 flex h-9 items-center">
+      <div className="absolute bottom-full mb-2 flex h-9 items-center">
         <div className={COORDINATOR_PILL_FRAME}>
           <SkeletonBar className="size-4 rounded-mark" />
           <SkeletonBar className="h-3 w-16" />

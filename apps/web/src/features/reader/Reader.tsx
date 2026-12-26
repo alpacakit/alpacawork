@@ -101,7 +101,7 @@ export function Reader({ mode, chrome = "history", inline, children, deskHistory
   const sheet = mode === "sheet";
   return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
     {automation
-      ? <ReaderFrame sheet={sheet} whole={whole}><LazyAutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>
+      ? <ReaderFrame sheet={sheet} whole={whole}><LazyAutomationWindow id={automation} mode={mode} /></ReaderFrame>
       : <TaskReader mode={mode} chrome={chrome} inline={inline} deskHistory={deskHistory} taskTab={taskTab} />}
     {children}
   </div>;

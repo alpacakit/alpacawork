@@ -87,7 +87,7 @@
     "diagnostics": "查看状态",
     "hostCpu": "CPU {{value}}",
     "hostDisk": "磁盘可用 {{value}}",
-    "hostMemory": "内存可用 {{value}}",
+    "hostMemory": "内存 {{value}}",
     "hostMinutes_other": "{{count}} 分钟",
     "hostOpen": "查看",
     "hostTight": "电脑负载过高",

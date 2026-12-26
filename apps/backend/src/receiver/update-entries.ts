@@ -3,7 +3,7 @@ import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParame
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { z } from 'zod';
 import { updateReviewSchema } from '@alpacawork/contract';
-import { parseInput } from '@alpacawork/core';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { requireRoot, withAct, type Context } from '../entries.js';
 import { reviewUpdate, confirmAndStartUpdate, cancelUpdate, setAutomaticUpdates } from '../release/update-operation.js';
 import { idSchema } from '../release/npm-records.js';
@@ -41,7 +41,8 @@ export const updateNode = defineEntryNode({ name: 'update', description: 'Check,
     return status(workspace, context);
   }),
   entry('check', [], 'POST', async (workspace, _input, context) => {
-    await context.checkForUpdates!();
+    if (!await context.checkForUpdates!()) throw new Problem(PROBLEM_CODE.unstable, 'Could not check for a newer version', undefined,
+      { reason: { kind: 'update_refused', reason: 'check_unanswered' } });
     return status(workspace, context);
   }, 'update.check', 'lifecycle'),
   entry('cancel', [parameter('opId')], 'POST', (workspace, input) => cancelUpdate(workspace, input.opId)),

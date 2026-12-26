@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { deviceValue, jsonCodec } from "@/lib/device-storage";
 
-/** The Overview's cards, in the order they stand until the reader moves one: what a task is most often opened for first. */
-const OVERVIEW_CARDS = ["artifacts", "checklist", "automations", "family", "context", "changes", "stats", "dependencies", "policy"] as const;
+/** The Overview's cards, in the order they stand until the reader moves one: what a task has made, then what runs for it, then the rest. */
+const OVERVIEW_CARDS = ["artifacts", "automations", "family", "checklist", "context", "changes", "stats", "dependencies", "policy"] as const;
 export type TaskCardKey = typeof OVERVIEW_CARDS[number];
 /** A task's own card, or the card of one group of the change history. */
 export type InboxSectionKey = TaskCardKey | `group-${number}`;

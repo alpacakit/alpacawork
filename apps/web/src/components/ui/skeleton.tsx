@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
@@ -452,6 +452,14 @@ export function useWaitFrom() {
   return useState(ask)[0];
 }
 
+/** The place an opened tab stands in (OpenedPlace): told of a wait in it, it keeps what it showed until what is returned is called. */
+export const OpeningWait = createContext<(() => () => void) | undefined>(undefined);
+/** Something drawn here is still waited for (`pending`), so what it stands in is not yet whole. A placeholder says so itself. */
+export function useHoldsOpening(pending: boolean) {
+  const wait = useContext(OpeningWait);
+  useLayoutEffect(() => pending ? wait?.() : undefined, [pending, wait]);
+}
+
 /**
  * What a region shows while `Loadable` waits for its data: the region's shape in pale blocks. The box it sits in
  * (the detail panel's window) comes from `className` when the region draws it itself once loaded.
@@ -465,6 +473,7 @@ export function RegionSkeleton({ shape, rows, className, waitFrom, standing }: {
   standing?: boolean;
 }) {
   const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
+  useHoldsOpening(true);
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);

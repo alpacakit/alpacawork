@@ -29,7 +29,7 @@
 | `run` | 必須 | 自動化の本処理を行う関数 |
 
 - `config` は静的に解析されるため、外部変数の参照や関数呼び出しではなくリテラルで書きます。
-- `condition` と `run` の直前には JSDoc コメント（`/** ... */`）が必須です。1 行目の要約は 1〜80 文字（日本語可）で、画面の「概要」タブに表示されます。JSDoc 内で使えるタグは `@param`、`@returns`（1 つまで）、`@throws` のみです。
+- `condition` と `run` の直前には JSDoc コメント（`/** ... */`）が必須です。1 行目の要約は 1〜80 文字（日本語可）で、画面の「内容」タブに表示されます。JSDoc 内で使えるタグは `@param`、`@returns`（1 つまで）、`@throws` のみです。
 - `ConditionHandler<typeof config>` と `RunHandler<typeof config>` を付けると、第 1 引数 `event` が `config.on` に合わせた型に絞り込まれます。
 
 ```ts

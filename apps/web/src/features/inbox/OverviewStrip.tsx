@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CHECK_MARK } from "@/components/ui/check-look";
 import { Icon } from "@/components/ui/icon";
 import { workTimeWords } from "@/domain/work-time-words";
+import { isFailing } from "@/features/automations/attention";
 import { useAutomationsBeside } from "@/features/automations/data";
 import { useChangeHistorySummary, useTaskChangeVersion } from "@/features/change-history/data";
 import { historyLines, isUnread } from "@/features/change-history/grouping";
@@ -43,12 +44,12 @@ function StatsButton(props: StripButtonProps) {
   const { t } = useTranslation("tree"), { i18n } = useTranslation();
   const stats = useTaskRunStats(props.task, "self").query.data?.stats;
   const ms = useLiveWorkTime(stats?.ms ?? 0, stats?.runningSince ?? NEVER);
-  return <StripButton {...props} figure={stats && { value: shortWorkTime(ms, i18n.language), says: [{ of: "text", text: workTimeWords(ms, t) }] }} />;
+  return <StripButton {...props} figure={stats && { value: shortWorkTime(ms, i18n.language, t), says: [{ of: "text", text: workTimeWords(ms, t) }] }} />;
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { latestRuns } = useAutomationsBeside(props.task, useOnlyThisTask("automations"));
-  return <StripButton {...props} figure={latestRuns && runFigure(latestRuns)} />;
+  const { automations, latestRuns } = useAutomationsBeside(props.task, useOnlyThisTask("automations"));
+  return <StripButton {...props} figure={automations && latestRuns && runFigure(latestRuns, automations.filter(isFailing).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {

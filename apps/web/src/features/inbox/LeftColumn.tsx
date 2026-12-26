@@ -119,7 +119,7 @@ function useSecondaryViewItems(): { items: SecondaryViewItem[]; attention: numbe
     },
     {
       id: "automations",
-      icon: "play",
+      icon: "automation",
       name: automationsName,
       label: attention ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : automationsName,
       pressed: face === "automations" && !settingsOpen,

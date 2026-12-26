@@ -107,7 +107,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     dataForSeed,
     listOf([automation({ id: "auto-1", name: "Nightly sync" })]),
   );
-  seedAllRuns(dataForSeed, "latest=3", [automationRun(1, { automationId: "auto-1", state: "done" })]);
+  seedAllRuns(dataForSeed, "latest=50", [automationRun(1, { automationId: "auto-1", state: "done" })]);
 
   useViewStore.setState((state) => ({
     selected: "T1",
@@ -302,7 +302,7 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   );
   const rail = () => [...container.querySelectorAll("[data-inbox-right-strip-widgets] button")];
   const icons = rail().length;
-  expect(rail()[0]?.textContent).toBe("2/3");
+  expect(rail().map((icon) => icon.textContent)).toContain("2/3");
 
   act(() => select("T2"));
   expect(rail()).toHaveLength(icons);
@@ -313,7 +313,7 @@ test("switching tasks keeps the rail's icons in place without the figures of the
 
   // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only its own figures, the cards of the whole app and the policy of its project.
   refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
-  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["play", "changeHistory", "activity", "compass"]));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["automation", "changeHistory", "activity", "compass"]));
   vi.restoreAllMocks();
 });
 

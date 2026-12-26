@@ -212,7 +212,7 @@ test("automation-created rows show a play-marked badge in the row's trailing met
   const wideAuto = wide.container.querySelector('[data-row="T2"] [data-inbox-row-meta] [data-made-by="A12"]')!;
   const wideTrial = wide.container.querySelector('[data-row="T3"] [data-inbox-row-meta] [data-made-by="A18"][data-made-by-trial]')!;
   expect(wideAuto).toBeTruthy();
-  expect(wideAuto.querySelector('[data-icon="play"]')).toBeTruthy();
+  expect(wideAuto.querySelector('[data-icon="automation"]')).toBeTruthy();
   expect(wideTrial).toBeTruthy();
   expect(wide.container.querySelector('[data-row="T4"] [data-made-by]')).toBeNull();
   fireEvent.click(wideAuto);

@@ -135,8 +135,8 @@
   /* Written in with the keyboard up, the settings take the foot's room too: their field and Save row need what is left. */
   :root[data-keyboard-up] [data-inbox="sheet"]:has([data-settings-column]:focus-within) [data-coordinator-card][data-coordinator-folded],
   [data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded] {
-    /* Travel with the fold row, including the part of the ground that extends above the input. */
-    transform: translateY(calc(100% + var(--coordinator-viewport-foot) + var(--coordinator-notice-room, 0px) + var(--foot-gap)));
+    /* Out of sight with the fade over the input. */
+    transform: translateY(calc(100% + var(--coordinator-viewport-foot) + var(--foot-gap)));
     transition-timing-function: var(--ease-in-out);
   }
   :root[data-keyboard-up] [data-inbox="sheet"]:has([data-settings-column]:focus-within) [data-coordinator-fold-row],

@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProjects, useWriteDisabled } from "@/data/queries";
-import { SETTINGS_TABS, settingsSurfaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TABS, settingsSurfaceKind, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 
 type Example = { label: string; words: string };
 type Guidance = { placeholder: string; examples: Example[] };
@@ -65,9 +65,8 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
   };
 }
 
-export function useSettingsGuidance() {
+export function useSettingsGuidance(dialog: OpenDialog | null) {
   const { t } = useTranslation("panels");
-  const dialog = useDialogStore(state => settingsSurfaceKind(state.dialog) ? state.dialog : null);
   const disabled = useWriteDisabled(), projects = useProjects();
   return disabled ? null : settingsGuidance(t, dialog, projects);
 }

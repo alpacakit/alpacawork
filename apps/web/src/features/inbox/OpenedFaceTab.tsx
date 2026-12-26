@@ -1,3 +1,4 @@
+import { OpenedPlace } from "@/components/ui/opened-place";
 import type { OpenAutomation } from "@/features/automations/place";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { navigate } from "@/lib/history";
@@ -12,9 +13,11 @@ import { closeDeskTab } from "./desk-tabs";
 export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
   const { id, ref } = entry;
   const close = () => closeDeskTab(desk, entry);
-  if (ref.kind === "automation-preview") return <AutomationPreview key={ref.id} automation={ref} close={close} />;
-  const beside = besideTab(besideAddress(ref));
-  return beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />;
+  const beside = ref.kind === "automation-preview" ? null : besideTab(besideAddress(ref));
+  return <OpenedPlace id={id} within={desk}>
+    {ref.kind === "automation-preview" ? <AutomationPreview key={id} automation={ref} close={close} />
+      : beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />}
+  </OpenedPlace>;
 }
 
 function AutomationPreview({ automation, close }: { automation: OpenAutomation; close: () => void }) {

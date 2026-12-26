@@ -57,11 +57,12 @@ export function presentUpdates({ status, reloadRequired, desktop }: {
   status: UpdateStatus | undefined;
   reloadRequired: boolean;
   desktop?: DesktopUpdateState | null;
-}): { mark: Mark | null; card: CardState; automatic: boolean | null; checkOverdue: boolean } {
+}): { mark: Mark | null; card: CardState; automatic: boolean | null; checkOverdue: boolean; checkedAt: string | null } {
   const managed = status?.kind === "managed" ? status : null;
   const phase = managed?.phase;
   const automatic = managed?.automatic ?? null;
   const checkOverdue = managed?.checkOverdue ?? false;
+  const checkedAt = managed?.checkedAt ?? null;
   let mark: Mark | null = null;
   let card: CardState = phase && phase.kind !== "available" && phase.kind !== "ready" ? phase : { kind: "current" };
 
@@ -85,5 +86,5 @@ export function presentUpdates({ status, reloadRequired, desktop }: {
     if (mark?.kind === "reload") card = { kind: "reload", version: managed?.completion?.version ?? null };
   }
   const desktopMark = desktop ? presentDesktopUpdate(desktop).mark : null;
-  return { mark: higherMark(mark, desktopMark), card, automatic, checkOverdue };
+  return { mark: higherMark(mark, desktopMark), card, automatic, checkOverdue, checkedAt };
 }

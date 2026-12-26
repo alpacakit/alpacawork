@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { SNIPPET_LIMITS, SNIPPET_MARK, searchSnippets, snippetKeySchema, snippetLine, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
 import { AiAddedMark, AiAddedNote } from '@/components/ui/ai-added-mark';
+import { useOpeningState } from '@/components/ui/opened-place';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
@@ -63,12 +64,14 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const query = useDraft(state => state.query), left = useDraft(state => state.left), example = useSnippetExample();
   const root = useRef<HTMLDivElement>(null);
   // Back from a snippet's page, the list is where it was left, or at what was saved: at that snippet, focused.
+  const shown = useOpeningState() === 'shown';
   useEffect(() => {
+    if (!shown) return;
     const row = left === null ? null : root.current?.querySelector<HTMLElement>(`[data-snippet="${CSS.escape(left)}"]`);
     row?.scrollIntoView({ block: 'center' });
     row?.focus({ preventScroll: true });
     useDraft.setState({ left: null });
-  }, []);
+  }, [shown]);
   const found = inUseOrder(searchSnippets(list, query)), categories = categoriesOf(list);
   // The new snippets that came into sight here are seen once the list closes, as in the input's list.
   const marks = useSnippetMarks();

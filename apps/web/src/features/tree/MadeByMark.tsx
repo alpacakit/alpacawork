@@ -28,7 +28,7 @@ export function MadeByMark({ task }: { task: Pick<Task, "madeBy"> }) {
           : "border-auto-badge-line bg-auto-badge text-auto",
       )}
     >
-      <TextMark><Icon name="play" className="size-3" /></TextMark>
+      <TextMark><Icon name="automation" className="size-3" /></TextMark>
       {t(trial ? "origin.trial" : "origin.chip")}
     </Tag>
   );

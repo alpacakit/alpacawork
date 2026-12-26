@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -82,4 +82,22 @@ test("a change in input preserves another selected tab", () => {
   expect(active()).toBe("Notifications");
   changePointer(false);
   expect(active()).toBe("Notifications");
+});
+
+test("settings already open and sent to a part of another tab take the focus there", async () => {
+  useDialogStore.getState().open("settings", { tab: "snippets" });
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" }));
+  await waitFor(() => expect(document.activeElement?.id).toBe("settings-notifications"));
+});
+
+test("a tab the keyboard reaches past the row's end is scrolled into view", () => {
+  useDialogStore.getState().open("settings", { tab: "general" });
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
+  const tab = screen.getByRole("tab", { name: "Resources" }), row = tab.closest<HTMLElement>("[role=tablist]")!;
+  vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 40));
+  vi.spyOn(tab, "getBoundingClientRect").mockReturnValue(new DOMRect(260, 0, 80, 36));
+  row.scrollLeft = 0;
+  act(() => tab.focus());
+  expect(row.scrollLeft).toBe(40);
 });
