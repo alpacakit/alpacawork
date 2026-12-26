@@ -160,7 +160,7 @@
     "actor": "Origem",
     "id": "ID",
     "project": "Projeto",
-    "liveVersion": "Em execução: {{version}}",
+    "liveVersion": "Versão ativa: {{version}}",
     "task": "Tarefa",
     "affectedProjects": "Projetos afetados: {{projects}}",
     "affected": "Afeta",
@@ -238,7 +238,7 @@
     "planFailed": "Não foi possível calcular o que desfazer",
     "nothingTitle": "Nada para desfazer",
     "nothingBody": "Esta seleção não tem alterações de configuração que possam ser desfeitas aqui.",
-    "itemsHeading": "Configurações do app no escopo",
+    "itemsHeading": "Configurações do app a desfazer",
     "current": "Atual",
     "afterRestore": "Depois de desfazer",
     "pointSelectHint": "Selecione as configurações que deseja desfazer. Alterações feitas por você e alterações menores começam desmarcadas.",
@@ -246,7 +246,7 @@
     "automationSavedOnlyNote": "Desfaz apenas a alteração da versão salva. A versão ativa ({{version}}) não muda.",
     "effect": {
       "removeTag": "Remove item",
-      "removeCheck": "Desfazer a criação remove esta verificação do catálogo. Os resultados de tarefas anteriores permanecem.",
+      "removeCheck": "Desfazer a criação remove esta verificação da lista de verificações. Os resultados de tarefas anteriores permanecem.",
       "removeAutomation": "Desfazer a criação exclui esta automação. As tarefas criadas por ela permanecem.",
       "clearPolicyTag": "Limpa a política",
       "clearPolicy": "Limpa o texto da política.",
@@ -276,7 +276,7 @@
     "statusHint": {
       "changed-later": "Há uma alteração mais recente para este item, por isso ele permanece inalterado.",
       "unsupported": "Este item foi removido ou não pode ser desfeito pelo app.",
-      "liveOnly": "Não é possível reverter a troca da versão ativa por aqui. Abra a automação para desativá-la ou trocar de versão.",
+      "liveOnly": "Não é possível desfazer a troca da versão ativa por aqui. Abra a automação para desativá-la ou trocar de versão.",
       "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída por aqui. Abra a automação para desativá-la primeiro."
     }
   },

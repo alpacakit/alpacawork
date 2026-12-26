@@ -11,7 +11,7 @@
     "when": "触发器",
     "specs": "输入和输出",
     "cliDetails": "CLI 调用方法",
-    "hookDetails": "接收 URL和调用方法",
+    "hookDetails": "接收 URL 和调用方法",
     "madeTasks_other": "创建的任务（{{count}} 个）",
     "ai": "AI",
     "stats": "累计运行"
@@ -345,7 +345,7 @@
       "not_found": "未找到目标",
       "off": "运行前已关闭",
       "other": "未能运行",
-      "previous_run_active": "上一次运行仍在进行中",
+      "previous_run_active": "当时上一次运行仍在进行中",
       "previous_task_active": "当时上一次的任务仍在进行中",
       "previous_task_failed": "当时上一次的任务处于失败状态",
       "program_contract_changed": "因 alpacawork 更新已无法运行",

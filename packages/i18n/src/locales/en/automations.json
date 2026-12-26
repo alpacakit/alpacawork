@@ -359,8 +359,8 @@
       "off": "Turned off before running",
       "other": "Could not run",
       "previous_run_active": "The previous run was still running",
-      "previous_task_active": "The previous run's task is still in progress",
-      "previous_task_failed": "The previous run's task is still failed",
+      "previous_task_active": "The previous run's task was still in progress",
+      "previous_task_failed": "The previous run's task was still failed",
       "program_contract_changed": "Incompatible after an alpacawork update",
       "program_failed": "The program exited with an error",
       "program_no_result": "The program finished without returning a result",
@@ -741,8 +741,8 @@
     "done": "Done",
     "tryExample": "Insert example",
     "steps": {
-      "create": "<b>Create automations in plain language from the input.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
-      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input so you can adjust the wording and send it.",
+      "create": "<b>Create automations in plain language from the input box.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
+      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input box so you can adjust the wording and send it.",
       "filters": "<b>Switch between List and History, and narrow down with filters.</b> Filter by trigger, condition, or action, and check results in History.",
       "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
       "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."

@@ -606,7 +606,7 @@
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
       "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
-      "pushStopped": "Quando uma tarefa for parada",
+      "pushStopped": "Quando uma tarefa é parada",
       "pushTiming": "Não perturbe",
       "quiet": "Horário de silêncio diário",
       "quietFrom": "Hora de início",

@@ -125,7 +125,7 @@
     "reattachFiles_other": "Reattach {{count}} attachments.",
     "reattachNamedFiles": "Reattach {{names}}.",
     "refused": "Not sent ({{reason}})",
-    "refusedKept": "Not sent ({{reason}}). It is still in the chat.",
+    "refusedKept": "Not sent ({{reason}}). It is still in the conversation.",
     "refusedRestored": "Not sent ({{reason}}). Moved back to the input box.",
     "removeContext": "Remove {{id}}",
     "removeTask": "Remove {{id}}",
@@ -336,7 +336,7 @@
     "shrink": "Make input shorter",
     "skillLimitReached": "This agent accepts one skill per message. Remove the selected skill to choose another.",
     "skillReasons": {
-      "invocation": "This agent cannot invoke skills by name from the input",
+      "invocation": "This agent cannot invoke skills by name from the input box",
       "launch": "Skill lists are not supported for this launch profile",
       "limit": "The skill list exceeds the read limit",
       "managed": "Organization skill settings cannot be verified",
@@ -551,7 +551,7 @@
       "pin": "Pin panel",
       "unpin": "Unpin"
     },
-    "emptyHint": "Select a task from the list to open it. Use the input below to message the coordinator anytime.",
+    "emptyHint": "Select a task from the list to open it. Use the input box below to message the coordinator anytime.",
     "chatHeightEdge": "Resize the conversation's height",
     "columnEdge": {
       "left": "Resize the list",

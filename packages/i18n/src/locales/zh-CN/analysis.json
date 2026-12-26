@@ -752,7 +752,7 @@
   "issues": {
     "share": "比例",
     "rework": "修改金额",
-    "weeks": "每周 NG 率",
+    "weeks": "NG 率趋势",
     "perInstruction": "合计 {{total}}（同一项目按每次指示各计一项）",
     "belowWhole": "以下内容不受筛选影响。",
     "reasonsWhole": "不受筛选影响。",

@@ -437,7 +437,7 @@
   "settings": {
     "ask": {
       "label": "Ejemplos",
-      "placeholder": "Pide o consulta cambios de configuración aquí cuando quieras",
+      "placeholder": "Consulta la configuración o pide cambios aquí cuando quieras",
       "ai": {
         "setup": {
           "label": "Consultar combinación de IA",

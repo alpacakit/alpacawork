@@ -510,7 +510,7 @@
       "openFailed": "Couldn't open connection settings. Try again."
     },
     "apps": {
-      "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
+      "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input box on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill's setup guide (references/setup.md: \"Connect\", and the part for this PC's OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
       "askReady": "Ready",
       "askTitle": "Create a URL for your phone",

@@ -228,7 +228,7 @@
     "planFailed": "Could not work out what to undo",
     "nothingTitle": "Nothing to undo",
     "nothingBody": "This selection has no app setting changes that can be undone here.",
-    "itemsHeading": "App settings in scope",
+    "itemsHeading": "App settings to undo",
     "current": "Current",
     "afterRestore": "After undoing",
     "pointSelectHint": "Select the settings to undo. Changes you made yourself and minor changes start unchecked.",
@@ -236,7 +236,7 @@
     "automationSavedOnlyNote": "Undoes the change to the saved version only. The running version ({{version}}) stays active.",
     "effect": {
       "removeTag": "Removes item",
-      "removeCheck": "Undoing creation removes this check from the catalog. Past task results stay.",
+      "removeCheck": "Undoing creation removes this check from the list of checks. Past task results stay.",
       "removeAutomation": "Undoing creation deletes this automation. Tasks it created stay.",
       "clearPolicyTag": "Clears policy",
       "clearPolicy": "Clears the policy text.",
