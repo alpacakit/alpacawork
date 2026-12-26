@@ -613,7 +613,8 @@
         "olderTurns": "Earlier turns",
         "loadOlder": "Load older turns",
         "earlier": "Earlier passed items",
-        "openCheck": "Open details for {{id}}"
+        "openCheck": "Open details for {{id}}",
+        "showInHistory": "Show this turn in History"
       },
       "taskOnly": "Task only",
       "taskOnlyBadge": "Task only",

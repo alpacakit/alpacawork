@@ -765,35 +765,39 @@ function EarlierChecks({
   );
 }
 
-function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
+function TurnSummaryRow({ row, says, focused, beside, fold }: {
   row: IndexedTurn;
   /** The turn's time the row says: when it began, or how long its checks took. */
   says: "began" | "took";
-  onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
-  open?: boolean;
-  /** Folded over an unread check. */
-  unread?: boolean;
+  /** Leaves its first line's end to a button that stands over it. */
+  beside: boolean;
+  /** Its checks fold under the row; a turn that checked nothing has none. */
+  fold?: {
+    open: boolean;
+    /** Folded over an unread check. */
+    unread: boolean;
+    onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  };
 }) {
   const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
-  const end = onClick && (
+  const end = fold && (
     <>
-      {unread && <span className="flex flex-none items-center"><NewDot aria-hidden="true" /><UnreadWord /></span>}
-      <span className={TURN_HEADER_END}>
-        {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
-      </span>
+      {fold.unread && <span className="flex flex-none items-center"><NewDot aria-hidden="true" /><UnreadWord /></span>}
+      <span className={TURN_HEADER_END}><DisclosureChevron open={fold.open} /></span>
     </>
   );
   const content = (
     <>
-      <TurnRowHead number={row.number} live={row.live} at={says === "began" ? row.from : null} title={title} quiet={!row.title} />
+      <TurnRowHead number={row.number} live={row.live} at={says === "began" ? row.from : null} title={title} quiet={!row.title} beside={beside} />
       <TurnCheckBand counts={countsOf(row.checks)} tookMs={says === "took" ? row.checks.tookMs : null} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );
-  if (!onClick) {
+  const here = { "data-turn-focused": focused || undefined, "aria-current": focused ? "location" as const : undefined };
+  if (!fold) {
     return (
-      <div data-turn-accordion-static={row.key} className={TURN_SUMMARY_ROW}>
+      <div data-turn-accordion-static={row.key} {...here} className={`${TURN_SUMMARY_ROW} data-[turn-focused]:bg-tint`}>
         {content}
       </div>
     );
@@ -801,12 +805,10 @@ function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
   return (
     <button
       type="button"
-      data-turn-index-row={open === undefined ? row.key : undefined}
-      data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
-      data-turn-focused={focused || undefined}
-      aria-current={focused ? "location" : undefined}
-      aria-expanded={open}
-      onClick={onClick}
+      data-turn-accordion-toggle={row.key}
+      {...here}
+      aria-expanded={fold.open}
+      onClick={fold.onToggle}
       className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-press focus-inset narrow:min-h-11`}
     >
       {content}
@@ -814,31 +816,21 @@ function TurnSummaryRow({ row, says, onClick, focused, open, unread }: {
   );
 }
 
-function AccordionTurnRow({ row, open, unread, onToggle, onSelectItem }: {
-  row: IndexedTurn;
-  open: boolean;
-  unread?: Unread;
-  onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onSelectItem: OpenCheck;
-}) {
-  if (row.checks.total === 0) {
-    return <TurnSummaryRow row={row} says="took" />;
-  }
+/** Goes to the turn in History. It stands over the end of the turn row's first line, as a button cannot hold another. */
+function TurnJump({ onClick }: { onClick: () => void }) {
+  const { t } = useTurnWords();
+  const label = t("turns.checklist.turnView.showInHistory");
   return (
-    <>
-      <TurnSummaryRow row={row} says="took" onClick={onToggle} open={open} unread={!open && turnUnread(row, unread)} />
-      <DisclosureBody open={open}>
-        <div className={TURN_INDEX_DETAILS}>
-          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} unread={unread} showTook={row.checks.tookMs !== null} />
-        </div>
-      </DisclosureBody>
-    </>
+    <button type="button" data-turn-jump aria-label={label} title={label} onClick={onClick}
+      className="touch-target focus-inset absolute end-px top-2 inline-flex size-7 items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink active:bg-press">
+      <Icon name="history" className="size-3.5" />
+    </button>
   );
 }
 
 /**
- * Turn-by-turn checks for the turn list tab and the phone's details: `index` draws one summary row per turn, which jumps
- * to the turn in History; `accordion` expands each turn in place.
+ * Turn-by-turn checks, each turn's folded under its row. The `tab` is about the turns: it opens on one, shows all of its
+ * checks, and goes to a turn in History. The phone's `overview` starts folded and says how long the checks took.
  */
 export function TurnCheckIndexList({
   checklist,
@@ -856,7 +848,7 @@ export function TurnCheckIndexList({
 }: {
   checklist: TaskChecklistView | null | undefined;
   turns: readonly TurnBoundary[];
-  mode: "index" | "accordion";
+  mode: "tab" | "overview";
   taskId?: string;
   initialVisibleTurns?: number;
   hasOlderTurns?: boolean;
@@ -865,48 +857,50 @@ export function TurnCheckIndexList({
   unread?: Unread;
   onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
-  focusedTurn?: string | null;
+  focusedTurn?: string;
 }) {
   const { t } = useTurnWords();
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
-  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string> }>(() => ({
-    taskId,
-    keys: new Set(),
-  }));
-  if (openState.taskId !== taskId) {
-    setOpenState({ taskId, keys: new Set() });
+  // The tab opens on the turn it was asked for, or on the newest that checked anything.
+  const opensOn = mode === "tab" ? focusedTurn ?? visible.find(row => row.checks.total > 0)?.key : undefined;
+  const [folds, setFolds] = useState<{ taskId: string | undefined; opensOn: string | undefined; open: ReadonlySet<string> }>(
+    () => ({ taskId, opensOn, open: new Set(opensOn ? [opensOn] : []) }));
+  if (folds.taskId !== taskId || folds.opensOn !== opensOn) {
+    // Turns already open stay open, so the row just pressed keeps its place.
+    setFolds({ taskId, opensOn, open: new Set([...(folds.taskId === taskId ? folds.open : []), ...(opensOn ? [opensOn] : [])]) });
   }
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
-    setOpenState(current => {
-      const next = new Set(current.keys);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return { ...current, keys: next };
+    setFolds(current => {
+      const open = new Set(current.open);
+      if (!open.delete(key)) open.add(key);
+      return { ...current, open };
     });
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
+  const renderRow = (row: IndexedTurn) => {
+    const open = folds.open.has(row.key);
+    return (
+      <li key={row.key} data-turn-index-row={row.key} className="relative py-1">
+        <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
+          fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
+        {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}
+        {row.checks.total > 0 && (
+          <DisclosureBody open={open}>
+            <div className={TURN_INDEX_DETAILS}>
+              <TurnCheckList checks={row.checks} cap={mode === "tab" ? Infinity : 6} onSelectItem={onSelectItem} unread={unread}
+                showTook={mode === "overview" && row.checks.tookMs !== null} />
+            </div>
+          </DisclosureBody>
+        )}
+      </li>
+    );
+  };
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className="my-0 list-none p-0">
-      {rows.map(row => (
-        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
-          {mode === "index" ? (
-            <TurnSummaryRow row={row} says="began" focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
-          ) : (
-            <AccordionTurnRow
-              row={row}
-              open={openState.keys.has(row.key)}
-              unread={unread}
-              onToggle={event => toggleTurn(row.key, event)}
-              onSelectItem={onSelectItem}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+    <ul data-turn-index-list className="my-0 list-none p-0">{rows.map(renderRow)}</ul>
   );
   const footer = (
     <>

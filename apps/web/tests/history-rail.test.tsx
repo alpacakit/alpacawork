@@ -561,12 +561,12 @@ test.each(["desk", "maximized", "center", "one-column", "phone"] as const)(
       return originalScroll(target, block, landed);
     });
     onTestFinished(() => scrollReport.mockRestore());
-    const list = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
+    const list = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="tab"]');
 
     fireEvent.pointerDown(trigger);
     fireEvent.click(trigger);
     await waitFor(() => expect(list()).not.toBeNull());
-    expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+    expect(list()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D0");
     expect(head.getAttribute("aria-expanded")).toBe("false");
     if (mode === "maximized") {
       act(() => toggleDeskMaximize("right.top"));
@@ -582,28 +582,28 @@ test.each(["desk", "maximized", "center", "one-column", "phone"] as const)(
     if (mode === "maximized" || mode === "center" || mode === "one-column") {
       expect(report.closest("[hidden]")).not.toBeNull();
     }
-    fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"]')!);
+    fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"] [data-turn-jump]')!);
     await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
     expect(placements).toEqual([null]);
     expect(deskLayout.get().maximized).toBeNull();
     expect(head.getAttribute("aria-expanded")).toBe("true");
     expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
     if (mode === "desk" || mode === "maximized") {
-      expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+      expect(list()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D1");
     }
   });
 
 test("reopening the phone Turns tab highlights the turn reached in History and keeps its address", async () => {
   const { row } = await twoTurns({ surface: "phone" });
   const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]');
-  const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.getAttribute("data-turn-index-row");
+  const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row");
   const view = () => new URL(location.href).searchParams.get("view");
   act(() => jumpFromInboxTurns("T1", "D0"));
   expect(reopen()).toBeNull();
 
   fireEvent.click(row("E0").querySelector("[data-history-turn-trigger]")!);
   await waitFor(() => expect(current()).toBe("D0"));
-  fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"]')!);
+  fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"] [data-turn-jump]')!);
   await waitFor(() => expect(reopen()).not.toBeNull());
   await waitFor(() => expect(view()).toBeNull());
 
@@ -617,12 +617,12 @@ test("the shared Turns tab opens for zero checks and reuses the same tab for ano
   expect(row("before").textContent).toContain("What is this list for?");
   expect(reply("before").textContent).toContain("It shows the search results.");
   expect(row("before").closest("[data-turn]")?.querySelector("[data-turn-check-toggle], [data-turn-check-static]")).toBeNull();
-  const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
-  await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
+  const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="tab"]');
+  await waitFor(() => expect(tab()?.querySelectorAll("[data-turn-index-row]")).toHaveLength(2));
   expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");
   expect(tab()?.querySelector('[data-turn-index-row="D0"] [data-turn-tag="1"]')).not.toBeNull();
-  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+  expect(tab()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D0");
   act(() => openInboxTurns("T1", "D1"));
-  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+  expect(tab()?.querySelector('[aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row")).toBe("D1");
   expect(document.querySelectorAll('[data-desk-tab="turns"]')).toHaveLength(1);
 });

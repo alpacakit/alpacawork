@@ -219,13 +219,13 @@ for (const width of [1440, 320]) {
         await expect(listed.nth(offset).locator('[data-turn-check-counts]')).toBeVisible();
       }
       if (after || gaps.length) await expect(report).toHaveCount(0);
-      await listed.last().click();
+      await listed.last().locator('[data-turn-jump]').click();
       await atHistoryTop(report);
       if (after || gaps.length) await keepShot(page, `long-history-jump-${task}-${width}`);
       if (gaps.length) {
         await report.locator('[data-history-turn-trigger]').click();
-        await expect(listed.last()).toHaveAttribute('aria-current', 'location');
-        await listed.nth(1).click();
+        await expect(listed.last().locator('[aria-current="location"]')).toBeVisible();
+        await listed.nth(1).locator('[data-turn-jump]').click();
         const second = page.locator(`[data-report-key="log:${task}:${task}-result-2"]`);
         await atHistoryTop(second);
         await keepShot(page, `long-history-next-turn-${width}`);

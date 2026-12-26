@@ -544,7 +544,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
     <div ref={measureScrollGutter} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
       <div ref={list} data-reading-column="" className={COLUMN.body}>
         {hasTurns ? <TurnWordsScope>
-          <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"
+          <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="tab"
             focusedTurn={focusedTurn} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />

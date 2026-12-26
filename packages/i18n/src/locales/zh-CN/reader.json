@@ -592,7 +592,8 @@
         "olderTurns": "更早的回合",
         "loadOlder": "加载更早的回合",
         "earlier": "更早通过的项目",
-        "openCheck": "打开 {{id}} 的详情"
+        "openCheck": "打开 {{id}} 的详情",
+        "showInHistory": "在历史中查看此回合"
       },
       "taskOnly": "专用",
       "taskOnlyBadge": "仅用于本任务",
