@@ -264,10 +264,13 @@ function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMo
 
   if (!hasHistory) return "fold-views";
 
-  // Once the views are folded, `< >` stays wherever it fits beside the project's mark, and the name takes what room is
-  // left. Asking for the mark alone, whatever the name, keeps `< >` from folding again while the column widens.
-  const room = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
-  return room >= projectMarkOnlyWidth(spec) ? "fold-views" : "fold-all";
+  // The views folded, `< >` gives way only where that makes the name readable: the name says where the list is, and
+  // `< >` is still one press away in `⋯`. In a column too narrow for the name either way, `< >` uses the room.
+  const besideHistory = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
+  const withoutHistory = width - actionsTotalWidth("fold-all", "desktop", true, offline, limits, spec);
+  const nameNeed = overhead + minTextRoom;
+  if (besideHistory >= nameNeed) return "fold-views";
+  return withoutHistory < nameNeed && besideHistory >= projectMarkOnlyWidth(spec) ? "fold-views" : "fold-all";
 }
 
 function chooseStoppedForm(

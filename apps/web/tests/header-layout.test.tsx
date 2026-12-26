@@ -114,15 +114,21 @@ test("narrower desktop columns fold primary views first, then history, to preser
   expect(col240Hist.projectLabel).toBe("AC");
 });
 
-test("< > takes the room a folded project name leaves, and never folds again as the column widens", () => {
+test("< > gives way to the project name, and only where folding it makes the name readable", () => {
   const single = (fullWidth: number, shortWidth?: number) => ({
     kind: "single" as const, fullLabel: "Name", fullWidth, ...(shortWidth === undefined ? {} : { shortLabel: "Alias", shortWidth }),
   });
   for (const project of [ALL_PROJECTS_JA, single(88), single(168), single(320), single(320, 64), single(320, 120)]) {
-    const shown = Array.from({ length: 381 }, (_, step) => desktop(224 + step, { hasHistory: true, project }));
     // From the narrowest column a person can drag to (296px, content 280px) up
-    expect(shown.slice(56).every((layout) => layout.showHistoryInline)).toBe(true);
+    for (let width = 280; width <= 604; width += 1) {
+      const shown = desktop(width, { hasHistory: true, project });
+      expect(shown.showHistoryInline || shown.projectLabel !== null).toBe(true);
+    }
   }
+  // The list beside two columns in a 1200px window (308px, content 284px)
+  const noLimits = { hasHistory: true, limits: { kind: "none" as const }, project: single(168) };
+  expect(desktop(284, noLimits)).toMatchObject({ projectLabel: "Name", showHistoryInline: false });
+  expect(desktop(320, noLimits)).toMatchObject({ projectLabel: "Name", showHistoryInline: true });
 });
 
 test("narrow desktop columns drop to mark-only rather than truncating a project name into a cryptic stub", () => {
