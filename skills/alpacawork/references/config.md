@@ -38,12 +38,12 @@ One set of personal settings is shared by all devices connected to the server. R
 | Setting key | Values and where the change appears |
 |---|---|
 | `language` | `en`, `ja`, `zh-CN`, `es`, or `pt-BR`; Settings → General → Language |
+| `timezone` | An IANA time zone such as `Asia/Tokyo` (the server PC's until one is chosen); schedules and daily counts of automations whose code sets no `timezone`, the workspace's daily AI limit, and quiet hours follow it; Settings → General → Time zone |
 | `theme` | `system`, `light`, or `dark`; Settings → General → Theme |
 | `ai.language` | A BCP 47 language tag (for example `ja-JP`) or `null`; the coordinator's replies use this language. See [Language for the user](coordinator.md#language-for-the-user) |
 | `push.host` | `true` or `false` for notifications about this PC's resources; Settings → Notifications |
 | `push.awayAfter` | `2`, `5`, `10`, or `15` minutes; Settings → Notifications, the time before you are considered away |
 | `push.quiet`, `push.quietFrom`, `push.quietTo` | `true` or `false` to turn quiet hours on or off, and half-hour times from `00:00` to `23:30` for their start and end; Settings → Notifications → Quiet hours |
-| `push.timeZone` | An IANA time zone such as `Asia/Tokyo`; determines when quiet hours apply. `settings set --time-zone <zone>` also supplies the time zone with a save |
 | `automations.builtinNoticeSeen` | `true` if the built-in automations notice has been seen, `false` to show it again; no setting on the screen |
 
 `push.mutedUntil` and `push.quietResumedUntil` are returned by `settings get` and maintained by the server. Temporary pause and resume are available in the notification menu.

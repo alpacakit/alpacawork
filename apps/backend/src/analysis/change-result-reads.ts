@@ -212,7 +212,7 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
     return {
       head: { timeZone: head.timeZone, project: head.project, scope, generatedAt: head.generatedAt }, change,
       editChanges: input.cursor !== undefined ? null : record.points.map(point => ({ edit: point.id,
-        changes: point.historySeq === null ? null : readHistoryChanges(db, point.historySeq) })),
+        changes: point.historySeq === null ? null : readHistoryChanges(db, root, point.historySeq) })),
       otherChanges: input.cursor !== undefined ? null : others.map(({ record: other, at, side }) => ({ id: other.id,
         kind: other.rules.kind, title: other.timeline.target.title, at: iso(at), side })),
       cases: page.rows, total: page.total, cursor: page.cursor,

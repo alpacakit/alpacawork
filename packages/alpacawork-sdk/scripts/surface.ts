@@ -20,6 +20,8 @@ export const automationCommands = {
   taskGet: 'sdk/task/get',
   taskList: 'sdk/task/list',
   runGetById: 'sdk/run/get',
+  settingsGet: 'sdk/settings/get',
+  settingsSet: 'sdk/settings/set',
 } as const;
 
 export type AutomationOperation = keyof typeof automationCommands;

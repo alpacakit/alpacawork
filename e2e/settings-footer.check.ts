@@ -83,8 +83,6 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, runtime);
   await openAdvancedOptions(page);
-  // Back to another entry in this document asks before closing settings on a phone.
-  await page.evaluate(() => history.pushState(history.state, ''));
   const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const ask = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
   const attachment = page.locator('#limit-attachment_mib');
@@ -102,6 +100,7 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await expect(ask).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(attachment).toHaveValue(change);
+  // Back leaves the settings too, so it asks.
   await page.goBack();
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Discard changes' }).click();

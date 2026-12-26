@@ -445,7 +445,7 @@ test('limits.tasksPerRun counts distinct tasks across create/request and limits.
 
   // Mark run1 done and created task done so waitForPrevious clears for run2.
   env.flow.store(s => s.write(() => {
-    settleBundleRun(s.connection, readBundleAutomation(s.connection, auto.id), run1.run.number, new Date(), { state: 'done', summary: 'r1' });
+    settleBundleRun(s.connection, env.flow.root, readBundleAutomation(s.connection, auto.id), run1.run.number, new Date(), { state: 'done', summary: 'r1' });
     s.connection.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(created.taskId);
   }));
 
@@ -454,7 +454,7 @@ test('limits.tasksPerRun counts distinct tasks across create/request and limits.
   await run2.operate('run', 'tasks.request', { taskId: created.taskId, instruction: 'Run 2 follow-up' }, signal);
   await expectError(() => run2.operate('run', 'tasks.create', { title: 'Blocked after existing request' }, signal), 'limit');
   env.flow.store(s => s.write(() => {
-    settleBundleRun(s.connection, readBundleAutomation(s.connection, auto.id), run2.run.number, new Date(), { state: 'done', summary: 'r2' });
+    settleBundleRun(s.connection, env.flow.root, readBundleAutomation(s.connection, auto.id), run2.run.number, new Date(), { state: 'done', summary: 'r2' });
     s.connection.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(created.taskId);
   }));
 
@@ -472,7 +472,7 @@ test('limits.tasksPerRun counts distinct tasks across create/request and limits.
   const run3 = env.openRun(auto, limit1Config);
   await run3.operate('run', 'tasks.create', { title: 'Unrequested task' }, signal);
   env.flow.store(s => s.write(() => {
-    settleBundleRun(s.connection, readBundleAutomation(s.connection, auto.id), run3.run.number, new Date(), { state: 'done', summary: 'r3' });
+    settleBundleRun(s.connection, env.flow.root, readBundleAutomation(s.connection, auto.id), run3.run.number, new Date(), { state: 'done', summary: 'r3' });
   }));
   assert.equal(checkWait(), null);
 

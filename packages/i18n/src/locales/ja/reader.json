@@ -251,6 +251,13 @@
     "expandVideo": "動画を拡大表示",
     "fullScreen": "全画面",
     "fullScreenFailed": "全画面にできませんでした。もう一度試すか、元の動画を開いてください。",
+    "keys": {
+      "move": "前へ・次へ",
+      "play": "再生・一時停止",
+      "seek": "{{seconds}}秒戻る・進む",
+      "title": "ショートカットキー",
+      "when": "動画か操作の列を押した後に使えます。"
+    },
     "mute": "消音",
     "nextImage": "次の画像",
     "nextMedia": "次へ",
@@ -636,7 +643,7 @@
     },
     "flow": {
       "again": "再依頼",
-      "assignee": "担当",
+      "assignee": "エージェント",
       "compactionCount_other": "会話の圧縮{{count}}回",
       "contextShare": "（上限の {{before}}% → {{after}}%）",
       "continuation": "継続",
@@ -768,7 +775,7 @@
       "cancelled": "開始前に取り消されました",
       "failed": "実行中にエラーが発生しました",
       "launch": "エージェントを起動できませんでした",
-      "replaced": "担当を変更しました",
+      "replaced": "責任者を変更しました",
       "stopped": {
         "child": "子タスクの責任者が停止しました",
         "coordinator": "コーディネーターが停止しました",
@@ -855,8 +862,8 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "legend": {
-      "label": "担当と線・記号の説明",
-      "seats": "担当",
+      "label": "人とエージェント、線と記号の説明",
+      "seats": "人とエージェント",
       "lines": "線と記号",
       "working": "動いていた時間",
       "waiting": "待っていた時間",

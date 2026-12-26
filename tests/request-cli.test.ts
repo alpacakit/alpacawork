@@ -416,7 +416,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
 test('global checks merge into each project and retain the checklist snapshots and original definitions', async t => {
   const h = await setup(t, true), own = h.task.meta.parentId!;
   const settings = createPersonSettings(h.root);
-  await settings.set('ai.language', 'ja-JP', settings.get().revision);
+  await settings.save({ 'ai.language': 'ja-JP' }, settings.get().revision);
   const tasks = new ControlTaskCommands(h.root, human);
   const project = async (parentId: string | null, title: string) =>
     (await tasks.create({ kind: 'project', parentId, userRequested: false, tasks: [{ title }] })).tasks[0]!.id;

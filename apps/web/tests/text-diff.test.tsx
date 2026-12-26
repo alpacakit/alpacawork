@@ -1,9 +1,13 @@
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { FieldDiffList } from "../src/features/change-history/FieldDiffList";
+import { readDiff, readDiffFile } from "../src/features/reader/diff/diff-files";
 import { TextDiff } from "../src/features/reader/diff/TextDiff";
 import { buildFilesPatch, buildTextDiff } from "../src/features/reader/diff/text-diff";
+import { chooseLook } from "../src/features/reader/viewer/viewer-look";
+import { useViewStore } from "../src/state/view-store";
+import { TestWorkspace, screenData, taskFixture, tree } from "./fixtures";
 
 describe("buildFilesPatch", () => {
   test("creates a unified git patch for changed files and skips unchanged ones", () => {
@@ -22,6 +26,49 @@ describe("buildFilesPatch", () => {
     expect(result.patch).toContain("diff --git a/main.ts b/main.ts");
     expect(result.patch).toContain("diff --git a/added.ts b/added.ts");
     expect(result.patch).not.toContain("same.ts");
+  });
+
+  test("emits git headers for added, deleted, empty, and special-character paths that readDiff parses as structured rows", () => {
+    const oldFiles = new Map([
+      ["removed.sh", "echo old\n"],
+      ["docs/notes b/guide.md", "Old guide\n"],
+      ["dir\\sub/file.ts", "export const a = 1;\n"],
+      ['dir\\old "x" b/a.ts', "export const old = true;\n"],
+      ["docs/日本語 ファイル.md", "変更前\n"],
+    ]);
+    const newFiles = new Map([
+      ["references/canary.md", "# Canary\nReady\n"],
+      ["empty.txt", ""],
+      ["docs/notes b/guide.md", "New guide\n"],
+      ['docs/say "hi".md', "# Hi\nHello\n"],
+      ["dir\\sub/file.ts", "export const a = 2;\n"],
+      ["docs/日本語 ファイル.md", "変更後\n"],
+    ]);
+    const result = buildFilesPatch(oldFiles, newFiles);
+    expect(result.patch).toContain("new file mode 100644\n--- /dev/null\n+++ b/references/canary.md");
+    expect(result.patch).toContain("deleted file mode 100644\n--- a/removed.sh\n+++ /dev/null");
+    expect(result.patch).toContain('diff --git "a/docs/notes b/guide.md" "b/docs/notes b/guide.md"');
+
+    const parsed = readDiff(result.patch);
+    expect(parsed.kind).toBe("files");
+    if (parsed.kind !== "files") return;
+    expect(parsed.files.map((f) => [f.path, f.change])).toEqual([
+      ["removed.sh", "deleted"],
+      ["docs/notes b/guide.md", "change"],
+      ["dir\\sub/file.ts", "change"],
+      ['dir\\old "x" b/a.ts', "deleted"],
+      ["docs/日本語 ファイル.md", "change"],
+      ["references/canary.md", "new"],
+      ["empty.txt", "new"],
+      ['docs/say "hi".md', "new"],
+    ]);
+    for (const file of parsed.files) {
+      const doc = readDiffFile(file);
+      expect(doc?.kind, `expected structured diff for ${file.path}`).toBe("structured");
+      if (doc?.kind === "structured" && file.path !== "empty.txt") {
+        expect(doc.files[0]?.hunks.length, `expected hunks for ${file.path}`).toBeGreaterThan(0);
+      }
+    }
   });
 });
 
@@ -140,7 +187,10 @@ describe("TextDiff and FieldDiffList components", () => {
     await i18n.changeLanguage("en");
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    chooseLook({ split: null, source: false });
+  });
 
   test("expands a fold through LineRows, keeps its visible label as accessible name, and moves focus to the first revealed line", () => {
     const before = [
@@ -273,5 +323,56 @@ describe("TextDiff and FieldDiffList components", () => {
     expect(toggle.textContent).toContain("4");
     fireEvent.click(toggle);
     expect(container.textContent).toContain("Line 10");
+  });
+
+  test("renders multi-file automation code changes through UnifiedFileDiff with full-row expand, prose task links, and source toggle", async () => {
+    const openTask = vi.spyOn(useViewStore.getState(), "openTask").mockImplementation(() => {});
+    const before = JSON.stringify([{ path: "automation.ts", source: "export const n = 1;\n" }]);
+    const after = JSON.stringify([
+      { path: "automation.ts", source: "export const n = 2;\n" },
+      { path: "notes.md", source: "# Notes\nUpdated rule for T1\n" },
+    ]);
+    const { container } = render(
+      <TestWorkspace data={screenData(tree({ tasks: [taskFixture({ id: "T1", title: "Target task" })] }))}>
+        <FieldDiffList
+          changes={[
+            { label: "limits", before: "1", after: "2" },
+            { label: "code", before, after },
+          ]}
+        />
+      </TestWorkspace>,
+    );
+    expect(container.querySelector('[data-change-diff-row="code"] [data-unified-diff]')).toBeNull();
+    // Collapsed header stretches the toggle button over the whole row (same pattern as DiffSummary).
+    const collapseBtn = container.querySelector<HTMLButtonElement>('[data-change-diff-row="code"] [data-diff-collapse]');
+    expect(collapseBtn?.className).toContain("after:inset-0");
+    expect(container.querySelector('[data-change-diff-row="code"] [data-diff-header] [data-diff-counts]')).toBeTruthy();
+    fireEvent.click(collapseBtn!);
+
+    const sections = container.querySelectorAll('[data-change-diff-row="code"] [data-diff-section]');
+    expect(sections).toHaveLength(2);
+    expect(container.querySelector('[data-change-diff-row="code"] [data-unified-diff]')?.textContent).toContain("export const n = 2;");
+    const taskLink = await waitFor(() => {
+      const btn = container.querySelector<HTMLButtonElement>('[data-change-diff-row="code"] [data-unified-diff] button[data-task-reference="T1"]');
+      expect(btn).toBeTruthy();
+      return btn!;
+    });
+    fireEvent.click(taskLink);
+    const openBtn = await waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>("[data-task-card-open]");
+      expect(btn).toBeTruthy();
+      return btn!;
+    });
+    fireEvent.click(openBtn);
+    expect(openTask).toHaveBeenCalledWith("T1", expect.objectContaining({ reader: true }));
+    openTask.mockRestore();
+
+    // Prose-vs-source toggle is mounted in the shared header and switches the markdown file to code rows.
+    const sourceBtn = container.querySelector<HTMLButtonElement>('[data-change-diff-row="code"] [data-diff-header] [role="group"] button[aria-pressed="false"]');
+    expect(sourceBtn).toBeTruthy();
+    fireEvent.click(sourceBtn!);
+    await waitFor(() =>
+      expect(container.querySelector('[data-change-diff-row="code"] [data-unified-diff]')?.textContent).toContain("# Notes"),
+    );
   });
 });

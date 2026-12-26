@@ -89,6 +89,11 @@
     },
     "withReport": "{{label}}：{{reportTitle}}"
   },
+  "roleName": {
+    "owner": "负责人",
+    "member": "成员",
+    "agent": "智能体"
+  },
   "serviceCommands": {
     "alreadyRunning": "alpacawork 已在运行。",
     "conflict": "服务器定义与保存的设置不一致。请运行 alpacawork setup 修复。",

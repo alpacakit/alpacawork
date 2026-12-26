@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { projectIdSchema } from "@alpacawork/contract";
+import { guardPersonMove, navigate } from "@/lib/history";
 import type { ReaderCard } from "@/features/reader/next-question";
 
 /**
@@ -9,14 +11,15 @@ import type { ReaderCard } from "@/features/reader/next-question";
 export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "policy", "projects", "notifications", "apps", "host", "update"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 /** The tabs of one project's settings. Basic, Notifications and Behavior are one draft; Models saves on its own. */
-export type ProjectTab = "basic" | "models" | "notifications" | "behavior";
+export const PROJECT_TABS = ["basic", "models", "notifications", "behavior"] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
 /** A tab of the dialog that is open, as a draft names the tabs it spans. */
 export type DraftTab = SettingsTab | ProjectTab;
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
 /** A missing project creates one. `focus` names the part of its settings the opening brings into view. */
-export type ProjectDialogTarget = { kind: "project"; project?: string; focus?: "policy"; request: number };
+export type ProjectDialogTarget = { kind: "project"; project?: string; tab?: ProjectTab; focus?: "policy"; request: number };
 
 /**
  * The one thing open at a time: the settings (settingsSurfaceKind), a modal
@@ -47,34 +50,81 @@ export type RunFormTarget = { runId: string };
 type DialogState = {
   dialog: OpenDialog | null;
   /**
-   * The dialogs behind the open one, the nearest last: a dialog opened from another one (a project's settings from
-   * Settings' Projects) keeps that one behind it, as it showed then (its tab). Back (`back`) brings the nearest one back;
-   * closing (×, Esc, a click outside, a phone's Back) closes them all, and an input opened closes them too.
+   * The settings a modal dialog was opened from, as they showed then. Back (`back`) brings them back; closing (×, Esc, a
+   * click outside, a phone's Back) closes both. A move between two pages of the settings keeps nothing here: each is a
+   * step of the browser's history (`settingsAddress`).
    */
-  behind: OpenDialog[];
+  behind: OpenDialog | null;
   /** The tab the settings were last on; the gear opens there. */
   settingsTab: SettingsTab;
-  rememberSettingsTab: (tab: SettingsTab) => void;
+  /** Shows another tab of the settings, or of the project's settings, that are open. */
+  showSettingsTab: (tab: SettingsTab) => void;
+  showProjectTab: (tab: ProjectTab) => void;
+  /** Shows the page of the settings the URL names, or none; what already shows it stays as it is. */
+  showSettingsAt: (address: string | null) => void;
   openRun: (target: RunFormTarget) => void;
   open: (kind: "settings" | "diagnostics", options?: { tab?: SettingsTab; focus?: SettingsFocus }) => void;
   /** Create project with no `project`; a project's settings with its ID, at its policy when `focus` says so. */
   openProject: (project?: string, focus?: ProjectDialogTarget["focus"]) => void;
   openInput: (input: Omit<OpenInput, "kind">) => void;
-  /** Back to the nearest dialog behind the open one; with none behind, closes it. */
+  /** Back to the settings a modal dialog was opened from; with none behind, closes it. */
   back: () => void;
+  /** Closes the open dialog. Settings go back over every step taken in them, so a later Back does not open them again. */
   close: (afterClose?: () => void) => void;
+  /** Leaves the settings for another place, which becomes a step of its own: Back opens them again where they were. */
+  leaveSettings: (move: () => void) => void;
 };
 
+const NEW_PROJECT = "new";
+const isTab = <T extends string>(tabs: readonly T[], value: string | undefined): value is T => tabs.some(tab => tab === value);
+
 /**
- * What opening `next` keeps behind it: the open dialog joins those behind it when it is another dialog; one of the same
- * kind (Settings asked for a tab, another project's settings) only takes its place.
+ * The page of the settings an opening shows, as the URL's `settings` names it, or null for any other dialog: a tab of
+ * the settings (`policy`), a project's settings (`P5`, `P5.models` on a tab but its first) or Create project (`new`).
+ * What brings a part of the page into view (`focus`) belongs to the opening alone.
  */
-const behindOf = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialog): OpenDialog[] => {
-  const open = state.dialog;
-  if (!open || open.kind === "input") return [];
-  return open.kind === next.kind ? state.behind : [...state.behind, open];
-};
-const show = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialog) => ({ dialog: next, behind: behindOf(state, next) });
+export function settingsAddress(dialog: OpenDialog | null): string | null {
+  if (dialog?.kind === "settings") return dialog.tab ?? SETTINGS_TABS[0];
+  if (dialog?.kind !== "project") return null;
+  if (dialog.project === undefined) return NEW_PROJECT;
+  return dialog.tab && dialog.tab !== PROJECT_TABS[0] ? `${dialog.project}.${dialog.tab}` : dialog.project;
+}
+
+type SettingsOpening = Extract<OpenDialog, { kind: "settings" | "project" }>;
+/** The opening an address names, or null when it names no page of the settings. */
+export function settingsAt(address: string | null): SettingsOpening | null {
+  if (address === null) return null;
+  if (isTab(SETTINGS_TABS, address)) return { kind: "settings", tab: address };
+  if (address === NEW_PROJECT) return { kind: "project", request: 0 };
+  const [project, tab, ...rest] = address.split(".");
+  if (rest.length || !projectIdSchema.safeParse(project).success || tab !== undefined && !isTab(PROJECT_TABS, tab)) return null;
+  return { kind: "project", project, ...tab && { tab }, request: 0 };
+}
+
+/** Whether the settings opened, closed or moved to another page: a change of tab stays on the page. */
+export function settingsMoved(before: string | null, after: string | null): boolean {
+  const page = (address: string | null) => {
+    const opening = settingsAt(address);
+    return opening?.kind === "project" ? opening.project ?? NEW_PROJECT : opening?.kind;
+  };
+  return page(before) !== page(after);
+}
+
+/** The settings that are open, also under a modal dialog opened from them. */
+export const openSettingsAddress = ({ dialog, behind }: Pick<DialogState, "dialog" | "behind"> = useDialogStore.getState()) =>
+  settingsAddress(dialog) ?? settingsAddress(behind);
+
+type Shown = Pick<DialogState, "dialog" | "behind">;
+const CLOSED: Shown = { dialog: null, behind: null };
+let openings = 0;
+/** Each opening has its number, so asking for the page already open brings its part into view without remounting the settings. */
+const opened = (next: SettingsOpening): Shown => ({ dialog: { ...next, request: ++openings }, behind: null });
+/** Whether `b` is still the opening `a` was, on whichever tab. */
+export const sameOpening = (a: OpenDialog | null, b: OpenDialog | null) =>
+  a === b || !!settingsSurfaceKind(a) && !!settingsSurfaceKind(b) && (a as SettingsOpening).request === (b as SettingsOpening).request;
+/** A modal dialog keeps the settings it was opened from behind it. */
+const over = ({ dialog, behind }: Shown, next: OpenDialog): Shown =>
+  ({ dialog: next, behind: settingsSurfaceKind(dialog) ? dialog : dialog?.kind === "input" ? null : behind });
 
 type LeaveGuard = (leave: () => void, tab?: DraftTab) => void;
 type DialogKind = OpenDialog["kind"];
@@ -87,37 +137,54 @@ export function guardDialogLeave(kind: DialogKind, guard: LeaveGuard) {
 }
 
 export const useDialogStore = create<DialogState>((set, get) => {
-  const leaveDialog = (leave: () => void, next?: OpenDialog) => {
-    const { dialog } = get();
-    const guard = dialog && leaveGuards.get(dialog.kind);
-    // A tab is named only for a move inside the open dialog: another dialog leaves every draft of this one.
-    if (guard) guard(leave, next?.kind === "settings" && dialog.kind === "settings" ? next.tab : undefined);
-    else leave();
-  };
-  const openDialog = (next: OpenDialog) => leaveDialog(() => set(state => show(state, next)), next);
+  const openPage = (next: SettingsOpening) => leaveDialog(() => navigate(() => set(opened(next))), next);
+  const openModal = (next: OpenDialog) => leaveDialog(() => set(state => over(state, next)));
 
   return {
-    dialog: null,
-    behind: [],
+    ...CLOSED,
     settingsTab: SETTINGS_TABS[0],
-    // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
-    rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
-      ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab, focus: undefined } } : {} })),
-    openRun: (target) => openDialog({ kind: "run", ...target }),
-    open: (kind, options) => {
-      const { dialog, settingsTab } = get();
-      openDialog(kind === "settings" ? {
-        kind, ...options, tab: options?.tab ?? settingsTab, request: (dialog?.kind === "settings" ? dialog.request ?? 0 : 0) + 1,
-      } : { kind });
+    showSettingsTab: (tab) => navigate(() => set(({ dialog }) => ({ settingsTab: tab,
+      ...dialog?.kind === "settings" && dialog.tab !== tab ? { dialog: { ...dialog, tab, focus: undefined } } : {} }))),
+    showProjectTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "project" && dialog.tab !== tab
+      ? { dialog: { ...dialog, tab, focus: undefined } } : {})),
+    showSettingsAt: (address) => set((state) => {
+      if (openSettingsAddress(state) === address) return state;
+      const next = settingsAt(address);
+      return next ? { ...opened(next), ...next.kind === "settings" && { settingsTab: next.tab } } : CLOSED;
+    }),
+    openRun: (target) => openModal({ kind: "run", ...target }),
+    open: (kind, options) => kind === "settings"
+      ? openPage({ kind, ...options, tab: options?.tab ?? get().settingsTab })
+      : openModal({ kind }),
+    openProject: (project, focus) => openPage({ kind: "project", project, ...(focus && { focus }), request: 0 }),
+    openInput: (input) => leaveDialog(() => navigate(() => set({ dialog: { kind: "input", ...input }, behind: null }))),
+    back: () => leaveDialog(() => set(({ behind }) => ({ dialog: behind, behind: null }))),
+    close: (afterClose) => leaveDialog(() => {
+      if (openSettingsAddress(get()) === null) set(CLOSED);
+      else navigate(() => set(CLOSED), { write: { closes: "settings" } });
+      afterClose?.();
+    }),
+    leaveSettings: (move) => {
+      if (openSettingsAddress(get()) === null) { move(); return; }
+      // Closed first and written with the move's own step, which reads the settings from the URL it leaves.
+      leaveDialog(() => { set(CLOSED); move(); navigate(() => {}); });
     },
-    openProject: (project, focus) => {
-      const { dialog } = get();
-      openDialog({ kind: "project", project, ...(focus && { focus }), request: (dialog?.kind === "project" ? dialog.request : 0) + 1 });
-    },
-    openInput: (input) => leaveDialog(() => set({ dialog: { kind: "input", ...input }, behind: [] })),
-    back: () => leaveDialog(() => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) }))),
-    close: (afterClose) => leaveDialog(() => { set({ dialog: null, behind: [] }); afterClose?.(); }),
   };
+});
+
+/** Runs `leave` once the open dialog's editor lets its draft go. `next`: the page of the settings it goes to. */
+export function leaveDialog(leave: () => void, next?: SettingsOpening) {
+  const { dialog } = useDialogStore.getState();
+  const guard = dialog && leaveGuards.get(dialog.kind);
+  // A tab is named only for a move inside the open settings: another dialog leaves every draft of this one.
+  if (guard) guard(leave, next?.kind === "settings" && dialog.kind === "settings" ? next.tab : undefined);
+  else leave();
+}
+
+// Back and Forward leave a draft as every other move out of the settings does.
+guardPersonMove((move) => {
+  if (new URLSearchParams(location.search).get("settings") === openSettingsAddress()) move();
+  else leaveDialog(move);
 });
 
 /**
@@ -126,9 +193,9 @@ export const useDialogStore = create<DialogState>((set, get) => {
 export const openSettings = (tab?: SettingsTab, focus?: SettingsFocus) =>
   useDialogStore.getState().open("settings", tab ? { tab, ...focus ? { focus } : {} } : undefined);
 
-/** The open dialog's Back: back to the dialog it was opened from, or none when nothing is behind it. */
+/** A modal dialog's Back: back to the settings it was opened from, or none when nothing is behind it. */
 export const useDialogBack = (): (() => void) | undefined => {
-  const behind = useDialogStore((state) => state.behind.length > 0);
+  const behind = useDialogStore((state) => state.behind !== null);
   const back = useDialogStore((state) => state.back);
   return behind ? back : undefined;
 };

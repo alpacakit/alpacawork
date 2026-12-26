@@ -55,7 +55,7 @@ test('the migration replaces the copy in saved Git entries with their source and
   const store = new ControlStore(root);
   t.after(() => store.close());
   const shown = store.read(db => listGit(db, 'P2').entries.map(({ seq }) => {
-    const { entry, git } = readChangeHistory(db, seq, () => true);
+    const { entry, git } = readChangeHistory(db, root, seq, () => true);
     return [entry.target.id, entry.title, entry.action, git];
   }));
   const sha = 'a'.repeat(40), pr = 'https://github.com/acme/app/pull/7';
@@ -111,7 +111,7 @@ test('deliverable saves record new commit and PR references once with the save t
   assert.equal(third.body.number, 3);
   const entries = store.read(db => listGit(db, project)).entries;
   assert.equal(entries.length, 3);
-  const details: HistoryDetail[] = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
+  const details: HistoryDetail[] = entries.map(entry => store.read(db => readChangeHistory(db, root, entry.seq, () => true)));
   const byRef = new Map(details.map(detail => [detail.entry.target.id, detail] as const));
   assert.equal(byRef.size, 3);
   const commit = byRef.get(sha1)!;
@@ -156,7 +156,7 @@ test('a PR saved as a report-diff file links its existing diff part and ignores 
   });
   const entries = store.read(db => listGit(db, project)).entries;
   assert.equal(entries.length, 1);
-  const detail = store.read(db => readChangeHistory(db, entries[0]!.seq, () => true));
+  const detail = store.read(db => readChangeHistory(db, root, entries[0]!.seq, () => true));
   assert.equal(detail.entry.title, 'PR #42');
   assert.equal(detail.entry.action, 'referenced');
   assert.deepEqual(detail.git, {
@@ -214,7 +214,7 @@ test('Run Git history records observed occurrences once from Runs, independent o
   const summary = (timeZone: string) => store.read(db => summarizeChangeHistory(db, { taskTree: task.id, timeZone }));
   assert.deepEqual(summary('UTC'), { lines: 2, settings: 0, git: 2, latest: [] });
   assert.deepEqual(summary('Asia/Tokyo'), { lines: 1, settings: 0, git: 2, latest: [] });
-  const details = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
+  const details = entries.map(entry => store.read(db => readChangeHistory(db, root, entry.seq, () => true)));
   const commit = details.find(detail => detail.git?.type === 'commit')!;
   assert.equal(commit.entry.at, Date.parse('2026-12-18T23:00:00.000Z'));
   assert.equal(commit.entry.action, 'committed');
@@ -246,7 +246,7 @@ test('Run Git history records observed occurrences once from Runs, independent o
     prs: [{ step: 0, url: 'https://github.com/acme/app/pull/10', action: 'created' }] });
   store.write(db => recordRunGitHistory(db, [{ runId: second, observations: fallbackObservations }]));
   const newer = store.read(db => listGit(db, project)).entries.slice(0, 2)
-    .map(entry => store.read(db => readChangeHistory(db, entry.seq, () => true)));
+    .map(entry => store.read(db => readChangeHistory(db, root, entry.seq, () => true)));
   for (const detail of newer) assert.equal(detail.entry.at, Date.parse('2026-12-19T06:07:00.000Z'),
     'without a step end time the ended Run observation time is used');
   assert.equal(newer.find(detail => detail.git?.type === 'pr')?.entry.action, 'created');
@@ -302,7 +302,7 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
   const afterRestart = gitStep('after-restart', 2, 'git commit -m proof', '[history ab10000] proof', at('06:06:05'));
   const tail = late.stdout.length - 4;
   const stdout = join(folder, RUN_FILES.stdout), journal = join(folder, RUN_FILES.steps);
-  const details = () => store.read(db => listGit(db, project).entries.map(entry => readChangeHistory(db, entry.seq, () => true)));
+  const details = () => store.read(db => listGit(db, project).entries.map(entry => readChangeHistory(db, root, entry.seq, () => true)));
   const refs = () => details().map(detail => detail.entry.target.id);
   const hasObservation = (runId: string) =>
     Boolean(store.read(db => db.prepare('SELECT 1 FROM run_git_observations WHERE run_id=?').get(Number(runId.slice(1)))));

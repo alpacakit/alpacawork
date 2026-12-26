@@ -94,6 +94,8 @@ test("the right column offers Files when a task has work files and no deliverabl
   // No deliverable card: the only way to the files is the entry that stands in its place.
   expect(screen.queryByRole("button", { name: /^Deliverables/ })).toBeNull();
   fireEvent.pointerOver(document.querySelector("[data-inbox-right-strip]")!, { pointerType: "mouse" });
+  // Hovering opens it after a delay; the entry is in the page before that, and pressing it then would let it open later.
+  await waitFor(() => expect(document.querySelector("[data-inbox-right]")!.getAttribute("data-inbox-right")).toBe("peek"));
   fireEvent.click(await screen.findByRole("button", { name: "Other files" }));
 
   // Files opens as an ordinary center tab: selected beside History, and its row carries the chosen mark.

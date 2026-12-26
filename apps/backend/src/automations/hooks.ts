@@ -55,9 +55,9 @@ export function readHookTarget(db: DatabaseSync, token: string, generation: stri
   return readBundleAutomation(db, id);
 }
 
-export function receiveHook(db: DatabaseSync, token: string, delivery: { key: string; publicKey: string | null; data: AutomationSignalData[string] }, generation: string, now: Date) {
+export function receiveHook(db: DatabaseSync, root: string, token: string, delivery: { key: string; publicKey: string | null; data: AutomationSignalData[string] }, generation: string, now: Date) {
   // Check again in the write in case the hook changed while the body arrived.
   const automation = readHookTarget(db, token, generation);
   if (!automation.enabled) return;
-  return acceptSignal(db, automation, delivery.data, { kind: 'webhook' }, delivery.key, now, delivery.publicKey);
+  return acceptSignal(db, root, automation, delivery.data, { kind: 'webhook' }, delivery.key, now, delivery.publicKey);
 }

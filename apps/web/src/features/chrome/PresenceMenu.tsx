@@ -134,8 +134,8 @@ function usePresenceControls({ anchorRef, present, onClose }: {
     catch (error) { notify.failure(error, { about: 'presence', ...(error instanceof ApiError && error.code === 'restore_changed' ? {} : { text: t('presence.saveFailed') }), from: anchorRef.current }); }
     finally { setBusy(false); }
   };
-  const mute = (choice: PauseChoice) => run(() => postPresence('/pause', { duration: choice, timeZone: zone }, true));
-  const morningParts = formatUntil(new Date(morningUntil(now, { ...settings.values, 'push.timeZone': zone })).toISOString(),
+  const mute = (choice: PauseChoice) => run(() => postPresence('/pause', { duration: choice }, true));
+  const morningParts = formatUntil(new Date(morningUntil(now, settings.values)).toISOString(),
     zone, i18n.language, now);
   const pauses = [
     { id: 'hour', label: t('presence.pauseHour') },

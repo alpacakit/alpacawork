@@ -91,6 +91,11 @@
     },
     "withReport": "{{label}}: {{reportTitle}}"
   },
+  "roleName": {
+    "owner": "Responsable",
+    "member": "Miembro",
+    "agent": "Agente"
+  },
   "serviceCommands": {
     "alreadyRunning": "alpacawork ya está en marcha.",
     "conflict": "La definición del servidor no coincide con la guardada. Ejecuta alpacawork setup para repararla.",

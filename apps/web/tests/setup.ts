@@ -57,6 +57,8 @@ if (typeof window !== "undefined") {
     return animation as unknown as Animation;
   };
   Element.prototype.getAnimations = () => [];
+  // jsdom has no DOMMatrix either: all that is read of one is how far a transform moves sideways.
+  globalThis.DOMMatrix ??= class { m41: number; constructor(transform: string) { this.m41 = Number(/translateX\((-?[\d.]+)px\)/.exec(transform)?.[1] ?? 0); } } as unknown as typeof DOMMatrix;
   // The motion steps and curves and the window's margin are styles.css's, which jsdom does not load: the
   // page's root gets them as the browser would (the first declaration of each, not the reduced-motion one).
   for (const [, name, value] of stylesheet.matchAll(/(--(?:motion|ease)-[a-z-]+|--spacing-window):\s*([^;]+);/g))

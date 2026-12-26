@@ -361,7 +361,7 @@ export function formatActor(actor: string | null, t: TFunction<"changes">, form:
 const codeFiles = (value: string | null) =>
   new Map(value === null ? [] : automationBundleSchema.parse(JSON.parse(value)).map(({ path, source }) => [path, source]));
 
-/** Builds a git-style unified patch for `DiffBlock` from the files of two automation versions. */
+/** Builds a git-style unified patch for `UnifiedFileDiff` from the files of two automation versions. */
 export function buildCodeDiff(before: string | null, after: string | null): FilesPatchSummary {
   return buildFilesPatch(codeFiles(before), codeFiles(after));
 }

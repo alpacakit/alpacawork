@@ -5,6 +5,7 @@ import { ProjectDialog } from './settings-fixture';
 import { SettingsHost } from '../src/features/shell/DialogHost';
 import { Toaster } from '../src/components/ui/toaster';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useDialogStore } from '../src/state/dialog-store';
 import { useWriteIntentStore, readWriteIntents, submitWriteIntent, checkWriteIntent } from '../src/data/write-intent';
 import { projectArchiveIntentKey } from '../src/features/archive/archive-operations';
@@ -77,10 +78,14 @@ test('SSE removes the archive section before notification Check; only confirmati
 });
 
 test('archived from Settings\' Projects, the dialog goes back to that list', async () => {
+  function Url() { useUrlBootstrap(); return null; }
+  const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [first, second] }))}><Url /></TestWorkspace>);
   act(() => useDialogStore.getState().open('settings', { tab: 'projects' }));
   await fixture();
   await act(async () => { await admit(); });
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'projects' });
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'projects' }));
+  unmount();
+  history.replaceState(null, '', '/');
 });
 
 test('archive ends only the editing draft and preserves the stored create-project draft', async () => {

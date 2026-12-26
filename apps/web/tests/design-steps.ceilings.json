@@ -219,7 +219,7 @@
   "styles/parts.css": {
     "why": "Black in masks and white controls on video. The video range's track and thumb and the role diagram's dot are full round. A scroll body ends 10px above its pane's foot, so its scrollbar stands clear of the round corner. The one rule outside the layers is the guide's room at a scroller's end, which has to win over the scroller's own ::after.",
     "counts": {
-      "raw-color": 11,
+      "raw-color": 3,
       "off-scale-spacing": 1,
       "old-radius": 6,
       "unlayered-rule": 1

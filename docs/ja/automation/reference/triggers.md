@@ -579,7 +579,7 @@ export const config = {
 
 ## 定期実行（`schedule`）
 
-指定した曜日・時刻になると実行候補になります。時刻は `config.timezone` を基準に計算します。
+指定した曜日・時刻になると実行候補になります。時刻は `config.timezone`、省略時は設定画面の「タイムゾーン」を基準に計算します。
 
 ```ts
 export const config = {

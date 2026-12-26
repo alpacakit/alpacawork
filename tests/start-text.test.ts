@@ -184,6 +184,9 @@ test('the system instructions name the role and the user\'s saved language, and 
   const w = await workspace(t);
   const work = await w.create('Work', w.project), line = languageLine('fr-CA');
   assert.match(line, /^Language: fr-CA \(French\)\./);
+  // Only a language with screen text names the roles as the screen does.
+  assert.match(languageLine('ja-JP'), /"責任者".*"作業者"/);
+  assert.doesNotMatch(line, /The screen calls/);
   const owner = await instructionsOf(w, work, true, 'fr-CA'), member = await instructionsOf(w, work, false, 'fr-CA');
   assert.match(owner, new RegExp(`^You are the owner of task ${work} `));
   assert.match(member, new RegExp(`^You are a member of task ${work} .*Do not change the task's values`));

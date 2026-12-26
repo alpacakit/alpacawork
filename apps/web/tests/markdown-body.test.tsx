@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
 import { i18n } from "@alpacawork/i18n";
@@ -98,11 +98,12 @@ test("a video in report and overview Markdown plays in place and opens in the sl
   const task = dto({ files: [{ name: "files/demo.webm", size: 24 * 1024 * 1024, revision: "rev1", at: "2026-09-24T09:00:00Z" }] });
   const data = screenData(tree({ tasks: [task] }));
   const view = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![demo](files/demo.webm)" onFollow={() => {}} /></TestWorkspace>);
-  expect(view.container.querySelector("figure video[controls]")).toBeTruthy();
+  expect(view.container.querySelector("figure video:not([controls]) + [data-video-controls]")).toBeTruthy();
   expect(view.container.querySelector("video")?.getAttribute("src")).toContain("/api/tasks/T1/file?path=files%2Fdemo.webm&v=rev1#t=0.001");
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
-  expect((await screen.findByRole("dialog", { name: "demo" })).querySelector("video:not([controls])")).toBeTruthy();
-  expect(screen.getByRole("slider", { name: "Playback position" })).toBeTruthy();
+  const dialog = await screen.findByRole("dialog", { name: "demo" });
+  expect(dialog.querySelector("video:not([controls])")).toBeTruthy();
+  expect(within(dialog).getByRole("slider", { name: "Playback position" })).toBeTruthy();
   expect(pause).toHaveBeenCalled();
 });
 
@@ -132,10 +133,11 @@ test("the viewer's portal owns control clicks and keys instead of toggling the r
     <MarkdownBody task={data.tasks[0]!} text="![clip](clip.webm)" onFollow={() => {}} />
   </div></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
-  const play = await screen.findByRole("button", { name: "Play" });
+  const viewer = within(await screen.findByRole("dialog", { name: "clip" }));
+  const play = viewer.getByRole("button", { name: "Play" });
   click.mockClear(); key.mockClear();
   await act(async () => { fireEvent.keyDown(play, { key: " " }); fireEvent.click(play); });
-  fireEvent.keyDown(screen.getByRole("slider", { name: "Playback position" }), { key: "ArrowRight" });
+  fireEvent.keyDown(viewer.getByRole("slider", { name: "Playback position" }), { key: "ArrowRight" });
   expect(click).not.toHaveBeenCalled(); expect(key).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Close viewer" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "clip" })).toBeNull());
@@ -211,13 +213,13 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Check point in red");
   const close = screen.getByRole("button", { name: /Close image/ });
   const file = screen.getByRole("link", { name: /new tab/ });
-  expect(close).toBe(document.activeElement);
+  // Not Close: Space would close what was just opened.
+  expect(screen.getByRole("dialog")).toBe(document.activeElement);
   expect(file.getAttribute("target")).toBe("_blank");
-  const lastControl = screen.getByRole("dialog").querySelectorAll<HTMLElement>("button:not([disabled]), a[href]");
-  fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
-  expect(lastControl[lastControl.length - 1]).toBe(document.activeElement);
-  fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+  fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
   expect(close).toBe(document.activeElement);
+  fireEvent.keyDown(close, { key: "Tab" });
+  expect(file).toBe(document.activeElement);
   fireEvent.keyDown(close, { key: "Escape" });
   await waitFor(() => expect(trigger).toBe(document.activeElement));
   expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
@@ -231,8 +233,51 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   useViewStore.setState(useViewStore.getInitialState());
 });
 
+test("a video goes on where it was, both into the viewer and back, and so does one moved to there", async () => {
+  const paused = (video: HTMLMediaElement, value: boolean) => Object.defineProperty(video, "paused", { value, configurable: true });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) { paused(this, true); });
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function (this: HTMLMediaElement) { paused(this, false); });
+  const files = ["a.webm", "b.webm"].map(name => ({ name, size: 100, revision: "r", at: "2026-09-24T09:00:00Z" }));
+  const data = screenData(tree({ tasks: [dto({ files })] }));
+  const gallery = files.map((file, index) => ({ id: JSON.stringify(["report", index]), reportKey: "report", path: file.name,
+    alt: file.name, src: `/api/tasks/T1/file?path=${file.name}&v=r` }));
+  const view = render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text={"![a.webm](a.webm)\n\n![b.webm](b.webm)"} report
+    gallery={() => gallery} galleryReportKey="report" onFollow={() => {}} /></TestWorkspace>);
+  const [first, second] = [...view.container.querySelectorAll("video")] as [HTMLVideoElement, HTMLVideoElement];
+  const ready = (video: HTMLVideoElement) => {
+    Object.defineProperty(video, "readyState", { value: 1, configurable: true });
+    Object.defineProperty(video, "duration", { value: 120, configurable: true });
+    fireEvent.loadedMetadata(video);
+  };
+  ready(first); ready(second);
+  first.currentTime = 12; second.currentTime = 40; paused(first, false);
+  const open = () => fireEvent.click(screen.getAllByRole("button", { name: "Open video in viewer" })[0]!);
+  open();
+  const dialog = await screen.findByRole("dialog");
+  const shown = () => dialog.querySelector<HTMLVideoElement>("[data-image-slider-current] video")!;
+  ready(shown());
+  expect([shown().currentTime, shown().paused, first.paused]).toEqual([12, false, true]);
+  // The arrows move between the items over a video too; with Shift they move in it.
+  fireEvent.keyDown(dialog, { key: "ArrowRight", shiftKey: true });
+  expect(shown().currentTime).toBe(17);
+  fireEvent.keyDown(dialog, { key: "ArrowRight" });
+  ready(shown());
+  expect([shown().currentTime, shown().paused]).toEqual([40, true]);
+  fireEvent.keyDown(dialog, { key: "ArrowRight", shiftKey: true });
+  fireEvent.keyDown(dialog, { key: "ArrowLeft" });
+  ready(shown());
+  fireEvent.keyDown(dialog, { key: " " });
+  await waitFor(() => expect(shown().paused).toBe(false));
+  shown().currentTime = 21; play.mockClear();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect([first.currentTime, second.currentTime]).toEqual([21, 45]);
+  expect(play.mock.contexts).toEqual([first]);
+  useViewStore.setState(useViewStore.getInitialState());
+});
+
 // Swipes, two fingers and wheels need a browser's layout and touch input: e2e/video-slider and report-image check them.
-test("report carousel keeps a caption below the image and moves by buttons, arrows, and neighbor", async () => {
+test("report carousel names the image and moves by buttons, arrows, and neighbor", async () => {
   const files = ["wide.png", "tall.png", "small.png"].map(name => ({ name, size: 123, revision: "rev1", at: "2026-10-10T10:00:00Z" }));
   const data = screenData(tree({ tasks: [dto({ files })] }));
   const gallery = files.map((file, index) => ({ id: JSON.stringify([`report-${index}`, 0]), reportKey: `report-${index}`, path: file.name,
@@ -241,14 +286,12 @@ test("report carousel keeps a caption below the image and moves by buttons, arro
     gallery={() => gallery} galleryReportKey="report-1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Portrait" }));
   const dialog = await screen.findByRole("dialog", { name: "Portrait" });
-  expect(dialog.querySelector("[data-image-slider-current] [data-image-slider-large]")?.nextElementSibling?.hasAttribute("data-image-slider-details")).toBe(true);
   expect(dialog.querySelector("[data-image-slider-track] [data-image-slider-pager]")).toBeNull();
   expect(dialog.querySelector("[data-image-slider-pager]")).toBeTruthy();
   expect(dialog.querySelector("[data-image-slider-thumbs]")).toBeNull();
   expect(screen.getByText("2 of 3")).toBeTruthy();
   expect(dialog.querySelector("[data-image-slider-caption] span")?.textContent).toBe("Portrait");
   expect(dialog.querySelectorAll("[data-image-slider-neighbor]")).toHaveLength(2);
-  expect(dialog.querySelector("[data-image-slider-details]")?.className).toContain("text-white");
   fireEvent.click(screen.getByRole("button", { name: /Next image/ }));
   expect(screen.getByText("3 of 3")).toBeTruthy();
   expect(dialog.querySelector("[data-image-slider-caption] span")?.textContent).toBe("Small image");

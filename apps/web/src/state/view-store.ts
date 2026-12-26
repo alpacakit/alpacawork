@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
 import { navigate } from "@/lib/history";
-import { settingsSurfaceKind, useDialogStore } from "./dialog-store";
+import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
@@ -61,7 +61,9 @@ export type Navigation = { list: TaskList; summary: boolean; project: string | n
   /** The change history face and its filters; null on another face. */
   changes: ChangeHistoryPlace | null;
   /** What belongs to no task, open beside the face's own content (`beside-tab.ts`); null on the list of tasks. */
-  beside: string | null };
+  beside: string | null;
+  /** The page of the settings open over all of it (`settingsAddress`); null while they are closed. */
+  settings: string | null };
 /** Which face the screen shows: the list of tasks to work with (Use), the analysis, the automations, or the change history. */
 export type FaceName = "use" | "analysis" | "automations" | "changes";
 export const faceOf = (navigation: Pick<Navigation, "automations" | "analysis" | "changes">): FaceName =>
@@ -314,11 +316,7 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
 }
 
 /** Moving to another face or task leaves the settings, which ask first about unsaved changes. */
-export function leaveSettingsFace(move: () => void) {
-  const dialogs = useDialogStore.getState();
-  if (settingsSurfaceKind(dialogs.dialog)) dialogs.close(move);
-  else move();
-}
+export const leaveSettingsFace = (move: () => void) => useDialogStore.getState().leaveSettings(move);
 
 function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean) {
   const move = intent(change, bound);
@@ -507,6 +505,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
     });
+    useDialogStore.getState().showSettingsAt(navigation.settings);
     returnFocus?.();
   },
 }));
@@ -540,7 +539,7 @@ export function screenMoved(before: Navigation, after: Navigation): boolean {
 
 /** The same place comparison for a history step: closing a window goes back over its own step, not a new one. */
 export function stepMoved(before: Navigation, after: Navigation): boolean {
-  return faceMoved(before, after) || before.summary !== after.summary
+  return settingsMoved(before.settings, after.settings) || faceMoved(before, after) || before.summary !== after.summary
     || !!after.automation && automationWindowMoved(before, after)
     || !!readerOn(after) && readerWindowMoved(before, after);
 }
@@ -553,5 +552,5 @@ export function screenNavigation(state: ViewState = useViewStore.getState()): Na
   return { project: state.project, list: state.list, summary: !!shown && state.reader.summary, task, taskAddress, pane: state.reader.pane, image: shown ? state.image : null, view: shown ? state.view : null, turnSequence: state.reader.turnSequence,
     event: shown && state.reader.pane === "task" ? state.event : null,
     path: shown && state.filePath?.taskId === shown && state.reader.pane === "files" ? state.filePath.path || null : null,
-    query: state.query, automations: state.automations, automation: shown ? null : state.automation, analysis: state.analysis, changes: state.changes, beside: state.beside };
+    query: state.query, automations: state.automations, automation: shown ? null : state.automation, analysis: state.analysis, changes: state.changes, beside: state.beside, settings: openSettingsAddress() };
 }

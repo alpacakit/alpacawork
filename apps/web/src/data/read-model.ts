@@ -568,6 +568,31 @@ function receiveFailedGet(client: QueryClient, query: Query, error: unknown) {
   else if (!state.refused && state.serial !== ticket.serial && state.target?.deref() === query.state.data && query.state.data !== undefined)
     query.setState({ error: null, status: 'success' });
 }
+/** A list of identified rows shared with the held one, each row with the row of its own identity wherever it stands. */
+function shareRows<T>(held: T[], rows: T[], idOf: (row: T) => string): T[] {
+  if (held === rows) return held;
+  const byId = new Map(held.map(row => [idOf(row), row]));
+  const shared = rows.map(row => {
+    const before = byId.get(idOf(row));
+    return before === undefined ? row : replaceEqualDeep(before, row);
+  });
+  return shared.length === held.length && shared.every((row, at) => row === held[at]) ? held : shared;
+}
+/**
+ * The index's sharing. Query's own matches array items by position, so one row leaving a list would give every row after
+ * it a new object, and each would be mapped and drawn again.
+ */
+function shareIndex(old: unknown, incoming: unknown): unknown {
+  if (old === undefined || old === incoming) return replaceEqualDeep(old, incoming);
+  const held = old as ProjectedIndexDTO, next = incoming as ProjectedIndexDTO;
+  const byId = (row: { id: string }) => row.id;
+  const tasks = shareRows(held.tasks, next.tasks, byId), placements = shareRows(held.placements, next.placements, byId),
+    runs = shareRows(held.runs, next.runs, byId), home = shareRows(held.home, next.home, row => row.taskId);
+  const without = (index: ProjectedIndexDTO) => ({ ...index, tasks: undefined, placements: undefined, runs: undefined, home: undefined });
+  const bare = without(held), rest = replaceEqualDeep(bare, without(next));
+  return rest === bare && tasks === held.tasks && placements === held.placements && runs === held.runs && home === held.home
+    ? held : { ...rest, tasks, placements, runs, home };
+}
 /** Public sharing hook also runs for manual/select/placeholder values; those have no flight ticket. */
 function resolveReadData(old: unknown, incoming: unknown): unknown {
   const ticket = resultTicket(incoming);
@@ -788,6 +813,7 @@ export function observeReadProofs(client: QueryClient) {
   observed.add(client);
   for (const prefix of ['task', 'task-files', 'person-settings', 'person-notices', 'coordinator', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'project-shelf', 'analysis-view', 'history-turn', 'history-run-stats', 'history-checklist'])
     client.setQueryDefaults([prefix], { ...client.getQueryDefaults([prefix]), structuralSharing: resolveReadData });
+  client.setQueryDefaults(indexReadKey, { ...client.getQueryDefaults(indexReadKey), structuralSharing: shareIndex });
   const cache = client.getQueryCache(), success = cache.config.onSuccess, settled = cache.config.onSettled, failure = cache.config.onError;
   cache.config.onError = (error, query) => { if (failedGetAccepted(query, error)) failure?.(error, query); };
   cache.config.onSuccess = (raw, query) => { acceptGet(client, raw, query); success?.(raw, query); };

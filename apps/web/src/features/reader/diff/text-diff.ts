@@ -12,6 +12,18 @@ export type FilesPatchSummary = {
   removed: number;
 };
 
+function quoteGitPath(side: "a" | "b", path: string): string {
+  const full = `${side}/${path}`;
+  if (!/["\\\u0000-\u001f\u007f]/.test(full) && !full.includes(" b/")) return full;
+  const escaped = full
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("\t", "\\t")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r");
+  return `"${escaped}"`;
+}
+
 export function buildFilesPatch(
   oldFiles: ReadonlyMap<string, string>,
   newFiles: ReadonlyMap<string, string>,
@@ -22,21 +34,24 @@ export function buildFilesPatch(
   let removed = 0;
 
   for (const path of paths) {
+    const hasOld = oldFiles.has(path);
+    const hasNew = newFiles.has(path);
     const oldText = oldFiles.get(path) ?? "";
     const newText = newFiles.get(path) ?? "";
-    if (oldFiles.has(path) === newFiles.has(path) && oldText === newText) continue;
-    const raw = createTwoFilesPatch(
-      oldFiles.has(path) ? `a/${path}` : "/dev/null",
-      newFiles.has(path) ? `b/${path}` : "/dev/null",
-      oldText,
-      newText,
-    );
-    const headerIndex = raw.indexOf("\n--- ");
-    const body = headerIndex >= 0 ? raw.slice(headerIndex + 1) : raw;
-    chunks.push(`diff --git a/${path} b/${path}\n${body}`);
-    for (const line of body.split("\n")) {
-      if (line.startsWith("+") && !line.startsWith("+++ ")) added += 1;
-      else if (line.startsWith("-") && !line.startsWith("--- ")) removed += 1;
+    if (hasOld === hasNew && oldText === newText) continue;
+    const gitOld = quoteGitPath("a", path);
+    const gitNew = quoteGitPath("b", path);
+    const oldHeader = hasOld ? gitOld : "/dev/null";
+    const newHeader = hasNew ? gitNew : "/dev/null";
+    const raw = createTwoFilesPatch("a", "b", oldText, newText);
+    const hunkIndex = raw.indexOf("\n@@ ");
+    const hunks = hunkIndex >= 0 ? raw.slice(hunkIndex + 1) : "";
+    const modeLine = !hasOld ? "new file mode 100644\n" : !hasNew ? "deleted file mode 100644\n" : "";
+    const patchBody = hunks ? `--- ${oldHeader}\n+++ ${newHeader}\n${hunks}` : "";
+    chunks.push(`diff --git ${gitOld} ${gitNew}\n${modeLine}${patchBody}`);
+    for (const line of hunks.split("\n")) {
+      if (line.startsWith("+")) added += 1;
+      else if (line.startsWith("-")) removed += 1;
     }
   }
 

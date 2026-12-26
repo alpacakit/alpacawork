@@ -605,7 +605,8 @@
       "saving": "正在保存…",
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",
-      "timeZone": "时区",
+      "timezone": "时区",
+      "timezoneHelp": "用于自动化的运行时间、每日上限和免打扰时段。代码中指定了时区的自动化使用其自身的时区。",
       "pushEventsNote": "这是所有项目的默认设置。可在各项目的设置 → 通知中单独更改。",
       "pushThisPc": "这台电脑"
     },
@@ -622,7 +623,7 @@
       "unconfirmed": "无法确认准则是否已保存。你输入的内容仍在这里，请再次保存。"
     },
     "scope": {
-      "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
+      "server": "显示语言、时区或主题的更改会自动保存，并对使用此服务器的所有人生效。"
     },
     "server": {
       "advanced": "高级选项",
@@ -794,7 +795,7 @@
       "notSaved": "{{problem}}（未保存）",
       "changedElsewhere": "编辑期间，已保存的值变为“{{value}}”",
       "limit": {
-        "run_minutes": "任务负责 AI 每次运行时限（分钟）",
+        "run_minutes": "任务智能体每次运行时限（分钟）",
         "automatic_per_placement": "同一任务中对同一智能体的最大自动委托数"
       },
       "hint": {
@@ -1081,7 +1082,7 @@
     "workInUseChildren": "子行：{{names}}",
     "workInUseChecks": "检查项的候选顺序：{{names}}",
     "workInUseOverrides": "设有覆盖的项目：{{names}}",
-    "workInUseTasks": "已分配 AI 的任务：{{names}}",
+    "workInUseTasks": "已分配智能体的任务：{{names}}",
     "noLaunchCandidates": "{{place}}没有可用的 AI。请检查 AI 优先顺序、“全部不可用时”和不使用的 AI（如果会继续使用“默认”，也请一并检查）。",
     "issueAt": "无法保存{{place}}。{{message}}",
     "kept": "更改内容已保留。",

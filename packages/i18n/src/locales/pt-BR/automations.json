@@ -43,7 +43,7 @@
   "ai": {
     "agent": "Execução de agente: {{ai}}",
     "coordinator": "Execução do coordenador: {{ai}}",
-    "ownerOrDefault": "IA atribuída; se não houver, {{ai}}",
+    "ownerOrDefault": "responsável pela tarefa; se não houver, {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "Solicitação de tarefa: {{ai}}"
   },
@@ -305,6 +305,9 @@
     "wouldStop": "Parar a tarefa {{task}}",
     "wouldStopNew": "Parar a nova tarefa",
     "wouldDisable": "Desativar esta automação",
+    "settings": "Alterou as configurações",
+    "wouldSettings": "Alterar as configurações",
+    "settingsFailed": "Não foi possível alterar as configurações",
     "wroteFolder": "Gravou na pasta da automação",
     "wouldWriteFolder": "Gravar na pasta da automação",
     "wouldRunCoordinator": "Executar o coordenador, que cria e solicita as tarefas necessárias"

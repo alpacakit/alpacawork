@@ -42,7 +42,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { t: setup } = useTranslation("setup");
   const coarsePointer = useCoarsePointer();
   const updateMarked = useUpdateMarked();
-  const setTab = useDialogStore(state => state.rememberSettingsTab);
+  const setTab = useDialogStore(state => state.showSettingsTab);
   // The app guide is meant to be read at a computer.
   const availableTabs = SETTINGS_TABS.filter(value => value !== "apps" || !coarsePointer);
   const tab = availableTabs.includes(requestedTab) ? requestedTab : SETTINGS_TABS[0];
@@ -62,7 +62,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const tabsMore = useScrollMore(list);
   const body = useRef<HTMLDivElement>(null);
   const focusedRequest = useRef<number | undefined>(undefined);
-  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab]);
   useEffect(() => {
     if (focusNotifications && tab === "notifications" && request !== undefined && focusedRequest.current !== request) {
       focusedRequest.current = request;

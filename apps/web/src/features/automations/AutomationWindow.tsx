@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
@@ -52,10 +52,12 @@ import type { AutomationPane } from "./place";
 import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
-import { DiffBlock } from "@/features/reader/diff/DiffBlock";
+import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
 import { CapCentred } from "@/components/ui/text-mark";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
+import { readDiff } from "@/features/reader/diff/diff-files";
+import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
@@ -400,14 +402,28 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   const oldFiles = useVersionFiles(id, before, true);
   const newFiles = useVersionFiles(id, after, true);
   const failed = oldFiles.error ? oldFiles : newFiles.error ? newFiles : null;
+  const diff = useMemo(() => {
+    if (!oldFiles.data || !newFiles.data) return "";
+    const old = new Map(oldFiles.data.map(file => [file.path, file.text]));
+    const next = new Map(newFiles.data.map(file => [file.path, file.text]));
+    return buildFilesPatch(old, next).patch;
+  }, [oldFiles.data, newFiles.data]);
+  const parsed = useMemo(() => (diff ? readDiff(diff) : null), [diff]);
+  const files = parsed?.kind === "files" ? parsed.files : [];
+  const { showSource, actions } = useEmbeddedDiffLook(files);
   if (failed) return <ReadFailure what={t("code.failed")} error={failed.error} retry={() => failed.refetch()} />;
   if (!oldFiles.data || !newFiles.data) return <PendingRegion pending shape="rows" />;
-  const old = new Map(oldFiles.data.map(file => [file.path, file.text]));
-  const next = new Map(newFiles.data.map(file => [file.path, file.text]));
-  const { patch: diff } = buildFilesPatch(old, next);
-  // Opaque under the translucent frame: the diff also opens inside the coloured band.
   return <div data-automation-source-diff>
-    {diff ? <div className="rounded-control bg-surface"><DiffBlock text={diff} /></div> : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
+    {diff && parsed ? (
+      <UnifiedFileDiff
+        key={`${id}:${before}:${after}`}
+        diff={diff}
+        parsedDiff={parsed}
+        split={false}
+        showSource={showSource}
+        headerActions={actions}
+      />
+    ) : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
   </div>;
 }
 

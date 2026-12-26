@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
   automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
+  automationProgramViewResultSchema, automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
@@ -210,6 +210,39 @@ test('the calendar shows the active schedule and past runs, then hides them when
 
   await f.edit('disable', { automation: clock.id, reason: 'Synthetic disable' });
   assert.deepEqual(await calendar(), { entries: [], truncated: false });
+});
+
+test('an automation that names no time zone follows the setting, which an automation can read and change', async t => {
+  const f = await fixture(t);
+  const morning = (timezone?: string): AutomationConfig =>
+    ({ on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone, limits: { perDay: 5 } });
+  const following = await f.enable(await f.create('Follows the setting', summaryBundle(morning(), 'Checked')));
+  const fixed = await f.enable(await f.create('Names its own', summaryBundle(morning('UTC'), 'Checked')));
+  const mover = await f.enable(await f.create('Moves the time zone', bundle(schedule, `
+    /** Move the time zone. */
+    export async function run(_event, aw) {
+      const refused = await aw.settings.set({ timezone: 'Nowhere/Invalid' }).catch(error => error.code);
+      const { language } = await aw.settings.get();
+      const changed = await aw.settings.set({ timezone: 'Pacific/Honolulu' });
+      const read = await aw.settings.get();
+      return { summary: JSON.stringify({ refused, kept: changed.language === language, changed: changed.timezone, read: read.timezone, preview: changed.preview }) };
+    }
+  `)));
+  const read = async (automation: string) =>
+    automationProgramViewResultSchema.parse(await f.request('get', undefined, { automation })).automation;
+  const before = await read(following.id);
+
+  const tried = automationProgramPreviewResultSchema.parse(await f.request('preview', { automation: mover.id, run: true }));
+  assert.match(JSON.stringify(tried), /Pacific\/Honolulu/);
+  assert.equal((await read(following.id)).nextAt, before.nextAt, 'a preview leaves the setting alone');
+
+  await f.runNow(mover.id);
+  const [run] = await eventually(() => f.runs(mover.id), rows => rows[0]?.state === 'done' || rows[0]?.state === 'failed');
+  assert.deepEqual(JSON.parse(String(run!.summary)),
+    { refused: 'invalid', kept: true, changed: 'Pacific/Honolulu', read: 'Pacific/Honolulu', preview: false });
+  const moved = await eventually(() => read(following.id), view => view.nextAt?.endsWith('T19:00:00.000Z') === true);
+  assert.equal(moved.live?.facts.limits.timezone, 'Pacific/Honolulu');
+  assert.equal((await read(fixed.id)).nextAt, fixed.nextAt);
 });
 
 test('saving and listing a destination reveal its host without its credentials', async t => {

@@ -647,6 +647,24 @@ export type RunGetResult = {
   run: RunDetail;
 };
 
+/** Workspace settings returned by settings.get. */
+export type SettingsGetResult = {
+  /** Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen. */
+  timezone: string;
+  /** Language of the alpacawork screens. */
+  language: "en" | "ja" | "zh-CN" | "es" | "pt-BR";
+};
+
+/** Workspace settings after the change, returned by settings.set. */
+export type SettingsSetResult = {
+  /** Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen. */
+  timezone: string;
+  /** Language of the alpacawork screens. */
+  language: "en" | "ja" | "zh-CN" | "es" | "pt-BR";
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
 /** Current lifecycle state of this run. */
 export type AutomationRunState = "waiting" | "running" | "done" | "skipped" | "failed" | "stopped";
 
@@ -1415,6 +1433,14 @@ export type TaskListInput = {
 export type RunGetInput = {
   /** Run ID (for example, R35192). */
   runId: string;
+};
+
+/** Input for settings.set. An omitted setting stays as it is. */
+export type SettingsSetInput = {
+  /** Workspace timezone as an IANA name (for example, Asia/Tokyo): the timezone of the server computer until one is chosen. */
+  timezone?: string | undefined;
+  /** Language of the alpacawork screens. */
+  language?: "en" | "ja" | "zh-CN" | "es" | "pt-BR" | undefined;
 };
 
 /** Automations and optional pagination metadata returned by automation/list. */
@@ -3451,6 +3477,54 @@ export const automationShapes = {
       }
     }
   },
+  "SettingsGetResult": {
+    "type": "object",
+    "required": [
+      "timezone",
+      "language"
+    ],
+    "properties": {
+      "timezone": {
+        "type": "string"
+      },
+      "language": {
+        "type": "enum",
+        "values": [
+          "en",
+          "ja",
+          "zh-CN",
+          "es",
+          "pt-BR"
+        ]
+      }
+    }
+  },
+  "SettingsSetResult": {
+    "type": "object",
+    "required": [
+      "timezone",
+      "language",
+      "preview"
+    ],
+    "properties": {
+      "timezone": {
+        "type": "string"
+      },
+      "language": {
+        "type": "enum",
+        "values": [
+          "en",
+          "ja",
+          "zh-CN",
+          "es",
+          "pt-BR"
+        ]
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
   "AutomationRunState": {
     "type": "enum",
     "values": [
@@ -5329,7 +5403,9 @@ export const automationResponseShapes = {
   taskAnswer: "TaskAnswerResult",
   taskGet: "TaskGetResult",
   taskList: "TaskListResult",
-  runGetById: "RunGetResult"
+  runGetById: "RunGetResult",
+  settingsGet: "SettingsGetResult",
+  settingsSet: "SettingsSetResult"
 } as const;
 
 export const automationRoutes = {
@@ -5349,7 +5425,9 @@ export const automationRoutes = {
   taskAnswer: { method: "POST", path: "/api/commands/sdk/task/answer" },
   taskGet: { method: "GET", path: "/api/commands/sdk/task/get" },
   taskList: { method: "GET", path: "/api/commands/sdk/task/list" },
-  runGetById: { method: "GET", path: "/api/commands/sdk/run/get" }
+  runGetById: { method: "GET", path: "/api/commands/sdk/run/get" },
+  settingsGet: { method: "GET", path: "/api/commands/sdk/settings/get" },
+  settingsSet: { method: "POST", path: "/api/commands/sdk/settings/set" }
 } as const;
 
 export const automationProjections = {

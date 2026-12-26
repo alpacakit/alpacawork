@@ -477,6 +477,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let pushSettingsError = false;
   const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };
   context.personSettings = personSettings;
+  context.saveSettings = async (choices, expectedRevision) => {
+    const result = await personSettings.save(choices, expectedRevision);
+    if ('language' in choices) context.installBuiltins?.();
+    context.personChanged?.('settings', result.revision);
+    return result;
+  };
   context.noticeState = noticeState;
   context.snippets = snippets;
   const firstRun = createFirstRunState(root, () => {
@@ -1339,7 +1345,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             { reason: { kind: 'migration_verifying' } });
         }
         await handleHook(req, res, url.pathname, {
-          read: readControl, ingress: automationIngress, generation: () => restoreId(root),
+          root, read: readControl, ingress: automationIngress, generation: () => restoreId(root),
           admit: () => {
             lifecycle.admit();
             if (releaseAdmission(root) !== 'accepting')
@@ -1510,6 +1516,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       prepareHttp: options.prepareAutomationHttp,
       timing: options.automationTiming,
       changed: attachmentChanged,
+      saveSettings: choices => context.saveSettings!(choices, null),
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {

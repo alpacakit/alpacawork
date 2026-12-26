@@ -441,7 +441,7 @@
     "retry": "Seguir con la misma IA",
     "stop": "Detener",
     "switch": "Seguir con otra IA",
-    "taskSettings": "Configuración de la IA asignada"
+    "taskSettings": "Configuración de la IA de tareas"
   },
   "undo": {
     "offer": {

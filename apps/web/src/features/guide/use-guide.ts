@@ -109,7 +109,7 @@ export function foundDraft(stage: GoingStage, written: string, before: FoundDraf
 /**
  * The rows awaiting the person, as the list's own rows have them (so the guide never says to open a row that is open
  * already), and which of them is `selected` in the detail. A row whose turn the person has already answered from here
- * (an answer sent, Done pressed: `submitted`, as the reader's own next-question deck counts them) is not theirs any
+ * (an answer sent, Done pressed: `submitted`, by the rule the reader passes rows over with) is not theirs any
  * more, while it still stands in the list for the moment it can be taken back.
  */
 export function awaiting(rows: readonly { taskId: string; section: string }[], byId: ReadonlyMap<string, Task>, submitted: (task: Task) => boolean,
