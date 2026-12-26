@@ -467,9 +467,9 @@
       "measured": "Inícios que deixaram registro dos tokens usados.",
       "wastedStopped": "Usados em tarefas que agora estão paradas.",
       "relative": "O custo frente a trabalhos do mesmo tamanho (pelo número de verificações), cuja mediana é 1×. Abaixo de 1× é mais barato que o normal. Não inclui trabalhos até 3 de dezembro, sem tamanho registrado.",
-      "costOne": "O que custou uma tarefa aceita no período, do pedido à aceitação: os tokens de toda a IA que trabalhou nela, incluindo as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana, também dos tokens.",
+      "costOne": "O que custou uma tarefa aceita no período, do pedido à aceitação: os tokens de toda a IA que trabalhou nela, incluindo as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
       "costRun": "A mediana de um início dessa IA.",
-      "tags": "Comparado com o modelo de referência; abra uma linha para trocá-lo. Sem rótulo significa sem diferença clara, não que sejam iguais. Os custos são comparados entre tarefas do mesmo tamanho. Com menos de 10 tarefas não se compara.",
+      "tags": "Comparado com o modelo de referência; abra uma linha para trocá-lo. Sem rótulo significa sem diferença clara, não que sejam iguais. Com menos de 10 tarefas não se compara.",
       "adopted": "Com que frequência a IA que pediu usou a resposta sem corrigir nem refazer. Não aparece nas revisões: recebê-las não mostra que estavam certas.",
       "named": "Inícios cujo pedido escolheu o modelo. A dificuldade varia, então não são diretamente comparáveis.",
       "recheckedNg": "Proporção dos seus OK julgados de novo que depois falharam, também após refazer o trabalho. A maioria dos OK não é julgada de novo.",
@@ -485,8 +485,9 @@
       "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas.",
       "fix": "O resultado foi mantido e uma parte corrigida.",
       "redo": "O trabalho foi refeito e o resultado substituído.",
-      "costOneItem": "O que custou uma tarefa com a verificação escolhida até o último veredito dela: os tokens de toda a IA que trabalhou nela até então, sem as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana, também dos tokens.",
+      "costOneItem": "O que custou uma tarefa com a verificação escolhida até o último veredito dela: os tokens de toda a IA que trabalhou nela até então, sem as subtarefas, ao preço de cada modelo (o das suas configurações ou, se não houver, o público). Mostra-se a mediana.",
       "spentTokens": "O número esmaecido sob cada custo: entrada, cache e saída juntos, sem o que não tem preço conhecido.",
+      "medianTokens": "O número esmaecido sob cada custo: a mediana de entrada, cache e saída juntos de uma tarefa, sem o que não tem preço conhecido.",
       "costTags": "Compara os custos entre tarefas do mesmo tamanho de trabalho (número de verificações). Como deixa de fora as diferenças de tamanho, pode não coincidir com a diferença entre os dois custos por tarefa."
     }
   },
