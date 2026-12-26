@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterAll, expect, test, vi } from "vitest";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { defaultUiLocale } from "@alpacawork/core/ui-language";
-import { activateLocale } from "@alpacawork/i18n";
+import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
@@ -165,6 +165,21 @@ test('deleting a folded parent reveals its removed children and hands focus to u
   expect(document.activeElement).toBe(undo);
   fireEvent.click(undo);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit "Build"' }));
+});
+
+test('Save goes to a row still being named after its parent\'s own order is set to be cleared', async () => {
+  const own = rowView(modelOrderKey(null, 'W1'), 8, { prefix: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }], exclude: [], preferTo: [] });
+  mockModelsApi({ addedOrders: async () => [own], onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  const t = i18n.getFixedT('en', 'panels');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit "Build"' }));
+  fireEvent.click(screen.getByRole('button', { name: t('models.addChild') }));
+  fireEvent.change(document.querySelector('[data-add-row] input')!, { target: { value: 'Details' } });
+  fireEvent.click(screen.getByRole('button', { name: t('models.clearNamed', { name: 'Build' }) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-add-row] input')));
+  expect((document.activeElement as HTMLInputElement).value).toBe('Details');
 });
 
 test('retyping the year of an expiry keeps the date and time beside it', async () => {

@@ -334,6 +334,8 @@ export function ModelSettings({ project, actions, focus, request }: {
     attempt(false);
     setConflict(undefined);
     if (!uncertain) intent.reset();
+    // A row never saved goes with its draft, and with it one being named under it.
+    if ([...drafts.values()].some(row => 'definition' in row && row.localWork && row.key.work === adding?.parent)) add(null);
   };
   const discard = () => {
     clearDrafts();
@@ -461,7 +463,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const submit = async () => {
     if (!uncertain && overLimit) return;
     if (adding && naming && !uncertain) {
-      if (adding.parent) visit({ kind: 'row', project: scope, work: adding.parent });
+      setFilter('');
       afterPaint(() => {
         const field = top.current?.querySelector<HTMLElement>('[data-add-row] input');
         field?.scrollIntoView?.({ block: 'center' });
@@ -799,7 +801,6 @@ export function ModelSettings({ project, actions, focus, request }: {
             {nests && <AddButton onClick={() => startRow(work)}>{t('models.addChild')}</AddButton>}
             <div className="ms-auto flex flex-wrap justify-end gap-2">{removals.map(each => removeButton(each, title))}</div>
           </div>}
-          {defines && adding?.parent === work && addRow(work)}
         </>
       );
     };
@@ -845,6 +846,8 @@ export function ModelSettings({ project, actions, focus, request }: {
           )} open={!removed && active && !target}>
           {panel(null, definitionName)}
         </ModelRow>
+        {/* Where the child will stand, so it is there to finish whether or not its parent's own settings are open. */}
+        {own && !row.definition.deleted && adding?.parent === work && <div className={SET_IN}>{addRow(work)}</div>}
         {hasChildren && (
           <ModelChildren id={`model-children-${work}`} hidden={!expanded}
             headed={!removed && active && !target}>
