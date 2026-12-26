@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { Icon } from "./icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ export function TipBox({ className, ...props }: ComponentProps<typeof PopoverCon
  * every surface open for a moment), a turn of the wheel and a swipe outside also close it. `children` is the press
  * itself (an HTML button or an SVG glyph), which the box stands against; the rest is the box's own (its place, its
  * size, its marks). With `hover`, a mouse resting on it opens it too, and leaving closes it; open so, no scrim is
- * placed and the page under it stays live, as the pointer is only passing.
+ * placed and the page under it stays live, as the pointer is only passing. A press then leaves it open.
  */
 export function Tip({ heading, body, children, hover = false, onOpenChange, align = "end", side = "bottom", className, ...content }: {
   /** What it is ("Elapsed", "Expected report"), over its words; none for a word that says itself. */
@@ -47,6 +47,7 @@ export function Tip({ heading, body, children, hover = false, onOpenChange, alig
     <PopoverTrigger asChild {...hover && {
       onPointerEnter: (event: PointerEvent) => { if (mouse(event) && !open) setOpen(true, "hover"); },
       onPointerLeave: (event: PointerEvent) => { if (mouse(event) && open === "hover") setOpen(false); },
+      onClick: (event: MouseEvent) => { if (open === "hover") event.preventDefault(); },
     }}>{children}</PopoverTrigger>
     <TipBox ref={box} scrim={open === "press"} align={align} side={side} className={className} {...content}>
       {heading && <p className="text-xs font-medium text-muted">{heading}</p>}
