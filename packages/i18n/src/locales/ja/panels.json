@@ -293,7 +293,8 @@
       "sizeHelp": "エージェントには書き方の説明の頭に「{{note}}」と伝わります。保存できるのは約1.3倍の{{limits}}までです。",
       "title": "見出し"
     },
-    "inherit": "独自設定を解除",
+    "inheritDefault": "アプリの標準の一覧に戻す",
+    "inheritFrom": "{{project}} の一覧に戻す",
     "inheritsDefault": "アプリの標準の項目一覧を使用しています。項目を追加・除外・並べ替えると、このプロジェクト専用の一覧になります。",
     "inheritsFrom": "{{project}} の設定を使っています。変えると、このプロジェクト専用になります。",
     "kind": {
@@ -418,7 +419,12 @@
     "unsubscribe": "この端末では受け取らない",
     "unsubscribeFailed": "この端末の通知の受け取りを止められませんでした",
     "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。",
-    "devicesError": "登録した端末を読み込めませんでした。"
+    "devicesError": "登録した端末を読み込めませんでした。",
+    "removeConfirm": {
+      "title": "「{{device}}」を削除しますか？",
+      "description": "削除した端末には通知が届かなくなります。もう一度受け取るには、その端末で登録し直してください。",
+      "cancel": "キャンセル"
+    }
   },
   "settings": {
     "ask": {
@@ -762,8 +768,8 @@
       "loadError": "スニペットを読み込めませんでした。"
     },
     "status": {
-      "dirty": "未保存の変更があります",
-      "dirtyIn": "未保存の変更があります（{{places}}）",
+      "dirty": "未保存: {{places}}",
+      "dirtyMore_other": "未保存: {{places}}、ほか{{count}}件",
       "offline": "オフラインです。接続が戻ると保存できます。",
       "placeSeparator": "、",
       "saved": "保存済み"
@@ -1131,7 +1137,6 @@
     "unavailableCandidates": "使えない候補 {{count}}件",
     "allocationConflict": "別の場所で新しい行が追加されたため保存できませんでした。設定を再読み込みしてから、もう一度保存してください。",
     "fallbackModels": "予備: {{models}}",
-    "unsaved": "未保存 {{count}}件",
     "orderLead": "上から順に使い、使えないときは次の AI に替わります。",
     "after": "すべて使えないとき",
     "afterContinue": "{{names}}の順に続ける",

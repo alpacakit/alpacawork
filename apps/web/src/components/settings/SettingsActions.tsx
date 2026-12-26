@@ -3,6 +3,24 @@ import { useTranslation } from "react-i18next";
 import { FieldHint } from "@/components/ui/field";
 import { useOfflineShown } from "@/data/reach";
 
+/** How many changed parts the save row names before it counts the rest. */
+const NAMED = 4;
+
+/**
+ * How a settings draft stands, in the words every save row uses. `changed` names what Save writes and Discard takes
+ * back; `refused`: the row already says why a save did not happen, which is then the one thing it says.
+ */
+export function useDraftStatus() {
+  const { t } = useTranslation("panels");
+  return ({ saving, refused = false, changed }: { saving: boolean; refused?: boolean; changed: readonly string[] }): string => {
+    if (saving) return t("settings.personal.saving");
+    if (refused) return "";
+    if (!changed.length) return t("settings.status.saved");
+    const places = changed.slice(0, NAMED).join(t("settings.status.placeSeparator")), count = changed.length - NAMED;
+    return count > 0 ? t("settings.status.dirtyMore", { places, count }) : t("settings.status.dirty", { places });
+  };
+}
+
 /**
  * A settings editor's actions sit outside the fields' scroll area, on both widths. `status` says beside them how the
  * draft stands, or what to correct before it can be saved; out of reach, that nothing can be until it is back.

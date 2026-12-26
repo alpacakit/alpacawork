@@ -34,7 +34,7 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   const attachment = page.locator('#limit-attachment_mib');
   const before = await attachment.inputValue();
   await attachment.fill('60');
-  await expect(status).toHaveText('Unsaved changes (General → Advanced options)');
+  await expect(status).toHaveText('Unsaved: General → Advanced options');
   await expect(discard).toBeEnabled();
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await expect(save).toBeInViewport();
@@ -57,7 +57,7 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(page.locator('#server-advanced > button')).toBeInViewport();
   await expect(limit).toHaveValue('60');
   // The refusal is the one thing said: the waiting change is not reported over its reason.
-  await expect(foot(page).getByText('Unsaved changes')).toHaveCount(0);
+  await expect(foot(page).getByText('Unsaved:')).toHaveCount(0);
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await refusal.click();
   await expect(limit).toHaveValue(limitBefore);

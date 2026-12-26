@@ -301,7 +301,8 @@
       "sizeHelp": "As instruções de preenchimento passadas aos agentes começam com esta indicação de tamanho: “{{note}}” É possível salvar até cerca de 1,3× esse tamanho ({{limits}}).",
       "title": "Título"
     },
-    "inherit": "Deixar de usar campos próprios",
+    "inheritDefault": "Voltar à lista padrão do app",
+    "inheritFrom": "Voltar à lista de {{project}}",
     "inheritsDefault": "Usa a lista de campos padrão do app. Adicionar, remover ou reordenar campos cria uma lista própria para este projeto.",
     "inheritsFrom": "Usa os campos de {{project}}. Ao alterá-los, eles passam a ser próprios deste projeto.",
     "kind": {
@@ -432,7 +433,12 @@
     "unsubscribe": "Parar de receber neste dispositivo",
     "unsubscribeFailed": "Não foi possível parar as notificações neste dispositivo",
     "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início).",
-    "devicesError": "Não foi possível carregar os dispositivos registrados."
+    "devicesError": "Não foi possível carregar os dispositivos registrados.",
+    "removeConfirm": {
+      "title": "Remover “{{device}}”?",
+      "description": "Esse dispositivo deixará de receber notificações. Para voltar a receber, registre-o novamente nele.",
+      "cancel": "Cancelar"
+    }
   },
   "settings": {
     "ask": {
@@ -782,8 +788,10 @@
       "loadError": "Não foi possível carregar os trechos."
     },
     "status": {
-      "dirty": "Alterações não salvas",
-      "dirtyIn": "Alterações não salvas ({{places}})",
+      "dirty": "Não salvo: {{places}}",
+      "dirtyMore_many": "Não salvo: {{places}} e mais {{count}}",
+      "dirtyMore_one": "Não salvo: {{places}} e mais {{count}}",
+      "dirtyMore_other": "Não salvo: {{places}} e mais {{count}}",
       "offline": "Você está offline. Será possível salvar quando a conexão voltar.",
       "placeSeparator": ", ",
       "saved": "Salvo"
@@ -1169,7 +1177,6 @@
     "unavailableCandidates": "Candidatos indisponíveis: {{count}}",
     "allocationConflict": "Não foi possível salvar porque outra linha foi adicionada em outro lugar. Recarregue as configurações e tente salvar novamente.",
     "fallbackModels": "Alternativas: {{models}}",
-    "unsaved": "Alterações não salvas: {{count}}",
     "orderLead": "Usadas de cima para baixo. Quando uma não está disponível, a próxima assume.",
     "after": "Quando nenhuma está disponível",
     "afterContinue": "Continuar com {{names}}",

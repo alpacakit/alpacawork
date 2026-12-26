@@ -10,7 +10,7 @@ import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
-import { SettingsActions } from "@/components/settings/SettingsActions";
+import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -246,24 +246,23 @@ export function ServerDraftProvider({ show, children }: {
   </ServerDraftContext.Provider>;
 }
 
-/** One action row for the server draft, shown with either of its editors. */
-export function ServerDraftFooter() {
+/**
+ * One action row for the server draft. It stands on the AI tab, all of which it saves; on General, where most settings
+ * apply at once, only while the draft has something to say.
+ */
+export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
   const { form, actions, reload, recovery, saveNotice, save, discard, ready } = useServerDraft();
   const { isDirty, isSubmitting, isSubmitSuccessful, errors, dirtyFields } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
-  if (!ready || (!isDirty && !recovery && !isSubmitting && !isSubmitSuccessful && !hasIssues)) return null;
+  const draftStatus = useDraftStatus();
+  if (!ready || (tab !== "ai" && !isDirty && !recovery && !isSubmitting && !isSubmitSuccessful && !hasIssues)) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
   const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
   const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
-  let status = "";
-  if (isSubmitting) status = t("settings.personal.saving");
-  // A refusal is the one thing said about a save that did not happen: the changes it left are not announced over it.
-  else if (saveNotice || errors.root?.server) status = "";
-  else if (!unconfirmed && isDirty) status = changed.length
-    ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
-  else if (!recovery) status = t("settings.status.saved");
+  const status = draftStatus({ saving: isSubmitting, refused: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !isDirty,
+    changed: changed.map(placeName) });
   return <SettingsFooter data-settings-foot>
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>
       {/* Announced by the refusal's own alert where there is one. */}
