@@ -56,7 +56,7 @@ beforeEach(() => {
   Element.prototype.animate = function (this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
     animations.push({ target: this, keyframes: keyframes as Keyframe[], options });
     // The flight is held until the test lets it end, so the copy can be looked at while it flies.
-    return { finished: new Promise(() => {}), cancel() {} } as unknown as Animation & globalThis.Animation;
+    return { finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} } as unknown as Animation & globalThis.Animation;
   } as typeof Element.prototype.animate;
 });
 afterEach(() => {

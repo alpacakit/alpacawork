@@ -433,6 +433,75 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(written.at(-1)).toEqual(["set", { rules: "*.log\ncache/", expectedRevision: 5 }]));
   });
 
+  test("EntryFiles shows withheld secret and size notices inside UnifiedFileDiff without exposing content or prose toggle", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse({
+        files: [
+          { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" },
+          { path: "/w/dump.bin", name: "dump.bin", before: null, after: null, withheld: "size" },
+        ],
+        more: 0,
+        excluded: 0,
+        times: [],
+        unread: null,
+      }),
+    );
+    const { container } = render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={sampleEntries[0]!} group={undefined} /></TestWorkspace>);
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(2));
+    expect(container.textContent).toContain("It holds secrets, so its content is not shown or kept");
+    expect(container.textContent).toContain("Too large or not text, so its content is not shown");
+    expect(container.querySelector('[data-diff-header] [role="group"]')).toBeNull();
+  });
+
+  test("EntryFiles keeps a collapsed file closed when watched files update or reorder", async () => {
+    type TestHistoryFile = {
+      path: string;
+      name: string;
+      before: string | null;
+      after: string | null;
+      withheld?: "secret" | "size";
+    };
+    let payload: {
+      files: TestHistoryFile[];
+      more: number;
+      excluded: number;
+      times: [];
+      unread: null;
+    } = {
+      files: [
+        { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" },
+        { path: "/w/SKILL.md", name: "SKILL.md", before: "old\n", after: "new\n" },
+      ],
+      more: 0,
+      excluded: 0,
+      times: [],
+      unread: null,
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(payload));
+    const entry = sampleEntries[0]!;
+    const { container } = render(
+      <TestWorkspace data={makeWorkspace()}><EntryFiles entry={entry} group={1} /></TestWorkspace>,
+    );
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(2));
+    const envHead = () => container.querySelector<HTMLButtonElement>('[data-diff-section="/w/.env"] > button[data-diff-file-head]');
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(envHead()!);
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("false");
+
+    // Simulate a live watched update inserting a new file before .env and editing SKILL.md.
+    payload = {
+      ...payload,
+      files: [
+        { path: "/w/A_FIRST.md", name: "A_FIRST.md", before: null, after: "# Added\n" },
+        { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" as const },
+        { path: "/w/SKILL.md", name: "SKILL.md", before: "old\n", after: "newer\n" },
+      ],
+    };
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(3));
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("false");
+  });
+
   test("rules typed are kept until they are saved: over someone else's save, over one's own still being made, and after a failure", async () => {
     let rules = { revision: 3, rules: "a" }, fails = false;
     let sending: Promise<void> | undefined;
@@ -1185,11 +1254,11 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(restoreLimitsRow?.querySelector("ins")?.textContent).toBe("1");
     expect(document.querySelector("[data-restore-live-note]")?.textContent).toContain("Version 1");
 
-    // Code diff starts collapsed with a concise summary and expands into DiffBlock on click.
-    expect(document.querySelector("[data-change-code-diff]")).toBeNull();
-    fireEvent.click(document.querySelector("[data-change-code-toggle]")!);
-    await waitFor(() => expect(document.querySelector("[data-change-code-diff]")).toBeTruthy());
-    expect(document.querySelector("[data-change-code-diff]")?.textContent).toContain("const hour = 10;");
+    // Code diff starts collapsed with a concise summary and expands into UnifiedFileDiff on click.
+    expect(document.querySelector('[data-change-diff-row="code"] [data-unified-diff]')).toBeNull();
+    fireEvent.click(document.querySelector('[data-change-diff-row="code"] [data-diff-collapse]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-diff-row="code"] [data-unified-diff]')).toBeTruthy());
+    expect(document.querySelector('[data-change-diff-row="code"] [data-unified-diff]')?.textContent).toContain("const hour = 10;");
 
     // Close drawer and open point restore where ready item starts unchecked.
     fireEvent.click(document.querySelector("[data-change-restore-drawer] footer button")!);
