@@ -53,7 +53,7 @@ import { Message } from '@/components/ui/message';
 import { moveMenuFocus } from '@/components/ui/menu-move';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
-import { SettingsActions } from '@/components/settings/SettingsActions';
+import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { agentModelName, modelLabel, type ModelLabel } from '@/domain/agent-label';
 import { formatCalendarDate } from '@/domain/time';
@@ -224,16 +224,14 @@ const MODEL_DRAFT_TABS = ['models'] as const;
  * The models each kind of work uses: the workspace's rules, or with `project` what that project and the projects
  * under it use in their place.
  */
-export function ModelSettings({ project, actions, saved, onSaved, focus, request }: {
+export function ModelSettings({ project, actions, focus, request }: {
   project?: string;
   actions: HTMLElement | null;
-  /** Whether the last save went through. The dialog holds it, so it outlives this tab as the other tabs' does. */
-  saved: boolean;
-  onSaved: (saved: boolean) => void;
   focus?: StackKind;
   request?: number;
 }) {
   const { t, i18n } = useTranslation('panels');
+  const draftStatus = useDraftStatus();
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
   const server = useServerSettings();
@@ -322,7 +320,11 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
   const pending = intent.status === 'pending';
   const uncertain = intent.status === 'unconfirmed';
   const dirty = drafts.size > 0;
-  const discard = () => {
+  // A row being named is a change too, unless the row it goes under is to be deleted. Save goes to its field, as to any
+  // field to put right, since only Add makes it one that is written.
+  const naming = adding && (adding.parent === null || table.works.some(row => row.key.work === adding.parent && !row.definition.deleted))
+    ? workName.trim() : '';
+  const clearDrafts = () => {
     setDrafts(new Map());
     setRemovals(new Map());
     setBatch(undefined);
@@ -332,18 +334,18 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     fail(undefined);
     attempt(false);
     setConflict(undefined);
+    if (!uncertain) intent.reset();
+    // A row never saved goes with its draft, and with it one being named under it.
+    if ([...drafts.values()].some(row => 'definition' in row && row.localWork && row.key.work === adding?.parent)) add(null);
+  };
+  const discard = () => {
+    clearDrafts();
     add(null);
     setName('');
-    if (!uncertain) intent.reset();
   };
-  // Undoing an edit by hand also empties the draft; only a discard the person asks for takes back "saved".
-  const discardByPerson = () => {
-    discard();
-    onSaved(false);
-  };
-  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, tabs: MODEL_DRAFT_TABS, discard: discardByPerson });
+  useSettingsDraft({ dirty: dirty || !!naming, busy: pending || !!restoring, tabs: MODEL_DRAFT_TABS, discard });
   const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons, nextWork = editor?.nextWork) => {
-    if (!next.size) return discard();
+    if (!next.size) return clearDrafts();
     if (!nextWork) return;
     const numbered = renumberNewWork(identifyNewWork(next), draftReasons, nextWork);
     if (perRow && numbered.drafts.size === 1) {
@@ -462,7 +464,15 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
   });
   const submit = async () => {
     if (!uncertain && overLimit) return;
-    onSaved(false);
+    if (adding && naming && !uncertain) {
+      setFilter('');
+      afterPaint(() => {
+        const field = top.current?.querySelector<HTMLElement>('[data-add-row] input');
+        field?.scrollIntoView?.({ block: 'center' });
+        field?.focus({ preventScroll: true });
+      });
+      return;
+    }
     attempt(true);
     const first = issues[0];
     if (first && !uncertain) {
@@ -494,7 +504,6 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
       }
       await operation;
       discard();
-      onSaved(true);
     } catch (error) {
       if (error instanceof ApiError && modelRowAllocationConflictSchema.safeParse(error.detail).success) {
         fail({ kind: 'allocation' });
@@ -549,7 +558,6 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     updateDrafts(stage.applied, stage.appliedReasons);
     expand('');
     select(null);
-    add(null);
     if (reveal) {
       setFilter('');
       fold(new Set());
@@ -650,8 +658,6 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
       </ModelRow>
     </div>
   );
-  const counts = new Map<Scope, number>();
-  for (const { key } of drafts.values()) counts.set(key.project, (counts.get(key.project) ?? 0) + 1);
   const removedProjects = new Set([...drafts.values()].flatMap(draft => {
     if (!draft.key.project || draft.key.project === scope || !draft.key.work) return [];
     const definition = workById.get(draft.key.work);
@@ -681,7 +687,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
     const duplicate = !!table.siblingNamed(parent, workName);
     const invalidName = duplicate || !modelRowNameSchema.safeParse(workName).success;
     return (
-      <form className="row-inset flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
+      <form data-add-row className="row-inset flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
         event.preventDefault();
         if (invalidName) return;
         const localWork = crypto.randomUUID();
@@ -797,7 +803,6 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
             {nests && <AddButton onClick={() => startRow(work)}>{t('models.addChild')}</AddButton>}
             <div className="ms-auto flex flex-wrap justify-end gap-2">{removals.map(each => removeButton(each, title))}</div>
           </div>}
-          {defines && adding?.parent === work && addRow(work)}
         </>
       );
     };
@@ -843,6 +848,8 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
           )} open={!removed && active && !target}>
           {panel(null, definitionName)}
         </ModelRow>
+        {/* Where the child will stand, so it is there to finish whether or not its parent's own settings are open. */}
+        {own && !row.definition.deleted && adding?.parent === work && <div className={SET_IN}>{addRow(work)}</div>}
         {hasChildren && (
           <ModelChildren id={`model-children-${work}`} hidden={!expanded}
             headed={!removed && active && !target}>
@@ -911,8 +918,6 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
   const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
     ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   const worksHeading = `${deletedHeading}-works`;
-  // The bar stands only while there is something to save, to wait for, to set right, or a save just made.
-  const saveBar = dirty || pending || uncertain || !!failure || saved;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
@@ -963,7 +968,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
           </SettingList>
         </section>
       </fieldset>
-      {actions && saveBar &&
+      {actions &&
         createPortal(
           <>
             {dirty && (
@@ -990,12 +995,7 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
             )}
             {replacing && <span className="text-sm text-warn">{t('models.replacing')}</span>}
             <SettingsActions
-              status={
-                dirty
-                  ? t('models.unsaved', { count: drafts.size }) +
-                    (counts.size > 1 ? ' · ' + [...counts].map(([project, count]) => name(project) + ' ' + count).join(' · ') : '')
-                  : saved && !pending && !uncertain && !failure ? t('settings.status.saved') : ''
-              }
+              status={draftStatus({ saving: pending, silent: uncertain || !!failure, changed: [...[...drafts.values()].map(row => rulePlace(row.key)), ...naming ? [naming] : []] })}
               issues={
                 (overLimit || failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
                   <FieldError className="mt-0">
@@ -1047,10 +1047,10 @@ export function ModelSettings({ project, actions, saved, onSaved, focus, request
                 )
               }
             >
-              <Button variant="outline" disabled={!dirty || pending || uncertain || !!restoring} onClick={discardByPerson}>
+              <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

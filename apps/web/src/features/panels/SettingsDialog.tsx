@@ -34,7 +34,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { tab: requestedTab = SETTINGS_TABS[0], request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
-  const [modelsSaved, setModelsSaved] = useState(false);
   const [policyActions, setPolicyActions] = useState<HTMLDivElement | null>(null);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
@@ -82,7 +81,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
 
   // Kept as they are while the tab and the page on screen change, so going on to a page draws it once.
   const pages = useMemo<Partial<Record<SettingsTab, ReactNode>>>(() => ({
-    models: <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />,
+    models: <ModelSettings actions={modelActions} focus={focusStack} request={request} />,
     snippets: <SnippetsTab actions={snippetActions} />,
     skills: <SkillsSettingsTab />,
     notifications: <NotificationSettingsTab focus={focus === "notifications"} request={request} />,
@@ -96,7 +95,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <ServerFolderLines />
       <VersionLine />
     </GeneralSettingsTab>,
-  }), [modelActions, modelsSaved, focusStack, request, snippetActions, focus, policyActions]);
+  }), [modelActions, focusStack, request, snippetActions, focus, policyActions]);
   const panels = <>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either; it
           shows that tab first. */}
@@ -121,7 +120,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <SettingsBody description={writingSnippet ? undefined : description[shown]} examples={!writingSnippet} page={shown}>
         {panels}
       </SettingsBody>
-      {showsServerDraft(shown) && <ServerDraftFooter />}
+      {showsServerDraft(shown) && <ServerDraftFooter tab={shown} />}
       {shown === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}
       {shown === "policy" && <SettingsFooter ref={setPolicyActions} />}
       {shown === "snippets" && <SettingsFooter ref={setSnippetActions} />}

@@ -1,5 +1,5 @@
 import { SettingsFooter } from "./SettingsFrame";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, serverAgentChoicesSchema, type ServerSettings } from "@alpacawork/contract";
@@ -10,7 +10,7 @@ import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
-import { SettingsActions } from "@/components/settings/SettingsActions";
+import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -18,7 +18,7 @@ import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
 import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from './EnvironmentFile';
-import { validateAgentsDraft, type AgentDraftIssue, type AgentsDraft } from './agent-settings-draft';
+import { changedAgents, validateAgentsDraft, type AgentDraftIssue, type AgentsDraft } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { serverConfigSchema, serverAgentsYaml } from './server-agent-draft';
 import { commandRoute } from '@alpacawork/contract/command-path';
@@ -46,29 +46,18 @@ function readableSettings(settings?: ServerSettings): settings is ServerSettings
   return Boolean(settings?.hash && !settings.error);
 }
 
-/** Where a part of the draft stands: the AI tab, or General's Advanced options. */
 type ConfigDraft = Pick<ServerDraft, 'agents' | 'limits'>;
-type DraftPlace = "ai" | "advanced";
-/**
- * Each part of config.yaml the draft edits, by the name serve gives it (serverSettingsSchema): the draft field it is
- * drawn in and where that stands. A refused field is shown there, and an unsaved change is named by it.
- */
-const DRAFT_PARTS = {
-  limits: { field: "limits", place: "advanced" },
-  agents: { field: "agents", place: "ai" },
-  agentsText: { field: "agents", place: "ai" },
-} as const satisfies Record<string, { field: keyof ServerDraft; place: DraftPlace }>;
-const PLACE_ORDER: readonly DraftPlace[] = ["ai", "advanced"];
-const partOf = (name: string) => Object.hasOwn(DRAFT_PARTS, name) ? DRAFT_PARTS[name as keyof typeof DRAFT_PARTS] : undefined;
+/** The draft field that holds each part of config.yaml the draft edits, by the name serve gives the part (serverSettingsSchema). */
+const DRAFT_FIELDS: Readonly<Record<string, keyof ConfigDraft>> = { limits: "limits", agents: "agents", agentsText: "agents" };
 /**
  * The draft field a path serve names stands for: a limit by its name, the agents as a
  * whole (their cards say which value). None: said in the save row.
  */
 function draftFieldOf(path: string): FieldPath<ConfigDraft> | null | undefined {
   const [head = "", next, field] = path.split(".");
-  const part = partOf(head);
+  const part = Object.hasOwn(DRAFT_FIELDS, head) ? DRAFT_FIELDS[head] : undefined;
   if (!part) return undefined;
-  if (part.field === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ConfigDraft> : "limits";
+  if (part === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ConfigDraft> : "limits";
   // An agent's command belongs to that card's control, which the AI tab draws from the refused issue itself.
   return field === "command" ? null : "agents";
 }
@@ -88,6 +77,8 @@ const afterPaint = (then: () => void) => requestAnimationFrame(() => requestAnim
 type ServerDraftContextValue = {
   form: ServerForm<ConfigDraft>;
   ready: boolean;
+  /** What the draft changes, by name: the one answer to whether it is unsaved. */
+  changed: readonly string[];
   readFailure: ReactNode;
   saveNotice: string;
   recovery: { failure: ReactNode; unconfirmed: boolean; unproven: boolean } | null;
@@ -170,7 +161,14 @@ export function ServerDraftProvider({ show, children }: {
   });
   const capture = useAnswerGuard(form);
   const [reloadKind, setReloadKind] = useState<"read" | "check" | null>(null);
-  const { isSubmitting, isDirty } = useFormState({ control: form.control });
+  const { isSubmitting, defaultValues } = useFormState({ control: form.control });
+  const values = useWatch({ control: form.control }) as ConfigDraft;
+  const changed = useMemo(() => {
+    const was = defaultValues as ConfigDraft | undefined;
+    return was?.agents && values.agents ? [...changedAgents(was.agents, values.agents),
+      ...LIMIT_KEYS.filter(name => !Object.is(values.limits[name], was.limits[name])).map(name => t(`settings.server.limit.${name}`))] : [];
+  }, [defaultValues, values, t]);
+  const dirty = changed.length > 0;
   const { reset } = form;
   const applySettings = useCallback((settings: ServerSettings) => {
     reset(serverConfigDraft(settings));
@@ -180,13 +178,13 @@ export function ServerDraftProvider({ show, children }: {
   const ready = hash !== null;
   // A cached copy opens the editor. Only a clean draft can pick up a new baseline in the background.
   // Edits keep their original hash for the conflict check, and uncertain writes still need explicit recovery.
-  const canRefresh = !isDirty && !isSubmitting && !reloadKind && !writes.busy && !form.blocked;
+  const canRefresh = !dirty && !isSubmitting && !reloadKind && !writes.busy && !form.blocked;
   useEffect(() => {
     if (loaded && (!ready || canRefresh && loaded.hash !== hash))
       applySettings(loaded);
   }, [loaded, hash, baseline, ready, canRefresh, applySettings]);
 
-  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
+  const actions = serverDraftActions({ dirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
   const showRefusal = () => {
     const refused = (name: Parameters<typeof form.getFieldState>[0]) => form.getFieldState(name).invalid;
     if (refused('agents')) {
@@ -215,7 +213,7 @@ export function ServerDraftProvider({ show, children }: {
   const save = () => void form.save().then(saved => { if (!saved) showRefusal(); });
   // A stale baseline or an unknown write still needs recovery after its local edits are discarded.
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); clearAgentRefusals(); setSaveNotice(''); };
-  useSettingsDraft({ dirty: isDirty, busy: !actions.reread, tabs: SERVER_DRAFT_TABS, discard });
+  useSettingsDraft({ dirty, busy: !actions.reread, tabs: SERVER_DRAFT_TABS, discard });
 
   // Marked while it runs, so neither place reads again or saves meanwhile.
   const reload = async () => {
@@ -239,31 +237,28 @@ export function ServerDraftProvider({ show, children }: {
     retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
   const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
-  return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
+  return <ServerDraftContext.Provider value={{ form, ready, changed, actions, reload,
     readFailure: recovery ? null : readFailure, recovery, saveNotice, save, discard, advancedOpen, setAdvancedOpen,
     environmentFile, commandTimeoutUnavailable: loaded?.commandTimeoutUnavailable === true, agentRefusals, clearAgentRefusals }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
 }
 
-/** One action row for the server draft, shown with either of its editors. */
-export function ServerDraftFooter() {
+/**
+ * One action row for the server draft. It stands on the AI tab, all of which it saves; on General, where most settings
+ * apply at once, only while the limits it saves are open or the draft has something to say.
+ */
+export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, actions, reload, recovery, saveNotice, save, discard, ready } = useServerDraft();
-  const { isDirty, isSubmitting, isSubmitSuccessful, errors, dirtyFields } = useFormState({ control: form.control });
+  const { form, changed, actions, reload, recovery, saveNotice, save, discard, ready, advancedOpen } = useServerDraft();
+  const { isSubmitting, errors } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
-  if (!ready || (!isDirty && !recovery && !isSubmitting && !isSubmitSuccessful && !hasIssues)) return null;
+  const draftStatus = useDraftStatus();
+  if (!ready || (tab !== "ai" && !advancedOpen && !changed.length && !recovery && !isSubmitting && !hasIssues)) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
-  const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
-  const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
-  let status = "";
-  if (isSubmitting) status = t("settings.personal.saving");
-  // A refusal is the one thing said about a save that did not happen: the changes it left are not announced over it.
-  else if (saveNotice || errors.root?.server) status = "";
-  else if (!unconfirmed && isDirty) status = changed.length
-    ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
-  else if (!recovery) status = t("settings.status.saved");
+  const status = draftStatus({ saving: isSubmitting, silent: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !changed.length,
+    changed });
   return <SettingsFooter data-settings-foot>
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>
       {/* Announced by the refusal's own alert where there is one. */}

@@ -6,7 +6,7 @@ import { SettingList } from "@/components/settings/SettingList";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
-import { SettingsActions } from "@/components/settings/SettingsActions";
+import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH } from "@alpacawork/contract";
+import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { policyChanged as isPolicyChanged, usePolicies, type PolicyNotSaved } from "@/data/policies";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
@@ -56,14 +56,9 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
-  const { isDirty, isSubmitting, isSubmitSuccessful, submitCount, errors } = useFormState({ control: form.control });
+  const { isDirty, isSubmitting, submitCount, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
-  let status = "";
-  if (isSubmitting) status = t("settings.personal.saving");
-  // A refusal is the one thing said about a save that did not happen.
-  else if (errors.root?.server) status = "";
-  else if (!unconfirmed && dirty) status = t("settings.status.dirty");
-  else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
+  const draftStatus = useDraftStatus();
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); setPolicyProblem(null); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
@@ -100,6 +95,12 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
   const issues = errors.root?.server || unconfirmed;
+  const partNames = { title: t("project.name"), alias: t("project.alias"), summary: t("project.summary"), color: t("project.color"),
+    cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
+  const differs = (now: unknown, was: unknown) => JSON.stringify(now) !== JSON.stringify(was);
+  const changed = [...(Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part]),
+    ...SCOPED_SETTING_KEYS.filter(key => differs(scoped[key], base.draft.scoped[key])).map(settingName)];
+  const status = draftStatus({ saving: isSubmitting, silent: !!issues || form.blocked && !dirty, changed });
   const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start text-warn decoration-current [word-break:auto-phrase]"
     onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
     {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
@@ -145,7 +146,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
     {tab === "behavior" && <TabsContent value="behavior" forceMount>
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
     </TabsContent>}
-    {actions && (dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
+    {actions && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={fix || status}
         issues={issues && <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
