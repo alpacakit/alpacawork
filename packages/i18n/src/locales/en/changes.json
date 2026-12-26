@@ -294,7 +294,7 @@
     "newName": "New group",
     "name": "Name",
     "records": "Changes this group shows",
-    "instructions": "AGENTS.md and CLAUDE.md",
+    "instructions": "AGENTS.md and similar",
     "paths": "More files and folders to show",
     "pathLabel": "Path of a file or folder",
     "pathPlaceholder": "Example: ~/project/docs",

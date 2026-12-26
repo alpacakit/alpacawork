@@ -275,7 +275,7 @@
     "newName": "新分组",
     "name": "名称",
     "records": "此分组显示的变更",
-    "instructions": "AGENTS.md 和 CLAUDE.md",
+    "instructions": "AGENTS.md 等",
     "paths": "另外显示的文件和文件夹",
     "pathLabel": "文件或文件夹的路径",
     "pathPlaceholder": "例如：~/project/docs",

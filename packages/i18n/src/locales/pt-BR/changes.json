@@ -313,7 +313,7 @@
     "newName": "Novo grupo",
     "name": "Nome",
     "records": "Alterações que este grupo mostra",
-    "instructions": "AGENTS.md e CLAUDE.md",
+    "instructions": "AGENTS.md e similares",
     "paths": "Outros arquivos e pastas para mostrar",
     "pathLabel": "Caminho de um arquivo ou pasta",
     "pathPlaceholder": "Exemplo: ~/project/docs",

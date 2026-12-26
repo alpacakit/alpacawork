@@ -275,7 +275,7 @@
     "newName": "新しいグループ",
     "name": "名前",
     "records": "このグループに表示する変更",
-    "instructions": "AGENTS.md・CLAUDE.md",
+    "instructions": "AGENTS.md など",
     "paths": "追加で表示するファイル・フォルダ",
     "pathLabel": "ファイルかフォルダのパス",
     "pathPlaceholder": "例: ~/project/docs",
