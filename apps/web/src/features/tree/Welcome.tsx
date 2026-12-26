@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { FIRST_GUIDE } from "@/features/guide/guides";
+import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
+import { useNarrow } from "@/state/view-store";
 
 /**
  * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or archived): a welcome,
@@ -11,12 +13,14 @@ import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
  * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
- * guide is not shown (useGuideScreen), one line under the picture says where it is.
+ * guide is not shown (useGuideScreen), one line under the picture says where it is. A phone has no column beside the
+ * list, so the next steps after a walkthrough that made no Task stand here too.
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
   const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer";
   const elsewhere = going && !shown;
+  const next = useNextSteps(), narrow = useNarrow();
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
@@ -27,6 +31,7 @@ export function Welcome() {
         <WorkPicture />
       </div>
       {elsewhere && <p data-guide-elsewhere className="mx-auto mt-6 mb-0 max-w-md text-center text-balance text-sm text-muted [word-break:auto-phrase]">{t("welcome.guideOnComputer")}</p>}
+      {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>
   </section>;
 }

@@ -26,6 +26,9 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   expect(document.querySelector("[data-guide-balloon]")).toBeNull();
   expect(document.querySelector("[data-guide-elsewhere]")).not.toBeNull();
   expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
+  // A walkthrough that made no Task leaves the welcome in the list's place: the next steps stand in it.
+  act(() => { guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
+  expect(document.querySelector("[data-welcome] [data-next-steps]")).not.toBeNull();
 });
 
 test("a phone's guide whose every step has been read is stored as read", { timeout: 20_000 }, async () => {
