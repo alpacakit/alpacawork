@@ -147,8 +147,8 @@ export type RunStarter = { kind: 'user'; runId?: undefined } | { kind: 'coordina
 
 /** The starter of the run `r` as JSON: the task and role are the ones of the Run that started it. */
 const runStarterSQL = `CASE r.started_by WHEN 'ai' THEN (SELECT json_object('kind','ai','runId','R'||s.id,'taskId',s.task_id,
-    'role',CASE s.record ->> '$.role' WHEN 'owner' THEN 'owner' ELSE 'member' END) FROM runs s WHERE s.id=r.started_run_id)
-  WHEN 'coordinator' THEN json_object('kind','coordinator','runId','R'||r.started_run_id)
+    'role',CASE s.record ->> '$.role' WHEN 'owner' THEN 'owner' ELSE 'member' END) FROM runs s WHERE s.id=r.started_by_run_id)
+  WHEN 'coordinator' THEN json_object('kind','coordinator','runId','R'||r.started_by_run_id)
   WHEN 'user' THEN json_object('kind','user') END`;
 
 export function bundleRunRow(db: DatabaseSync, key: RunKey) {
@@ -201,7 +201,7 @@ export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation,
   mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null, starter: RunStarter | null = null) {
   if (event.manual !== (starter !== null)) throw new Error('A run started by hand must name who started it');
   const number = nextRunNumber(db, automation), at = now.toISOString();
-  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,started_by,started_run_id,state,phase,at,last_at,project_task_id)
+  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,started_by,started_by_run_id,state,phase,at,last_at,project_task_id)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
     mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null,
     starter?.kind ?? null, starter?.runId ? runNumber(starter.runId) : null, at, at, runProject(db, automation, event))!;

@@ -61,7 +61,7 @@ function precedingWorkspace(root: string) {
     run(1, 'to-member', words('to-member', 'user'));
     run(2, 'to-owner', words('to-owner', 'coordinator'));
     run(3, 'forgotten', null);
-    db.prepare('UPDATE automation_runs SET manual=1 WHERE number=2').run();
+    db.prepare('UPDATE automation_runs SET manual=1,skip_day=? WHERE number=2').run('2026-12-01');
     db.prepare("UPDATE automation_runs SET mode='trial' WHERE number=3").run();
     db.prepare("INSERT INTO automation_previews(id,automation_id,digest,event,at) VALUES ('trial','auto',?,?,?)")
       .run(digest, JSON.stringify(words('to-owner', 'user')), at);
@@ -81,9 +81,9 @@ test('saved automations, runs and events move to the event and action they start
   const db = store.connection;
   assert.deepEqual(db.prepare('SELECT trigger_kind,trigger_action FROM automation_runs ORDER BY number').all().map(row => ({ ...row })),
     Array.from({ length: 3 }, () => ({ trigger_kind: 'request', trigger_action: 'sent' })));
-  // Only a person could start a run by hand before the starter was saved.
-  assert.deepEqual(db.prepare('SELECT started_by,started_run_id FROM automation_runs ORDER BY number').all().map(row => ({ ...row })),
-    [null, 'user', 'user'].map(started_by => ({ started_by, started_run_id: null })));
+  // Only a person could start a run by hand before the starter was saved, and later skips must not fold into one.
+  assert.deepEqual(db.prepare('SELECT started_by,started_by_run_id,skip_day FROM automation_runs ORDER BY number').all().map(row => ({ ...row })),
+    [null, 'user', 'user'].map(started_by => ({ started_by, started_by_run_id: null, skip_day: null })));
   const events = db.prepare('SELECT event FROM automation_run_data ORDER BY run_number').all().map(row => row.event && JSON.parse(String(row.event)));
   const moved = (ref: string, by: string, to: string) => ({ kind: 'request', action: 'sent', ref, at, manual: false, by: { kind: by },
     task: { id: 'T4', title: 'Child', state: 'doing', userRequested: true, origin: null, projectId: 'P2', parentId: 'T3' },

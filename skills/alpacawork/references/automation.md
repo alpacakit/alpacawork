@@ -1,6 +1,9 @@
 # Automations
 
-How to create, edit, test and run an automation. Creating, editing and running an enabled one now are for the coordinator; an owner or a member asked for one of these returns it to the requester. An owner or a member can test an automation of its own project, unless an automation created its task.
+How to create, edit, test and run an automation, and what each role can do:
+
+- **Coordinator**: everything here. Only a person turns an automation on.
+- **Owner and member**: read any automation, write and preview its files, and test one of their own project unless an automation created their task. Saving one, running an enabled one now and turning one off are for the coordinator: when asked for one, tell the requester that the coordinator can do it.
 
 ## Create or edit an automation
 
@@ -19,7 +22,7 @@ How to create, edit, test and run an automation. Creating, editing and running a
 4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory> --reason "<why>"` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory> --reason "<why>"` (applies automatically when the automation is running, its effective edit approval policy is `auto`, and no permissions or destinations are added; otherwise keeps the currently running version in place until a person enables the new version). When acting on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](coordinator.md#what-arrives-from-the-screen)).
    - Check `automation.editStatus` in the response to see whether the saved version was applied automatically or is waiting for a person to enable it. `missingDestinations` stays until the person registers the destination.
    - For incoming HTTP on a `signal` automation, create its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
-5. In one or two lines, say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details and turn it on when ready, and offer to test it (["Test an automation"](#test-an-automation)). If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
+5. Briefly say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details and turn it on when ready, and offer to test it (["Test an automation"](#test-an-automation)). If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
 
 ## Preview an automation
 
@@ -27,6 +30,7 @@ How to create, edit, test and run an automation. Creating, editing and running a
 - Without `--run`, only the condition runs. With `--run`, `preview.operations` also lists what the run would do. Entries with `replaced: true` (creating a task, commenting, sending, turning the automation off) were not carried out, and a send previews even when its destination is not registered yet (`status: null`).
 - These really happen in a preview: reads (`context.destinations.get` fails when its destination is missing), `agent.run` (a call to an AI), and anything the program does outside its context. A program guards the last with `context.preview`, which is `true` in a preview.
 - A `schedule` automation uses its next scheduled time. Any other needs an event: when `preview` is `null`, preview again with `--event <ref>`, taking the `ref` from the entry in `events` that suits (up to five matching events of the past 7 days; `run:<number>` names a kept `signal` run). When `events` is empty or you want specific data, pass `--event-file <path>` (or `-` for stdin) with a JSON object of that event type in `alpacawork.d.ts` (`alpacawork automation types --dir <directory>`): `kind` must match `config.on.event`, and any `task.id` must exist in the project.
+- With `--run`, an event the condition declines is refused (`The condition declined the event`); preview with another.
 
 ## Test an automation
 
@@ -36,7 +40,7 @@ A test run (`automation try`) uses the latest saved version, including a draft a
    - `docs` describes it.
    - `outsideEffects` lists the ways its program can act outside its context (network, files, processes). A preview does not hold these back, so when the list is not empty, do step 3 from `docs` before you preview.
 2. Preview it with `--run` (["Preview an automation"](#preview-an-automation)). The test acts on the task or data of the event you preview. When no recent event matches and you cannot write one, or the condition declines every event that suits, tell the requester.
-3. Say what the run will create, send and call, then go on without waiting for a reply. If any of it is beyond what the request and `docs` lead them to expect, get an answer first; a member returns it to its owner.
+3. Write in the conversation what the run will create, send and call, then go on without waiting for a reply. If any of it is beyond what the request and `docs` lead them to expect, get an answer first; a member returns it to its owner.
 4. Start the test when `preview.outcome.state` is `done`: `alpacawork automation try --automation <id> --preview-hash <preview.hash>`. With any other state it is refused; tell the requester that state, and `preview.outcome.error` when there is one. If it is refused because a destination is not configured, tell the requester its name and how to register it (["Create or edit an automation"](#create-or-edit-an-automation), step 2).
 5. Read the run: `alpacawork automation run get --automation <id> --number <run.number>`. It has ended when `run.state` is neither `waiting` nor `running`. If it is still going when you must reply, give the run number and its state.
 6. Tell the requester how it ended (`run.state`, with `run.reason` or `run.error` when it is not `done`), its `run.summary`, and what `run.operations` created or sent.
@@ -47,7 +51,7 @@ When the user asks for it, `alpacawork automation run now --automation <id>` run
 
 ## Who started a run
 
-`run.startedBy` in `automation run list` and `automation run get` says who started a test or a run now: the user, the coordinator, or an AI with its task, role and Run. It is `null` when the trigger started the run.
+`startedBy` of each run in `automation run list` and `automation run get` says who started a test or a run now: the user, the coordinator, or an AI with its task, role and Run. It is `null` when the trigger started the run.
 
 ## The screen's words in Japanese
 
