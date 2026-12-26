@@ -19,6 +19,7 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { seedPolicy, writePolicyText } from './helpers/policies.ts';
+import { setScopedSettings } from './helpers/scoped-settings.ts';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { insertHistoryEntry, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
@@ -390,6 +391,7 @@ test('automation point restore reuses the saved version and preserves the live v
     .sort((a, b) => a.digest.localeCompare(b.digest));
   const v2 = versions[0]!, v3 = versions[1]!;
   const t0 = '2026-12-19T01:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
+  setScopedSettings(root, { 'automations.edit_approval': 'manual' });
   const store = new ControlStore(root);
   t.after(() => store.close());
   const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0, 'Synthetic setup'));

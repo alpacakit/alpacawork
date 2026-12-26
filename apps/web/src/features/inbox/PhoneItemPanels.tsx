@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
-import { storedReaderTask, useViewStore } from "@/state/view-store";
+import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
@@ -33,7 +33,7 @@ export type PhoneDockedTabProps = {
 /**
  * Shared phone bottom-docked detail sheet and scrollable tab rail with `+N` overflow buttons,
  * keyboard arrow navigation, swipe/Escape dismissal, and 44px touch targets.
- * Owned once here so task detail tabs and Change History detail tabs share identical geometry and interaction.
+ * Owned once here so a task's tabs and those over a face share identical geometry and interaction.
  */
 export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   tabs,
@@ -322,11 +322,12 @@ function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: num
 
 export function ReopenPhoneTabs() {
   const task = useViewStore(storedReaderTask);
-  const changes = useViewStore((state) => state.changes);
+  const face = useViewStore(faceOf);
   const shown = usePhonePanel();
-  const context = task ?? (changes ? "changes" : null);
+  const covered = useViewStore((state) => !!state.beside || !!state.automation);
+  const context = task ?? (face === "use" ? null : face);
   const open = usePhoneTabs(state => context ? state.tasks[context] : undefined);
-  if (context && open && !(task ? shown : changes?.view)) {
+  if (context && open && !(task ? shown : covered)) {
     return <KeptTabsButton task={context} tab={open.active} count={open.tabs.length} />;
   }
   return null;

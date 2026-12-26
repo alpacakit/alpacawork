@@ -9,7 +9,7 @@ import {
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
   analysisUsageBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageDimensionsViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
-  type AnalysisDrilldownView, type AnalysisTasksCoreView,
+  type AnalysisDrilldownView, type AnalysisTasksCoreView, type AnalysisTasksCostView,
 } from "@alpacawork/contract/analysis";
 import { api, receiveFullIndex, recoverReads } from "../src/data/resources";
 import { useConnection } from "../src/data/connection";
@@ -27,6 +27,10 @@ import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
+import { IssueTab } from "../src/features/analysis/IssueTab";
+import { ReadPart } from "../src/features/analysis/parts";
+import { SkillTab } from "../src/features/analysis/SkillTab";
+import { Swap, useChosenNow } from "../src/features/analysis/swap";
 import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
   analysisHome, analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
@@ -67,7 +71,7 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
   activeWork: [], daily: [], weekBefore: { withoutCorrection: fraction, withoutChoiceOrCorrection: fraction, tokensPerTask: fraction,
-    aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction },
+    thisTaskWaitMsPerTask: fraction },
 });
 const waitingPayload = (period: string) => ({
   head: headOf(period), waitingForUser: { review: 0, answer: 0 },
@@ -101,7 +105,11 @@ const tasksFullPayload = (period: string) => ({
   ever: null, breakdown: null, activeWork: [],
   unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 });
-const usageCostPayload = (period: string) => ({ head: headOf(period), total: 0, unpriced: 0, unrecorded: 0, models: [], weeks: [] });
+const usageCostPayload = (period: string) => ({ head: headOf(period), total: { cost: 0, tokens: 0 }, unpriced: 0, unrecorded: 0, models: [], weeks: [],
+  tokens: { total: 0, models: [] }, totals: { day: [], week: [], month: [] } });
+const tasksCostPayload = (period: string): AnalysisTasksCostView => ({ head: headOf(period), daily: [], aiMsMedian: null,
+  counts: { value: { accepted: 0, unpriced: 0, unrecorded: 0, median: null, roles: { owner: 0, worker: 0, reviewer: 0 } }, previous: null },
+  perTask: { models: [], day: [], week: [], month: [] } });
 const unitListPayload = (period: string) => ({ head: headOf(period), total: 0, rows: [], cursor: null });
 
 type Ask = { url: URL; view: string | null; path: string };
@@ -510,14 +518,14 @@ test("a check's detail keeps what its filters do not count when they leave no ta
   const data = screenData();
   const place = { ...analysisHome(), check: "K42", filters: { size: "small" } };
   useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
-  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, changes: null }));
+  cleanups.push(() => useViewStore.setState({ project: null, analysis: null, beside: null }));
   const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayerPane place={place} project="P100" /></Surface>);
   await waitFor(() => expect(view.getByText(i18n.t("analysis:empty.filtered"))).toBeTruthy());
   expect(view.getByText(i18n.t("analysis:overview.row.checkTurns"))).toBeTruthy();
   expect(view.getByText(i18n.t("analysis:issues.belowWhole"))).toBeTruthy();
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.catalog") }).click());
-  expect(useViewStore.getState().changes).toMatchObject({ target: "K42", view: "check-catalog:P100/K42" });
+  expect(useViewStore.getState()).toMatchObject({ analysis: { check: "K42" }, changes: null, beside: "check-catalog:P100/K42" });
 });
 
 test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {
@@ -551,6 +559,95 @@ test("a visible layer that failed recovers on the next revision", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   expect(stub.asks.filter(ask => ask.path.endsWith("/analysis/tasks") && ask.view === "core")).toHaveLength(2);
+});
+
+test("a new choice is drawn once, when the last read of it is in, a read within a read too; its control answers at once, and a failed read holds nothing until it is chosen again", async () => {
+  const held = new Map<string, () => void>(), broken = new Set<string>();
+  let hold = false;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://fixture"), view = url.searchParams.get("view")!, period = url.searchParams.get("period")!;
+    if (hold) await new Promise<void>(resolve => { held.set(view, resolve); });
+    if (broken.has(view)) return new Response("unavailable", { status: 503 });
+    return Response.json(view === "core" ? corePayload(period) : checkPayload(period));
+  }));
+  function Days() { const { span } = useChosenNow(); return <output data-testid="chosen">{"period" in span && span.period}</output>; }
+  function Within({ span }: { span: Span }) {
+    return <ReadPart reads={[useCheckDetail(null, span, "K42")]} skeleton="…">{([data]) => (data as { pages: { head: { period: { from: string } } }[] }).pages[0]!.head.period.from}</ReadPart>;
+  }
+  function Around({ span }: { span: Span }) {
+    return <>{"period" in span && span.period} <ReadPart reads={[useCore(null, span)]} skeleton="…">{([data]) =>
+      <>{(data as AnalysisTasksCoreView).head.period.from} <Within span={span} /></>}</ReadPart></>;
+  }
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data), drawn: string[] = [];
+  const surface = (span: Span) => <Surface client={client} store={store} data={data}>
+    <Swap choice={{ project: null, span, filters: {} }}>{shown => <><Days /><p data-testid="body"><Around span={shown.span} /></p></>}</Swap></Surface>;
+  const view = render(surface({ period: "7d" })), body = () => view.getByTestId("body").textContent!;
+  const week = "7d 2026-12-12 2026-12-12", month = "28d 2026-11-21 2026-11-21";
+  await waitFor(() => expect(body()).toBe(week));
+  const watch = new MutationObserver(() => { if (drawn.at(-1) !== body()) drawn.push(body()); });
+  watch.observe(view.container, { subtree: true, childList: true, characterData: true });
+  cleanups.push(() => watch.disconnect());
+  const choose = async (period: "7d" | "28d") => {
+    client.removeQueries({ queryKey: ["analysis-view"], type: "inactive" });
+    held.clear(); drawn.length = 0; hold = true;
+    view.rerender(surface({ period }));
+    expect(view.getByTestId("chosen").textContent).toBe(period);
+    // Both are asked at once, not one after the other.
+    await waitFor(() => expect([...held.keys()].sort()).toEqual(["check", "core"]));
+  };
+  const answer = (name: string) => act(async () => held.get(name)!());
+  for (const [period, first, last, before, after] of [["28d", "core", "check", week, month], ["7d", "check", "core", month, week]] as const) {
+    await choose(period);
+    await answer(first);
+    expect(body()).toBe(before);
+    await answer(last);
+    await waitFor(() => expect(body()).toBe(after));
+    expect(drawn.filter(text => text !== before)).toEqual([after]);
+  }
+  broken.add("check");
+  await choose("28d");
+  await answer("check");
+  await answer("core");
+  await waitFor(() => expect(view.container.querySelector("[data-read-failure]")).not.toBeNull());
+  expect(body().startsWith("28d 2026-11-21 ")).toBe(true);
+  // Chosen again it is read again, however lately it failed.
+  broken.clear(); hold = false;
+  view.rerender(surface({ period: "7d" }));
+  await waitFor(() => expect(body()).toBe(week));
+  view.rerender(surface({ period: "28d" }));
+  await waitFor(() => expect(body()).toBe(month));
+});
+
+test("while a new choice of a tab is read, the skill used most is read beside its detail, and the checks stay marked as sorted", async () => {
+  const asked: string[] = [], waiting: (() => void)[] = [];
+  let hold = false;
+  const side = { count: 12, good: 9, cost: 1, priced: 12, tokens: 1, relativeCost: 1, sized: 12, aiMs: 1000 };
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const { pathname, searchParams: ask } = new URL(String(input), "http://fixture"), period = ask.get("period")!, by = ask.get("by");
+    if (hold) { asked.push(`${by} ${ask.get("key") ?? ask.get("order") ?? ""}`.trim()); await new Promise<void>(resolve => { waiting.push(resolve); }); }
+    if (!pathname.endsWith("/compare")) return new Response("unavailable", { status: 503 });
+    return Response.json({ by, head: headOf(period), counted: { all: 12, unpriced: 0, unrecorded: 0, skillsUnknown: 0 }, total: 1, cursor: null, detail: null,
+      rows: [by === "skill" ? { key: "draft-reply", used: side, unused: side, quality: "unclear", costDifference: "unclear" }
+        : { key: "K1", label: "Check 1", folder: null, judged: 9, firstNg: 3, ng: 4, mostNg: 2, regressed: 1, repeated: 2, rework: { total: 1, median: 1 }, weeks: [] }] });
+  }));
+  const data = screenData(), store = createWorkspaceStore(data), client = makeClient();
+  const surface = (Tab: typeof SkillTab | typeof IssueTab, filters: { size?: "small" }) => <Surface client={client} store={store} data={data}>
+    <Swap choice={{ project: null, span: { period: "7d" }, filters }}>{shown => <Tab {...shown} open={() => {}} openList={() => {}} openCheck={() => {}} root={null} />}</Swap></Surface>;
+  const view = render(surface(SkillTab, {}));
+  await waitFor(() => expect(view.container.textContent).toContain("75%"));
+  hold = true;
+  view.rerender(surface(SkillTab, { size: "small" }));
+  await waitFor(() => expect(asked).toEqual(expect.arrayContaining(["skill", "skill draft-reply"])));
+
+  hold = false;
+  await act(async () => { waiting.splice(0).forEach(answer => answer()); });
+  view.rerender(surface(IssueTab, {}));
+  const sorted = () => view.container.querySelectorAll('[aria-sort="descending"]').length;
+  await waitFor(() => expect(sorted()).toBe(1));
+  hold = true;
+  fireEvent.click(view.getByText(i18n.t("analysis:overview.metric.repeated")));
+  await waitFor(() => expect(asked).toContain("check repeated"));
+  expect(sorted()).toBe(1);
 });
 
 test("the previous value stays shown while another span is loading", async () => {
@@ -610,7 +707,7 @@ test("a period with more changes than one page holds has all of them", async () 
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://fixture"), next = url.searchParams.has("cursor");
     return Response.json({ head: { ...headOf("7d"), scope: "subtree", generatedAt: at }, total: 101, cursor: next ? null : "page-2",
-      historyFrom: null, changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
+      changes: next ? [change(100)] : Array.from({ length: 100 }, (_, at) => change(at)) });
   }));
   const data = screenData(), client = makeClient(), store = createWorkspaceStore(data);
   function Count() { return <output>{useChangeDates(null, { period: "7d" }, ["policy"]).data?.changes.length}</output>; }
@@ -742,6 +839,7 @@ test("UsageHistoryDetails loads additional model and effort choices on demand wi
     const view = url.searchParams.get("view");
     const by = url.searchParams.get("by");
     const cursor = url.searchParams.get("cursor");
+    if (url.pathname.endsWith("/analysis/tasks") && view === "cost") return Response.json(tasksCostPayload("7d"));
     if (url.pathname.endsWith("/analysis/tasks")) {
       const base = tasksFullPayload("7d");
       return Response.json({

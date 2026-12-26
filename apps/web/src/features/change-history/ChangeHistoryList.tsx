@@ -6,8 +6,10 @@ import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
+import { readInk } from "@/components/ui/new-mark";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayWords } from "@/features/reader/DayHead";
+import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useReadToEnd, type useChangeHistoryList } from "./data";
 import { formatDayHeading } from "./format";
@@ -88,11 +90,11 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
     </li>;
   };
   const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], own = false) => lines.map((line) => row(day, line, own));
-  const fold = (key: string, label: string, children: ReactNode, row = true) => { const open = pressed[key] ?? narrowed; return <li key={key} data-change-fold={key}
+  const fold = (key: string, label: string, lines: readonly HistoryLine[], children: ReactNode, row = true) => { const open = pressed[key] ?? narrowed, unread = !open && lines.some(isUnread); return <li key={key} data-change-fold={key}
     data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
     <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
       className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span data-unread={unread || undefined} className={cn("min-w-0 flex-1 truncate", unread && readInk(true))}>{label}</span>
     </DisclosureRow>
     <DisclosureBody open={open} release><ul className="m-0 list-none p-0">{children}</ul></DisclosureBody>
   </li>; };
@@ -110,9 +112,9 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
         </h3>
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
           {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? row(day, chunk.line)
-            : fold(`${dayKey}-${chunk.id}`, t("minor.summary", { count: chunk.lines.length }), rows(day, chunk.lines)))}
+            : fold(`${dayKey}-${chunk.id}`, t("minor.summary", { count: chunk.lines.length }), chunk.lines, rows(day, chunk.lines)))}
           {/* Under the day's lines, where older ones of the day are read in: no row a new line is told by. */}
-          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), rows(day, ownLines, true), false)}
+          {ownLines.length > 0 && fold(`${dayKey}-own`, t("group.own", { count: ownLines.length }), ownLines, rows(day, ownLines, true), false)}
         </ul>
       </section>;
     })}

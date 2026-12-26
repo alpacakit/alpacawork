@@ -6,8 +6,7 @@
     "global": "Global"
   },
   "tabs": {
-    "backToTimeline": "Voltar às alterações",
-    "label": "Abas do histórico de alterações"
+    "backToTimeline": "Voltar às alterações"
   },
   "kind": {
     "check": "Verificação",
@@ -211,7 +210,10 @@
     "moreFiles_other": "Mais {{count}} arquivos",
     "earlierTimes_one": "{{count}} vez antes",
     "earlierTimes_many": "{{count}} vezes antes",
-    "earlierTimes_other": "{{count}} vezes antes"
+    "earlierTimes_other": "{{count}} vezes antes",
+    "excluded_one": "{{count}} arquivo não aparece (definido em “{{setting}}”, nas “{{place}}”)",
+    "excluded_many": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
+    "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)"
   },
   "diff": {
     "empty": "(nenhum)",
@@ -310,24 +312,32 @@
     "add": "Criar um grupo",
     "newName": "Novo grupo",
     "name": "Nome",
-    "records": "O que mostra",
+    "records": "Alterações que este grupo mostra",
     "instructions": "AGENTS.md e similares",
-    "paths": "Outros arquivos e pastas",
+    "paths": "Outros arquivos e pastas para mostrar",
     "pathLabel": "Caminho de um arquivo ou pasta",
-    "pathPlaceholder": "Digite um caminho",
+    "pathPlaceholder": "Exemplo: ~/project/docs",
     "pathInvalid": "Digite um caminho que comece com / ou ~/",
     "addPath": "Adicionar",
-    "removePath": "Remover {{path}}",
+    "removePath": "Tirar {{path}} deste grupo",
     "pathNote": {
       "git": "Commits anteriores dos agentes também aparecem",
       "files": "As alterações são registradas a partir da adição",
       "missing": "Não existe agora; o registro começa quando for criado",
       "large": "Tem muitas pastas, então as alterações em algumas aparecem depois"
     },
-    "widget": "Mostrar um cartão na visão geral",
+    "widget": "Mostrar as alterações deste grupo como cartão no Resumo de uma tarefa",
     "remove": "Excluir este grupo",
     "removed": "{{name}} foi excluído",
-    "undoRemove": "Desfazer"
+    "undoRemove": "Desfazer",
+    "use": "Um grupo é uma lista só com as alterações que você quer ver juntas. Abra-o pelo menu no topo do histórico de alterações.",
+    "useBuiltin": "“{{name}}” é o grupo que já vem pronto: reúne as alterações no que decide como os agentes trabalham, como políticas e skills.",
+    "about": "Para que servem os grupos",
+    "instructionsAbout": "Arquivos incluídos",
+    "instructionsIn": {
+      "home": "Comuns a todos os projetos",
+      "project": "Pasta de trabalho de cada projeto"
+    }
   },
   "card": {
     "empty": "Nenhuma alteração",
@@ -352,5 +362,33 @@
     "unread": "Não lido",
     "told": "<did/> por <who/>"
   },
-  "openScreen": "Abrir a tela do histórico de alterações"
+  "openScreen": "Abrir a tela do histórico de alterações",
+  "exclusions": {
+    "title": "Arquivos ocultos no histórico de alterações",
+    "note": "Um por linha, escritos como em um .gitignore. Eles não aparecem em Todas as alterações nem em nenhum grupo. Continuam sendo registrados, então ao apagar uma linha voltam a aparecer.",
+    "examples": "Exemplos",
+    "example": {
+      "name": "Oculta todos os arquivos cujo nome termina em .tsv",
+      "keep": "Mostra keep.tsv mesmo que uma linha acima o oculte. Não tem efeito dentro de uma pasta oculta por inteiro",
+      "folder": "Oculta tudo o que está nas pastas chamadas cache",
+      "within": "Oculta os arquivos .md que estão diretamente em qualquer pasta chamada docs, onde quer que ela esteja",
+      "place": "Oculta tudo o que está na pasta desse caminho. ~/ é a sua pasta pessoal e uma / no início é a raiz do disco"
+    },
+    "exclude": {
+      "file": "Ocultar as alterações deste arquivo",
+      "folder": "Ocultar as alterações desta skill"
+    },
+    "done": "As alterações de {{name}} não aparecem mais",
+    "undo": "Desfazer",
+    "unsaved": {
+      "changed": "As regras foram alteradas antes em outro lugar, então o que você digitou ainda não foi salvo.",
+      "failed": "O que você digitou ainda não foi salvo."
+    },
+    "kept": "O que você digitou continua em “{{place}}”.",
+    "replace": "Substituí-las pelo que digitei",
+    "again": "Salvar novamente",
+    "savedNow": "Regras salvas atualmente",
+    "savedEmpty": "Não há nada escrito",
+    "takeSaved": "Descartar o que digitei e usar as regras salvas"
+  }
 }

@@ -56,7 +56,8 @@ import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
-import { taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
+import type { ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 function orderedCheckItems(list: TaskChecklistView) {
@@ -143,7 +144,7 @@ export function useTabPresentation(
     const ownerTask = "owner" in shown ? shown.owner : undefined;
     const otherTask = shown.kind === "task-overview"
       ? shown.owner
-      : ownerTask && ownerTask !== task && task !== "changes" ? ownerTask : undefined;
+      : ownerTask && ownerTask !== task && !ownerTask.startsWith("P") ? ownerTask : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";
@@ -157,6 +158,10 @@ export function useTabPresentation(
       case "changes":
       case "app-changes":
         name = t("inbox.view.changes");
+        icon = "changes";
+        break;
+      case "change-list":
+        name = [t("inbox.view.changes"), shown.changes.target].filter(Boolean).join(" · ");
         icon = "changes";
         break;
       case "app-group":
@@ -245,7 +250,7 @@ export function useTabPresentation(
         icon = "folder";
         break;
       case "check-catalog":
-        name = task === "changes" && shown.check ? `${t("reader:checkCatalog.title")} · ${shown.check}` : t("reader:checkCatalog.title");
+        name = shown.specificCheck ? `${t("reader:checkCatalog.title")} · ${shown.check}` : t("reader:checkCatalog.title");
         icon = "settings";
         break;
       case "checklist": {
@@ -490,6 +495,13 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   if (activeTab.kind === "app-group") {
     const { Surface } = taskGroupSurface;
     return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}><Surface task={task} group={activeTab.group} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "change-list") {
+    const { Surface } = changeListSurface;
+    const update = (changes: ChangeHistoryPlace) => inPanel ? changePhoneTab(task, activeTab, { changes })
+      : desk && changeDeskTab(desk, activeTab, { changes });
+    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} onChange={update} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);

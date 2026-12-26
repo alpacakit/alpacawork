@@ -8,6 +8,7 @@ import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, identifierEnd, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
 import { chipsThatFit } from "../src/features/analysis/CompareFilters";
+import type { AnalysisTasksCostView } from "@alpacawork/contract/analysis";
 import { modelColors } from "../src/features/analysis/series";
 import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
@@ -91,6 +92,8 @@ test("a gap has the direction of the change and the kind's rounding; one that ro
   expect(delta("tasks", 60, 64)).toBe("−4");
   expect(delta("tasks", 128, 105)).toBe("+23");
   expect(delta("hours", 1.4 * HOUR, 1.7 * HOUR)).toBe("−0.3");
+  expect(delta("hours", 0.75 * HOUR, 0.5 * HOUR)).toBe("+15分");
+  expect(delta("hours", 0.75 * HOUR, 1.25 * HOUR)).toBe("−30分");
   expect(delta("hours", 160.3 * HOUR, 161 * HOUR)).toBe("−1");
   expect(same(delta("tasks", 1, 1))).toBe(true);
   expect(same(delta("hours", 1.42 * HOUR, 1.44 * HOUR))).toBe(true);
@@ -125,7 +128,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
 const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ list: "inbox", summary: false, project: null, task, taskAddress: null,
-  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null });
+  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis, changes: null, beside: null });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
 test("the analysis's place survives its URL, with the defaults left out", () => {
@@ -281,8 +284,18 @@ test("an identifier too long for its line keeps the piece that tells it apart", 
   expect(cut("claude-haiku-4-5-20251001")).toEqual(["claude-haiku-4-5-20251001", ""]);
 });
 
-test("the costliest five models have the colours, those without a cost only where one is left", () => {
-  const models = ["a", "b", "c", "d", "e", "f"].map(model => ({ model }));
-  expect([...modelColors(models, ["f", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e"]);
-  expect([...modelColors(models.slice(0, 4), ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "z"]);
+test("the six models with the largest share anywhere have one colour each, those without a cost only where one is left", () => {
+  const spent = (names: string) => [...names].map((model, at) => ({ model, total: { cost: 100 - at, tokens: 1 }, weeks: [] }));
+  const none = { models: [], week: [], month: [] };
+  expect([...modelColors(spent("abcdefg"), none, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  expect([...modelColors(spent("abcde"), none, ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
+  // A model that took much of an earlier week takes the place of the least one; one of an earlier month only a colour left.
+  const point = [{ models: [0.7, 0.3] }] as unknown as AnalysisTasksCostView["perTask"]["week"];
+  const inWeek = { models: ["old", "a"], week: point, month: [] }, inMonth = { models: ["old", "a"], week: [], month: point };
+  expect([...modelColors(spent("abcdef"), inWeek).keys()]).toEqual(["a", "b", "c", "d", "e", "old"]);
+  expect([...modelColors(spent("abcdef"), inMonth).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  // A model with no cost, coloured in one chart only, leaves the others their colours.
+  const free = [...spent("abc"), { model: "free", total: { cost: 0, tokens: 1 }, weeks: [] }];
+  expect(modelColors(free, inWeek, ["free"]).get("old")).toBe(modelColors(free, inWeek).get("old"));
+  expect(new Set(modelColors(free, inWeek, ["free"]).values()).size).toBe(5);
 });

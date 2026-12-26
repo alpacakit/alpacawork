@@ -63,12 +63,14 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {rows(lines.slice(0, ROWS))}
       {count > ROWS && <>
         <DisclosureBody open={whole} release>{rows(lines.slice(ROWS))}</DisclosureBody>
-        <MoreLine data-motion-key="more" label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: count - ROWS })} open={whole} onClick={() => setWhole(!whole)} />
+        <MoreLine data-motion-key="more" label={whole ? t("inbox.widgets.collapse", { ns: "ui" }) : t("inbox.widgets.more", { ns: "ui", n: count - ROWS })} open={whole}
+          fresh={!whole && lines.slice(ROWS).some(isUnread)} onClick={() => setWhole(!whole)} />
       </>}
       {isFetchNextPageError ? <ReadFailure error={error} retry={() => void fetchNextPage()} />
         : before.isError && !before.data && <ReadFailure error={before.error} retry={() => void before.refetch()} />}
       {/* As in the tab: what the reader asked for is counted, and listed when unfolded. */}
-      {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen} onClick={() => setOwnOpen(!ownOpen)} />}
+      {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
+        fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       <DisclosureBody open={ownOpen} release>{rows(ownLines, true)}</DisclosureBody>
       {count + ownLines.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
     </>}

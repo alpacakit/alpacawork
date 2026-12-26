@@ -28,7 +28,7 @@
     "auto": "Sem revisão",
     "followGlobal": "Usar global ({{value}})",
     "followProject": "“{{project}}” ({{value}})",
-    "globalHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo com esta opção desativada, edições que adicionam permissões ou destinos ainda exigem revisão.",
+    "globalHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com esta opção desativada, versões que adicionam permissões ou destinos ainda exigem revisão.",
     "globalLabel": "Revisar a nova versão das automações antes de trocar",
     "inherit": "Igual à configuração acima",
     "manual": "Revisar antes",
@@ -38,7 +38,7 @@
     "globalDialogTitle": "Alterar a revisão de automações?",
     "dialogTitle": "Alterar a revisão da nova versão de {{id}} “{{name}}”?",
     "dialogConfirm": "Alterar",
-    "projectHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo com “Sem revisão”, edições que adicionam permissões ou destinos ainda exigem revisão."
+    "projectHint": "Quando a IA edita uma automação ou uma atualização do alpacawork traz uma nova versão, a anterior continua em execução até você revisar a nova. Mesmo com “Sem revisão”, versões que adicionam permissões ou destinos ainda exigem revisão."
   },
   "ai": {
     "agent": "Execução de agente: {{ai}}",
@@ -107,7 +107,12 @@
     "running": "Em uso",
     "versionNumber": "Versão {{number}}",
     "versions": "Trocar versão",
-    "versionsFailed": "Não foi possível carregar as versões"
+    "versionsFailed": "Não foi possível carregar as versões",
+    "change": "O que mudou: {{text}}",
+    "switch": "Trocar",
+    "switchTitle": "Trocar para a versão {{number}}?",
+    "switchTo": "Trocar para esta versão",
+    "next": "Será usada ao ligar"
   },
   "colon": ": ",
   "delete": "Excluir",
@@ -611,7 +616,8 @@
     "about": "Esta automação está integrada ao alpacawork.",
     "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”.",
     "dismiss": "Fechar",
-    "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
+    "changed": "O código desta automação foi editado. As novas versões das atualizações do alpacawork não incluem suas alterações. A versão editada continua em “Código”, onde você pode voltar a ela.",
+    "edited": "Editada",
     "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
     "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações."
   },

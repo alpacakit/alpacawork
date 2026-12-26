@@ -27,6 +27,7 @@ const MEASURES: Record<ListValue, Measure> = {
   newConversations: { name: "usage.newConversations", format: "times" },
   tokens: { name: "usage.tokens", format: "tokens" },
   output: { name: "usage.output", format: "tokens" },
+  outputSpeed: { name: "trend.speed", format: "speed" },
   input: { name: "usage.input", format: "tokens" },
   cache: { name: "usage.cache", format: "tokens" },
   cost: { name: "compare.cost", column: "list.periodCost", format: "money" },

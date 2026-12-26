@@ -6,7 +6,9 @@ import { FieldError, FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Textarea } from "@/components/ui/textarea";
 import type { PolicyNotSaved } from "@/data/policies";
-import { openItemChangeHistory } from "@/features/change-history/open";
+import { openChangeHistory } from "@/features/change-history/open";
+import { changeHistoryPlace } from "@/features/change-history/place";
+import { SavedElsewhere } from "@/features/forms/SavedElsewhere";
 import { cn } from "@/lib/utils";
 
 /** Why a policy's last save was not made: serve's words for a refusal, or what `PolicyNotSaved` found. */
@@ -26,7 +28,7 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, classN
     <Textarea id={id} dir="auto" aria-invalid={!!problem} aria-describedby={problem ? policyProblemId(id) : length === null ? undefined : `${id}-count`} className={cn("whitespace-pre-wrap", className)} {...field} />
     <div className="flex items-center justify-between gap-2">
       {length !== null && <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="gap-1.5 text-xs narrow:min-h-11"
-        onClick={() => openItemChangeHistory({ kind: "policy", target: policyKey(project), project })}>
+        onClick={() => openChangeHistory(changeHistoryPlace({ kind: "policy", target: policyKey(project) }))}>
         <Icon name="history" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>
       </Button>}
@@ -38,14 +40,8 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, classN
       <FieldError id={policyProblemId(id)} className="mt-0">
         {typeof problem === "string" ? problem : t(saved ? "settings.policy.changedElsewhere" : "settings.policy.unconfirmed")}
       </FieldError>
-      {saved && <>
-        <p id={`${id}-saved`} className="m-0 text-sm text-muted">{t("settings.policy.savedNow")}</p>
-        <div data-policy-saved role="group" tabIndex={0} aria-labelledby={`${id}-saved`} dir="auto"
-          className="max-h-[min(16rem,35dvh)] w-full overflow-y-auto rounded-box border border-line px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {saved.text || <span className="text-muted">{t("settings.policy.savedEmpty")}</span>}
-        </div>
-        <Button type="button" variant="outline" onClick={onTakeSaved}>{t("settings.policy.takeSaved")}</Button>
-      </>}
+      {saved && <SavedElsewhere id={id} text={saved.text} label={t("settings.policy.savedNow")} empty={t("settings.policy.savedEmpty")}
+        take={t("settings.policy.takeSaved")} onTake={onTakeSaved} />}
     </div>}
   </div>;
 }

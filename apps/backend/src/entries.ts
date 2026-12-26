@@ -57,6 +57,7 @@ import { readConditionsView } from './runs/conditions.js';
 import { isCoordinatorRun, RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { emptyInput, chooseFolderInput, foldersInput, makeFolderInput } from '@alpacawork/contract/inputs';
+import { addExclusion, readExclusions, setExclusions } from './control/change-exclusions.js';
 import { deleteField, listFields, readSchema, setField } from './control/field-commands.js';
 import { readValuesAt, readValuesChange } from './control/task-values-store.js';
 import { now } from '@alpacawork/raw';
@@ -91,6 +92,8 @@ export interface Context {
   root?: string;
   webBuild?: string;
   changed?: () => void;
+  /** What the change history leaves out was changed. */
+  exclusionsChanged?: () => void;
   checkForUpdates?: () => Promise<void>;
   reconcileUpdates?: () => void;
   /** The local CLI that administers the server: where it runs (`requireRoot`) and what it claims (`requireAdmin`). */
@@ -1032,6 +1035,29 @@ export const taskCommands = {
       });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
+    }),
+  },
+  'change-history/exclusions/get': {
+    run: (root, _input, context) => readControl(root, db => {
+      authorize(db, requireCaller(context), { name: 'task.list' }, { task: null, quote: null });
+      return readExclusions(db);
+    }),
+  },
+  'change-history/exclusions/set': {
+    act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const saved = setExclusions(db, input);
+      if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
+      return saved;
+    }),
+    limit: DOCUMENT_REQUEST_LIMIT,
+  },
+  'change-history/exclusions/add': {
+    act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const saved = addExclusion(db, input.rule);
+      if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
+      return saved;
     }),
   },
   'policy/list': {

@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, type ComponentProps, type R
 import { create } from "zustand";
 import type { AnalysisListOrder } from "@alpacawork/contract/analysis-place";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Seg } from "@/components/ui/tabs";
 
 /**
  * What the analysis keeps of a tab or a detail while the page lives and the URL does not say: the order of a table, the
@@ -31,6 +32,12 @@ export function KeptDisclosure({ name, ...props }: { name: string } & Omit<Compo
   const [open, setOpen] = useKept(`unfolded:${name}`, false);
   return <Disclosure className="border-t border-line" rowClassName="[--hang:0px] min-h-9 text-sm hover:bg-hover narrow:min-h-11" bodyClassName="min-w-0 pt-2 pb-5"
     {...props} open={open} onOpenChange={setOpen} />;
+}
+
+/** A choice kept under `name` as its buttons: it reads the choice as it is now, whatever the part it stands in still shows. */
+export function KeptSeg<T extends string>({ name, first, ...props }: { name: string; first: T } & Omit<ComponentProps<typeof Seg<T>>, "value" | "onChange">) {
+  const [value, setValue] = useKept<T>(name, first);
+  return <Seg {...props} value={value} onChange={setValue} />;
 }
 
 /** The order and the search of a detail's list of tasks; no `order` is the order it comes in, `text` as it is searched for. */
@@ -67,4 +74,39 @@ export function useKeptScroll(box: HTMLElement | null, name: string) {
     box.addEventListener("scroll", () => { if (!arriving && box.clientHeight) tops.set(name, box.scrollTop); }, { passive: true, signal: listeners.signal });
     return () => { listeners.abort(); arrived(); };
   }, [box, name]);
+}
+
+/**
+ * What was pressed last in the scroll box stands where it was in it while its content is laid out anew: a tab opened
+ * beside it, or closed again, changes the box's width, and so the height of all that is above what was pressed. A part
+ * drawn anew for the width takes what was pressed with it: the nearest of what it stood in is held instead.
+ */
+export function useHeldPress(box: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!box || typeof ResizeObserver === "undefined") return;
+    let held: { element: Element; top: number }[] = [], width = box.clientWidth;
+    const topOf = (element: Element) => element.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const listeners = new AbortController();
+    const options = { capture: true, passive: true, signal: listeners.signal };
+    box.addEventListener("click", ({ target }) => {
+      held = [];
+      let element = target instanceof Element ? target.closest("button, a, [role=button]") : null;
+      for (; element && element !== box; element = element.parentElement) held.push({ element, top: topOf(element) });
+    }, options);
+    // The person moved the box: what was pressed is held where they left it, and no more once it is out of sight. A move
+    // that comes with a new width is the browser's own.
+    box.addEventListener("scroll", ({ target }) => {
+      if (target !== box || box.clientWidth !== width) return;
+      held = held.filter(({ element }) => element.isConnected).map(({ element }) => ({ element, top: topOf(element) }));
+      if (held[0] && (held[0].top < 0 || held[0].top >= box.clientHeight)) held = [];
+    }, options);
+    const resized = new ResizeObserver(() => {
+      const still = held.find(({ element }) => element.isConnected);
+      if (!box.clientHeight) return;
+      width = box.clientWidth;
+      if (still) box.scrollTop += topOf(still.element) - still.top;
+    });
+    for (const part of [box, ...box.children]) resized.observe(part);
+    return () => { listeners.abort(); resized.disconnect(); };
+  }, [box]);
 }

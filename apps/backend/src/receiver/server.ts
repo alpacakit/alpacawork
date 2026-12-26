@@ -792,6 +792,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     for (const subscriber of watchers) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, profiles);
   };
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
+  context.exclusionsChanged = () => tellChanges('exclusions');
   context.personChanged = (kind, revision) => {
     if (personRevisions[kind] === revision) return;
     personRevisions[kind] = revision;
