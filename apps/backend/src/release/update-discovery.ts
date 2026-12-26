@@ -16,7 +16,14 @@ import { readUpdateRuns } from './update-execution.js';
 import type { inspectExecution } from '../runs/execution-control.js';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
 
-export async function discoverUpdate(runtime: UpdateRuntime, signal?: AbortSignal): Promise<'deferred' | void> {
+/** When each release place last got npm's answer. Kept in this process only: every start checks again at once. */
+const answered = new Map<string, string>();
+export const lastChecked = (releases: string): string | null => answered.get(releases) ?? null;
+
+/** How a check ended without npm's answer: put off by an update under way, or npm (or this PC) gave none. */
+type Checked = 'deferred' | 'unanswered' | void;
+
+export async function discoverUpdate(runtime: UpdateRuntime, signal?: AbortSignal): Promise<Checked> {
   const { releases } = runtime.place;
   const journal = loadJournal(runtime.place), state = readUpdateRecord(releases), op = state.operation;
   if (journal && !terminal(journal) || op && !completedUpdate(releases, op, journal) && !replaceableUpdate(releases, op, journal))
@@ -26,6 +33,7 @@ export async function discoverUpdate(runtime: UpdateRuntime, signal?: AbortSigna
   const result = await observeNpmCandidate({ releases, candidateId: randomUUID(), expectedActive: current,
     registry: { ...runtime.registry, signal }, environment: runtime.environment });
   if (signal?.aborted) return;
+  if (result.ok) answered.set(releases, new Date().toISOString());
   try {
     return updateDecision(releases, () => {
       const after = loadJournal(runtime.place);
@@ -40,6 +48,7 @@ export async function discoverUpdate(runtime: UpdateRuntime, signal?: AbortSigna
           saveUpdateRecord(releases, observed);
         }
       }
+      if (!result.ok) return 'unanswered';
     });
   } catch (error) {
     if (error instanceof CandidateRejection && error.kind === 'operation_busy') return 'deferred';
@@ -59,7 +68,7 @@ type Reservation = { kind: 'deferred' | 'reserved' };
 export function monitorUpdates(workspace: string, options: MonitorOptions) {
   const cancellation = new AbortController();
   const HOUR = 3_600_000, CONTROLLER_CHECK = 5_000, RETRY_LOCAL = 5_000, RETRY_CHECK = 60_000;
-  let observation: Promise<void> | null = null, local: Promise<void> | null = null;
+  let observation: Promise<Checked> | null = null, local: Promise<void> | null = null;
   let checkTimer: ReturnType<typeof setTimeout> | undefined, localTimer: ReturnType<typeof setTimeout> | undefined;
   let quiet: QuietPeriod = null, quietOperation: string | null = null, retryNetwork = false;
   let watching = true, watchingRuns = false, scheduled = false;
@@ -160,7 +169,7 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
     else schedule(0);
   }
 
-  function check(): Promise<void> {
+  function check(): Promise<Checked> {
     if (observation) return observation;
     if (cancellation.signal.aborted) return Promise.resolve();
     clearTimeout(checkTimer);
@@ -168,9 +177,11 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
     observation = Promise.resolve().then(async () => {
       const runtime = updateRuntime(workspace);
       if (!runtime) return;
-      if (await discoverUpdate(runtime, cancellation.signal) === 'deferred') nextCheck = RETRY_CHECK;
+      const checked = await discoverUpdate(runtime, cancellation.signal);
+      if (checked === 'deferred') nextCheck = RETRY_CHECK;
       else { retryNetwork = true; reconcile(); }
-    }).catch(options.report).finally(() => {
+      return checked;
+    }).catch((error): Checked => { options.report(error); return 'unanswered'; }).finally(() => {
       observation = null;
       if (!cancellation.signal.aborted) {
         checkTimer = setTimeout(() => void check(), nextCheck);

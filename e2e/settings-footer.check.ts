@@ -22,7 +22,8 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await openAdvancedOptions(page);
   const status = foot(page).getByRole('status');
   const discard = foot(page).getByRole('button', { name: 'Discard changes' }), save = foot(page).getByRole('button', { name: 'Save', exact: true });
-  await expect(foot(page)).toHaveCount(0);
+  await expect(status).toHaveText('Saved');
+  await expect(discard).toBeDisabled();
   const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const scroll = settings.locator('[data-settings-face-scroll]');
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
@@ -34,14 +35,14 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   const attachment = page.locator('#limit-attachment_mib');
   const before = await attachment.inputValue();
   await attachment.fill('60');
-  await expect(status).toHaveText('Unsaved changes (General → Advanced options)');
+  await expect(status).toHaveText('Unsaved: Max size per attachment (MiB)');
   await expect(discard).toBeEnabled();
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await expect(save).toBeInViewport();
   await discard.click();
   await expect(page.locator('[data-toast]')).toHaveCount(0);
   await expect(attachment).toHaveValue(before);
-  await expect(foot(page)).toHaveCount(0);
+  await expect(status).toHaveText('Saved');
 
   // A save refused because config.yaml changed elsewhere keeps the draft, says so by the buttons, and reads the latest.
   const file = join(runtime.root, 'config.yaml');
@@ -57,12 +58,12 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(page.locator('#server-advanced > button')).toBeInViewport();
   await expect(limit).toHaveValue('60');
   // The refusal is the one thing said: the waiting change is not reported over its reason.
-  await expect(foot(page).getByText('Unsaved changes')).toHaveCount(0);
+  await expect(foot(page).getByText('Unsaved:')).toHaveCount(0);
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await refusal.click();
   await expect(limit).toHaveValue(limitBefore);
   await expect(refusal).toHaveCount(0);
-  await expect(foot(page)).toHaveCount(0);
+  await expect(status).toHaveText('Saved');
 
   // A successful save is acknowledged where it was pressed.
   await limit.fill('60');

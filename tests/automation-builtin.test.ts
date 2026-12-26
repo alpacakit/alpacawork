@@ -146,6 +146,7 @@ console.log('2.1.330');
   install();
   const localized = findGlobal();
   assert.equal(localized.name, instructionLessonsWords.ja.name);
+  assert.equal(builtinReasons().filter(({ action }) => action === 'updated').at(-1)!.body, 'builtin_language');
 
   // Disabling all agents turns the built-in off with ai_unavailable.
   configure(false, false);

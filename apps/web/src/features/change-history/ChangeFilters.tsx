@@ -9,7 +9,7 @@ import { formatDayHeading, groupName, kindLabel } from "./format";
 import type { ChangeHistoryDayGroup } from "./grouping";
 import { CHANGE_HISTORY_KINDS, isOneDay, localDayKey, type ChangeHistoryPlace } from "./place";
 
-/** What of the changes is shown: all of them, one group's, or one kind. A tab that is a group's offers the groups alone. */
+/** What of the changes is shown: all of them, one group's, or one kind. A tab that is a group's offers the other groups, where there are any. */
 export function ChangeViewFilter({ place, update, groups, groupsOnly = false, settings: hasSettings }: {
   place: ChangeHistoryPlace;
   update: (patch: Partial<ChangeHistoryPlace>) => void;
@@ -24,7 +24,7 @@ export function ChangeViewFilter({ place, update, groups, groupsOnly = false, se
   const choices = groupsOnly ? ofGroups : [{ value: "", name: t("filters.kindAll") }, ...ofGroups,
     ...CHANGE_HISTORY_KINDS.map((kind, index): FilterChoice<string> => ({ value: `kind:${kind}`, name: kindLabel(t, kind), part: index === 0 && t("filters.kinds") }))];
   return <>
-    <FilterMenu name="change-view" className="flex-initial" label={groupsOnly ? "" : t("filters.kindAll")} title={t("filters.kindLabel")} choices={choices}
+    {choices.length > 1 && <FilterMenu name="change-view" className="flex-initial" label={groupsOnly ? "" : t("filters.kindAll")} title={t("filters.kindLabel")} choices={choices}
       current={place.group ? `group:${place.group}` : place.kind ? `kind:${place.kind}` : ""} active={!groupsOnly && !!(place.group || place.kind)}
       onChange={(chosen) => {
         const [what, value] = chosen.split(":");
@@ -33,7 +33,7 @@ export function ChangeViewFilter({ place, update, groups, groupsOnly = false, se
           kind: what === "kind" ? value as ChangeHistoryKind : undefined,
           target: undefined, seq: undefined,
         });
-      }} />
+      }} />}
     {hasSettings && <GearButton data-change-group-settings className="flex-none" label={t("group.settings")} onClick={() => setSettings(true)} />}
     {settings && <ChangeGroupSettings groups={groups} first={place.group}
       onClose={(made) => { setSettings(false); if (made !== undefined) update({ group: made, seq: undefined }); }} />}

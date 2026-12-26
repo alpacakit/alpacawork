@@ -92,18 +92,11 @@ export function isoOfLocalInput(value: string): string {
   return value && Number.isFinite(date.getTime()) ? date.toISOString() : "";
 }
 
-/** "14:12" on the day of `now`, otherwise "09/25 14:12" (notification rows). */
+/** "14:12" on the day of `now`, otherwise "09/25 14:12" (a row that stands under no heading of its day). */
 export function formatNoticeTime(iso: string, locale: string, now = new Date()): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return "";
   return sameDayOf(date, now) ? clockOf(date) : logTimeOf(date, locale);
-}
-
-/** "14:12" today, otherwise "09/25": the time that takes the least room, for a line whose tab gives it in full. */
-export function formatGlanceTime(iso: string, locale: string, now = new Date()): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return "";
-  return sameDayOf(date, now) ? clockOf(date) : logDayOf(date, locale);
 }
 
 /** "09/25 14:12" (history entries) */

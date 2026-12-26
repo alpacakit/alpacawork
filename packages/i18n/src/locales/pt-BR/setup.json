@@ -113,6 +113,7 @@
     "lead": "As skills alteram a forma como a IA trabalha e o que ela consegue fazer.",
     "maker": "Por {{maker}}",
     "reason": {
+      "folder_in_use": "A pasta da skill no destino contém outros arquivos, então nada foi alterado. Mova-os para outro lugar e tente novamente.",
       "link_conflict": "Já existe outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Ele foi mantido como estava.",
       "npm": "O instalador falhou. Verifique se o npm funciona e se o GitHub está acessível e tente novamente.",
       "other": "Tente novamente ou continue sem ela.",

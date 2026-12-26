@@ -181,7 +181,8 @@
       "insideDeleted": "Dentro de un proyecto eliminado.",
       "restore": "Restaurar",
       "restoring": "Restaurando…",
-      "loadError": "No se pudieron cargar los proyectos archivados."
+      "loadError": "No se pudieron cargar los proyectos archivados.",
+      "heading": "Archivados"
     },
     "notice": {
       "archived": "Archivado",
@@ -208,6 +209,7 @@
     "section": {
       "action": "Archivar…",
       "dirty": "Primero guarda o descarta tus cambios.",
+      "heading": "Archivar",
       "note": "Lo quita de la lista, junto con todo lo que contiene. Los registros, los archivos y el código se conservan.",
       "title": "Archivar proyecto"
     }
@@ -299,9 +301,11 @@
       "sharedNew": "Otros proyectos también pueden añadir el campo que crees.",
       "shipped": "Este campo viene con la app, así que solo se puede cambiar si es obligatorio. Para usar otro texto u otros tamaños, añade un campo propio.",
       "sizeHelp": "Las instrucciones de redacción que reciben los agentes empiezan por este tamaño: «{{note}}». Se puede guardar hasta un 30% más, aproximadamente ({{limits}}).",
-      "title": "Título"
+      "title": "Título",
+      "size": "Extensión recomendada"
     },
-    "inherit": "Dejar de usar campos propios del proyecto",
+    "inheritDefault": "Volver a la lista estándar de la app",
+    "inheritFrom": "Volver a la lista de {{project}}",
     "inheritsDefault": "Usa la lista de campos estándar de la app. Si añades, quitas o reordenas campos, este proyecto pasa a tener su propia lista.",
     "inheritsFrom": "Usa los campos de {{project}}. Si los cambias, pasan a ser propios de este proyecto.",
     "kind": {
@@ -312,48 +316,44 @@
     },
     "own": "Campos propios de este proyecto. Los proyectos que contiene también los usan.",
     "remove": "Quitar",
-    "removeHint": "Quitar (lo escrito se conserva y vuelve si añades el campo de nuevo)",
     "system": "Todos los proyectos necesitan este campo, así que no se puede quitar",
-    "loadError": "No se pudieron cargar los campos."
+    "loadError": "No se pudieron cargar los campos.",
+    "removeKeeps": "Al quitarlo, lo que ya se escribió se conserva y vuelve a mostrarse si añades el campo de nuevo."
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
     "automationPreviewOf": "{{id}} (vista previa)",
     "calm": "Con margen de sobra",
     "cpu": "CPU",
-    "disk": "Espacio libre",
-    "episodeRuns": "Ejecuciones en ese momento",
+    "disk": "Disco",
+    "episodeRuns": "Agentes en curso en ese momento",
     "episodeRunsNote": "Pico de CPU · memoria",
     "episodes": "Períodos de mucha carga",
     "episodesNote": "Últimos 90 días",
     "error": "No se pudo medir: {{error}}",
     "facts": "{{hostname}} · núcleos: {{cores}} · {{memory}}",
     "firstSample": "Midiendo…",
+    "free": "{{size}} libres",
     "from": "desde {{time}}",
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
     "heavy": "Desglose de carga",
-    "lineCpu": "CPU · línea del 90%",
-    "lineMemory": "Memoria libre · línea del 10%",
+    "heavyNote": "La CPU es el porcentaje de todos los núcleos.",
+    "line": "línea discontinua: {{value}}",
     "loadError": "No se pudo cargar el estado de este equipo.",
-    "memory": "Memoria libre",
-    "memoryColumn": "Memoria",
-    "moreRuns_one": "{{count}} ejecución más",
-    "moreRuns_many": "{{count}} ejecuciones más",
-    "moreRuns_other": "{{count}} ejecuciones más",
+    "memory": "Memoria",
+    "minutesGone": "Los datos minuto a minuto se conservan 7 días.",
+    "noDiskChart": "No se registra ningún gráfico del disco.",
     "noEpisodes": "Aún no hay ninguno.",
-    "noEpisodesHint": "Los períodos de mucha carga se guardan aquí junto con las ejecuciones activas en ese momento.",
-    "noRuns": "No hay ejecuciones en curso.",
+    "noEpisodesHint": "Los períodos de mucha carga se guardan aquí junto con los agentes en curso en ese momento.",
+    "noRuns": "No hay agentes en curso.",
     "ongoing": "{{from}} – en curso",
     "outside": "Fuera de alpacawork",
     "outsideNames": "{{names}} y otros",
     "reasonCpu": "CPU {{value}}",
     "reasonDisk": "{{value}} libres en disco",
-    "reasonMemory": "{{value}} de memoria libre",
-    "runCount_one": "{{count}} ejecución",
-    "runCount_many": "{{count}} ejecuciones",
-    "runCount_other": "{{count}} ejecuciones",
-    "runs": "Ejecuciones activas",
+    "reasonMemory": "Memoria {{value}}",
+    "runs": "Agentes en curso",
     "since": "desde {{time}} · {{minutes}} min",
     "span": "{{from}} – {{to}} · {{minutes}} min",
     "tight": "Con mucha carga",
@@ -364,7 +364,11 @@
     "vram": "VRAM",
     "whole": "los {{minutes}} min completos",
     "worker": "miembro",
-    "yesterday": "Ayer"
+    "yesterday": "Ayer",
+    "more": "{{count}} más",
+    "runCount_one": "{{count}} agente",
+    "runCount_many": "{{count}} agentes",
+    "runCount_other": "{{count}} agentes"
   },
   "project": {
     "alias": "Nombre corto",
@@ -381,17 +385,20 @@
     "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
     "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
     "locationNotSaved": "La carpeta de trabajo no se guardó. Los demás campos sí.",
-    "locationRoot": "Si se deja vacía, los agentes usan {{path}}.",
+    "locationRoot": "Si se deja vacía, los agentes usan la carpeta de registros de alpacawork.",
     "name": "Nombre",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "p. ej. Reescritura de la app móvil",
     "parent": "Proyecto superior",
     "policy": "Política del proyecto",
+    "policyCost": "se entrega completa a cada agente que empieza a trabajar",
     "policyCount_one": "{{count}} carácter",
     "policyCount_many": "{{count}} caracteres",
     "policyCount_other": "{{count}} caracteres",
+    "policyEmpty": "Sin escribir",
     "policyExample": "Por ejemplo:\nCómo trabajamos: antes de cambiar una pantalla, mostrar una muestra y preguntar\nNunca: publicar en producción sin aprobación",
     "policyNote": "Lo que escribas aquí se entrega tal cual a todos los agentes de este proyecto y de los proyectos que contiene. Si contradice la política global, prevalece esta.",
+    "policyText": "Texto",
     "policyVsAgentsMd": {
       "detail": "La diferencia: los agentes lo reciben solo cuando trabajan con alpacawork. Las instrucciones que deban seguir también fuera de alpacawork siguen en AGENTS.md o CLAUDE.md.",
       "title": "Úsalo como usas AGENTS.md o CLAUDE.md"
@@ -399,7 +406,7 @@
     "settingsTitle": "Configuración del proyecto",
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima solicitud",
-    "summaryHint": "Una frase sobre de qué trata este proyecto. El coordinador la lee para elegir dónde va una solicitud, y los agentes al trabajar aquí.",
+    "summaryHint": "Una frase sobre de qué trata este proyecto. La leen los agentes.",
     "title": "Nuevo proyecto",
     "inheritedError": "No se pudo cargar «{{title}}».",
     "tabs": {
@@ -412,14 +419,19 @@
       "fix": "Corrige «{{name}}» en {{tab}} para poder guardar",
       "fixHere": "Corrige «{{name}}» para poder guardar"
     },
-    "within": "En {{title}}"
+    "within": "En {{title}}",
+    "parentHint": "Pide al coordinador que lo mueva."
   },
   "push": {
     "unsupportedDesktop": "Las notificaciones no están disponibles en este PC.",
     "desktopDevice": "App de escritorio",
     "desktopHint": "Recibe notificaciones en este PC mientras la ventana de la app esté abierta.",
     "desktopSubscribed": "Este PC recibe notificaciones mientras la ventana de la app está abierta. Haz clic en una notificación de tarea para abrirla.",
-    "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del navegador y vuelve a intentarlo.",
+    "denied": {
+      "site": "Las notificaciones están bloqueadas para este sitio. Permítelas desde el icono a la izquierda de la dirección del navegador y vuelve a cargar la pantalla.",
+      "safari": "Las notificaciones están bloqueadas para este sitio. Permítelas en Safari → Ajustes → Sitios web → Notificaciones y vuelve a cargar la pantalla.",
+      "ios": "Las notificaciones están bloqueadas para esta app. Permítelas en Ajustes → Notificaciones → alpacawork y vuelve a abrir la app."
+    },
     "devices": "Dispositivos registrados",
     "hint": "Te avisa de los cambios elegidos en «{{events}}», incluso con la pantalla cerrada.",
     "none": "Ninguno",
@@ -431,8 +443,16 @@
     "title": "Notificaciones push",
     "unsubscribe": "Dejar de recibir en este dispositivo",
     "unsubscribeFailed": "No se pudieron detener las notificaciones en este dispositivo",
-    "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio).",
-    "devicesError": "No se pudieron cargar los dispositivos registrados."
+    "unsupported": "Este navegador no admite notificaciones.",
+    "devicesError": "No se pudieron cargar los dispositivos registrados.",
+    "removeConfirm": {
+      "title": "¿Quitar «{{device}}»?",
+      "description": "Ese dispositivo dejará de recibir notificaciones. Para volver a recibirlas, regístralo de nuevo en ese dispositivo.",
+      "cancel": "Cancelar"
+    },
+    "registeredAt": "Registrado: {{time}}",
+    "insecure": "Las notificaciones solo funcionan en una pantalla abierta por HTTPS. Abre alpacawork con la URL creada en «{{phone}}», en la configuración de tu PC.",
+    "homeScreen": "En un iPhone o iPad, añade primero alpacawork a la pantalla de inicio y ábrelo desde ese icono."
   },
   "settings": {
     "ask": {
@@ -540,11 +560,12 @@
       "qrLabel": "Código QR para abrir esta app en tu teléfono",
       "readError": "No se pudo comprobar la URL configurada.",
       "scanBody": "Ábrelo en Safari en un iPhone o iPad, o en Chrome en Android.",
-      "scanLater": "Cuando la URL esté lista, vuelve a abrir la configuración para ver aquí el código QR.",
+      "scanLater": "El código QR aparecerá aquí cuando la URL esté lista.",
       "scanTitle": "Escanea el código QR con la cámara",
       "vpnBody": "Es una app de VPN que conecta entre sí solo tus propios dispositivos. En el teléfono, instálala desde la tienda de apps e inicia sesión con la misma cuenta (por ejemplo, de Google) en ambos. Los dispositivos conectados abren alpacawork sin contraseña, así que no añadas los de otras personas.",
       "vpnLink": "Obtener Tailscale",
-      "vpnTitle": "Instala Tailscale en el PC y en el teléfono"
+      "vpnTitle": "Instala Tailscale en el PC y en el teléfono",
+      "copyCommand": "Copiar comando"
     },
     "discard": "Descartar cambios",
     "down": "Bajar",
@@ -607,7 +628,7 @@
       "pushReview": "Cuando una tarea queda por revisar",
       "pushScope": "Las opciones y los horarios de las notificaciones se guardan automáticamente y se aplican a todos los dispositivos registrados.",
       "pushStopped": "Cuando una tarea se detiene",
-      "pushTiming": "No molestar",
+      "pushTiming": "Cuándo enviarlas",
       "quiet": "Horas de silencio diarias",
       "quietFrom": "Hora de inicio",
       "quietHelp": "Cuando terminan, todo lo que siga pendiente se envía en una sola notificación.",
@@ -622,7 +643,7 @@
       "timezone": "Zona horaria",
       "timezoneHelp": "Para los horarios de las automatizaciones, los límites diarios y las horas de silencio. Una automatización cuyo código indica una zona horaria usa la suya.",
       "pushEventsNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Notificaciones.",
-      "pushThisPc": "Este equipo"
+      "pushHostHelp": "Igual para todos los proyectos."
     },
     "policy": {
       "changedElsewhere": "Esta política se cambió en otro lugar. Guarda de nuevo para reemplazarla con lo que escribiste.",
@@ -711,32 +732,23 @@
         "updated_other": "Se actualizaron {{count}} skills",
         "updating": "Actualizando skills ({{done}} / {{total}} completadas)"
       },
-      "install": "Instalar",
-      "installing": "Instalando",
       "retry": "Reintentar",
-      "update": "Actualizar",
       "updateAll": "Actualizar todo",
-      "updateFailed": "No se pudo actualizar. {{reason}}",
       "updateFailedIncomplete": "La actualización se detuvo a medias y esta skill podría no funcionar bien hasta completarla. {{reason}}",
-      "updateFailedRequest": "No se pudo iniciar la actualización.",
       "updateReason": {
         "npm": "Comprueba tu conexión de red y vuelve a intentarlo.",
         "other": "Vuelve a intentarlo.",
         "timeout": "La actualización agotó el tiempo de espera. Vuelve a intentarlo."
       },
-      "updating": "Actualizando",
       "upToDate": "Al día",
       "versions": {
         "checking": "Buscando la última…",
-        "day": "versión del {{date}}",
         "incomplete": "Actualización incompleta",
         "installed": "Instalada: {{version}}",
         "latest": "Última: {{version}}",
-        "unchecked": "No se pudo comprobar la última",
-        "unknownInstalled": "Versión instalada desconocida"
+        "changes": "Abrir la lista de cambios en GitHub"
       },
       "waiting": "En espera",
-      "withApp": "Se actualiza con alpacawork",
       "loadError": "No se pudieron cargar las skills recomendadas.",
       "groups": {
         "update": "Actualizaciones disponibles",
@@ -746,16 +758,72 @@
       "details": {
         "open": "Mostrar los detalles de {{name}}",
         "close": "Ocultar los detalles de {{name}}",
-        "name": "Nombre de la skill",
         "source": "Origen",
         "version": "Versión",
         "tool": "Herramienta adicional",
-        "update": "Actualización"
+        "update": "Actualización",
+        "remove": "Cómo quitarla"
       },
-      "finished": {
-        "install": "Se instaló «{{name}}»",
-        "update": "Se actualizó «{{name}}»"
-      }
+      "press": {
+        "install": {
+          "label": "Instalar",
+          "running": "Instalando",
+          "finished": "Se instaló «{{name}}»",
+          "failed": "No se pudo instalar. {{reason}}",
+          "notStarted": "No se pudo iniciar la instalación."
+        },
+        "connect": {
+          "label": "Volver a conectar",
+          "running": "Conectando",
+          "finished": "«{{name}}» vuelve a estar conectada a Claude Code",
+          "failed": "No se pudo volver a conectar a Claude Code. {{reason}}",
+          "notStarted": "No se pudo iniciar la conexión."
+        },
+        "update": {
+          "label": "Actualizar",
+          "running": "Actualizando",
+          "finished": "Se actualizó «{{name}}»",
+          "failed": "No se pudo actualizar. {{reason}}",
+          "notStarted": "No se pudo iniciar la actualización."
+        },
+        "takeOver": {
+          "label": "Incluir en las actualizaciones",
+          "running": "Incluyendo en las actualizaciones",
+          "finished": "«{{name}}» se actualizará con alpacawork",
+          "failed": "No se pudo incluir en las actualizaciones. {{reason}}",
+          "notStarted": "No se pudo empezar a incluirla en las actualizaciones."
+        }
+      },
+      "standing": {
+        "conflict": "Hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). Muévelo a otro lugar y vuelve a abrir esta pantalla.",
+        "unlinked": "No conectada a Claude Code",
+        "unread": "No se pudo comprobar la última",
+        "undated": "No consta cuándo se instaló",
+        "apart": "No se actualiza con alpacawork",
+        "withApp": "Se actualiza con alpacawork"
+      },
+      "remove": {
+        "notAlone": "Una vez instalada, esta skill no se puede quitar por separado.",
+        "putBack": "Si eliminas su carpeta, la próxima actualización la vuelve a colocar.",
+        "folders": "Para quitarla, elimina:"
+      },
+      "replace": {
+        "cancel": "Cancelar",
+        "takeOver": {
+          "title": "¿Incluir «{{name}}» en las actualizaciones?",
+          "body": "Al actualizar alpacawork, esta skill también se actualizará. Una vez incluida, no se puede quitar por separado.",
+          "replaces": "El contenido de <folder>{{folder}}</folder> se sustituye por la versión que viene con alpacawork. Los cambios que hayas hecho ahí se pierden.",
+          "confirm": "Sustituir e incluir"
+        },
+        "update": {
+          "title": "¿Actualizar «{{name}}»?",
+          "body": "No consta la instalación de esta skill, así que alpacawork no puede saber si la has modificado.",
+          "replaces": "El contenido de <folder>{{folder}}</folder> se sustituye por la última versión de GitHub. Los cambios que hayas hecho ahí se pierden.",
+          "confirm": "Sustituir y actualizar"
+        }
+      },
+      "lead": "Skills recomendadas para usar con alpacawork. Al instalar una, cambia cómo trabaja la IA y lo que puede hacer.",
+      "busy": "Disponible cuando termine la skill en curso"
     },
     "snippets": {
       "add": "Añadir un fragmento",
@@ -783,8 +851,10 @@
       "loadError": "No se pudieron cargar los fragmentos."
     },
     "status": {
-      "dirty": "Cambios sin guardar",
-      "dirtyIn": "Cambios sin guardar ({{places}})",
+      "dirty": "Sin guardar: {{places}}",
+      "dirtyMore_many": "Sin guardar: {{places}} y {{count}} más",
+      "dirtyMore_one": "Sin guardar: {{places}} y {{count}} más",
+      "dirtyMore_other": "Sin guardar: {{places}} y {{count}} más",
       "offline": "Estás sin conexión. Podrás guardar cuando vuelvas a tener conexión.",
       "placeSeparator": ", ",
       "saved": "Guardado"
@@ -997,7 +1067,8 @@
       "runsActiveBody_many": "Podrá cambiar cuando termine el trabajo (hay {{count}} agentes trabajando). Envía al coordinador la instrucción de detención y reintenta cuando se detengan. Puedes seguir usando esta versión.",
       "runsActiveBody_one": "Podrá cambiar cuando termine el trabajo (hay un agente trabajando). Envía al coordinador la instrucción de detención y reintenta cuando se detenga. Puedes seguir usando esta versión.",
       "runsActiveBody_other": "Podrá cambiar cuando termine el trabajo (hay {{count}} agentes trabajando). Envía al coordinador la instrucción de detención y reintenta cuando se detengan. Puedes seguir usando esta versión.",
-      "withdrawn": "{{version}} se retiró, así que sigues con esta versión."
+      "withdrawn": "{{version}} se retiró, así que sigues con esta versión.",
+      "checkedAt": "Última comprobación: {{time}}"
     },
     "changed": "El estado de la actualización cambió. Comprueba lo que muestra ahora.",
     "checkFailed": "No se pudieron buscar actualizaciones. Inténtalo de nuevo.",
@@ -1030,8 +1101,9 @@
       "app": "alpacawork (la app)",
       "appSkill": "La skill para usar alpacawork",
       "handEdits": "Si editaste manualmente alguna de estas skills, la nueva versión reemplaza tus cambios.",
+      "state": "Estado actual",
       "targets": "Elementos a actualizar",
-      "targetsNote": "alpacawork y las skills incluidas se actualizan juntos a la nueva versión. No es necesario actualizar cada skill por separado."
+      "targetsNote": "alpacawork y las skills de esta lista se actualizan juntos a la nueva versión. Actualiza las demás skills recomendadas en Configuración, en «Skills recomendadas»."
     },
     "pauseInstruction": "Voy a actualizar alpacawork a {{version}}. Pon en pausa las tareas con agentes en ejecución e indica a esos agentes que se detengan en un punto seguro. Detén a los agentes que no puedan recibir instrucciones mientras se ejecutan.",
     "reload": "Recargar",
@@ -1040,7 +1112,8 @@
     "start": "Actualizar",
     "startNow": "Actualizar ahora",
     "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde.",
-    "loadError": "No se pudo cargar el estado de la actualización."
+    "loadError": "No se pudo cargar el estado de la actualización.",
+    "appUpdatesApart": "La app y el servidor se actualizan por separado."
   },
   "workspaceStop": {
     "failed": "No se pudo mostrar la pantalla.",
@@ -1170,7 +1243,6 @@
     "unavailableCandidates": "Candidatos no disponibles: {{count}}",
     "allocationConflict": "No se pudo guardar porque se añadió otra fila en otro lugar. Vuelve a cargar la configuración e inténtalo de nuevo.",
     "fallbackModels": "Alternativas: {{models}}",
-    "unsaved": "Cambios sin guardar: {{count}}",
     "orderLead": "Se usan de arriba abajo. Si una no está disponible, la sustituye la siguiente.",
     "after": "Si ninguna está disponible",
     "afterContinue": "Usar {{names}}",

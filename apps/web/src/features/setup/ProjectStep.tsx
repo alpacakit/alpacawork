@@ -73,7 +73,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
             rootHint={path => t("project.cwdHint", { path })} />
         </div>
         <div className="mt-8" />
-        <ProjectPolicySection short project={project} projects={projects} note={t("project.policyNote")}
+        <ProjectPolicySection project={project} projects={projects} note={t("project.policyNote")}
           problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)}
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>

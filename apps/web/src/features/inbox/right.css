@@ -49,6 +49,10 @@
       background: var(--hover);
     }
   }
+  [data-overview-stack]:not([data-dragging]) button[data-widget-heading]:active {
+    background: var(--press);
+    transition-property: none;
+  }
   [data-overview-card] [data-widget-heading][data-active] {
     background: var(--tint);
   }
@@ -281,7 +285,7 @@
   }
 
   /* Extend each side of the wash while keeping the row contents on the caption's line. */
-  [data-inbox] [data-widget-right] [data-inbox-scan-row] {
+  [data-inbox] :is([data-widget-right], [data-app-content]) [data-inbox-scan-row] {
     box-sizing: border-box;
     width: calc(100% + var(--hang) * 2);
     min-height: var(--layout-row-h);

@@ -6,22 +6,38 @@ import { describeProblem, issueText, problemText } from "@/features/forms/proble
 import { ApiError } from "@/data/client";
 import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
 import { LazyFailureView } from "@/lib/lazy-surface";
-import { PLACEHOLDER_WAIT_MS, RegionSkeleton, type SkeletonShape } from "./skeleton";
+import { PLACEHOLDER_WAIT_MS, RegionSkeleton, useHoldsOpening, WaitFrom, type SkeletonShape } from "./skeleton";
 import { useSurfaceReveal } from "./preserved-surface";
 import { cn } from "@/lib/utils";
 
 /**
  * One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. `pending` may name
  * what is waited for: the wait then counts afresh when another thing is waited for, unless it has already run out.
+ * `began`: when the wait this one is the rest of began, asked as this one starts (nothing: it starts now).
  */
-export function useWaited(pending: boolean | string) {
+export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS, began?: () => number | undefined) {
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     if (!pending) { setWaited(false); return; }
-    const timer = setTimeout(() => setWaited(true), PLACEHOLDER_WAIT_MS);
+    const from = began?.();
+    const timer = setTimeout(() => setWaited(true), from === undefined ? wait : Math.max(0, from + wait - performance.now()));
     return () => clearTimeout(timer);
-  }, [pending]);
+  }, [pending, wait, began]);
   return !!pending && waited;
+}
+
+/**
+ * How long an opened tab waits to be drawn whole: past this, it is drawn as its parts arrive. Its reads follow one
+ * another, so it is longer than the wait of one read.
+ */
+export const TAB_WAIT_MS = 700;
+
+/**
+ * Whether what a tab shows has been waited for long enough to be drawn as it is. The whole of one opening is one wait,
+ * counted from when the tab was opened (WaitFrom), however many of its parts ask; a later wait in it is its own.
+ */
+export function useTabWaited(pending: boolean | string) {
+  return useWaited(pending, TAB_WAIT_MS, useContext(WaitFrom));
 }
 
 /**
@@ -29,14 +45,14 @@ export function useWaited(pending: boolean | string) {
  * (useWaited). `ready` is what it can draw now (null while it cannot), `keyOf` names what that is of and `key` what the
  * place is on. `kept` is null once the wait ran out (`waited`): the next one's placeholder takes its place then, at full
  * (RegionSkeleton's `standing`). `busy`: what is
- * held is of another thing than the place is on. `drop`: nothing more is coming, so nothing is kept.
+ * held is of another thing than the place is on. `drop`: nothing more is coming, so nothing is kept. `wait`: how long.
  */
-export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (value: T) => string, drop = false) {
+export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (value: T) => string, { drop = false, wait }: { drop?: boolean; wait?: number } = {}) {
   const held = useRef(ready);
   if (ready !== null) held.current = ready;
   else if (drop) held.current = null;
   const busy = ready === null && held.current !== null && keyOf(held.current) !== key;
-  const waited = useWaited(busy && key);
+  const waited = useWaited(busy && key, wait);
   return { kept: waited ? null : held.current, held: held.current, busy, waited };
 }
 
@@ -46,6 +62,7 @@ export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (val
  */
 export function PendingRegion({ pending, shape, waitFrom }: { pending: boolean; shape: SkeletonShape; waitFrom?: number }) {
   const waited = useWaited(pending && waitFrom === undefined);
+  useHoldsOpening(pending);
   if (pending && waitFrom !== undefined) return <RegionSkeleton shape={shape} waitFrom={waitFrom} />;
   return waited ? <RegionSkeleton shape={shape} /> : null;
 }
@@ -127,7 +144,8 @@ export function useReadAppearance(ready: boolean, key?: string) {
   else if (!state.shown && ready) setState({ key, shown: true, enteredAt: reveal });
   else if (!ready && state.enteredAt !== null) setState({ ...state, enteredAt: null });
   return {
-    shown: state.shown,
+    // The pass that takes up another key is drawn again, but what it says is already of that key.
+    shown: state.key === key ? state.shown || ready : ready,
     className: state.enteredAt === reveal ? "motion-safe:animate-read-appearance" : undefined,
   };
 }
@@ -151,6 +169,7 @@ export function Loadable<T>({ query, skeleton, empty, children, readKey, initial
   // A wait under 150ms shows nothing; a longer one shows the skeleton, whose blocks come in slowly (`animate-placeholder`)
   // so a read that ends as they come is hardly seen. What arrives is drawn at once: the skeleton never holds it back.
   const waited = useWaited(missing);
+  useHoldsOpening(missing);
   const dim = useWaited(!!query.isPlaceholderData && query.isFetching);
   if (failed) return <ReadFailure size="region" error={failure.error} retry={failure.retry} />;
   if (missing && (waited || waitOver)) return <>{skeleton}</>;

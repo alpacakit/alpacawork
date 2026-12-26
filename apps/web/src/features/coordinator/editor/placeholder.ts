@@ -3,6 +3,7 @@ import { isFinished } from '@alpacawork/contract/branch';
 import { useTranslation } from 'react-i18next';
 import { useSettingsFaceKind } from '@/features/panels/settings-face';
 import { useSettingsGuidance } from '@/features/panels/settings-guidance';
+import { settingsSurfaceKind, useDialogStore } from '@/state/dialog-store';
 import { useViewStore } from '@/state/view-store';
 import { automationIn } from './document';
 import { useInputDraftSelector } from './draft';
@@ -52,7 +53,7 @@ function formatPlaceholder(signals: PlaceholderSignals, t: TFunction<'ui'>, kind
 export function useInputPlaceholder(draftKey: string, folded = false): string {
   const { t } = useTranslation('ui');
   const settingsOpen = useSettingsFaceKind() !== null;
-  const guidance = useSettingsGuidance();
+  const guidance = useSettingsGuidance(useDialogStore(state => settingsSurfaceKind(state.dialog) ? state.dialog : null));
   const marks = useProjectMarks();
   const automations = useViewStore(state => state.automations !== null);
   const signals = useInputDraftSelector(draftKey, (_, doc) => placeholderSignals(doc()));

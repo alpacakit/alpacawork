@@ -127,6 +127,20 @@ test("the check stage shows pass criteria, reason, method and the selected verdi
   expect(switchedDetails.textContent).toContain("Pass condition text");
 });
 
+test("a check's detail is drawn with the deliverable looked at, never before it", async () => {
+  read.timeline.mockResolvedValue(timeline());
+  const seen = history();
+  read.history.mockResolvedValue({ ...seen, verdicts: seen.verdicts.map(each => ({ ...each, subjects: [{ deliverable: "D1", name: "Screen", version: 1, preview: null }] })) });
+  const frames: (() => void)[] = [], answered = window.fetch;
+  vi.stubGlobal("fetch", (input: string) => new URL(input, location.href).searchParams.has("item") ? answered(input)
+    : new Promise(answer => { frames.push(() => answer(new Response(null, { status: 404 }))); }));
+  const { container } = renderStage(undefined, item(), new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  await waitFor(() => expect(frames.length).toBeGreaterThan(0));
+  expect(container.querySelector("[data-check-details]")).toBeNull();
+  await act(async () => { frames.forEach(answer => answer()); });
+  await waitFor(() => expect(container.querySelector("[data-check-details]")).not.toBeNull());
+});
+
 test("the check stage shows the full pass condition under its heading when it matches a long item text", async () => {
   read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
   read.history.mockResolvedValue(history());

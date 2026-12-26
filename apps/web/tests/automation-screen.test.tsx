@@ -63,6 +63,20 @@ const opened = (id: string) => { useViewStore.setState({ automation: { id, pane:
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
   render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
 
+test("going on to an automation not read yet moves the head at once and keeps what was read until it is", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine, switchedOff]));
+  queryClient.removeQueries({ queryKey: ["automation", data.info.root, "A10"] });
+  vi.spyOn(api, "request").mockImplementation(() => new Promise(() => {}));
+  const at = (id: string) => <TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>;
+  const { rerender } = render(at("A2"));
+  rerender(at("A10"));
+  expect(text("[data-automation-id]")).toContain("A10");
+  expect([...document.querySelectorAll("[data-automation-content] [data-reader-title]")].map(title => title.textContent)).toEqual(["Morning"]);
+  act(() => seedOne(data, switchedOff));
+  await waitFor(() => expect([...document.querySelectorAll("[data-automation-content] [data-reader-title]")].map(title => title.textContent)).toEqual(["Paused"]));
+});
+
 test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
   const data = screenData();
   const failed = run(4, { automationId: failing.id, state: "failed", httpStatus: 503, reasonKind: "program_failed" });
@@ -84,6 +98,22 @@ test("a failed run keeps its explanation in the overview and fetches its content
   fireEvent.click(expand);
   expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
   expect(reads()).toHaveLength(1);
+});
+
+test("a history cut to the latest runs says so, and speaks of removed records only when none are left to read", async () => {
+  const data = screenData();
+  const one = { ...failing, stats: { calls: 9, durationMs: 0, tokens: 0 } };
+  const runs = { [one.id]: [run(9, { automationId: one.id }), run(8, { automationId: one.id, state: "skipped" })] };
+  const end = () => document.querySelector("[data-automation-runs-end]")?.getAttribute("data-automation-runs-end");
+  seedAutomations(data, listOf([one]), runs, true);
+  opened(one.id);
+  windowOn(data, one.id);
+  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
+  expect(end()).toBe("more");
+  fireEvent.click(document.querySelectorAll("[data-automation-runs] [role=group] button, [data-automation-runs] [role=radio]")[2]!);
+  expect(end()).toBe("more");
+  act(() => seedAutomations(data, listOf([one]), runs));
+  await waitFor(() => expect(end()).toBe("gone"));
 });
 
 test("a run opened to be read stays open as another comes on its day", () => {
@@ -135,6 +165,7 @@ test("a new version waits beside the one running, what differs marked; dropping 
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("old()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("new()");
   expect(useViewStore.getState().automation?.pane).toBe("about");
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-reason]')!);
   expect(document.querySelector<HTMLInputElement>('[data-automation-band="awaiting"] [data-change-reason-input]')).not.toBeNull();
   // Asked once before it goes: nothing is sent until the dialog is confirmed.
   fireEvent.click(document.querySelector("[data-automation-discard]")!);
@@ -584,7 +615,6 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   expect(limits).toContain("Up to 25 a day");
   expect(limits).toContain("Up to 1 per run");
   expect(limits).toContain("10 minutes");
-  expect(limits).toContain("Continue without waiting");
   expect(limits).toContain("UTC");
 });
 
@@ -781,6 +811,7 @@ test("awaiting band checkbox sends the same reason to approval save and enable, 
   windowOn(data, "A31");
   const switchButton = document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!;
   expect(switchButton.disabled).toBe(false);
+  fireEvent.click(document.querySelector("[data-automation-reason]")!);
   fireEvent.change(document.getElementById("automation-switch-reason-A31")!, { target: { value: "  Routine copy update  " } });
   const checkbox = document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
   expect(checkbox).not.toBeNull();
@@ -848,6 +879,7 @@ test("checking always-skip and switching completes enable with the fresh hash an
   seedAutomations(data, listOf([waiting]));
   opened("A34");
   const { unmount } = windowOn(data, "A34");
+  fireEvent.click(document.querySelector("[data-automation-reason]")!);
   fireEvent.change(document.getElementById("automation-switch-reason-A34")!, { target: { value: "Allow auto switching" } });
   fireEvent.click(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!);
   fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
@@ -1026,6 +1058,8 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
   expect(meta.querySelector('[data-automation-mark="awaiting"]')).toBeNull();
   expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
+  // Beside the number only the globe says it, so the globe carries the word itself.
+  expect(document.querySelector('header [role="img"][aria-label="Global"]')?.getAttribute("title")).toBe("Global");
   expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
   expect(document.querySelector("[data-automation-try]")).not.toBeNull();
 
@@ -1054,7 +1088,7 @@ test("all-runs desktop view renders each run with automation metadata, summary, 
   expect(document.querySelector("[data-automation-runs-all] table")).toBeNull();
 });
 
-test("paused automation with a newer unenabled version shows the new-version before-on title and diff button", async () => {
+test("paused automation with a newer unenabled version shows the new-version before-on title and diff button from the start", () => {
   const prevDigest = "sha256:" + "1".repeat(64);
   const nextDigest = "sha256:" + "2".repeat(64);
   const pausedNewer = automation({
@@ -1067,9 +1101,9 @@ test("paused automation with a newer unenabled version shows the new-version bef
   opened("A9");
   windowOn(data, "A9");
 
-  expect(document.querySelector('[data-automation-meta] [data-automation-mark="awaiting"]')).not.toBeNull();
-  fireEvent.click(document.querySelector("[data-automation-toggle]")!);
-  await waitFor(() => expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull());
+  // It stands from the start: nothing has to be pressed to learn that a new version waits, or closed again.
+  expect(document.querySelector("[data-automation-toggle]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-band-back]")).toBeNull();
   expect(text('[data-automation-band="before-on"]')).toContain("Before turning on the new version");
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-diff]')).not.toBeNull();
 });

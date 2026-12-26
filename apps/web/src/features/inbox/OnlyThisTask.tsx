@@ -15,6 +15,6 @@ export const showOnlyThisTask = (content: AppWideContent, on: boolean) => useOnl
 export function OnlyThisTask({ content }: { content: AppWideContent }) {
   const { t } = useTranslation("ui");
   const on = useOnlyThisTask(content);
-  return <Button type="button" variant="outline" size="note" className="px-1.5" data-only-this-task={content} aria-pressed={on} title={t("inbox.onlyThisTask.hint")}
+  return <Button type="button" variant="outline" size="note" className="px-1.5" data-only-this-task={content} aria-pressed={on} title={t(content === "automations" ? "inbox.onlyThisTask.automations" : "inbox.onlyThisTask.changes")}
     onClick={() => showOnlyThisTask(content, !on)}>{t("inbox.onlyThisTask.label")}</Button>;
 }

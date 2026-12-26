@@ -11,7 +11,7 @@ import { api, resources } from "@/data/resources";
 import { useConnection } from "@/data/connection";
 import type { WorkspaceInfo } from "@/data/types";
 import { minutesSince } from "@/domain/time";
-import { formatGigabytes, formatPercent } from "@/domain/host";
+import { formatGigabytes, formatPercent, usedPercent } from "@/domain/host";
 import { useDialogStore } from "@/state/dialog-store";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -32,7 +32,7 @@ export function WorkspaceNotice() {
   /** What is tight and for how long: "CPU 98% · 12m". */
   const hostDetail = (host: NonNullable<WorkspaceInfo["host"]>) => [
     ...host.kinds.map((kind) => kind === "cpu" ? t("notice.hostCpu", { value: formatPercent(host.cpu, i18n.language) })
-      : kind === "memory" ? t("notice.hostMemory", { value: formatPercent(host.memoryFreePercent, i18n.language) })
+      : kind === "memory" ? t("notice.hostMemory", { value: formatPercent(usedPercent(host.memoryFreePercent), i18n.language) })
       : t("notice.hostDisk", { value: formatGigabytes(host.diskFreeBytes, i18n.language) })),
     t("notice.hostMinutes", { count: Math.max(1, minutesSince(host.since, Date.now()) ?? 1) }),
   ].join(" · ");

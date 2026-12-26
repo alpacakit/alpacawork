@@ -7,6 +7,7 @@ type Answer = { status: "serving" | "unverified"; publicUrl: string | null; loca
 const query = vi.hoisted(() => ({ data: undefined as undefined | Answer, last: undefined as undefined | Answer,
   isPending: false, isError: false, refetch: vi.fn() }));
 vi.mock("../src/data/mobile-access", () => ({ useMobileAccess: () => query }));
+vi.mock("../src/data/push", () => ({ isPhone: () => false, usePushDevices: () => ({ data: undefined }) }));
 const clip = vi.hoisted(() => ({ texts: [] as string[] }));
 vi.mock("../src/lib/clipboard", () => ({
   textClip: (text: string) => ({ text }),

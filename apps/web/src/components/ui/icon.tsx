@@ -75,6 +75,7 @@ const paths = {
   left: <path d="m15 5-7 7 7 7" />,
   latest: <path d="m6.5 5 7 7-7 7M17.5 5v14" />,
   down: <path d="m5 9 7 7 7-7" />,
+  keyboardDown: <><rect x="3" y="3.5" width="18" height="11.5" rx="2" /><path d="M7 7.5h.01M10.33 7.5h.01M13.67 7.5h.01M17 7.5h.01M8.5 11.25h7M9 18.5l3 3 3-3" /></>,
   up: <path d="m5 15 7-7 7 7" />,
   /** Load the page again (the gear's mark once a new version runs). */
   reload: <path d="M18.5 12A6.5 6.5 0 1 1 16.6 7.4M18.5 4.5v3.5H15" />,
@@ -142,6 +143,8 @@ const paths = {
       <circle cx="8" cy="17" r="2" />
     </>
   ),
+  /* An automation: it starts by itself. Not the video's play, which reads as a button that runs it. */
+  automation: <path d="M13 3 5 13.5h6L10 21l9-11h-6.5z" />,
   /* The image viewer's video row. Play and pause are filled, as `run` is, so whether it plays reads from the shape. */
   play: <path d="M8 5.5v13l10-6.5z" fill="currentColor" />,
   pause: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />,

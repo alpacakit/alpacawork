@@ -369,7 +369,7 @@ export function seedHistory(value: Served) {
 /** The read marks of `tasks` and of the fixture's project, which is never news. */
 export const baselines = (tasks = [dto()]): ReadBaselines => ({
   checkpoint: { at: "2026-09-24T10:00:00Z", tasks: Object.fromEntries([project(), ...tasks].map((task) => [task.id, taskBaseline(rowOf(dto(task)))])) },
-  reads: {}, firstSeen: new Map(),
+  reads: {},
 });
 export function serverSettingsFixture(overrides: Partial<ServerSettings> = {}): ServerSettings {
   return {

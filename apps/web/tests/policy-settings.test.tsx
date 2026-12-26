@@ -17,10 +17,13 @@ test("the Policy tab shows every policy whole and saves each changed one against
   const box = (name: string | RegExp) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   await waitFor(() => expect(box("Global policy").value).toBe("Report first"));
+  for (const name of ["Expand Shop", "Expand App"]) press(name);
   expect([box(/^Shop/).value, box(/^App/).value]).toEqual(["Shop rules", ""]);
 
   fireEvent.change(box("Global policy"), { target: { value: "Report last" } });
   fireEvent.change(box(/^Shop/), { target: { value: "My rules" } });
+  // Closed with a draft in it, the row opens by itself to say why its save was refused.
+  press("Collapse Shop");
   fireEvent.change(document.getElementById("policy-reason")!, { target: { value: "Tidy up" } });
   policies.write("P100", "Their rules");
   press("Save");
@@ -34,6 +37,22 @@ test("the Policy tab shows every policy whole and saves each changed one against
   await screen.findByText("Saved");
   expect(policies.sets.at(-1)).toEqual({ project: "P100", text: "My rules", expectedRevision: 2, reason: "Tidy up" });
   expect(within(document.querySelector<HTMLElement>("[data-settings-policy]")!).queryByRole("group", { name: "The policy as saved now" })).toBeNull();
+});
+
+test("every row whose save was refused opens to say so, not only the first", async () => {
+  const policies = policyServer({ global: "", P100: "Shop rules", P200: "App rules" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => policies.reply(url, init) ?? refusal(404));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: "P100", title: "Shop" }), project({ id: "P200", title: "App" })] }))}>
+    <SettingsHost /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "policy" }));
+  for (const name of ["Shop", "App"]) {
+    fireEvent.click(await screen.findByRole("button", { name: `Expand ${name}` }));
+    fireEvent.change(screen.getByRole("textbox", { name: new RegExp(`^${name}`) }), { target: { value: `My ${name}` } });
+    fireEvent.click(screen.getByRole("button", { name: `Collapse ${name}` }));
+  }
+  for (const id of ["P100", "P200"]) policies.write(id, `Their ${id}`);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getAllByRole("group", { name: "The policy as saved now" }).map(each => each.textContent)).toEqual(["Their P100", "Their P200"]));
 });
 
 test("a box written back to what it was is no draft, and a project made while the tab is open gets its box", async () => {
@@ -51,10 +70,11 @@ test("a box written back to what it was is no draft, and a project made while th
   fireEvent.change(await box("Global policy"), { target: { value: "" } });
   // Space around the words is none of the policy either.
   fireEvent.change(await box("Global policy"), { target: { value: "\n" } });
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   policies.write(null, "Theirs");
   policies.add("P200");
   rerender(view([dto(), shop, project({ id: "P200", title: "App" })], { global: 1 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Expand App" }));
   await box(/^App/);
   expect((await box("Global policy")).value).toBe("Theirs");
 });

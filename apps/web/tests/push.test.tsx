@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); useDialogStore.setState(useDialogStore.getInitialSt
 
 test("without a Service Worker or the Push API the section only explains", () => {
   render(<TestWorkspace><PushSection /></TestWorkspace>);
-  expect(screen.getByText(/Not available here/)).toBeTruthy();
+  expect(screen.getByText(/only on a screen opened over HTTPS/)).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
 });
 
@@ -118,7 +118,8 @@ test("the notifications tab shows the existing subscription without writing or c
   render(<TestWorkspace><SettingsDialog /></TestWorkspace>);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   expect(await screen.findByRole("button", { name: "Stop receiving on this device" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull();
+  // The AI tab's save row stays with it until Notifications is read.
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull());
   expect(browser.requestPermission).not.toHaveBeenCalled();
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();
   expect(browser.own.unsubscribe).not.toHaveBeenCalled();

@@ -300,7 +300,7 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("mt-type-close text-base [overflow-wrap:anywhere] text-muted", className)}
+      className={cn("mt-type-close text-base [overflow-wrap:anywhere] [word-break:auto-phrase] text-muted", className)}
       {...props}
     />
   );

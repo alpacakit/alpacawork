@@ -1,3 +1,4 @@
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { useLayoutEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
@@ -5,7 +6,7 @@ import { closeBeside } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
 import { BesidePane } from "./BesidePane";
 import { besideTab } from "./beside-tab";
-import { PhoneDockedTabSheet } from "./PhoneItemPanels";
+import { PhoneDockedTabSheet, useTitledTab } from "./PhoneItemPanels";
 import { activatePhoneTab, closePhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 import { useOpenTaskCore } from "./side-shared";
 import type { FaceDeskKind, InboxTab } from "./tab-kinds";
@@ -23,21 +24,22 @@ export function PhoneBesideSheet({ face }: { face: FaceDeskKind }) {
   const { deliverables, deliverableEntities } = useOpenTaskCore();
   const describe = useTabPresentation(face, undefined, deliverables, deliverableEntities);
   const reading = usePhoneTabReading(face, active?.id);
+  const { titled, onShown } = useTitledTab(active);
   return <PhoneDockedTabSheet<InboxTab>
     tabs={kept?.tabs ?? (active ? [active] : [])}
     activeTab={active}
     tabListLabel={t("inbox.tabs.label")}
     dismissLabel={face === "changes" ? t("changes:tabs.backToTimeline") : undefined}
-    renderTitle={(id, tab) => <SheetTitle id={id} tab={tab} describe={describe} />}
+    renderTitle={(id, tab) => <SheetTitle id={id} tab={titled ?? tab} describe={describe} />}
     onDismiss={closeBeside}
     onSelect={tab => activatePhoneTab(face, tab.id)}
     onClose={tab => closePhoneTab(face, tab.id)}
     renderTab={(tab, { active, tabProps, onPick, onClose }) => <PresentedItemTab
       key={tab.id} refOfTab={tab} describe={describe}
       active={active} tabProps={tabProps} onPick={onPick} onClose={onClose} />}
-    renderBody={() => active && <ViewerReadingScope value={reading}>
-      <BesidePane key={active.id} desk={face} tab={active} inPanel onClose={() => closePhoneTab(face, active.id)} />
-    </ViewerReadingScope>}
+    renderBody={() => active && <OpenedPlace id={active.id} within={face} onShown={onShown}><ViewerReadingScope value={reading}>
+      <BesidePane desk={face} tab={active} inPanel onClose={() => closePhoneTab(face, active.id)} />
+    </ViewerReadingScope></OpenedPlace>}
   />;
 }
 

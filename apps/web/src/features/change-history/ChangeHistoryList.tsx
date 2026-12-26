@@ -13,11 +13,14 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useReadToEnd, type useChangeHistoryList } from "./data";
 import { formatDayHeading, KIND_ICON } from "./format";
-import { chunkLines, isChanging, isDayBoundaryTruncated, isUnread, type ChangeHistoryDayGroup, type HistoryLine } from "./grouping";
+import { chunkLines, isChanging, isDayBoundaryTruncated, isUnread, type ChangeHistoryDayGroup, type HistoryLine, type LineChunk } from "./grouping";
 import { LineRow } from "./LineRow";
 import { OpenedChange } from "./OpenedChange";
 import { RestoreDrawer } from "./RestoreDrawer";
 import { LIST_WIDTH } from "./widths";
+
+/** The line a part of a day is, where it is not a fold. */
+const lineOf = (chunk: LineChunk | undefined) => chunk?.kind === "line" ? chunk.line : undefined;
 
 const ROWS = "m-0 flex list-none flex-col gap-0.5 p-0";
 
@@ -84,16 +87,16 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
 
   /** One row by itself, not in a list of one, so that a row coming in above does not draw it anew. */
-  const row = (day: ChangeHistoryDayGroup, line: HistoryLine, partial: boolean, own = false) => {
+  const row = (day: ChangeHistoryDayGroup, line: HistoryLine, { partial, own = false, above }: { partial: boolean; own?: boolean; above?: HistoryLine }) => {
     const key = `${day.dayKey}-${line.id}`;
     return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
-      <LineRow line={line} data-change-key={key} changing={isChanging(line, today)} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
+      <LineRow line={line} above={above} data-change-key={key} changing={isChanging(line, today)} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
     </li>;
   };
-  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], partial: boolean, own = false) => lines.map((line) => row(day, line, partial, own));
+  const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], as: { partial: boolean; own?: boolean }) => lines.map((line, index) => row(day, line, { ...as, above: lines[index - 1] }));
   const fold = (key: string, { icon, label, lines, children, row = true }: { icon?: IconName; label: string; lines: readonly HistoryLine[]; children: ReactNode; row?: boolean }) => {
     const open = pressed[key] ?? narrowed, unread = open ? 0 : lines.filter(isUnread).length;
     return <li key={key} data-change-fold={key} data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
@@ -118,11 +121,11 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
           <span data-change-day-count className={cn("font-normal text-soft", unread > 0 ? "ms-1" : "ms-auto")}>{t(more ? "day.countMore" : "day.count", { count: all.length })}</span>
         </DayHead>
         <ul className={cn("isolate mt-1", ROWS)}>
-          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk) => chunk.kind === "line" ? row(day, chunk.line, more)
+          {chunkLines(lines, !narrowed && groupId === undefined).map((chunk, index, chunks) => chunk.kind === "line" ? row(day, chunk.line, { partial: more, above: lineOf(chunks[index - 1]) })
             : fold(`${dayKey}-${chunk.id}`, { icon: chunk.kind === "git" ? KIND_ICON.git : undefined,
-              label: t(`${chunk.kind}.summary`, { count: chunk.lines.length }), lines: chunk.lines, children: rows(day, chunk.lines, more) }))}
+              label: t(`${chunk.kind}.summary`, { count: chunk.lines.length }), lines: chunk.lines, children: rows(day, chunk.lines, { partial: more }) }))}
           {/* Under the day's lines, where older ones of the day are read in: no row a new line is told by. */}
-          {ownLines.length > 0 && fold(`${dayKey}-own`, { label: t("group.own", { count: ownLines.length }), lines: ownLines, children: rows(day, ownLines, more, true), row: false })}
+          {ownLines.length > 0 && fold(`${dayKey}-own`, { label: t("group.own", { count: ownLines.length }), lines: ownLines, children: rows(day, ownLines, { partial: more, own: true }), row: false })}
         </ul>
       </section>;
     })}

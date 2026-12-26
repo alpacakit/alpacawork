@@ -4,9 +4,10 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { SNIPPET_LIMITS, SNIPPET_MARK, searchSnippets, snippetKeySchema, snippetLine, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
 import { AiAddedMark, AiAddedNote } from '@/components/ui/ai-added-mark';
+import { useOpeningState } from '@/components/ui/opened-place';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
-import { SettingsActions } from '@/components/settings/SettingsActions';
+import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
 import { Field, FieldError } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
@@ -63,12 +64,14 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const query = useDraft(state => state.query), left = useDraft(state => state.left), example = useSnippetExample();
   const root = useRef<HTMLDivElement>(null);
   // Back from a snippet's page, the list is where it was left, or at what was saved: at that snippet, focused.
+  const shown = useOpeningState() === 'shown';
   useEffect(() => {
+    if (!shown) return;
     const row = left === null ? null : root.current?.querySelector<HTMLElement>(`[data-snippet="${CSS.escape(left)}"]`);
     row?.scrollIntoView({ block: 'center' });
     row?.focus({ preventScroll: true });
     useDraft.setState({ left: null });
-  }, []);
+  }, [shown]);
   const found = inUseOrder(searchSnippets(list, query)), categories = categoriesOf(list);
   // The new snippets that came into sight here are seen once the list closes, as in the input's list.
   const marks = useSnippetMarks();
@@ -116,7 +119,8 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   const save = useSaveSnippet(), remove = useDeleteSnippet(), denied = useWriteDisabled();
   const [problem, setProblem] = useState<{ at: 'key' | 'text' | 'form'; text: string } | null>(null);
   const { before, opened, now } = draft;
-  const dirty = now.key !== opened.key || now.text !== opened.text || now.category !== opened.category;
+  const changed = (['text', 'key', 'category'] as const).filter(part => now[part] !== opened[part]), dirty = changed.length > 0;
+  const status = useDraftStatus();
   useHoldReload(dirty);
   const change = (part: Partial<Words>) => { setProblem(null); write({ ...draft, now: { ...now, ...part } }); };
   const categories = categoriesOf(list), category = now.category.trim() || null, busy = save.isPending || remove.isPending;
@@ -183,10 +187,9 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
           value={now.category} onChange={event => change({ category: event.target.value })} />
       </Field>
     </fieldset>
-    {/* A saved snippet left as it is has nothing to save, so no bar stands over it; a new one is there to be saved. */}
-    {actions && (!before || dirty || save.isPending || problem?.at === 'form') && createPortal(<div data-snippet-save>
-      {/* A refusal is the one thing said about a save that did not happen. */}
-      <SettingsActions status={save.isPending ? t('settings.personal.saving') : problem?.at === 'form' ? '' : dirty ? t('settings.status.dirty') : ''}
+    {actions && createPortal(<div data-snippet-save>
+      {/* A new one with nothing written is not saved yet, and there is nothing to say of it. */}
+      <SettingsActions status={status({ saving: save.isPending, silent: problem?.at === 'form' || !before && !dirty, changed: changed.map(part => t(`settings.snippets.${part}`)) })}
         issues={problem?.at === 'form' && <FieldError className="w-full">{problem.text}</FieldError>}>
         <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setProblem(null); write({ ...draft, now: opened }); }}>{t('settings.discard')}</Button>
         <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>

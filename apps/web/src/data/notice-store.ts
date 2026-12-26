@@ -11,7 +11,7 @@ import { resources, fetchAcceptedResource, acceptPersonalRead, beginPersonalWrit
 
 import { canSendWrites, useConnection } from './connection';
 import { recordFailure } from '@/lib/notify';
-import { NOTICE_VERSION, taskBaseline, taskEvents, unseen, type FirstSeen, type NoticeCheckpoint, type NoticeSaved, type TaskBaseline } from './notice-model';
+import { NOTICE_VERSION, taskBaseline, unseen, type NoticeCheckpoint, type NoticeSaved, type TaskBaseline } from './notice-model';
 
 const baselinesFor = (tasks: TaskRowDTO[]) => Object.fromEntries(tasks.map((task) => [task.id, taskBaseline(task)]));
 const sameBaseline = (a: TaskBaseline | undefined, b: TaskBaseline | undefined) =>
@@ -36,7 +36,6 @@ type NoticeStore = {
   checkpoint?: NoticeCheckpoint;
   reads: Record<string, TaskBaseline>;
   undo?: { prior: NoticeSaved; revision: string };
-  firstSeen: ReadonlyMap<string, FirstSeen>;
   tasks: TaskRowDTO[];
   bind: (root: string) => void;
   receive: (root: string, tasks: TaskRowDTO[], revision: string | null) => void;
@@ -50,7 +49,7 @@ type NoticeStore = {
 export function createNoticeStore() {
   const api = createApi();
   let queue = Promise.resolve();
-  let syncSeen = () => {};
+  let initialize = () => {};
   const unreadReads = (tasks: TaskRowDTO[], state: NoticeSaved | null) => {
     if (!state) return tasks;
     const baselines = { ...state.checkpoint.tasks, ...state.reads };
@@ -70,22 +69,9 @@ export function createNoticeStore() {
     const accept = () => {
       // A revision names one saved state, so a reload that finds the same one changes nothing.
       if (getControl().status !== 'ready') set({ status: 'ready' });
-      updateSeen();
-    };
-    const updateSeen = () => {
-      const { tasks, checkpoint, reads } = get();
-      if (!checkpoint) return;
-      const firstSeen = new Map(get().firstSeen);
-      const now = Date.now();
-      const visible = [...taskEvents(tasks, checkpoint.tasks), ...taskEvents(tasks, { ...checkpoint.tasks, ...reads })];
-      const ids = new Set(visible.map((event) => event.id));
-      let changed = false;
-      for (const id of firstSeen.keys()) if (!ids.has(id)) { firstSeen.delete(id); changed = true; }
-      for (const event of visible) if (!firstSeen.has(event.id)) { firstSeen.set(event.id, { at: now }); changed = true; }
-      if (changed) set({ firstSeen });
     };
     const needsInitialization = () => queryClient.getQueryData<{ state: NoticeSaved | null }>(resources.notices(get().root ?? '').queryKey)?.state === null;
-    syncSeen = () => { updateSeen(); if (get().root && needsInitialization() && get().fresh) void refresh(false); };
+    initialize = () => { if (get().root && needsInitialization() && get().fresh) void refresh(false); };
     const fetchState = async (force = false): Promise<{ state: NoticeSaved | null; revision: string | null;
       initialBaselines?: Record<string, TaskBaseline> }> => {
       const options = resources.notices(get().root ?? '');
@@ -242,17 +228,14 @@ export function createNoticeStore() {
     };
     // Scope selects the existing personal Query; it never imports Task baselines from display rows.
     const bind = (root: string) => {
-      if (get().root !== root) set({ root, tasks: [], serverRevision: null, undo: undefined, firstSeen: new Map(), status: 'loading' });
+      if (get().root !== root) set({ root, tasks: [], serverRevision: null, undo: undefined, status: 'loading' });
     };
     return {
-      status: 'idle', serverRevision: null, firstSeen: new Map(), tasks: [], pendingReads: [], bind,
+      status: 'idle', serverRevision: null, tasks: [], pendingReads: [], bind,
       receive: (root, tasks, revision) => {
         bind(root);
         const previous = getControl();
-        if (previous.tasks !== tasks || previous.serverRevision !== revision) {
-          set({ tasks, serverRevision: revision });
-          updateSeen();
-        }
+        if (previous.tasks !== tasks || previous.serverRevision !== revision) set({ tasks, serverRevision: revision });
         if (needsInitialization() && get().fresh) void refresh(false);
       },
       reload: () => refresh(),
@@ -302,7 +285,7 @@ export function createNoticeStore() {
       if (observers++ === 0) stopReceipts = queryClient.getQueryCache().subscribe(event => {
         if (event.type !== 'updated' || event.action.type !== 'success' && event.action.type !== 'setState') return;
         const [kind, root] = event.query.queryKey;
-        if (kind === 'person-notices' && root === controls.getState().root) syncSeen();
+        if (kind === 'person-notices' && root === controls.getState().root) initialize();
       });
       let stopControls: (() => void) | undefined = controls.subscribe(changed);
       const stopReads = subscribeReads(queryClient, changed), stopConnection = useConnection.subscribe(changed);

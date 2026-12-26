@@ -222,7 +222,9 @@ try {
         if (await list.getAttribute('data-inbox-task-list') !== mode) {
           await page.locator(mode === 'other' ? '[data-inbox-mode-bar] [data-seg="other"]' : '[data-face="inbox"]').click();
         }
-        for (const heading of await list.locator('h2 button[aria-expanded="false"]').all()) await heading.click();
+        // Each press takes its heading out of the match, so the first folded one is asked for again.
+        const folded = list.locator('h2 button[aria-expanded="false"]');
+        for (let left = await folded.count(); left > 0; left--) await folded.first().click();
       };
       const open = async () => {
         await page.goto(new URL('?agent=1', app.url).toString());

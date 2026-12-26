@@ -5,6 +5,8 @@ import { useState, type ComponentProps } from "react";
 
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
 import { api } from "@/data/resources";
+// Each opening here stands for one after the first reads have aged.
+vi.mock("@/data/read-demand", async original => ({ ...await original<object>(), OPENING_READ_MS: 0 }));
 import { CheckCatalogPanel } from "@/features/checks/CheckCatalogPanel";
 
 function Catalog({ project, view }: Pick<ComponentProps<typeof CheckCatalogPanel>, "project" | "view">) {
@@ -195,15 +197,64 @@ test("a hidden open child is not read for a new scope, and reopening its parent 
   expect(asked.some(url => url.searchParams.get("scope") === "global" && url.searchParams.get("under"))).toBe(false);
 });
 
+test("the list opened at a check is drawn once, when the check and the folders on the way to it are all here", async () => {
+  const pending: { get: boolean; under: string | null; answer: (value: unknown) => void }[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
+    const { pathname, searchParams } = new URL(String(url), "http://x");
+    pending.push({ get: pathname.endsWith("/checklist/get"), under: searchParams.get("under"), answer });
+  }) as never);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
+  await waitFor(() => expect(pending).toHaveLength(3));
+  const answers = [
+    [pending.find(read => !read.get && !read.under)!, top],
+    [pending.find(read => read.under === "Screens")!, { ...found, checks: [{ ...found.checks[0], path: "Screens" }] }],
+    [pending.find(read => read.get)!, { check: { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes",
+      pass: "It holds", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 } }],
+  ] as const;
+  for (const [read, value] of answers) {
+    expect(container.querySelector("[data-check-folder]")).toBeNull();
+    await act(async () => { read.answer(value); await new Promise(drawn => setTimeout(drawn, 20)); });
+  }
+  await waitFor(() => expect(container.querySelector("[data-check-folder]")).not.toBeNull());
+  expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("It holds");
+});
+
+test("a check whose folder is read only after the wait is gone to once that folder has its height", async () => {
+  const detail = { check: { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes",
+    pass: "It holds", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 } };
+  let folder: (listed: unknown) => void = () => {};
+  vi.spyOn(api, "request").mockImplementation(url => {
+    const { pathname, searchParams } = new URL(String(url), "http://x");
+    if (pathname.endsWith("/checklist/get")) return Promise.resolve(detail) as never;
+    return (searchParams.get("under") ? new Promise(answer => { folder = answer; }) : Promise.resolve(top)) as never;
+  });
+  // A folder still folded holds its rows at no height, and the list cannot scroll to them.
+  const heights: string[] = [];
+  const focus = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options) {
+    if (this.closest('[data-check="K7"]')) heights.push(this.closest<HTMLElement>("[data-disclosure-body]")!.style.height);
+    focus.call(this, options);
+  });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
+  await once(() => container.querySelector('[data-check-folder="Screens"]'));
+  await act(async () => folder({ ...found, checks: [{ ...found.checks[0], path: "Screens" }] }));
+  await waitFor(() => expect(heights).toHaveLength(1));
+  expect(heights[0]).not.toBe("0px");
+});
+
 test("focusing the search field before the opened check arrives cancels focusing its row", async () => {
   const pending: { params: URLSearchParams; answer: (listed: unknown) => void }[] = [];
   vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
-    pending.push({ params: new URL(String(url), "http://x").searchParams, answer });
+    const { searchParams: params } = new URL(String(url), "http://x"), known = answered.find(each => each.match(params));
+    if (known) answer(known.listed);
+    else pending.push({ params, answer });
   }) as never);
+  // The list may ask again for what the opening read: an answer given holds for that read too.
+  const answered: { match: (params: URLSearchParams) => boolean; listed: unknown }[] = [];
   const answer = async (match: (params: URLSearchParams) => boolean, listed: unknown) => {
-    const read = await once(() => pending.find(entry => match(entry.params)));
-    pending.splice(pending.indexOf(read), 1);
-    await act(async () => read.answer(listed));
+    await once(() => pending.find(entry => match(entry.params)));
+    answered.push({ match, listed });
+    await act(async () => { for (const entry of pending) if (match(entry.params)) entry.answer(listed); });
   };
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
   const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);

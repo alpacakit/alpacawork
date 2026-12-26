@@ -10,7 +10,9 @@ const folder = (under: string) => ({ projects: [], splitSuggested: false,
       { id: "K5", project: "P1", path: "Screens", text: "The changed screen was used", when: "When a screen changes" },
       { id: "K9", project: null, path: "Screens", text: "Keyboard operation", when: "When a screen changes" },
     ] : [] });
-vi.mock("@/data/checks", () => ({
+vi.mock("@/data/checks", async original => ({
+  ...await original<object>(),
+  useCatalogDrawable: () => true,
   useCheckFolder: (_project: string, under: string) => ({ data: folder(under) }),
   useCatalogCheck: (_project: string, check: string, enabled: boolean) => {
     if (!enabled) return {};

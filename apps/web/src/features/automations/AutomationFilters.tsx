@@ -54,7 +54,7 @@ function AutomationHelpMenu({ onStartGuide }: { onStartGuide: () => void }) {
       <button type="button" role="menuitem" data-automation-guide-start
         className={cn(menuRow(false), "text-sm")}
         onClick={() => { setOpen(false); onStartGuide(); }}>
-        <Icon name="play" className="size-3.5 text-muted" />
+        <Icon name="automation" className="size-3.5 text-muted" />
         <span className="min-w-0 flex-1 whitespace-nowrap">{t("guide.start")}</span>
       </button>
       <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer"

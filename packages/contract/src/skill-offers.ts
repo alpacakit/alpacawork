@@ -39,16 +39,25 @@ export const skillStatusSchema = z.object({
   claudeLink: z.enum(['ok', 'missing', 'conflict', 'none']),
   /** Committer date of the repository version installed on this machine. */
   installedAt: skillVersionDateSchema,
+  /** The installation record lists it, so an update of alpacawork replaces its files. False for one placed by hand or fetched from GitHub. */
+  updatesWithApp: z.boolean(),
 }).strict();
 export type SkillStatus = z.infer<typeof skillStatusSchema>;
-export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'npm', 'timeout', 'other']);
+export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'folder_in_use', 'npm', 'timeout', 'other']);
 export const skillJobItemSchema = z.discriminatedUnion('state', [
   z.object({ name: skillNameSchema, state: z.enum(['waiting', 'installing', 'done']) }).strict(),
   z.object({ name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict(),
 ]);
 const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items.map(item => item.name)).size === items.length;
+/**
+ * What a person pressed: put it on this PC, link it to Claude Code, bring one fetched from GitHub up to date, or replace
+ * bundled files placed by hand and record them, so updates of alpacawork reach them from then on. Only the last two
+ * replace files already there; the first two add what is missing beside them. The job keeps it, since what a job leaves half done does not tell what was asked.
+ */
+export const skillPressSchema = z.enum(['install', 'connect', 'update', 'takeOver']);
+export type SkillPress = z.infer<typeof skillPressSchema>;
 export const skillJobSchema = z.object({
-  id: z.string().min(1), items: z.array(skillJobItemSchema).min(1).max(SKILL_OFFERS.length).refine(uniqueNames), finished: z.boolean(),
+  id: z.string().min(1), press: skillPressSchema, items: z.array(skillJobItemSchema).min(1).max(SKILL_OFFERS.length).refine(uniqueNames), finished: z.boolean(),
 }).strict().refine(job => job.finished === job.items.every(item => item.state === 'done' || item.state === 'failed'));
 export type SkillJob = z.infer<typeof skillJobSchema>;
 export const skillsResponseSchema = z.object({
@@ -60,8 +69,16 @@ export const skillsLatestResponseSchema = z.object({
     .length(REPOSITORY_SKILL_OFFERS.length).refine(uniqueNames),
 }).strict();
 export type SkillsLatestResponse = z.infer<typeof skillsLatestResponseSchema>;
-export const skillInstallRequestSchema = z.object({ names: z.array(skillNameSchema).min(1).max(SKILL_OFFERS.length).refine(names => new Set(names).size === names.length) }).strict();
+const bundledNames: ReadonlySet<SkillName> = new Set(SKILL_OFFERS.filter(offer => offer.from.kind === 'bundled').map(offer => offer.name));
+export const skillInstallRequestSchema = z.object({
+  press: skillPressSchema,
+  names: z.array(skillNameSchema).min(1).max(SKILL_OFFERS.length).refine(names => new Set(names).size === names.length),
+}).strict().refine(request => request.press !== 'takeOver' || request.names.every(name => bundledNames.has(name)), 'Only bundled skills can be taken over');
+export type SkillInstallRequest = z.infer<typeof skillInstallRequestSchema>;
 export const skillInstallResponseSchema = z.object({ job: skillJobSchema }).strict();
-/** Remote offers are selectable without probing their origin; only an explicit install may fetch them. */
-export const canSelectSkill = (status: SkillStatus): boolean => status.installed ||
-  SKILL_OFFERS.some(offer => offer.name === status.name && (offer.from.kind === 'repo' || status.available === 'yes'));
+/**
+ * Whether installing it (again) can work: nothing else stands in its place, and its files are there to copy. Remote
+ * offers are selectable without probing their origin; only an explicit install may fetch them.
+ */
+export const canSelectSkill = (status: SkillStatus): boolean => status.claudeLink !== 'conflict' && (status.installed ||
+  SKILL_OFFERS.some(offer => offer.name === status.name && (offer.from.kind === 'repo' || status.available === 'yes')));
