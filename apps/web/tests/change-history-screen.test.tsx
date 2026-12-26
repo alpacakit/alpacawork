@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
+import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
@@ -457,6 +458,13 @@ describe("ChangeHistoryFace screen behavior", () => {
     fails = false;
     press();
     await waitFor(() => expect(rules.rules).toBe("late"));
+
+    act(() => useConnection.setState({ offline: true }));
+    shown.type("offline");
+    await unsaved("failed");
+    act(() => useConnection.setState({ offline: false }));
+    press();
+    await waitFor(() => expect(rules.rules).toBe("offline"));
   });
 
   test("a card that cannot tell whether an earlier day is unread says so and asks again", async () => {

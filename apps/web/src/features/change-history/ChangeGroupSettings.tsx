@@ -1,4 +1,4 @@
-import { CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, PERSONAL_INSTRUCTIONS, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
+import { CHANGE_EXCLUSIONS_LIMIT, CHANGE_GROUP_NAME_LIMIT, CHANGE_GROUP_PATHS_LIMIT, changeGroupPathSchema, changeGroupRecordSchema, PERSONAL_INSTRUCTIONS, type ChangeGroup, type ChangeGroupInput } from "@alpacawork/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,7 +90,7 @@ function ExcludedFiles() {
     </div>
     <p id="change-exclusions-note" className="m-0 text-xs text-muted">{t("exclusions.note")}</p>
     <Textarea variant="editor" name="change-exclusions" aria-labelledby="change-exclusions" aria-describedby="change-exclusions-note"
-      className="min-h-24 narrow:min-h-24" spellCheck={false} autoCapitalize="off" autoCorrect="off" disabled={!saved} aria-invalid={!!draft?.unsaved} value={draft?.rules ?? saved?.rules ?? ""}
+      maxLength={CHANGE_EXCLUSIONS_LIMIT} className="min-h-24 narrow:min-h-24" spellCheck={false} autoCapitalize="off" autoCorrect="off" disabled={!saved} aria-invalid={!!draft?.unsaved} value={draft?.rules ?? saved?.rules ?? ""}
       onChange={(event) => type(event.target.value)} onBlur={save} />
     {draft?.unsaved && <div data-change-exclusions-unsaved={draft.unsaved} className="flex min-w-0 flex-col items-start gap-2">
       <FieldError className="mt-0">{t(`exclusions.unsaved.${draft.unsaved}`)}</FieldError>

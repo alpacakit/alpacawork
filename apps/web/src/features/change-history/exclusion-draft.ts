@@ -29,7 +29,9 @@ export function useExclusionDraft() {
     meta: { errorToast: false },
     // Beside the field the rules changed elsewhere are shown; once it is closed, a toast says where the words are.
     onError: (error) => {
-      const why = held()?.unsaved;
+      // Every refusal ends here, also one made before anything is sent, as while out of reach.
+      const typed = held(), why = typed && (typed.unsaved ?? "failed");
+      put(typed && { ...typed, unsaved: why });
       if (!shown.current && why) notify.error(t(`exclusions.unsaved.${why}`), { detail: t("exclusions.kept", { place: t("group.settings") }) });
       else if (why !== "changed") notify.failure(error, { about: "save change exclusions" });
     },
@@ -47,7 +49,7 @@ export function useExclusionDraft() {
         // The save was made and only its answer lost, or someone else saved the same.
         if (moved && now.rules === sent.rules.replace(/\n+$/, "")) { settle(now.revision); return; }
         const typed = held();
-        put(typed && { ...typed, unsaved: moved ? "changed" : "failed" });
+        if (typed && moved) put({ ...typed, unsaved: "changed" });
         throw error;
       }
     },
