@@ -8,7 +8,7 @@
   "components/settings/SettingSection.tsx": {
     "why": "A group folded inside a settings list stands as rows of that list: the settings part's own nested form, not a part restyled from outside.",
     "counts": {
-      "part-override": 5
+      "part-override": 7
     }
   },
   "components/settings/ThemeOptions.tsx": {

@@ -181,7 +181,8 @@
       "insideDeleted": "Dentro de um projeto excluído.",
       "restore": "Restaurar",
       "restoring": "Restaurando…",
-      "loadError": "Não foi possível carregar os projetos arquivados."
+      "loadError": "Não foi possível carregar os projetos arquivados.",
+      "heading": "Arquivados"
     },
     "notice": {
       "archived": "Arquivado",
@@ -208,6 +209,7 @@
     "section": {
       "action": "Arquivar…",
       "dirty": "Primeiro, salve ou descarte suas alterações.",
+      "heading": "Arquivar",
       "note": "Remove o projeto da lista, junto com tudo o que está dentro dele. Registros, arquivos e código são mantidos.",
       "title": "Arquivar projeto"
     }
@@ -299,7 +301,8 @@
       "sharedNew": "Outros projetos também poderão adicionar o campo que você criar.",
       "shipped": "Este campo vem com o app, então só é possível alterar se ele é obrigatório. Para usar outro texto ou outros tamanhos, adicione seu próprio campo.",
       "sizeHelp": "As instruções de preenchimento passadas aos agentes começam com esta indicação de tamanho: “{{note}}” É possível salvar até cerca de 1,3× esse tamanho ({{limits}}).",
-      "title": "Título"
+      "title": "Título",
+      "size": "Tamanho recomendado"
     },
     "inheritDefault": "Voltar à lista padrão do app",
     "inheritFrom": "Voltar à lista de {{project}}",
@@ -313,9 +316,9 @@
     },
     "own": "Campos próprios deste projeto. Os projetos dentro dele também os usam.",
     "remove": "Remover",
-    "removeHint": "Remover (o que foi escrito é mantido e volta se você adicionar o campo novamente)",
     "system": "Todo projeto precisa deste campo, então ele não pode ser removido",
-    "loadError": "Não foi possível carregar os campos."
+    "loadError": "Não foi possível carregar os campos.",
+    "removeKeeps": "Ao remover, o que já foi escrito é mantido e volta a aparecer se você adicionar o campo de novo."
   },
   "host": {
     "automationPreview": "Prévia da automação",
@@ -613,7 +616,7 @@
       "pushReview": "Quando uma tarefa aguarda revisão",
       "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
       "pushStopped": "Quando uma tarefa é parada",
-      "pushTiming": "Não perturbe",
+      "pushTiming": "Quando enviar",
       "quiet": "Horário de silêncio diário",
       "quietFrom": "Hora de início",
       "quietHelp": "Ao fim do horário de silêncio, os avisos pendentes são enviados em uma única notificação.",
@@ -628,7 +631,7 @@
       "timezone": "Fuso horário",
       "timezoneHelp": "Para os horários das automações, os limites diários e o horário de silêncio. Uma automação cujo código define um fuso horário usa o próprio.",
       "pushEventsNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Notificações.",
-      "pushThisPc": "Este PC"
+      "pushHostHelp": "Igual para todos os projetos."
     },
     "policy": {
       "changedElsewhere": "Esta política foi alterada em outro lugar. Salve novamente para substituí-la pelo que você digitou.",
@@ -743,7 +746,6 @@
       "details": {
         "open": "Mostrar os detalhes de {{name}}",
         "close": "Ocultar os detalhes de {{name}}",
-        "name": "Nome da skill",
         "source": "Origem",
         "version": "Versão",
         "tool": "Ferramenta adicional",
@@ -1084,6 +1086,7 @@
       "app": "alpacawork (o app)",
       "appSkill": "A skill para usar o alpacawork",
       "handEdits": "Se você editou alguma dessas skills manualmente, a nova versão substitui suas edições.",
+      "state": "Estado atual",
       "targets": "Itens atualizados",
       "targetsNote": "O alpacawork e as skills desta lista são atualizados juntos para a nova versão. Atualize as demais skills recomendadas em Configurações, em “Skills recomendadas”."
     },

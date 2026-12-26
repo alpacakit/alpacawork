@@ -6,8 +6,9 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHea
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingGroupLabel } from "@/components/settings/SettingGroupLabel";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
+import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { useReadFailure } from "@/components/ui/loadable";
-import { useHoldsOpening } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { currentSubscription, pushSupported, usePushDevices, useSubscribePush, useUnsubscribePush } from "@/data/push";
 import { formatNoticeTime } from "@/domain/time";
 import { desktopShell } from "@/lib/desktop-shell";
@@ -72,7 +73,7 @@ export function PushSection() {
     {supported && !devices.data && devicesFailure.failed && <SettingReadFailure what={t("push.devicesError")}
       error={devicesFailure.error} retry={devicesFailure.retry} />}
     {/* The list keeps one row's room until it is read, so what follows does not move down when it comes. */}
-    {supported && !devices.data && !devicesFailure.failed && <div aria-busy="true" className="min-h-13 narrow:min-h-14" />}
+    {supported && !devices.data && !devicesFailure.failed && <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>}
     {supported && devices.data && (devices.data.devices.length ? devices.data.devices.map((device) => (
       <SettingRow key={device.id} id={`push-device-${device.id}`} group label={device.label}
         hint={[isOwn(device) ? t("push.thisDevice") : null, formatNoticeTime(device.created_at, i18n.language)].filter(Boolean).join(" · ")}>

@@ -286,7 +286,9 @@ test("fields reordered elsewhere refuse the save; Load the latest shows the new 
   await openProject();
   const order = () => [...document.querySelectorAll<HTMLElement>("[data-schema-field]")].map(row => row.dataset.schemaField);
   expect(order()).toEqual([...DEFAULT_SCHEMA]);
-  fireEvent.click(within(document.querySelector<HTMLElement>('[data-schema-field="forbidden"]')!).getByRole("button", { name: "Remove" }));
+  const forbidden = within(document.querySelector<HTMLElement>('[data-schema-field="forbidden"]')!);
+  fireEvent.click(forbidden.getByRole("button", { expanded: false }));
+  fireEvent.click(forbidden.getByRole("button", { name: "Remove" }));
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.mock.calls.some(([url]: unknown[]) => String(url).includes("/api/commands/field/use"))).toBe(true));
   latest = true;
@@ -322,8 +324,11 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   });
   await openProject();
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-schema-field="${id}"]`)!;
-  expect(within(row("notes")).getByRole("button", { name: "Remove" }).hasAttribute("disabled")).toBe(true);
+  const unfold = (id: string) => fireEvent.click(within(row(id)).getByRole("button", { expanded: false }));
+  unfold("notes");
+  expect(within(row("notes")).queryByRole("button", { name: "Remove" })).toBeNull();
   fireEvent.click(within(row("goal")).getByRole("button", { name: "Down" }));
+  unfold("forbidden");
   fireEvent.click(within(row("forbidden")).getByRole("button", { name: "Remove" }));
   fireEvent.change(body(), { target: { value: "# Better" } });
   fireEvent.click(save());
@@ -347,12 +352,11 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(size()).toContain("\"About 60 characters.\""); expect(size()).toContain("78 characters");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   // A shipped field reads in the screen's language (agents read the shipped English); only whether it is required changes.
-  expect(row("goal").querySelector("button")!.textContent).toContain("Goal");
-  fireEvent.click(within(row("goal")).getByRole("button", { expanded: false }));
+  expect(row("goal").textContent).toContain("Goal");
+  unfold("goal");
   const editor = document.querySelector<HTMLElement>('[data-field-def="goal"]')!;
   expect(editor.textContent).toContain("This field comes with the app, so only whether it is required can be changed.");
-  expect(document.querySelector<HTMLInputElement>("#field-def-goal-title")!.value).toBe("Goal");
-  for (const input of editor.querySelectorAll<HTMLInputElement>("input, select, textarea")) expect(input.disabled, input.id).toBe(true);
+  expect(editor.querySelectorAll("input, select, textarea")).toHaveLength(0);
   const required = document.querySelector<HTMLButtonElement>("#field-def-goal-required")!;
   expect(required.disabled).toBe(false);
   fireEvent.click(required);

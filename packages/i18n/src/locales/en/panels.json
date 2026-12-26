@@ -181,7 +181,8 @@
       "insideDeleted": "Inside a deleted project.",
       "restore": "Restore",
       "restoring": "Restoring…",
-      "loadError": "Could not load the archived projects."
+      "loadError": "Could not load the archived projects.",
+      "heading": "Archived"
     },
     "notice": {
       "archived": "Archived",
@@ -209,7 +210,8 @@
       "action": "Archive…",
       "dirty": "Save or discard your changes first.",
       "note": "Removes it from the list, along with everything nested in it. Notes, files and code are kept.",
-      "title": "Archive project"
+      "title": "Archive project",
+      "heading": "Archive"
     }
   },
   "diagnostics": {
@@ -295,7 +297,8 @@
       "sharedNew": "Other projects can add the field you create, too.",
       "shipped": "This field comes with the app, so only whether it is required can be changed. To use other wording or sizes, add your own field.",
       "sizeHelp": "The writing instructions given to agents start with this size: \"{{note}}\" Up to about 1.3× that can be saved ({{limits}}).",
-      "title": "Heading"
+      "title": "Heading",
+      "size": "Target size"
     },
     "inheritDefault": "Go back to the app's standard list",
     "inheritFrom": "Go back to the list of {{project}}",
@@ -309,9 +312,9 @@
     },
     "own": "This project's own fields. Projects inside it use them too.",
     "remove": "Remove",
-    "removeHint": "Remove (what was written stays and returns if you add the field again)",
     "system": "Every project needs this field, so it cannot be removed",
-    "loadError": "Could not load the fields."
+    "loadError": "Could not load the fields.",
+    "removeKeeps": "What was written stays, and shows again if you add the field back."
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -374,12 +377,13 @@
     "fieldsNote": "Fields written in tasks. Agents receive them in this order.",
     "gone": "This project is no longer listed.",
     "inherited": "Policies and summaries from above (where they conflict, the one nearest this project wins)",
+    "inheritedError": "Could not load \"{{title}}\".",
     "locationInherits": "If left empty, agents use {{path}} from the parent project.",
     "locationNotSaved": "The working folder was not saved. The other fields were.",
     "locationRoot": "If left empty, agents use {{path}}.",
     "name": "Name",
-    "named": "{{title}} {{id}}",
     "namePlaceholder": "e.g. Mobile app rewrite",
+    "named": "{{title}} {{id}}",
     "parent": "Parent project",
     "policy": "Project policy",
     "policyCount_one": "{{count}} character",
@@ -390,22 +394,21 @@
       "detail": "The difference: agents get it only when they work through alpacawork. Instructions they should follow outside alpacawork too stay in AGENTS.md or CLAUDE.md.",
       "title": "Use it the way you use AGENTS.md or CLAUDE.md"
     },
+    "scoped": {
+      "fix": "Fix \"{{name}}\" in {{tab}} to save",
+      "fixHere": "Fix \"{{name}}\" to save"
+    },
     "settingsTitle": "Project settings",
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
     "summaryHint": "One sentence on what this project is for. The coordinator reads it to choose where a request goes, and agents read it when they work here.",
-    "title": "New project",
-    "inheritedError": "Could not load \"{{title}}\".",
     "tabs": {
       "basic": "Basics",
       "models": "Models",
       "notifications": "Notifications",
       "behavior": "Behavior"
     },
-    "scoped": {
-      "fix": "Fix \"{{name}}\" in {{tab}} to save",
-      "fixHere": "Fix \"{{name}}\" to save"
-    },
+    "title": "New project",
     "within": "In {{title}}"
   },
   "push": {
@@ -606,7 +609,7 @@
       "pushReview": "When a task is awaiting review",
       "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
       "pushStopped": "When a task is stopped",
-      "pushTiming": "Quiet hours",
+      "pushTiming": "When to send",
       "quiet": "Daily quiet hours",
       "quietFrom": "Start time",
       "quietHelp": "When it ends, anything still waiting is sent in one notification.",
@@ -621,7 +624,7 @@
       "timezone": "Time zone",
       "timezoneHelp": "For automation schedules, daily limits, and quiet hours. An automation whose code sets a time zone uses its own.",
       "pushEventsNote": "Defaults for all projects. Each project can change them under its settings → Notifications.",
-      "pushThisPc": "This PC"
+      "pushHostHelp": "The same for every project."
     },
     "policy": {
       "changedElsewhere": "This policy was changed elsewhere. Save again to replace it with what you typed.",
@@ -733,7 +736,6 @@
       "details": {
         "open": "Show details of {{name}}",
         "close": "Hide details of {{name}}",
-        "name": "Skill name",
         "source": "Source",
         "version": "Version",
         "tool": "Added tool",
@@ -1066,7 +1068,8 @@
       "appSkill": "The skill for using alpacawork",
       "handEdits": "If you edited any of these skills manually, the new version replaces your edits.",
       "targets": "Update targets",
-      "targetsNote": "alpacawork and the skills listed here move to the new version together. Update other recommended skills in Settings, under “Recommended skills”."
+      "targetsNote": "alpacawork and the skills listed here move to the new version together. Update other recommended skills in Settings, under “Recommended skills”.",
+      "state": "Current status"
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
     "reload": "Reload",
