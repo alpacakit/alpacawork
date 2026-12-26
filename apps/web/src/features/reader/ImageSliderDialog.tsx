@@ -122,18 +122,23 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     // Slides added or removed (a new report) keep the image the URL names.
     const keep = () => { embla.scrollTo(active, true); pull(); };
     pull();
-    // Chrome lays out a sound's own controls once, as wide as the part of them on the screen: one that came in from the
-    // side stays cut short. Drawn again once it stands still, they are whole.
-    const settle = () => {
-      const audio = dialog.current!.querySelector<HTMLAudioElement>("[data-image-slider-current] audio");
-      if (!audio) return;
+    embla.on("select", follow).on("scroll", pull).on("reInit", keep);
+    return () => { embla.off("select", follow).off("scroll", pull).off("reInit", keep); };
+  }, [embla, active, select]);
+  // Chrome lays out a sound's own controls only as wide as the part of them on the screen, and keeps that width: one that
+  // comes in from the side stays cut short. Laid out again the moment all of it is on the screen, they are whole.
+  useEffect(() => {
+    const audio = dialog.current!.querySelector<HTMLAudioElement>("[data-image-slider-current] audio");
+    if (!audio || typeof IntersectionObserver === "undefined") return;
+    const sight = new IntersectionObserver(([entry]) => {
+      if (entry!.intersectionRatio < 0.99) return;
       audio.controls = false;
       void audio.offsetWidth;
       audio.controls = true;
-    };
-    embla.on("select", follow).on("scroll", pull).on("reInit", keep).on("settle", settle);
-    return () => { embla.off("select", follow).off("scroll", pull).off("reInit", keep).off("settle", settle); };
-  }, [embla, active, select]);
+    }, { threshold: 0.99 });
+    sight.observe(audio);
+    return () => sight.disconnect();
+  }, [active]);
   // The URL moved the selection itself (Back, Forward, a link): jump there.
   useEffect(() => { if (embla && embla.selectedScrollSnap() !== active) embla.scrollTo(active, true); }, [embla, active]);
   useEffect(() => {
