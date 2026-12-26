@@ -28,10 +28,10 @@ When a check applies to specific deliverables, link them with `task checklist li
 Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
-- Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> [--source instruction] --expected-revision <your project's revision> --reason "<why>"`.
+- Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --source instruction --expected-revision <your project's revision> --reason "<why>"`.
   - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one with `checklist folder set --reason "<why>"` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
   - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
-  - `--source instruction`: records that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
+  - `--source instruction`: always pass it, to record that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
   - `--expected-revision`: your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`.
 
 ### Global checks
@@ -39,7 +39,7 @@ Register a check only when the user asks you to register one or to keep a rule f
 The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Promote only when the user asks for a global check.
 
 - **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and ask a person or the coordinator to delete yours. `promotionCandidates` lists matches in other projects.
-- **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] [--source instruction] --expected-revision <global revision> --reason "<why>"`. `--source instruction` means the same as in `checklist set`.
+- **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] --source instruction --expected-revision <global revision> --reason "<why>"`.
   - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID).
   - Write the text, "when" and pass condition so that they hold for every source, without losing what one required or widening "when". Each `--fit` gives the source's `revision` you read and one line on how that project verifies it. If a source changed, the error's `detail.check` shows it: compare again and rewrite that `--fit`.
   - `--how` and `--path` are needed when the sources differ; the path must be a folder of the global checks or of a source project.
