@@ -77,6 +77,9 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
   return { goal: Math.min(want, max), clamped: want > max };
 }
 
+/** The scrollTop that brings `target`'s start to the top of `area`'s view, where a jump to it lands. */
+export const startOf = (area: HTMLElement, target: HTMLElement) => landing(area, target, "start", false)!.goal;
+
 const growing = (area: HTMLElement) => (area.getAnimations?.({ subtree: true }) ?? []).some(
   each => each.playState === "running" && "transitionProperty" in each && each.transitionProperty === "height",
 );

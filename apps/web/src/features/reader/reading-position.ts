@@ -70,6 +70,17 @@ export function writeReadingScroll(area: HTMLElement, top: number): void {
 }
 
 /**
+ * Puts the column at `top` as a change is drawn, holding none of the rows it held: what arrived is read from there, as
+ * from the column's top. Returns how far that scrolled it.
+ */
+export function readFrom(area: HTMLElement, top: number): number {
+  const was = area.scrollTop;
+  columnsIn.get(area)?.clearState?.();
+  writeReadingScroll(area, top);
+  return area.scrollTop - was;
+}
+
+/**
  * Resets a reading column back to the top in the shared animation frame's write phase.
  * When this owner already tracks `area` at `scrollTop === 0` with no queued scroll event, skips the write completely
  * so task switches never force a synchronous layout. Returns a cancel callback for effect teardown.

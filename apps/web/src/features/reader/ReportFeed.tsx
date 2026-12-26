@@ -64,7 +64,7 @@ import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
-import { duration, reducedMotion, useFadeIn, newsAbove, useListMotion } from "@/lib/motion";
+import { duration, reducedMotion, useFadeIn, newsAbove, useListMotion, type Put } from "@/lib/motion";
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
@@ -109,10 +109,10 @@ import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
-import { lightRow, scrollReport } from "./scroll-report";
+import { lightRow, scrollReport, startOf } from "./scroll-report";
 import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
-import { heldReport, keepPressedRow, restoreClampedScroll } from "./reading-position";
+import { heldReport, keepPressedRow, readFrom, restoreClampedScroll } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { DisclosureBody, DisclosureChevron, DisclosureRow, MORE_LINE, onArrival } from "@/components/ui/disclosure";
@@ -313,10 +313,10 @@ type FeedFacts = {
   reveal: ReturnType<typeof useSurfaceReveal>; historyQuery: ReturnType<typeof readQuery>;
 };
 /**
- * The longest History stands as drawn: reads of a History that keeps changing may never catch up with it, and what has
- * arrived is shown then.
+ * The longest History stands as drawn (reads of a History that keeps changing may never catch up with it, and what has
+ * arrived is shown then), and how long after the person's own write it still waits for nothing.
  */
-export const HISTORY_HOLD_MS = 3000;
+const HISTORY_HOLD_MS = 3000;
 const placementOf = (run: LiveRunDTO) => run.placementId;
 const childOf = (work: ChildWork) => work.id;
 /** The rows as drawn, each as it is now: none comes or goes, and its latest words and times go on. */
@@ -847,29 +847,40 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.
   useNearRows(feedList);
-  // A new turn of the person's on this Task (a report or a question its ball now waits on) is read from its start. At the
-  // column's top it arrives there in view; read below, the reading position holds the row in view (reading-position),
-  // so the new record would come in above the screen and only its end might show: the column travels to its start. That
-  // travel is the one thing seen moving: what opens or closes with the change stands as it ends, and no row glides until
-  // the column lands. The turn the feed was first drawn with is not new: opening the Task places the column by its
-  // own rules. The turn is followed as its rows are drawn, whatever else History is still reading.
+  // A new turn of the person's on this Task (a report or a question its ball now waits on) is read from its start, and is
+  // seen coming by one motion. Where its place is in view (at the column's top, or a little below it), the rows move as
+  // at the top, and the column, holding no row, is first put at the new record's start if that is above the view. Read
+  // further below, the reading position would hold the row in view (reading-position) and the record would come in above
+  // the screen: the column travels to its start, and that travel is the one thing seen moving: what opens or closes with
+  // the change stands as it ends, and no row glides until the column lands. The turn the feed was first drawn with is not
+  // new: opening the Task places the column by its own rules. The turn is followed as its rows are drawn, whatever else
+  // History is still reading.
   const turnKey = rows.find(row => row.report.currentWait)?.key ?? null;
   const drawnTurn = useRef<string | null | undefined>(undefined);
   const rowsDrawn = !!pages && !catchingUp;
   const newTurn = () => rowsDrawn && drawnTurn.current !== undefined && turnKey !== null && turnKey !== drawnTurn.current;
-  const travelTo = () => {
-    const row = newTurn() ? feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey!)}"]`) : null;
-    return row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0 ? row : null;
+  // Decided once a turn, as its rows are first drawn, for the list's motion and the travel alike.
+  const arrival = useRef<{ travel: HTMLElement | null; put: Put | null } | null>(null);
+  const arrive = () => {
+    if (!newTurn()) return null;
+    if (arrival.current) return arrival.current;
+    const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey!)}"]`);
+    const area = row?.closest<HTMLElement>("[data-reader-content]");
+    if (!row || !area) return null;
+    if (area.scrollTop <= 0) return arrival.current = { travel: null, put: null };
+    const view = area.getBoundingClientRect(), place = row.getBoundingClientRect();
+    if (place.bottom <= view.top || place.top >= view.bottom) return arrival.current = { travel: row, put: null };
+    return arrival.current = { travel: null, put: { scrolled: readFrom(area, Math.min(area.scrollTop, startOf(area, row))) } };
   };
   const travelling = useRef(false);
   const motionKeys = useMemo(() => shown.map(report => report.key).join(" "), [shown]);
   useListMotion(feedList, [motionKeys, today],
     newsAbove,
-    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return area && heldReport(area); },
+    list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return arrive()?.put ?? (area && heldReport(area)); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
     {
       watchesDrawing: true,
-      travels: () => travelling.current || !!travelTo(),
+      travels: () => travelling.current || !!arrive()?.travel,
       onContentRestored: (list, restored) => {
         const area = list.closest<HTMLElement>("[data-reader-content]");
         if (area) restoreClampedScroll(area, restored);
@@ -887,8 +898,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // Before the paint, and after list motion and every disclosure has set out on the change.
   useLayoutEffect(() => {
     if (!rowsDrawn) return;
-    const changed = newTurn(), row = travelTo();
+    const changed = newTurn(), row = arrive()?.travel;
     drawnTurn.current = turnKey;
+    arrival.current = null;
     if (!changed) return;
     cancelWorkAfterSend();
     if (!row) return;

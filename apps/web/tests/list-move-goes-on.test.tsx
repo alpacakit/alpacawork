@@ -476,6 +476,38 @@ test("a row that clips itself opens by moving over what it holds, not by a clip 
   for (const frames of cuts) expect(new Set(frames.map(frame => frame.clipPath)).size).toBe(1);
 });
 
+test("a place read again while a row is still opening stays the row's own, so the next change does not move it from where it was drawn", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { moves, at } = stubMotion();
+  // How far above its place the opening row is drawn.
+  let lift = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    const row = this.getAttribute("data-motion-key");
+    const top = row === null ? 0 : [...this.parentElement!.children].indexOf(this) * 30 - (row === "new" ? lift : 0);
+    return { top, bottom: top + 30, height: 30, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const computed = window.getComputedStyle;
+  vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = computed.call(window, element, pseudo);
+    if (lift && element.getAttribute("data-motion-key") === "new") Object.defineProperty(style, "translate", { value: `0px ${-lift}px` });
+    return style;
+  });
+  const { container, rerender } = render(<List rows={["a", "b"]} contain="paint" />);
+  at(2000);
+  rerender(<List rows={["new", "a", "b"]} contain="paint" />);
+  lift = 20;
+  fireEvent.scroll(container.firstElementChild!);
+  act(() => { vi.advanceTimersByTime(200); });
+  lift = 0;
+  moves.splice(0);
+  at(3000);
+  rerender(<List rows={["new", "a"]} contain="paint" />);
+  // No further than the little its own fade in (6px) leaves in these stubbed places, not the 20px it was lifted by.
+  const moved = moves.filter(({ key }) => key === "new").map(({ from }) => Math.abs(Number.parseFloat(from.slice("translateY(".length))));
+  expect(moved.filter(by => by > 6)).toEqual([]);
+});
+
 test("a row that goes fades in the list's box, placed against it, so whatever moves the list moves it too", () => {
   const { at } = stubMotion();
   const { container, rerender } = render(<List rows={["a", "b", "c"]} />);

@@ -39,6 +39,7 @@ const runSteps = vi.hoisted(() => ({ of: (_run: string): Promise<unknown> => new
 vi.mock("../src/data/run-steps", () => ({ readRunSteps: (run: string) => runSteps.of(run), readRunStep: () => new Promise(() => {}) }));
 vi.mock("../src/features/reader/scroll-report", () => ({
   scrollReport: (target: HTMLElement, block: string, landed?: () => void) => { jump.to(target, block); landed?.(); },
+  startOf: () => 60,
 }));
 
 beforeAll(() => {
@@ -556,26 +557,49 @@ test("jumping to an older report scrolls after the open card has finished shrink
   }
 });
 
-test("a new report that is the user's turn, arriving while the column is read below its top and History is still reading, is brought to its heading", async () => {
+test.each([
+  ["out of view, is brought to its heading by the column alone", 400, -1000, { travels: true, rowsMove: false }],
+  ["in view, is shown by the rows moving as at the top", 18, 40, { travels: false, rowsMove: true }],
+])("a new report that is the user's turn, arriving while the column is read below its top and History is still reading, its place %s", async (_, top, place, expected) => {
   const asked = { id: "Lask", kind: "question" as const, open: false, at: "2026-10-10T10:00:00Z", title: "Which font?", summary: "A or B" };
   const reported = { id: "Lreport", kind: "review" as const, at: "2026-10-10T11:00:00Z", state: "waiting" as const, title: "Done", summary: "A long body" };
   const feed = (events: Parameters<typeof historyFixture>[0], ball: ReturnType<typeof userBall> | null) => {
     const data = screenData(tree({ tasks: [taskFixture({ state: ball ? "waiting" : "doing", ball })], placements: [idle()], history: { T1: historyFixture(events) } }));
-    return <TestWorkspace data={data}><div data-reader-content ref={area => { if (area) Object.defineProperty(area, "scrollTop", { value: 400, configurable: true }); }}>
+    return <TestWorkspace data={data}><div data-reader-content ref={area => { if (area) Object.defineProperty(area, "scrollTop", { value: top, writable: true, configurable: true }); }}>
       <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></div></TestWorkspace>;
   };
   const scroll = vi.fn();
   jump.to = scroll;
+  // The report's row stands where the case says, over the question's, in a column 300px high; the list has settled.
+  let now = 0, rowsMove = false;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches("[data-reader-content]")) return new DOMRect(0, 0, 390, 300);
+    const key = this.getAttribute("data-report-key"), arrived = !!document.querySelector('[data-report-key="log:T1:Lreport"]');
+    if (key === "log:T1:Lreport") return new DOMRect(0, place, 390, 80);
+    if (key === "log:T1:Lask") return new DOMRect(0, arrived ? 140 : 40, 390, 80);
+    return new DOMRect(0, 0, 390, key ? 80 : 600);
+  });
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]?.transform && this.getAttribute("data-report-key") === "log:T1:Lask") rowsMove = true;
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
   // History is read again and that read never ends: what the feed draws meanwhile is what it holds.
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
   try {
     const view = render(feed([asked], null));
     await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:Lask"]')).not.toBeNull());
+    now += 2000;
     act(() => { void queryClient.invalidateQueries({ queryKey: ["task-history"] }); });
     view.rerender(feed([reported, asked], userBall("review", "Lreport", at)));
-    // The column goes to the start of the report's row: its heading, at the top of what is read.
-    await waitFor(() => expect(scroll).toHaveBeenCalledWith(document.querySelector('li[data-report-key="log:T1:Lreport"]'), "start"));
+    await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:Lreport"]')).not.toBeNull());
+    if (expected.travels) await waitFor(() => expect(scroll).toHaveBeenCalledWith(document.querySelector('li[data-report-key="log:T1:Lreport"]'), "start"));
+    else expect(scroll).not.toHaveBeenCalled();
+    expect(rowsMove).toBe(expected.rowsMove);
   } finally {
+    Element.prototype.animate = animate;
+    vi.restoreAllMocks();
     jump.to = () => {};
     fetcher.mockRestore();
   }

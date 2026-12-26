@@ -2601,6 +2601,9 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
  * it passed on): the item taking it in stands where that row stood.
  */
 export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
+/** A column that holds nothing for this change and has just been put `scrolled` px further on to show it: the items are
+ * drawn from where they were seen before that. */
+export type Put = { scrolled: number };
 /** Where an item stands, from the list's top and left side, and its size; stuck when it is held to the top (sticky);
  * `within` names the items it stands in, nearest first; `begun` is how far a fold not yet seen (`flowsIn`) draws it
  * from there. */
@@ -2807,7 +2810,7 @@ export function newsAbove(item: Element, { stayed }: { stayed: readonly Element[
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, keepsReading = false, onContentRestored, lights = () => null, travels = () => false }: {
+  holds: (root: HTMLElement) => Held | Put | null = () => null, { watchesDrawing = false, keepsReading = false, onContentRestored, lights = () => null, travels = () => false }: {
     watchesDrawing?: boolean; keepsReading?: boolean; onContentRestored?: (root: HTMLElement, restored: number) => void;
     lights?: (key: string) => string | null; travels?: () => boolean;
   } = {}) {
@@ -3168,6 +3171,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     stood.current = root.offsetHeight;
     return { allItems, items, offsets, underWay, now, kept, base };
   };
+  // Takes up what is left dirty once the animations in its way are over.
+  const settleAfter = (root: HTMLElement, running: readonly Animation[]) => {
+    if (dirty.waiting) return;
+    dirty.waiting = true;
+    void Promise.allSettled(running.map(each => each.finished)).then(() => {
+      dirty.waiting = false;
+      if ((dirty.height || dirty.scroll) && root.isConnected) scheduleSettle(root, 0);
+    });
+  };
   // Single owner for deferred re-measurement after passive height transitions, window resizes, or scroll settle.
   const settle = (root: HTMLElement) => {
     clearPendingSettle();
@@ -3183,13 +3195,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         if (group.animation.playState === "running" && root.contains(group.parent)) running.push(group.animation);
       }
       if (running.length) {
-        if (!dirty.waiting) {
-          dirty.waiting = true;
-          void Promise.allSettled(running.map(each => each.finished)).then(() => {
-            dirty.waiting = false;
-            if (dirty.height && root.isConnected) scheduleSettle(root, 0);
-          });
-        }
+        settleAfter(root, running);
         return;
       }
       dirty.height = false;
@@ -3217,6 +3223,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       }
     }
     if (dirty.scroll) {
+      // Read on their way, rows are placed by what is drawn less an estimate of their move, which the next change would
+      // then move them from. A scroll moves no row in the list, so they are read once they are there.
+      const running = [...[...moves.values()].map(move => move.animation), ...[...reveals.values()].flatMap(revealAnimations)]
+        .filter(each => each.playState === "running");
+      if (running.length) { settleAfter(root, running); return; }
       dirty.scroll = false;
       commitSpots(measure(root, false, false, null, false).kept);
     }
@@ -3283,7 +3294,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }
     for (const animation of ended) animation.cancel();
     reveals.clear();
-    const holding = held.current(root);
+    const columnDoes = () => {
+      const answer = held.current(root);
+      return !answer ? { holding: null, put: 0 } : "scrolled" in answer ? { holding: null, put: answer.scrolled } : { holding: answer, put: 0 };
+    };
+    const { holding, put } = columnDoes();
     const still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
     const prevKnown = knownKeys.current;
     // The scroll position just before this change, before measuring brings the last seen one up to date.
@@ -3343,6 +3358,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         const view = host.getBoundingClientRect().top + host.clientTop + (parseFloat(getComputedStyle(host).scrollPaddingTop) || 0) - base;
         return seenAfterScroll(painting, now, kept - (startIn(host, base) - snap.column.start), view);
       }
+      if (put) return new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + put }]));
       if (stillKey === undefined) {
         // Nothing holds a row: the list is to stand where it was seen, the clamp given back (`carryBack`). The scroller
         // does not anchor, so clamping at its end is the only scrolling layout does, and it leaves the scroller at that
@@ -3358,7 +3374,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         }
         return painting;
       }
-      screen = base - (held.current(root)?.shift ?? 0);
+      screen = base - (columnDoes().holding?.shift ?? 0);
       const off = internalHold && holding?.scrollDelta !== undefined
         ? holding.scrollDelta
         : seenAt(now.get(keysOf(still!)[0]!)!) - painting.get(stillKey)!.top;
