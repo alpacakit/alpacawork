@@ -34,10 +34,7 @@ export function KeptDisclosure({ name, ...props }: { name: string } & Omit<Compo
     {...props} open={open} onOpenChange={setOpen} />;
 }
 
-/**
- * A choice kept under `name` as its buttons. It reads the choice itself, so inside a part that stands as it was drawn
- * while the answer comes (`ReadPart`) it still shows what was just pressed.
- */
+/** A choice kept under `name` as its buttons: it reads the choice as it is now, whatever the part it stands in still shows. */
 export function KeptSeg<T extends string>({ name, first, ...props }: { name: string; first: T } & Omit<ComponentProps<typeof Seg<T>>, "value" | "onChange">) {
   const [value, setValue] = useKept<T>(name, first);
   return <Seg {...props} value={value} onChange={setValue} />;

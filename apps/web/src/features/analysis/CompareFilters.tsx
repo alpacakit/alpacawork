@@ -18,6 +18,7 @@ import { SectionSkeleton } from "./OverviewParts";
 import { ReadPart } from "./parts";
 import { PERIODS, type CompareFilters, type Span } from "./place";
 import { seenChecks } from "./seen-checks";
+import { useChosenNow } from "./swap";
 
 type Choice = { key: string; label: string; count?: number; folder?: string | null };
 type Chosen = "size" | "since" | "folder" | "check" | "model" | "skill";
@@ -74,12 +75,14 @@ export function FilterChip({ label, value, choices, recent = [], none, reading, 
 }
 
 /** The conditions one tab counts by, each with what it can be set to in these days. */
-export function FilterBar({ names, project, span, filters, required, set = setFilters }: {
-  names: readonly Chosen[]; project: string | null; span: Span; filters: CompareFilters;
-  /** The one that always has a value. */
-  required?: Chosen; set?: (change: CompareFilters) => void;
+export function FilterBar({ names, required, drawn, set = setFilters }: {
+  names: readonly Chosen[];
+  /** The one that always has a value: the one `drawn` while none is chosen. */
+  required?: Chosen; drawn?: string; set?: (change: CompareFilters) => void;
 }) {
   const { t } = useTranslation("analysis");
+  const { project, span, filters: chosen } = useChosenNow();
+  const filters = required ? { ...chosen, [required]: chosen[required] ?? drawn } : chosen;
   // They are read when a list is first opened, or at once where what is chosen is named by them alone.
   const [asked, setAsked] = useState(false);
   const read = useCompareChoices(project, span, asked || !!filters.check || !!filters.since), choices = read.data;
@@ -165,8 +168,9 @@ export function chipsThatFit(chips: readonly number[], fold: number, gap: number
 }
 
 /** The way to any check's detail by its words, those opened last first: not a condition, so it says what it does rather than what it is set to. */
-export function CheckFinder({ project, span, openCheck }: { project: string | null; span: Span; openCheck: (check: string) => void }) {
+export function CheckFinder({ openCheck }: { openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
+  const { project, span } = useChosenNow();
   const [asked, setAsked] = useState(false);
   const read = useCompareChoices(project, span, asked);
   return <FilterChip label={t("issues.findCheck")} value={undefined} recent={useDeviceValue(seenChecks)} onOpen={() => setAsked(true)}

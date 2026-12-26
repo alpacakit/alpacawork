@@ -3,7 +3,6 @@ import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react
 import { assessRead, registerAnalysisRecovery } from "@/data/resources";
 import { readQuery } from "@/data/read-model";
 import { useWorkspaceStore } from "@/data/workspace-store";
-import type { AnalysisDetailProps } from "./DetailFigures";
 import { FRESH_AFTER_MS } from "./today";
 
 /**
@@ -22,16 +21,8 @@ type LiveController = {
 
 const LiveContext = createContext<LiveController | null>(null);
 export const AnalysisReadVisibility = createContext(true);
-/**
- * The project and days chosen now, for a part that reads by itself inside one that stands as it was drawn until its
- * answers come (`ReadPart`, `ReadTogether`): its own read begins with theirs, not once they are drawn.
- */
-export const ChosenPlace = createContext<Pick<AnalysisDetailProps, "project" | "span"> | null>(null);
-export function useChosenPlace() {
-  const place = useContext(ChosenPlace);
-  if (!place) throw new Error("The analysis has no chosen place here");
-  return place;
-}
+/** A read that just failed is said as failed, and not asked again by being drawn; a press or the next change of the workspace asks it. */
+export const justFailed = ({ status, errorUpdatedAt }: { status: string; errorUpdatedAt: number }) => status === "error" && Date.now() - errorUpdatedAt < FRESH_AFTER_MS;
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function createController(client: QueryClient): LiveController {
@@ -81,7 +72,7 @@ function createController(client: QueryClient): LiveController {
         if (timer !== undefined || !reads.has(keys)) return;
         for (const key of keys) {
           const query = readQuery(client, key);
-          if (query) refresh(query);
+          if (query && !justFailed(query.state)) refresh(query);
         }
       });
       return () => { reads.delete(keys); };
@@ -166,10 +157,10 @@ export function useAnalysisLayer(root: HTMLElement | null, keys: readonly QueryK
   const canRead = eager || !supported || (!!root && (near || visible));
   useAnalysisLiveReads(showing && canRead && visible, keys);
   // Proximity starts the first read. The controller decides when to refresh a held value.
-  return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };
+  return { ref: setNode, near: canRead, visible };
 }
 
-function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
+export function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
   const controller = useAnalysisLive();
   const keyRef = useRef(keys);
   keyRef.current = keys;
@@ -177,10 +168,4 @@ function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
   useEffect(() => {
     if (visible) return controller.register(keyRef.current);
   }, [controller, visible, keyText]);
-}
-
-export function useAnalysisReadOptions(key: QueryKey, enabled = true) {
-  const canRead = useContext(AnalysisReadVisibility) && enabled;
-  useAnalysisLiveReads(canRead, [key]);
-  return { enabled: canRead, staleTime: "static" as const };
 }

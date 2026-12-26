@@ -9,6 +9,7 @@ import { TextMark } from "@/components/ui/text-mark";
 import { subscribeStep } from "@/state/history-step";
 import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
+import { WaitFor, type Reading } from "./swap";
 import { Shown } from "./today";
 
 /**
@@ -232,58 +233,37 @@ function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave, children }: {
 }
 
 /** A read a part of the analysis draws from: its answer, or that it is on its way or could not be read. */
-export type PartRead<T> = { data: T | undefined; isPlaceholderData: boolean; isError: boolean; error: Error | null; refetch: () => unknown };
-/** Whether a read has its own answer for what is chosen now; a stand-in (a placeholder, the last choice's) is for an earlier one. */
+export type PartRead<T> = { data: T | undefined; isPlaceholderData: boolean; isError: boolean; error: Error | null; errorUpdateCount: number; refetch: () => unknown }
+  & Partial<Reading>;
+/** Whether a read has its own answer for what is drawn; a stand-in (a placeholder, the last choice's) is for an earlier one. */
 const answered = (read: PartRead<unknown>) => read.data !== undefined && !read.isPlaceholderData;
-/** Whether none of them is waited for any longer: each was answered or could not be read, or none can be, offline. */
-export function useSettled(reads: readonly PartRead<unknown>[]) {
-  const offline = useOfflineShown();
-  return offline || reads.every(read => read.isError || answered(read));
-}
-/** `value` as it last stood while `now` held, or as it is until it did once: what is drawn from it changes when that does. */
-export function useHeld<T>(value: T, now: boolean): T {
-  const held = useRef<{ value: T; now: boolean } | null>(null);
-  if (now || !held.current?.now) held.current = { value, now };
-  return held.current.value;
-}
 
 /**
  * Every part of the analysis (the face, a breakdown, a list, a task's values) stands in its place by one rule, whatever
- * it waits for: drawn once every read has its own answer for what is chosen now. While another choice's answers come in,
- * what was drawn stands exactly as it was, its words and columns as much as its numbers (out of reach, `Shown`), and the
- * new one replaces it at once: nothing of one choice is ever drawn beside another's. Until it was drawn, its own shape
- * (`skeleton`), never nothing, so nothing is put in above what is drawn later; any read for what is chosen now that could
- * not be read said in its place as every read says it, with a way to ask again, even while an earlier one stands (it would
- * not be replaced); and, offline, what was never read said as the list of tasks says it (ReadNote), not a wait that cannot
- * end. A control whose choice is waited for stands outside the part, or reads its own value (`KeptSeg`), so it answers at once.
+ * it waits for. Drawn for another choice, it holds that whole render until its reads are over (`Swap`). Until it was
+ * drawn, its own shape (`skeleton`), never nothing, so nothing is put in above what is drawn later; any read that could
+ * not be read said in its place as every read says it, with a way to ask again; and, offline, what was never read said as
+ * the list of tasks says it (ReadNote), not a wait that cannot end. Where a read is not asked for yet (its part is out of
+ * sight), the last answer keeps its place, dimmed.
  */
 export function ReadPart({ reads, skeleton, children }: { reads: readonly PartRead<unknown>[]; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
   const offline = useOfflineShown();
   const current = reads.every(answered);
-  const drawn = useHeld(current ? { node: children(reads.map(read => read.data)) } : null, current);
   const failed = current ? undefined : reads.find(read => read.isError);
-  const appearance = useReadAppearance(drawn !== null && !failed);
+  const waits = reads.some(read => read.wait);
+  // Asked again after it failed, the choice before does not come back in its place.
+  const standsIn = waits || !offline && !reads.some(read => read.errorUpdateCount > 0);
+  const drawn = !failed && reads.every(read => read.data !== undefined) && (current || standsIn);
+  const appearance = useReadAppearance(drawn);
   if (failed) return <ReadFailure error={failed.error} retry={() => {
     for (const read of reads) if (read.isError || !answered(read)) void read.refetch();
   }} />;
-  if (drawn) return <Shown current={current} className={appearance.className}>{drawn.node}</Shown>;
-  if (offline) return <ReadNote kind="absent" />;
-  return <div data-first-read className="contents">{skeleton}</div>;
-}
-
-/**
- * Parts that one choice changes together (a tab under its filters): they stand as they were drawn until every one of
- * `reads` is settled for the new `choice`, then change at once, so none of them goes, comes or moves before the others.
- * What changes without the choice (a table's order, a part unfolded) is drawn as it comes. A read that failed, or cannot
- * be made offline, is waited for no longer: its part says so (`ReadPart`).
- */
-export function ReadTogether({ choice, reads, children }: { choice: readonly unknown[]; reads: readonly PartRead<unknown>[]; children: ReactNode }) {
-  const settled = useSettled(reads);
-  const chosen = JSON.stringify(choice);
-  const drawn = useRef<{ chosen: string; node: ReactNode } | null>(null);
-  if (!drawn.current || drawn.current.chosen === chosen || settled)
-    drawn.current = { chosen, node: children };
-  return <Shown current={drawn.current.chosen === chosen}>{drawn.current.node}</Shown>;
+  // What waits is drawn all the same, from the last answers and never shown: so what it holds starts its own reads now, not after.
+  return <>
+    {drawn ? <Shown current={current && !reads.some(read => read.behind)} className={appearance.className}>{children(reads.map(read => read.data))}</Shown>
+      : offline ? <ReadNote kind="absent" /> : <div data-first-read className="contents">{skeleton}</div>}
+    <WaitFor reads={reads} />
+  </>;
 }
 
 /**

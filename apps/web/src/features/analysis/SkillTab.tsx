@@ -4,11 +4,11 @@ import { ChangesOf } from "./ChangeParts";
 import { isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
 import { CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Section, usd, type Column } from "./CompareParts";
 import type { CompareSide, CompareView } from "./contract";
-import { useChangesOf, useCompare } from "./data";
+import { useCompare } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { duration, format, partOf } from "./format";
 import { Figure, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
-import { ReadPart, ReadTogether, useHeld, useSettled, Value } from "./parts";
+import { ReadPart, Value } from "./parts";
 
 /** Whether a skill helps: the work it was read for beside the work it was not, and what changed in it. */
 export function SkillTab({ project, span, filters }: TabProps) {
@@ -20,23 +20,18 @@ export function SkillTab({ project, span, filters }: TabProps) {
   const used = pagesOf(first.data ?? { pages: [] }, "skill")[0]?.rows[0]?.key;
   // Its detail is asked for once the one used most under these conditions is known, not for the one before.
   const skill = filters.skill ?? (first.isPlaceholderData ? undefined : used);
-  const read = useCompare(project, span, skill ? { ...same, key: skill } : null), changes = useChangesOf(project, span, "skill", skill);
-  const reads = skill ? [read, changes] : [first];
-  // Where none was chosen, the chip names the one drawn below, so its name changes with it.
-  const drawn = useHeld(skill ?? used, useSettled(reads));
+  const read = useCompare(project, span, skill ? { ...same, key: skill } : null);
   const names = ["size", "since", "folder", "model", "check"] as const, filtered = isNarrowed(names, filters);
   // With no skill on record and nothing held still, there is nothing to choose either.
   const none = !skill && !filtered && first.data && !first.isPlaceholderData;
   return <>
-    {!none && <FilterBar names={["skill", ...names]} project={project} span={span} filters={{ ...filters, skill: filters.skill ?? drawn }} required="skill" />}
-    <ReadTogether choice={[project, span, filters.skill, same]} reads={reads}>
-      <ReadPart reads={[skill ? read : first]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-        const { rows: [row], detail, counted } = pagesOf(data, "skill")[0]!;
-        return row ? <SkillUse row={row} models={detail?.by === "skill" ? detail.models : []} counted={counted} byItem={!!check} oneModel={!!model} />
-          : <NoRecord filtered={filtered} span={span}>{counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}</NoRecord>;
-      }}</ReadPart>
-      {skill && <Section name="skillChanges"><ChangesOf project={project} span={span} kind="skill" target={skill} /></Section>}
-    </ReadTogether>
+    {!none && <FilterBar names={["skill", ...names]} required="skill" drawn={used} />}
+    <ReadPart reads={[skill ? read : first]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+      const { rows: [row], detail, counted } = pagesOf(data, "skill")[0]!;
+      return row ? <SkillUse row={row} models={detail?.by === "skill" ? detail.models : []} counted={counted} byItem={!!check} oneModel={!!model} />
+        : <NoRecord filtered={filtered} span={span}>{counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}</NoRecord>;
+    }}</ReadPart>
+    {skill && <Section name="skillChanges"><ChangesOf project={project} span={span} kind="skill" target={skill} /></Section>}
   </>;
 }
 

@@ -10,6 +10,7 @@ import { costColumn, heading, listCount, listMeasure, listTitle, showsDays, wait
 import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
+import { Swap, WaitFor } from "./swap";
 import { TaskList, useArranged } from "./TaskList";
 
 export { CheckPane } from "./CheckPane";
@@ -20,8 +21,15 @@ export { CardPane } from "./ShareCard";
 const OUTCOME = { passed: "bg-done", reworked: "bg-reworked", stopped: "bg-stopped" } as const;
 const outcomeWord = (row: ListRow, say: (key: string) => string) => say(`outcome.${row.outcome ?? "none"}`);
 
+type ListProps = { place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null };
+
 /** The tasks of one number: how many, for which days, and each task with its own value for it, most first. */
-export function ListPane({ place, project, days }: { place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null }) {
+export function ListPane({ place, project, days }: ListProps) {
+  return <Swap choice={{ project, span: place.span, filters: {}, list: place.list }}>{({ project, span, list }) =>
+    <ListBody place={{ ...place, span, list }} project={project} days={days} />}</Swap>;
+}
+
+function ListBody({ place, project, days }: ListProps) {
   const { t } = useTranslation("analysis");
   const list = place.list!;
   const arranged = useArranged();
@@ -64,6 +72,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
       cost={list.value === "cost" ? null : costColumn(list.set === "used")}
       amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure ? row.value === null ? "—" : measure.write(row.value)
         : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span> }} />
+    <WaitFor reads={[query]} />
   </div>;
 }
 

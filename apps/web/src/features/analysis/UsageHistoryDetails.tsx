@@ -1,3 +1,4 @@
+import { useDeferredValue } from "react";
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
 import { tokenStep } from "@/domain/tokens";
@@ -63,7 +64,8 @@ function effortBook(groups: readonly ChoiceGroup[]) {
  */
 export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const [bucket, setBucket] = useBucket();
+  // The charts change with their answers, the controls at once.
+  const [chosen, setBucket] = useBucket(), bucket = useDeferredValue(chosen);
   const usage = useUsageView(project, span, bucket, null, true, "history");
   const tasks = useTasksView(project, span, bucket, null);
   const [launchBy] = useKept<SeriesBy>("launchBy", "model");
@@ -73,7 +75,7 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const effortChoices = useUsageChoices(project, "effort");
   const cost = useUsageCost(project, span, null, true).usage;
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
-    <div className="flex items-center gap-1.5"><DetailBinControl bucket={bucket} onChange={setBucket} />
+    <div className="flex items-center gap-1.5"><DetailBinControl bucket={chosen} onChange={setBucket} />
       <InfoCard name={t("overview.row.launches")}><p>{t("details.usageBasis")}</p>
         <Meanings of={["perFinished", "wastedShare"].map(key => ({ key, name: t(`details.${key}`) }))} /></InfoCard></div>
     <ReadPart reads={[usage, tasks, launches, modelChoices, effortChoices, cost]} skeleton={<RegionSkeleton shape="analysisOverview" />}>

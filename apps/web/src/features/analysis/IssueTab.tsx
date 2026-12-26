@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useDeferredValue, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
@@ -14,7 +14,7 @@ import { format, partOf, shareOf, spanLabel } from "./format";
 import { useKept } from "./kept";
 import { Aside, BarList, Figure, Meanings, Rate, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
 import { cn } from "@/lib/utils";
-import { LINE, OPEN, OpenMark, ReadPart, ReadTogether, tip } from "./parts";
+import { LINE, OPEN, OpenMark, ReadPart, tip } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
 
 type CheckRow = AnalysisCompareRow<"check">;
@@ -23,8 +23,10 @@ type WholeRead = ReturnType<typeof useProcess>;
 /** What keeps going wrong: the checks that got NG, and why results were sent back. */
 export function IssueTab({ project, span, filters, open, openCheck }: TabProps & { openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
-  const [counted, setCounted] = useKept<CheckMetric>("counted", "firstNg");
-  const [order, setOrder] = useKept<AnalysisCheckOrder>("order", counted);
+  const [chosen, setCounted] = useKept<CheckMetric>("counted", "firstNg");
+  const [order, setOrder] = useKept<AnalysisCheckOrder>("order", chosen);
+  // The columns of the table change with its rows.
+  const counted = useDeferredValue(chosen);
   const { folder, size, model }: CompareFilters = filters;
   const [judge, setJudge] = useKept<By>("reasonsBy", "user");
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
@@ -37,24 +39,22 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   ];
   const names = ["folder", "size", "model"] as const, filtered = isNarrowed(names, filters);
   return <>
-    <FilterBar names={names} project={project} span={span} filters={filters} />
-    <ReadTogether choice={[project, span, folder, size, model]} reads={[read, whole, ...judge === "user" ? [rework] : []]}>
-      <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} /><CostGaps {...read.data?.pages[0]?.counted} />
-        <CheckCounts read={whole} /></>}>
-        <div className="flex flex-wrap items-center gap-2"><Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
-          items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
-          <CheckFinder project={project} span={span} openCheck={openCheck} /></div>
-        <div className="mt-3"><ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-          const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
-          return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
-            name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
-            go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
-            : <NoRecord filtered={filtered} span={span} />;
-        }}</ReadPart></div>
-        <AllNg read={whole} open={open} />
-      </Section>
-      <Reasons by={judge} onBy={setJudge} read={judge === "user" ? rework : whole} open={open} narrowed={filtered} />
-    </ReadTogether>
+    <FilterBar names={names} />
+    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} /><CostGaps {...read.data?.pages[0]?.counted} />
+      <CheckCounts read={whole} /></>}>
+      <div className="flex flex-wrap items-center gap-2"><Seg label={t("issues.counted")} value={chosen} onChange={next => { setCounted(next); setOrder(next); }}
+        items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
+        <CheckFinder openCheck={openCheck} /></div>
+      <div className="mt-3"><ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+        const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
+        return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
+          name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
+          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
+          : <NoRecord filtered={filtered} span={span} />;
+      }}</ReadPart></div>
+      <AllNg read={whole} open={open} />
+    </Section>
+    <Reasons by={judge} onBy={setJudge} read={judge === "user" ? rework : whole} open={open} narrowed={filtered} />
   </>;
 }
 

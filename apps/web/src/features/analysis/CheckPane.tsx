@@ -16,9 +16,10 @@ import { PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, KeptSeg, useKept } from "./kept";
 import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere, setSpanHere } from "./open";
 import { amounts, Aside, BarList, BlockTitle, CutText, Explained, Figure, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
-import { ReadPart, ReadTogether, tip, Value } from "./parts";
+import { ReadPart, tip, Value } from "./parts";
 import { PERIODS, type AnalysisPlace, type CheckMetric, type CompareFilters, type Period } from "./place";
 import { rememberCheck } from "./seen-checks";
+import { Swap, useChosenNow } from "./swap";
 
 type Notes = "all" | "first";
 type OpenNg = (criteria: CheckMetric) => void;
@@ -26,33 +27,36 @@ const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as
 
 /** One check: how often it gets NG and what that costs, what the NGs said, where they come from, and how they end. */
 export function CheckPane({ place, project }: { place: AnalysisPlace; project: string | null }) {
+  useEffect(() => rememberCheck(place.check!), [place.check]);
+  return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
+    <Swap choice={{ project, span: place.span, filters: { size: place.filters?.size, model: place.filters?.model }, check: place.check }}>{({ project, span, filters, check }) =>
+      <CheckDetails place={{ ...place, span, check }} project={project} filters={filters} />}</Swap>
+  </div>;
+}
+
+function CheckDetails({ place, project, filters }: { place: AnalysisPlace; project: string | null; filters: CompareFilters }) {
   const { t } = useTranslation("analysis");
-  const filters: CompareFilters = { size: place.filters?.size, model: place.filters?.model };
-  const query = useCheckDetail(project, place.span, place.check ?? null);
+  const query = useCheckDetail(project, place.span, place.check ?? null), { span: chosen } = useChosenNow();
   const [notes] = useKept<Notes>("notes", "all");
   const problems = useCompare(project, place.span, { by: "check", key: place.check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
   const view = query.data?.pages[0];
-  useEffect(() => rememberCheck(place.check!), [place.check]);
-  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through; until its name is known a heading would grow and push them down.
+  // The heading and its days stand while the days hold nothing of the check, so they can be stepped through; until its name is known a heading would grow and push them down.
   const [named, setNamed] = useState({ check: place.check, label: "" });
-  const label = view?.check?.label ?? (named.check === place.check ? named.label : "");
+  const label = (query.isPlaceholderData ? undefined : view?.check?.label) ?? (named.check === place.check ? named.label : "");
   if (named.check !== place.check || named.label !== label) setNamed({ check: place.check, label });
-  const header = <header className="mb-4">
-    <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
-      <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
-        items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
-      <span className="text-xs text-soft">{view && spanLabel(view.head.period.from, view.head.period.to)}</span>
-    </div>
-  </header>;
-  return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
-    {(label || view) && header}
-    <ReadTogether choice={[project, place.span, filters]} reads={[query, problems]}>
-      <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{([data]) =>
-        <CheckFound place={place} project={project} filters={filters} pages={(data as NonNullable<typeof query.data>).pages} query={query} problems={problems} />}</ReadPart>
-    </ReadTogether>
-  </div>;
+  return <>
+    {(label || view) && <header className="mb-4">
+      <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
+        <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in chosen ? chosen.period : ""} onChange={period => setSpanHere({ period: period as Period })}
+          items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
+        <span className="text-xs text-soft">{view && spanLabel(view.head.period.from, view.head.period.to)}</span>
+      </div>
+    </header>}
+    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{([data]) =>
+      <CheckFound place={place} project={project} filters={filters} pages={(data as NonNullable<typeof query.data>).pages} query={query} problems={problems} />}</ReadPart>
+  </>;
 }
 
 type CheckRead = ReturnType<typeof useCheckDetail>;
@@ -131,7 +135,7 @@ function CheckProblems({ place, project, read, check, ng, filters, course }: {
     const written = pages.flatMap(page => page.detail?.by === "check" ? page.detail.notes.rows : []);
     return <>
       {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
-      <FiltersHere project={project} span={place.span} />
+      <FilterBar names={["size", "model"]} set={setFiltersHere} />
       {!whole && row && <Note className="-mt-3 mb-4 text-xs">{t("issues.noLists")}</Note>}
       {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t(whole ? "empty.period" : "empty.filtered")}</p><div className="pb-6">{course}</div></> : <>
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-pane-sm/analysis:grid-cols-2">
@@ -173,12 +177,6 @@ function CheckProblems({ place, project, read, check, ng, filters, course }: {
       <Folded name="checkChanges"><ChangesOf project={project} span={place.span} kind="check" target={check} /></Folded>
     </>;
   }}</ReadPart>;
-}
-
-/** The detail's own filters, as they are set now even while what they count stands as it was drawn (`ReadPart`). */
-function FiltersHere(place: { project: string | null; span: AnalysisPlace["span"] }) {
-  const filters = useViewStore(state => state.analysis?.filters);
-  return <FilterBar names={["size", "model"]} {...place} filters={{ size: filters?.size, model: filters?.model }} set={setFiltersHere} />;
 }
 
 type CheckDetail = Extract<NonNullable<Extract<CompareView, { by: "check" }>["detail"]>, { by: "check" }>;

@@ -4,7 +4,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import { KeptDisclosure } from "./kept";
-import { AnalysisReadVisibility, useChosenPlace } from "./live";
+import { AnalysisReadVisibility } from "./live";
 
 const tasks = () => import("./TaskHistoryDetails");
 const trend = () => import("./TrendDetails");
@@ -18,9 +18,8 @@ const details = {
   breakdown: defineLazySurface(trend, mod => mod.BreakdownDetails, fallback).Surface,
 } satisfies Record<string, ComponentType<AnalysisDetailProps>>;
 
-export function AnalysisDisclosure({ name, ...opens }: Pick<AnalysisDetailProps, "open" | "openList"> & { name: keyof typeof details }) {
+export function AnalysisDisclosure({ name, ...detail }: AnalysisDetailProps & { name: keyof typeof details }) {
   const { t } = useTranslation("analysis");
-  const place = useChosenPlace();
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
   const [visible, setVisible] = useState(false);
@@ -36,7 +35,7 @@ export function AnalysisDisclosure({ name, ...opens }: Pick<AnalysisDetailProps,
   const Detail = details[name];
   return <KeptDisclosure name={name} data-analysis-extra={name} swap="" summary={t(`details.${name}`)}>
     <div ref={setBody}>
-      <AnalysisReadVisibility value={!supported || visible}><Detail {...place} {...opens} /></AnalysisReadVisibility>
+      <AnalysisReadVisibility value={!supported || visible}><Detail {...detail} /></AnalysisReadVisibility>
     </div>
   </KeptDisclosure>;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon, type IconName } from "@/components/ui/icon";
@@ -11,7 +11,7 @@ import { ListScroll } from "@/features/shell/ListScroll";
 import { later as scheduleLater } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import type { AnalysisDetailProps } from "./DetailFigures";
+import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import { ChangeTab } from "./ChangeTab";
 import { IssueTab } from "./IssueTab";
@@ -19,14 +19,15 @@ import { ModelTab } from "./ModelTab";
 import { useAnalysisRebuild } from "./rebuild";
 import { useSettingChanges } from "./setting-marks";
 import { SkillTab } from "./SkillTab";
+import { Swap, WaitFor } from "./swap";
 import { TrendTab } from "./TrendTab";
 import type { CoreTasksView, CostTasksView, ReworkTasksView } from "./contract";
 import { useCore, useRework, useTasksCost } from "./data";
 import { daysBetween, shortSpan, spanLabel } from "./format";
 import { KeptIn, useKeptScroll } from "./kept";
-import { AnalysisLiveProvider, ChosenPlace } from "./live";
+import { AnalysisLiveProvider } from "./live";
 import { openLayer, showFace } from "./open";
-import { PointerTip, ReadPart, ReadTogether } from "./parts";
+import { PointerTip, ReadPart } from "./parts";
 import { ANALYSIS_TABS, cardSpanOf, normalizeDrill, PERIODS, spanDays, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
 import { SectionSkeleton } from "./OverviewParts";
 
@@ -46,7 +47,6 @@ function AnalysisBody({ place, mode }: Props) {
   const project = useViewStore(state => state.project);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const span = place.span;
-  const chosen = useMemo(() => ({ project, span }), [project, span]);
   const tab = place.tab ?? ANALYSIS_TABS[0], filters = place.filters ?? NO_FILTERS;
   const head = useCore(project, span).data?.head;
   useKeptScroll(root, [tab, filters.change].filter(Boolean).join(":"));
@@ -64,7 +64,6 @@ function AnalysisBody({ place, mode }: Props) {
     { key: "rebuild", icon: "reload", label: t("rebuild.action"), disabled: running, spins: running, run: () => void rebuild() },
     { key: "share", icon: shareIcon(), label: t("card.make"), run: () => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) }) },
   ];
-  const tabProps = { project, span, filters, root, ...OPEN };
   return <>
     {/* The scroll frame takes back the 8px round the face and keeps the words' line itself: a phone's detail stands on
         16px, and on a computer the column it stands in already set the line. */}
@@ -95,13 +94,13 @@ function AnalysisBody({ place, mode }: Props) {
           </div>
         </div>
         {/* The trend's own parts are read as they are scrolled to, each in room kept for it. */}
-        <ChosenPlace value={chosen}><KeptIn name={tab}><div key={tab} data-analysis-tab={tab} data-read-in-order={tab === "trend" ? undefined : ""}>
-          {tab === "trend" ? <Trend project={project} span={span} root={root} {...OPEN} />
-            : tab === "model" ? <ModelTab {...tabProps} />
-              : tab === "skill" ? <SkillTab {...tabProps} />
-                : tab === "issue" ? <IssueTab {...tabProps} openCheck={openCheck} />
-                  : <ChangeTab {...tabProps} />}
-        </div></KeptIn></ChosenPlace>
+        <KeptIn name={tab}><div key={tab} data-analysis-tab={tab} data-read-in-order={tab === "trend" ? undefined : ""}>
+          <Swap choice={{ project, span, filters }}>{shown => tab === "trend" ? <Trend {...shown} root={root} {...OPEN} />
+            : tab === "model" ? <ModelTab {...shown} root={root} {...OPEN} />
+              : tab === "skill" ? <SkillTab {...shown} root={root} {...OPEN} />
+                : tab === "issue" ? <IssueTab {...shown} root={root} {...OPEN} openCheck={openCheck} />
+                  : <ChangeTab {...shown} root={root} {...OPEN} />}</Swap>
+        </div></KeptIn>
       </div>
     </ListScroll>
     {mode === "sheet" && <AnalysisLayers place={place} project={project} days={head?.period ?? null} />}
@@ -138,15 +137,15 @@ function StepButton({ direction, next, step }: { direction: "left" | "right"; ne
   </Button>;
 }
 
-type TrendProps = AnalysisDetailProps & { root: HTMLElement | null };
-function Trend({ project, span, root, ...open }: TrendProps) {
+function Trend({ project, span, root, open, openList }: TabProps) {
   const reads = [useCore(project, span), useTasksCost(project, span), useRework(project, span)];
   // What the charts mark is read after the numbers when the face first opens, and with them from then on.
   const changes = useSettingChanges(project, span, reads.every(read => read.data));
-  return <ReadTogether choice={[project, span]} reads={[...reads, changes]}>
+  return <>
     <ReadPart reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
-      {([core, cost, rework]) => <TrendTab span={span} {...open} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
+      {([core, cost, rework]) => <TrendTab project={project} span={span} open={open} openList={openList} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
         changes={changes.data} changesFailed={changes.isError} />}
     </ReadPart>
-  </ReadTogether>;
+    <WaitFor reads={[changes]} />
+  </>;
 }

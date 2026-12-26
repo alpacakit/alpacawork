@@ -11,7 +11,6 @@ import { modelColors, OTHERS_COLOR } from "./series";
 import { useOperations, useUsageCost, useWaiting } from "./data";
 import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
-import { useChosenPlace } from "./live";
 import { showFace } from "./open";
 import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figure, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
 import { ReadPart, tipOpens, Value } from "./parts";
@@ -20,15 +19,14 @@ import { Lead, Leads, Parts, Row } from "./rows";
 import { useSettingMarks, type SettingChanges } from "./setting-marks";
 import { WorkBand } from "./WorkBand";
 
-type Opens = Pick<AnalysisDetailProps, "open" | "openList">;
-type Props = Opens & Pick<AnalysisDetailProps, "span"> & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null;
+type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null;
   /** The changes the charts mark, where they are read; whether they could not be. */
   changes: SettingChanges | undefined; changesFailed: boolean };
 
 /** How the work goes: its quality, cost, time and questions by day, the tasks waiting for the user, and how much was done each day. */
-export const TrendTab = memo(function TrendTab({ core, cost, rework, changes, changesFailed, span, root, ...opens }: Props) {
+export const TrendTab = memo(function TrendTab({ core, cost, rework, changes, changesFailed, root, ...detail }: Props) {
   const { t } = useTranslation("analysis");
-  const { open, openList } = opens;
+  const { span, open, openList } = detail;
   const { counts: { value }, daily, head } = core;
   const marks = useSettingMarks(changes, changesFailed, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -100,7 +98,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, changes, ch
       <Figure label={t("trend.tokensPerTask")} value={perTask(value.tokens.total.perTask, tokens => format("tokens", tokens))}
         open={value.accepted ? () => open(accepted("tokens")) : undefined} />
     </MetricTrend>
-    <ModelCost {...opens} root={root} />
+    <ModelCost {...detail} root={root} />
     <LayerTitle name="time" />
     <MetricTrend name="time" head={head} daily={daily} open={open} selection={accepted()} kind="hours"
       series={[
@@ -143,15 +141,15 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, changes, ch
         open={recommendations.unidentified ? () => open({ source: "recommendations", facet: "unidentified" }) : undefined} />
       <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? <Uncounted kind="questions" /> : duration(questions.response.medianMs)} />
     </MetricTrend>
-    <WaitingAndActivity {...opens} root={root} />
-    <Launches {...opens} root={root} />
+    <WaitingAndActivity {...detail} root={root} />
+    <Launches {...detail} root={root} />
     <div className="mt-6">
-      <AnalysisDisclosure name="waitingHistory" {...opens} />
-      <AnalysisDisclosure name="taskHistory" {...opens} />
-      <AnalysisDisclosure name="sendBacks" {...opens} />
-      <AnalysisDisclosure name="revisions" {...opens} />
-      <AnalysisDisclosure name="turns" {...opens} />
-      <AnalysisDisclosure name="breakdown" {...opens} />
+      <AnalysisDisclosure name="waitingHistory" {...detail} />
+      <AnalysisDisclosure name="taskHistory" {...detail} />
+      <AnalysisDisclosure name="sendBacks" {...detail} />
+      <AnalysisDisclosure name="revisions" {...detail} />
+      <AnalysisDisclosure name="turns" {...detail} />
+      <AnalysisDisclosure name="breakdown" {...detail} />
     </div>
   </>;
 });
@@ -199,12 +197,11 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   </Leads>;
 }
 
-/** A part read as it is scrolled to, by itself and for the days chosen now. */
-type LaterPart = Opens & { root: HTMLElement | null };
+/** A part read as it is scrolled to. */
+type LaterPart = AnalysisDetailProps & { root: HTMLElement | null };
 
 /** What every Run cost by its model: the days' total, and each week's shares. */
-function ModelCost({ openList, root }: LaterPart) {
-  const { project, span } = useChosenPlace();
+function ModelCost({ project, span, openList, root }: LaterPart) {
   const read = useUsageCost(project, span, root);
   return <div ref={read.ref}><ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <ModelCostRow view={view as CostUsageView} openList={openList} />}</ReadPart></div>;
 }
@@ -251,9 +248,8 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
 const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 
 /** The tasks waiting for the user now, by what they wait for and for how long, and the calendar of the finished ones: one read answers both. */
-function WaitingAndActivity({ openList, root }: LaterPart) {
+function WaitingAndActivity({ project, span, openList, root }: LaterPart) {
   const { t } = useTranslation("analysis");
-  const { project, span } = useChosenPlace();
   const read = useWaiting(project, span, root);
   return <div ref={read.ref}><ReadPart reads={[read.waiting]} skeleton={<><SectionSkeleton shape="analysisRow" /><SectionSkeleton shape="analysisRow" /></>}>{([data]) => {
     const { head, waitingForUser, waitAges, grass } = data as WaitingTasksView;
@@ -277,8 +273,7 @@ function WaitingAndActivity({ openList, root }: LaterPart) {
 }
 
 /** How many Runs were launched each day, and their tokens. */
-function Launches({ open, openList, root }: LaterPart) {
-  const { project, span } = useChosenPlace();
+function Launches({ project, span, open, openList, root }: LaterPart) {
   const read = useOperations(project, span, root);
   return <div ref={read.ref}><ReadPart reads={[read.operations]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) =>
     <LaunchChart operations={view as UsageOperationsView} open={open} openList={openList} />}</ReadPart></div>;

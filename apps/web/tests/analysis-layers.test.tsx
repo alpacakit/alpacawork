@@ -27,6 +27,8 @@ import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
+import { ReadPart } from "../src/features/analysis/parts";
+import { Swap, useChosenNow } from "../src/features/analysis/swap";
 import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
   analysisHome, analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
@@ -551,6 +553,57 @@ test("a visible layer that failed recovers on the next revision", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
   await waitFor(() => expect(output(view, "core")).toBe("ready"));
   expect(stub.asks.filter(ask => ask.path.endsWith("/analysis/tasks") && ask.view === "core")).toHaveLength(2);
+});
+
+test("a new choice is drawn once, when the last read of it is in, a read within a read too; its control answers at once, and a failed read holds nothing", async () => {
+  const held = new Map<string, () => void>(), broken = new Set<string>();
+  let hold = false;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://fixture"), view = url.searchParams.get("view")!, period = url.searchParams.get("period")!;
+    if (hold) await new Promise<void>(resolve => { held.set(view, resolve); });
+    if (broken.has(view)) return new Response("unavailable", { status: 503 });
+    return Response.json(view === "core" ? corePayload(period) : checkPayload(period));
+  }));
+  function Days() { const { span } = useChosenNow(); return <output data-testid="chosen">{"period" in span && span.period}</output>; }
+  function Within({ span }: { span: Span }) {
+    return <ReadPart reads={[useCheckDetail(null, span, "K42")]} skeleton="…">{([data]) => (data as { pages: { head: { period: { from: string } } }[] }).pages[0]!.head.period.from}</ReadPart>;
+  }
+  function Around({ span }: { span: Span }) {
+    return <>{"period" in span && span.period} <ReadPart reads={[useCore(null, span)]} skeleton="…">{([data]) =>
+      <>{(data as AnalysisTasksCoreView).head.period.from} <Within span={span} /></>}</ReadPart></>;
+  }
+  const data = screenData(), client = makeClient(), store = createWorkspaceStore(data), drawn: string[] = [];
+  const surface = (span: Span) => <Surface client={client} store={store} data={data}>
+    <Swap choice={{ project: null, span, filters: {} }}>{shown => <><Days /><p data-testid="body"><Around span={shown.span} /></p></>}</Swap></Surface>;
+  const view = render(surface({ period: "7d" })), body = () => view.getByTestId("body").textContent!;
+  const week = "7d 2026-12-12 2026-12-12", month = "28d 2026-11-21 2026-11-21";
+  await waitFor(() => expect(body()).toBe(week));
+  const watch = new MutationObserver(() => { if (drawn.at(-1) !== body()) drawn.push(body()); });
+  watch.observe(view.container, { subtree: true, childList: true, characterData: true });
+  cleanups.push(() => watch.disconnect());
+  const choose = async (period: "7d" | "28d") => {
+    client.removeQueries({ queryKey: ["analysis-view"], type: "inactive" });
+    held.clear(); drawn.length = 0; hold = true;
+    view.rerender(surface({ period }));
+    expect(view.getByTestId("chosen").textContent).toBe(period);
+    // Both are asked at once, not one after the other.
+    await waitFor(() => expect([...held.keys()].sort()).toEqual(["check", "core"]));
+  };
+  const answer = (name: string) => act(async () => held.get(name)!());
+  for (const [period, first, last, before, after] of [["28d", "core", "check", week, month], ["7d", "check", "core", month, week]] as const) {
+    await choose(period);
+    await answer(first);
+    expect(body()).toBe(before);
+    await answer(last);
+    await waitFor(() => expect(body()).toBe(after));
+    expect(drawn.filter(text => text !== before)).toEqual([after]);
+  }
+  broken.add("check");
+  await choose("28d");
+  await answer("check");
+  await answer("core");
+  await waitFor(() => expect(view.container.querySelector("[data-read-failure]")).not.toBeNull());
+  expect(body().startsWith("28d 2026-11-21 ")).toBe(true);
 });
 
 test("the previous value stays shown while another span is loading", async () => {

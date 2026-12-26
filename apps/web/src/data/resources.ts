@@ -243,9 +243,12 @@ export const resources = {
     analysisInfinite(root, "change-results", analysisQuery(input),
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.list), page => page.cursor ?? undefined),
   /** Which settings changed when, without their results (`analysis change-results --view dates`), cursor-paged. */
-  analysisChangeDates: (root: string, input: Record<string, string | readonly string[] | null | undefined>) =>
-    analysisInfinite(root, "change-results", analysisQuery({ ...input, view: "dates" }),
+  analysisChangeDates: (root: string, input: Record<string, string | readonly string[] | null | undefined>) => ({
+    ...analysisInfinite(root, "change-results", analysisQuery({ ...input, view: "dates" }),
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.changeResults.dates), page => page.cursor ?? undefined),
+    // One read goes through every page.
+    pages: Infinity,
+  }),
   /** One change of a setting, what it changed and the work counted on each side of it. */
   analysisChangeResult: (root: string, input: Record<string, string | null | undefined>) =>
     analysisInfinite(root, "change-results", analysisQuery(input),

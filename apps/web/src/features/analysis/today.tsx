@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api } from "@/data/resources";
@@ -24,8 +24,12 @@ export const analysisRoute = (name: string, input: Record<string, string | null 
  */
 export type Answer<T> = { data: T; current: boolean };
 
+/** Whether another choice's answers are on their way to replace everything drawn inside (`Swap`). */
+export const Waiting = createContext(false);
+
 /** Dimmed only once the wait is long enough to be felt, and drawn at once in full when the answer comes: a short wait changes nothing but the answer. One within another dims once. */
-export function Shown({ current, className, children }: { current: boolean; className?: string; children: ReactNode }) {
+export function Shown({ current: own, className, children }: { current: boolean; className?: string; children: ReactNode }) {
+  const current = !useContext(Waiting) && own;
   return <div inert={!current} data-answer={current ? "current" : "other"}
     className={cn(!current && "opacity-60 in-data-[answer=other]:opacity-100 transition-opacity delay-(--motion-base) duration-(--motion-base)", className)}>{children}</div>;
 }

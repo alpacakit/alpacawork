@@ -15,10 +15,10 @@ import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, shareOf } from "./format";
 import { useKept } from "./kept";
-import { useChosenPlace } from "./live";
 import { setFilters } from "./open";
 import { LinkButton, Meanings, Rate, SectionSkeleton, SubTitle, Uncounted } from "./OverviewParts";
-import { ReadPart, ReadTogether, useHeld, useSettled } from "./parts";
+import { ReadPart } from "./parts";
+import { useChosenNow } from "./swap";
 
 type Place = Pick<AnalysisDetailProps, "project" | "span">;
 
@@ -32,8 +32,7 @@ export function ModelTab({ project, span, filters, root }: TabProps) {
   // Each side keeps a read of its own: the last answer of one never stands in for the other.
   const makers: CompareQuery = { by: "model", ...same, base }, reviewers: CompareQuery = { by: "reviewer", ...same };
   const ofMakers = useCompare(project, span, filters.reviewers ? null : makers), ofReviewers = useCompare(project, span, filters.reviewers ? reviewers : null);
-  // The other side's heading and table come together, once it is read; the buttons answer at once.
-  const side = filters.reviewers ? ofReviewers : ofMakers, ofReview = useHeld(!!filters.reviewers, useSettled([side]));
+  const ofReview = !!filters.reviewers, chosen = useChosenNow().filters;
   const counted = (ofReview ? ofReviewers : ofMakers).data?.pages[0]?.counted;
   const names = ["size", "since", "folder", "check"] as const;
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -41,18 +40,16 @@ export function ModelTab({ project, span, filters, root }: TabProps) {
     : [check ? { key: "firstOk", name: metric("firstOk") } : { key: "withoutCorrection", name: metric("withoutCorrection") }, { key: "costOne", name: t("compare.costOne") },
       { key: "relative", name: t("compare.relative") }, { key: "tags", name: t("compare.tags") }];
   return <>
-    <FilterBar names={names} {...place} filters={filters} />
-    <ReadTogether choice={[project, span, size, since, folder, check]} reads={[...check ? [] : [rules], side]}>
-      {check ? <Note className="-mt-2 mb-4 text-sm">{t("compare.checkOnly")}</Note> : <RuleResults {...place} size={size} read={rules} note={since || folder ? t("rules.onlySize") : undefined} />}
-      <Section name={ofReview ? "reviewers" : "models"} info={<><Meanings of={meanings} /><CostGaps {...counted} /></>}>
-        <Seg label={t("overview.row.models")} value={filters.reviewers ? "reviewers" : "makers"}
-          items={[["makers", t("compare.makers")], ["reviewers", t("compare.reviewers")]]}
-          onChange={value => setFilters({ reviewers: value === "reviewers" ? "1" : undefined })} />
-        <div className="mt-3">{ofReview ? <Reviewers {...place} query={reviewers} read={ofReviewers} />
-          : <Makers {...place} query={makers} read={ofMakers} filtered={isNarrowed(names, filters)} />}</div>
-      </Section>
-      {!check && <ModelSpend root={root} />}
-    </ReadTogether>
+    <FilterBar names={names} />
+    {check ? <Note className="-mt-2 mb-4 text-sm">{t("compare.checkOnly")}</Note> : <RuleResults {...place} size={size} read={rules} note={since || folder ? t("rules.onlySize") : undefined} />}
+    <Section name={ofReview ? "reviewers" : "models"} info={<><Meanings of={meanings} /><CostGaps {...counted} /></>}>
+      <Seg label={t("overview.row.models")} value={chosen.reviewers ? "reviewers" : "makers"}
+        items={[["makers", t("compare.makers")], ["reviewers", t("compare.reviewers")]]}
+        onChange={value => setFilters({ reviewers: value === "reviewers" ? "1" : undefined })} />
+      <div className="mt-3">{ofReview ? <Reviewers {...place} query={reviewers} read={ofReviewers} />
+        : <Makers {...place} query={makers} read={ofMakers} filtered={isNarrowed(names, filters)} />}</div>
+    </Section>
+    {!check && <ModelSpend {...place} root={root} />}
   </>;
 }
 
@@ -217,9 +214,8 @@ type SpendRow = Pick<SpendModel, "roles" | "total" | "tasks"> & { name: string; 
 const SHOWN_SPEND = 7, ROLES = ["owner", "worker", "reviewer"] as const;
 
 /** What every Run of the days cost, by its model and what it was launched as. */
-function ModelSpend({ root }: { root: HTMLElement | null }) {
+function ModelSpend({ project, span, root }: Place & { root: HTMLElement | null }) {
   const { t } = useTranslation("analysis");
-  const { project, span } = useChosenPlace();
   const read = useUsageCost(project, span, root);
   return <div ref={read.ref} data-read-part><ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
     const { models, total, unpriced, unrecorded } = data as CostUsageView;
