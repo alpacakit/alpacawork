@@ -407,6 +407,58 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(written.at(-1)).toEqual(["set", { rules: "*.log\ncache/", expectedRevision: 5 }]));
   });
 
+  test("rules typed are kept until they are saved: over someone else's save, over one's own still being made, and after a failure", async () => {
+    let rules = { revision: 3, rules: "a" }, fails = false;
+    let sending: Promise<void> | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      if (init?.method !== "POST") return jsonResponse(rules);
+      if (fails) return jsonResponse({ error: { code: "internal", message: "no" } }, 500);
+      const change = JSON.parse(String(init.body)) as { rules: string; expectedRevision: number };
+      await sending;
+      if (change.expectedRevision !== rules.revision) return jsonResponse({ error: { code: "conflict", message: "changed" } }, 409);
+      rules = { revision: rules.revision + 1, rules: change.rules };
+      return jsonResponse(rules);
+    });
+    const open = async () => {
+      const view = render(<TestWorkspace data={makeWorkspace()}><ChangeGroupSettings groups={[]} first={1} onClose={() => {}} /></TestWorkspace>);
+      const field = await waitFor(() => { const box = document.querySelector<HTMLTextAreaElement>('[name="change-exclusions"]:enabled'); expect(box).toBeTruthy(); return box!; });
+      return { ...view, field, type: (value: string) => { fireEvent.change(field, { target: { value } }); fireEvent.blur(field); } };
+    };
+    const unsaved = (why: string) => waitFor(() => expect(document.querySelector(`[data-change-exclusions-unsaved="${why}"]`)).toBeTruthy());
+    const press = () => fireEvent.click(document.querySelector("[data-change-exclusions-save]")!);
+
+    let shown = await open();
+    rules = { revision: 4, rules: "theirs" };
+    shown.type("mine");
+    await unsaved("changed");
+    expect(document.querySelector("[data-saved-elsewhere]")?.textContent).toBe("theirs");
+    shown.unmount();
+    shown = await open();
+    expect(shown.field.value, "what was typed is there when the dialog opens again").toBe("mine");
+    expect(rules.rules, "nothing is written over unasked").toBe("theirs");
+    press();
+    await waitFor(() => expect(rules.rules).toBe("mine"));
+
+    let sent = () => {};
+    sending = new Promise((done) => { sent = done; });
+    shown.type("mine\nb");
+    shown.type("mine\nb\nc");
+    sent();
+    await waitFor(() => expect(rules.rules).toBe("mine\nb\nc"));
+    expect(document.querySelector("[data-change-exclusions-unsaved]")).toBeNull();
+
+    fails = true;
+    fireEvent.change(shown.field, { target: { value: "late" } });
+    shown.unmount();
+    await waitFor(() => expect(vi.mocked(fetch).mock.lastCall?.[1]?.method).not.toBe("POST"));
+    shown = await open();
+    await unsaved("failed");
+    expect(shown.field.value).toBe("late");
+    fails = false;
+    press();
+    await waitFor(() => expect(rules.rules).toBe("late"));
+  });
+
   test("a card that cannot tell whether an earlier day is unread says so and asks again", async () => {
     let fails = true;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => !String(input).includes("/unread?")

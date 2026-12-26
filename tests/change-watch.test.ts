@@ -265,6 +265,17 @@ test('the rules leave files out as a .gitignore does, wherever a link to them le
   assert.deepEqual(left('# all tables\n*.tsv\n!keep.tsv', 'repo/a.tsv', 'repo/keep.tsv', 'repo/a.ts', 'repo/A.TSV'), [true, false, false, false]);
   assert.deepEqual(left('cache/\ndocs/*.md', 'repo/x/cache/a', 'repo/cache', 'repo/docs/a.md', 'repo/docs/in/a.md'), [true, false, true, false]);
   assert.deepEqual(left(`${join(home, '.claude/*/release')}`, 'home/.claude/skills/release/SKILL.md', 'repo/release/SKILL.md'), [true, false]);
+  mkdirSync(join(base, 'linked/.git'), { recursive: true });
+  mkdirSync(join(base, 'linked/real'));
+  writeFileSync(join(base, 'linked/AGENTS.md'), 'a');
+  for (const [to, at] of [['AGENTS.md', 'CLAUDE.md'], ['real', 'skills'], ['../elsewhere', 'out'], ['gone', 'dangling']] as const)
+    symlinkSync(to, join(base, 'linked', at));
+  symlinkSync(join(base, 'linked/AGENTS.md'), join(home, 'AGENTS.md'));
+  assert.deepEqual(left('~/AGENTS.md', 'linked/AGENTS.md'), [true], 'outside Git a link has no changes of its own');
+  assert.deepEqual(left(`*.md\n!${join(base, 'linked/CLAUDE.md')}`, 'linked/CLAUDE.md', 'linked/AGENTS.md'), [false, true]);
+  for (const [link, to] of [['CLAUDE.md', 'linked/AGENTS.md'], ['skills', 'linked/real/a.md'], ['out', 'elsewhere/a.md'], ['dangling', 'linked/gone']] as const)
+    assert.deepEqual(left(exclusionRule(join(base, 'linked', link), 'file'), `linked/${link}`, to), [true, false], `the link ${link} alone`);
+  assert.deepEqual(left(`${join(base, 'linked/skills')}/`, 'linked/real/a.md'), [true], 'what is in a linked folder');
   const odd = join(base, 'repo/[id] *.txt');
   assert.deepEqual(left(exclusionRule(odd, 'file'), 'repo/[id] *.txt', 'repo/i x.txt'), [true, false]);
 });

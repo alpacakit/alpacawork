@@ -212,9 +212,9 @@
     "earlierTimes_one": "{{count}} vez antes",
     "earlierTimes_many": "{{count}} vezes antes",
     "earlierTimes_other": "{{count}} vezes antes",
-    "excluded_one": "{{count}} arquivo não aparece por causa de “{{setting}}”",
-    "excluded_many": "{{count}} arquivos não aparecem por causa de “{{setting}}”",
-    "excluded_other": "{{count}} arquivos não aparecem por causa de “{{setting}}”"
+    "excluded_one": "{{count}} arquivo não aparece (definido em “{{setting}}”, nas “{{place}}”)",
+    "excluded_many": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
+    "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)"
   },
   "diff": {
     "empty": "(nenhum)",
@@ -366,16 +366,27 @@
     "note": "Um por linha, escritos como em um .gitignore. Eles deixam de aparecer em todos os grupos e em Todas as alterações. Continuam sendo registrados, então ao apagar uma linha voltam a aparecer.",
     "examples": "Exemplos",
     "example": {
-      "name": "Todos os arquivos cujo nome termina em .tsv",
-      "folder": "Tudo o que está nas pastas chamadas cache",
-      "place": "Tudo o que está na pasta desse caminho",
-      "keep": "Mostra este arquivo mesmo que uma linha acima o deixe de fora"
+      "name": "Deixa de fora todos os arquivos cujo nome termina em .tsv",
+      "keep": "Mostra keep.tsv mesmo que uma linha acima o deixe de fora. Não tem efeito dentro de uma pasta deixada de fora por inteiro",
+      "folder": "Deixa de fora tudo o que está nas pastas chamadas cache",
+      "within": "Deixa de fora os arquivos .md que estão diretamente em qualquer pasta chamada docs, onde quer que ela esteja",
+      "place": "Deixa de fora tudo o que está na pasta desse caminho. ~/ é a sua pasta pessoal e uma / no início é a raiz do disco"
     },
     "exclude": {
       "file": "Deixar este arquivo fora do histórico de alterações",
       "folder": "Deixar esta skill fora do histórico de alterações"
     },
     "done": "{{name}} ficou fora do histórico de alterações",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "unsaved": {
+      "changed": "As regras foram alteradas antes em outro lugar, então o que você digitou ainda não foi salvo.",
+      "failed": "O que você digitou ainda não foi salvo."
+    },
+    "kept": "O que você digitou continua em “{{place}}”.",
+    "replace": "Substituí-las pelo que digitei",
+    "again": "Salvar novamente",
+    "savedNow": "Regras salvas atualmente",
+    "savedEmpty": "Não há nada escrito",
+    "takeSaved": "Descartar o que digitei e usar as regras salvas"
   }
 }

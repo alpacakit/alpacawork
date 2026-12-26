@@ -4,18 +4,29 @@
  * wherever that folder is, as there is no one folder the rules belong to.
  */
 import ignore from 'ignore';
-import { canonicalPath, slashed } from './places.js';
+import { basename, dirname, join } from 'node:path';
+import { canonicalPath, entryAt, realPath, slashed, workCopyOf } from './places.js';
 
 const FULL = /^(?:\/|[A-Za-z]:\/)/, SPECIAL = /[\\*?[\]]/g;
 const escaped = (path: string) => path.replace(SPECIAL, '\\$&');
 /** Links are followed again after this long, and what is remembered of each path is dropped after so many. */
 const STANDS_MS = 60_000, PATHS = 100_000;
 
-/** The part of a full path before its first wildcard, as the history names files: by where links lead. */
+/**
+ * A full path as the history names what stands there: by where links lead. A link kept in Git has changes of its own
+ * under its own name, so a rule for the link itself leaves what it leads to alone; one for what is in it does not.
+ */
+function recorded(path: string, inside: boolean): string {
+  const folder = dirname(path);
+  return !inside && entryAt(path)?.isSymbolicLink() && workCopyOf(realPath(folder))
+    ? slashed(join(canonicalPath(folder), basename(path))) : canonicalPath(path);
+}
+
+/** A rule for a full path, with the part before its first wildcard as the history names it. */
 function resolved(path: string): string {
   const parts = path.split('/'), wild = parts.findIndex(part => /[\\*?[\]]/.test(part));
   const plain = parts.slice(0, wild < 0 ? undefined : wild).join('/');
-  const real = escaped(canonicalPath(plain || '/')).replace(/\/$/, '');
+  const real = escaped(recorded(plain.replace(/\/$/, '') || '/', wild >= 0 || path.endsWith('/'))).replace(/\/$/, '');
   const rest = wild < 0 ? (path.endsWith('/') ? '/' : '') : `/${parts.slice(wild).join('/')}`;
   return `${real.startsWith('/') ? '' : '/'}${real}${rest}`;
 }

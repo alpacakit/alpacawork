@@ -10,10 +10,13 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { HelpTip } from "@/components/ui/tip";
+import { SavedElsewhere } from "@/features/forms/SavedElsewhere";
+import { useHoldReload } from "@/features/update/reload-holds";
 import { offerBack } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { changeGroupsKey } from "@/data/resources";
-import { useChangeExclusions, useChangeExclusionsEdit, useChangeGroupEdit } from "./data";
+import { useChangeGroupEdit } from "./data";
+import { useExclusionDraft } from "./exclusion-draft";
 import { groupName, kindLabel } from "./format";
 
 const HEADING = "m-0 text-sm font-medium text-muted";
@@ -68,19 +71,8 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
 /** What every view of the history leaves out, saved as the field is left. */
 function ExcludedFiles() {
   const { t } = useTranslation("changes");
-  const { data } = useChangeExclusions(), edit = useChangeExclusionsEdit();
-  // What is typed, over the rules it was typed from, so rules saved meanwhile by someone else are not written over unseen.
-  const [draft, setDraft] = useState<{ rules: string; from: number }>();
-  const sent = useRef<string>(undefined);
-  const save = () => {
-    if (!data || !draft || draft.rules === sent.current) return;
-    if (draft.rules === data.rules) { setDraft(undefined); return; }
-    sent.current = draft.rules;
-    edit.mutate({ rules: draft.rules, expectedRevision: draft.from }, {
-      onSuccess: () => setDraft((now) => now?.rules === draft.rules ? undefined : now),
-      onSettled: () => { sent.current = undefined; },
-    });
-  };
+  const { saved, draft, type, save, replace, discard } = useExclusionDraft();
+  useHoldReload(!!draft);
   // Closing takes the field away before it is left.
   const leaving = useRef(save);
   leaving.current = save;
@@ -98,11 +90,19 @@ function ExcludedFiles() {
     </div>
     <p id="change-exclusions-note" className="m-0 text-xs text-muted">{t("exclusions.note")}</p>
     <Textarea variant="editor" name="change-exclusions" aria-labelledby="change-exclusions" aria-describedby="change-exclusions-note"
-      className="min-h-24 narrow:min-h-24" spellCheck={false} autoCapitalize="off" autoCorrect="off" disabled={!data} value={draft?.rules ?? data?.rules ?? ""}
-      onChange={(event) => { const rules = event.target.value; setDraft((now) => ({ rules, from: now?.from ?? data!.revision })); }} onBlur={save} />
+      className="min-h-24 narrow:min-h-24" spellCheck={false} autoCapitalize="off" autoCorrect="off" disabled={!saved} aria-invalid={!!draft?.unsaved} value={draft?.rules ?? saved?.rules ?? ""}
+      onChange={(event) => type(event.target.value)} onBlur={save} />
+    {draft?.unsaved && <div data-change-exclusions-unsaved={draft.unsaved} className="flex min-w-0 flex-col items-start gap-2">
+      <FieldError className="mt-0">{t(`exclusions.unsaved.${draft.unsaved}`)}</FieldError>
+      <Button type="button" variant="outline" data-change-exclusions-save onClick={draft.unsaved === "changed" ? replace : save}>
+        {t(draft.unsaved === "changed" ? "exclusions.replace" : "exclusions.again")}
+      </Button>
+      {draft.unsaved === "changed" && saved && <SavedElsewhere id="change-exclusions" text={saved.rules} label={t("exclusions.savedNow")}
+        empty={t("exclusions.savedEmpty")} take={t("exclusions.takeSaved")} onTake={discard} />}
+    </div>}
   </section>;
 }
-const EXAMPLES = [["*.tsv", "name"], ["cache/", "folder"], ["~/.claude/skills/synced/", "place"], ["!keep.tsv", "keep"]] as const;
+const EXAMPLES = [["*.tsv", "name"], ["!keep.tsv", "keep"], ["cache/", "folder"], ["docs/*.md", "within"], ["~/.claude/skills/synced/", "place"]] as const;
 
 function GroupFields({ group, fresh, edit, onRemoved }: {
   group: ChangeGroup; fresh: boolean; edit: ReturnType<typeof useChangeGroupEdit>; onRemoved: () => void;

@@ -44,7 +44,7 @@ export function EntryFiles({ entry, group, times = false }: {
         </li>)}
       </ul>}
       {more > 0 && <p className="m-0 text-xs text-muted">{t("detail.moreFiles", { count: more })}</p>}
-      {excluded > 0 && <p data-change-files-excluded className="m-0 text-xs text-muted">{t("detail.excluded", { count: excluded, setting: t("exclusions.title") })}</p>}
+      {excluded > 0 && <p data-change-files-excluded className="m-0 text-xs text-muted">{t("detail.excluded", { count: excluded, place: t("group.settings"), setting: t("exclusions.title") })}</p>}
       {entry.target.kind === "skill" && files.length > 0 && <ExcludeButton path={entry.target.id} holds="folder" />}
     </div>
   );

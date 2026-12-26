@@ -196,7 +196,7 @@
     },
     "moreFiles_other": "另有 {{count}} 个文件",
     "earlierTimes_other": "此前 {{count}} 次",
-    "excluded_other": "有 {{count}} 个文件因“{{setting}}”的设置而未显示"
+    "excluded_other": "有 {{count}} 个文件未显示（由“{{place}}”中的“{{setting}}”指定）"
   },
   "diff": {
     "empty": "（无）",
@@ -324,16 +324,27 @@
     "note": "每行一条，写法与 .gitignore 相同。被排除的文件不会显示在任何分组或“全部变更”中。变更仍会记录，删除该行后会重新显示。",
     "examples": "写法示例",
     "example": {
-      "name": "名称以 .tsv 结尾的所有文件",
-      "folder": "名为 cache 的文件夹中的所有内容",
-      "place": "此位置的文件夹中的所有内容",
-      "keep": "上面的行会排除的文件中，仍显示这一个"
+      "name": "排除名称以 .tsv 结尾的所有文件",
+      "keep": "即使上面的行会排除 keep.tsv，也仍显示它。如果排除的是整个文件夹，则对其中的文件无效",
+      "folder": "排除名为 cache 的文件夹中的所有内容",
+      "within": "排除任意位置名为 docs 的文件夹中直接包含的 .md 文件",
+      "place": "排除此位置的文件夹中的所有内容。~/ 表示主文件夹，开头的 / 表示磁盘的最上层"
     },
     "exclude": {
       "file": "从变更历史中排除此文件",
       "folder": "从变更历史中排除此技能"
     },
     "done": "已从变更历史中排除 {{name}}",
-    "undo": "撤销"
+    "undo": "撤销",
+    "unsaved": {
+      "changed": "规则已先在其他位置更改，你输入的内容尚未保存。",
+      "failed": "你输入的内容尚未保存。"
+    },
+    "kept": "你输入的内容仍保留在“{{place}}”中。",
+    "replace": "用我输入的内容覆盖",
+    "again": "再次保存",
+    "savedNow": "当前已保存的内容",
+    "savedEmpty": "没有内容",
+    "takeSaved": "放弃输入，恢复为已保存的内容"
   }
 }
