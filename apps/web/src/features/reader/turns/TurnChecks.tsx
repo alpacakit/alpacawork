@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
@@ -818,7 +818,10 @@ function TurnSummaryRow({ row, says, focused, beside, fold }: {
   );
 }
 
-/** Goes to the turn in History. It stands over the end of the turn row's first line, as a button cannot hold another. */
+/**
+ * Goes to the turn in History. It stands over the end of the turn row's first line, as a button cannot hold another. On a
+ * phone, where the button is larger, it reaches past the end so that its icon stays over the fold's chevron.
+ */
 function TurnJump({ onClick }: { onClick: () => void }) {
   const { t } = useTurnWords();
   const label = t("turns.checklist.turnView.showInHistory");
@@ -894,20 +897,18 @@ export function TurnCheckIndexList({
   const onFolds = opening?.onFolds;
   useEffect(() => { if (open) onFolds?.([...open]); }, [open, onFolds]);
 
-  // A turn asked for comes into view with its checks. One that is only marked, as by its History button, moves no further than its row.
+  // The turn the list opens on comes into view with its checks, once per press. Its History button only marks a row, which stays put.
   const target = asked ? asked.turnKey ?? newest : focusedTurn;
-  const targetShown = visible.some(row => row.key === target);
-  // Undefined only while a turn the list was first drawn for has yet to be shown.
-  const placed = useRef(focusedTurn && !opening?.kept ? undefined : focusedTurn ?? null);
+  const waiting = !index || (!!target && !visible.some(row => row.key === target));
+  const placed = useRef(!!opening?.kept);
   const nonce = asked?.nonce, onShown = opening?.onShown;
-  useLayoutEffect(() => {
-    if (!target || !targetShown || (nonce === undefined && placed.current === target)) return;
-    const row = list.current?.querySelector(`[data-turn-index-row="${CSS.escape(target)}"]`);
-    const marked = nonce === undefined && placed.current !== undefined;
-    (marked ? row?.firstElementChild : row)?.scrollIntoView?.({ block: "nearest" });
-    placed.current = target;
+  // Not a layout effect: a phone's panel measures its head in one of its own, and the room at the list's end depends on it.
+  useEffect(() => {
+    if (waiting || (nonce === undefined && placed.current)) return;
+    if (target) list.current?.querySelector(`[data-turn-index-row="${CSS.escape(target)}"]`)?.scrollIntoView?.({ block: "nearest" });
+    placed.current = true;
     if (nonce !== undefined) onShown?.(nonce);
-  }, [target, targetShown, nonce, onShown]);
+  }, [target, waiting, nonce, onShown]);
 
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {

@@ -225,7 +225,11 @@ for (const width of [1440, 320]) {
       if (gaps.length) {
         await report.locator('[data-history-turn-trigger]').click();
         await expect(listed.last().locator('[aria-current="location"]')).toBeVisible();
-        await expect(listed.last().locator('[data-turn-check-row]').first()).toBeInViewport({ ratio: 1 });
+        // Its last check too, and not behind what stands over the list's end on a phone.
+        await expect.poll(() => listed.last().locator('[data-turn-check-row]').last().evaluate(row => {
+          const { left, bottom, width } = row.getBoundingClientRect();
+          return row.contains(document.elementFromPoint(left + width / 2, bottom - 2));
+        })).toBe(true);
         await listed.nth(1).locator('[data-turn-jump]').click();
         const second = page.locator(`[data-report-key="log:${task}:${task}-result-2"]`);
         await atHistoryTop(second);
