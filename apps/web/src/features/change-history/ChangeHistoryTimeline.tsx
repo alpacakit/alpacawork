@@ -32,6 +32,8 @@ import {
 
 /** The two filters share one width; on a phone they split their line. */
 const FILTER_SELECT = "w-40 min-w-0 text-sm narrow:w-auto narrow:flex-1 narrow:basis-0";
+/** In a tab beside another content they split its line. */
+const BESIDE_SELECT = "min-w-0 flex-1 text-sm";
 
 /**
  * The changes by day, newest first, with what narrows them, or in their place the one that was opened. The Change History
@@ -158,6 +160,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     return keys;
   }, [dayGroups, place.day, i18n.language, t]);
 
+  const ways = <span className="ms-auto flex flex-none items-center">{readAll}{wholeScreen}</span>;
   const daySelect = <NativeSelect
     data-change-day-filter
     aria-label={t("filters.dayLabel")}
@@ -165,7 +168,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     onChange={(event) =>
       update({ day: event.target.value || undefined })
     }
-    className={cn(toolbarField, beside ? "w-29 flex-none text-sm narrow:w-32" : FILTER_SELECT)}
+    className={cn(toolbarField, beside ? BESIDE_SELECT : FILTER_SELECT)}
   >
     <option value="">{t("filters.dayAll")}</option>
     {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
@@ -209,15 +212,16 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
           )}
 
           {/* One line on a computer, and the search and "Clear" share a box: "Clear" comes and goes by narrowing the
-              search alone, so the selects and the list stay where they are. Beside a task, what is shown comes first. */}
+              search alone, so the selects and the list stay where they are. In a tab beside another content what is
+              shown comes first, on a line of its own. */}
           {beside && <div className="flex items-center gap-2">
             {beside.choice}
-            {groups && <ChangeViewSelect place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} className="w-40 min-w-0 text-sm" />}
+            {groups && <ChangeViewSelect place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} className={task ? "w-40 min-w-0 text-sm" : BESIDE_SELECT} />}
             {!task && daySelect}
-            <span className="ms-auto flex flex-none items-center">{readAll}{wholeScreen}</span>
+            {task && ways}
           </div>}
           {!(task && inGroup) && <div className="flex items-center gap-2 narrow:flex-wrap">
-            <div className="flex min-w-52 flex-1 gap-2 narrow:basis-full">
+            <div className={cn("flex flex-1 gap-2", beside ? "min-w-0" : "min-w-52 narrow:basis-full")}>
               <label className={cn(toolbarField, "flex min-w-0 flex-1 items-center gap-2 px-3 text-muted")}>
                 <Icon name="search" className="size-4 flex-none" />
                 <input
@@ -274,6 +278,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
             {!beside && <>{groups && <ChangeViewSelect place={place} update={update} groups={groups} settings className={FILTER_SELECT} />}
 
             {daySelect}{!narrow && readAll}</>}
+            {beside && !task && ways}
           </div>}
           </>}
         </div>

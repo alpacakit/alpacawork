@@ -388,7 +388,9 @@ export function useUrlBootstrap() {
       const desk = captureDesk(after);
       // A task still waited for is written back as the URL names it (`writeNavigation`).
       const nextUrl = writeNavigation(new URL(base ?? beforeUrl), after);
-      if (nextUrl.href === beforeUrl.href && JSON.stringify(beforeDesk) === JSON.stringify(desk)) return;
+      // A landing still waiting keeps its URL as it was spelled: only another place is a move, never the spelling.
+      const stood = resume?.waiting() ? writeNavigation(new URL(beforeUrl), was) : beforeUrl;
+      if (nextUrl.href === stood.href && JSON.stringify(beforeDesk) === JSON.stringify(desk)) return;
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);

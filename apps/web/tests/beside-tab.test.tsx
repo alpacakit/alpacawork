@@ -7,6 +7,7 @@ import { closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/
 import { openAutomationBeside, openChangesBeside, openViewBeside } from "@/features/inbox/state";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
+import { rememberNavigation } from "@/state/resume";
 import { faceOf, screenNavigation, useViewStore, type FaceName } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
@@ -89,6 +90,16 @@ test("on the change history itself an item's history is that list, brought forwa
   act(() => openChangesBeside({ kind: "check", target: "K12" }));
   expect(screenNavigation()).toMatchObject({ changes: { kind: "check", target: "K12" }, beside: null });
   expect(onScreen("changes")).toContain("changes");
+});
+
+// A second visit from the same browser first waits to confirm where the last one stood.
+test.each([
+  ["as the app writes it", "/?beside=check-catalog%3AP1%2FK2&face=analysis"],
+  ["spelled another way", "/?face=analysis&beside=check-catalog:P1/K2"],
+])("an address opened on a later visit shows its tab, %s", async (_, address) => {
+  rememberNavigation("/fixture", new URL("http://localhost/?face=analysis"), false);
+  stand(address, "analysis");
+  await waitFor(() => expect(onScreen("analysis")).toEqual(["analysis", "check-catalog:P1/K2"]));
 });
 
 test("on a phone it is a sheet over the analysis, kept for coming back to", async () => {
