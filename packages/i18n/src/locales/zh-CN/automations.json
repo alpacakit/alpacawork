@@ -388,12 +388,16 @@
     "details": "执行详情"
   },
   "schedule": {
+    "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
+    "betweenMinutes_other": "{{from}}–{{to}}（每 {{count}} 分钟）",
     "custom": "按设定时间（{{cron}}）",
     "date": "{{date, datetime(month: long; day: numeric; timeZone: UTC)}}",
     "daily": "每天 {{times}}",
     "everyHours_other": "每 {{count}} 小时（第 {{minute}} 分）",
     "everyMinutes_other": "每 {{count}} 分钟",
-    "hourly": "每小时第 {{minute}} 分",
+    "hourly_other": "每小时第 {{minute}} 分",
+    "inMonths": "{{months}}的{{text}}",
+    "month": "{{date, datetime(month: numeric; timeZone: UTC)}}",
     "monthly_other": "每月{{day}}日 {{times}}",
     "partsJoin": "、",
     "weekdays": "工作日 {{times}}",
