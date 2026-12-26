@@ -1,8 +1,8 @@
 {
   "agentModels": {
     "removeNote": "保存すると、この AI は使えなくなります。",
-    "removeRules_one": "作業ごとに使うモデルの {{count}} 行で、この AI の候補がスキップされます。",
-    "removeRules_other": "作業ごとに使うモデルの {{count}} 行で、この AI の候補がスキップされます。",
+    "removeRules_one": "モデル表の {{count}} 行で、この AI の候補がスキップされます。",
+    "removeRules_other": "モデル表の {{count}} 行で、この AI の候補がスキップされます。",
     "initial": "初期",
     "initialOption": "{{option}} の初期値",
     "singleChoice": "選べる値が1つだけです。",
@@ -27,13 +27,13 @@
     "bundled": "組み込みの一覧",
     "duplicateTitle": "{{name}} を複製して編集しますか",
     "duplicateNote": "複製した AI は、モデルや effort などの一覧が自動で更新されなくなります。元の {{name}} はそのまま残り、引き続き自動で更新されます。",
-    "duplicateRules_one": "作業ごとに使うモデルで {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
-    "duplicateRules_other": "作業ごとに使うモデルで {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
+    "duplicateRules_one": "モデル表で {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
+    "duplicateRules_other": "モデル表で {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
     "nameRequired": "名前を入力してください。",
     "duplicateName": "複製の名前",
     "duplicate": "複製して編集",
     "custom": "カスタム",
-    "rulesUnavailable": "作業ごとに使うモデルでの使用状況を確認できませんでした。"
+    "rulesUnavailable": "モデル表での使用状況を確認できませんでした。"
   },
   "agentSettings": {
     "adapter": "種類",
@@ -1026,7 +1026,7 @@
     "default": "デフォルト",
     "defaultHint": "指定のない作業と、候補がすべて使えないときに使います。",
     "coordinatorHint": "入力欄の依頼を受け、相談や振り分けをします。",
-    "works": "作業ごとに使うモデル",
+    "works": "モデル表",
     "name": "行の名前",
     "editOrder": "『{{name}}』を編集",
     "add": "行を追加",
@@ -1176,6 +1176,7 @@
     "versionCount_other": "{{count}} 件",
     "olderVersions_other": "以前の {{count}} 件を表示",
     "lead": "全プロジェクトの既定です。各プロジェクトの設定 › モデル で個別に変えられます。",
-    "projectLead": "変更した項目だけ、このプロジェクトと配下のプロジェクトに適用します。このタブの変更は、ほかのタブとは別に保存します。"
+    "projectLead": "変更した項目だけ、このプロジェクトと配下のプロジェクトに適用します。このタブの変更は、ほかのタブとは別に保存します。",
+    "worksHint": "作業ごとに使うモデルを決めます。"
   }
 }

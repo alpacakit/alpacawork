@@ -434,7 +434,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at public prices, by model, role and week)');
+const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), dimensions (one unified --by axis), or cost (what every launch cost at public prices with the tokens it was for, by model and role, and its cost by week)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
