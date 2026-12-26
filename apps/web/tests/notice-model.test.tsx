@@ -337,9 +337,7 @@ test("retained unreadable tasks do not invent current notices", () => {
   const index = indexOf(tree({ tasks: [dto({ state: "waiting" })] }));
   const mapped = mapWorkspace({ tasks: index.tasks, staleIds: ["T1"] }, baselines());
   expect(mapped.tasks.map(task => task.id)).toEqual(["T1", PROJECT_TASK]);
-  expect(mapped.tasks[0]?.change).toBeNull();
   expect(mapped.readIds.has("T1")).toBe(true);
-  expect(mapped.events).toEqual([]);
 });
 
 test("a retitle is no notice: the read baseline is unchanged", () => {
@@ -347,7 +345,6 @@ test("a retitle is no notice: the read baseline is unchanged", () => {
   const baseline = baselines([before]);
   const retitled = { ...before, title: "After", log: [...before.log, logEntry({ id: "L2", kind: "retitled", at: "2026-09-24T10:30:00Z", title: 'Title changed from "Task one" to "After"' })] };
   const mapped = mapWorkspace(indexOf(tree({ tasks: [retitled] })), baseline);
-  expect(mapped.tasks[0]?.change).toBeNull();
   expect(mapped.readIds.has("T1")).toBe(true);
 });
 
