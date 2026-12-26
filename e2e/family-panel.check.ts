@@ -83,6 +83,25 @@ test.describe('pc', () => {
     expect(await width()).toBe(before + 60);
   });
 
+  test('pressing a mark of the strip scrolls the open panel to its card, passing what lies between', async ({ page, runtime }) => {
+    await page.setViewportSize({ width: 1440, height: 520 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open(page, runtime, '?task=T1142');
+    const column = page.locator('[data-inbox-right]'), marks = column.locator('[data-inbox-strip-card]');
+    await marks.first().hover();
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
+    await settleMotion(page, column.locator('[data-inbox-right-panel]'), true);
+    const scroll = column.locator('[data-widget-right]');
+    await scroll.evaluate((area) => {
+      const passed: number[] = [];
+      area.addEventListener('scroll', () => { passed.push(area.scrollTop); area.dataset.passed = passed.join(' '); });
+    });
+    await marks.last().click();
+    await expect.poll(() => scroll.evaluate((area) => area.scrollTop + area.clientHeight >= area.scrollHeight - 1)).toBe(true);
+    const passed = (await scroll.getAttribute('data-passed'))!.split(' ').map(Number);
+    expect(passed.filter((top) => top > 0 && top < passed.at(-1)!).length).toBeGreaterThan(2);
+  });
+
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
     await pinOverview(page);
     await open(page, runtime, '?task=T1142');

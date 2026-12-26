@@ -192,30 +192,9 @@
     }
     [data-inbox] main#main[data-inbox-desk] [data-inbox-left] { border: 0; }
   }
-  /* Role: column border. Main's ResizeEdge, standing on the line it moves: quiet until pointed at, focused or held.
-     The list's stands across its line (the list's inset keeps rows clear of it); the side column's stands inside the
-     column, which clips. */
-  [data-inbox] [data-inbox-col-edge] {
-    cursor: col-resize;
-    user-select: none;
-    width: var(--layout-gutter);
-  }
+  /* The list's border handle stands at its end side; the other columns' at their start (parts.css). */
   [data-inbox] [data-inbox-col-edge="left"] {
-    inset-inline: auto calc(var(--layout-gutter) / -2);
-  }
-  [data-inbox] [data-inbox-col-edge]:not([data-inbox-col-edge="left"]) {
-    inset-inline: 0 auto;
-    justify-content: flex-start;
-  }
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge] {
-    width: var(--desk-gutter);
-    justify-content: center;
-  }
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge="left"] {
     inset-inline: auto calc(-1 * var(--desk-gutter));
-  }
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge]:not([data-inbox-col-edge="left"]) {
-    inset-inline: calc(-1 * var(--desk-gutter)) auto;
   }
   /* Role: scroll area. Thin, quiet scrollbars in every pane (the thread's own fade scroller keeps its own, and a row
      that hides its bar keeps it hidden). */
