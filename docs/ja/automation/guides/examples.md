@@ -222,7 +222,7 @@ const TITLE = 'Morning patrol';
 const INSTRUCTION =
   'The reference data lists tasks waiting on the user that have not been updated for over 2 days. Say what each needs, shortest first.';
 
-/** List tasks waiting on the user with no update for over 2 days and request a patrol summary. */
+/** Request a summary of waiting tasks not updated for over 2 days. */
 export const run: RunHandler<typeof config> = async (_event, aw) => {
   // 1. 新しい順 100 件から、最終更新から 2 日以上たち、いまあなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60_000;
