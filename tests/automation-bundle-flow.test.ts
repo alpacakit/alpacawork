@@ -670,6 +670,34 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(taskCount(), Number(before) + 1);
   });
 
+test('a skipped run someone started by hand stays apart from the skips its trigger caused', async t => {
+  const f = await fixture(t);
+  const signal = await f.enable(await f.create('Skips every run', bundle({ ...schedule, on: { event: 'signal' } }, `
+    /** Never act. */
+    export async function condition() { return { run: false, reason: 'Nothing to do' }; }
+    /** Unused. */
+    export async function run() { return { summary: 'Ran' }; }
+  `)));
+  const at = new Date().toISOString();
+  const event = { kind: 'signal', ref: 'by-hand', at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
+  const byHand = () => f.request('run/now', { automation: signal.id, syntheticEvent: event });
+  const byTrigger = (key: string) => f.request('signal', { automation: signal.id, key });
+  const skips = async (total: number) => (await eventually(() => f.runs(signal.id), rows =>
+    rows.every(row => row.state === 'skipped') && rows.reduce((sum, row) => sum + row.count, 0) === total))
+    .map(row => [row.number, row.count]).sort(([a], [b]) => a! - b!);
+
+  await byHand();
+  await skips(1);
+  await byTrigger('first');
+  await skips(2);
+  await byHand();
+  await skips(3);
+  await byTrigger('second');
+  assert.deepEqual(await skips(4), [[1, 1], [2, 2], [3, 1]]);
+  const starters = new Map((await f.runs(signal.id)).map(row => [row.number, row.startedBy?.kind ?? null]));
+  assert.deepEqual([1, 2, 3].map(number => starters.get(number)), ['user', null, 'user']);
+});
+
 test('preview and trial reject versions saved with an older SDK contract', async t => {
   const f = await fixture(t);
   const saved = await f.create('Outdated SDK', summaryBundle(schedule, 'Ran'));
@@ -789,7 +817,7 @@ test('edits wait for a person where review is chosen, and automatic setting appl
   assert.deepEqual({ ...history }, { action: 'activated', actor: 'system' });
 });
 
-test('automatic edit approval still requires a person for initial enable, stopped edits, restore, and permission additions', async t => {
+test('automatic edit approval leaves initial enable, stopped edits and restore waiting, and applies an edit that adds access', async t => {
   const f = await fixture(t, false, { verifyAutomationHttp: async () => null });
   const draft = await f.create('Initial enable', summaryBundle(schedule, 'v1'));
   const autoDraft = await f.setApproval(draft, 'auto');
@@ -824,49 +852,18 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.equal(restored.live?.digest, stoppedEdit.latest.digest);
   assert.deepEqual(restored.editStatus, { state: 'awaiting', reason: 'unapplied' });
 
-  // Coordinator access addition requires manual confirmation; removing it auto-applies.
-  const v1 = await f.enable(await f.create('Coordinator access', summaryBundle(schedule, 'v1')));
-  const auto = await f.setApproval(v1, 'auto');
-  const v2 = await f.save(auto, bundle({ ...schedule, uses: { coordinator: true } }, `
-    /** Report one result. */
-    export async function run() { return { summary: 'v2' }; }
-  `));
-  assert.equal(v2.latest.facts.coordinator, true);
-  assert.equal(v2.live?.digest, v1.latest.digest);
-  assert.equal(v2.awaitingEnable, true);
-  assert.equal(v2.needsBeforeEnable, true);
-  assert.deepEqual(v2.editStatus, { state: 'awaiting', reason: 'permission_change' });
-  const listed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
-  assert.equal(listed.automations.find(entry => entry.id === v2.id)?.needsBeforeEnable, true);
-
-  const confirmed = await f.edit('enable', { automation: v2.id, expectedHash: v2.hash, reason: 'Approve coordinator access' });
-  assert.equal(confirmed.live?.digest, v2.latest.digest);
-  assert.deepEqual(confirmed.editStatus, { state: 'applied', by: 'person' });
-  const v3 = await f.save(confirmed, summaryBundle(schedule, 'v3'));
-  assert.equal(v3.live?.digest, v3.latest.digest);
-  assert.deepEqual(v3.editStatus, { state: 'applied', by: 'auto' });
-
-  // Destination addition requires manual confirmation; keeping or reducing destinations auto-applies.
+  // An edit that adds coordinator access or a destination applies like any other; one whose destination is not registered waits.
   await f.request('destination/set', { under: f.project, name: 'alerts', url: 'https://alerts.example.test/hook' });
-  await f.request('destination/set', { under: f.project, name: 'updates', url: 'https://updates.example.test/hook' });
-  const runWith = (destinations: string[], summary: string) => bundle({
-    ...schedule, uses: { destinations },
-  }, `/** Report one result. */\nexport async function run() { return { summary: ${JSON.stringify(summary)} }; }`);
-  const d1 = await f.enable(await f.create('Destination access', runWith(['alerts'], 'd1')));
-  const dAuto = await f.setApproval(d1, 'auto');
-  const d2 = await f.save(dAuto, runWith(['alerts', 'updates'], 'd2'));
-  assert.equal(d2.live?.digest, d1.latest.digest);
-  assert.equal(d2.awaitingEnable, true);
-  assert.equal(d2.needsBeforeEnable, true);
-  assert.deepEqual(d2.editStatus, { state: 'awaiting', reason: 'permission_change' });
-  const dListed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
-  assert.equal(dListed.automations.find(entry => entry.id === d2.id)?.needsBeforeEnable, true);
-  const dConfirmed = await f.edit('enable', { automation: d2.id, expectedHash: d2.hash, reason: 'Approve destination access' });
-  assert.equal(dConfirmed.live?.digest, d2.latest.digest);
-  assert.deepEqual(dConfirmed.editStatus, { state: 'applied', by: 'person' });
-  const d3 = await f.save(dConfirmed, runWith(['alerts'], 'd3'));
-  assert.equal(d3.live?.digest, d3.latest.digest);
-  assert.deepEqual(d3.editStatus, { state: 'applied', by: 'auto' });
+  const runWith = (uses: object, summary: string) => bundle({ ...schedule, uses },
+    `/** Report one result. */\nexport async function run() { return { summary: ${JSON.stringify(summary)} }; }`);
+  const v1 = await f.enable(await f.create('Added access', summaryBundle(schedule, 'v1')));
+  const v2 = await f.save(v1, runWith({ coordinator: true, destinations: ['alerts'] }, 'v2'));
+  assert.equal(v2.live?.digest, v2.latest.digest);
+  assert.deepEqual(v2.editStatus, { state: 'applied', by: 'auto' });
+  const v3 = await f.save(v2, runWith({ destinations: ['alerts', 'updates'] }, 'v3'));
+  assert.equal(v3.live?.digest, v2.latest.digest);
+  assert.equal(v3.needsBeforeEnable, true);
+  assert.deepEqual(v3.editStatus, { state: 'awaiting', reason: 'unapplied' });
 
   // Global & project inheritance propagates to automations without individual override, and individual override wins.
   const saved = async (response: Promise<Response>) => {

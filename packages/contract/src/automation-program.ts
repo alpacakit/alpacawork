@@ -681,13 +681,6 @@ export const automationConfigSchema = z.strictObject({
   .refine(({ on, limits }) => !(automationIncludesAutomated(on) && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
 export type AutomationConfig = z.infer<typeof automationConfigSchema>;
-export type AutomationAccess = { coordinator?: boolean; destinations?: readonly string[] };
-/** Whether a version adds coordinator access or a destination over the running version. */
-export function automationAddsAccess(live: AutomationAccess | null, latest: AutomationAccess): boolean {
-  if (latest.coordinator === true && live?.coordinator !== true) return true;
-  const configured = new Set(live?.destinations ?? []);
-  return (latest.destinations ?? []).some(name => !configured.has(name));
-}
 
 export const automationTaskRecordSchema = namedSchema('TaskRecord', z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp when the record was written.'),
@@ -1486,12 +1479,26 @@ export const automationRunDeliverySchema = z.enum(['list', 'urgent', 'task']);
 export type AutomationRunDelivery = z.infer<typeof automationRunDeliverySchema>;
 export const automationResultChoiceSchema = z.enum(['urgent', 'list', 'history']);
 export type AutomationResultChoice = z.infer<typeof automationResultChoiceSchema>;
+export const automationRunStarterSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('user').describe('Started by the user.') }),
+  z.strictObject({
+    kind: z.literal('coordinator').describe('Started by the coordinator.'),
+    runId: runIdSchema.nullable().describe('Run ID of the coordinator’s reply on the screen, or null in an outside conversation.'),
+  }),
+  z.strictObject({
+    kind: z.literal('ai').describe('Started by an AI working on a task.'),
+    runId: runIdSchema.describe('Run ID the AI was working in.'),
+    taskId: taskIdSchema.describe('ID of the task the AI was working on.'),
+    role: automationAiRoleSchema.describe('Role the AI had on that task.'),
+  }),
+]).describe('Who started a run by hand.');
 export const automationProgramRunSchema = z.strictObject({
   number: positive.describe('Run number within its automation (starting at 1).'),
   version: positive.describe('Run record version; pass this as expectedRunVersion to automations.runs.stop.'),
   digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
   activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
   event: automationEventReferenceSchema,
+  startedBy: automationRunStarterSchema.nullable().describe('Who started this run by hand (a test run or a run now), or null when its trigger started it.'),
   mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
   state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
   phase: z.enum(['condition','run','stopping']).nullable()
@@ -1618,7 +1625,7 @@ export const automationInheritedApprovalSchema = z.strictObject({
 export type AutomationInheritedApproval = z.infer<typeof automationInheritedApprovalSchema>;
 export const automationApprovalPolicySchema = z.strictObject({
   setting: automationEditApprovalSchema.nullable().describe('Explicit setting at this scope, or null when inheriting from an ancestor scope.'),
-  effective: automationEditApprovalSchema.describe('Effective edit approval mode at this scope: manual (a person enables saved edits) or auto (saved edits apply automatically while running unless permissions or destinations are added).'),
+  effective: automationEditApprovalSchema.describe('Effective edit approval mode at this scope: manual (only a person enables a new version) or auto (saved edits apply automatically while running).'),
   source: automationApprovalSourceSchema,
   inherited: automationInheritedApprovalSchema.nullable().describe('Inherited edit approval mode from ancestor scopes, or null for the global scope.'),
 }).describe('Resolved edit approval setting and inheritance details.');
@@ -1626,12 +1633,13 @@ export type AutomationApprovalPolicy = z.infer<typeof automationApprovalPolicySc
 export const automationEditStatusSchema = z.discriminatedUnion('state', [
   z.strictObject({
     state: z.literal('applied'),
-    by: z.enum(['auto', 'person', 'system']).describe('What enabled the latest version: automatic application on save, a person, or the system.'),
+    by: z.enum(['auto', 'person', 'coordinator', 'ai', 'system'])
+      .describe('What enabled the latest version: automatic application on save, a person, the coordinator, an AI working on a task, or the system.'),
   }),
   z.strictObject({
     state: z.literal('awaiting'),
-    reason: z.enum(['manual', 'permission_change', 'not_running', 'unapplied'])
-      .describe('Why the latest edit version needs a person instead of automatic application.'),
+    reason: z.enum(['manual', 'not_running', 'unapplied'])
+      .describe('Why the latest edit version is not enabled: a person has to enable it (manual), the automation is off (not_running), or it has yet to be enabled (unapplied).'),
   }),
 ]).describe('How the latest edit version stands relative to the live version.');
 export type AutomationEditStatus = z.infer<typeof automationEditStatusSchema>;

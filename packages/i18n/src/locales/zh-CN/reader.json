@@ -96,7 +96,7 @@
   },
   "checkCatalog": {
     "count_other": "{{count}} 项",
-    "empty": "还没有。同一项检查在两个任务中都需要时，AI 会登记它。",
+    "empty": "还没有。让 AI 登记检查后，会显示在这里。",
     "noMatch": "没有包含这些文字的检查。",
     "open": "打开检查列表",
     "scope": "{{project}} 可用的检查",

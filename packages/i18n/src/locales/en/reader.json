@@ -100,7 +100,7 @@
   "checkCatalog": {
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
-    "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
+    "empty": "None yet. Ask an AI to register a check, and it appears here.",
     "noMatch": "No checks match these keywords.",
     "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
