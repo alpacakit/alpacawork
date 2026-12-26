@@ -15,9 +15,10 @@ import { choicePage, LaunchChips, type SeriesBy } from "./launch-choices";
 import { costColumn, drillMeasure, drillWords, heading, listCount, showsDays } from "./lists";
 import { openLayer } from "./open";
 import { amounts, Figure, LinkButton } from "./OverviewParts";
-import { ReadPart } from "./parts";
+import { ReadPart, Shown } from "./parts";
 import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type DrillPlace, type FailureCause } from "./place";
 import { EFFORT_NONE } from "./series";
+import { Swap, WaitFor } from "./swap";
 import { TaskList, useArranged } from "./TaskList";
 
 /** What a tab's rows are: launches and turns are times, the rest are things. */
@@ -43,15 +44,22 @@ function RunFilters({ project, selection, dimension, update }: {
 }
 
 export function DrillPane({ place, project }: { place: AnalysisPlace; project: string | null }) {
+  const chosen = place.drill!;
+  return <Swap choice={{ project, span: place.span, filters: {}, drill: chosen }}>{({ project, span, drill }) =>
+    <Drill place={{ ...place, span }} project={project} selection={drill} chosen={chosen} />}</Swap>;
+}
+
+/** `selection`: the one whose records are drawn; `chosen`: the one its controls are set to. */
+function Drill({ place, project, selection, chosen }: { place: AnalysisPlace; project: string | null; selection: DrillPlace; chosen: DrillPlace }) {
   const { t } = useTranslation("analysis");
-  const selection = place.drill!, arranged = useArranged();
+  const arranged = useArranged();
   const query = useDrilldown(project, place.span, selection, selection.tab === "tasks" ? arranged : undefined);
   const pages = query.data?.pages ?? [], current = pages[0];
   const { title, about } = drillWords(selection);
   const dimension = current?.dimension;
   const axisLabel = dimension?.status === "noRun" ? t("overview.metric.noRun")
     : dimension?.status === "unrecorded" ? t("usage.effortNone") : dimension?.label;
-  const update = (patch: Partial<DrilldownSelection>) => detailDrill(place, { ...selection, ...patch });
+  const update = (patch: Partial<DrilldownSelection>) => detailDrill(place, { ...chosen, ...patch });
   const tabs = analysisDrillSources[selection.source].tabs;
   const days = current?.head.period ?? selection.days ?? ("from" in place.span ? place.span : null);
   const count = current && (current.tab === "tasks" ? listCount(current.total) : format(rowsOf(current.tab), current.total));
@@ -70,15 +78,15 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
         source: selection.source === "dimensionAcceptance" ? "acceptance" : selection.source, by: undefined, key: undefined,
       })}>{t("overview.clearDimension")}</Button>
     </div>}
-    {tabs.length > 1 && <Seg label={title} value={selection.tab} onChange={tab => update({ tab, subjectMissing: false })}
+    {tabs.length > 1 && <Seg label={title} value={chosen.tab} onChange={tab => update({ tab, subjectMissing: false })}
       items={tabs.map(tab => [tab, t(`overview.tab.${tab}`)])} />}
-    {runs && <RunFilters project={project} selection={selection} dimension={dimension} update={update} />}
+    {runs && <RunFilters project={project} selection={chosen} dimension={dimension} update={update} />}
     {selection.source === "checkNg" && selection.tab === "history" &&
       <label className="flex items-center gap-2 text-sm text-muted">
-        <input type="checkbox" name="subjectMissing" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
+        <input type="checkbox" name="subjectMissing" checked={chosen.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
         {t("overview.metric.subjectMissing")}
       </label>}
-    {!current ? <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>
+    {!current ? <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>
       {() => null}
     </ReadPart> : <>
       {current.tab === "subjects" && <div className="grid gap-x-4 rounded-control border border-line p-2 sm:grid-cols-2">
@@ -87,11 +95,12 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
         <Figure label={t("overview.metric.subjectMissing")} value={format("tasks", current.withoutSubject)}
           open={current.withoutSubject ? () => update({ tab: "history", subjectMissing: true }) : undefined} />
       </div>}
-      {current.tab === "tasks" ? <DrillTasks key={JSON.stringify(selection)} selection={selection} query={query} pages={pages} arranged={arranged} days={days} /> : <>
+      {current.tab === "tasks" ? <DrillTasks key={JSON.stringify(selection)} selection={selection} query={query} pages={pages} arranged={arranged} days={days} /> : <Shown current={!query.isPlaceholderData && !query.behind} className="space-y-3">
         {current.total === 0 && <p className="text-sm text-muted">{t("overview.empty")}</p>}
         <ul className="divide-y divide-line">{pages.map((page, at) => <DrillRows key={at} page={page} />)}</ul>
         <PageTail query={query} total={current.total} shown={pages.reduce((sum, page) => sum + page.rows.length, 0)} />
-      </>}
+      </Shown>}
+      <WaitFor reads={[query]} />
     </>}
   </div>;
 }

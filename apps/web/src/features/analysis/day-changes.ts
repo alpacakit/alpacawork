@@ -7,8 +7,9 @@ import { CHANGED_KINDS, type ChangeCount, type DayChanges } from "./rows";
 
 type Read = Pick<ChangeDatesView, "changes">;
 type Shown = Pick<Head, "project" | "period">;
+export type SettingChanges = Read & { head: Shown };
 /** The changes read for the days a chart shows: an answer for other days or another project is still on its way. */
-export function changesFor(read: { data: Read & { head: Shown } | undefined; isError: boolean }, head: Shown): Read | "reading" | "failed" {
+export function changesFor(read: { data: SettingChanges | undefined; isError: boolean }, head: Shown): Read | "reading" | "failed" {
   const of = read.data?.head;
   if (of && of.project === head.project && of.period.from === head.period.from && of.period.to === head.period.to) return read.data!;
   return read.isError ? "failed" : "reading";
@@ -29,8 +30,9 @@ export function changesByDay(changes: (Pick<Read["changes"][number], "kind" | "e
   }
   return new Map([...days].map(([at, kinds]) => [at, [...kinds].map(([kind, targets]) => ({ kind, count: targets.size }))]));
 }
+export const useSettingChanges = (project: string | null, span: Span, enabled: boolean) => useChangeDates(project, span, CHANGED_KINDS, enabled);
 /** What changed in the harness's settings on the days the charts show. */
-export function useDayChanges(project: string | null, span: Span, head: Head): DayChanges {
-  const read = changesFor(useChangeDates(project, span, CHANGED_KINDS), head);
+export function useDayChanges(changes: SettingChanges | undefined, failed: boolean, head: Head): DayChanges {
+  const read = changesFor({ data: changes, isError: failed }, head);
   return useMemo(() => typeof read === "string" ? read : changesByDay(read.changes, head.timeZone), [read, head.timeZone]);
 }

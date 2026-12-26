@@ -227,7 +227,7 @@ test("a delayed report link opens beside the slot it was pressed in after focus 
 
   function Desk() {
     useUrlBootstrap();
-    useDeskPlacement("T1", true);
+    useDeskPlacement("T1", false);
     return <>
       <div data-desk-slot="center.top"><MarkdownBody text="D12@2" task={data.tasks[0]!} onFollow={followTask} /></div>
       <div data-desk-slot="right.top"><button type="button">Other pane</button></div>
@@ -260,7 +260,7 @@ test("Open in the overview link preview uses the link's pane", async () => {
 
   function Desk() {
     useUrlBootstrap();
-    useDeskPlacement("T1", true);
+    useDeskPlacement("T1", false);
     const href = new URL("/?task=T1&view=deliverable:D12@2", location.origin);
     return <div data-desk-slot="right.top"><MarkdownBody text={`[Open the design](${href})`} task={data.tasks[0]!} onFollow={followTask} /></div>;
   }
@@ -276,7 +276,7 @@ test("Open in the overview link preview uses the link's pane", async () => {
     const selected = (at: "center.top" | "right.top") =>
       shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1 ?? emptyTabs, at)?.id;
     await waitFor(() => expect(selected("center.top")).toBe("deliverable:D12"));
-    expect(selected("right.top")).toBe("overview");
+    expect(selected("right.top")).toBeUndefined();
   } finally {
     cleanup();
     useDeskTabs.setState(useDeskTabs.getInitialState());

@@ -9,11 +9,16 @@
 @property --layout-right-w { syntax: "*"; inherits: false; }
 @property --layout-mid-min { syntax: "*"; inherits: false; }
 @property --layout-side-min { syntax: "*"; inherits: false; }
-@property --layout-left-max { syntax: "*"; inherits: false; }
 @property --layout-left-track { syntax: "*"; inherits: false; }
-@property --layout-right-room { syntax: "*"; inherits: false; }
+@property --layout-desk-room { syntax: "*"; inherits: false; }
+@property --layout-overview-w { syntax: "*"; inherits: false; }
+@property --layout-overview-track { syntax: "*"; inherits: false; }
+@property --layout-desk-cols { syntax: "*"; inherits: false; }
+@property --layout-side-col { syntax: "*"; inherits: false; }
 @property --layout-right-track { syntax: "*"; inherits: false; }
 @property --layout-cols { syntax: "*"; inherits: false; }
+@property --desk-second { syntax: "*"; inherits: false; }
+@property --desk-side { syntax: "*"; inherits: false; }
 @property --layout-peek-w { syntax: "<length>"; inherits: false; initial-value: 200px; }
 
 @layer components {
@@ -27,44 +32,52 @@
     line-height: var(--text-base--line-height);
   }
 
-  /* The list, the middle and the side column share one rounded outline inset by
-     --layout-gutter: the list on its own pale pane, the other two white. The list and the side column each keep one width; the middle takes the rest. */
-
-  /* One clamp owner shared by the grid (stage = 100%) and the unpinned strip (stage = 100cqi of main). */
-  [data-page][data-inbox="columns"] main#main,
-  [data-inbox] main#main > [data-inbox-side="strip"] {
-    /* A compact stage reserves just the strip. Otherwise leave room to pin without moving the list. */
-    --layout-left-max: calc(var(--layout-stage-w) - var(--layout-side-min) - var(--layout-mid-min));
-    --layout-left-track: clamp(var(--layout-left-min), var(--layout-left-w), var(--layout-left-max));
-    --layout-right-room: calc(var(--layout-stage-w) - var(--layout-left-track) - var(--layout-mid-min));
-    --layout-right-track: clamp(var(--layout-right-min), var(--layout-right-w), var(--layout-right-room));
-  }
-
+  /* The list, the desk's one or two columns and the Overview, inset by --layout-gutter. The list and a pinned Overview
+     each keep one width; the desk takes the rest, in halves until its border is moved. Which of them stand side by side
+     is column-fit.ts's, which also gives the least widths, the strip's and the gutter. */
   [data-page][data-inbox="columns"] main#main {
     container-type: inline-size;
+    /* Default list width leaves the desk room for two columns (374 at 1440). */
+    --layout-left-w: clamp(344px, 26vw, 564px);
+    --layout-overview-w: clamp(280px, 22vw, 360px);
     --layout-stage-w: 100%;
-    /* Default list width gives a narrower window's room to the middle first (544 at 1440, 424 at 1280). */
-    --layout-left-w: clamp(344px, calc(75vw - 536px), 564px);
-    --layout-right-w: clamp(280px, 22vw, 360px);
-    --layout-cols: var(--layout-left-track) minmax(0, 1fr);
+    --layout-mid-min: var(--layout-column-min);
+    --layout-side-min: 0px;
+    --layout-left-track: clamp(var(--layout-left-min), var(--layout-left-w), calc(var(--layout-stage-w) - var(--layout-side-min) - var(--layout-mid-min)));
+    --layout-overview-track: clamp(var(--layout-overview-min), var(--layout-overview-w), calc(var(--layout-stage-w) - var(--layout-left-track) - var(--layout-mid-min)));
+    --layout-cols: var(--layout-left-track) minmax(0, 1fr) var(--layout-desk-cols,) var(--layout-side-col,);
     gap: 0;
     padding: 0;
     padding-inline: var(--layout-gutter);
     grid-template-rows: minmax(0, 1fr);
     grid-template-columns: var(--layout-cols);
   }
-  /* The third column names its own kind; no view or state changes a width. */
-  [data-page][data-inbox="columns"] main#main[data-inbox-side-mode="pinned"] { --layout-cols: var(--layout-left-track) minmax(0, 1fr) var(--layout-right-track); }
+  /* Compact or not, a strip leaves the list as it is; a pinned Overview takes its least width from the list's room. */
+  [data-page][data-inbox="columns"] main#main[data-inbox-overview="strip"] {
+    --layout-side-min: var(--layout-strip-w);
+    --layout-side-col: var(--layout-strip-w);
+    --desk-side: 1;
+  }
+  [data-page][data-inbox="columns"] main#main[data-inbox-overview="pinned"] {
+    --layout-side-min: var(--layout-overview-min);
+    --layout-side-col: var(--layout-overview-track);
+    --desk-side: 1;
+  }
+  /* Two columns keep their room while one of them covers the other, so no other column moves. */
+  [data-page][data-inbox="columns"] main#main[data-desk-two] {
+    --layout-mid-min: calc(2 * var(--layout-column-min));
+  }
+  [data-page][data-inbox="columns"] main#main[data-desk-two="shown"] {
+    --layout-desk-room: calc(var(--layout-stage-w) - var(--layout-left-track) - var(--layout-side-col, 0px));
+    --layout-right-track: clamp(var(--layout-column-min), var(--layout-right-w, calc(var(--layout-desk-room) / 2)), calc(var(--layout-desk-room) - var(--layout-column-min)));
+    --layout-desk-cols: var(--layout-right-track);
+    --desk-second: 1;
+  }
 
   /* The task desk has an outline per pane. The grid tracks and their resize bands share one gutter. */
   [data-page][data-inbox="columns"] main#main[data-inbox-desk] {
-    --desk-gutter: --spacing(2);
-    --desk-gutters: var(--desk-gutter);
-    --layout-stage-w: calc(100% - var(--desk-gutters));
+    --layout-stage-w: calc(100% - var(--desk-gutter) * (1 + var(--desk-second, 0) + var(--desk-side, 0)));
     column-gap: var(--desk-gutter);
-  }
-  [data-page][data-inbox="columns"] main#main[data-inbox-desk]:is([data-inbox-side-mode="strip"], [data-inbox-side-mode="pinned"]:not([data-desk-right-only])) {
-    --desk-gutters: calc(2 * var(--desk-gutter));
   }
   [data-inbox] [data-inbox-col] {
     overflow: clip;
@@ -136,9 +149,6 @@
     transition-timing-function: var(--ease-in-out);
   }
 
-  [data-page][data-inbox="columns"] main#main[data-desk-right-only][data-inbox-side-mode="pinned"] { --layout-cols: var(--layout-left-track) minmax(0, 1fr); }
-  [data-page][data-inbox="columns"] main#main[data-inbox-side-mode="strip"] { --layout-cols: var(--layout-left-track) minmax(0, 1fr) var(--layout-strip-w); }
-
   /* Role: sheet. The list, the middle and the side column are one rounded surface inset from the top, end and bottom
      edges: the list sets its leading corners, the last column its trailing ones, and a hairline parts the columns. */
   [data-inbox] :is([data-inbox-left], [data-inbox-col]) {
@@ -146,20 +156,12 @@
     background: var(--surface);
     margin-block: var(--layout-gutter);
   }
-  /* While unpinned, the right panel slides out to the start side over the middle column while staying clipped at the sheet's end edge. */
+  /* While unpinned, the Overview slides out to the start side over the desk while staying clipped at the strip's end edge. */
   [data-inbox] main#main > [data-inbox-side="strip"] {
-    --layout-stage-w: 100cqi;
-    --layout-left-w: inherit;
-    --layout-right-w: inherit;
-    --layout-mid-min: inherit;
-    --layout-side-min: inherit;
-    --layout-peek-w: var(--layout-right-track);
+    --layout-overview-w: inherit;
+    --layout-peek-w: clamp(var(--layout-overview-min), var(--layout-overview-w), 50cqi);
     z-index: var(--layer-inbox-peek);
     overflow: visible;
-    clip-path: inset(0 0 0 calc(-1 * (var(--layout-peek-w) + var(--layout-strip-w) + --spacing(8))) round 0 var(--radius-surface) var(--radius-surface) 0);
-  }
-  [data-inbox] main#main[data-inbox-desk] > [data-inbox-side="strip"] {
-    --layout-stage-w: calc(100cqi - var(--desk-gutters));
     clip-path: inset(0 0 0 calc(-1 * (var(--layout-peek-w) + var(--layout-strip-w) + --spacing(8))));
   }
 
@@ -174,22 +176,18 @@
       border-inline-end: 1px solid CanvasText;
     }
   }
-  [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {
+  [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-panel]) {
     background: var(--surface);
     border-radius: var(--radius-surface);
     outline: 1px solid var(--line);
     outline-offset: calc(-1 * 1px);
   }
-  [data-inbox] main#main[data-inbox-desk] [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) [data-desk-slot] {
-    border-start-end-radius: 0;
-    border-end-end-radius: 0;
-  }
-  [data-inbox] main#main[data-inbox-desk] [data-desk-right]:has(> [data-inbox-right-panel]:is([data-state="peek"], [data-exiting])) [data-inbox-right-strip] {
+  [data-inbox] main#main[data-inbox-desk] [data-inbox-right]:has(> [data-inbox-right-panel]:is([data-state="peek"], [data-exiting])) [data-inbox-right-strip] {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
   }
   @media (forced-colors: active) {
-    [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {
+    [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-panel]) {
       outline-color: CanvasText;
     }
     [data-inbox] main#main[data-inbox-desk] [data-inbox-left] { border: 0; }
@@ -205,7 +203,7 @@
   [data-inbox] [data-inbox-col-edge="left"] {
     inset-inline: auto calc(var(--layout-gutter) / -2);
   }
-  [data-inbox] [data-inbox-col-edge="right"] {
+  [data-inbox] [data-inbox-col-edge]:not([data-inbox-col-edge="left"]) {
     inset-inline: 0 auto;
     justify-content: flex-start;
   }
@@ -216,7 +214,7 @@
   [data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge="left"] {
     inset-inline: auto calc(-1 * var(--desk-gutter));
   }
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge="right"] {
+  [data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge]:not([data-inbox-col-edge="left"]) {
     inset-inline: calc(-1 * var(--desk-gutter)) auto;
   }
   /* Role: scroll area. Thin, quiet scrollbars in every pane (the thread's own fade scroller keeps its own, and a row
@@ -236,13 +234,12 @@
     z-index: 1;
   }
   /* The open preview and the strip are one surface: the preview meets the strip's edge on the strip's own hairline,
-     the corners where they meet go square, and the preview's shadow falls only away from the strip. Over right.css's
-     rules for the unpinned panel. */
-  [data-inbox] main#main[data-inbox-desk] [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+     the corners where they meet go square, and the preview's shadow falls only away from the strip. */
+  [data-inbox] main#main[data-inbox-desk] [data-inbox-right-panel]:not([data-state="pinned"]) {
     z-index: 0;
-    background: transparent;
     border: 0;
-    border-radius: var(--radius-surface) 0 0 var(--radius-surface);
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
     inset-inline-end: calc(var(--layout-strip-w) - 1px);
     clip-path: inset(calc(-1 * --spacing(8)) 0 calc(-1 * --spacing(8)) calc(-1 * --spacing(8)));
   }
@@ -264,6 +261,6 @@
   overflow: visible;
 }
 /* The desk slot carries `overflow-hidden`. */
-[data-inbox] main#main[data-inbox-desk] :is([data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {
+[data-inbox] main#main[data-inbox-desk] :is([data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-panel]) {
   overflow: clip;
 }

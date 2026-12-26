@@ -236,8 +236,7 @@
       "cost": "金额",
       "time": "时间",
       "questions": "提问",
-      "usage": "使用情况",
-      "perTask": "单任务趋势"
+      "usage": "使用情况"
     },
     "metric": {
       "accepted": "已验收",
@@ -461,7 +460,7 @@
       "rework": "从首次 NG 到最后一次判定所花的金额。一次工作修改多项检查时平均分摊。",
       "changeUnclear": "相对件数差异过小，无法判断变好还是变差。",
       "checkChange": "仅仅变严也会使 OK 减少，因此不标优劣颜色。",
-      "perFinished": "该区间的令牌、运行时间或启动数除以其间验收或中止的任务数。少于10件时淡色显示。",
+      "perFinished": "该区间的启动数除以其间验收或中止的任务数。少于10件时淡色显示。",
       "wastedShare": "目前处于中止、待验收或搁置的任务所用令牌的比例。",
       "fix": "保留结果并修改了一部分。",
       "redo": "重新进行工作并替换了结果。",
@@ -635,7 +634,16 @@
     "gapFrom": "增减为与{{before}}的差",
     "perTaskAverage": "单任务平均",
     "fewerModels": "只显示前几名",
-    "moreModels_other": "再显示 {{count}} 个模型"
+    "moreModels_other": "再显示 {{count}} 个模型",
+    "title": "趋势",
+    "scope": "趋势的统计对象",
+    "all": "全部合计",
+    "perTask": "单个任务",
+    "allNote": "已启动的全部 AI 的合计，含尚未验收的任务",
+    "allNoteDay": "已启动的全部 AI 的合计。大号数字为最近7天的日均值",
+    "runMsNote": "同时运行的时间也累加",
+    "speed": "令牌速度",
+    "speedNote": "运行期间平均每秒输出的令牌数"
   },
   "compare": {
     "role": {
@@ -700,6 +708,8 @@
     },
     "unpriced_other": "金额不含单价不明的 {{count}} 件。",
     "unrecorded_other": "用量记录不完整的 {{count}} 件，实际金额高于显示。",
+    "unpricedRuns_other": "金额不含单价不明的启动 {{count}} 次。",
+    "unrecordedRuns_other": "用量记录不完整的启动 {{count}} 次，实际金额高于显示。",
     "notPlaced": "未在图中显示（已知规模的工作不足10件）：{{models}}",
     "cheaper": "较便宜",
     "dearer": "较贵",

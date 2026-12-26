@@ -4,6 +4,8 @@ import { countedProject, readChangeResults } from './change-result-reads.js';
 import { readCompareChoices, readComparison, runFigures } from './compare.js';
 import { acceptedCosts, modelCosts } from './cost-metrics.js';
 import { perTaskStart } from './per-task-trend.js';
+import { trendStart } from './trend-days.js';
+import { outputSpeed, usageTotals } from './usage-totals.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
 import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
@@ -720,9 +722,9 @@ class ScopedAnalysis {
   }
 
   async modelCost(db: DatabaseSync, root: string, input: AnalysisUsageInput, slices: Slices) {
-    const head = this.head(input);
-    return modelCosts(head, this.launchesIn(head.period, input), await runFigures(db, root, this.facts, this.models),
-      task => this.facts.nodes.get(task)?.title ?? task, slices);
+    const head = this.head(input), figures = await runFigures(db, root, this.facts, this.models);
+    return { ...await modelCosts(head, this.launchesIn(head.period, input), figures, task => this.facts.nodes.get(task)?.title ?? task, slices),
+      totals: await usageTotals(head, this.launchesIn({ from: trendStart(head), to: head.period.to }, input), figures, this.now, slices) };
   }
 
   async selectedCheck(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices) {
@@ -1153,6 +1155,7 @@ class ScopedAnalysis {
     if (!input.value) return counted(null);
     if (input.value === 'cost') return counted(costOf({ unit, runs }));
     if (input.value === 'calls') return counted(runs.reduce((sum, run) => sum + this.calls(run, input.by, input.key), 0));
+    if (input.value === 'outputSpeed') return counted(outputSpeed(runs, this.now));
     const counts = this.useCounts(items);
     const values: Record<string, number> = {
       launches: counts.launches, runMs: counts.runMs, newConversations: counts.newConversations,

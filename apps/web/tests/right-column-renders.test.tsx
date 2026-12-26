@@ -237,7 +237,7 @@ test("what arrived while a phone showed History is unread in Overview, folded an
   const phone = (open: boolean) => (
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
-        <TooltipProvider><PhoneDetails task={store.getState().tasks[0]!} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} /></TooltipProvider>
+        <TooltipProvider><PhoneDetails task={store.getState().tasks[0]!} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} head={null} /></TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>
   );
@@ -403,7 +403,7 @@ test("phone Overview keeps its cards while the task open gets its first check, a
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={store.getState().tasks.find((item) => item.id === id)!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === id)!} open panel={null} onChange={() => {}} head={document.body} foldFlow={createRef<HTMLDivElement>()} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>
@@ -450,7 +450,7 @@ test("phone details builds a folded section's rows only once it is unfolded, and
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} />
+          <PhoneDetails task={task} open={open} panel={null} onChange={() => {}} head={document.body} foldFlow={foldFlow} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>
@@ -490,7 +490,7 @@ test("phone Overview draws its cards together once every read is here, and what 
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={store.getState().tasks.find((item) => item.id === "T1")!} open panel={null} onChange={() => {}} foldFlow={createRef<HTMLDivElement>()} />
+          <PhoneDetails task={store.getState().tasks.find((item) => item.id === "T1")!} open panel={null} onChange={() => {}} head={document.body} foldFlow={createRef<HTMLDivElement>()} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>,

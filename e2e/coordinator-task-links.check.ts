@@ -127,11 +127,9 @@ for (const screen of [
     await expect(page.locator('[data-inbox-tab="context"][data-active]')).toBeVisible();
 
     if (screen.phone) {
-      // The context stands in a panel over the task's sheet, and folding it leaves both; the list then opens the task itself.
-      await page.locator('[data-phone-panel-close]:visible').tap();
-      await expect(reader(page)).toHaveCount(0);
-      await page.getByRole('button', { name: /^Other tasks/ }).tap();
-      await page.locator('[data-inbox-task-list] [data-read="T11"]').tap();
+      // The context stands in a panel over the task's sheet; History in its row goes to the task itself.
+      await page.locator('[data-viewer-dock-sheet][data-open] [data-reader-entry="task"]').tap();
+      await expect(page.locator('[data-phone-panel]')).toHaveCount(0);
       await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
       await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
     }

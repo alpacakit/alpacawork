@@ -258,8 +258,7 @@
       "cost": "Coste",
       "time": "Tiempo",
       "questions": "Preguntas",
-      "usage": "Uso",
-      "perTask": "Evolución por tarea"
+      "usage": "Uso"
     },
     "metric": {
       "accepted": "Aceptadas",
@@ -483,7 +482,7 @@
       "rework": "Lo gastado desde el primer NG hasta el último veredicto, repartido por igual si un trabajo corrigió varias comprobaciones.",
       "changeUnclear": "La diferencia es demasiado pequeña para el número de casos y no indica mejora ni empeoramiento.",
       "checkChange": "Hacerla más estricta ya reduce los OK, por lo que no lleva color de mejora o empeoramiento.",
-      "perFinished": "Tokens, tiempo o arranques del intervalo divididos entre las tareas aceptadas o detenidas en él. Atenuado con menos de 10 tareas.",
+      "perFinished": "Arranques del intervalo divididos entre las tareas aceptadas o detenidas en él. Atenuado con menos de 10 tareas.",
       "wastedShare": "Proporción de tokens usados en tareas ahora detenidas, por revisar o en pausa.",
       "fix": "Se conservó el resultado y se corrigió una parte.",
       "redo": "Se repitió el trabajo y se reemplazó el resultado.",
@@ -679,7 +678,16 @@
     "fewerModels": "Mostrar solo los principales",
     "moreModels_one": "Mostrar {{count}} modelo más",
     "moreModels_many": "Mostrar {{count}} modelos más",
-    "moreModels_other": "Mostrar {{count}} modelos más"
+    "moreModels_other": "Mostrar {{count}} modelos más",
+    "title": "Evolución",
+    "scope": "Qué cuenta la evolución",
+    "all": "Total",
+    "perTask": "Por tarea",
+    "allNote": "Total de todas las IA iniciadas, incluidas las tareas aún no aceptadas",
+    "allNoteDay": "Total de todas las IA iniciadas. Las cifras grandes son la media diaria de los últimos 7 días",
+    "runMsNote": "Suma las IA que trabajaron a la vez",
+    "speed": "Velocidad de tokens",
+    "speedNote": "Tokens de salida por segundo de ejecución"
   },
   "compare": {
     "role": {
@@ -756,6 +764,12 @@
     "unrecorded_one": "En {{count}} con registro de uso incompleto, el coste real es mayor.",
     "unrecorded_many": "En {{count}} con registro de uso incompleto, el coste real es mayor.",
     "unrecorded_other": "En {{count}} con registro de uso incompleto, el coste real es mayor.",
+    "unpricedRuns_one": "El coste no incluye {{count}} arranque sin precio conocido.",
+    "unpricedRuns_many": "El coste no incluye {{count}} arranques sin precio conocido.",
+    "unpricedRuns_other": "El coste no incluye {{count}} arranques sin precio conocido.",
+    "unrecordedRuns_one": "En {{count}} arranque con registro de uso incompleto, el coste real es mayor.",
+    "unrecordedRuns_many": "En {{count}} arranques con registro de uso incompleto, el coste real es mayor.",
+    "unrecordedRuns_other": "En {{count}} arranques con registro de uso incompleto, el coste real es mayor.",
     "notPlaced": "Fuera del gráfico (menos de 10 tareas de tamaño conocido): {{models}}",
     "cheaper": "barato",
     "dearer": "caro",

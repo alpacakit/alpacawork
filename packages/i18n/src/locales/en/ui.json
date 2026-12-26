@@ -539,7 +539,8 @@
       "scope": {
         "task": "This task"
       },
-      "wholeApp": "Whole app"
+      "wholeApp": "Whole app",
+      "opened": "Open tabs"
     },
     "page": {
       "stats": "Stats",
@@ -553,7 +554,8 @@
     "chatHeightEdge": "Resize the conversation's height",
     "columnEdge": {
       "left": "Resize the list",
-      "right": "Resize the overview"
+      "right": "Resize the right column",
+      "overview": "Resize the overview"
     },
     "widgets": {
       "card": {
@@ -582,12 +584,21 @@
     "side": "Overview",
     "history": "History",
     "unread": "Unread",
-    "nothingChosen": "No task selected",
     "none": "None",
     "emptyTitle": "Select a task to view its history",
     "onlyThisTask": {
       "label": "This task",
       "hint": "Show only this task and the tasks below it"
+    },
+    "strip": {
+      "failed": "Failed {{n}}",
+      "turn": "Waiting for you {{n}}",
+      "waitsFor": "Waiting for {{n}} to finish",
+      "failedRuns": "Failed runs {{n}}",
+      "running": "Running {{n}}",
+      "unread": "Unread {{n}}",
+      "unreadBefore": "Unread from earlier days",
+      "fresh": "New {{n}}"
     }
   }
 }

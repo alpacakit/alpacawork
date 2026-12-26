@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, type ComponentProps, type R
 import { create } from "zustand";
 import type { AnalysisListOrder } from "@alpacawork/contract/analysis-place";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Seg } from "@/components/ui/tabs";
 
 /**
  * What the analysis keeps of a tab or a detail while the page lives and the URL does not say: the order of a table, the
@@ -31,6 +32,12 @@ export function KeptDisclosure({ name, ...props }: { name: string } & Omit<Compo
   const [open, setOpen] = useKept(`unfolded:${name}`, false);
   return <Disclosure className="border-t border-line" rowClassName="[--hang:0px] min-h-9 text-sm hover:bg-hover narrow:min-h-11" bodyClassName="min-w-0 pt-2 pb-5"
     {...props} open={open} onOpenChange={setOpen} />;
+}
+
+/** A choice kept under `name` as its buttons: it reads the choice as it is now, whatever the part it stands in still shows. */
+export function KeptSeg<T extends string>({ name, first, ...props }: { name: string; first: T } & Omit<ComponentProps<typeof Seg<T>>, "value" | "onChange">) {
+  const [value, setValue] = useKept<T>(name, first);
+  return <Seg {...props} value={value} onChange={setValue} />;
 }
 
 /** The order and the search of a detail's list of tasks; no `order` is the order it comes in, `text` as it is searched for. */
