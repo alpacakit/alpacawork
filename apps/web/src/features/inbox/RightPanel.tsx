@@ -1,4 +1,4 @@
-import { FreshBadge, NewDot } from "@/components/ui/new-mark";
+import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
@@ -471,10 +471,19 @@ function newSince(before: string, now: string): string[] {
   return now.split(ITEM_SEP).filter((line) => line && !known.has(line));
 }
 
+/** The arrival that opening a tab reads. */
+function arrivalKey(ref: TabRef): string | undefined {
+  switch (ref.kind) {
+    case "checklist": return ref.itemId && `checklist|${ref.itemId}`;
+    case "deliverable": return `artifacts|${ref.deliverableId}`;
+    case "file": return `artifacts|${ref.path}`;
+  }
+}
+
 /**
  * One arrival rule for every card:
  * - The first signature seen for a task and card is the baseline.
- * - While the column shows, records new since the baseline get the dot and the new pill until another task opens.
+ * - While the column shows, records new since the baseline are unread until each is opened, or another task is.
  * - While they are out of sight, the way back to them (the strip's button, a phone's Overview) says how many there are.
  */
 export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: boolean) {
@@ -502,6 +511,14 @@ export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpe
   }, [task, widgets, columnOpen, seen, markSeen]);
 
   const taskId = task?.id;
+  const { value: opened } = useVisibleTaskTab(arrival?.task === taskId ? taskId : undefined, (ref) => {
+    const key = arrivalKey(ref);
+    return key && arrival?.keys.has(key) ? key : undefined;
+  });
+  useEffect(() => {
+    if (opened) setArrival((prev) => prev && { ...prev, keys: new Set([...prev.keys].filter((key) => key !== opened)) });
+  }, [opened]);
+
   const fresh = useCallback(
     (key: InboxSectionKey) => {
       const card = widgets.find((w) => w.key === key);
@@ -519,12 +536,6 @@ export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpe
 }
 
 export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
-
-/** New-arrival pill for rows with records the user has yet to see. */
-function FreshMark() {
-  const { t } = useTranslation("ui");
-  return <FreshBadge>{t("inbox.newBadge")}</FreshBadge>;
-}
 
 /** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
 export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: OverviewPlacement }) {
@@ -929,8 +940,9 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
   };
 
   const moreCount = card.rest.length;
-  const restFresh = card.rest.some((item) => arrived(card.key, item.key));
-  const foldedFresh = card.folded.some((item) => arrived(card.key, item.key));
+  const unread = (key: string) => arrived(card.key, key);
+  const restFresh = card.rest.some((item) => unread(item.key));
+  const foldedFresh = card.folded.some((item) => unread(item.key));
 
   const flatList = (
     <>
@@ -979,11 +991,13 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
       hasOlderTurns={hasOlderTurns}
       onLoadOlder={loadOlderTurns}
       loadingOlder={loadingOlderTurns}
+      unread={unread}
       onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
     />
   );
   return (
-    <PhoneSection card={card} label={label} action={<CheckCatalogButton taskId={taskId} />}>
+    <PhoneSection card={card} label={label} unread={[...card.rows, ...card.rest, ...card.folded].flatMap(({ key }) => unread(key) ? key : [])}
+      action={<CheckCatalogButton taskId={taskId} />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {turnList || flatList}
     </PhoneSection>
@@ -1015,7 +1029,7 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
   const moreCount = !artifactFiles ? card.rest.length : filesBeyondRows(card, artifactFiles.shelves);
   const restFresh = card.rest.some((item) => arrived(card.key, item.key));
 
-  const arrivedForFile = useCallback((name: string) => arrived(card.key, name), [arrived, card.key]);
+  const arrivedHere = useCallback((key: string) => arrived(card.key, key), [arrived, card.key]);
   const onOpenFile = useCallback((path: string) => openInboxFile(taskId, path), [taskId]);
 
   const row = (item: Item) => {
@@ -1036,20 +1050,23 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
     return null;
   };
 
+  // A deliverable stands in every turn that added a version; what is unread is its newest.
+  const entryFresh = ({ item, version }: { item: DeliverableSummary; version?: TurnVersion }) =>
+    arrivedHere(item.id) && (!version || !item.turnVersions?.some(({ number }) => number > version.number));
   const turnRow = (entry: { item: DeliverableSummary; version?: TurnVersion }) => (
     <DeliverableEntityRow
       key={entry.item.id + "@" + (entry.version?.number ?? "latest")}
       taskId={taskId}
       item={entry.item}
       version={entry.version}
-      fresh={arrived(card.key, entry.item.id)}
+      fresh={entryFresh(entry)}
     />
   );
 
   return (
-    <PhoneSection card={card} label={label} count={card.count}>
+    <PhoneSection card={card} label={label} count={card.count} unread={[...card.rows, ...card.rest].flatMap(({ key }) => arrivedHere(key) ? key : [])}>
       {hasDeliverableEntities ? (
-        <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} />
+        <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} fresh={entryFresh} />
       ) : artifactFiles && moreCount > 0 ? (
         <>
           <DisclosureBody open={!moreOpen}>
@@ -1060,7 +1077,7 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
           <DisclosureBody open={moreOpen} release>
             <ArtifactsScanList
               {...artifactFiles}
-              arrived={arrivedForFile}
+              arrived={arrivedHere}
               onOpenFile={onOpenFile}
             />
           </DisclosureBody>
@@ -1089,10 +1106,10 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
       )}
       {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
         // Another kind of thing than the rows above, not more of them: it stands a step apart, its name over what it opens.
-        <OtherFiles count={otherFilesCount} className="mt-2" bodyClassName="pt-1">
+        <OtherFiles count={otherFilesCount} fresh={[...artifactFiles.shelves.folder, ...artifactFiles.shelves.work].some((file) => arrivedHere(file.name))} className="mt-2" bodyClassName="pt-1">
           <ArtifactsScanList
             {...artifactFiles}
-            arrived={arrivedForFile}
+            arrived={arrivedHere}
             onOpenFile={onOpenFile}
           />
         </OtherFiles>
@@ -1167,8 +1184,7 @@ function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fr
         data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
         onClick={open} className={cn("flex min-w-0 cursor-pointer gap-2 text-left", sentence ? "items-start" : "items-center")}>
         <span className={sentence ? FIRST_LINE_MARK : "lead"}>{mark}</span>
-        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", dropped && "line-through opacity-60", !active && fresh && "font-medium")}>{name}</span>
-        {fresh && <FreshMark />}
+        <span data-widget-row-title dir="auto" className={cn("min-w-0 flex-1", sentence ? "line-clamp-2 wrap-anywhere" : "truncate", readInk(fresh || active), dropped && "line-through")}>{fresh && <UnreadWord />}{name}</span>
         {end}
       </button>
     </li>
@@ -1205,7 +1221,7 @@ const ListWidgetCard = memo(function ListWidgetCard({ card, label }: { card: Wid
 });
 /**
  * Calm, scannable file index for the right column.
- * Uses the exact same quiet FreshMark as Checklist and Runs; clicking opens the file in a wide center tab.
+ * An unread file reads as every unread row does (readInk); clicking opens the file in a wide center tab.
  */
 function ArtifactsScanList({
   task,
@@ -1268,7 +1284,7 @@ function ArtifactsScanList({
                 file={file}
                 title={
                   <>
-                    <span className="text-muted">{folderOf(relative(file.name))}</span>
+                    <span className="font-normal text-soft">{folderOf(relative(file.name))}</span>
                     {baseName(file.name)}
                   </>
                 }
@@ -1320,13 +1336,13 @@ function ScanFileRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1">
-          <span data-widget-row-title className={cn("min-w-0 truncate text-ink", !active && fresh && "font-medium")}>
+          <span data-widget-row-title className={cn("min-w-0 truncate", readInk(fresh || active))}>
+            {fresh && <UnreadWord />}
             {title}
           </span>
         </span>
       </span>
       <span className="flex flex-none flex-col items-end gap-0.5">
-        {fresh && <FreshMark />}
         <span data-widget-meta className="tabular-nums">{formatLogTime(file.at, i18n.language)}</span>
       </span>
     </button>
@@ -1461,7 +1477,10 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
  * On a phone a card with a gist stands folded to it: pressed anywhere it unfolds in place to what it lists, and its
  * heading folds it back.
  */
-function PhoneSection({ card, label, count, action, children }: Pick<SectionProps, "card" | "label" | "count" | "action" | "children">) {
+function PhoneSection({ card, label, count, unread, action, children }: Pick<SectionProps, "card" | "label" | "count" | "action" | "children"> & {
+  /** The keys of its unread records, for a card that tells them from the read ones. */
+  unread?: readonly string[];
+}) {
   const [open, setOpen] = useState(false);
   const { gist } = card;
   if (!gist) {
@@ -1479,11 +1498,12 @@ function PhoneSection({ card, label, count, action, children }: Pick<SectionProp
         label={label}
         count={count}
         figure={<GistFigure gist={gist} hidden={open} />}
+        fresh={!open && unread?.some((key) => !gist.lines.some(({ item }) => item.key === key))}
         fold={{ open, toggle: () => setOpen((prev) => !prev) }}
         action={action}
       />
       <DisclosureBody open={!open}>
-        <GistBody gist={gist} />
+        <GistBody gist={gist} unread={unread} />
       </DisclosureBody>
       <DisclosureBody open={open}>
         <div className="flex flex-col">{children}</div>
@@ -1492,12 +1512,14 @@ function PhoneSection({ card, label, count, action, children }: Pick<SectionProp
   );
 }
 
-function Caption({ icon, label, count, figure, end, fold, action }: {
+function Caption({ icon, label, count, figure, fresh, end, fold, action }: {
   icon: IconName;
   label: string;
   count?: ReactNode;
   /** Said before the count while the card is folded. */
   figure?: ReactNode;
+  /** It is folded over an unread record that it does not name. */
+  fresh?: boolean;
   end?: ReactNode;
   /** The heading's words are the button that folds and unfolds its card. */
   fold?: { open: boolean; toggle: () => void };
@@ -1510,6 +1532,7 @@ function Caption({ icon, label, count, figure, end, fold, action }: {
       {/* As on a computer's cards, figures that do not fit after the name stand under it whole. */}
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
         <span className="min-w-0 max-w-full flex-auto truncate text-sm font-semibold text-ink">{label}</span>
+        {fresh && <NewDot aria-hidden="true" />}
         {figure}
         {count !== undefined && <span data-widget-caption-count className="max-w-full flex-none tabular-nums">{count}</span>}
       </span>
@@ -1563,11 +1586,11 @@ function GistFigure({ gist, hidden }: { gist: Gist; hidden: boolean }) {
 }
 
 /** A folded card under its heading: how its records divide, then the records it names. */
-function GistBody({ gist }: { gist: Gist }) {
+function GistBody({ gist, unread }: { gist: Gist; unread?: readonly string[] }) {
   return (
     <div data-widget-gist className="flex flex-col">
       {gist.bar && <ShareBar parts={gist.bar} />}
-      {gist.lines.map((line) => <GistLine key={line.item.key} item={line.item} quiet={line.quiet} />)}
+      {gist.lines.map((line) => <GistLine key={line.item.key} item={line.item} quiet={line.quiet} fresh={unread?.includes(line.item.key)} />)}
     </div>
   );
 }
@@ -1616,12 +1639,12 @@ function useRecordLine(item: Item, quiet: boolean, timeText: (iso: string, local
 }
 
 /** One record a folded card names: its mark under the heading's icon, its name on one line, and what ends the line. */
-function GistLine({ item, quiet }: Line) {
+function GistLine({ item, quiet, fresh }: Line & { fresh?: boolean }) {
   const { mark, name, end } = useRecordLine(item, quiet, formatLogTime);
   return (
     <div data-widget-gist-line data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-2">
       <span className="lead">{mark}</span>
-      <span dir="auto" className="min-w-0 flex-1 truncate">{name}</span>
+      <span dir="auto" className={cn("min-w-0 flex-1 truncate", fresh !== undefined && readInk(fresh))}>{fresh && <UnreadWord />}{name}</span>
       {end}
     </div>
   );
@@ -1709,11 +1732,12 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
             <span
               data-widget-row-title
               className={cn(
-                "min-w-0 flex-1 truncate text-ink",
-                item.dropped_at && "line-through opacity-60",
-                !active && fresh && "font-medium",
+                "min-w-0 flex-1 truncate",
+                readInk(fresh || active),
+                item.dropped_at && "line-through",
               )}
             >
+              {fresh && <UnreadWord />}
               {item.name}
             </span>
             {at && (
@@ -1807,15 +1831,14 @@ function CheckRow({
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-start gap-1">
-            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere text-ink", !active && fresh && "font-medium")}>{item.text}</span>
+            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere", readInk(fresh || active))}>{fresh && <UnreadWord />}{item.text}</span>
           </span>
-          {(item.path || trail || subjectLabel || fresh) && (
+          {(item.path || trail || subjectLabel) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">
               <CheckFolderTag path={item.path} />
               {trail && <span className={cn("flex-none", item.status === "ng" && "text-(--sent-back)")}>{trail}</span>}
               {trail && subjectLabel && <span aria-hidden className="flex-none">·</span>}
               {subjectLabel && <span className="min-w-0 truncate text-soft">{subjectLabel}</span>}
-              {fresh && <FreshMark />}
             </span>
           )}
         </span>

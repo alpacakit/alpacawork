@@ -22,7 +22,7 @@ import { TrendTab } from "./TrendTab";
 import type { CoreTasksView, CostTasksView, ReworkTasksView } from "./contract";
 import { useCore, useRework, useTasksCost } from "./data";
 import { daysBetween, shortSpan, spanLabel } from "./format";
-import { KeptIn, useKeptScroll } from "./kept";
+import { KeptIn, useHeldPress, useKeptScroll } from "./kept";
 import { AnalysisLiveProvider } from "./live";
 import { openLayer, showFace } from "./open";
 import { PointerTip, ReadPart, useReadSet } from "./parts";
@@ -47,6 +47,7 @@ function AnalysisBody({ place, mode }: Props) {
   const span = place.span;
   const tab = place.tab ?? ANALYSIS_TABS[0], filters = place.filters ?? NO_FILTERS;
   const head = useCore(project, span).data?.head;
+  useHeldPress(root);
   useKeptScroll(root, [tab, filters.change].filter(Boolean).join(":"));
   const days = head?.period ?? null;
   const length = days ? daysBetween(days.from, days.to) : 0;

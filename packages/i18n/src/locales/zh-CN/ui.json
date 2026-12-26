@@ -491,7 +491,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "新内容",
     "tabs": {
       "closeTab": "关闭",
       "rightLabel": "右侧标签",
@@ -523,8 +522,8 @@
       "scope": {
         "task": "此任务"
       },
-      "opened": "已打开的标签页",
-      "wholeApp": "整个应用"
+      "wholeApp": "整个应用",
+      "opened": "已打开的标签页"
     },
     "page": {
       "stats": "统计",
@@ -567,6 +566,7 @@
     },
     "side": "概览",
     "history": "历史",
+    "unread": "未读",
     "none": "无",
     "emptyTitle": "选择任务以查看历史记录",
     "onlyThisTask": {

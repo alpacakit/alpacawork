@@ -504,7 +504,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "New",
     "tabs": {
       "closeTab": "Close",
       "rightLabel": "Right tabs",
@@ -540,8 +539,8 @@
       "scope": {
         "task": "This task"
       },
-      "opened": "Open tabs",
-      "wholeApp": "Whole app"
+      "wholeApp": "Whole app",
+      "opened": "Open tabs"
     },
     "page": {
       "stats": "Stats",
@@ -584,6 +583,7 @@
     },
     "side": "Overview",
     "history": "History",
+    "unread": "Unread",
     "none": "None",
     "emptyTitle": "Select a task to view its history",
     "onlyThisTask": {

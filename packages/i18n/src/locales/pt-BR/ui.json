@@ -517,7 +517,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "Novo",
     "tabs": {
       "closeTab": "Fechar",
       "rightLabel": "Abas da direita",
@@ -557,8 +556,8 @@
       "scope": {
         "task": "Esta tarefa"
       },
-      "opened": "Abas abertas",
-      "wholeApp": "Todo o aplicativo"
+      "wholeApp": "Todo o aplicativo",
+      "opened": "Abas abertas"
     },
     "page": {
       "stats": "Estatísticas",
@@ -601,6 +600,7 @@
     },
     "side": "Resumo",
     "history": "Histórico",
+    "unread": "Não lido",
     "none": "Nenhuma",
     "emptyTitle": "Selecione uma tarefa para ver o histórico",
     "onlyThisTask": {

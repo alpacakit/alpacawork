@@ -12,7 +12,7 @@ import { useHistoryArrival } from "./history-arrival";
 import { PhoneItemPanels } from "./PhoneItemPanels";
 import { PhoneTabRow, type PhoneView } from "./PhoneTabRow";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
-import { cardLabel, stripButtonLabel, useArrivals } from "./RightPanel";
+import { cardLabel, stripButtonLabel } from "./RightPanel";
 import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
 import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
@@ -58,7 +58,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
-  const { data, read } = useTaskOverview(task);
+  const { data, read, overview } = useTaskOverview(task, open && !panel);
   const { widgets, checklist } = read.content;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
@@ -67,11 +67,10 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
   }, [open, task.id, visitedFor]);
 
   const describe = useTabPresentation(task.id, checklist, data.deliverables, data.deliverableEntities);
-  const arrivals = useArrivals(read.complete ? task : undefined, widgets, open && !panel);
   const root = useWorkspaceInfo(info => info.root);
   const row = {
     task: task.id, describe,
-    fresh: widgets.reduce((n, card) => n + arrivals.fresh(card.key), 0),
+    fresh: overview.busy ? 0 : widgets.reduce((n, card) => n + overview.fresh(card.key), 0),
     historyHasNew: useHistoryArrival(task.id, !open && !panel, useTaskHistory(root, task.id)),
     onView: (view: PhoneView) => {
       if (panel || (view === "overview") !== open) onChange(view === "overview");
@@ -146,7 +145,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
     )} />{reading}</>, head)}
     <PhoneItemPanels key={task.id} data={data} tab={panel} row={row} />
     {visited && <div data-phone-fold-view hidden={!open}>
-      <TaskOverviewView read={read} arrived={arrivals.arrived} phone foldFlow={foldFlow} />
+      <TaskOverviewView overview={overview} phone foldFlow={foldFlow} />
     </div>}
   </div>;
 }

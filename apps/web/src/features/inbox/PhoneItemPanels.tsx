@@ -5,14 +5,15 @@ import { Button } from "@/components/ui/button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
-import { storedReaderTask, useViewStore } from "@/state/view-store";
+import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
-import { tabAddress, type InboxTab } from "./tab-kinds";
+import { tabAddress, type FaceDeskKind, type InboxTab } from "./tab-kinds";
 import { PhoneTabRow } from "./PhoneTabRow";
 import { activatePhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
@@ -106,7 +107,7 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
 }
 
 /**
- * Change History's bottom-docked detail sheet and scrollable tab rail with `+N` overflow buttons,
+ * The bottom-docked sheet of what is opened over a face, and its scrollable tab rail with `+N` overflow buttons,
  * keyboard arrow navigation and 44px touch targets.
  */
 export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
@@ -125,7 +126,8 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   activeTab: T | null;
   tabListLabel: string;
   renderTitle: (id: string, tab: T) => ReactNode;
-  dismissLabel: string;
+  /** Where putting it away leads; without one the button is its arrow alone. */
+  dismissLabel?: string;
   onDismiss: () => void;
   onSelect: (tab: T) => void;
   onClose: (tab: T) => void;
@@ -137,6 +139,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   }) => ReactNode;
   renderBody: (tab: T) => ReactNode;
 }) {
+  const { t } = useTranslation("reader");
   const selected = activeTab ? tabs.findIndex((item) => item.id === activeTab.id) : -1;
   const bar = useRef<HTMLDivElement>(null);
   const [hiddenTabs, setHiddenTabs] = useState({ start: 0, end: 0 });
@@ -215,7 +218,8 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     <PhonePanel id={id} shown={activeTab} labelledBy={selected >= 0 ? tabDomId(selected) : undefined} onDismiss={onDismiss}
       head={activeTab && <div data-viewer-dock-head>
         {renderTitle(`${id}-title`, activeTab)}
-        <Button variant="quiet" data-phone-panel-close className="-me-2 flex-none touch-target" aria-label={dismissLabel} onClick={onDismiss}>
+        <Button variant="quiet" size={dismissLabel ? "default" : "icon"} data-phone-panel-close className={cn("-me-2 flex-none", dismissLabel && "touch-target")}
+          aria-label={dismissLabel ?? t("viewer.collapsePanel")} title={dismissLabel ? undefined : t("viewer.collapsePanel")} onClick={onDismiss}>
           {dismissLabel}
           <Icon name="down" />
         </Button>
@@ -291,18 +295,19 @@ function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: num
   </button>;
 }
 
-/** Change History's way back to the tabs its panel left. A task's stand in its own row (PhoneTabRow). */
+/** A face's way back to the tabs its panel left. A task's stand in its own row (PhoneTabRow). */
 export function ReopenPhoneTabs() {
   const task = useViewStore(storedReaderTask);
-  const changes = useViewStore((state) => state.changes);
-  const open = usePhoneTabs(state => state.tasks.changes);
-  return !task && changes && !changes.view && open ? <KeptTabsButton tab={open.active} count={open.tabs.length} /> : null;
+  const face = useViewStore(faceOf);
+  const covered = useViewStore((state) => !!state.beside || !!state.automation);
+  const open = usePhoneTabs(state => face === "use" ? undefined : state.tasks[face]);
+  return !task && face !== "use" && !covered && open ? <KeptTabsButton face={face} tab={open.active} count={open.tabs.length} /> : null;
 }
 
-function KeptTabsButton({ tab, count }: { tab: InboxTab; count: number }) {
+function KeptTabsButton({ face, tab, count }: { face: FaceDeskKind; tab: InboxTab; count: number }) {
   const { t, i18n } = useTranslation("ui");
   const { deliverables, deliverableEntities } = useOpenTaskCore();
-  const { name, icon } = usePresentedTab(tab, useTabPresentation("changes", undefined, deliverables, deliverableEntities));
+  const { name, icon } = usePresentedTab(tab, useTabPresentation(face, undefined, deliverables, deliverableEntities));
   const label = t("inbox.tabs.reopen", { name, count });
   return (
     <button
@@ -312,7 +317,7 @@ function KeptTabsButton({ tab, count }: { tab: InboxTab; count: number }) {
       className="focus-inset touch-target-y whitespace-nowrap [--frame-line:1px]"
       aria-label={label}
       title={label}
-      onClick={() => activatePhoneTab("changes", tab.id)}
+      onClick={() => activatePhoneTab(face, tab.id)}
     >
       <Icon name={icon} aria-hidden="true" />
       <span data-phone-tabs-reopen-name className="min-w-0 cap-truncate">{name}</span>

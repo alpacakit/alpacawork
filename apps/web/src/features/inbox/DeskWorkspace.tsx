@@ -13,8 +13,8 @@ import { DeskColumn } from "./DeskColumn";
 import { TuckedTabs } from "./TuckedTabs";
 import { useDeskTabControls } from "./DeskTabControls";
 import { drawnDesk, emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
-import { activateDeskTab, closeDeskTab, deskModel, isFaceDesk, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
-import { isFixedKind, type Column, type Slot } from "./tab-kinds";
+import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
+import { isFaceDeskKind, isFixedKind, type Column, type Slot } from "./tab-kinds";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
 import { ColumnSlot } from "./column";
@@ -281,7 +281,7 @@ const DeskSlot = memo(function DeskSlot({
       <OpenItemTabs task={desk} {...words} entries={stableEntries} selected={active.id}
         historyHasNew={historyHasNew} activate={activate} close={close} />
       <TuckedTabs entries={stableEntries.filter(entry => tucked.includes(entry.id))} describe={describe} activate={activate} />
-      {!isFaceDesk(desk) && <AddTab task={desk} at={at} />}
+      {!isFaceDeskKind(desk) && <AddTab task={desk} at={at} />}
       <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center", HEAD_MARK_GAP)}>
         {badge}
         <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}

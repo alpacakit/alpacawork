@@ -517,7 +517,6 @@
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"
     },
-    "newBadge": "Nuevo",
     "tabs": {
       "closeTab": "Cerrar",
       "rightLabel": "Pestañas de la derecha",
@@ -557,8 +556,8 @@
       "scope": {
         "task": "Esta tarea"
       },
-      "opened": "Pestañas abiertas",
-      "wholeApp": "Toda la aplicación"
+      "wholeApp": "Toda la aplicación",
+      "opened": "Pestañas abiertas"
     },
     "page": {
       "stats": "Estadísticas",
@@ -601,6 +600,7 @@
     },
     "side": "Resumen",
     "history": "Historial",
+    "unread": "Sin leer",
     "none": "Ninguna",
     "emptyTitle": "Selecciona una tarea para ver su historial",
     "onlyThisTask": {
