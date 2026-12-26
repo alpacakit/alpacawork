@@ -110,13 +110,13 @@ test("a tour follows what its request made, stays where it is meanwhile, and is 
 });
 
 test("the features are offered once a first guide is read to its end, not after one closed by hand", () => {
-  const swiped = { stage: "started", at: 1, seen: ["phone-grip", "phone-swipe"] } as const;
+  // A phone's is over at its last step: its swipe, with notifications already on.
+  const swiped = advanceGuide(facts({ guide: "phone", stage: { ...started, cursor: "phone-grip", seen: ["phone-grip", "phone-swipe"] }, pushOff: false })).next;
+  expect(swiped).toEqual({ stage: "done", read: true });
   expect([firstGuideRead({ stage: "done", read: true }, null), firstGuideRead(null, swiped)]).toEqual([true, true]);
   expect([firstGuideRead({ stage: "done" }, { stage: "done" }), firstGuideRead(null, null), firstGuideRead(started, null)]).toEqual([false, false, false]);
 });
 
-test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
-  if (!i18n.isInitialized) startI18n();
 test("a tour whose reply changed nothing offers to finish instead of waiting on, and finishing ends it", () => {
   const sent = { guide: "policy", sent: true, stage: { ...started, cursor: "policy-wait", seen: ["policy-ask", "policy-send"] } } as const;
   const waiting = advanceGuide(facts(sent)).entry!;
@@ -127,6 +127,8 @@ test("a tour whose reply changed nothing offers to finish instead of waiting on,
   expect(advanceGuide(finished).next).toEqual({ stage: "done", read: true });
 });
 
+test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
+  if (!i18n.isInitialized) startI18n();
   const said = (open: "question" | "result") => {
     const { entry } = step("phone-swipe", { guide: "phone", open });
     const { container, unmount } = render(<I18nextProvider i18n={i18n}><PhoneSwipePicture answer={entry!.picture!(facts({ open }))} /></I18nextProvider>);

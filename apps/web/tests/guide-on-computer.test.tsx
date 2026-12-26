@@ -1,14 +1,16 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { GuideHost } from "../src/features/guide/GuideHost";
+import { stepsLeft } from "../src/features/guide/guide-definition";
 import { guideStages } from "../src/features/guide/guide-state";
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
+import { SERVED, setConversationState } from "./conversation-fixture";
 import { TestWorkspace } from "./fixtures";
 
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => guideStages.computer.set(null)); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { guideStages.computer.set(null); guideStages.phone.set(null); }); });
 
 test("at a phone's width the guide shows no balloon and keeps its stage for a computer; the welcome says where it is shown", () => {
   const original = window.matchMedia;
@@ -21,4 +23,16 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   expect(document.querySelector("[data-guide-balloon]")).toBeNull();
   expect(document.querySelector("[data-guide-elsewhere]")).not.toBeNull();
   expect(guideStages.computer.get()).toEqual(going);
+});
+
+test("a phone's guide whose every step has been read is stored as read", { timeout: 20_000 }, async () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
+  // The balloon is loaded on first use.
+  await import("../src/features/guide/Guide");
+  // As Next on the last step leaves it.
+  guideStages.phone.set({ stage: "started", at: 1, seen: stepsLeft("phone", []).map(step => step.id) });
+  render(<TestWorkspace><GuideHost /></TestWorkspace>);
+  act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
+  await waitFor(() => expect(guideStages.phone.get()).toEqual({ stage: "done", read: true }), { timeout: 3000 });
 });

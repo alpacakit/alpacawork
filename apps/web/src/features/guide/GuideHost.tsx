@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useDeviceValue } from "@/lib/device-storage";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import { going, guideStages } from "./guide-state";
-import { TOURS, stepsLeft, type GuideId } from "./guide-definition";
+import { TOURS, type GuideId } from "./guide-definition";
 import { tutorialOver } from "./tutorial-over";
 import { useGoingGuide, useGuideScreen, useGuideStart } from "./use-guide";
 
@@ -30,8 +30,8 @@ function useGuideOverNotice(guide: GuideId, shown: boolean) {
 }
 
 /**
- * Lightweight startup host for the onboarding guide: tracks stage transitions and only loads the balloon UI when
- * there are remaining steps to show on the current screen.
+ * Lightweight startup host for the onboarding guide: tracks stage transitions and only loads the balloon UI while a
+ * guide goes on for the current screen.
  */
 export function GuideHost() {
   useGuideStart();
@@ -40,11 +40,12 @@ export function GuideHost() {
   // TOURS is fixed, so these are the same hooks every render.
   const tours = TOURS.map(tour => [tour, useGoingGuide(tour)] as const);
   useGuideOverNotice("computer", screen === "computer");
+  useGuideOverNotice("phone", screen === "phone");
   for (const tour of TOURS) useGuideOverNotice(tour, true);
-  // A tour the person started stands before the screen's own guide. It stays mounted to its end (where it is stored
-  // as read); a screen's guide with nothing left to say is not.
+  // A tour the person started stands before the screen's own guide. Either stays mounted while it goes on: reading
+  // its last step leaves nothing to say, and only the balloon's own pass then stores it as read.
   const tour = tours.find(([, stage]) => stage);
-  const guide = tour?.[0] ?? (screen && own && stepsLeft(screen, own.seen).length > 0 ? screen : null);
+  const guide = tour?.[0] ?? (screen && own ? screen : null);
   const stage = tour ? tour[1] : own;
   return guide && stage ? <LazyGoingBalloon key={guide} guide={guide} stage={stage} /> : null;
 }

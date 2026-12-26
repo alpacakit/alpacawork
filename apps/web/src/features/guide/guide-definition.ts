@@ -110,10 +110,10 @@ export type GuideFacts = {
   /** The Task seen in the detail: the person's turn on it (a question, or anything else), or being worked on. */
   open: "question" | "result" | "working" | null;
   /**
-   * Notifications are off on this browser, as it has itself made sure (pushOff): false whenever that is not made sure
-   * (anything else, or not read yet), and when no step left reads it.
+   * Notifications are off on this browser, as it has itself made sure (pushOff): false whenever that is not made sure,
+   * and when no step left reads it; undefined while it is being read.
    */
-  pushOff: boolean;
+  pushOff: boolean | undefined;
   /** Settings hold the guide to the phone here (not on a touch screen). */
   apps: boolean;
   /** What the tour's request made or changed, once it has (use-guide.ts TOUR_SOURCES says what that is for each). */
@@ -152,8 +152,8 @@ export const guideScreen = (narrow: boolean, coarse: boolean): GuideScreen | nul
 export type GuideOpening = { screen: GuideScreen | null; welcome: boolean; tasks: number };
 /**
  * Each guide: the phases it includes; and when it starts by itself on a browser that has never had it (a tour never does;
- * a computer's guide begun on a phone goes on on a computer, and the welcome says so). A guide with a `close` phase, and a
- * tour, are over by being read.
+ * a computer's guide begun on a phone goes on on a computer, and the welcome says so). Each is over once read to its
+ * end (advanceGuide).
  */
 export const GUIDES: Record<GuideId, { phases: readonly GuidePhase[]; starts: (at: GuideOpening) => boolean }> = {
   // A new person's first look: on the welcome, with no Task in the whole workspace (not someone with work elsewhere
@@ -383,7 +383,7 @@ export const GUIDE: readonly GuideEntry[] = [
     picture: f => f.open === "question" ? "send" : "done", when: f => f.open === "question" || f.open === "result",
     say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
   { id: "phone-notify", phase: "phone", part: "settingsOverList", side: "bottom", align: "end", next: true, reads: ["push"],
-    when: f => f.pushOff && !f.reading,
+    past: f => f.pushOff === false, when: f => !!f.pushOff && !f.reading,
     action: { label: t => t("tree:guide.openNotifications"), run: () => openSettings("notifications") },
     say: t => t("tree:guide.say.phoneNotify") },
   ...TOURS.flatMap(name => TOUR_STEPS[name]),
@@ -391,8 +391,7 @@ export const GUIDE: readonly GuideEntry[] = [
 
 /**
  * The steps of a screen's guide still to be said, by what it keeps (`seen`): those not said yet, and those with words
- * for coming round again. None left, the guide shows nothing and reads nothing (a phone's, once each step is read; a
- * computer's always has some until it is over).
+ * for coming round again. None left, the guide is over (advanceGuide).
  */
 export const stepsLeft = (guide: GuideId, seen: readonly string[]) =>
   GUIDE.filter(entry => GUIDES[guide].phases.includes(entry.phase) && (!seen.includes(entry.id) || !!entry.repeatWhen));
@@ -440,7 +439,8 @@ export function advanceGuide(f: GuideFacts, presented: string | null = null): Gu
     const prior = reminder(index);
     return { entry: prior, again: !!prior, acknowledge: false, next };
   }
-  if ((close || isTour(f.guide)) && index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", read: true } };
+  // Each step of it read or passed over (a computer's only once a confirmed completion has opened its close).
+  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", read: true } };
   // Once the first walkthrough has reached the close, familiar hints can accompany subsequent turns.
   const next = progressAt(stage, steps[index], undefined, [...seen]);
   const repeat = f.guide === "computer" ? reminder(index) : null;
@@ -458,12 +458,10 @@ function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideEn
 export const startsGuide = (screen: GuideScreen, stage: GuideStage | null, at: GuideOpening) => stage === null && GUIDES[screen].starts(at);
 
 /**
- * Whether this browser has been through a first guide to its end, after which the features are offered: the computer's
- * read to its end, or a phone's got as far as its swipe (the step after it shows only where notifications are off).
- * One closed by hand, and work older than the guide, are not.
+ * Whether this browser has been through a first guide to its end, after which the features are offered. One closed by
+ * hand, and work older than the guide, are not.
  */
-export const firstGuideRead = (computer: GuideStage | null, phone: GuideStage | null) =>
-  computer?.stage === "done" && !!computer.read || !!phone && phone.stage !== "done" && phone.seen.includes("phone-swipe");
+export const firstGuideRead = (...guides: readonly (GuideStage | null)[]) => guides.some(stage => stage?.stage === "done" && !!stage.read);
 
 /** One confirmed completion opens the close. Otherwise every pending read must settle before task steps resume. */
 export function finishedHere(states: readonly (string | null | undefined)[]): boolean | undefined {

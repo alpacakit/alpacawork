@@ -71,10 +71,10 @@ export const pushOff = (supported: boolean, read: SubscriptionRead) =>
  * pushOff, read only while `enabled` (a step left reads it): as the screen opens, as each dialog closes (Settings is where
  * notifications are turned on), as starting or stopping them there ends (PUSH_CHANGE; not read while it runs), and as
  * the page comes back into view or into focus (changed in another tab or in the browser's settings). Each read starts
- * from not made sure (false), and only the read begun last is used: one made moot while the Service Worker is awaited
+ * anew (undefined), and only the read begun last is used: one made moot while the Service Worker is awaited
  * reads no subscription.
  */
-function usePushOff(guide: GuideId, enabled: boolean): boolean {
+function usePushOff(guide: GuideId, enabled: boolean): boolean | undefined {
   const dialog = useDialogStore((state) => state.dialog !== null);
   const changing = useIsMutating({ mutationKey: PUSH_CHANGE }) > 0;
   const [read, setRead] = useState<SubscriptionRead>("reading");
