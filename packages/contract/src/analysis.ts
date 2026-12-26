@@ -11,7 +11,7 @@ import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSch
 import {
   ANALYSIS_CHECK_KEY_MAX_LENGTH, ANALYSIS_CHECK_METRICS, ANALYSIS_DIMENSION_AXES, ANALYSIS_DRILL_SOURCES,
   ANALYSIS_DRILL_TABS, ANALYSIS_FAILURE_CAUSES, analysisDrillAllowsMissingSubject, analysisDrillSources,
-  ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
+  ANALYSIS_LIST_ORDERS, ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
   analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
   analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday,
   type AnalysisJudgment, type AnalysisPeriod, type AnalysisSet, type AnalysisValue, type AnalysisWaitAge, type AnalysisWaitKind,
@@ -118,7 +118,7 @@ export const analysisUsageInput = z.strictObject({
 export const analysisListInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape,
   set: analysisSetSchema, by: analysisUsageBySchema.optional(), key: z.string().min(1).max(512).optional(),
-  value: analysisValueSchema.optional(), ...analysisPage,
+  value: analysisValueSchema.optional(), order: z.enum(ANALYSIS_LIST_ORDERS).optional(), text: z.string().trim().min(1).max(200).optional(), ...analysisPage,
   view: z.literal('drilldown').optional(), source: analysisDrillSource.optional(), tab: drillTab.optional(),
   task: taskIdSchema.optional(), check: checkKey.optional(), cause: analysisFailureCause.optional(),
   metric: checkMetric.optional(), subjectMissing: z.boolean().optional(),
@@ -134,6 +134,7 @@ export const analysisListInput = z.strictObject({
     const selection = source && analysisDrillSources[source];
     if (!selection || input.set !== selection.set) issue('source', 'Choose a drill-down source belonging to the selected set');
     if (input.value) issue('value', 'Use a drill-down selection or a named task value');
+    if (tab !== 'tasks' && (input.order || input.text)) issue(input.order ? 'order' : 'text', 'The order and the search apply to lists of tasks');
     if ((by || key || source === 'dimensionAcceptance') && (!selection?.axis || !analysisDimensionBy.safeParse(by).success || !key))
       issue('by', 'Choose a supported dimension and its row key');
     if (facet && !selection?.facets?.includes(facet)) issue('facet', 'Choose a category belonging to the selected source');
@@ -513,18 +514,23 @@ export const analysisUsageChoicesViewSchema = z.strictObject({
   head: analysisHeadSchema, by: analysisAxisBySchema, choices: z.array(usageChoice), ...viewPage,
 });
 
-export const analysisListRowSchema = z.strictObject({
-  id: taskIdSchema, title: z.string(), project: projectIdSchema, outcome: z.enum(['passed', 'reworked', 'stopped']).nullable(),
+const taskEnds = {
   finishedAt: z.iso.datetime({ offset: true }).nullable(),
   /** When its owner reported it done, for a task done without the user's acceptance (its outcome and finishedAt are null). */
   doneAt: z.iso.datetime({ offset: true }).optional(),
-  value: measurement.nullable(),
+};
+/** Of the task and those under it, from its request to its acceptance or so far, in dollars; null when a Run has no known price. */
+const taskCost = measurement.nullable();
+const unitRow = z.strictObject({
+  id: taskIdSchema, title: z.string(), project: projectIdSchema, outcome: z.enum(['passed', 'reworked', 'stopped']).nullable(),
+  ...taskEnds, value: measurement.nullable(),
 });
+export const analysisListRowSchema = unitRow.extend({ cost: taskCost });
 export const analysisUnitListSchema = z.strictObject({
   head: analysisHeadSchema, total: count, rows: z.array(analysisListRowSchema), cursor: z.string().nullable(),
 });
 export const analysisUnitValuesSchema = z.strictObject({
-  head: analysisHeadSchema, unit: analysisListRowSchema.extend({ requestedAt: z.iso.datetime({ offset: true }), asked: taskIdSchema }),
+  head: analysisHeadSchema, unit: unitRow.extend({ requestedAt: z.iso.datetime({ offset: true }), asked: taskIdSchema }),
   band: z.array(z.strictObject({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }),
     kind: z.enum(['doing', 'yours', 'paused']) })),
   marks: z.array(z.strictObject({ at: z.iso.datetime({ offset: true }), kind: z.enum(['instruction', 'sendBack']) })),
@@ -881,7 +887,9 @@ export type AnalysisUsageDimensionsView = z.infer<typeof analysisUsageDimensions
 const checkModel = turnModel.pick({ model: true, effort: true });
 const checkAttribution = z.strictObject({ assigned: count, merged: count, unknown: count });
 export const analysisTasksCheckViewSchema = z.strictObject({
-  head: analysisHeadSchema, check: checkGroup,
+  head: analysisHeadSchema,
+  /** Null where no work accepted in these days had the check. */
+  check: checkGroup.nullable(),
   calls: z.strictObject({ perTurn: fraction, perTask: fraction, attribution: checkAttribution }),
   convergence: z.strictObject({ firstOk: count, oneNgThenOk: count, multipleNgThenOk: count, endedNg: count }),
   followUp: z.strictObject({
@@ -906,7 +914,7 @@ export const analysisTurnsActivityViewSchema = turnActivity.extend({
 export type AnalysisTurnsActivityView = z.infer<typeof analysisTurnsActivityViewSchema>;
 
 const drillTask = z.strictObject({
-  task: taskIdSchema, title: z.string(), count, tokens: count.nullable(), runMs: count.nullable(),
+  task: taskIdSchema, title: z.string(), count, tokens: count.nullable(), runMs: count.nullable(), ...taskEnds, cost: taskCost,
 });
 const drillDeliverable = z.strictObject({
   task: taskIdSchema, id: deliverableId, name: z.string(), versions: count, latest: versionRef,

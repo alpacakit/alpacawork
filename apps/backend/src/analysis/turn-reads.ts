@@ -1,5 +1,5 @@
-import { accumulateTask, drillPage, taskDrillPage } from './drilldown.js';
-import type { AnalysisDrillTask, AnalysisListInput } from '@alpacawork/contract/analysis';
+import { accumulateTask, drillPage, taskDrillPage, type CountedTask, type TaskReading } from './drilldown.js';
+import type { AnalysisListInput } from '@alpacawork/contract/analysis';
 import { createHash } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addTokenCounters, requestHeading, sumRunUsage, type RunContribution } from '@alpacawork/contract';
@@ -836,6 +836,7 @@ export class AnalysisTurnReader {
     input: AnalysisListInput,
     ownProject: string | null,
     zone: string,
+    reading: TaskReading,
     resolveHistoryTurn?: (task: string, origin: string, at: string) => Promise<string | undefined>,
   ) {
     const { project, period, end, from, to, timeZone = zone, task } = input;
@@ -844,7 +845,7 @@ export class AnalysisTurnReader {
       const now = Date.now(), records = frame.records;
       const { head, date, inScope, candidates } = await turnSelection(index, selection, scope.includes, scope.project, timeZone, now, slices);
       const rows: Extract<import('@alpacawork/contract/analysis').AnalysisDrilldownView, { tab: 'turns' }>['rows'] = [];
-      const tasks = new Map<string, AnalysisDrillTask>();
+      const tasks = new Map<string, CountedTask>();
       const title = (id: string) => records.summary(id)?.title ?? id;
       for (const { turn, task: id, at } of candidates) {
         if (slices.due) await slices.pause();
@@ -873,7 +874,7 @@ export class AnalysisTurnReader {
         }
         return { tab: 'turns' as const, ...page, rows: resolved };
       }
-      return taskDrillPage(head, input, tasks.values());
+      return taskDrillPage(head, input, tasks.values(), reading, slices);
     });
   }
 

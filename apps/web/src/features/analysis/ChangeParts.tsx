@@ -7,13 +7,12 @@ import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
 import { useViewStore } from "@/state/view-store";
 import { useChangeTitle } from "./change-words";
-import { Rate } from "./CompareParts";
 import { useChangeList, useChangeResult } from "./data";
 import { PageTail, TaskLink } from "./DetailRows";
 import { format, instant, waitDuration } from "./format";
 import { KeptDisclosure, useKept } from "./kept";
 import { setFilters } from "./open";
-import { LinkButton, SectionSkeleton, SubTitle } from "./OverviewParts";
+import { LinkButton, Rate, SectionSkeleton, SubTitle } from "./OverviewParts";
 import { cn } from "@/lib/utils";
 import { OpenMark, PRESS_ROW, ReadPart, useReadSet } from "./parts";
 import type { Span } from "./place";
@@ -41,19 +40,22 @@ function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zo
   const title = useChangeTitle();
   // One come to by its own link stands open each time; the others are found as they were left.
   const own = useState(true), kept = useKept(`change:${change.id}`, false), [open, setOpen] = initial ? own : kept;
-  const id = useId(), reason = change.edits.filter(edit => edit.reason.status === "recorded").at(-1)?.reason;
+  const id = useId(), reason = saidReason(change)?.reason;
   return <li className="border-t border-line first:border-t-0">
     <button type="button" data-change={change.id} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
       className={cn("block py-2", PRESS_ROW)}>
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}{named && <span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>}
         {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} /></span>
       {named && <span dir="auto" className="block font-medium [overflow-wrap:anywhere]">{title(change)}</span>}
-      {reason?.status === "recorded" && <span dir="auto" className="line-clamp-2 text-sm text-soft">{reason.text}</span>}
+      {reason?.status === "recorded" && <span dir="auto" className={cn("text-sm text-soft [overflow-wrap:anywhere]", !open && "line-clamp-2")}>{reason.text}</span>}
       {change.measures.map(({ id: measure, comparison }) => <span key={measure} className="mt-0.5 block text-sm"><Result kind={change.kind} measure={measure} comparison={comparison} /></span>)}
     </button>
     <DisclosureBody id={id} open={open} release swap=""><div className="border-s-2 border-line ps-3 pb-4"><ChangeDetail change={change} zone={zone} /></div></DisclosureBody>
   </li>;
 }
+
+/** The edit whose reason stands for the change on its line: the last that has one. Opened, the line says it whole, so what it opens says the others' only. */
+const saidReason = (change: ChangeResult) => change.edits.filter(edit => edit.reason.status === "recorded").at(-1);
 
 const of = (side: ChangeSide) => <Rate part={side.positive} whole={side.counted} />;
 
@@ -70,7 +72,7 @@ function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; mea
     // A stricter check gets fewer OKs without the work being worse, so its direction is neither good nor bad.
     const tone = difference === "unclear" || kind === "check" ? "neutral-tint" : difference === "higher" ? "ok-tint" : "ng-tint";
     // Where the page is narrow the verdict ends the name's line and the numbers take the next, whatever the length of the name.
-    return <span className="flex flex-wrap items-center gap-x-2 tabular-nums @max-[36rem]/analysis:justify-between"><span>{name}</span><span className="@max-[36rem]/analysis:order-1 @max-[36rem]/analysis:basis-full">{of(before)} → {of(after)}</span><Tag tone={tone}>{t(`changes.difference.${difference}`)}</Tag></span>;
+    return <span className="flex flex-wrap items-center gap-x-2 tabular-nums @max-pane-sm/analysis:justify-between"><span>{name}</span><span className="@max-pane-sm/analysis:order-1 @max-pane-sm/analysis:basis-full">{of(before)} → {of(after)}</span><Tag tone={tone}>{t(`changes.difference.${difference}`)}</Tag></span>;
   }
   if (comparison.state === "too-few") {
     const counts = { before: comparison.before.counted, after: comparison.after.counted };
@@ -109,7 +111,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
           const changes = editChanges?.find(each => each.edit === edit.id)?.changes;
           return <div key={edit.id} className="mb-3">
             <p className="text-xs text-soft">{instant(edit.at, zone)}<span className="ms-3">{formatActor(edit.actor, words)}</span></p>
-            {edit.reason.status === "recorded" && <p dir="auto" className="[overflow-wrap:anywhere]">{edit.reason.text}</p>}
+            {edit.reason.status === "recorded" && edit !== saidReason(change) && <p dir="auto" className="[overflow-wrap:anywhere]">{edit.reason.text}</p>}
             {changes ? <FieldDiffList changes={changes} /> : <p className="text-muted">{t("changes.notRecorded")}</p>}
             {edit.task && <TaskLink task={edit.task}><span>{t("changes.task")}</span></TaskLink>}
           </div>;

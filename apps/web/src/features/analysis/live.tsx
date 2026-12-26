@@ -64,10 +64,15 @@ function createController(client: QueryClient): LiveController {
     },
     register(keys) {
       reads.add(keys);
-      if (timer === undefined) for (const key of keys) {
-        const query = readQuery(client, key);
-        if (query) refresh(query);
-      }
+      // Asked once this commit's effects are done: an answer kept from an earlier visit has no way to be read again
+      // until the screen that shows it has subscribed, which is after this.
+      queueMicrotask(() => {
+        if (timer !== undefined || !reads.has(keys)) return;
+        for (const key of keys) {
+          const query = readQuery(client, key);
+          if (query) refresh(query);
+        }
+      });
       return () => { reads.delete(keys); };
     },
     watchSettled() {

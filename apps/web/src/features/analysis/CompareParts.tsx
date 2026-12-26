@@ -6,9 +6,9 @@ import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
-import { decimalText, format } from "./format";
+import { decimalText, format, share } from "./format";
 import { KeptIn, useKept } from "./kept";
-import { ModelName, OpenMark, PRESS_ROW, tip } from "./parts";
+import { ModelName, OpenMark, PRESS_ROW, TIP_NEAREST, tipOpens } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
@@ -17,11 +17,6 @@ import { BlockTitle } from "./OverviewParts";
 /** Under this many a share or a median is shown but never judged (the server marks it `few`). */
 export const FEW = 10;
 export const usd = (value: number | null) => value === null ? "—" : format("money", value);
-export const shareText = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}%` : "—";
-
-/** A share with what it is of: 66% 12/18. */
-export const Rate = ({ part, whole }: { part: number; whole: number }) => whole
-  ? <span className="whitespace-nowrap"><b className="font-semibold">{shareText(part, whole)}</b> <small className="text-xs text-soft">{part}/{whole}</small></span> : <>—</>;
 
 /** A model as the comparison keys it (`claude-opus-5-6(high)`), written as the analysis names every model. */
 export function ModelKey({ name }: { name: string }) {
@@ -42,14 +37,35 @@ export function CostTag({ value, prefix }: { value: AnalysisCostTag | null; pref
     {prefix && t("compare.cost")} {t(value === "unclear" ? "compare.unclear" : `compare.costTag.${value}`)}</Tag>;
 }
 
+/** A column's name over its numbers; one that can be pressed puts the rows in its order (`order`: they are, the most or the least first). */
+export const ColumnName = ({ label, order, onPress }: { label: string; order?: "down" | "up"; onPress?: () => void }) => onPress
+  ? <button type="button" onClick={onPress}
+    className={cn("-mx-1.5 min-h-7 w-[calc(100%+--spacing(3))] rounded-control px-1.5 text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", PRESS, order && "font-semibold text-ink")}>
+    {label}{order && <span aria-hidden>{order === "down" ? "\u00a0↓" : "\u00a0↑"}</span>}</button>
+  : <span className="[word-break:auto-phrase]">{label}</span>;
+
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | null };
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-[50rem]/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-[50rem]/analysis:gap-x-2";
-const NAME = "min-w-0 @max-[50rem]/analysis:col-span-full";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))] gap-x-3 @max-pane-md/analysis:grid-cols-[repeat(var(--n),minmax(0,1fr))] @max-pane-md/analysis:gap-x-2";
+const NAME = "min-w-0 @max-pane-md/analysis:col-span-full";
 /** Few short numbers beside a name that a narrow page has room for too: one line to a row. */
-const INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)]";
+const INLINE = "@max-pane-md/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)]";
 /** Rows that open or lead on end with a column for their mark; where the name has a line of its own, the mark ends that line. */
-const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-[50rem]/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
-const NAME_LINE = "@max-[50rem]/analysis:col-span-full @max-[50rem]/analysis:row-start-1";
+const MARKED = "grid-cols-[minmax(0,1fr)_repeat(var(--n),minmax(5.5rem,7.5rem))_--spacing(3.5)]", MARKED_INLINE = "@max-pane-md/analysis:grid-cols-[minmax(0,1fr)_repeat(var(--n),4rem)_--spacing(3.5)]";
+const NAME_LINE = "@max-pane-md/analysis:col-span-full @max-pane-md/analysis:row-start-1";
+
+const useOpenRows = (table: string) => useKept<readonly string[]>(`${table}:open`, []);
+/** Opens a row of the table of this name and goes to it: the way there from a mark that stands for the row. */
+export function useOpenRow(table: string) {
+  const [open, setOpen] = useOpenRows(table);
+  return (key: string) => {
+    if (!open.includes(key)) setOpen([...open, key]);
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[role="table"][aria-label="${CSS.escape(table)}"] [data-compare-row="${CSS.escape(key)}"]`);
+      row?.scrollIntoView({ block: "center" });
+      row?.focus({ preventScroll: true });
+    });
+  };
+}
 
 /**
  * Things compared row by row: a press on a column's name puts the rows in its order, a press on a row opens what stands
@@ -67,7 +83,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   const sort = onSort ? { key: first, down: true } : own;
   const press = (key: string) => onSort ? onSort(key) : setOwn({ key, down: own.key === key ? !own.down : true });
   // Each row opens and closes by itself: another one closing above would carry the pressed row out of sight.
-  const [open, setOpen] = useKept<readonly string[]>(`${label}:open`, []);
+  const [open, setOpen] = useOpenRows(label);
   const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
   const marked = !!(detail || go);
   const id = useId(), grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
@@ -86,17 +102,15 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
     <div role="row" className={cn(grid, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
-      <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-[50rem]/analysis:sr-only")}>{heading}</span>
+      <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-pane-md/analysis:sr-only")}>{heading}</span>
       {columns.map(column => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
-        {column.sort ? <button type="button" onClick={() => press(column.key)}
-          className={cn("-mx-1.5 min-h-7 w-[calc(100%+--spacing(3))] rounded-control px-1.5 text-end [word-break:auto-phrase] hover:text-ink pointer-coarse:min-h-9", PRESS, sort.key === column.key && "font-semibold text-ink")}>
-          {column.label}{sort.key === column.key && <span aria-hidden>{sort.down ? "\u00a0↓" : "\u00a0↑"}</span>}</button> : column.label}
+        <ColumnName label={column.label} order={sort.key !== column.key ? undefined : sort.down ? "down" : "up"} onPress={column.sort && (() => press(column.key))} />
       </span>)}
     </div>
     {ordered.map(row => {
       const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));
       const cells = <>
-        <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-[50rem]/analysis:pe-6"))}>
+        <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-pane-md/analysis:pe-6"))}>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 font-medium [overflow-wrap:anywhere]">{name(row)}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
@@ -126,11 +140,11 @@ export function Section({ name, aside, note, info, children }: { name: string; a
   </section>;
 }
 
-/** What the money beside it does not hold: work with no known price is left out, work with no usage on record is told for less. */
-export function CostGaps({ unpriced, unrecorded }: { unpriced: number; unrecorded: number }) {
+/** What an amount of money does not hold, told where the amount is explained: work with no known price is left out, work with no usage on record is told for less. */
+export function CostGaps({ unpriced = 0, unrecorded = 0 }: { unpriced?: number; unrecorded?: number }) {
   const { t } = useTranslation("analysis");
   if (!unpriced && !unrecorded) return null;
-  return <Note className="my-2 text-xs">{[unpriced > 0 && t("compare.unpriced", { count: unpriced }), unrecorded > 0 && t("compare.unrecorded", { count: unrecorded })].filter(Boolean).join(" ")}</Note>;
+  return <>{unpriced > 0 && <p>{t("compare.unpriced", { count: unpriced })}</p>}{unrecorded > 0 && <p>{t("compare.unrecorded", { count: unrecorded })}</p>}</>;
 }
 
 /** One answer of a comparison, by what it compares. A component reads one `by` only, so a stand-in answer is of it too. */
@@ -152,8 +166,18 @@ const RATIOS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 /** What the cost of work of one size is told as: times the median of that size. */
 export const times = (value: number, unit: string) => `${decimalText(value, value < 9.95 ? 1 : 0)}${unit}`;
 
-/** Each model by its quality (up) and what it costs for work of the same size (right); a dot is as large as its work. `left`: those it cannot place. */
-export function Scatter({ points, left: missing, yName, xName }: { points: Point[]; left: string[]; yName: string; xName: string }) {
+/** A model's name short enough to stand beside its dot, without who provides it, its start and its effort kept; the dot says it whole. */
+const NAME_LETTERS = 20;
+export function shortName(model: string) {
+  const name = model.replace(/^(.*\/)?(claude-)?/, "");
+  return name.length <= NAME_LETTERS ? name : `${name.slice(0, 10)}…${name.slice(10 - NAME_LETTERS + 1)}`;
+}
+
+/**
+ * Each model by its quality (up) and what it costs for work of the same size (right); a dot is as large as its work, and
+ * opens the model's row (`open`). `left`: those it cannot place.
+ */
+export function Scatter({ points, left: missing, yName, xName, open }: { points: Point[]; left: string[]; yName: string; xName: string; open: (key: string) => void }) {
   const { t } = useTranslation("analysis");
   const box = useRef<HTMLDivElement>(null);
   const width = useWidthBucket<number>(box, given => Math.round((given || 600) / 20) * 20, { source: "client" });
@@ -165,23 +189,23 @@ export function Scatter({ points, left: missing, yName, xName }: { points: Point
   const x = (ratio: number) => left + Math.log(ratio / low) / Math.log(high / low) * (width - left - right);
   const y = (share: number) => 8 + (1 - (share * 100 - floor) / (roof - floor)) * (height - 16);
   const radius = (count: number) => Math.max(5, Math.min(16, Math.sqrt(count) * 1.6));
-  const labels = placeLabels(points.map(point => ({ key: point.key.replace(/^claude-/, ""), x: x(point.ratio), y: y(point.share), r: radius(point.count) })), { left, width, height });
+  const labels = placeLabels(points.map(point => ({ key: point.key, name: shortName(point.key), x: x(point.ratio), y: y(point.share), r: radius(point.count) })), { left, width, height });
   const unit = t("compare.times");
   return <figure className="mb-5">
     <figcaption className="flex justify-between gap-3 text-xs text-soft"><span>↑ {yName} %</span><span>{t("compare.dotSize")}</span></figcaption>
-    <div ref={box} className="relative mt-1" style={{ height: height + 18 }}>
+    <div ref={box} {...TIP_NEAREST} className="relative mt-1" style={{ height: height + 18 }}>
       {Array.from({ length: Math.floor((roof - floor) / step) + 1 }, (_, at) => floor + at * step).map(mark => <span key={mark} aria-hidden
         className="absolute inset-x-0 border-t border-line text-xs text-soft" style={{ top: y(mark / 100), marginInlineStart: left }}>
         <span className="absolute end-full -translate-y-1/2 pe-1.5">{mark}</span></span>)}
       {RATIOS.filter(mark => mark >= low && mark <= high).map(mark => <span key={mark} aria-hidden className="absolute -translate-x-1/2 text-xs whitespace-nowrap text-soft"
         style={{ left: x(mark), top: height }}>{mark}{unit}</span>)}
-      {points.map(point => <i key={point.key} data-tip-tap="" {...tip([point.key, `${yName} ${Math.round(point.share * 100)}%`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"))}
-        role="img" className="absolute -translate-1/2 rounded-full bg-series-1/80 ring-2 ring-surface"
+      {points.map(point => <button key={point.key} {...tipOpens([point.key, `${yName} ${share(point.share)}`, `${xName} ${times(point.ratio, unit)}`, format("tasks", point.count)].join("\n"), t("compare.openRow"), () => open(point.key))}
+        className="absolute -translate-1/2 cursor-pointer rounded-full bg-series-1/80 ring-2 ring-surface pointer-coarse:before:absolute pointer-coarse:before:-inset-3 pointer-coarse:before:content-['']"
         style={{ left: x(point.ratio), top: y(point.share), width: radius(point.count) * 2, height: radius(point.count) * 2 }} />)}
       <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-60 w-full overflow-visible stroke-muted">
         {labels.map(({ key, line }) => line && <line key={key} {...line} />)}</svg>
       {labels.map(label => <span key={label.key} aria-hidden className="pointer-events-none absolute -translate-y-1/2 text-xs whitespace-nowrap text-ink"
-        style={{ left: label.x, top: label.y }}>{label.key}</span>)}
+        style={{ left: label.x, top: label.y }}>{label.name}</span>)}
     </div>
     <div className="flex justify-between gap-3 text-xs text-soft" style={{ marginInlineStart: left }}><span>← {t("compare.cheaper")}</span><span>{xName}</span><span>{t("compare.dearer")} →</span></div>
     {missing.length > 0 && <p className="mt-1 text-xs text-soft">{t("compare.notPlaced", { models: missing.join(t("rules.join")) })}</p>}
@@ -193,7 +217,7 @@ const AWAY = [28, 44, 60, 80, 104, 132, 164, 196];
  * Names beside their dots where they cover neither a dot nor another name and no other dot is nearer; one with no such
  * room stands off, a line from its dot to it that crosses no name. In a crowd a name may lie on a dot, never on another name.
  */
-export function placeLabels(dots: { key: string; x: number; y: number; r: number }[], { left, width, height }: { left: number; width: number; height: number }) {
+export function placeLabels(dots: { key: string; name: string; x: number; y: number; r: number }[], { left, width, height }: { left: number; width: number; height: number }) {
   const letter = 6.4, half = 8;
   type Box = { x0: number; x1: number; y0: number; y1: number };
   const meet = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -202,10 +226,10 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
     Math.hypot(Math.max(room.x0 - dot.x, 0, dot.x - room.x1), Math.max(room.y0 - dot.y, 0, dot.y - room.y1)) - dot.r;
   const marks: Box[] = dots.map(dot => ({ x0: dot.x - dot.r, x1: dot.x + dot.r, y0: dot.y - dot.r, y1: dot.y + dot.r }));
   const names: Box[] = [], lines: Box[] = [];
-  const out: { key: string; x: number; y: number; line?: { x1: number; y1: number; x2: number; y2: number } }[] = [];
+  const out: { key: string; name: string; x: number; y: number; line?: { x1: number; y1: number; x2: number; y2: number } }[] = [];
   // The longest first: it has the fewest places to go.
-  for (const dot of [...dots].sort((a, b) => b.key.length - a.key.length)) {
-    const wide = dot.key.length * letter, beside = dot.r + 5;
+  for (const dot of [...dots].sort((a, b) => b.name.length - a.name.length)) {
+    const wide = dot.name.length * letter, beside = dot.r + 5;
     const spot = (x: number, y: number, line?: { x1: number; y1: number; x2: number; y2: number }) => ({ x, y, line, room: { x0: x, x1: x + wide, y0: y - half, y1: y + half },
       // The line as the points it passes, close enough together that no name fits between two.
       steps: line ? Array.from({ length: 16 }, (_, at) => ({ x: line.x1 + (line.x2 - line.x1) * at / 16, y: line.y1 + (line.y2 - line.y1) * at / 16 }))
@@ -224,7 +248,7 @@ export function placeLabels(dots: { key: string; x: number; y: number; r: number
     if (!at) continue;
     names.push(at.room);
     lines.push(...at.steps);
-    out.push({ key: dot.key, x: at.x, y: at.y, line: at.line });
+    out.push({ key: dot.key, name: dot.name, x: at.x, y: at.y, line: at.line });
   }
   return out;
 }

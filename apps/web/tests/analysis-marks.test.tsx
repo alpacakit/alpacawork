@@ -3,8 +3,8 @@ import { SearchField } from "../src/features/chrome/SearchField";
 import { analysisHome } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
-import { PointerTip } from "../src/features/analysis/parts";
-import { BarChart, ChartMarks, ChartGroup, lineDots, linePaths, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
+import { PointerTip, TIP_NEAREST, tipOpens } from "../src/features/analysis/parts";
+import { BarChart, barPeak, ChartMarks, ChartGroup, LineLanes, lineDots, linePaths, Parts, Row, type SettingMarks } from "../src/features/analysis/rows";
 import { markedDays, marksFor } from "../src/features/analysis/setting-marks";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -23,7 +23,7 @@ afterEach(() => { vi.useRealTimers(); queryClient.clear(); });
 const today = (count: number, { total = count, cursor = null as string | null, outcome = "passed", from = 1 } = {}) => ({
   head: { timeZone: "UTC", today: "2026-11-24", firstDay: "2026-11-01", project: null, period: { from: "2026-11-24", to: "2026-11-24" }, previous: null },
   total, cursor,
-  rows: Array.from({ length: count }, (_, at) => ({ id: `T${at + from}`, title: "t", project: "P100", outcome, finishedAt: "2026-11-24T01:00:00Z", value: null })),
+  rows: Array.from({ length: count }, (_, at) => ({ id: `T${at + from}`, title: "t", project: "P100", outcome, finishedAt: "2026-11-24T01:00:00Z", value: null, cost: null })),
 });
 
 test("today's marks refresh for saved analysis changes while live activity leaves the answer in place", async () => {
@@ -101,6 +101,42 @@ test("a small window opened under a finger closes when Back moves to another ste
   expect(view.getByText("作業中 35分", { selector: "[role=presentation]" })).toBeTruthy();
   await act(async () => { window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(view.queryByText("作業中 35分", { selector: "[role=presentation]" })).toBeNull();
+});
+
+test("under a finger a mark that opens says its value first, and the way in its window opens it", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: none)", media: query, addEventListener() {}, removeEventListener() {} }));
+  const open = vi.fn();
+  function Shown() {
+    const [root, setRoot] = useState<HTMLElement | null>(null);
+    return <div ref={setRoot}><button {...tipOpens("12/21 3件", "この日のタスク", open)} /><PointerTip root={root} /></div>;
+  }
+  const view = render(<Shown />);
+  fireEvent.click(view.container.querySelector("[data-tip-way]")!, { detail: 1 });
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(view.getByText("この日のタスク"));
+  expect(open).toHaveBeenCalledOnce();
+});
+
+test("under a finger a press where the reach of two marks meets is the nearer one's", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: none)", media: query, addEventListener() {}, removeEventListener() {} }));
+  function Shown() {
+    const [root, setRoot] = useState<HTMLElement | null>(null);
+    return <div ref={setRoot}><div {...TIP_NEAREST}><button {...tipOpens("opus 92%", "open", () => {})} /><button {...tipOpens("sonnet 85%", "open", () => {})} /></div><PointerTip root={root} /></div>;
+  }
+  const view = render(<Shown />);
+  const [near, over] = view.container.querySelectorAll<HTMLElement>("[data-tip-way]");
+  near!.getBoundingClientRect = () => new DOMRect(100, 100, 10, 10);
+  over!.getBoundingClientRect = () => new DOMRect(112, 100, 10, 10);
+  fireEvent.click(over!, { detail: 1, clientX: 105, clientY: 105 });
+  expect(view.getByText("opus 92%", { selector: "[role=presentation]" })).toBeTruthy();
+  view.unmount();
+});
+
+test("one day far over the rest sets the bars' scale only where there are too few to compare it with", () => {
+  const usual = [4, 5, 6, 5, 4, 6, 5];
+  expect(barPeak([...usual, 60])).toBe(6);
+  expect(barPeak([...usual, 12])).toBe(12);
+  expect(barPeak([4, 5, 60])).toBe(60);
 });
 
 test("today's marks of another project stand out of reach until this project's are read", async () => {
@@ -408,9 +444,9 @@ test("the marks' line stands while the days are read, so their arrival moves no 
   const strip = () => view.container.querySelector("[data-mark-strip]");
   expect(strip()).not.toBeNull();
   expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(0);
-  view.rerender(group(["2026-11-25"]));
+  view.rerender(group({ days: ["2026-11-25"], from: null }));
   expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(1);
-  view.rerender(group([]));
+  view.rerender(group({ days: [], from: null }));
   expect(strip()).not.toBeNull();
   view.unmount();
 });
@@ -419,16 +455,17 @@ test("only the changes of the project and days the charts show are drawn on them
   const head = (from: string, to: string, project: string | null = null) =>
     ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project, period: { from, to }, previous: null });
   const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
-  const answer = (of: typeof week) => ({ data: { head: of, changes: [] }, isError: false });
+  const answer = (of: typeof week) => ({ data: { head: of, changes: [], historyFrom: null }, isError: false });
   // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
   expect(marksFor(answer(month), week)).toBe("reading");
   expect(marksFor(answer(head("2026-11-11", "2026-12-08", "P2")), month)).toBe("reading");
   expect(marksFor({ data: undefined, isError: true }, month)).toBe("failed");
-  expect(marksFor(answer(month), month)).toEqual([]);
+  expect(marksFor(answer(month), month)).toMatchObject({ changes: [], historyFrom: null });
 });
 
 test("only a change the change history holds is marked, on its day in the server's zone", () => {
-  expect(markedDays([{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }], "Asia/Tokyo")).toEqual(["2026-12-22"]);
+  expect(markedDays({ historyFrom: "2026-12-18T15:30:00Z", changes: [{ editsInHistory: [] }, { editsInHistory: ["2026-12-21T16:00:00Z", "2026-12-21T17:00:00Z"] }] }, "Asia/Tokyo"))
+    .toEqual({ days: ["2026-12-22"], from: "2026-12-19" });
 });
 
 test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {
@@ -475,7 +512,7 @@ test("the pointed day's band follows the pointer at once, even while the legend'
   expect(drawn).toBe(before);
 });
 
-test("linePaths splits within-span and outside-span segments across null gaps and BarChart renders at most two overlay paths", () => {
+test("linePaths splits within-span and outside-span segments across null gaps and a line is drawn in at most two paths", () => {
   const { lines } = lineDots([10, 20, null, 30, 40, 50], 50);
   // Span covers indices 3..5; segment 0->1 is outside, 3->4 and 4->5 are contiguous within.
   const { withinD, outsideD } = linePaths(lines, at => at >= 3);
@@ -488,13 +525,12 @@ test("linePaths splits within-span and outside-span segments across null gaps an
   const rows = [{ name: "完了", total: () => "1" }];
   const view = render(<ChartGroup bins={bins} span={{ from: "2026-11-04", to: "2026-11-06" }} today="2026-11-06" bucket="day" rows={rows} open={() => {}}>
     <Row row={0} left={<span>期間の数</span>}>
-      <BarChart row={0} height="h-16" scale={{ top: 50, label: "50" }} values={() => [["", 10]]}
-        overlay={{ values: [10, 20, null, 30, 40, 50], top: 50, label: "50" }} />
+      <LineLanes row={0} height="h-16" lanes={[{ scale: "times", lines: [{ label: "完了", values: [10, 20, null, 30, 40, 50] }] }]} />
     </Row>
   </ChartGroup>);
-  const overlaySvg = view.container.querySelector('svg[viewBox="0 0 100 100"]');
-  expect(overlaySvg).not.toBeNull();
-  expect(overlaySvg!.querySelectorAll("path")).toHaveLength(2);
-  expect(overlaySvg!.querySelectorAll("line")).toHaveLength(0);
+  const lineSvg = view.container.querySelector('svg[viewBox="0 0 100 100"]');
+  expect(lineSvg).not.toBeNull();
+  expect(lineSvg!.querySelectorAll("path")).toHaveLength(2);
+  expect(lineSvg!.querySelectorAll("line")).toHaveLength(0);
   view.unmount();
 });

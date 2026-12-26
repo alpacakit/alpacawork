@@ -377,8 +377,9 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   // One reason for the change of this project's check and of one beside it.
   const operation = insert(db, 'change_operations', { actor: '{"kind":"human"}', at: Date.parse(ago(10)), kind: 'edit' });
   const reason = insert(db, 'change_reasons', { operation_id: operation, source: 'user', body: 'Both were too loose' });
+  const began = ago(10);
   for (const [target, place, seq] of [['K1', project, changed], ['K2', beside, theirs]] as const) insert(db, 'change_history',
-    { at: Date.parse(ago(10)), kind: 'check', target_id: target, project: place, title: target, action: 'updated',
+    { at: Date.parse(began), kind: 'check', target_id: target, project: place, title: target, action: 'updated',
       task: other, after_check_seq: seq, reason_id: reason });
 
   const reader = new AnalysisReader(root, Date.now());
@@ -397,14 +398,16 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   const dates = await reader.changeResults({ period: '28d', kind: ['check', 'model-rule'], view: 'dates' }, run) as ChangeDatesView;
   assert.deepEqual(dates.changes, asRun.changes.filter(({ kind }) => kind === 'check' || kind === 'model-rule')
     .map(({ id, kind, target, firstAt, lastAt, edits }) => ({ id, kind, target, firstAt, lastAt,
-      inHistory: edits.filter(({ historySeq }) => historySeq !== null).map(({ at }) => at) })));
+      editsInHistory: edits.filter(({ historySeq }) => historySeq !== null).map(({ at }) => at) })));
+  // Where the change history begins: a chart marks nothing before it.
+  assert.equal(dates.historyFrom, began);
   // Read by state, the changes and the counts are the same ones: every change is under exactly one state.
   const byState = await Promise.all(CHANGE_STATES.map(async state => await reader.changeResults({ period: '28d', state: [state] }, run) as ChangeResultsView));
   assert.deepEqual(byState.flatMap(view => view.changes.map(({ id }) => id)).sort(), asRun.changes.map(({ id }) => id).sort());
   assert.deepEqual(byState.map(view => view.total), CHANGE_STATES.map(state => byState[0]!.counts!.states[state]));
   assert.equal(byState[0]!.counts!.kinds.check, mine.length);
   const together = await reader.changeResults({ period: '28d', state: ['not-comparable', 'too-few'] }, run) as ChangeResultsView;
-  assert.deepEqual(together.changes.map(({ id }) => id), [byState[3]!, byState[2]!].flatMap(view => view.changes.map(({ id }) => id)));
+  assert.deepEqual(together.changes.map(({ id }) => id), (['not-comparable', 'too-few'] as const).flatMap(state => byState[CHANGE_STATES.indexOf(state)]!.changes.map(({ id }) => id)));
   const ofOne = await reader.changeResults({ period: '28d', kind: ['check'], target: 'K1' }, run) as ChangeResultsView;
   assert.deepEqual(ofOne.changes.map(({ id }) => id), mine.map(({ id }) => id));
   const change = mine[0]!;

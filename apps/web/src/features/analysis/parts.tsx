@@ -71,7 +71,6 @@ export function Value({ kind, value, big, small, onOpen }: { kind: Kind; value: 
   return <button type="button" onClick={onOpen} className={cn(OPEN, "pointer-coarse:min-h-9")}>{body}<OpenMark big={big} type={type} /></button>;
 }
 
-/** The line under a number: the same span just before, and the gap. */
 /**
  * The line under a number: the same span just before, and the gap; nothing when there is no span before to compare with.
  * A gap whose direction says better or worse (`better`: which way is better) is green that way and orange the other.
@@ -89,10 +88,34 @@ export const gapTone = (value: number, previous: number, better?: "up" | "down")
   !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";
 
 export const tip = (words: string) => ({ "data-tip": words, "aria-label": words });
+/**
+ * A button drawn as a mark: it says its value and opens what stands behind it. Where there is a pointer to say the value,
+ * a press opens; under a finger a press says it, in a window that holds the way there (`way`).
+ */
+export const tipOpens = (words: string, way: string, open: () => void) => ({ ...tip(words), type: "button" as const, "data-tip-way": way, onClick: open });
+/** For the box of marks that stand so close that a finger's reach of one lies over another: a press there is the nearest one's (`tipNearest`). */
+export const TIP_NEAREST = { "data-tip-nearest": "" };
+const TIP_PRESSED = "[data-tip-tap][data-tip],[data-tip-way]";
+/** The mark a press is for: the one pressed, or among those of such a box the one whose middle is nearest. */
+function tipNearest(pressed: HTMLElement | null, { clientX, clientY }: MouseEvent) {
+  const box = pressed?.closest("[data-tip-nearest]");
+  if (!box) return pressed;
+  const away = (mark: HTMLElement) => {
+    const { left, top, width, height } = mark.getBoundingClientRect();
+    return Math.hypot(left + width / 2 - clientX, top + height / 2 - clientY);
+  };
+  return [...box.querySelectorAll<HTMLElement>(TIP_PRESSED)].reduce((near, mark) => away(mark) < away(near) ? mark : near, pressed!);
+}
+/** A way out of a window beside a mark. */
+export const WAY = "group/open flex min-h-9 items-baseline gap-0.5 pt-1.5 whitespace-nowrap text-muted hover:text-ink";
 
-/** The small window under the pointer, for every mark inside the analysis that says its value (`tip`). */
+/** Words that say themselves (`data-tip-cut`) have nothing to add while none of them is cut. */
+const isWhole = (words: HTMLElement) => "tipCut" in words.dataset && [...words.children].every(piece => piece.scrollWidth <= piece.clientWidth);
+
+/** The small window beside a mark, for every mark inside the analysis that says its value (`tip`, `tipOpens`). */
 export function PointerTip({ root }: { root: HTMLElement | null }) {
-  const [shown, setShown] = useState<{ words: string; x: number; top: number; bottom: number } | null>(null);
+  const [shown, setShown] = useState<{ mark: HTMLElement; words: string; x: number; top: number; bottom: number } | null>(null);
+  const [touched, setTouched] = useState(false);
   const tip = useRef<HTMLDivElement>(null);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stay = () => { if (leaving.current) clearTimeout(leaving.current); leaving.current = null; };
@@ -107,32 +130,50 @@ export function PointerTip({ root }: { root: HTMLElement | null }) {
     const place = (next: HTMLElement) => {
       stay(); mark = next;
       const box = next.getBoundingClientRect();
-      setShown({ words: next.dataset.tip!, x: box.left + box.width / 2, top: box.top, bottom: box.bottom });
+      setShown({ mark: next, words: next.dataset.tip!, x: box.left + box.width / 2, top: box.top, bottom: box.bottom });
     };
     // The screen resized: the window is placed again by its mark where it now stands.
     const resized = () => { if (mark?.isConnected) place(mark); else if (mark) hide(); };
     addEventListener("resize", resized);
     const stop = () => { stay(); stopStep(); removeEventListener("resize", resized); };
-    // Under a finger there is no pointing: a mark that says only its value (`data-tip-tap`) says it when pressed.
-    if (matchMedia("(hover: none)").matches) {
+    // Under a finger there is no pointing: a mark that says only its value (`data-tip-tap`) says it when pressed, and one
+    // that opens (`data-tip-way`) says it before it opens. A press that no pointer made (a key, the window's way) opens it.
+    const byFinger = matchMedia("(hover: none)").matches;
+    setTouched(byFinger);
+    if (byFinger) {
       const press = (event: MouseEvent) => {
-        const next = (event.target as Element | null)?.closest?.<HTMLElement>("[data-tip-tap][data-tip]");
-        if (next) place(next); else hide();
+        const at = event.target as Element | null;
+        if (tip.current?.contains(at)) return;
+        const pressed = at?.closest?.<HTMLElement>(TIP_PRESSED) ?? null;
+        if (!pressed || pressed.dataset.tipWay && !event.detail) return hide();
+        const next = tipNearest(pressed, event)!;
+        if (next.dataset.tipWay) event.stopPropagation();
+        place(next);
       };
-      root.addEventListener("click", press);
-      return () => { stop(); root.removeEventListener("click", press); };
+      const scrolled = (event: Event) => { if (mark && !tip.current?.contains(event.target as Node)) hide(); };
+      root.addEventListener("click", press, true);
+      addEventListener("scroll", scrolled, true);
+      return () => { stop(); root.removeEventListener("click", press, true); removeEventListener("scroll", scrolled, true); };
     }
     const over = (event: MouseEvent) => {
       const next = (event.target as Element | null)?.closest?.<HTMLElement>("[data-tip]");
-      if (next?.dataset.tip) place(next); else hideSoon();
+      if (next?.dataset.tip && !isWhole(next)) place(next); else hideSoon();
     };
     // Leaving for the window itself keeps it (its own enter may come first, so this one must not undo it).
     const leave = (event: MouseEvent) => { if (!tip.current?.contains(event.relatedTarget as Node | null)) hideSoon(); };
+    // A mark reached from the keys says its value too.
+    const focused = (event: FocusEvent) => { const next = event.target as HTMLElement; if (next.dataset.tip && next.matches(":focus-visible")) place(next); };
     root.addEventListener("mouseover", over);
     root.addEventListener("mouseleave", leave);
-    return () => { stop(); root.removeEventListener("mouseover", over); root.removeEventListener("mouseleave", leave); };
+    root.addEventListener("focusin", focused);
+    root.addEventListener("focusout", hideSoon);
+    return () => { stop(); root.removeEventListener("mouseover", over); root.removeEventListener("mouseleave", leave);
+      root.removeEventListener("focusin", focused); root.removeEventListener("focusout", hideSoon); };
   }, [root]);
-  return shown && <TipBox {...shown} tipRef={tip} onEnter={stay} onLeave={hideSoon} />;
+  if (!shown) return null;
+  const { mark, ...said } = shown, way = touched ? mark.dataset.tipWay : undefined;
+  return <TipBox {...said} tipRef={tip} onEnter={stay} onLeave={hideSoon}>
+    {way && <button type="button" onClick={() => { setShown(null); mark.click(); }} className={WAY}>{way}<OpenMark /></button>}</TipBox>;
 }
 export const TIP_LEAVE_MS = 200;
 /**
@@ -170,7 +211,7 @@ export function tipAround({ left, right, top, bottom, width, height, screenWidth
   if (height <= Math.max(above, below)) return { left: x, top: above >= below ? top - gap - height : bottom + gap, maxHeight: null };
   return tipBeside({ left, right, top, width, height, screenWidth, screenHeight, margin, gap });
 }
-function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave }: { words: string; x: number; top: number; bottom: number;
+function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave, children }: { words: string; x: number; top: number; bottom: number; children?: ReactNode;
   tipRef: React.RefObject<HTMLDivElement | null>; onEnter: () => void; onLeave: () => void }) {
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
@@ -184,10 +225,10 @@ function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave }: { words: st
     if (place.maxHeight !== null) self.style.maxHeight = `${place.maxHeight}px`;
     setScrolls(place.maxHeight !== null);
   }, [words, x, top, bottom, tipRef]);
-  // One that scrolls takes the pointer and the finger, so what is past its height can be read.
+  // One that scrolls or holds a way takes the pointer and the finger, so what is past its height or in it can be reached.
   return <div ref={tipRef} role="presentation" style={{ left: x, top }} onMouseEnter={onEnter} onMouseLeave={onLeave}
     className={cn("fixed z-(--layer-popover) max-w-[calc(100vw-8px)] overflow-y-auto overscroll-contain surface-raised rounded-control border border-line px-2 py-1 text-xs whitespace-pre-line shadow-float",
-      !scrolls && "pointer-events-none")}>{words}</div>;
+      !scrolls && !children && "pointer-events-none")}>{words}{children}</div>;
 }
 
 /** A read a part of the analysis draws from: its answer, or that it is on its way or could not be read. */

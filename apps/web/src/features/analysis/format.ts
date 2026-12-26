@@ -27,7 +27,7 @@ function keepSaid(at: string, text: string) {
   said.set(at, text);
   return text;
 }
-const word = (key: string, options?: Record<string, number | string>) => {
+export const word = (key: string, options?: Record<string, number | string>) => {
   const at = `${locale()}\u0000${key}\u0000${options ? JSON.stringify(options) : ""}`;
   return said.get(at) ?? keepSaid(at, i18n.t(`analysis:${key}`, options));
 };
@@ -137,12 +137,16 @@ export function delta(kind: Kind, current: number, previous: number): string {
   return `${gap > 0 ? "+" : "−"}${written}`;
 }
 const roundedShare = (value: number) => Math.round(value * 100);
-/** A share as a whole percent, its number and its sign apart. */
-export const shareParts = (value: number): Parts => ({ value: String(roundedShare(value)), unit: "%", tight: true });
-/** A share: a whole percent; none (—) when the server gives none (fewer than ten accepted). */
-export const share = (value: number | null) => value === null ? "—" : `${roundedShare(value)}%`;
-/** The share a part takes of the whole, omitted when the whole is empty. */
-export const percent = (value: number | null) => value === null ? "—" : `${decimalText(value * 100, 1)}%`;
+/** A share as a whole percent, its number and its sign apart: some is never written as none (<1%), nor nearly all as all (>99%). */
+export const shareParts = (value: number): Parts => {
+  const rounded = roundedShare(value);
+  return { value: rounded === 0 && value > 0 ? "<1" : rounded === 100 && value < 1 ? ">99" : String(rounded), unit: "%", tight: true };
+};
+/** A share: a whole percent; none (—) when there is nothing to take it of. */
+export const share = (value: number | null) => value === null ? "—" : `${shareParts(value).value}%`;
+/** The share a part takes of its whole (89%), and the two it is of (85/95件): the one way every share is written. */
+export const shareOf = (part: number, all: number) => share(all ? part / all : null);
+export const partOf = (part: number, all: number, kind: Kind = "tasks") => `${parts(kind, part).value}/${format(kind, all)}`;
 /** A gap between two shares, in points, when both are given. */
 export function shareDelta(current: number | null, previous: number | null): string | null {
   if (current === null || previous === null) return null;
@@ -165,13 +169,14 @@ export function dayWithWeekday(day: string) {
   return said.get(at) ?? keepSaid(at, i18n.t("analysis:day", { day: dayLabel(day), weekday: weekdayLabel(day) }));
 }
 export const spanLabel = (from: string, to: string) => from === to ? dayWithWeekday(from) : word("range", { from: dayWithWeekday(from), to: dayWithWeekday(to) });
+/** The same without weekdays, where the room is short. */
+export const shortSpan = (from: string, to: string) => from === to ? dayLabel(from) : word("range", { from: dayLabel(from), to: dayLabel(to) });
 /** An instant, as the day and the clock in the server's zone. */
 export const instant = (iso: string, zone: string) =>
   `${fmt({ month: "numeric", day: "numeric" }, zone).format(new Date(iso))} ${fmt({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, zone).format(new Date(iso))}`;
 /** The span before, by its length. */
 export const previousName = (length: number) => length === 1 ? word("previous.day") : word("previous.days", { count: length });
 
-/** The line under a number: the same span just before and the gap, or that there is no record of it. */
 /** The line under a number: the same span just before and the gap; null when there is none to compare with (nothing is said). */
 export function comparison(kind: Kind, current: number, previous: number | null, length: number): { before: string; gap: string | null } | null {
   if (previous === null) return null;

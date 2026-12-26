@@ -1,17 +1,16 @@
-import { useEffect } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { EFFORT_NONE } from "./series";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useReadAppearance } from "@/components/ui/loadable";
-import { useViewStore } from "@/state/view-store";
-import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
-import { PageTail } from "./DetailRows";
-import { instant, spanLabel } from "./format";
-import { listCount, listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
-import { MarkRoom, OpenMark, PRESS_ROW, ReadPart, rowName, Square } from "./parts";
+import { Note } from "./CompareParts";
+import { spanLabel } from "./format";
+import { costColumn, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "./lists";
+import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
+import { TaskList, useArranged } from "./TaskList";
 
 export { CheckPane } from "./CheckPane";
 export { DrillPane } from "./DrillPane";
@@ -25,7 +24,8 @@ const outcomeWord = (row: ListRow, say: (key: string) => string) => say(`outcome
 export function ListPane({ place, project, days }: { place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null }) {
   const { t } = useTranslation("analysis");
   const list = place.list!;
-  const query = useUnitList(project, place.span, list);
+  const arranged = useArranged();
+  const query = useUnitList(project, place.span, list, arranged);
   const row = useRowOf(project, place.span, list);
   const pages = query.data?.pages ?? [];
   const first = pages[0];
@@ -48,47 +48,29 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const span = first.head.period ?? days;
   const spanWords = waiting ? waitingListTime(first.head.period.to, first.head.today)
     : !headingDays && span ? spanLabel(span.from, span.to) : null;
-  const title = listHeading(list, first.total), at = headingDays && spanLabel(headingDays.from, headingDays.to);
+  const title = heading(listTitle(list), listCount(first.total)), at = headingDays && spanLabel(headingDays.from, headingDays.to);
   const about = [member, filter, spanWords].filter(Boolean);
-  const dayOf = (row: ListRow) => row.finishedAt ? instant(row.finishedAt, zone).split(" ")[0]! : null;
-  const noDays = !showsDays(list, list.days ?? span);
   const measure = listMeasure(list);
-  // Every line stands on the list's own columns, so the longest outcome moves no line apart from the others. Where the
-  // list is narrow, the title takes a line of its own over the rest.
-  const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)] @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)]"
-    : "grid-cols-[44px_minmax(0,1fr)_minmax(48px,auto)_minmax(64px,auto)] @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)_auto]";
-  const line = "col-span-full grid grid-cols-subgrid";
-  return <div className={cn("@container/list", appearance.className)}>
+  return <div className={appearance.className}>
     {/* A phone's sheet names the list over it: only its days and its count are left to say, on the line under the name. */}
     <h3 className="text-xl font-semibold narrow:hidden">{[at, title].filter(Boolean).join(t("sep"))}</h3>
     <p className="mt-0.5 text-xs text-soft">
-      <span className="hidden narrow:inline">{[at, listCount(first.total), ...about].filter(Boolean).join(t("sep"))}</span>
-      <span className="narrow:hidden">{about.join(t("sep"))}</span>
+      <span className="hidden narrow:inline"><Joined parts={[at, listCount(first.total), ...about]} /></span>
+      <span className="narrow:hidden"><Joined parts={about} /></span>
     </p>
-    {rows.length ? <>
-      <div className={cn("mt-4 grid gap-x-3", columns)}>
-        {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
-        <div className={cn(line, "min-h-7 items-end border-b border-line pb-1.5 text-xs text-soft")}>
-          <span>{t("list.task")}</span><span className="@max-[36rem]/list:hidden" />{!noDays && <span className="text-end [word-break:auto-phrase] @max-[36rem]/list:text-start">{t("list.day")}{!measure && "\u00a0▼"}</span>}
-          <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}<MarkRoom /></span>
-        </div>
-        <ul className={line}>{rows.map(row => <li key={row.id} className={cn(line, "border-b border-line")}>
-          <button type="button" data-unit-row={row.id}
-            onClick={event => useViewStore.getState().openTask(row.id, { reader: true, returnTo: event.currentTarget })}
-            className={cn(line, PRESS_ROW, "min-h-(--control) items-center text-base @max-[36rem]/list:py-1.5 @max-[36rem]/list:text-sm")}>
-            <span className="text-muted">{row.id}</span>
-            <span dir="auto" className="truncate @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full @max-[36rem]/list:text-base">{row.title}</span>
-            {!noDays && <span className="text-end text-soft @max-[36rem]/list:text-start">{dayOf(row) ?? ""}</span>}
-            <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-semibold whitespace-nowrap">
-              {measure && row.value !== null ? measure.write(row.value)
-                : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}<OpenMark />
-            </span>
-          </button>
-        </li>)}</ul>
-      </div>
-      <PageTail query={query} total={first.total} shown={rows.length} />
-    </> : <p className="mt-4 text-soft">{t("list.empty")}</p>}
+    {/* An AI's use is counted on the day it ran, whenever its task ends. */}
+    {list.set === "used" && <Note className="mt-1 text-xs">{t("list.usedNote")}</Note>}
+    <TaskList query={query} rows={rows} total={first.total} zone={zone} days={showsDays(list, list.days ?? span)} arranged={arranged}
+      cost={list.value === "cost" ? null : costColumn(list.set === "used")}
+      amount={{ label: measure?.column ?? t("list.outcome"), sorted: !!measure, cell: row => measure ? row.value === null ? "—" : measure.write(row.value)
+        : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span> }} />
   </div>;
+}
+
+/** What is said on one line, with the separator between; a part may be drawn (a model with its mark). */
+function Joined({ parts }: { parts: ReactNode[] }) {
+  const { t } = useTranslation("analysis");
+  return <>{parts.filter(Boolean).map((part, at) => <Fragment key={at}>{at > 0 && t("sep")}{part}</Fragment>)}</>;
 }
 
 /**

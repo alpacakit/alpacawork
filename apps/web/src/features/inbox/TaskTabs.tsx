@@ -1,5 +1,5 @@
 import { NewDot } from "@/components/ui/new-mark";
-import { listTitle } from "@/features/analysis/lists";
+import { drillWords, listTitle } from "@/features/analysis/lists";
 import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
@@ -177,7 +177,7 @@ export function useTabPresentation(
         icon = "checks";
         break;
       case "analysis-drill":
-        name = t(`analysis:overview.source.${shown.place.drill!.source}`);
+        name = drillWords(shown.place.drill!).title;
         icon = "activity";
         break;
       case "analysis-list":

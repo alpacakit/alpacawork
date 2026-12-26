@@ -466,6 +466,8 @@ const definitions = {
     text('by', `Breakdown (used: ${analysisUsageGroups}. Other sets: ${analysisTaskGroups})`),
     text('key', 'Key from the selected row. Omit for skill, tool or MCP totals since collection began. Tool and MCP keys are JSON arrays [provider, name]'),
     text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Judged: ${analysisJudgmentValues.join(', ')}; stops include holds; omit for all judgments. WaitingForUser: filter by ${analysisWaitingValues.join(', ')}; omit for all waiting tasks. Value is elapsed wait in milliseconds. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Wasted tokens reflect the current state of each Run's task and its ancestors in the analysis unit: wastedStopped for stopped tasks, wastedStalled for tasks on hold or awaiting review, and wasted for both. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
+    text('order', 'Order of the tasks, the most first: value (default; what the list is of), day (when it ended) or cost (at public prices: with --set used, what the Runs counted in the period cost, except in the drilldowns runFailures and turnActivity; otherwise what the task and those under it cost from its request to its acceptance or so far)'),
+    text('text', 'Only tasks with this text in their ID or title'),
     text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
     text('view', 'drilldown: list recorded evidence for a selected metric'),
     text('source', 'Metric whose records to list'),
@@ -544,8 +546,8 @@ const definitions = {
     list('kind', `Only settings of these kinds (${settingKindSchema.options.join(', ')})`),
     text('view', 'dates: list instead only which setting changed when, without the results, which is much lighter'),
     text('target', 'One setting, by its target.id or target.title'),
-    list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, compared before and after, ` +
-      'too few to compare, or with no other side to compare with. They come state by state in the order given, those that say the most first; ' +
+    list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, clearly different before and after, ` +
+      'compared with no clear difference, too few to compare, or with no other side to compare with. They come state by state in the order given; ' +
       'counts then gives how many there are of each state and kind'),
     text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target, state or view'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),

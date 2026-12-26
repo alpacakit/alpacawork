@@ -2,11 +2,13 @@ import { beforeAll, expect, test } from "vitest";
 import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure } from "../src/features/analysis/format";
-import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
-import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
+import { drillWords, heading, listCount, listMeasure, listTitle, showsDays, waitingListTime } from "../src/features/analysis/lists";
+import { analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, settleSpan, spanNow, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
-import { dayIntent, legendRoom, lineDots } from "../src/features/analysis/rows";
+import { dayIntent, identifierEnd, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
+import { chipsThatFit } from "../src/features/analysis/CompareFilters";
+import { modelColors } from "../src/features/analysis/series";
 import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
@@ -28,14 +30,23 @@ test("hours are written to one place under ten and whole from ten; a count is gr
   expect(duration(59.4 * 60_000)).toBe("59分");
 });
 
+const headingOf = (list: never, count: number) => heading(listTitle(list), listCount(count));
 test("a list's heading says what it lists and how many tasks apart, in English too", async () => {
-  expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
-  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
+  expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
+  expect(headingOf({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
-    expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
-    expect(listHeading({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
+    expect(headingOf({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
+    expect(headingOf({ set: "finished", value: null } as never, 1)).toBe("Finished tasks · 1 task");
   } finally { await i18n.changeLanguage("ja"); }
+});
+
+test("a drill-down is named by the number that was pressed, the rest of its conditions beside it", () => {
+  const words = (selection: Parameters<typeof normalizeDrill>[0]) => drillWords(normalizeDrill(selection));
+  expect(words({ source: "acceptance" })).toEqual({ title: "受け入れたタスク", about: [] });
+  expect(words({ source: "acceptance", facet: "withoutCorrection" })).toEqual({ title: "修正なし", about: ["受け入れたタスク"] });
+  expect(words({ source: "checkNg", check: "K29", metric: "firstNg" })).toEqual({ title: "初回 NG", about: ["K29", "NG が出た項目"] });
+  expect(words({ source: "multipleSendBacks", facet: "one" })).toEqual({ title: "差し戻し 1回", about: [] });
 });
 
 test("waiting lists and lists of tasks finished on one day omit the finish date", () => {
@@ -104,6 +115,8 @@ test("every count is written with what it counts, and a language whose names say
 test("a share the server withholds (under ten accepted) is never written, nor is its gap", () => {
   expect(share(0.734)).toBe("73%");
   expect(share(null)).toBe("—");
+  // Rounding never turns one case into none, nor all but one into all.
+  expect([share(0), share(0.004), share(0.996), share(1)]).toEqual(["0%", "<1%", ">99%", "100%"]);
   expect(shareDelta(0.73, 0.67)).toMatch(/^\+6\D/);
   expect(same(shareDelta(0.731, 0.729)!)).toBe(true);
   expect(shareDelta(0.73, null)).toBeNull();
@@ -252,4 +265,24 @@ test("a number written with its unit parts again into the number and the unit, s
   expect(splitFigure("2.5時間")).toEqual({ value: "2.5", unit: "時間" });
   expect(splitFigure("430")).toEqual({ value: "430", unit: "" });
   expect(splitFigure("—")).toEqual({ value: "—", unit: "" });
+});
+
+test("chips stand on one line: all where they fit, else as many as leave room for the button the rest stand behind", () => {
+  expect(chipsThatFit([100, 100, 100], 80, 8, 316)).toBe(3);
+  expect(chipsThatFit([100, 100, 100], 80, 8, 315)).toBe(2);
+  expect(chipsThatFit([100, 100, 100], 80, 8, 295)).toBe(1);
+  expect(chipsThatFit([256, 100], 80, 8, 200)).toBe(1);
+});
+
+test("an identifier too long for its line keeps the piece that tells it apart", () => {
+  const cut = (name: string) => [name.slice(0, identifierEnd(name)), name.slice(identifierEnd(name))];
+  expect(cut("claude-opus-5-5")).toEqual(["claude-opus", "-5-5"]);
+  expect(cut("gpt-6.3-astra")).toEqual(["gpt-6.3", "-astra"]);
+  expect(cut("claude-haiku-4-5-20251001")).toEqual(["claude-haiku-4-5-20251001", ""]);
+});
+
+test("the costliest five models have the colours, those without a cost only where one is left", () => {
+  const models = ["a", "b", "c", "d", "e", "f"].map(model => ({ model }));
+  expect([...modelColors(models, ["f", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e"]);
+  expect([...modelColors(models.slice(0, 4), ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "z"]);
 });

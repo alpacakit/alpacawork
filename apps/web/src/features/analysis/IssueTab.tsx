@@ -1,18 +1,18 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AnalysisCheckOrder, AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ANALYSIS_CHECK_METRICS } from "@alpacawork/contract/analysis-place";
 import { Seg } from "@/components/ui/tabs";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
-import { FilterBar } from "./CompareFilters";
-import { CompareTable, CostGaps, pagesOf, Section, shareText, usd, type Column } from "./CompareParts";
+import { CheckFinder, isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
+import { CompareTable, CostGaps, pagesOf, Section, usd, type Column } from "./CompareParts";
 import type { ProcessTasksView, ReworkTasksView } from "./contract";
 import { useCompare, useProcess, useRework } from "./data";
 import type { TabProps } from "./DetailFigures";
 import { PageTail } from "./DetailRows";
-import { format, percent, spanLabel } from "./format";
+import { format, partOf, shareOf, spanLabel } from "./format";
 import { useKept } from "./kept";
-import { BarList, Figure, Meanings, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
+import { Aside, BarList, Figure, Meanings, Rate, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
 import { cn } from "@/lib/utils";
 import { LINE, OPEN, OpenMark, ReadPart, tip, useReadSet } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
@@ -28,27 +28,29 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
   const set = useReadSet("checks", [read]);
   const columns: Column<CheckRow>[] = [
-    { key: counted, label: t(`overview.metric.${counted}`), cell: row => <>{row[counted]}<small className="text-xs text-soft">/{row.judged}</small></>, sort: row => row[counted] },
-    { key: "share", label: t("issues.share"), cell: row => shareText(row[counted], row.judged), sort: counted === "firstNg" ? row => row.firstNg / row.judged : undefined },
+    { key: counted, label: t(`overview.metric.${counted}`), cell: row => partOf(row[counted], row.judged), sort: row => row[counted] },
+    { key: "share", label: t("issues.share"), cell: row => shareOf(row[counted], row.judged), sort: counted === "firstNg" ? row => row.firstNg / row.judged : undefined },
     { key: "rework", label: t("issues.rework"), cell: row => usd(row.rework.total), sort: row => row.rework.total },
     { key: "weeks", label: t("issues.weeks"), cell: row => <WeekShares weeks={row.weeks} /> },
   ];
+  const names = ["folder", "size", "model"] as const, filtered = isNarrowed(names, filters);
   return <>
-    <FilterBar names={["folder", "size", "model"]} project={project} span={span} filters={filters} />
-    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} />
+    <FilterBar names={names} project={project} span={span} filters={filters} />
+    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} /><CostGaps {...read.data?.pages[0]?.counted} />
       <CheckCounts project={project} span={span} /></>}>
-      <Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
+      <div className="flex flex-wrap items-center gap-2"><Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
         items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
+        <CheckFinder project={project} span={span} openCheck={openCheck} /></div>
       <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
         const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
         return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
           name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
-          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /><CostGaps {...pages[0]!.counted} /></>
-          : <p className="text-sm text-muted">{t("overview.empty")}</p>;
+          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
+          : <NoRecord filtered={filtered} span={span} />;
       }}</ReadPart></div>
       <AllNg project={project} span={span} open={open} />
     </Section>
-    <Reasons project={project} span={span} open={open} narrowed={!!(folder || size || model)} />
+    <Reasons project={project} span={span} open={open} narrowed={filtered} />
   </>;
 }
 
@@ -66,18 +68,18 @@ function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
   const { t } = useTranslation("analysis");
   const set = useReadSet("checkCounts", [useProcess(project, span)]);
   const rows = (checks: ProcessTasksView["checks"] | null) => {
-    const row = (name: string, read: (checks: ProcessTasksView["checks"]) => string) =>
+    const row = (name: string, read: (checks: ProcessTasksView["checks"]) => ReactNode) =>
       <Figure label={t(`overview.metric.${name}`)} value={checks ? read(checks) : "…"} />;
     return <>
-      {row("activeChecks", ({ counts }) => format("plain", counts.active))}
-      {ANALYSIS_CHECK_METRICS.map(name => <Fragment key={name}>{row(name, ({ counts }) => format("plain", counts[name]))}</Fragment>)}
+      {row("activeChecks", ({ counts }) => format("tasks", counts.active))}
+      {ANALYSIS_CHECK_METRICS.map(name => <Fragment key={name}>{row(name, ({ counts }) => format("tasks", counts[name]))}</Fragment>)}
       {row("verdicts", ({ counts }) => format("times", counts.verdicts))}
-      {row("ngRate", ({ counts }) => `${percent(counts.ngRate)} (${counts.ng}/${counts.verdicts})`)}
+      {row("ngRate", ({ counts }) => <Rate part={counts.ng} whole={counts.verdicts} kind="times" />)}
       {row("withSubject", ({ counts }) => format("times", counts.withSubject))}
       {row("subjectMissing", ({ counts }) => format("times", counts.withoutSubject))}
-      {row("excluded", ({ counts }) => format("plain", counts.excluded))}
-      {row("excludedWithNg", ({ counts }) => format("plain", counts.excludedWithNg))}
-      {row("checkAddedAfterAcceptance", ({ addedAfterAcceptance }) => format("plain", addedAfterAcceptance))}
+      {row("excluded", ({ counts }) => format("tasks", counts.excluded))}
+      {row("excludedWithNg", ({ counts }) => format("tasks", counts.excludedWithNg))}
+      {row("checkAddedAfterAcceptance", ({ addedAfterAcceptance }) => format("tasks", addedAfterAcceptance))}
       {row("checkAfterAcceptance", ({ verdictsAfterAcceptance }) => format("times", verdictsAfterAcceptance))}
     </>;
   };
@@ -89,8 +91,8 @@ function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
 export function WeekShares({ weeks }: { weeks: CheckRow["weeks"] }) {
   const shown = weeks.slice(-8), share = (week: CheckRow["weeks"][number]) => week.judged ? week.firstNg / week.judged : null;
   const dots = shown.flatMap((week, at) => { const value = share(week); return value === null ? [] : [{ x: 4 + at * 56 / Math.max(1, shown.length - 1), y: 16 - value * 13 }]; });
-  const last = shown.slice(-2).map(week => shareText(week.firstNg, week.judged)).join(" → ");
-  return <span {...tip(shown.map(week => `${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`).join("\n"))} className="inline-block">
+  const last = shown.slice(-2).map(week => shareOf(week.firstNg, week.judged)).join(" → ");
+  return <span {...tip(shown.map(week => `${spanLabel(week.from, week.to)}  ${shareOf(week.firstNg, week.judged)} ${partOf(week.firstNg, week.judged)}`).join("\n"))} className="inline-block">
     <small className="text-xs whitespace-nowrap text-soft">{last}</small>
     {dots.length > 1 && <svg aria-hidden viewBox="0 0 64 18" className="ms-auto block h-4.5 w-16 text-series-1"><path d="M0 17H64" className="stroke-line" />
       <polyline points={dots.map(dot => `${dot.x},${dot.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -104,7 +106,7 @@ function Reasons({ project, span, open, narrowed }: Pick<TabProps, "project" | "
   const { t } = useTranslation("analysis");
   const [by, setBy] = useKept<By>("reasonsBy", "user");
   const props = { project, span, open };
-  return <Section name="reasons" note={narrowed ? t("issues.reasonsWhole") : undefined}>
+  return <Section name="reasons" info={<Meanings of={(["fix", "redo"] as const).map(key => ({ key, name: t(`overview.decision.${key}`) }))} />} note={narrowed ? t("issues.reasonsWhole") : undefined}>
     <Seg label={t("overview.row.reasons")} value={by} onChange={setBy} items={[["user", t("overview.metric.user")], ["ai", t("overview.metric.ai")]]} />
     <div className="mt-3">{by === "user" ? <UserReasons {...props} /> : <AiReasons {...props} />}</div>
   </Section>;
@@ -128,14 +130,14 @@ function ReasonBars({ decisions: { taken, causes, aspects }, by, open }: { decis
     const all = rows.reduce((sum, row) => sum + row.count, 0);
     return <div><SubTitle>{title}</SubTitle>
       {rows.length ? <BarList items={[...rows].sort((a, b) => b.count - a.count).map(row => ({ key: row.kind, label: t(`${words}.${row.kind}`), value: row.count,
-        text: <>{shareText(row.count, all)}<small className="ms-1.5 text-xs text-soft">{row.count}</small></>, open: () => open(select(row.kind)) }))} />
+        text: <>{shareOf(row.count, all)}<Aside>{format("tasks", row.count)}</Aside></>, open: () => open(select(row.kind)) }))} />
         : <p className="text-sm text-muted">{t("overview.empty")}</p>}</div>;
   };
   return <>
     <p className="mb-4 flex flex-wrap gap-x-4 text-sm">{taken.map(({ kind, count }) =>
       <button key={kind} type="button" className={cn(OPEN, LINE)} onClick={() => open({ ...source, decisionCode: kind })}>
         <span className="text-muted">{t(`overview.decision.${kind}`)}</span> <b className="font-medium tabular-nums">{format("tasks", count)}</b><OpenMark /></button>)}</p>
-    <div className="grid gap-x-8 gap-y-5 @min-[44rem]/analysis:grid-cols-2">
+    <div className="grid gap-x-8 gap-y-5 @min-pane-sm/analysis:grid-cols-2">
       {bars(t("overview.metric.cause"), causes, "cause", kind => ({ ...source, decisionCause: kind }))}
       {bars(t("issues.aspect"), aspects, "aspect", kind => ({ ...source, decisionAspect: kind }))}
     </div>

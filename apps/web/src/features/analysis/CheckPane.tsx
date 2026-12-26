@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -8,16 +8,17 @@ import { useViewStore } from "@/state/view-store";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ChangesOf } from "./ChangeParts";
 import { FilterBar } from "./CompareFilters";
-import { CompareTable, FEW, ModelKey, Note, pagesOf, QualityTag, Rate, Section, shareText, usd, type Column } from "./CompareParts";
+import { CompareTable, FEW, ModelKey, Note, pagesOf, QualityTag, Section, usd, type Column } from "./CompareParts";
 import type { CompareView } from "./contract";
 import { useCheckDetail, useCompare } from "./data";
-import { dayLabel, format, duration, instant, numberText, spanLabel } from "./format";
-import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
+import { dayLabel, format, instant, numberText, partOf, shareOf, spanLabel } from "./format";
+import { PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
 import { KeptDisclosure, useKept } from "./kept";
-import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere } from "./open";
-import { BarList, BlockTitle, CutText, Figure, InfoCard, LinkButton, Meanings, SectionSkeleton } from "./OverviewParts";
+import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere, setSpanHere } from "./open";
+import { amounts, Aside, BarList, BlockTitle, CutText, Explained, Figure, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
 import { ReadPart, tip, useReadSet, Value } from "./parts";
-import type { AnalysisPlace, CheckMetric, CompareFilters } from "./place";
+import { PERIODS, type AnalysisPlace, type CheckMetric, type CompareFilters, type Period } from "./place";
+import { rememberCheck } from "./seen-checks";
 
 type OpenNg = (criteria: CheckMetric) => void;
 const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as const;
@@ -29,19 +30,34 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const query = useCheckDetail(project, place.span, place.check ?? null);
   const pages = query.data?.pages ?? [];
   const view = pages[0];
-  if (!view || query.isPlaceholderData) return <ReadPart set={{ data: null, current: false, reads: [query] }}
-    skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
+  useEffect(() => rememberCheck(place.check!), [place.check]);
+  // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through; until its name is known a heading would grow and push them down.
+  const [named, setNamed] = useState({ check: place.check, label: "" });
+  const label = view?.check?.label ?? (named.check === place.check ? named.label : "");
+  if (named.check !== place.check || named.label !== label) setNamed({ check: place.check, label });
+  const header = <header className="mb-4">
+    <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
+      <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
+        items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
+      <span className="text-xs text-soft">{view && !query.isPlaceholderData && spanLabel(view.head.period.from, view.head.period.to)}</span>
+    </div>
+  </header>;
+  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{label && header}<ReadPart set={{ data: null, current: false, reads: [query] }}
+    skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart></div>;
+  if (!view.check) return <div className="pb-5" data-analysis-detail="check">{header}<p className="text-sm text-muted">{t("empty.period")}</p></div>;
   const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
-  const count = (value: number) => format("plain", value);
+  const count = (value: number) => format("tasks", value);
   const metric = (name: string) => t(`overview.metric.${name}`);
-  const rate = (value: number | null) => value === null ? "—" : numberText(value);
+  const rate = (value: number | null) => value === null ? <Uncounted kind="times" /> : numberText(value);
   const model = (row: typeof view.topModelSequences[number]["sequence"][number]["identity"]) =>
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng: OpenNg = criteria =>
     detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
   const whole = !filters.size && !filters.model;
   return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
-    <DetailHeading title={<><span className="me-2 font-mono text-base font-normal text-soft">{check.key}</span>{check.label}</>} days={head.period} />
+    {header}
     <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} course={<div>
       <BlockTitle name="checkTurns" />
       {/* An item two instructions had judged is two here and one in the share beside it. */}
@@ -53,19 +69,16 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
     <Folded name="verdicts" title={t("issues.verdicts")}>
       <Figure label={metric("callsPerTurn")} value={rate(calls.perTurn.value)} />
       <Figure label={metric("callsPerTask")} value={rate(calls.perTask.value)} />
-      <Figure label={<span className="inline-flex items-center gap-1.5">{metric("followUp")}<InfoCard name={metric("followUp")}>
+      <Figure label={<Explained name={metric("followUp")}>
         <p>{t("overview.info.followUp")}</p>
         {(["measured", "tokensUnknown", "live", "overlappingRuns", "endedTimeUnknown"] as const).map(key =>
           <Figure key={key} label={metric(key)} value={count(followUp[key])} />)}
-      </InfoCard></span>} value={[
-        followUp.tokens.value === null ? "—" : format("tokens", followUp.tokens.value),
-        followUp.runMs.value === null ? "—" : duration(followUp.runMs.value),
-      ].join(t("sep"))} />
+      </Explained>} value={amounts({ tokens: followUp.tokens.value, ms: followUp.runMs.value }) || <Uncounted />} />
     </Folded>
-    <Folded name="modelSequences" title={metric("modelSequences")} count={format("tasks", view.topModelSequences.length)}>{view.topModelSequences.map((row, at) => <Figure key={at}
+    <Folded name="modelSequences" title={metric("modelSequences")}>{view.topModelSequences.map((row, at) => <Figure key={at}
       label={row.sequence.map(part => `${model(part.identity)} ${part.verdict.toUpperCase()}`).join(" → ")} value={count(row.items)} />)}</Folded>
     <Folded name="skills" title={metric("skills")} count={format("tasks", view.skills.rows.length)}>
-      <Figure label={metric("recorded")} value={`${view.skills.recordedRuns}/${view.skills.runs}`} />
+      <Figure label={metric("recorded")} value={partOf(view.skills.recordedRuns, view.skills.runs, "times")} />
       {view.skills.rows.map(row => <Figure key={row.name} label={row.name} value={format("times", row.runs)} />)}</Folded>
     <Folded name="comparisons" title={metric("comparisons")} count={format("tasks", view.comparisons.total)}>
       <ul>{comparisons.map(row => <SubjectRow key={row.event} row={row} zone={head.timeZone} />)}</ul>
@@ -108,14 +121,15 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
     return <>
       {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
       <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
-      {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t("compare.none")}</p><div className="pb-6">{course}</div></> : <>
-        <div className="grid gap-x-8 gap-y-3 pb-6 @min-[40rem]/analysis:grid-cols-2">
+      {!whole && row && <Note className="-mt-3 mb-4 text-xs">{t("issues.noLists")}</Note>}
+      {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t(whole ? "empty.period" : "empty.filtered")}</p><div className="pb-6">{course}</div></> : <>
+        <div className="grid gap-x-8 gap-y-3 pb-6 @min-pane-sm/analysis:grid-cols-2">
           <div className="flex flex-wrap content-start items-end gap-x-6 gap-y-3">
             <div>
-              <div className="flex items-center gap-1.5 text-base text-muted">{metric("firstNg")}<InfoCard name={metric("firstNg")}>
-                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></InfoCard></div>
+              <div className="text-base text-muted"><Explained name={metric("firstNg")}>
+                <Meanings of={[...(["firstNg", "repeated", "regressed"] as const).map(key => ({ key, name: metric(key) })), { key: "rework", name: t("issues.rework") }]} /></Explained></div>
               <Value kind="percent" value={row.judged ? row.firstNg / row.judged : null} big onOpen={whole ? () => ng("firstNg") : undefined} />
-              <p className="text-xs text-soft">{row.firstNg}/{format("tasks", row.judged)}</p>
+              <p className="text-xs text-soft">{partOf(row.firstNg, row.judged)}</p>
             </div>
             <Weeks weeks={row.weeks} />
           </div>
@@ -123,7 +137,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
         </div>
         <Section name="ngNotes">
           <Seg label={t("overview.row.ngNotes")} value={notes} onChange={setNotes} items={[["all", t("issues.allNotes")], ["first", t("issues.firstNotes")]]} />
-          <ul className="mt-1 grid grid-cols-1 gap-x-8 @min-[48rem]/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
+          <ul className="mt-1 grid grid-cols-1 gap-x-8 @min-pane-sm/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
             {note.note ? <CutText lines="line-clamp-3" className="font-medium text-ink">{note.note}</CutText> : <p className="text-muted">{t("issues.noNote")}</p>}
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-soft"><span>{instant(note.at, head.timeZone)}</span>{note.maker && <span>{t("issues.maker", { model: note.maker })}</span>}
               {note.reviewer && <span>{t("issues.reviewer", { model: note.reviewer })}</span>}</p>
@@ -149,9 +163,6 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
     </>;
   }}</ReadPart>;
 }
-
-/** What goes with a figure's number, quieter than it. */
-const Aside = ({ children }: { children: ReactNode }) => <small className="ms-2 text-xs font-normal text-soft">{children}</small>;
 
 type CheckDetail = Extract<NonNullable<Extract<CompareView, { by: "check" }>["detail"]>, { by: "check" }>;
 type By = "makers" | "reviewers" | "skills";
@@ -190,8 +201,8 @@ function Weeks({ weeks }: { weeks: AnalysisCompareRow<"check">["weeks"] }) {
   const shown = weeks.slice(-8);
   if (shown.length < 2) return null;
   return <ol aria-label={t("issues.weeks")} className={cn("grid min-w-0 flex-1 auto-cols-[minmax(0,3.5rem)] grid-flow-col justify-end gap-x-1.5 text-center text-xs", shown.length > 5 && "basis-full")}>{shown.map(week => <li key={week.from}
-    data-tip-tap="" {...tip(`${spanLabel(week.from, week.to)}  ${shareText(week.firstNg, week.judged)} ${week.firstNg}/${week.judged}`)}>
-    <b className="block font-medium">{shareText(week.firstNg, week.judged)}</b>
+    data-tip-tap="" {...tip(`${spanLabel(week.from, week.to)}  ${shareOf(week.firstNg, week.judged)} ${partOf(week.firstNg, week.judged)}`)}>
+    <b className="block font-medium">{shareOf(week.firstNg, week.judged)}</b>
     <span className="flex h-12 items-end border-b border-line"><i style={{ height: `${week.judged ? week.firstNg / week.judged * 100 : 0}%` }} className="block w-full rounded-t-mark bg-series-1" /></span>
     <span className="block truncate pt-0.5 text-soft">{dayLabel(week.from)}</span></li>)}</ol>;
 }

@@ -12,8 +12,8 @@ import { projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 export const settingKindSchema = z.enum(['policy', 'check', 'automation', 'skill', 'model-rule']);
 export const analysisChangeResultsScopeSchema = z.enum(['self', 'subtree']);
 
-/** What a change can be told by: its results are on the way, can be compared, are too few, or have nothing beside them. */
-export const CHANGE_STATES = ['waiting', 'compared', 'too-few', 'not-comparable'] as const;
+/** What a change can be told by: its results are on the way, clearly differ, do not clearly differ, are too few, or have nothing beside them. */
+export const CHANGE_STATES = ['waiting', 'different', 'unclear', 'too-few', 'not-comparable'] as const;
 export type ChangeState = typeof CHANGE_STATES[number];
 
 const changeId = z.string().min(1).max(1024);
@@ -157,6 +157,8 @@ export const changeDatesViewSchema = changeResultsViewSchema.omit({ counts: true
     /** When each edit that the change history holds was made; empty for a change from before the history. */
     editsInHistory: z.array(instant),
   })),
+  /** When the change history began, whichever setting's change it holds first; null while it is empty. */
+  historyFrom: instant.nullable(),
 });
 
 export const changeResultDetailSchema = z.strictObject({
@@ -172,8 +174,9 @@ export const changeResultDetailSchema = z.strictObject({
 
 export function changeState({ measures }: Pick<ChangeResult, 'measures'>): ChangeState {
   const comparisons = measures.map(({ comparison }) => comparison);
-  if (comparisons.some(({ state }) => state === 'compared')) return 'compared';
+  if (comparisons.some(comparison => comparison.state === 'compared' && comparison.difference !== 'unclear')) return 'different';
   if (comparisons.some(comparison => comparison.state === 'too-few' && comparison.cause === 'waiting')) return 'waiting';
+  if (comparisons.some(({ state }) => state === 'compared')) return 'unclear';
   return comparisons.some(({ state }) => state === 'too-few') ? 'too-few' : 'not-comparable';
 }
 export type SettingKind = z.infer<typeof settingKindSchema>;

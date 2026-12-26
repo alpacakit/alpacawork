@@ -32,7 +32,7 @@ const client = () => {
   cleanup.push(() => made.clear()); return made;
 };
 const head = view.head;
-const row = { id: 'T2', title: 'Fictional task', project: 'P1', outcome: 'passed' as const, finishedAt: '2026-11-25T01:00:00.000Z', value: null };
+const row = { id: 'T2', title: 'Fictional task', project: 'P1', outcome: 'passed' as const, finishedAt: '2026-11-25T01:00:00.000Z', value: null, cost: null };
 const listed_ = { head, total: 1, rows: [row], cursor: null };
 const listOptions = () => resources.analysisList(index.root, { project: null, period: 'today', set: 'finished', limit: '100' });
 const options = () => resources.analysisView<AnalysisTasksView>(index.root, 'tasks', { project: null, period: 'today', bucket: 'day', by: null });

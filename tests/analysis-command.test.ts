@@ -17,7 +17,7 @@ import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksCoreViewSchema, analysisTasksCostViewSchema, analysisUsageCostViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
   analysisDrilldownViewSchema, analysisTasksCheckViewSchema, analysisTasksProcessViewSchema, analysisTurnsActivityViewSchema,
-  analysisTasksWaitingViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
+  analysisTasksWaitingViewSchema, analysisUnitListSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -47,6 +47,7 @@ async function withCanonicalSnapshot<T>(root: string, read: (copy: string) => Pr
   const copy = mkdtempSync(join(tmpdir(), 'analysis-reference-'));
   try {
     mkdirSync(join(copy, '.alpacawork'));
+    copyFileSync(join(root, 'config.yaml'), join(copy, 'config.yaml'));
     const source = new DatabaseSync(controlDatabasePath(root), { readOnly: true });
     try { await backup(source, controlDatabasePath(copy)); } finally { source.close(); }
     return await read(copy);
@@ -304,7 +305,10 @@ test('check and Run drill-downs reconcile visible results with aggregate counts'
         return body;
       };
       const drill = { view: 'drilldown', set: 'accepted', source: 'checkNg', check: 'K43', metric: 'regressed' };
-      const { check } = analysisTasksCheckViewSchema.parse(await read('tasks', { view: 'check', check: 'K43' }));
+      const check = analysisTasksCheckViewSchema.parse(await read('tasks', { view: 'check', check: 'K43' })).check!;
+      // Days without the check are an answer, not a fault.
+      const without = analysisTasksCheckViewSchema.parse(await read('tasks', { view: 'check', check: 'K43', from: '2026-09-01', to: '2026-09-02' }));
+      assert.deepEqual([without.check, without.comparisons.total], [null, 0]);
       assert.deepEqual([check.regressedTasks, check.withSubject, check.withoutSubject], [2, 0, 2]);
       const tasks = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'tasks' }));
       assert.equal(tasks.total, check.regressedTasks);
@@ -612,7 +616,6 @@ test('analysis catches up without rebuilding across a server restart and a prune
     assert.notEqual(rebuilt.rebuiltAt, previous.last_rebuilt_at);
     assert.deepEqual(await views(restarted), delta);
     await withCanonicalSnapshot(root, async copy => {
-      copyFileSync(join(root, 'config.yaml'), join(copy, 'config.yaml'));
       copyFileSync(join(root, '.alpacawork', 'analysis-tally-since'), join(copy, '.alpacawork', 'analysis-tally-since'));
       const fresh = await startServer(copy, 0);
       try { assert.deepEqual(await views(fresh), delta); }
@@ -731,8 +734,17 @@ test('analysis commands share selection, contribution and tally rules over a sma
           return result.rows;
         };
         const { value } = core.counts;
-        for (const facet of [...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutQuestionsOneSubmission', 'stopped'] as const)
+        for (const facet of [...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutQuestionsOneSubmission'] as const)
           await matchTasks('acceptance', { facet }, value[facet]);
+        const list = async (params: Record<string, string>) => analysisUnitListSchema.parse(await read('list', { ...range, ...params }));
+        assert.equal((await list({ set: 'stopped' })).total, value.stopped);
+        const accepted = await list({ set: 'accepted' }), one = accepted.rows[0]!;
+        const found = await readDrill('acceptance', { order: 'cost', text: one.id.toLowerCase() });
+        assert.ok(found.tab === 'tasks');
+        const named = found.rows.find(row => row.task === one.id)!;
+        assert.deepEqual([named.finishedAt, named.cost], [one.finishedAt, one.cost]);
+        assert.ok(found.rows.every(row => `${row.task} ${row.title}`.toLowerCase().includes(one.id.toLowerCase())));
+        assert.equal((await list({ set: 'accepted', text: 'no task has these words' })).total, 0);
         await matchTasks('acceptance', { facet: 'withoutCorrection' }, value.withoutCorrectionRate.numerator);
         for (const [facet, total] of Object.entries({ tokens: value.tokens.total.total,
           firstTokens: value.tokens.first.total, laterTokens: value.tokens.later.total,
@@ -823,7 +835,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(process.deliverables.revisedMultiple, 1);
         assert.equal(process.deliverables.versionsAfterAcceptance, 1);
         const detail = analysisTasksCheckViewSchema.parse(await read('tasks', { ...selection, view: 'check', check: 'K42' }));
-        assert.equal(detail.check.verdicts, verdicts);
+        assert.equal(detail.check!.verdicts, verdicts);
         assert.equal(detail.followUp.parallelWorkIncluded, true);
         const drill = { ...selection, set: 'accepted', view: 'drilldown', source: 'checkNg', check: 'K42' };
         const comparison = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'subjects' }));

@@ -9,9 +9,9 @@ import { PageTail } from "./DetailRows";
 import { DimensionDetails } from "./DimensionDetails";
 import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView } from "./contract";
 import { useCore, useDimensions, useProcess, useRework, useTurnActivity } from "./data";
-import { duration, format, percent } from "./format";
+import { duration, format, share } from "./format";
 import { useKept } from "./kept";
-import { BlockTitle, colors, Figure, MetricTrend, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
+import { BlockTitle, colors, Figure, MetricTrend, Rate, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import { DIMENSION_BYS, type DimensionBy, type DrilldownSelection } from "./place";
 import { Row } from "./rows";
@@ -28,7 +28,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
     const counted = { zero: [colors.good, days.map(day => day.accepted - day.sentBackOnce - day.sentBackMultiple)],
       one: [colors.choice, days.map(day => day.sentBackOnce)], multiple: [colors.change, days.map(day => day.sentBackMultiple)] } as const;
     return <>
-      <MetricTrend name="sendBacks" head={head} daily={days} open={open} selection={{ source: "acceptance" }}
+      <MetricTrend dated name="sendBacks" head={head} daily={days} kind="tasks" open={open} selection={{ source: "acceptance" }}
         series={(["zero", "one", "multiple"] as const).map(facet => ({ name: metric(facet), color: counted[facet][0], total: frequency[facet].tasks,
           values: [...counted[facet][1]], selection: { source: "multipleSendBacks", facet, tab: "tasks" } }))}>
         {(["one", "multiple"] as const).map(facet => <Fragment key={facet}>
@@ -37,7 +37,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
           <Figure label={metric("extraTime")} value={duration(frequency[facet].aiMs.total)} />
         </Fragment>)}
       </MetricTrend>
-      <MetricTrend name="tokens" head={head} daily={daily} open={open} selection={{ source: "acceptance", facet: "tokens" }} kind="tokens"
+      <MetricTrend dated name="tokens" head={head} daily={daily} open={open} selection={{ source: "acceptance", facet: "tokens" }} kind="tokens"
         series={(["first", "later"] as const).map(part => ({ name: metric(`${part}Tokens`), color: { first: colors.part1, later: colors.part2 }[part], total: tokens[part].total,
           values: daily.map(day => day.tokens[part].perTask ?? 0), label: tokens[part].perTask === null ? "—" : format("tokens", tokens[part].perTask) }))}
         lines={[{ scale: "tokens", lines: [{ name: metric("rolling7"), values: daily.map(day => day.rolling7.tokensPerTask.value), format: value => format("tokens", value) }] }]} />
@@ -59,13 +59,13 @@ export function RevisionDetails(props: AnalysisDetailProps) {
       return <Row left={<>
         <BlockTitle name="revisions" info={<>
           {(["importedWithoutHistory", "importedTimingUnknown", "withoutVersions", "versionsAfterAcceptance", "droppedBeforeAcceptance"] as const).map(key =>
-            <Figure key={key} label={metric(key)} value={format("plain", deliverables[key])} />)}
-          <Figure label={metric("revisionsAddedAfterAcceptance")} value={format("plain", deliverables.addedAfterAcceptance)} />
+            <Figure key={key} label={metric(key)} value={format("tasks", deliverables[key])} />)}
+          <Figure label={metric("revisionsAddedAfterAcceptance")} value={format("tasks", deliverables.addedAfterAcceptance)} />
         </>} />
         <Figure label={metric("recorded")} value={format("tasks", deliverables.measured)} />
-        <Figure label={metric("revisionRate")} value={percent(deliverables.revisionRate)} />
-        <Figure label={metric("revisedAgainRate")} value={`${percent(deliverables.revisedAgainRate)} (${deliverables.revisedAgainVersions}/${deliverables.addedVersions})`} />
-        <Figure label={metric("excluded")} value={format("tasks", excluded)} />
+        <Figure label={metric("revisionRate")} value={<Rate part={deliverables.revisedOnce + deliverables.revisedMultiple} whole={deliverables.measured} />} />
+        <Figure label={metric("revisedAgainRate")} value={<Rate part={deliverables.revisedAgainVersions} whole={deliverables.addedVersions} />} />
+        <Figure label={metric("withoutHistory")} value={format("tasks", excluded)} />
       </>}>
         {ANALYSIS_REVISION_CATEGORIES.map(facet => <Figure key={facet} label={metric(facet)} value={format("tasks", deliverables[facet])}
           open={deliverables[facet] ? () => open({ source: "multipleRevisions", facet, tab: "deliverables" }) : undefined} />)}
@@ -90,7 +90,7 @@ export function TurnDetails(props: AnalysisDetailProps) {
 function TurnChart({ activity, open }: AnalysisDetailProps & { activity: TurnsActivityView }) {
   const { t } = useTranslation("analysis");
   const metric = (name: string) => t(`overview.metric.${name}`);
-  return <MetricTrend name="turns" head={activity.head} daily={activity.daily} open={open} selection={{ source: "turnActivity", tab: "turns" }}
+  return <MetricTrend dated name="turns" head={activity.head} daily={activity.daily} kind="times" open={open} selection={{ source: "turnActivity", tab: "turns" }}
     series={ANALYSIS_TURN_LAUNCH_CLASSES.map((facet, at) => ({
       name: metric(facet), color: [colors.stopped, colors.good, colors.choice][at]!,
       total: activity[facet], values: activity.daily.map(point => point[facet]), selection: { source: "turnActivity", facet, tab: "turns" },
@@ -138,11 +138,11 @@ function DimensionTable({ dimensions, open }: { dimensions: Page; open: OpenMetr
     const launched = { source: "launches", tab: "launches", ...axis } as const;
     const failure = { source: "runFailures", tab: "runs", ...axis } as const;
     const cells = [
-      { text: format("plain", row.accepted), open: choose(row.accepted, accepted) },
-      { text: percent(row.withoutCorrectionRate), open: choose(row.withoutCorrection, { ...accepted, facet: "withoutCorrection" }) },
-      { text: format("plain", row.launches), open: choose(row.launches, launched) },
-      { text: percent(row.failureRate), open: choose(row.failed, failure) },
-      { text: percent(row.measurementRate) },
+      { text: format("tasks", row.accepted), open: choose(row.accepted, accepted) },
+      { text: share(row.withoutCorrectionRate), open: choose(row.withoutCorrection, { ...accepted, facet: "withoutCorrection" }) },
+      { text: format("times", row.launches), open: choose(row.launches, launched) },
+      { text: share(row.failureRate), open: choose(row.failed, failure) },
+      { text: share(row.measurementRate) },
       { text: format("tokens", row.tokens), open: choose(row.tokens, { ...launched, facet: "measured" }) },
     ];
     return { key: row.key, label, cells };

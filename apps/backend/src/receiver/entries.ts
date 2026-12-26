@@ -448,7 +448,7 @@ const implementations = {
     if (input.view !== 'drilldown') return analysis.list(input, caller);
     if (input.source === 'turnActivity') {
       const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
-      return answerOnFrame(context, frame => analysis.drilldownTurns(frame, input, readScope,
+      return answerOnFrame(context, frame => analysis.drilldownTurns(frame, input, caller, readScope,
         (task, origin, at) => historyReads.historyTurnOf(frame, task, origin, at)));
     }
     return analysis.drilldown(input, caller);

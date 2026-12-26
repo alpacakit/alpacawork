@@ -11,6 +11,7 @@ import { type Bucket, type CompareChoices, type CoreTasksView, type CostTasksVie
   type UsageOperationsView, type UsageView, type WaitingTasksView } from "./contract";
 import { filterQuery, type LaunchFilter } from "./series";
 import type { PartRead } from "./parts";
+import type { Arranged } from "./kept";
 import { cardDays, normalizeDrill, spanQuery, type CardSpan, type CompareFilters, type ListPlace, type Span } from "./place";
 import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer } from "./today";
 import { useAnalysisLayer, useAnalysisReadOptions } from "./live";
@@ -82,11 +83,12 @@ export function useUsageChoices(project: string | null, by: "model" | "effort", 
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 
-export function useUnitList(project: string | null, span: Span, list: ListPlace | null) {
+/** A list's tasks, put in order and searched by the server over every page. */
+export function useUnitList(project: string | null, span: Span, list: ListPlace | null, { order, text }: Partial<Arranged> = {}) {
   const root = useWorkspaceInfo(info => info.root);
   // A list opened from a chart's bin is for that bin's days; one opened from a number, for the span.
   const days = list?.days ? scope(project, list.days) : scope(project, span);
-  const input = list ? { ...days, ...filterQuery(list.filter), set: list.set, value: list.value, by: list.group, key: list.member, limit: String(LIST_PAGE) } : {};
+  const input = list ? { ...days, ...filterQuery(list.filter), set: list.set, value: list.value, by: list.group, key: list.member, order: order ?? null, text: text || null, limit: String(LIST_PAGE) } : {};
   const options = resources.analysisList(root, input);
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!list) });
 }
@@ -201,11 +203,11 @@ export function useChangeDates(project: string | null, span: Span, kind: readonl
   useEffect(() => { if (hasNextPage && !isFetching && !isError && !isPlaceholderData) void fetchNextPage(); },
     [hasNextPage, isFetching, isError, isPlaceholderData, fetchNextPage, data]);
   const whole = useMemo(() => data && !hasNextPage
-    ? { head: data.pages[0]!.head, changes: data.pages.flatMap(page => page.changes) } : undefined, [data, hasNextPage]);
+    ? { head: data.pages[0]!.head, historyFrom: data.pages[0]!.historyFrom, changes: data.pages.flatMap(page => page.changes) } : undefined, [data, hasNextPage]);
   return { data: whole, isPlaceholderData, isError: isError || isFetchNextPageError, error,
     refetch: () => isFetchNextPageError ? fetchNextPage() : refetch() };
 }
-type AllChanges = Pick<ChangeDatesView, "head" | "changes">;
+type AllChanges = Pick<ChangeDatesView, "head" | "historyFrom" | "changes">;
 
 /** One change: what it changed, and the work counted before and after it. */
 export function useChangeResult(project: string | null, change: string | null) {
@@ -236,8 +238,8 @@ export function drilldownQuery(selection: DrilldownSelection): Record<string, st
 }
 
 /** On-demand common drill-down (`analysis list --view drilldown`): read only while its panel is open. */
-export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null) {
+export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null, { order, text }: Partial<Arranged> = {}) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, selection.days ?? span), ...drilldownQuery(selection) } : {});
+  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, selection.days ?? span), ...drilldownQuery(selection), order: order ?? null, text: text || null } : {});
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!selection) });
 }

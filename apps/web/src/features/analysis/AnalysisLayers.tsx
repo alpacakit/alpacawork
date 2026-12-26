@@ -14,8 +14,8 @@ import { closeAnalysisLayer } from "@/state/history-step";
 import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
-import { KeptIn, useKeptScroll } from "./kept";
-import { listTitle } from "./lists";
+import { forgetLayer, KeptIn, useKeptScroll } from "./kept";
+import { drillWords, listTitle } from "./lists";
 import { AnalysisReadVisibility } from "./live";
 import { PointerTip } from "./parts";
 import { analysisSurfaces, layerName, type AnalysisPlace } from "./place";
@@ -73,7 +73,7 @@ export function AnalysisLayers({ place, project, days }: {
   }, [scrollKey]);
   useLayoutEffect(() => {
     for (const key of positions.current.keys()) {
-      if (!surfaces.includes(key)) positions.current.delete(key);
+      if (!surfaces.includes(key)) { positions.current.delete(key); forgetLayer(key); }
     }
   }, [surfaces]);
   const layerRef = useComposedRefs(setLayerScroll, measureScrollGutter);
@@ -103,8 +103,8 @@ export function AnalysisLayers({ place, project, days }: {
     giveFocusBack(chain);
   }, [open]);
   if (!open) return null;
-  const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
-    : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
+  const label = place.card ? t("card.make") : place.drill ? drillWords(place.drill).title
+    : place.check ? `${t("overview.checkDetail")} ${place.check}` : place.list ? listTitle(place.list) : "";
   const contents = <>
       <div className="flex min-h-12 items-center justify-between gap-2 ps-(--pane-inset) pe-2 pt-3 pb-1">
         <h2 dir="auto" className="min-w-0 truncate text-base font-semibold">{label}</h2>
@@ -142,7 +142,10 @@ function RisenAside({ ref, ...props }: ComponentProps<"aside">) {
   return <aside ref={useComposedRefs<HTMLElement>(own, ref)} {...props} />;
 }
 
-function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {
+/** What is kept inside a detail is kept for that detail. */
+const LayerBody = (props: Parameters<typeof LayerContent>[0]) => <KeptIn name={layerName(props.place)}><LayerContent {...props} /></KeptIn>;
+
+function LayerContent({ place, project, days, content: { mod: part, failure, retry, reload } }: {
   place: AnalysisPlace;
   project: string | null;
   days: { from: string; to: string } | null;
@@ -153,6 +156,6 @@ function LayerBody({ place, project, days, content: { mod: part, failure, retry,
   if (place.card) return <CardLayer place={place} project={project} part={part} waitFrom={waitFrom} />;
   if (!part) return <RegionSkeleton shape="analysisList" waitFrom={waitFrom} />;
   if (place.drill) return <part.DrillPane place={place} project={project} />;
-  if (place.check) return <KeptIn name={`check:${place.check}`}><part.CheckPane key={place.check} place={place} project={project} /></KeptIn>;
+  if (place.check) return <part.CheckPane key={place.check} place={place} project={project} />;
   return place.list && <part.ListPane key={JSON.stringify(place.list)} place={place} project={project} days={days} />;
 }

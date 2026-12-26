@@ -7,3 +7,12 @@ export const filterQuery = (filter: LaunchFilter | null | undefined) => ({
   effort: filter?.effort && filter.effort !== EFFORT_NONE ? filter.effort : null,
   effortMissing: filter?.effort === EFFORT_NONE ? "true" : null,
 });
+
+/** The colours models are told apart by, and the grey of all the others together. */
+export const MODEL_COLORS = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4", "bg-series-5"] as const, OTHERS_COLOR = "bg-series-other";
+/**
+ * The models that have a colour in these days: the costliest, then (where fewer have a cost) those that come first in
+ * `also`. One rule for every chart of the same days, so a model keeps its colour from one to the next.
+ */
+export const modelColors = (costliest: readonly { model: string }[], also: readonly string[] = []) =>
+  new Map([...new Set([...costliest.map(({ model }) => model), ...also])].slice(0, MODEL_COLORS.length).map((model, at) => [model, MODEL_COLORS[at]!]));

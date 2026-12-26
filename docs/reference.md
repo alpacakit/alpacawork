@@ -117,7 +117,7 @@ The screen and these read commands use the same counts. A person or the coordina
 | `alpacawork analysis compare --view choices --period 28d` | What each of those conditions can be set to in the period, with the accepted tasks each holds |
 | `alpacawork analysis tasks --view cost --period 28d` | What the accepted tasks cost at public prices, by day and by owner, member and review |
 | `alpacawork analysis usage --view cost --period 28d` | What every launch cost at public prices, by model, role and week |
-| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it. `--kind` and `--target` narrow it to one setting, and `--state` to those whose results are still coming in (`waiting`), are compared (`compared`), are too few (`too-few`) or have no other side (`not-comparable`) |
+| `alpacawork analysis change-results --period 7d` | Each change of a policy, check, automation, skill or model rule, with the results before and after it. `--kind` and `--target` narrow it to one setting, and `--state` to those whose results are still coming in (`waiting`), clearly differ (`different`), do not clearly differ (`unclear`), are too few (`too-few`) or have no other side (`not-comparable`) |
 | `alpacawork analysis change-results --period 7d --view dates` | Only which setting changed when, without the results |
 | `alpacawork analysis change-results --change <id>` | One of those changes: what was edited and the cases behind its counts |
 
@@ -225,7 +225,7 @@ is a change; the first conditions recorded are not.
 are one change. The sides before and after it are equally long, at most 7 days, and end where another version of the
 same setting begins. `measures` lists what is measured, each with its comparison; a change has one measure now, set by
 its kind. A side shows its share from 10 counted cases, and `higher` or `lower` is stated only when both sides have 10
-and the difference passes a test (Fisher's exact, p below 0.05). Otherwise the state is `compared` with `unclear`,
+and the difference passes a test (Fisher's exact, p below 0.05). Otherwise the comparison is `compared` with `unclear`,
 `too-few`, or `not-comparable`. A check, automation or skill that is new or removed has nothing to compare with; the
 counts of the side it has are still given. What is counted depends on the kind:
 
@@ -319,11 +319,15 @@ With `--set used --by skill|tool|mcp`, omit `--key` to list Tasks with at least 
 | Set | `--by` | `--value` |
 | --- | --- | --- |
 | `passed`, `reworked`, `stopped`, `doneUnaccepted`, `accepted`, `finished`, `unfinished` | `model`, `agent`, `project` | `lead`, `submits`, `questions`, `prs`, `you`, `ai`, `other` |
-| `used` | `model`, `effort`, `role`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `calls` |
+| `used` | `model`, `effort`, `role`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `cost`, `calls` |
 
 `tokens` sums output, input and cache. `calls` requires a `tool` or `mcp` breakdown. `--value` returns and sorts by
 that contribution. `--limit` accepts up to
-100 rows. Use the returned `cursor` with the same selection to get the next page. Related PR counts use distinct GitHub
+100 rows. Use the returned `cursor` with the same selection to get the next page. `--order day` puts the Tasks that ended
+last first, and `--order cost` those that cost the most; Tasks with equal values come in the order they ended, the last
+first. `--text` keeps the Tasks whose ID or title contains it. Each row returns its end and its `cost` at public prices
+(`null` when a Run has no known price): with `--set used`, of the Runs counted in the period, so the rows add up to the
+period's cost (not in the drilldowns `runFailures` and `turnActivity`); otherwise from the request to the acceptance or so far, with the Tasks under it. Related PR counts use distinct GitHub
 links from task values and reports. `analysis list --value prs` shows the Tasks credited with PRs during the selected
 period. Each link is credited to the earliest accepted Task in the project scope, with the lowest Task ID breaking a tie
 at the same acceptance time. The accepted list's row values add up to the corresponding period total or trend bucket.

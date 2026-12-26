@@ -40,7 +40,7 @@
     "model": "Most-used model",
     "more": "Other apps",
     "numbers": "Metrics shown (up to {{limit}})",
-    "passed": "First accepted, no corrections",
+    "passed": "No fixes",
     "postCancel": "Cancel",
     "postClose": "OK",
     "postCopied": "Image copied to your clipboard. Paste it into your post on {{name}}",
@@ -67,7 +67,11 @@
     "save": "Save",
     "saved": "Image saved",
     "shareFailed": "Could not share",
-    "theme": "Theme"
+    "theme": "Theme",
+    "room_one": "You can choose {{count}} more.",
+    "room_other": "You can choose {{count}} more.",
+    "full": "The limit is reached. Take one off to choose another.",
+    "noValue": "No value in this period: {{names}}"
   },
   "cause": {
     "external": "External factor",
@@ -85,7 +89,10 @@
   "chart": {
     "partial": "so far",
     "binLabel": "{{day}} · {{name}} {{value}}",
-    "keys": "Left and right arrow keys move between columns; Enter lists their tasks"
+    "keys": "Left and right arrow keys move between columns; Enter lists their tasks",
+    "chosen": "Chosen period: {{days}}",
+    "drawnPast": "{{days}} · the chosen period is framed",
+    "since": "Recorded since {{date}}"
   },
   "day": "{{weekday}} {{day}}",
   "def": {
@@ -96,7 +103,6 @@
     "allTimePrs": "All-time deliverable PRs",
     "answerMethod": "Choice-answer share",
     "callsBasis": "Tools and MCP count calls; skills count the launches that used them.",
-    "callsSince": "Recorded since {{date}}",
     "callsTrend": "Calls trend",
     "correctionFreeRate": "No-fix rate",
     "dimensions": "Detailed breakdown",
@@ -162,8 +168,15 @@
     "day": "Finished",
     "empty": "No tasks",
     "outcome": "Outcome",
+    "periodCost": "Cost in period",
     "task": "Task",
-    "usedTitle": "{{name}}"
+    "usedTitle": "{{name}}",
+    "usedNote": "Tasks an AI worked on in this period, including those still in progress or finished later, and work after acceptance.",
+    "acceptedCostNote": "What each task cost from its request to its first acceptance. Work after acceptance is not included.",
+    "openPeriodCost": "See cost in the period",
+    "search": "Search by ID or title",
+    "versions_one": "{{count}} version",
+    "versions_other": "{{count}} versions"
   },
   "outcome": {
     "none": "Working",
@@ -224,7 +237,8 @@
       "checkBy": "The share of items whose first verdict was NG, by the model that made the work, the model that reviewed it, or the skill read for it. Fewer than 10 are shown faintly.",
       "skillModels": "Tasks that used the skill beside tasks that did not, within the same model, so differences between models do not mix in.",
       "skillChanges": "Changes to this skill in the period, with the results before and after. Open a row to see what changed.",
-      "checkChanges": "Changes to this check in the period, with the results before and after. Open a row to see what changed."
+      "checkChanges": "Changes to this check in the period, with the results before and after. Open a row to see what changed.",
+      "modelSpend": "Every AI started in the period, tasks not accepted yet included. A darker blue is a larger amount."
     },
     "infoLabel": "Open details for {{name}}",
     "layer": {
@@ -265,7 +279,7 @@
       "importedTimingUnknown": "Version timing unknown",
       "importedWithoutHistory": "No pre-acceptance version history",
       "initialOnly": "Initial version only",
-      "laterInTask": "Later run in same task",
+      "laterInTask": "Later runs in the same task",
       "laterTokens": "Later work",
       "launches": "Launches",
       "live": "Running",
@@ -275,7 +289,7 @@
       "measurementRate": "Token record rate",
       "merged": "Shared across turns",
       "model": "Model",
-      "modelSequences": "Models in order of use",
+      "modelSequences": "Models in order of use (most common first)",
       "modelUnrecorded": "Model not recorded",
       "multiple": "2+ times",
       "multipleNgThenOk": "OK after 2+ NGs",
@@ -294,16 +308,16 @@
       "otherTasksWaitMs": "Waiting while you were on other tasks",
       "overlappingRuns": "Already running before the NG",
       "recorded": "Recorded",
-      "regressed": "NG after OK",
+      "regressed": "NG again after OK",
       "repeated": "NG 2+ times",
-      "replaced": "Replaced by an instruction",
+      "replaced": "New instruction instead of an answer",
       "responseMedian": "Median response time",
       "retry": "Retry",
-      "revisedAgainRate": "Further-revision rate",
+      "revisedAgainRate": "Added versions that were revised again",
       "revisedMultiple": "Revised 2+ times",
       "revisedOk": "Passed after revision",
       "revisedOnce": "Revised once",
-      "revisionRate": "Revision rate",
+      "revisionRate": "Share revised",
       "revisionsAddedAfterAcceptance": "Deliverables added after acceptance",
       "rolling7": "7-day average",
       "sameVersionOk": "Passed on same version",
@@ -327,7 +341,7 @@
       "withdrawn": "Withdrawn",
       "withoutChoiceOrCorrection": "No question, no fix",
       "withoutCorrection": "No fix",
-      "withoutQuestionsOneSubmission": "No questions, accepted at once",
+      "withoutQuestionsOneSubmission": "No question at all, accepted at once",
       "withoutVersions": "No recorded versions",
       "zero": "0 times",
       "rollingAiMs": "AI working time per task (7-day avg.)",
@@ -344,8 +358,9 @@
       "afterAcceptance": "Sent back after acceptance",
       "activeChecks": "Active checks",
       "withSubject": "Target version recorded",
-      "extraTokens": "Extra tokens",
-      "extraTime": "Extra AI working time"
+      "extraTokens": "Extra tokens in total",
+      "extraTime": "Extra AI working time in total",
+      "withoutHistory": "Not counted: no version record"
     },
     "noFirstViewed": "First-viewed time is not recorded, so response time is measured from when the question was created.",
     "questionCorrection": {
@@ -380,11 +395,12 @@
       "checkChanges": "Changes to this check",
       "checkTurns": "From NG to OK",
       "changesWaiting": "Changes gathering results",
-      "changesCompared": "Compared changes",
+      "changesCompared": "Changes with a clear difference",
       "changeArrived": "Selected change",
       "sendBacks": "Send-backs",
       "tokens": "Tokens per task",
-      "checkBy": "Where the NGs come from"
+      "checkBy": "Where the NGs come from",
+      "modelSpend": "Cost breakdown by model"
     },
     "runState": {
       "cancelled": "Cancelled",
@@ -456,7 +472,9 @@
       "changeUnclear": "The difference is too small for the number of cases to call it better or worse.",
       "checkChange": "A stricter check lowers its own OKs, so its changes carry no good or bad colour.",
       "perFinished": "Tokens, run time or launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
-      "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now."
+      "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
+      "fix": "The result was kept and part of it corrected.",
+      "redo": "The work was done again and the result replaced."
     }
   },
   "period": {
@@ -522,7 +540,7 @@
     "other": "AI not working",
     "review": "Awaiting your review",
     "total": "Total time taken",
-    "you": "Awaiting you"
+    "you": "Awaiting you (time away included)"
   },
   "unit": {
     "conversations_one": "conversation",
@@ -619,11 +637,12 @@
   "trend": {
     "sendBackCost": "Added by send-backs (per task)",
     "costNote": "At public prices",
+    "shownWeeks": "Bars: the last {{count}} weeks",
     "tokensPerTask": "Tokens (avg. per task)",
     "compareModels": "Compare in the Models tab",
     "last7": "Last 7 days",
-    "before7": "7 days before",
-    "costMedian": "Cost per task (median)"
+    "costMedian": "Cost per task (median)",
+    "until7": "7 days to {{day}}"
   },
   "compare": {
     "role": {
@@ -641,14 +660,13 @@
     "quality": "Quality",
     "cost": "Cost",
     "costOne": "Cost per task",
-    "relative": "Cost vs. same size",
+    "relative": "Cost (same-size work = 1×)",
     "base": "Baseline",
     "setBase": "Use as baseline",
     "tags": "Labels",
-    "own": "This model itself: {{share}}",
+    "own": "Share of the total cost used by this model: {{share}}",
     "makers": "Maker model",
     "reviewers": "Reviewer model",
-    "none": "No matching tasks.",
     "verdicts": "Verdicts",
     "recheckedNg": "NG when rechecked",
     "verdictCost": "Cost per verdict",
@@ -661,8 +679,6 @@
     "afterRules_other": "Since the rule change ({{at}}): {{count}} tasks, {{share}}, {{cost}}",
     "few_one": "{{count}} model with fewer than 10 tasks",
     "few_other": "{{count}} models with fewer than 10 tasks",
-    "outOf_one": "{{part}} of {{count}} task",
-    "outOf_other": "{{part}} of {{count}} tasks",
     "filter": {
       "size": "Work size",
       "since": "Requested",
@@ -701,12 +717,14 @@
     "dearer": "costlier",
     "unclear": "No clear difference",
     "baseNote_one": "{{count}} task compared · baseline: {{model}}",
-    "baseNote_other": "{{count}} tasks compared · baseline: {{model}}"
+    "baseNote_other": "{{count}} tasks compared · baseline: {{model}}",
+    "checkOnly": "While a check is chosen, the results of the model rules and the cost breakdown by model are not shown.",
+    "openRow": "Open its row in the table"
   },
   "rules": {
     "work": "Kind of work",
     "runs": "Launches",
-    "adopted": "Used as is",
+    "adopted": "Used without fixes",
     "none": "No rule",
     "order": "{{first}} (backup: {{others}})",
     "join": ", ",
@@ -733,7 +751,7 @@
     "share": "Share",
     "rework": "Cost to fix",
     "weeks": "NG by week",
-    "perInstruction": "Counted per instruction: {{total}}",
+    "perInstruction": "{{total}} in total (the same item counts once per instruction)",
     "belowWhole": "Filters do not apply below this line.",
     "reasonsWhole": "Filters do not apply here.",
     "aspect": "What was fixed",
@@ -757,7 +775,9 @@
     "compareReviewers": "Compare reviewer models in the Models tab",
     "whole": "All verdicts of the period (unfiltered)",
     "counted": "What to count",
-    "allNg": "All NGs (unfiltered)"
+    "allNg": "All NGs (unfiltered)",
+    "noLists": "While filters are on, the numbers do not open their tasks.",
+    "findCheck": "Find a check"
   },
   "changes": {
     "kind": {
@@ -767,10 +787,10 @@
       "skill": "Skill",
       "model-rule": "Model rule"
     },
-    "edits_one": "{{count}} edit in a row",
-    "edits_other": "{{count}} edits in a row",
+    "edits_one": "{{count}} edit compared",
+    "edits_other": "{{count}} edits compared together",
     "none": "No changes in this period.",
-    "noneCompared": "No change could be compared.",
+    "noneCompared": "No change made a clear difference.",
     "what": "What changed",
     "notRecorded": "Not recorded.",
     "task": "Open the task that changed it",
@@ -779,7 +799,7 @@
     "measure": {
       "first-check-ok": "First check OK",
       "passed": "No fix",
-      "request-adopted": "Used as is",
+      "request-adopted": "Used without fixes",
       "automation-done": "Runs completed"
     },
     "difference": {
@@ -805,14 +825,21 @@
     },
     "notCounted": {
       "open": "Awaiting result",
-      "straddled": "Ran across the change",
+      "straddled": "Started before the change and ended after it",
       "unknownVersion": "Version unknown",
       "noResult": "No result record",
       "bypassed": "Run under another setting"
     },
     "state": {
       "too-few": "Too few results to compare",
-      "not-comparable": "Nothing to compare with"
+      "not-comparable": "Nothing to compare with",
+      "unclear": "No clear difference"
     }
+  },
+  "empty": {
+    "filtered": "Nothing in this period matches these filters.",
+    "period": "No records in this period.",
+    "accepted": "No tasks were accepted in this period.",
+    "see": "{{period}}"
   }
 }

@@ -203,9 +203,9 @@ const TurnWorkLine = () => (
 );
 
 /** Shared analysis layout classes so the live views and their loading placeholders keep the same tracks and spacing. */
-export const ANALYSIS_LEADS = "grid grid-cols-2 gap-x-3 @min-[40rem]/analysis:grid-cols-4 @min-[40rem]/analysis:gap-x-6 @max-[40rem]/analysis:[&>*:nth-child(n+3)]:mt-5";
-export const ANALYSIS_GRID = "grid grid-cols-1 gap-x-6 @min-[36rem]/analysis:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] @min-[64rem]/analysis:grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)]";
-export const ANALYSIS_GRID_BODY = "col-start-1 row-start-2 mt-3 min-w-0 @min-[36rem]/analysis:col-start-2 @min-[36rem]/analysis:row-start-1 @min-[36rem]/analysis:mt-0";
+export const ANALYSIS_LEADS = "grid grid-cols-2 gap-x-3 @min-pane-sm/analysis:grid-cols-4 @min-pane-sm/analysis:gap-x-6 @max-pane-sm/analysis:[&>*:nth-child(n+3)]:mt-5";
+export const ANALYSIS_GRID = "grid grid-cols-1 gap-x-6 @min-pane-sm/analysis:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] @min-pane-lg/analysis:grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)]";
+export const ANALYSIS_GRID_BODY = "col-start-1 row-start-2 mt-3 min-w-0 @min-pane-sm/analysis:col-start-2 @min-pane-sm/analysis:row-start-1 @min-pane-sm/analysis:mt-0";
 export const ANALYSIS_ROW = "border-t border-line py-6 narrow:py-5";
 
 /**
@@ -243,8 +243,8 @@ function AnalysisSection({ rows = 3 }: { rows?: number }) {
 
 /** A list over the analysis: its title and days, its columns' names, then its rows (ID, title, day, value; where the list is narrow, the title over the rest). */
 function AnalysisListRow({ row }: { row: number }) {
-  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line @max-[36rem]/list:h-14 @max-[36rem]/list:grid-cols-[44px_minmax(0,1fr)_auto] @max-[36rem]/list:content-center @max-[36rem]/list:gap-y-2">
-    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5 @max-[36rem]/list:order-first @max-[36rem]/list:col-span-full", length(row))} /><Bar className="ms-auto h-3 w-8 @max-[36rem]/list:ms-0" /><Bar className="ms-auto h-3.5 w-14" />
+  return <div className="grid h-8.75 grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)] items-center gap-x-3 border-b border-line @max-pane-sm/list:h-14 @max-pane-sm/list:grid-cols-[44px_minmax(0,1fr)_auto] @max-pane-sm/list:content-center @max-pane-sm/list:gap-y-2">
+    <Bar className="h-3 w-9" /><Bar className={cn("h-3.5 @max-pane-sm/list:order-first @max-pane-sm/list:col-span-full", length(row))} /><Bar className="ms-auto h-3 w-8 @max-pane-sm/list:ms-0" /><Bar className="ms-auto h-3.5 w-14" />
   </div>;
 }
 

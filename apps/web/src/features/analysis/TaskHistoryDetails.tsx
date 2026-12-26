@@ -4,9 +4,9 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
-import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
+import { daysBetween, decimalText, delta, duration, format, inUnit, previousName, share, shareDelta } from "./format";
 import { Before, Compare, ReadPart, gapTone, useReadSet } from "./parts";
-import { ageColors, Figure, InfoCard, SubTitle } from "./OverviewParts";
+import { ageColors, Figure, InfoCard, Rate, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
@@ -15,8 +15,6 @@ const waitColors = { review: "bg-turn", answer: "bg-answered" } as const;
 const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: "bg-reworked", stops: "bg-stopped-part" } as const;
 
 const listCondition = (set: ListSet, value: ListValue | null): ListCondition => ({ set, value, group: null, member: null });
-const fraction = (part: number, total: number, display: (value: number) => string) => total === 0 ? "—"
-  : `${percent(part / total)} · ${display(part)} / ${display(total)}`;
 
 /**
  * Details of the tasks accepted or stopped in the selected span: the finished total with the whole-record comparison,
@@ -95,7 +93,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     </div>
     <DetailTrend {...chart} title={t("details.finishedTrend")} series={finishedSeries} kind="tasks"
       list={listCondition("finished", null)}
-      lines={[{ name: t("details.correctionFreeRate"), top: 1, base, summary: now.share === null ? "—" : format("percent", now.share),
+      lines={[{ scale: "percent", name: t("details.correctionFreeRate"), top: 1, base, summary: now.share === null ? "—" : format("percent", now.share),
         values: points.map(point => perAcceptedTask(point.counts.passed, point.counts.accepted)), format: value => format("percent", value) }]} />
     <DetailTrend {...chart} title={t("judgments.title")} series={judgmentSeries} kind="times" list={listCondition("judged", null)} />
     <section className="space-y-2">
@@ -106,13 +104,13 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         open={now.accepted ? open("accepted", "lead") : undefined} />
       <Compare kind="hours" value={totalTime} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null} length={length} />
       <DetailTrend {...chart} title={t("details.timeBreakdown")} series={timeSeries} kind="hours" list={listCondition("accepted", "lead")}
-        lines={[{ name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
+        lines={[{ scale: "hours", name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
           summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs), format: value => format("hours", value) }]} />
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         <Figure label={t("time.review")} value={format("hours", time.review)} />
         <Figure label={t("time.answer")} value={format("hours", time.answer)} />
       </div>
-      <Figure label={t("details.laterRoundTime")} value={fraction(accepted.rounds.later.ms, totalTime, duration)} />
+      <Figure label={t("details.laterRoundTime")} value={<Rate part={accepted.rounds.later.ms} whole={totalTime} of={`${duration(accepted.rounds.later.ms)}/${duration(totalTime)}`} />} />
       <Figure label={t("details.leadMedian")} value={accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs)}
         open={accepted.leadMedianMs === null ? undefined : open("accepted", "lead")} />
       {accepted.leadMedianMs !== null && <Compare kind="hours" value={accepted.leadMedianMs}
@@ -127,12 +125,12 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         <DetailTrend {...chart} title={t(`until.${key}`)} kind={kind}
           series={[{ label: t("details.total"), color: "bg-series-1", total: accepted[key],
             values: points.map(point => point.accepted[key]), list: listCondition("accepted", key) }]}
-          lines={[{ name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
+          lines={[{ scale: kind, name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
             summary: perTask(perAcceptedTask(accepted[key], now.accepted), kind), format: value => perTask(value, kind) }]} />
         <Compare kind={kind} value={accepted[key]} previous={acceptedBefore?.[key] ?? null} length={length} />
         {key === "questions" && <>
-          <Figure label={t("details.answerMethod")} value={fraction(accepted.answerItems.choice, accepted.answerItems.total, value => format("plain", value))} />
-          <Figure label={t("details.passedWithoutQuestions")} value={fraction(accepted.passedNoQuestions, accepted.noQuestions, value => format("tasks", value))} />
+          <Figure label={t("details.answerMethod")} value={<Rate part={accepted.answerItems.choice} whole={accepted.answerItems.total} kind="questions" />} />
+          <Figure label={t("details.passedWithoutQuestions")} value={<Rate part={accepted.passedNoQuestions} whole={accepted.noQuestions} />} />
         </>}
       </section>;
     })}

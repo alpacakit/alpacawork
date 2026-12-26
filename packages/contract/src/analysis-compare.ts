@@ -102,6 +102,7 @@ const checkRow = z.strictObject({
   regressed: count, repeated: count,
   /** What the task's Runs cost from the first NG to the last verdict, shared by the checks being fixed at that time. */
   rework: z.strictObject({ total: money, median: money.nullable() }),
+  /** Whole weeks back from the period's last day, always two at least: the first may stand before the period. */
   weeks: z.array(z.strictObject({ from: analysisDaySchema, to: analysisDaySchema, judged: count, firstNg: count })),
 });
 const ruleSide = z.strictObject({
