@@ -96,12 +96,6 @@
       "off-scale-spacing": 2
     }
   },
-  "features/automations/RunDays.tsx": {
-    "why": "The run history stays inside its column, so the history's inset is zero here.",
-    "counts": {
-      "redeclared-value": 1
-    }
-  },
   "features/chrome/header-layout.ts": {
     "why": "The header writes the height it computed from its layout table, for CSS to read.",
     "counts": {
@@ -226,9 +220,10 @@
     }
   },
   "styles/reader.css": {
-    "why": "Outside the layer are five rules that must beat what is on the element: a phone's opened panel takes the body's side padding over the child's own; the room a record being opened keeps below itself over the delimited guide's; a stuck day line fades the words' own colours; a framed record drops its top margin; a delimited part's scroll margin. 1.6s is how long a swipe's choices stay ringed.",
+    "why": "Outside the layer are five rules that must beat what is on the element: a phone's opened panel takes the body's side padding over the child's own; the room a record being opened keeps below itself over the delimited guide's; a stuck day line fades the words' own colours; a framed record drops its top margin; a delimited part's scroll margin. 1.6s is how long a swipe's choices stay ringed. A plain list's days (automation runs, the change history) stay inside their column, so the history's inset is zero there.",
     "counts": {
       "raw-duration": 1,
+      "redeclared-value": 1,
       "unlayered-rule": 5
     }
   },

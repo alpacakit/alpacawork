@@ -16,7 +16,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
     days.at(-1)!.runs.push(run);
   }
   // The history stays inside its column: the day headings and the rows' marks start on the column's edge.
-  return <div data-automation-run-days className="[--day-head:1.5rem] [--gutter:0px] [--history-inset:0px] [--history-sticky-edge:0px]">
+  return <div data-automation-run-days className="[--day-head:1.5rem]">
     {days.map(day => {
       const counts = dayCounts(day.runs);
       const parts: { key: string; text: string; error?: boolean }[] = [];

@@ -102,7 +102,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
     </li>;
   };
 
-  const days = () => <div data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem] [--gutter:0px] [--history-inset:0px] [--history-sticky-edge:0px]", LIST_WIDTH.column)}>
+  const days = () => <div data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column)}>
     {dayGroups.map((day) => {
       const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
