@@ -15,6 +15,10 @@ const GAP = 12;
 const ARROW_ROOM = 16;
 /** How far the ring is drawn outside its part: its offset and its line (ring-offset-2, ring-2). */
 const RING = 4;
+/** The room a part with no frame of its own gets between what it shows and the ring's offset. */
+const ROOM = 4;
+/** What is seen as itself, whatever it holds. */
+const PICTURES = "svg, img, canvas, video, iframe, input, textarea, select";
 /** How much of a part's top counts as its head: where a tall part is looked for when its middle is out of sight. */
 const HEAD = 40;
 const OPPOSITE: Record<GuideSide, GuideSide> = { top: "bottom", bottom: "top", left: "right", right: "left" };
@@ -159,18 +163,97 @@ export function seenPart(box: Box, seen: { top: number; bottom: number }): Box {
   return bottom > top ? { ...box, top, height: bottom - top } : box;
 }
 
+const SIDES = ["top", "right", "bottom", "left"] as const;
+const borderOf = (style: CSSStyleDeclaration, side: typeof SIDES[number]) =>
+  parseFloat(style.getPropertyValue?.(`border-${side}-width`) ?? "") || 0;
+const unfilled = (color: string) => color === "transparent" || /[,/]\s*0\)$/.test(color);
+
+/**
+ * Whether `element` shows an edge of its own: a shadow, a border all round, a box it clips or scrolls in, or a fill
+ * other than the one it stands on.
+ */
+function framed(element: Element, style: CSSStyleDeclaration): boolean {
+  if (style.boxShadow && style.boxShadow !== "none" || SIDES.every(side => borderOf(style, side) > 0)) return true;
+  if (style.overflowY && style.overflowY !== "visible") return true;
+  if (!style.backgroundColor || unfilled(style.backgroundColor)) return false;
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    const under = getComputedStyle(at).backgroundColor;
+    if (under && !unfilled(under)) return under !== style.backgroundColor;
+  }
+  return true;
+}
+
+/**
+ * How much further out than its box the ring goes on each side of `element`, so that it never runs into what the
+ * element shows: nothing round one with its own frame, whose padding is that room, and up to ROOM round one without,
+ * wherever its words, pictures, framed boxes or lines come closer than that to its edge.
+ */
+function roomFor(element: Element) {
+  const room = { top: 0, right: 0, bottom: 0, left: 0 };
+  const own = getComputedStyle(element);
+  if (framed(element, own)) return room;
+  const box = element.getBoundingClientRect();
+  const short = (rect: DOMRect) => ({ top: ROOM - (rect.top - box.top), right: ROOM - (box.right - rect.right),
+    bottom: ROOM - (box.bottom - rect.bottom), left: ROOM - (rect.left - box.left) });
+  const keep = (rect: DOMRect) => {
+    if (!rect.width || !rect.height) return;
+    const each = short(rect);
+    for (const side of SIDES) room[side] = Math.max(room[side], Math.min(ROOM, each[side]));
+  };
+  const look = (parent: Element) => {
+    for (const node of parent.childNodes) {
+      if (node instanceof Text) {
+        if (!node.data.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects?.() ?? []) keep(rect);
+      } else if (node instanceof Element) {
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") continue;
+        if (style.display !== "contents") {
+          const rect = node.getBoundingClientRect();
+          // Nothing of what a box holds well inside the edges can reach them.
+          if (rect.width <= 1 || rect.height <= 1 || Object.values(short(rect)).every(each => each <= 0)) continue;
+          // A box with a line of its own (a divider between rows) reaches as far as the line does.
+          if (node.matches(PICTURES) || framed(node, style) || SIDES.some(side => borderOf(style, side) > 0)) { keep(rect); continue; }
+        }
+        look(node);
+      }
+    }
+  };
+  look(element);
+  // A line along a side is thinner than words: half the room keeps it apart without reaching over to what stands beyond.
+  for (const side of SIDES) if (borderOf(own, side) > 0) room[side] = Math.max(room[side], ROOM / 2);
+  return room;
+}
+
+/**
+ * What of a part is seen (`seen`) as the ring goes round it: out to the room its element needs (roomFor) on each side
+ * that is the element's own, not cut off there, and never past the screen.
+ */
+function ringed(element: Element, seen: Box): Box {
+  const own = boxOf(element), room = roomFor(element);
+  const whole = (at: number, edge: number) => Math.abs(at - edge) < 1;
+  const left = Math.max(seen.left - (whole(seen.left, own.left) ? room.left : 0), RING);
+  const top = Math.max(seen.top - (whole(seen.top, own.top) ? room.top : 0), RING);
+  const right = Math.min(seen.left + seen.width + (whole(seen.left + seen.width, own.left + own.width) ? room.right : 0), innerWidth - RING);
+  const bottom = Math.min(seen.top + seen.height + (whole(seen.top + seen.height, own.top + own.height) ? room.bottom : 0), innerHeight - RING);
+  return { ...seen, left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
 /**
  * `element`'s box as seen: in the pane it scrolls in (seenPart; its whole box where it scrolls in none), less what
- * stands over it there (frontPart: a detail widened over the list), from its middle or its head, whichever is in front.
+ * stands over it there (frontPart: a detail widened over the list), from its middle or its head, whichever is in front;
+ * with the room round it that its ring needs (ringed).
  */
 export function seenBoxOf(element: HTMLElement): Box {
   const pane = scrollerOf(element.parentElement), { borderRadius: radius, pointerEvents } = getComputedStyle(element);
   const box = { ...pane ? seenPart(boxOf(element), seenArea(pane)) : boxOf(element), radius };
   // A hit test passes through what takes no presses (a label's face in the input), so it cannot say what stands over it.
-  if (pointerEvents === "none") return box;
+  if (pointerEvents === "none") return ringed(element, box);
   const across = box.left + box.width / 2, front = (x: number, y: number) => inFront(element, x, y);
   const down = [box.top + box.height / 2, box.top + Math.min(box.height, HEAD) / 2].find(y => front(across, y));
-  return down === undefined ? box : { ...frontPart(box, { x: across, y: down }, front), radius };
+  return ringed(element, down === undefined ? box : { ...frontPart(box, { x: across, y: down }, front), radius });
 }
 
 /**

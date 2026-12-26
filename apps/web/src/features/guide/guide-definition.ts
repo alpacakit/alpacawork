@@ -54,8 +54,11 @@ export const PARTS = {
   /** The row of what a tour's request made (`{made}` is its ID): an automation, or a Task. */
   madeAutomation: '[data-automation-row="{made}"]',
   madeTask: '[data-row="{made}"]',
-  /** What an open automation does, as read from its code, and what turns it on: its switch, or before the first time a button. */
-  about: "[data-automation-about]",
+  /**
+   * An open automation's trigger, conditions and actions as read from its code, and what turns it on: its switch, or
+   * before the first time a button.
+   */
+  flow: "[data-automation-flow]",
   turnOn: '[data-automation-toggle], [data-automation-band="before-on"] [data-automation-band-act]',
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
@@ -311,7 +314,7 @@ const TOUR_STEPS: Record<GuideTour, readonly GuideEntry[]> = {
     wait: t => t("tree:guide.tour.automationWait"),
     open: { part: "madeAutomation", side: "bottom", align: "start", say: t => t("tree:guide.tour.automationOpen"), run: id => openAutomation(id) },
     looks: [
-      { id: "automation-about", part: "about", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
+      { id: "automation-about", part: "flow", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
       { id: "automation-on", part: "turnOn", side: "bottom", align: "start", next: true, completed: f => f.enabled,
         say: t => t("tree:guide.tour.automationOn") },
       // The automation stands open, and a phone's sheet of it fills the screen: the balloon stays by the input, over it.
