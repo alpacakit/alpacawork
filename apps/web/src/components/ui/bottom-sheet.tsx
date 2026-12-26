@@ -127,7 +127,7 @@ export function useBottomSheet(options: SheetOptions) {
             if (falling.current === fall) close();
           };
           addEventListener("pointerdown", finish, true);
-          afterPaint(() => void fall.motion.ready.then(finish, () => {}));
+          afterPaint(() => void fall.motion.ready.then(finish, finish));
           return;
         }
         // Keep a short sheet content-sized when a downward nudge settles at the same height.

@@ -146,8 +146,12 @@ test("a sheet slid away whose unsaved changes are asked about first comes back t
   expect(frame.style.transform).toBe("");
 });
 
-test("a sheet slid away, however late its fall is drawn, goes on falling from where the screen has it: the picture left behind takes the fall's start", async () => {
+test.each([
+  ["however late its fall is drawn", false, 40],
+  ["closed by the next press before the page is told of its fall", true, 30],
+])("a sheet slid away, %s, goes on falling from where the screen has it: the picture left behind takes the fall's start", async (_, pressed, start) => {
   vi.stubGlobal("innerHeight", 915); setSheetShare(2 / 3);
+  Object.defineProperty(document, "timeline", { configurable: true, value: { currentTime: 30 } });
   const made: { frames: Keyframe[]; startTime: number | null }[] = [];
   let told: (() => void) | undefined;
   const native = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
@@ -172,14 +176,18 @@ test("a sheet slid away, however late its fall is drawn, goes on falling from wh
       window.dispatchEvent(pointer("pointermove", 900, 300));
       window.dispatchEvent(pointer("pointerup", 900, 500));
     });
-    for (let frames = 0; frames < 4; frames++) await act(() => new Promise(done => requestAnimationFrame(done)));
-    expect(closed).not.toHaveBeenCalled();
-    told!();
+    if (pressed) act(() => { document.body.dispatchEvent(pointer("pointerdown", 100, 520)); });
+    else {
+      for (let frames = 0; frames < 4; frames++) await act(() => new Promise(done => requestAnimationFrame(done)));
+      expect(closed).not.toHaveBeenCalled();
+      told!();
+    }
     await act(() => vi.waitFor(() => expect(closed).toHaveBeenCalledOnce()));
     expect(made).toHaveLength(2);
     expect(made[1]!.frames).toEqual(made[0]!.frames);
-    expect(made[1]!.startTime).toBe(40);
+    expect(made[1]!.startTime).toBe(start);
   } finally {
+    Reflect.deleteProperty(document, "timeline");
     if (native) Object.defineProperty(Element.prototype, "animate", native);
     else delete (Element.prototype as { animate?: unknown }).animate;
   }
