@@ -277,9 +277,8 @@ function CodeDiffDisclosure({
         parsedDiff={parsed}
         split={false}
         showSource={showSource}
-        collapsible
+        collapseLabel={<span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>}
         defaultOpen={defaultOpen}
-        headerLeading={<span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>}
         headerActions={actions}
       />
     </div>

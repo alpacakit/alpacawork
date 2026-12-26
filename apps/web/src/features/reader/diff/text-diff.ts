@@ -39,16 +39,19 @@ export function buildFilesPatch(
     const oldText = oldFiles.get(path) ?? "";
     const newText = newFiles.get(path) ?? "";
     if (hasOld === hasNew && oldText === newText) continue;
-    const oldHeader = hasOld ? quoteGitPath("a", path) : "/dev/null";
-    const newHeader = hasNew ? quoteGitPath("b", path) : "/dev/null";
-    const raw = createTwoFilesPatch(oldHeader, newHeader, oldText, newText);
-    const headerIndex = raw.indexOf("\n--- ");
-    const body = headerIndex >= 0 ? raw.slice(headerIndex + 1) : raw;
+    const gitOld = quoteGitPath("a", path);
+    const gitNew = quoteGitPath("b", path);
+    const oldHeader = hasOld ? gitOld : "/dev/null";
+    const newHeader = hasNew ? gitNew : "/dev/null";
+    const raw = createTwoFilesPatch("a", "b", oldText, newText);
+    const hunkIndex = raw.indexOf("\n@@ ");
+    const hunks = hunkIndex >= 0 ? raw.slice(hunkIndex + 1) : "";
     const modeLine = !hasOld ? "new file mode 100644\n" : !hasNew ? "deleted file mode 100644\n" : "";
-    chunks.push(`diff --git ${quoteGitPath("a", path)} ${quoteGitPath("b", path)}\n${modeLine}${body}`);
-    for (const line of body.split("\n")) {
-      if (line.startsWith("+") && !line.startsWith("+++ ")) added += 1;
-      else if (line.startsWith("-") && !line.startsWith("--- ")) removed += 1;
+    const patchBody = hunks ? `--- ${oldHeader}\n+++ ${newHeader}\n${hunks}` : "";
+    chunks.push(`diff --git ${gitOld} ${gitNew}\n${modeLine}${patchBody}`);
+    for (const line of hunks.split("\n")) {
+      if (line.startsWith("+")) added += 1;
+      else if (line.startsWith("-")) removed += 1;
     }
   }
 

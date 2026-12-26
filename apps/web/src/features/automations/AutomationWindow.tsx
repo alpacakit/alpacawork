@@ -416,6 +416,7 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   return <div data-automation-source-diff>
     {diff && parsed ? (
       <UnifiedFileDiff
+        key={`${id}:${before}:${after}`}
         diff={diff}
         parsedDiff={parsed}
         split={false}

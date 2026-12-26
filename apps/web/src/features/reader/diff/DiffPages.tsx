@@ -13,7 +13,7 @@ import { taskFilesLink } from "@/data/task-file-url";
 import type { TaskFile } from "@/domain/task-files";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
-import type { FollowLink } from "@/state/bootstrap";
+import { openTaskLink, type FollowLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { CodeBlock, SMALL_MARK } from "../CodeBlock";
 import { ExternalLinkLine } from "../ExternalLinkLine";
@@ -94,8 +94,6 @@ export function SummaryCounts({ summary, className, quiet }: { summary: DiffSumm
       <DiffLineCounts added={summary.added} deleted={summary.deleted} /></span></span>;
 }
 
-const NOOP_FOLLOW: FollowLink = () => {};
-
 /** A deliverable or comparison displays its saved file changes in patch order. */
 export function UnifiedFileDiff({
   diff,
@@ -105,10 +103,9 @@ export function UnifiedFileDiff({
   showSource,
   full = true,
   textHighlight,
-  onFollow = NOOP_FOLLOW,
-  headerLeading,
+  onFollow = openTaskLink,
+  collapseLabel,
   headerActions,
-  collapsible = false,
   defaultOpen = true,
   renderFileBody,
   renderFileFooter,
@@ -121,9 +118,8 @@ export function UnifiedFileDiff({
   full?: boolean;
   textHighlight?: DiffTextHighlight | null;
   onFollow?: FollowLink;
-  headerLeading?: ReactNode;
+  collapseLabel?: ReactNode;
   headerActions?: ReactNode;
-  collapsible?: boolean;
   defaultOpen?: boolean;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
   renderFileFooter?: (file: DiffEntry) => ReactNode;
@@ -143,33 +139,44 @@ export function UnifiedFileDiff({
     );
   }
 
-  return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} look={look} full={full}
-    renderProse={renderProse} textHighlight={textHighlight}
-    headerLeading={headerLeading} headerActions={headerActions}
-    collapsible={collapsible} defaultOpen={defaultOpen}
+  return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} scopeKey={fileName ?? parsed.sourceUrl ?? ""}
+    look={look} full={full} renderProse={renderProse} textHighlight={textHighlight}
+    collapseLabel={collapseLabel} headerActions={headerActions} defaultOpen={defaultOpen}
     renderFileBody={renderFileBody} renderFileFooter={renderFileFooter} />;
 }
 
 const EMPTY_NEEDLES: readonly string[] = [];
 
-function initialNavigation(files: readonly DiffEntry[]) {
-  return { files, closed: new Set<string>(), listed: false };
+function initialNavigation(scopeKey: string, files: readonly DiffEntry[]) {
+  return { scopeKey, files, closed: new Set<string>(), listed: false };
+}
+
+function preserveClosed(previous: { scopeKey: string; files: readonly DiffEntry[]; closed: ReadonlySet<string>; listed: boolean }, scopeKey: string, files: readonly DiffEntry[]) {
+  if (previous.scopeKey !== scopeKey || previous.closed.size === 0) {
+    return { scopeKey, files, closed: new Set<string>(), listed: previous.scopeKey === scopeKey ? previous.listed : false };
+  }
+  const closedPaths = new Set(previous.files.filter(file => previous.closed.has(file.key)).map(file => file.path));
+  const closed = new Set<string>();
+  for (const file of files) {
+    if (previous.closed.has(file.key) || closedPaths.has(file.path)) closed.add(file.key);
+  }
+  return { scopeKey, files, closed, listed: previous.listed };
 }
 
 const UnifiedFiles = memo(function UnifiedFiles({
-  files, sourceUrl, look, full, renderProse, textHighlight,
-  headerLeading, headerActions, collapsible, defaultOpen,
+  files, sourceUrl, scopeKey, look, full, renderProse, textHighlight,
+  collapseLabel, headerActions, defaultOpen,
   renderFileBody, renderFileFooter,
 }: {
   files: readonly DiffEntry[];
   sourceUrl?: string;
+  scopeKey: string;
   look: Look;
   full: boolean;
   renderProse: (text: string) => ReactNode;
   textHighlight?: DiffTextHighlight | null;
-  headerLeading?: ReactNode;
+  collapseLabel?: ReactNode;
   headerActions?: ReactNode;
-  collapsible?: boolean;
   defaultOpen?: boolean;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
   renderFileFooter?: (file: DiffEntry) => ReactNode;
@@ -179,11 +186,14 @@ const UnifiedFiles = memo(function UnifiedFiles({
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const pendingJump = useRef<string | null>(null);
-  const [navigation, setNavigation] = useState(() => initialNavigation(files));
+  const [navigation, setNavigation] = useState(() => initialNavigation(scopeKey, files));
   const [open, setOpen] = useState(defaultOpen ?? true);
-  if (navigation.files !== files) setNavigation(initialNavigation(files));
+  if (navigation.scopeKey !== scopeKey || navigation.files !== files) {
+    setNavigation(preserveClosed(navigation, scopeKey, files));
+  }
   const { closed, listed } = navigation;
   const multiple = files.length > 1;
+  const collapsible = collapseLabel !== undefined;
   const summary = useMemo(() => summarizeDiffFiles(files), [files]);
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
 
@@ -222,7 +232,6 @@ const UnifiedFiles = memo(function UnifiedFiles({
     return (
       <div className="flex min-w-0 flex-col gap-2">
         <div data-diff-header="" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          {headerLeading}
           {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
           {counts}
         </div>
@@ -231,8 +240,8 @@ const UnifiedFiles = memo(function UnifiedFiles({
   }
 
   const expanded = !collapsible || open;
-  const showHeader = Boolean(sourceUrl) || multiple || Boolean(headerLeading) || Boolean(headerActions) || Boolean(collapsible);
-  const fileCountsControl = expanded && multiple ? (
+  const showHeader = Boolean(sourceUrl) || multiple || collapsible || Boolean(headerActions);
+  const fileCountsControl = multiple && expanded ? (
     <Button
       variant="quiet"
       size="small"
@@ -245,9 +254,9 @@ const UnifiedFiles = memo(function UnifiedFiles({
       {counts}
       <DisclosureChevron open={listed} />
     </Button>
-  ) : (
-    <span className="px-1">{counts}</span>
-  );
+  ) : (headerActions && !sourceUrl) || collapsible ? (
+    <span className="px-2">{counts}</span>
+  ) : null;
 
   return (
     <div ref={root} className="pane-menu min-w-0 overflow-hidden rounded-box border border-line bg-surface">
@@ -255,32 +264,34 @@ const UnifiedFiles = memo(function UnifiedFiles({
         <div
           data-diff-header=""
           className={cn(
-            "flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-well px-2 py-1",
-            expanded && "border-b border-line",
+            "relative flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 bg-well px-1 py-1 narrow:min-h-11",
+            expanded ? "border-b border-line" : "hover:bg-hover active:bg-press",
           )}
         >
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            {collapsible ? (
-              <button
-                type="button"
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+            {collapsible && (
+              <Button
+                variant="quiet"
+                size="small"
                 data-diff-collapse=""
                 aria-expanded={open}
                 onClick={() => setOpen(current => !current)}
-                className="focus-inset flex min-h-8 cursor-pointer items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-xs text-ink hover:bg-hover active:bg-press narrow:min-h-10"
+                className={cn(
+                  "shrink-0 text-xs text-ink",
+                  expanded
+                    ? "touch-target-y"
+                    : "static before:hidden hover:bg-transparent active:bg-transparent after:absolute after:inset-0 after:content-['']",
+                )}
               >
                 <DisclosureChevron open={open} />
-                {headerLeading}
-              </button>
-            ) : (
-              <>
-                {headerLeading && <span className="px-1 text-xs">{headerLeading}</span>}
-                {sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
-              </>
+                {collapseLabel}
+              </Button>
             )}
+            {!collapsible && sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
             {fileCountsControl}
           </div>
           {expanded && headerActions && (
-            <div className="ms-auto flex shrink-0 items-center gap-1.5">{headerActions}</div>
+            <div className="ms-auto flex shrink-0 items-center gap-1.5 pe-1">{headerActions}</div>
           )}
         </div>
       )}

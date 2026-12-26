@@ -453,6 +453,55 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(container.querySelector('[data-diff-header] [role="group"]')).toBeNull();
   });
 
+  test("EntryFiles keeps a collapsed file closed when watched files update or reorder", async () => {
+    type TestHistoryFile = {
+      path: string;
+      name: string;
+      before: string | null;
+      after: string | null;
+      withheld?: "secret" | "size";
+    };
+    let payload: {
+      files: TestHistoryFile[];
+      more: number;
+      excluded: number;
+      times: [];
+      unread: null;
+    } = {
+      files: [
+        { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" },
+        { path: "/w/SKILL.md", name: "SKILL.md", before: "old\n", after: "new\n" },
+      ],
+      more: 0,
+      excluded: 0,
+      times: [],
+      unread: null,
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(payload));
+    const entry = sampleEntries[0]!;
+    const { container } = render(
+      <TestWorkspace data={makeWorkspace()}><EntryFiles entry={entry} group={1} /></TestWorkspace>,
+    );
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(2));
+    const envHead = () => container.querySelector<HTMLButtonElement>('[data-diff-section="/w/.env"] > button[data-diff-file-head]');
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(envHead()!);
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("false");
+
+    // Simulate a live watched update inserting a new file before .env and editing SKILL.md.
+    payload = {
+      ...payload,
+      files: [
+        { path: "/w/A_FIRST.md", name: "A_FIRST.md", before: null, after: "# Added\n" },
+        { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" as const },
+        { path: "/w/SKILL.md", name: "SKILL.md", before: "old\n", after: "newer\n" },
+      ],
+    };
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(3));
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("false");
+  });
+
   test("rules typed are kept until they are saved: over someone else's save, over one's own still being made, and after a failure", async () => {
     let rules = { revision: 3, rules: "a" }, fails = false;
     let sending: Promise<void> | undefined;

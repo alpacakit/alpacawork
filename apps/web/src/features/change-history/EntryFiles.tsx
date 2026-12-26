@@ -36,8 +36,11 @@ export function EntryFiles({ entry, group, times = false }: {
     const files = query.data?.files ?? [];
     const entries: DiffEntry[] = [];
     const lookup = new Map<string, ChangedFile>();
-    files.forEach((file, index) => {
-      const key = `${index}:${file.name}`;
+    const seenKeys = new Map<string, number>();
+    files.forEach((file) => {
+      const count = seenKeys.get(file.path) ?? 0;
+      seenKeys.set(file.path, count + 1);
+      const key = count === 0 ? file.path : `${file.path}#${count}`;
       lookup.set(key, file);
       if (file.withheld) {
         entries.push({
@@ -91,6 +94,7 @@ export function EntryFiles({ entry, group, times = false }: {
       {times && <ChangeTimes entries={[entry]} times={query.data.times} />}
       {files.length > 0 && (
         <UnifiedFileDiff
+          key={entry.seq}
           diff=""
           parsedDiff={parsedDiff}
           split={false}
