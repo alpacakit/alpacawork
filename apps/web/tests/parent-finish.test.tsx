@@ -78,7 +78,7 @@ test("an overrun says how far past the estimate it is, no finer than the estimat
   expect(past(31)).toMatch(/を約30分超過$/);
   expect(past(58)).toMatch(/を約1時間超過$/);
   // The long words say it is the estimate that was passed.
-  expect(past(6 * 60 + 10)).toBe(`このタスクと下のタスクで一番遅い${clock(-370)}の見込みを約6時間超過`);
+  expect(past(6 * 60 + 10)).toBe(`このタスクと配下のタスクで一番遅い${clock(-370)}の見込みを約6時間超過`);
   expect(past(3 * 24 * 60 + 100)).toMatch(/を約3日超過$/);
   await i18n.changeLanguage("en");
   expect(past(6 * 60 + 10)).toBe(`Past the latest estimate of this task and the tasks under it (${clock(-370)}) by ~6 hours`);

@@ -1220,7 +1220,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     await waitFor(() => expect(document.querySelector("[data-change-restore-select-hint]")).toBeTruthy());
     expect(document.querySelector('[data-restore-item="105"] [data-restore-effect-note]')?.textContent).toContain("removes this check");
-    expect(document.querySelector('[data-restore-item="104"] [data-restore-status-hint]')?.textContent).toContain("Only the running version changed");
+    expect(document.querySelector('[data-restore-item="104"] [data-restore-status-hint]')?.textContent).toContain("Switching the running version cannot be undone from here");
   });
   test("shows recorded, missing and restricted reasons in details; links same-operation rows, model rules and folders", async () => {
     const at = nowOffset(0, 0);

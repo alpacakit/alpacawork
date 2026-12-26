@@ -12,12 +12,12 @@
     "pastedText": "貼り付けた文",
     "receiptMismatch": "添付の保存結果が選んだファイルと一致しません",
     "remove": "{{name}} を削除",
-    "reselect": "見つかりません。ファイルを再選択してください",
-    "restored": "データの復旧をはさんだため、結果を確認できません。再送信しません。添付カードの × で削除してください",
+    "reselect": "見つかりません。ファイルを再選択してください。",
+    "restored": "データの復旧をはさんだため、結果を確認できません。再送信しません。添付カードの × で削除してください。",
     "storageUnavailable": "下書きを保存できません",
     "tooLarge": "{{size}} を超えています",
     "tooMany": "添付は1回に{{limit}}件までです",
-    "unconfirmed": "結果は未確定です。再読込して確認してください",
+    "unconfirmed": "結果は未確定です。再読み込みして確認してください。",
     "unnamed": "ファイル",
     "uploading": "{{name}} を送っています"
   },
@@ -49,7 +49,7 @@
     "helpFigures": "% は会話の上限に対する使用量、右の数はその圧縮で減ったトークン数です。",
     "helpNew": "前の会話のやり取りは引き継がず、タスクの記録（「コンテキスト」タブの内容）を渡して、その状態から会話を始め直します。方向を見失った会話は、要点をまとめて始め直すほうが良い結果になると研究で報告されています。",
     "label": "会話の使用量 {{figure}}（使用 {{used}}／上限 {{window}}）",
-    "more_other": "ほか {{count}} 件は履歴にあります",
+    "more_other": "ほか {{count}}件は履歴にあります",
     "noWindow": "未設定",
     "setWindow": "設定の「会話の上限」を指定すると使用率が表示されます。",
     "source": "Laban ほか（2025）",
@@ -75,11 +75,11 @@
   },
   "finish": {
     "long": {
-      "after_other": "見込みのない{{count}}件を除くと、一番遅い報告見込みは {{time}}。これより前には報告がそろいません",
+      "after_other": "見込みのない{{count}}件を除くと、一番遅い報告見込みは {{time}}。これより前には報告がそろいません。",
       "end": "見込み{{total}}分のうち{{used}}分作業。報告見込み {{time}}",
       "over": "見込み{{total}}分に対し{{used}}分作業。{{time}}の見込みを{{length}}超過",
       "subtree_other": "見込み{{count}}件のうち一番遅い時刻。報告見込み {{time}}",
-      "subtreeOver": "このタスクと下のタスクで一番遅い{{time}}の見込みを{{length}}超過"
+      "subtreeOver": "このタスクと配下のタスクで一番遅い{{time}}の見込みを{{length}}超過"
     },
     "overBy": {
       "days_other": "約{{count}}日",
@@ -104,14 +104,14 @@
     "stale": "最後の出力が古い: {{event}}（{{ago}}前）",
     "step": {
       "answered": "この応答までの処理",
-      "answeredCount_other": "この応答までの処理 {{count}} 件",
-      "count_other": "これまでの処理 {{count}} 件",
+      "answeredCount_other": "この応答までの処理 {{count}}件",
+      "count_other": "これまでの処理 {{count}}件",
       "detailsDropped": "内容が大きすぎるため、詳細は記録できませんでした",
-      "moreLines_other": "+{{count}} 行",
+      "moreLines_other": "+{{count}}行",
       "none": "処理の記録はありません",
-      "older_other": "前の {{count}} 件を表示（残り {{rest}} 件）",
-      "omitted_other": "ここから先の {{count}} 文字は長いため省略しました",
-      "omittedFiles_other": "ほか {{count}} ファイル",
+      "older_other": "前の{{count}}件を表示（残り{{rest}}件）",
+      "omitted_other": "ここから先の{{count}}文字は長いため省略しました",
+      "omittedFiles_other": "ほか {{count}}ファイル",
       "state": {
         "done": "完了",
         "failed": "失敗",

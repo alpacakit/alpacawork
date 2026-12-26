@@ -46,7 +46,6 @@ function SplitEdge({ column }: { column: Column }) {
   };
 
   return <ResizeEdge orientation="horizontal" label={t("inbox.tabs.resizeSplit")}
-    className="-top-(--desk-gutter) h-(--desk-gutter)"
     onHold={(held, edge) => {
       if (held && edge) {
         hold.current = measure(edge);

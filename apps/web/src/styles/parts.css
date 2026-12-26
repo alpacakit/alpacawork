@@ -386,21 +386,20 @@
   }
 }
 
-/* Where a resize edge stands along its window and the pointer it shows. Component-layer defaults, so a place that
-   stands the edge differently (the columns' edges, workbench.css) lays its own rules over them. */
+/* Where a resize edge stands and the pointer it shows: a band as wide as the gap between two surfaces, just outside the
+   border it moves, so its handle never covers the line. Where nothing leaves a gap it lies over the neighbour.
+   Component-layer defaults, so an edge at another side of its surface (the list's, workbench.css) lays its own over them. */
 @layer components {
   .resize-edge-side {
     inset-block: 0;
-    left: 0;
-    width: --spacing(3);
-    justify-content: center;
-    cursor: ew-resize;
+    inset-inline: calc(-1 * var(--desk-gutter)) auto;
+    width: var(--desk-gutter);
+    cursor: col-resize;
   }
   .resize-edge-top {
     inset-inline: 0;
-    top: 0;
-    height: --spacing(3);
-    justify-content: center;
-    cursor: ns-resize;
+    top: calc(-1 * var(--desk-gutter));
+    height: var(--desk-gutter);
+    cursor: row-resize;
   }
 }
