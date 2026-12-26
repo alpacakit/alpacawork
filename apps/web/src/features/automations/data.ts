@@ -95,13 +95,13 @@ export function useAutomationChangeVersion(id: string) {
 }
 
 /** The latest runs of one automation, newest first; `more`: older ones are kept than were read. */
-export function useAutomationRuns(id: string) {
+export function useAutomationRuns(id: string | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(id);
-  return useQuery<{ runs: Run[]; more: boolean }>({ queryKey: ["automation-runs", root, id, version, made], enabled: !!root, staleTime: Infinity,
+  return useQuery<{ runs: Run[]; more: boolean }>({ queryKey: ["automation-runs", root, id, version, made], enabled: !!root && !!id, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === id ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${RUNS_SHOWN}`, automationProgramRunsViewSchema, signal)
-      .then(({ runs, nextCursor }) => ({ runs: runs.map(run => toRunSummary(id, run)), more: nextCursor !== null })) });
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id!)}&limit=${RUNS_SHOWN}`, automationProgramRunsViewSchema, signal)
+      .then(({ runs, nextCursor }) => ({ runs: runs.map(run => toRunSummary(id!, run)), more: nextCursor !== null })) });
 }
 /**
  * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.

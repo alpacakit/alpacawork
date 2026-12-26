@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { SettingsBody } from "@/features/panels/SettingsFrame";
+import { SettingsBody, SettingsFrame } from "@/features/panels/SettingsFrame";
 import { useUrlBootstrap } from "@/state/bootstrap";
-import { guardDialogLeave, openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
+import { guardDialogLeave, openSettings, openSettingsAddress, useDialogStore, type SettingsTab } from "@/state/dialog-store";
 import { backInSettings, settingsBehind } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
@@ -103,7 +103,9 @@ test("a step taken in the list beside the settings is no page of theirs: Back pa
 test("a page is held where it was read through every change of its height, until the person acts in it", () => {
   let resized = () => {}, room = 1000;
   vi.stubGlobal("ResizeObserver", class { constructor(notify: () => void) { resized = notify; } observe() {} disconnect() { resized = () => {}; } });
-  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><SettingsBody>page</SettingsBody></TestWorkspace>);
+  const settings = (page?: SettingsTab) =>
+    <TestWorkspace data={screenData(tree({ tasks: [] }))}><SettingsFrame kind="settings"><SettingsBody page={page}>page</SettingsBody></SettingsFrame></TestWorkspace>;
+  const { container, rerender } = render(settings());
   const box = container.querySelector<HTMLElement>("[data-settings-face-scroll]")!;
   let top = 0;
   Object.defineProperty(box, "scrollTop", { get: () => top, set: (to: number) => { top = Math.min(to, room); fireEvent.scroll(box); } });
@@ -127,4 +129,10 @@ test("a page is held where it was read through every change of its height, until
   fireEvent.pointerDown(box.firstElementChild!);
   resize(1000);
   expect(top).toBe(100);
+  // The page on screen stays as it was read while the picked one is waited for.
+  rerender(settings("policy"));
+  act(() => dialogs().showSettingsTab("host"));
+  expect(top).toBe(100);
+  rerender(settings("host"));
+  expect(top).toBe(0);
 });

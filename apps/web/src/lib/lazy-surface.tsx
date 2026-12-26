@@ -1,6 +1,7 @@
 import { createElement, useEffect, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Message, type MessageSize } from "@/components/ui/message";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import {
   defineLazyModule,
   reloadPage,
@@ -107,6 +108,7 @@ export function defineLazySurface<M, C extends ComponentType<any>>(
 
   const Surface: ComponentType<ComponentProps<C>> = (props) => {
     const { mod, failure, retry, reload } = useLazyModule(handle);
+    useHoldsOpening(mod === undefined && failure === undefined);
     if (mod !== undefined) return createElement(pick(mod), props);
     if (failure !== undefined) {
       return renderFailure

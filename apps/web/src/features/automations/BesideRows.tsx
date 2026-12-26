@@ -42,16 +42,20 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
   </li>;
 }
 
-/** Runs of one automation that came one after another and ended the same, said once. */
-export type RunGroup = { run: Run; times: number };
+/** Runs of one automation that came one after another and ended the same, newest first, listed as one row. */
+export type RunGroup = { key: string; runs: Run[] };
+/** A group's `key` stays while later runs join it and while its oldest ones pass the end of what is read. */
 export function groupRuns(runs: readonly Run[], words: (run: Run) => string): RunGroup[] {
-  const groups: RunGroup[] = [];
+  const groups: Run[][] = [];
   for (const run of runs) {
-    const last = groups.at(-1), times = (run.folded ?? 0) + 1;
-    if (last && last.run.automationId === run.automationId && last.run.state === run.state && last.run.kind === run.kind && words(last.run) === words(run)) last.times += times;
-    else groups.push({ run, times });
+    const last = groups.at(-1), beside = last?.[0];
+    if (last && beside && beside.automationId === run.automationId && beside.state === run.state && beside.kind === run.kind && words(beside) === words(run)) last.push(run);
+    else groups.push([run]);
   }
-  return groups;
+  return groups.map((group, index) => {
+    const oldest = group.at(-1)!;
+    return { key: `${oldest.automationId}:${index === groups.length - 1 ? "end" : oldest.number}`, runs: group };
+  });
 }
 
 /** What a run did or why it did not go through, however many times it did so. */
@@ -60,11 +64,12 @@ export const useRunWords = () => {
   return (run: Run) => runWords(t, { ...run, folded: undefined });
 };
 
-/** Runs listed beside a task: whose they are and when, over how they went. */
-export function RunLine({ group: { run, times }, name, time, active, onOpen }: { group: RunGroup; name: string; time: string; active?: boolean; onOpen: () => void }) {
+/** Runs listed beside a task as one row, newest first: whose they are and when, over how they went. */
+export function RunLine({ runs, name, time, active, onOpen }: { runs: readonly Run[]; name: string; time: string; active?: boolean; onOpen: () => void }) {
   const { t } = useTranslation("automations");
+  const run = runs[0]!, times = runs.reduce((sum, each) => sum + (each.folded ?? 0) + 1, 0);
   const words = useRunWords()(run), outcome = outcomeWord(t, run), failed = run.state === "failed";
-  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`}>
+  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={runs.map(each => `${each.automationId}:${each.number}`).join(" ")}>
     <ScanRow active={active} onOpen={onOpen} mark={<RunMark run={run} />} title={name} hint={words}
       second={<Said failure={failed && outcome}>{failed && words === outcome ? null : words}</Said>}
       end={<span className="flex flex-none items-center gap-2 text-xs text-soft tabular-nums">

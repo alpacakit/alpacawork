@@ -104,7 +104,7 @@ function Runs({ task, only }: ListProps) {
         choices={[{ value: "", name: t("filter.all") }, ...CHANGE_HISTORY_DAY_PRESETS.map(value => ({ value, name: t(`changes:filters.dayPreset.${value}`) }))]} />
     </div>
     {shown.length ? <RunDays runs={shown} directory row={run =>
-      <RunLine group={{ run, times: (run.folded ?? 0) + 1 }} time={formatClock(run.at)} name={names.get(run.automationId) ?? run.automationId} onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />} />
+      <RunLine runs={[run]} time={formatClock(run.at)} name={names.get(run.automationId) ?? run.automationId} onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />} />
       : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show({ result: undefined, period: undefined }) }} />}
   </>;
 }

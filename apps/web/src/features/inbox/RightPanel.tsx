@@ -582,7 +582,7 @@ function EmptyRightDock({ placement }: { placement: OverviewPlacement }) {
  */
 export function useShownOverview({ content, complete, stopped }: OverviewRead) {
   const ready = complete ? content : null;
-  const { kept, held, busy, waited } = useKeptWhileWaiting(ready, content.task.id, each => each.task.id, stopped);
+  const { kept, held, busy, waited } = useKeptWhileWaiting(ready, content.task.id, each => each.task.id, { drop: stopped });
   return { shown: ready ?? kept, held, busy, waited };
 }
 

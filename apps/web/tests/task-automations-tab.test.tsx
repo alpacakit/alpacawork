@@ -58,7 +58,13 @@ test("the tab lists every automation in view and their runs, or this task's alon
 test("runs of one automation that end the same one after another stand as one", () => {
   const failed = (number: number, automationId = "A1") => run(number, { automationId, state: "failed", reasonText: "503" });
   const groups = groupRuns([failed(5), failed(4), failed(3, "A2"), failed(2), run(1, { automationId: "A1" })], each => each.reasonText ?? "");
-  expect(groups.map(({ run: { automationId, number }, times }) => [automationId, number, times])).toEqual([["A1", 5, 2], ["A2", 3, 1], ["A1", 2, 1], ["A1", 1, 1]]);
+  expect(groups.map(({ runs }) => runs.map(({ automationId, number }) => `${automationId}:${number}`))).toEqual([["A1:5", "A1:4"], ["A2:3"], ["A1:2"], ["A1:1"]]);
+});
+
+test("a row of several runs stays the same row as another joins, also when the oldest leave what is read", () => {
+  const ok = (number: number, automationId = "A1") => run(number, { automationId }), first = (runs: ReturnType<typeof ok>[]) => groupRuns(runs, () => "")[0]!.key;
+  expect(first([ok(4), ok(3), ok(1, "A2")])).toBe(first([ok(3), ok(1, "A2")]));
+  expect(first([ok(4), ok(3)])).toBe(first([ok(3), ok(2)]));
 });
 
 test("the card lists three things that happened, each with every time it did", () => {

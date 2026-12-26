@@ -8,7 +8,7 @@ import { DisclosureBody } from "@/components/ui/disclosure";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure, useReadFailure } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { TextMark } from "@/components/ui/text-mark";
 import { notify } from "@/lib/notify";
@@ -45,6 +45,8 @@ export function SkillsSettingsTab() {
   const skills = useSkills();
   const skillsFailure = useReadFailure(skills);
   const latest = useSkillLatest();
+  // The newest versions sort the skills into their groups.
+  useHoldsOpening(latest.isPending);
   const { install, start, follow } = useSkillInstall();
   const started = useRef(false);
   const notifiedJobId = useRef<string | null>(null);

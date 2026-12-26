@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SNIPPET_MARK } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { SETTINGS_TABS, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
@@ -18,10 +19,10 @@ import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
 
-import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
+import { SettingsBar, SettingsBody, SettingsFooter, useSettingsOpening } from "./SettingsFrame";
 
 export function SettingsDialog() {
-  const opening = useDialogStore(state => state.dialog);
+  const opening = useSettingsOpening();
   if (opening?.kind !== "settings") return null;
   return <>
     <SettingsDraftNavigation kind="settings"><SettingsTabs opening={opening} /></SettingsDraftNavigation>
@@ -35,7 +36,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
   const [policyActions, setPolicyActions] = useState<HTMLDivElement | null>(null);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
-  const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t, i18n } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
@@ -46,9 +46,11 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const availableTabs = SETTINGS_TABS.filter(value => value !== "apps" || !coarsePointer);
   const tab = availableTabs.includes(requestedTab) ? requestedTab : SETTINGS_TABS[0];
   useEffect(() => { if (tab !== requestedTab) setTab(tab); }, [tab, requestedTab, setTab]);
+  // The page on screen: the one before stays, its head and its save row with it, until the picked one is read (OpenedPlace).
+  const [shown, setShown] = useState(tab);
   const snippetEditing = useSnippetEditing();
   // What each tab is for, said at its head. A snippet's page is its own: the list's head steps aside for it.
-  const writingSnippet = tab === "snippets" && snippetEditing;
+  const writingSnippet = shown === "snippets" && snippetEditing;
   const description: Partial<Record<SettingsTab, string>> = {
     ai: t("settings.server.aiNote"),
     models: t("models.lead"),
@@ -59,14 +61,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   };
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const tabsMore = useScrollMore(list);
-  const body = useRef<HTMLDivElement>(null);
-  const focusedRequest = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (focusNotifications && tab === "notifications" && request !== undefined && focusedRequest.current !== request) {
-      focusedRequest.current = request;
-      body.current?.querySelector<HTMLElement>("#settings-notifications")?.focus();
-    }
-  }, [focusNotifications, request, tab]);
   useEffect(() => {
     const active = list?.querySelector('[data-state="active"]');
     if (!list || !active) return;
@@ -85,46 +79,35 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     </TabsTrigger>)}
   </TabsList>;
 
+  // Kept as they are while the tab and the page on screen change, so going on to a page draws it once.
+  const pages = useMemo<Partial<Record<SettingsTab, ReactNode>>>(() => ({
+    models: <ModelSettings actions={modelActions} focus={focusStack} request={request} />,
+    snippets: <SnippetsTab actions={snippetActions} />,
+    skills: <SkillsSettingsTab />,
+    notifications: <NotificationSettingsTab focus={focus === "notifications"} request={request} />,
+    policy: <PolicySettingsTab actions={policyActions} />,
+    projects: <ProjectsSettingsTab />,
+    apps: <AppGuideTab />,
+    update: <UpdateSettingsTab />,
+    host: <HostTab />,
+    general: <GeneralSettingsTab>
+      <AdvancedServerOptions />
+      <ServerFolderLines />
+      <VersionLine />
+    </GeneralSettingsTab>,
+  }), [modelActions, focusStack, request, snippetActions, focus, policyActions]);
   const panels = <>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either; it
           shows that tab first. */}
-      <TabsContent value="ai" forceMount hidden={tab !== "ai"}>
-        <AiSettingsTab shown={tab === "ai"} />
+      <TabsContent value="ai" forceMount hidden={shown !== "ai"}>
+        <AiSettingsTab shown={shown === "ai"} />
       </TabsContent>
-      <TabsContent value="models">
-        <ModelSettings actions={modelActions} focus={focusStack} request={request} />
+      <TabsContent value="general" forceMount hidden={shown !== "general"}>
+        {pages.general}
       </TabsContent>
-      <TabsContent value="snippets">
-        <SnippetsTab actions={snippetActions} />
-      </TabsContent>
-      <TabsContent value="skills">
-        <SkillsSettingsTab />
-      </TabsContent>
-      <TabsContent value="notifications">
-        <NotificationSettingsTab />
-      </TabsContent>
-      <TabsContent value="policy">
-        <PolicySettingsTab actions={policyActions} />
-      </TabsContent>
-      <TabsContent value="projects">
-        <ProjectsSettingsTab />
-      </TabsContent>
-      <TabsContent value="general" forceMount hidden={tab !== "general"}>
-        <GeneralSettingsTab>
-          <AdvancedServerOptions />
-          <ServerFolderLines />
-          <VersionLine />
-        </GeneralSettingsTab>
-      </TabsContent>
-      {availableTabs.includes("apps") && <TabsContent value="apps">
-        <AppGuideTab />
-      </TabsContent>}
-      <TabsContent value="update">
-        <UpdateSettingsTab />
-      </TabsContent>
-      <TabsContent value="host">
-        <HostTab />
-      </TabsContent>
+      <OpenedPlace id={tab} within="settings" onShown={() => setShown(tab)}>
+        {!showsServerDraft(tab) && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
+      </OpenedPlace>
   </>;
 
   return <ServerDraftProvider show={setTab}>
@@ -134,13 +117,13 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         navigation.leave(() => setTab(destination), destination);
       }}>
       <SettingsBar>{tabList}</SettingsBar>
-      <SettingsBody ref={body} description={writingSnippet ? undefined : description[tab]} examples={!writingSnippet}>
+      <SettingsBody description={writingSnippet ? undefined : description[shown]} examples={!writingSnippet} page={shown}>
         {panels}
       </SettingsBody>
-      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
-      {tab === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}
-      {tab === "policy" && <SettingsFooter ref={setPolicyActions} />}
-      {tab === "snippets" && <SettingsFooter ref={setSnippetActions} />}
+      {showsServerDraft(shown) && <ServerDraftFooter tab={shown} />}
+      {shown === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}
+      {shown === "policy" && <SettingsFooter ref={setPolicyActions} />}
+      {shown === "snippets" && <SettingsFooter ref={setSnippetActions} />}
     </Tabs>
   </ServerDraftProvider>;
 }
