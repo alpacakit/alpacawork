@@ -105,8 +105,8 @@ test("a line says who or what did it, and leaves out the task or automation whos
     return words;
   };
   const byTask = makeEntry({ seq: 1, at, ...tidy }), byAutomation = makeEntry({ seq: 2, at, ...tidy, madeBy });
-  expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null })]))
-    .toEqual(["Check updated · Updated by · T1Tidy up", "Check updated · Updated by · Nightly review", "Check updated · Updated by · you", "Check updated · Updated by · an unknown source"]);
+  expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null }), makeEntry({ seq: 5, at, actor: "system" })]))
+    .toEqual(["Check updated · Updated by · T1Tidy up", "Check updated · Updated by · Nightly review", "Check updated · Updated by · you", "Check updated · Updated by · an unknown source", "Check updated · Updated by · alpacawork (the app)"]);
   expect(said([byTask], { inTask: "T1" })).toEqual(["Check updated"]);
   expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Check updated · Updated by · T1Tidy up"]);
   // Whoever is named did what the line says; the others are counted beside it, and an automation among them shows.

@@ -80,6 +80,7 @@
     "coordinator": "the coordinator",
     "run": "an agent",
     "automation": "an automation",
+    "system": "alpacawork (the app)",
     "deploy": "an alpacawork update",
     "more": "+{{others}} more"
   },
@@ -89,6 +90,7 @@
     "run": "Agent",
     "coordinator": "Coordinator",
     "automation": "Automation",
+    "system": "alpacawork (the app)",
     "deploy": "alpacawork update"
   },
   "day": {

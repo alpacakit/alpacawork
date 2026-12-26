@@ -80,6 +80,7 @@
     "coordinator": "コーディネーター",
     "run": "エージェント",
     "automation": "自動化",
+    "system": "alpacawork 本体",
     "deploy": "alpacawork のアップデート",
     "more": "ほか{{others}}名"
   },
@@ -89,6 +90,7 @@
     "run": "エージェント",
     "coordinator": "コーディネーター",
     "automation": "自動化",
+    "system": "alpacawork 本体",
     "deploy": "alpacawork のアップデート"
   },
   "day": {

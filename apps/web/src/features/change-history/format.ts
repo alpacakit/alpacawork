@@ -394,8 +394,7 @@ export function formatActor(actor: string | null, t: TFunction<"changes">, as: "
   switch (actor) {
     case null: return t(`${as}.unknown`);
     case "human": return t(`${as}.user`);
-    case "system": return "alpacawork";
-    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`${as}.${actor}`);
+    case "user": case "run": case "coordinator": case "automation": case "deploy": case "system": return t(`${as}.${actor}`);
     default: return actor;
   }
 }

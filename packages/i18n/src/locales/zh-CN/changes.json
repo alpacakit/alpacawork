@@ -80,6 +80,7 @@
     "coordinator": "协调员",
     "run": "智能体",
     "automation": "自动化",
+    "system": "alpacawork 本体",
     "deploy": "alpacawork 更新",
     "more": "另有 {{others}} 方"
   },
@@ -89,6 +90,7 @@
     "run": "智能体",
     "coordinator": "协调员",
     "automation": "自动化",
+    "system": "alpacawork 本体",
     "deploy": "alpacawork 更新"
   },
   "day": {
