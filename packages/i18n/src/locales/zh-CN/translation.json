@@ -299,7 +299,6 @@
       "invalid_setting_or_value": "设置项或值无效",
       "invalid_task_file_path": "任务文件的路径无效",
       "invalid_task_file_path_2": "任务文件的路径无效",
-      "invalid_time_zone": "时区无效",
       "invalid_x_alpacawork_cwd": "X-Alpacawork-Cwd 无效",
       "keeps_responsible_while_it_has_children_or_work_under_way_hand_it_over_with_agent_handover_or_replace_it_with": "{{uncoveredTaskId}} 有子任务或正在进行的工作，因此需要负责人。请用 agent handover 交接，或用 agent assign --replace 更换",
       "launch_choices_come_with_instruction_or_send_back_field_left_out_keeps_conversation_s_value": "启动选项需要随指示或退回一起发送。省略的字段保留对话当前的值",

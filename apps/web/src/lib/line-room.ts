@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { sizeObserver } from "./surface";
 
 const NONE: readonly number[] = [];
 
@@ -27,7 +28,7 @@ export function useGivenUp(line: RefObject<HTMLElement | null>, most: number, sa
   });
   useLayoutEffect(() => {
     if (!line.current || !most || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() => flushSync(() => read.current()));
+    const watch = sizeObserver(line.current, () => flushSync(() => read.current()));
     watch.observe(line.current);
     return () => watch.disconnect();
   }, [line, most]);

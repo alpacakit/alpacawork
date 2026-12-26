@@ -15,6 +15,7 @@ type SettingBase = {
 export type SettingDefinition = SettingBase & (
   | { kind: 'toggle' | 'checkbox'; defaultValue: boolean }
   | { kind: 'select'; defaultValue: string; options: readonly { value: string; labelKey?: string }[] }
+  /** A named IANA time zone, saved in its canonical form (`canonicalTimeZone`). */
   | { kind: 'timeZone'; defaultValue: string }
   | { kind: 'instant'; defaultValue: null }
   /** A BCP 47 language tag in its canonical form (`Intl.getCanonicalLocales`), or null while none is chosen. */
@@ -29,6 +30,12 @@ export const uiLanguageOptions = uiLocales.map(value => ({ value, labelKey: `set
 export const personalSettings = [
   { key: 'language', group: 'display', owner: 'person', kind: 'select', defaultValue: defaultUiLocale,
     labelKey: 'settings.personal.language', options: uiLanguageOptions },
+  /**
+   * The workspace's one time zone: automations that name none in their config, the day the workspace's AI limit counts,
+   * and quiet hours. Until it is chosen the server answers with its own computer's zone (`createPersonSettings`).
+   */
+  { key: 'timezone', group: 'display', owner: 'person', kind: 'timeZone', defaultValue: 'UTC',
+    labelKey: 'settings.personal.timezone', helpKey: 'settings.personal.timezoneHelp' },
   /**
    * The language the AI talks with the user in, apart from the screen's `language`. The coordinator decides it from the
    * user's own words and saves it with `alpacawork settings set`; the screen does not offer it.
@@ -51,8 +58,6 @@ export const personalSettings = [
     labelKey: 'settings.personal.quietFrom', options: quietOptions, hidden: true },
   { key: 'push.quietTo', group: 'notifications', owner: 'person', kind: 'select', defaultValue: MORNING_TIME,
     labelKey: 'settings.personal.quietTo', options: quietOptions, hidden: true },
-  { key: 'push.timeZone', group: 'notifications', owner: 'person', kind: 'timeZone', defaultValue: 'UTC',
-    labelKey: 'settings.personal.timeZone', hidden: true },
   { key: 'push.mutedUntil', group: 'notifications', owner: 'server', kind: 'instant', defaultValue: null,
     labelKey: 'settings.personal.mutedUntil', hidden: true },
   { key: 'push.quietResumedUntil', group: 'notifications', owner: 'server', kind: 'instant', defaultValue: null,
@@ -66,6 +71,14 @@ export function defaultSettings(definitions: readonly SettingDefinition[] = pers
 export function validTimeZone(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 100) return false;
   try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; }
+}
+/**
+ * The canonical name of an IANA time zone (`asia/tokyo` is `Asia/Tokyo`); null for a zone no one can choose: an unknown
+ * name, or an offset such as `+09:00`, which has no summer time.
+ */
+export function canonicalTimeZone(value: unknown): string | null {
+  return validTimeZone(value) && /^[A-Za-z]/.test(value)
+    ? new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone : null;
 }
 /** Longest language tag kept; BCP 47 recommends that tags of at most 35 characters be supported. */
 export const MAX_LANGUAGE_TAG = 35;
@@ -84,7 +97,7 @@ export function canonicalLanguageTag(value: unknown): string | null {
 }
 /**
  * A value as a setting's kind reads it, before validation: a boolean setting also reads `true`/`false`, a setting that
- * can be unset reads `null`, and a language tag is put in its canonical form. The command line writes every value as
+ * can be unset reads `null`, and a language tag or a time zone is put in its canonical form. The command line writes every value as
  * text, so this is how it says a boolean or none; the screen sends JSON and is read the same way.
  */
 export function readSettingValue(definitions: readonly SettingDefinition[], key: string, value: unknown): unknown {
@@ -94,12 +107,13 @@ export function readSettingValue(definitions: readonly SettingDefinition[], key:
     return value === 'true';
   if (definition.defaultValue === null && value === 'null') return null;
   if (definition.kind === 'languageTag') return canonicalLanguageTag(value) ?? value;
+  if (definition.kind === 'timeZone') return canonicalTimeZone(value) ?? value;
   return value;
 }
 export function validSetting(definitions: readonly SettingDefinition[], key: string, value: unknown): value is string | boolean | null {
   const definition = definitions.find((item) => item.key === key);
   if (!definition) return false;
-  if (definition.kind === 'timeZone') return validTimeZone(value);
+  if (definition.kind === 'timeZone') return canonicalTimeZone(value) !== null;
   if (definition.kind === 'instant') return value === null || typeof value === 'string' &&
     /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
   if (definition.kind === 'languageTag') return value === null || typeof value === 'string' && canonicalLanguageTag(value) === value;
@@ -136,6 +150,7 @@ export function readStoredSettings(definitions: readonly SettingDefinition[], in
 export const personalSettingsResponseSchema = z.object({
   values: z.record(z.string(), z.union([z.string(), z.boolean(), z.null()])), revision: z.string().min(1),
 });
+export type PersonalSettingsResponse = z.infer<typeof personalSettingsResponseSchema>;
 const noticeBaselineSchema = z.object({
   log: z.number().int().nonnegative(), state: z.enum(TASK_STATE), body: bodyMarkSchema,
   turnKey: z.string().nullable().optional(),

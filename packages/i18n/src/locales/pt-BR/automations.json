@@ -309,6 +309,9 @@
     "wouldStop": "Parar a tarefa {{task}}",
     "wouldStopNew": "Parar a nova tarefa",
     "wouldDisable": "Desativar esta automação",
+    "settings": "Alterou as configurações",
+    "wouldSettings": "Alterar as configurações",
+    "settingsFailed": "Não foi possível alterar as configurações",
     "wroteFolder": "Gravou na pasta da automação",
     "wouldWriteFolder": "Gravar na pasta da automação",
     "wouldRunCoordinator": "Executar o coordenador, que cria e solicita as tarefas necessárias"

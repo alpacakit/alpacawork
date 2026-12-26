@@ -298,6 +298,9 @@
     "wouldStop": "Stop task {{task}}",
     "wouldStopNew": "Stop the new task",
     "wouldDisable": "Turn this automation off",
+    "settings": "Changed settings",
+    "wouldSettings": "Change settings",
+    "settingsFailed": "Could not change settings",
     "wroteFolder": "Wrote to the automation folder",
     "wouldWriteFolder": "Write to the automation folder",
     "wouldRunCoordinator": "Run the coordinator, which creates and requests tasks as needed"

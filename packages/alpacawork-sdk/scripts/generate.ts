@@ -590,6 +590,8 @@ emitResult('taskAnswer', 'TaskAnswerResult');
 emitResult('taskGet', 'TaskGetResult');
 emitResult('taskList', 'TaskListResult');
 emitResult('runGetById', 'RunGetResult');
+emitResult('settingsGet', 'SettingsGetResult');
+emitResult('settingsSet', 'SettingsSetResult');
 
 const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
 emit('AutomationRunState', runStateGet);
@@ -737,6 +739,7 @@ emit('TaskAnswerInput', commandSource('taskAnswer', 'input'), true, { io: 'input
 emit('TaskGetInput', commandSource('taskGet', 'input'), true, { io: 'input', shape: false });
 emit('TaskListInput', commandSource('taskList', 'input'), true, { io: 'input', shape: false });
 emit('RunGetInput', commandSource('runGetById', 'input'), true, { io: 'input', shape: false });
+emit('SettingsSetInput', commandSource('settingsSet', 'input'), true, { io: 'input', shape: false });
 
 // ---- selected result wrappers (same command's selected fields) ----
 emitResult('list', 'AutomationListResult', { object: { automations: { array: { ref: 'AutomationListEntry' } } } });

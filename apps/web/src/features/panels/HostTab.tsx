@@ -16,10 +16,11 @@ import { resources } from "@/data/resources";
 import { episodeReasons, formatGigabytes, formatPercent, formatVramCapacity, gpuModels, spanMinutes, sparkShape, type SparkPoint } from "@/domain/host";
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
-import { useMoveToTask } from "./use-move-to-task";
+import { useViewStore } from "@/state/view-store";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { TextMark } from "@/components/ui/text-mark";
 import { modelLabel } from "@/domain/agent-label";
 
@@ -251,10 +252,10 @@ const PRESSED = "row-press text-left text-base";
 /** One Run's row: its name, what it takes, and its second line; pressing it opens its Task. */
 function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: RunRole; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
   const { t, i18n } = useTranslation("panels");
-  const moveTo = useMoveToTask();
+  const openTask = useViewStore(state => state.openTask);
   return (
     <div>
-      <button type="button" data-host-run={mark} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
+      <button type="button" data-host-run={mark} onClick={() => { if (run.taskId !== null) openTask(run.taskId, { reader: true }); }}
         className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-baseline gap-x-2")}>
         <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
         <span className="text-right tabular-nums">{formatPercent(cpu, i18n.language)} · {formatGigabytes(memory, i18n.language)}</span>
@@ -270,7 +271,7 @@ function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | nu
  */
 function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }) {
   const { t, i18n } = useTranslation("panels");
-  const moveTo = useMoveToTask();
+  const openTask = useViewStore(state => state.openTask);
   const top = sample.runs.slice(0, 3), rest = sample.runs.slice(3);
   const sum = (key: "cpu" | "memoryBytes") => rest.some(run => run[key] === null) ? null : rest.reduce((total, run) => total + run[key]!, 0);
   const columns = "grid-cols-[minmax(0,1fr)_3.25rem_4.5rem] items-baseline gap-x-2";
@@ -296,7 +297,7 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
           </div>;
           const detail = runDetail(run, heaviestText(run.heaviest), t("host.worker"), models);
           return <div key={run.runId}>
-            <button type="button" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) moveTo(run.taskId); }}
+            <button type="button" data-host-run={run.runId} onClick={() => { if (run.taskId !== null) openTask(run.taskId, { reader: true }); }}
               className={cn(row, PRESSED)}>
               <span className="truncate">{run.taskId !== null && <span className="mr-1.5 text-muted tabular-nums">{run.taskId}</span>}{runName(run, t)}</span>
               {numbers(run.cpu, run.memoryBytes)}
@@ -329,8 +330,11 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
     <div className="mt-8">
       <SettingSection id="host-episodes" title={t("host.episodes")} note={t("host.episodesNote")}>
         {!episodes.length && <div className="row-inset py-3"><Message tone="empty" size="line" icon="history" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} /></div>}
-        {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
-          models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
+        {/* The wrapper draws the lines between the rows the list itself would draw. */}
+        {episodes.length > 0 && <NewsList deps={[episodes]} className="row-lines flex flex-col">
+          {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
+            models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
+        </NewsList>}
       </SettingSection>
     </div>
   );
@@ -346,7 +350,7 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   const who = [t("host.runCount", { count: episode.runs.length }),
     ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
-    <div data-host-episode={episode.id} className={cn(open && "pb-3")}>
+    <div data-host-episode={episode.id} data-motion-key={episode.id} data-motion-row="" className={cn(open && "pb-3")}>
       <button type="button" aria-expanded={open} onClick={onToggle}
         className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2")}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>

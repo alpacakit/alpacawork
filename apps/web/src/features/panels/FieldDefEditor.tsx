@@ -71,10 +71,12 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
   };
   const id = (name: string) => `field-def-${view?.id ?? "new"}-${name}`;
   return <div data-field-def={view?.id ?? "new"} data-field-shipped={shipped || undefined} className="flex flex-col">
-    <FieldHint className="mt-0 mb-2" data-field-shared>
-      {!view ? t("fields.def.sharedNew") : shipped ? t("fields.def.shipped") : view.use.projects.length > 1
-        ? t("fields.def.sharedBy", { count: view.use.projects.length }) : t("fields.def.shared")}
-    </FieldHint>
+    <div className="mb-2" data-field-shared>
+      {shipped && <FieldHint className="mt-0">{t("fields.def.shipped")}</FieldHint>}
+      {!view ? <FieldHint className="mt-0">{t("fields.def.sharedNew")}</FieldHint>
+        : view.use.projects.length > 1 ? <FieldHint className="mt-0">{t("fields.def.sharedBy", { count: view.use.projects.length })}</FieldHint>
+        : !shipped && <FieldHint className="mt-0">{t("fields.def.shared")}</FieldHint>}
+    </div>
     <fieldset disabled={save.isPending} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
       <div className="grid grid-cols-2 gap-x-3 gap-y-4 narrow:grid-cols-1">
         <Field label={t("fields.def.title")} htmlFor={id("title")}>

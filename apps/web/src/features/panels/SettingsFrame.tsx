@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { BackButton } from "@/components/ui/back-button";
@@ -7,19 +7,19 @@ import { HEAD_ROW } from "@/components/ui/reading";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
 import { SHEET_SURFACE, StandingGrip, TaskSheet, useSheetControl } from "@/features/reader/TaskSheet";
-import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { SETTINGS_TITLE, settingsSurfaceKind, useDialogBack, useDialogStore, type SettingsSurface } from "@/state/dialog-store";
+import { SETTINGS_TITLE, settingsAddress, settingsAt, settingsSurfaceKind, useDialogStore, type SettingsSurface } from "@/state/dialog-store";
+import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
 import { useSettingsGuidance } from "./settings-guidance";
 
-const Surface = createContext<{ kind: SettingsSurface; label: string }>({ kind: "settings", label: "" });
+const Surface = createContext<{ label: string; read: Map<string, number> }>({ label: "", read: new Map() });
 
 /**
  * The one face of the settings, a project's settings and Create project, in the page's column or, on a phone, its sheet.
@@ -30,10 +30,12 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
   const label = t(SETTINGS_TITLE[kind]);
   const narrow = useNarrow();
   const root = useRef<HTMLElement>(null);
-  const { close } = useFace(root);
+  useFace(root);
+  const close = useDialogStore(state => state.close);
+  // Where each page was read, for as long as the settings stay open.
+  const [read] = useState(() => new Map<string, number>());
   const [whole, setWhole] = useState(true);
   const leave = () => { close(); return settingsSurfaceKind(useDialogStore.getState().dialog) === null; };
-  useCloseOnPhoneBack(true, close);
   // The sheet covers what opened it, so it takes the focus: itself, or the form's first field where something is made.
   useOpeningFocus(kind, () => narrow ? () => {
     if (kind === "create") return { complete: focusOpeningForm(root.current?.querySelector("form") ?? null), focus: () => {} };
@@ -45,14 +47,13 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
       className={narrow ? cn(SHEET_SURFACE, "outline-none pb-(--coordinator-foot) [:root[data-keyboard-up]_&:focus-within]:pb-0")
         : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
       <StandingGrip />
-      <Surface value={{ kind, label }}>{children}</Surface>
+      <Surface value={{ label, read }}>{children}</Surface>
     </section>
   </TaskSheet>;
 }
 
 /** The opener is held for the lifetime of the face, including moves between the pages inside it. */
 function useFace(root: RefObject<HTMLElement | null>) {
-  const close = useDialogStore(state => state.close);
   const [opener] = useState(() => openerChain(document.activeElement));
   useLayoutEffect(() => {
     const node = root.current;
@@ -66,24 +67,22 @@ function useFace(root: RefObject<HTMLElement | null>) {
   useEscapeLayer(true, ESCAPE_LAYER.face, event => {
     // Escape inside an editor keeps the face open.
     if (event.target instanceof Element && event.target.closest("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]")) return;
-    close();
+    backInSettings();
   });
-  return { close };
 }
 
 /** The face's head: its name, the way back and its close; `children` are the tabs. A phone's sheet is moved by its first row. */
 export function SettingsBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
   const close = useDialogStore(state => state.close);
-  const back = useDialogBack();
-  const behind = useDialogStore(state => state.behind.at(-1));
+  const behind = settingsAt(useSyncExternalStore(subscribeStep, settingsBehind));
   const { label } = useContext(Surface);
   const sheet = useSheetControl();
-  const backButton = back && <BackButton data-dialog-back onClick={back}
-    label={behind?.kind === "settings" ? t("panels:settings.title") : t("dialog.back")} />;
+  const backButton = behind && <BackButton data-dialog-back onClick={backInSettings}
+    label={behind.kind === "settings" ? t("panels:settings.title") : t("dialog.back")} />;
   const closeButton = <FrameButton icon="close" label={t("translation:dialog.close")} onPress={close} />;
   if (sheet) return <header className="flex-none border-b border-line">
-    <div {...sheet.grip} className={cn("flex min-w-0 items-center pe-2", back ? "ps-3" : "ps-5", HEAD_ROW)}>
+    <div {...sheet.grip} className={cn("flex min-w-0 items-center pe-2", behind ? "ps-3" : "ps-5", HEAD_ROW)}>
       {backButton}
       <h1 className="m-0 min-w-0 flex-1 cap-truncate text-md font-semibold text-ink">{label}</h1>
       {closeButton}
@@ -98,6 +97,46 @@ export function SettingsBar({ children }: { children?: ReactNode }) {
   </header>;
 }
 
+/** What a person does in a page, after which its position is theirs: pressing, typing, scrolling, a form taking them to a field. */
+const ACTS = ["pointerdown", "keydown", "wheel", "focusin"] as const;
+
+/**
+ * Holds each page where it was read until the person acts in it, whatever its height does meanwhile: its content
+ * arrives, the last page's leaves. No scroll is noted while it is held: the browser cuts the position of a page that is
+ * still short, which is no place the person read.
+ * An opening at one part of a page (`focus`) goes to that part instead.
+ */
+function usePageScroll(box: RefObject<HTMLElement | null>) {
+  const { read } = useContext(Surface);
+  const page = useDialogStore(state => settingsAddress(state.dialog));
+  const toPart = useDialogStore(state => !!state.dialog && "focus" in state.dialog && !!state.dialog.focus);
+  useLayoutEffect(() => {
+    const area = box.current;
+    if (!area || !page) return;
+    const top = read.get(page) ?? 0;
+    const sizes = new ResizeObserver(() => { area.scrollTop = top; });
+    let held = !toPart;
+    if (held) {
+      area.scrollTop = top;
+      for (const child of area.children) sizes.observe(child);
+    }
+    const note = () => { if (!held) read.set(page, area.scrollTop); };
+    const release = (event: Event) => {
+      // Focus on the box itself is no act in the page.
+      if (event.type === "focusin" && event.target === area) return;
+      held = false;
+      sizes.disconnect();
+    };
+    area.addEventListener("scroll", note, { passive: true });
+    for (const act of ACTS) area.addEventListener(act, release, { capture: true, passive: true });
+    return () => {
+      sizes.disconnect();
+      area.removeEventListener("scroll", note);
+      for (const act of ACTS) area.removeEventListener(act, release, true);
+    };
+  }, [box, page, read, toPart]);
+}
+
 /**
  * A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body.
  * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corner.
@@ -110,7 +149,9 @@ export function SettingsBody({ children, heading, description, examples, ...prop
 }) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
-  return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(props.ref, measureScrollGutter)}
+  const box = useRef<HTMLDivElement>(null);
+  usePageScroll(box);
+  return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
     <div className={cn(COLUMN.body, "py-6 narrow:py-5")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}

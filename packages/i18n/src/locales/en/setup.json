@@ -111,6 +111,7 @@
     "lead": "Skills change how the AI works and what it can do.",
     "maker": "By {{maker}}",
     "reason": {
+      "folder_in_use": "The folder this skill would go into already holds other files, so nothing was changed. Move them elsewhere, then try again.",
       "link_conflict": "Another item with the same name is already in the Claude Code skills folder (~/.claude/skills). It was left unchanged.",
       "npm": "The installer failed. Check that npm works and that GitHub is reachable, then try again.",
       "other": "Try again, or continue without it.",

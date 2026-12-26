@@ -27,7 +27,7 @@ beforeEach(() => {
     "/api/telemetry/status": { state: "blocked", blockedBy: "fixture", digest: null, id: null },
     "/api/environment-file": { path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] },
     "/api/skills": { place: "/fixture-home/.agents/skills", job: null,
-      skills: SKILL_OFFERS.map(({ name }) => ({ name, installed: false, available: "unknown", claudeLink: "none", installedAt: null })) },
+      skills: SKILL_OFFERS.map(({ name }) => ({ name, installed: false, available: "unknown", claudeLink: "none", installedAt: null, updatesWithApp: false })) },
   };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     const path = String(url).split("?")[0]!;

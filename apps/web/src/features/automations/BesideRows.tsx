@@ -30,7 +30,7 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
   const { t, i18n } = useTranslation("automations");
   const next = useUpcoming(automation, automation.enabled), now = useNow();
   const attention = automationAttention(automation), failure = isFailing(automation) && attention ? attention.display : null;
-  return <li data-automation-row={automation.id} className="flex items-center">
+  return <li data-automation-row={automation.id} data-motion-key={automation.id} data-motion-row="" className="flex items-center">
     <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
       mark={failure ? <Icon name={failure.icon} className="size-4 text-error" /> : <Icon name="automation" className="size-4 text-soft" />}
       second={<Said failure={failure && t(failure.label)}>
@@ -64,7 +64,7 @@ export const useRunWords = () => {
 export function RunLine({ group: { run, times }, name, time, active, onOpen }: { group: RunGroup; name: string; time: string; active?: boolean; onOpen: () => void }) {
   const { t } = useTranslation("automations");
   const words = useRunWords()(run), outcome = outcomeWord(t, run), failed = run.state === "failed";
-  return <li data-automation-run={`${run.automationId}:${run.number}`}>
+  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`}>
     <ScanRow active={active} onOpen={onOpen} mark={<RunMark run={run} />} title={name} hint={words}
       second={<Said failure={failed && outcome}>{failed && words === outcome ? null : words}</Said>}
       end={<span className="flex flex-none items-center gap-2 text-xs text-soft tabular-nums">

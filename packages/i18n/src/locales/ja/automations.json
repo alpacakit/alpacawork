@@ -287,6 +287,9 @@
     "wouldStop": "タスク {{task}} を中止",
     "wouldStopNew": "新規タスクを中止",
     "wouldDisable": "この自動化を無効化",
+    "settings": "設定を変更しました",
+    "wouldSettings": "設定を変更",
+    "settingsFailed": "設定を変更できませんでした",
     "wroteFolder": "自動化フォルダへ書き込みました",
     "wouldWriteFolder": "自動化フォルダへ書き込み",
     "wouldRunCoordinator": "コーディネーターが必要なタスクを作成・依頼"

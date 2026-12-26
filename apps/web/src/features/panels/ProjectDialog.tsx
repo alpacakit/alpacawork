@@ -12,7 +12,8 @@ import { projectArchiveIntentKey } from "@/features/archive/archive-operations";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
 import { afterSave } from "@/features/forms/drafts";
 import { textClip } from "@/lib/clipboard";
-import { useDialogStore, type ProjectDialogTarget, type ProjectTab } from "@/state/dialog-store";
+import { PROJECT_TABS, useDialogStore, type ProjectDialogTarget, type ProjectTab } from "@/state/dialog-store";
+import { backInSettings } from "@/state/history-step";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ModelSettings } from "./ModelSettings";
 import { CreateProject } from "./CreateProject";
@@ -33,38 +34,34 @@ export function ProjectDialog() {
   return opening.project === undefined
     ? <CreateProject key={opening.request} />
     : <SettingsDraftNavigation kind="project" key={`${opening.project}:${opening.request}`}>
-        <EditProject id={opening.project} focus={opening.focus} />
+        <EditProject id={opening.project} tab={opening.tab ?? PROJECT_TABS[0]} focus={opening.focus} />
       </SettingsDraftNavigation>;
 }
-
-const PROJECT_TABS = ["basic", "models", "notifications", "behavior"] as const satisfies readonly ProjectTab[];
 
 /**
  * One project's settings in four tabs; each project is a draft of its own, read afresh. Basic, Notifications and
  * Behavior are one draft with one save; Models is the workspace's model table held to this project, with its own
  * save, so a move between it and the others asks before unsaved changes are left.
  */
-function EditProject({ id, focus }: { id: string; focus?: ProjectDialogTarget["focus"] }) {
+function EditProject({ id, tab, focus }: { id: string; tab: ProjectTab; focus?: ProjectDialogTarget["focus"] }) {
   const { t, i18n } = useTranslation("panels");
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
   const navigation = useSettingsLeave()!;
-  const [tab, setTab] = useState<ProjectTab>("basic");
+  const setTab = useDialogStore(state => state.showProjectTab);
   const show = (next: ProjectTab) => { if (next !== tab) navigation.leave(() => setTab(next), next); };
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
-  const [modelsSaved, setModelsSaved] = useState(false);
   const project = projects.find((each) => each.id === id);
   const parent = project && projects.find((each) => each.id === project.parentId);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
   // there), or closes when it was opened on its own.
-  const leave = useDialogStore((state) => state.back);
   const completion = useRef<ReturnType<typeof watchNewWriteConfirmation> | undefined>(undefined);
   useEffect(() => {
-    const followed = watchNewWriteConfirmation(projectArchiveIntentKey(root, id), afterSave(leave));
+    const followed = watchNewWriteConfirmation(projectArchiveIntentKey(root, id), afterSave(backInSettings));
     completion.current = followed;
     return () => { followed.stop(); completion.current = undefined; };
-  }, [root, id, leave]);
+  }, [root, id]);
   const onArchived = () => completion.current?.check();
   // A project not listed is looked up among the archived ones: its settings come back once it is restored.
   if (!project) return <ShelvedProject id={id} />;
@@ -79,7 +76,7 @@ function EditProject({ id, focus }: { id: string; focus?: ProjectDialogTarget["f
       <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} focus={focus} onArchived={onArchived} />
       <TabsContent value="models">
         <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
-        <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />
+        <ModelSettings project={project.id} actions={modelActions} />
       </TabsContent>
     </SettingsBody>
     {tab === "models" ? <SettingsFooter ref={setModelActions} data-settings-foot /> : <SettingsFooter ref={setActions} />}

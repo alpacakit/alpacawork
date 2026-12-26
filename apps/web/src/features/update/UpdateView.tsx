@@ -187,9 +187,9 @@ function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
   const disabled = useWriteDisabled();
   const skills = useSkills().data?.skills;
   const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
-  // The release review names the candidate's targets. Otherwise show the installed bundled targets.
+  // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
   const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
-    ?? (skills ? ["alpacawork", ...SKILL_OFFERS.filter(offer => offer.from.kind === "bundled" && skills.find(each => each.name === offer.name)?.installed).map(offer => offer.name)] : null);
+    ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
   // A skill reads as Recommended skills shows it: what it is for, then its name, the one that is in the skills folder.
@@ -210,15 +210,17 @@ function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
       </SettingList>}
     </div>
     <section>
-      <TargetsHeading className={cn("m-0", SETTING_HEADING)}>{t("update.page.targets")}</TargetsHeading>
+      {/* They move together, so the version stands once, over them all. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <TargetsHeading className={cn("m-0", SETTING_HEADING)}>{t("update.page.targets")}</TargetsHeading>
+        <span data-update-targets-version className="text-sm whitespace-nowrap text-muted tabular-nums">
+          {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
+      </div>
       <p className="m-0 mt-1 text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsNote")}</p>
       {targets === null ? <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul" className="mt-2">
         {items.map(item => <li key={item.key} data-update-target={item.key}>
           <SettingRow id={`update-target-${item.key}`} group label={<span className="[word-break:auto-phrase]">{item.title}</span>}
-            hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined}>
-            <span className="text-sm whitespace-nowrap text-muted tabular-nums @min-[32rem]/setting-list:text-end">
-              {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
-          </SettingRow>
+            hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined} />
         </li>)}
       </SettingList>}
       <p className="m-0 mt-3 text-xs text-soft [word-break:auto-phrase]">{t("update.page.handEdits")}</p>

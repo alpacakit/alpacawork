@@ -287,6 +287,9 @@
     "wouldStop": "中止任务 {{task}}",
     "wouldStopNew": "中止新任务",
     "wouldDisable": "关闭此自动化",
+    "settings": "已更改设置",
+    "wouldSettings": "更改设置",
+    "settingsFailed": "未能更改设置",
     "wroteFolder": "已写入自动化文件夹",
     "wouldWriteFolder": "写入自动化文件夹",
     "wouldRunCoordinator": "运行协调员，按需创建并委托任务"

@@ -1,5 +1,5 @@
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
-import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -36,6 +36,7 @@ import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useGivenUp } from "@/lib/line-room";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
@@ -776,13 +777,16 @@ export const Widgets = memo(function Widgets({
   // A task whose only files are work files gets a way to them, in place of the artifacts card.
   const files = showsFilesEntry(filled, detail) && <FilesEntryButton taskId={task.id} phone={phone} />;
   const nothing = !filled.length && !widgets.length && !files && <p className={cn(EMPTY_NOTE, phone && "px-0")}>{t("inbox.widgets.nothing")}</p>;
-  if (phone) return <>{cards.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>)}{files}{nothing}</>;
-  return <>
-    <OverviewStack list={stack} cards={cards} />
+  // The cards and their rows move as one list. Several cards read their own rows, so it watches what is drawn.
+  const list = useRef<HTMLDivElement>(null);
+  useListMotion(list, [[...cards.map(({ key }) => key), files ? "files" : ""].join()], undefined, undefined, { watchesDrawing: true, keepsReading: true });
+  return <div ref={list} data-overview-list className="relative flex flex-none flex-col">
+    {phone ? cards.map(({ key, node }) => node && <div key={key} data-motion-key={key} data-motion-holder className="relative">{node}</div>)
+      : <OverviewStack list={stack} cards={cards} />}
     {files}
     {nothing}
-    <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />
-  </>;
+    {!phone && <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />}
+  </div>;
 });
 
 const FamilyWidgetCard = memo(function FamilyWidgetCard({
@@ -881,6 +885,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
     <button
       type="button"
       data-reader-entry="files"
+      data-motion-key="files"
       {...(phone
         ? { "data-phone-link": true }
         : { "data-inbox-widget": "files", "data-active": active || undefined })}
@@ -959,6 +964,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
             </ul>
           </DisclosureBody>
           <MoreLine
+            data-motion-key="more"
             label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
             open={moreOpen}
             fresh={!moreOpen && restFresh}
@@ -974,6 +980,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
             </ul>
           </DisclosureBody>
           <MoreLine
+            data-motion-key="ok-more"
             label={okOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.okMore", { n: card.folded.length })}
             open={okOpen}
             fresh={!okOpen && foldedFresh}
@@ -1038,7 +1045,7 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
     const isFresh = arrived(card.key, item.key);
     if (item.kind === "file" && detail) {
       return (
-        <li key={item.key}>
+        <li key={item.key} data-motion-key={rowKey(item.key)}>
           <ScanFileRow
             task={detail}
             file={item.file}
@@ -1100,6 +1107,7 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
       )}
       {moreCount > 0 && !hasDeliverableEntities && (
         <MoreLine
+          data-motion-key="more"
           label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
           open={moreOpen}
           fresh={!moreOpen && restFresh}
@@ -1108,13 +1116,15 @@ const ArtifactsWidgetCard = memo(function ArtifactsWidgetCard({
       )}
       {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
         // Another kind of thing than the rows above, not more of them: it stands a step apart, its name over what it opens.
-        <OtherFiles count={otherFilesCount} fresh={[...artifactFiles.shelves.folder, ...artifactFiles.shelves.work].some((file) => arrivedHere(file.name))} className="mt-2" bodyClassName="pt-1">
-          <ArtifactsScanList
-            {...artifactFiles}
-            arrived={arrivedHere}
-            onOpenFile={onOpenFile}
-          />
-        </OtherFiles>
+        <div data-motion-key="other-files">
+          <OtherFiles count={otherFilesCount} fresh={[...artifactFiles.shelves.folder, ...artifactFiles.shelves.work].some((file) => arrivedHere(file.name))} className="mt-2" bodyClassName="pt-1">
+            <ArtifactsScanList
+              {...artifactFiles}
+              arrived={arrivedHere}
+              onOpenFile={onOpenFile}
+            />
+          </OtherFiles>
+        </div>
       )}
     </PhoneSection>
   );
@@ -1149,6 +1159,7 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived }: { task
         <>
           <DisclosureBody open={more} release><ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul></DisclosureBody>
           <MoreLine
+            data-motion-key="more"
             label={more ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: rest.length })}
             open={more}
             fresh={!more && rest.some(({ item }) => arrived?.(item.key))}
@@ -1171,6 +1182,9 @@ function lineTarget(taskId: string, item: Item): { open: () => void; tab?: (ref:
   }
 }
 
+/** What a card's row is known by as it moves: a file's name may hold a space, which parts keys. */
+const rowKey = encodeURIComponent;
+
 /** A record of a card's summary: pressed, it opens. A check is a sentence, which takes two lines; anything else is a name on one. */
 function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fresh: boolean }) {
   const { mark, name, end } = useRecordLine(item, quiet);
@@ -1180,7 +1194,7 @@ function SummaryLine({ taskId, item, quiet, fresh }: Line & { taskId: string; fr
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
   const sentence = item.kind === "check";
   return (
-    <li>
+    <li data-motion-key={rowKey(item.key)}>
       <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
         mark={mark} title={name} end={end} lit={fresh} fresh={fresh} active={active} wraps={sentence}
         struck={item.kind === "deliverable" && !!item.item.dropped_at} onOpen={open} />
@@ -1207,6 +1221,7 @@ const ListWidgetCard = memo(function ListWidgetCard({ card, label }: { card: Wid
             </ul>
           </DisclosureBody>
           <MoreLine
+            data-motion-key="more"
             label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
             open={moreOpen}
             onClick={() => setMoreOpen((prev) => !prev)}
@@ -1273,9 +1288,7 @@ function ArtifactsScanList({
       {inView.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
           {inView.map((file) => (
-            <li
-              key={file.name}
-            >
+            <li key={file.name} data-motion-key={rowKey(file.name)}>
               <ScanFileRow
                 task={task}
                 file={file}
@@ -1410,7 +1423,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const fold = () => overviewLayout.set(foldCard(overviewLayout.get(), card.key));
   const press = children ? fold : openTab;
   return (
-    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
+    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
       <div data-widget-caption className="grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
@@ -1634,7 +1647,7 @@ function useRecordLine(item: Item, quiet: boolean) {
 function GistLine({ item, quiet, fresh }: Line & { fresh?: boolean }) {
   const { mark, name, end } = useRecordLine(item, quiet);
   return (
-    <div data-widget-gist-line data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-2">
+    <div data-widget-gist-line data-motion-key={`gist:${rowKey(item.key)}`} data-quiet={quiet || undefined} className="flex min-w-0 items-center gap-2">
       <span className="lead">{mark}</span>
       <span dir="auto" className={cn("min-w-0 flex-1 truncate", fresh !== undefined && readInk(fresh))}>{fresh && <UnreadWord />}{name}</span>
       {end}
@@ -1696,7 +1709,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
   const at = version ? null : item.updated_at;
 
   return (
-    <li>
+    <li data-motion-key={item.id}>
       <button
         type="button"
         data-inbox-scan-row="card"
@@ -1806,7 +1819,7 @@ function CheckRow({
       : null;
 
   return (
-    <li>
+    <li data-motion-key={item.id}>
       <button
         type="button"
         data-inbox-scan-row="card"
@@ -1843,7 +1856,7 @@ function CheckRow({
 function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole }) {
   const { t } = useTranslation("ui");
   return (
-    <li>
+    <li data-motion-key={task.id}>
       {/* The whole row opens the task; the line's button is what the keyboard reaches, and its press comes up here. */}
       <div
         data-inbox-scan-row

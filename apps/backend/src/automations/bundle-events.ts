@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { automationEventDisplay, automationEventInputSchema, automationOnDeclares, automationOnEvent, automationSignalDataDisplay,
   automationSignalDisplay, automationSignalTitleKeys, automationTriggerMatches, automationTriggers,
-  type AutomationConfig, type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
+  type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
@@ -9,9 +9,9 @@ import { recentTaskEvents, readTaskEventReference, type TaskEvent, type TaskProg
 import { nextAutomationTimes } from './schedule.js';
 import { readBundleEvent } from './bundle-runs.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
-import type { BundleAutomation } from './bundle-store.js';
+import type { BundleAutomation, RunnableConfig } from './bundle-store.js';
 
-type EventConfig = Pick<AutomationConfig, 'on' | 'timezone'>;
+type EventConfig = Pick<RunnableConfig, 'on' | 'timezone'>;
 const WEEK_MS = 7 * 86_400_000;
 const SKILL_EVIDENCE_WAIT_MS = 60_000;
 
@@ -65,7 +65,7 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
 export function bundleScheduleTimes(config: EventConfig, after: Date, count = 1, before?: Date) {
   const [trigger] = automationTriggers(config.on);
   if (trigger?.event !== 'schedule') throw new Error('A schedule reader requires a cron expression');
-  return nextAutomationTimes(trigger.where.cron, config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, after, count, before);
+  return nextAutomationTimes(trigger.where.cron, config.timezone, after, count, before);
 }
 
 /** The choices of a trial: the first match of each record, reading the skills of 16 records at a time. */

@@ -125,7 +125,9 @@ export const showScreen = () => screen?.show();
  */
 export type Write = "step" | "over" | "close" | { closes: string };
 type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent };
-type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
+type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void;
+  /** It goes back to the step the screen still shows: nothing is shown again there. */
+  returns?: boolean };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */
 let move: Move | null = null;
 const waiting: Intent[] = [];
@@ -164,6 +166,8 @@ const LOCAL_STEP = "alpacaworkLocalStep";
 type LocalStep = { id: string; from: string | null; value?: unknown };
 let localStep: LocalStep | null = null;
 let shownAddress: string | undefined;
+/** The step the screen shows. */
+let shownKey: string | null = null;
 let closingLocalStep = false;
 const localStepListeners = new Set<() => void>();
 
@@ -174,6 +178,7 @@ export function subscribeLocalStep(listener: () => void) {
 }
 function showLocalStep() {
   shownAddress = location.href;
+  shownKey = currentStepKey();
   const next = (history.state?.[LOCAL_STEP] as LocalStep | undefined) ?? null;
   if (next?.id === localStep?.id) return;
   localStep = next;
@@ -225,16 +230,18 @@ export function goForward() { history.forward(); }
  * moment stays. When the browser cannot (no Navigation API, that step no longer kept, the move given up while the page
  * still stands where it was), `failed` applies where the page is instead.
  */
-export function traverse(key: string, landed?: () => void, failed?: () => void) {
+export function traverse(key: string, landed?: () => void, failed?: () => void, returns = false) {
   const navigation = navigationApi();
   if (move || !navigation?.entries().some((entry) => entry.key === key)) { failed?.(); return; }
-  const current: Move = move = { target: key, source: currentStepKey(), landed, failed };
+  const current: Move = move = { target: key, source: currentStepKey(), landed, failed, returns };
   listen();
   navigation.traverseTo(key).finished.catch(() => {
     // Given up. Moved on meanwhile, the popstate says where to (a person's own move); still here, `failed` applies.
     if (move !== current || currentStepKey() !== current.source) return;
     move = null;
-    if (current.failed) apply({ run: current.failed, write: "over" });
+    // Not yet back where the screen stands: writing what it shows would name this step after the other.
+    if (current.returns) current.failed?.();
+    else if (current.failed) apply({ run: current.failed, write: "over" });
     drain();
   });
 }
@@ -256,22 +263,49 @@ export function onPersonMove(listener: () => void) {
   return () => { personMoves.delete(listener); };
 }
 
+/** Asked before a person's move is shown; calls `move` at once, later, or never. */
+let personMoveGuard: (move: () => void) => void = (move) => move();
+export function guardPersonMove(guard: (move: () => void) => void) { personMoveGuard = guard; }
+
+/** Without the Navigation API, the browser is on its way back to the step the screen still shows. */
+let returning = false;
+
+/**
+ * Shows where a person's Back or Forward went, once the guard lets it. While the guard asks, the browser stands on the
+ * step the screen still shows (`left`), so the URL and the screen stay one; let go later, it moves there again.
+ */
+function showPersonMove(left: string | null) {
+  const to = currentStepKey();
+  let shown = false, held = false;
+  personMoveGuard(() => {
+    if (held) { if (to) traverse(to, undefined, goBack); else goBack(); return; }
+    shown = true;
+    screen?.show("history");
+  });
+  if (!shown) {
+    held = true;
+    const forward = () => { returning = true; goForward(); };
+    if (left) traverse(left, undefined, forward, true); else forward();
+  }
+  for (const listener of [...personMoves]) listener();
+}
+
 let listening = false;
 function listen() {
   if (listening) return;
   listening = true;
   showLocalStep();
   addEventListener("popstate", () => {
-    const previous = localStep;
+    if (returning) { returning = false; showLocalStep(); return; }
+    const previous = localStep, left = shownKey;
     const sameAddress = shownAddress === location.href;
     showLocalStep();
     const local = sameAddress && previous?.id !== localStep?.id;
     const done = move;
-    if (done && currentStepKey() === done.target) { arrive(done, !local); return; }
+    if (done && currentStepKey() === done.target) { arrive(done, !local && !done.returns); return; }
     move = null;
     waiting.length = 0;
     if (local) return;
-    screen?.show("history");
-    for (const listener of [...personMoves]) listener();
+    showPersonMove(left);
   });
 }

@@ -6,6 +6,7 @@ import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { Seg } from "@/components/ui/tabs";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
@@ -85,8 +86,9 @@ function VersionRow({
   );
 }
 
-function VersionGroup({ id, group, selected, onSelect }: {
+function VersionGroup({ id, motionKey, group, selected, onSelect }: {
   id: string;
+  motionKey: string;
   group: VersionGroupRows;
   selected: number;
   onSelect: (n: number) => void;
@@ -98,7 +100,7 @@ function VersionGroup({ id, group, selected, onSelect }: {
   const open = expanded ?? earlier.some(row => row.number === selected);
 
   return (
-    <div data-version-turn={turn ? turn.number ?? "after-report" : undefined} className="border-b border-line p-2 last:border-b-0">
+    <div data-version-turn={turn ? turn.number ?? "after-report" : undefined} data-motion-key={motionKey} data-motion-row="" className="border-b border-line p-2 last:border-b-0">
       {turn && (
         <div className="px-2 pb-1">
           <TurnRowHead
@@ -196,32 +198,30 @@ export function VersionJournal({
         />
       )}
 
-      <div className="flex-1">
-        <TurnWordsScope>
-          {groups.map(group => (
-            <VersionGroup
-              key={filter + ":" + (group[0].turn ? group[0].turn.number ?? "after-report" : "version-" + group[0].number)}
-              id={id}
-              group={group}
-              selected={selected}
-              onSelect={onSelect}
-            />
-          ))}
-        </TurnWordsScope>
-      </div>
-
-      {history.hasNextPage && (
-        <div className="border-t border-line p-1">
-          <Button
-            variant="quiet"
-            className="touch-target-y w-full"
-            disabled={history.isFetchingNextPage}
-            onClick={() => void history.fetchNextPage()}
-          >
-            {t("deliverable.older")}
-          </Button>
+      <NewsList key={`${id}:${filter}`} deps={[groups]} className="flex flex-1 flex-col">
+        <div className="flex-1">
+          <TurnWordsScope>
+            {groups.map(group => {
+              const key = group[0].turn ? String(group[0].turn.number ?? "after-report") : "version-" + group[0].number;
+              return <VersionGroup key={filter + ":" + key} motionKey={key} id={id} group={group} selected={selected} onSelect={onSelect} />;
+            })}
+          </TurnWordsScope>
         </div>
-      )}
+
+        {history.hasNextPage && (
+          // Older versions come in under the last row: named after it, the button is placed anew under them.
+          <div data-motion-key={`older:${groups.at(-1)?.at(-1)?.number ?? ""}`} className="border-t border-line p-1">
+            <Button
+              variant="quiet"
+              className="touch-target-y w-full"
+              disabled={history.isFetchingNextPage}
+              onClick={() => void history.fetchNextPage()}
+            >
+              {t("deliverable.older")}
+            </Button>
+          </div>
+        )}
+      </NewsList>
     </aside>
   );
 }

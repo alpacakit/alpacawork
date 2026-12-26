@@ -1,6 +1,6 @@
-import { directSubmittedTurn, useSubmittedTurns } from './submitted-turns';
+import { directSubmittedTurn, submittedReaderTurn, useSubmittedTurns } from './submitted-turns';
 import { readerOutcome, readerTurn, type ReaderSubmission } from './submission';
-import { awaitsReaderResult, holdsReaderChoice, holdsReaderTurn, observeReaderTurns } from '@/features/coordinator/editor/outbox';
+import { holdsReaderChoice, holdsReaderTurn, observeReaderTurns } from '@/features/coordinator/editor/outbox';
 import { useSendGrace } from '@/data/send-grace';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { i18n } from "@alpacawork/i18n";
@@ -12,8 +12,8 @@ import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
 import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/data/queries";
 import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
-import { withinProjectFilter } from "@/domain/tasks";
-import { type Listed, waitingRows } from "@/features/tree/waiting";
+import { listedSections, waitingRows } from "@/features/tree/waiting";
+import { useHandedHome } from "@/features/coordinator/handed-home";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -43,33 +43,22 @@ export type Answer = NonNullable<ReaderSubmission['answer']>;
 /** Local admission, separate from whether a server has confirmed the operation. */
 export type ReaderAdmission = "rejected" | "retained" | "retired";
 
-/** The home list's sections whose questions the reader goes on through: Your turn, and Hold when it opened a held one. */
+/** What the reader goes on through: the list's waiting rows (stopped ones too), or Hold's when it opened a held one. */
 export type Shelf = Extract<(typeof HOME_SECTIONS)[number], "review" | "held">;
 type ShelfTasks = { sitting: readonly Task[]; active: readonly Task[] };
 const sameShelfTasks = (a: ShelfTasks, b: ShelfTasks) =>
   sameItems(a.sitting, b.sitting) && sameItems(a.active, b.active);
 
-/** The Tasks in view on one shelf, in the order the home list draws them. */
+/** The Tasks waiting on each shelf, from the rows the home list draws and in the order it draws them. */
 function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
-  const project = useViewStore((state) => state.project);
-  // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
+  const { rows } = useHandedHome();
   return useWorkspaceSelector((data) => {
-    const byId = taskIndex(data.tasks).byId;
-    const includes = project === null ? undefined
-      : withinProjectFilter(project, { byId, projects: data.info.projects });
-    const held: Task[] = [], waiting: Listed[] = [];
-    for (const row of data.info.home) {
-      const { section } = row;
-      if (section !== sitting && section !== active && section !== "error") continue;
-      if (includes && !includes(row.taskId)) continue;
-      const task = byId.get(row.taskId);
-      if (!task) continue;
-      if (section !== "held") waiting.push({ task, row });
-      else if (task.state === "held") held.push(task);
-    }
-    // A stopped task asks nothing here, but where it stands places the row it shares with those that do.
-    const review = waitingRows(waiting).flat().flatMap(({ task, row }) => row?.section === "review" && userTurn(task.ball) ? [task] : []);
-    const shelves: Record<Shelf, Task[]> = { review, held };
+    const { review, held } = listedSections(rows, taskIndex(data.tasks).byId);
+    const shelves: Record<Shelf, Task[]> = {
+      // A task write can be newer than the row it is listed in: one that has left its shelf already asks nothing there.
+      review: waitingRows(review).flat().flatMap(({ task }) => userTurn(task.ball) ? [task] : []),
+      held: held.flatMap(({ task }) => task.state === "held" ? [task] : []),
+    };
     return { sitting: shelves[sitting], active: shelves[active] };
   }, sameShelfTasks);
 }
@@ -79,10 +68,12 @@ export type Departure = { readonly release?: Release; answer: Answer; id: string
 type Sitting = {
   departures: Record<string, Departure>;
   outcomeKey: string;
-  /** The current home-list order on this shelf, projected without a separate sort. */
+  /** The current home-list order on this shelf, projected without a separate sort; the shown card keeps its place in it. */
   order: string[];
-  /** Those of `order` not answered yet. */
+  /** Those of `order` the reader may go on to (useReaderShelf). */
   waiting: string[];
+  /** What was answered since the person last opened a card by hand: the reader does not bring those back by itself. */
+  run: Record<string, Departure>;
   /** An admitted operation and the list order it saw, before its row can move or leave. */
   sent: { card: ReaderCard; answer: Answer; order: readonly string[] } | null;
   /** An empty bundle reached by this person's send, with one animation to consume. Never restored from server state. */
@@ -97,7 +88,7 @@ type Sitting = {
   shelf: Shelf;
 };
 
-const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [], waiting: [], sent: null, emptied: null, retired: null, cardVersion: 0, card: null, shelf: "review" };
+const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [], waiting: [], run: {}, sent: null, emptied: null, retired: null, cardVersion: 0, card: null, shelf: "review" };
 export const useSitting = create<Sitting>(() => idle);
 
 /**
@@ -139,11 +130,23 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
     const departures = Object.fromEntries(Object.entries(state.departures).filter(([id, each]) => !renewed.has(id)
       && (!returned(each) || waiting.some(([task, turn]) => task === id && turn === each.turn))));
     const ends = left.length > 0 || card && changed && state.emptied?.taskId === card.taskId;
-    return { ...state, card, shelf: next, order: ids, waiting: left, departures,
+    return { ...state, card, shelf: next, order: keepingPlace(card?.taskId, ids, state.order), waiting: left, departures, ...(card && changed && byHand ? { run: {} } : {}),
       ...(state.sent && renewed.has(state.sent.card.taskId) ? { sent: null } : {}),
       ...(ends && state.emptied ? roundEnded() : {}) };
   });
   projectDepartures();
+}
+
+/**
+ * The list order with the shown card where it stood when its own row has left the shelf (what was sent on it handed the
+ * Task over, or the server moved it): the reader still goes on to the row below.
+ */
+function keepingPlace(shown: string | undefined, order: string[], before: readonly string[]): string[] {
+  const at = shown === undefined || order.includes(shown) ? -1 : before.indexOf(shown);
+  if (at < 0) return order;
+  const below = before.slice(at + 1).find(id => order.includes(id));
+  const place = below === undefined ? order.length : order.indexOf(below);
+  return [...order.slice(0, place), shown!, ...order.slice(place)];
 }
 
 /**
@@ -194,13 +197,13 @@ export const useReaderTurnUnadmitted = (taskId: string | null | undefined) => us
 /** The card's choices', which only put answers in the input (holdsReaderChoice). */
 export const useReaderChoiceHeld = (taskId: string | null | undefined) => useTurnHeld(taskId, holdsReaderChoice);
 
-/** Card controls that write the Task (Done, a swipe, a press's intent) wait for a submission's result (awaitsReaderResult); the automatic deck separately reads the submitted fact. */
+/** Card controls that write the Task (Done, a swipe, a press's intent) wait for a submission's result, by the rule the reader passes rows over with. */
 export function useReaderTurnHeld(task: Pick<Task, 'id' | 'ball' | 'state' | 'stateLog'>) {
   const root = useWorkspaceInfo(info => info.root);
   const current = useServerTask(task.id);
-  const conversation = useDraftStore(state => !!current && awaitsReaderResult(state.entries, root, readerTurn(current)));
-  const direct = useWriteIntentStore(state => !!current && directSubmittedTurn(state.entries, root, readerTurn(current)));
-  return conversation || direct;
+  const drafts = useDraftStore(state => !!current && submittedReaderTurn(state.entries, {}, root, readerTurn(current)));
+  const writes = useWriteIntentStore(state => !!current && submittedReaderTurn({}, state.entries, root, readerTurn(current)));
+  return drafts || writes;
 }
 
 /**
@@ -219,7 +222,7 @@ export function acceptedInReader(card: ReaderCard | null, taskId: string, ball: 
   cancelWorkAfterSend();
   const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], hasNext(taskId), departure.release);
   stamped = flight && { departure, flight };
-  useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));
+  useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, run: { ...state.run, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));
   projectDepartures();
   return true;
 }
@@ -276,7 +279,7 @@ export function takeCompletionAnimation(taskId: string) {
 
 
 /**
- * `useReaderShelf` leaves questions answered here out of `waiting`. Visit the remaining questions below `from`
+ * `useReaderShelf` leaves out of `waiting` what awaits a result or was answered in this run. Visit the remaining questions below `from`
  * in the supplied list order, then start at the top. The first is the next question.
  */
 export function upNext(order: readonly string[], waiting: readonly string[], from: string): string[] {
@@ -292,7 +295,10 @@ export function useReaderShelf(card: ReaderCard | null, shelf: Shelf | null) {
   const shownCard = useSitting(state => state.card);
   const activeShelf = card !== shownCard ? shelf ?? sittingShelf : sittingShelf;
   const { active, sitting } = useShelfTasks(sittingShelf, activeShelf);
-  const { root, entries, submitted: isSubmitted } = useSubmittedTurns();
+  const { root, entries, submitted: awaitsResult } = useSubmittedTurns();
+  const run = useSitting(state => state.run);
+  const answeredOnTheWay = ({ id, ball }: Task) => !!run[id] && run[id].turn === userTurn(ball)?.key && !returned(run[id]);
+  const isSubmitted = (task: Task) => awaitsResult(task) || answeredOnTheWay(task);
   const submitted: string[] = [], waiting: Task[] = [];
   for (const task of active) {
     if (isSubmitted(task)) submitted.push(task.id);

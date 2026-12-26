@@ -1,9 +1,11 @@
+import { useRef } from "react";
 import { act, render } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi, onTestFinished } from "vitest";
 import { DisclosureBody, registerFoldAnchor } from "@/components/ui/disclosure";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
-import { glideFlowAround } from "@/lib/motion";
-import { afterDrawn, askedFor, flushFrame, takeOver } from "@/lib/scroll-hub";
+import { keepReading } from "@/lib/keep-reading";
+import { glideFlowAround, useListMotion } from "@/lib/motion";
+import { afterDrawn, askedFor, carryScroll, flushFrame, takeOver } from "@/lib/scroll-hub";
 
 type RecordedAnimation = {
   target: HTMLElement;
@@ -38,6 +40,10 @@ function installWaapiHarness(now = () => 0, { starts = 0, lag = 0 } = {}) {
     const remove = () => { active.get(this)?.delete(animation); };
     const animation = {
       id: opts.id ?? "",
+      effect: {
+        getTiming: () => opts, getComputedTiming: () => ({}),
+        setKeyframes: (next: Keyframe[]) => { recorded.find(entry => entry.animation === animation)!.frames = next; },
+      },
       // The compositor starts it `starts` ms after it was asked for, unless it is told when it started.
       get startTime() { return told ?? (now() < startAt ? null : startAt); },
       set startTime(time) { told = time; },
@@ -476,6 +482,9 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   view.rerender(shown(false));
 
   const at = (time: number) => { now = time; act(() => { for (const frame of frames.splice(0)) frame(time); }); return scroller.scrollTop; };
+  // On its first frame the scroll is no further on than the move: written ahead of it, the pressed row would be drawn
+  // going the wrong way.
+  expect(at(1)).toBeGreaterThan(495);
   const midway = at(60);
   expect(midway).toBeLessThan(500);
   expect(midway).toBeGreaterThan(200);
@@ -483,6 +492,122 @@ test("a close near the foot of its scroller scrolls back along the move rather t
   // 300 that go, in 500, it can scroll 100.
   tall = 900;
   expect(at(1000)).toBe(100);
+});
+
+// A fold moves what follows it by a transform, which a column's keeper does not read: it put the rows back once the
+// height went, all at once.
+test("a disclosure turned or changed above what a kept column is read from does not jump as it ends", async () => {
+  let scrollTop = 390;
+  const { recorded } = installWaapiHarness();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private tell: () => void) {}
+    observe(element: Element) { if (element.hasAttribute("data-disclosure-body")) this.tell(); }
+    unobserve() {}
+    disconnect() {}
+  });
+  // 200px, then a body of 40px rows, then more rows, in a column 100px tall read below the body.
+  let body: HTMLElement | null = null;
+  const natural = () => 40 * (body?.querySelectorAll("p").length ?? 5);
+  const tall = () => body?.style.height ? Number.parseFloat(body.style.height) || 0 : natural();
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => scrollTop);
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((value: number) => { scrollTop = value; });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => tall() + 800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 100);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 200);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.tagName === "SECTION") return new DOMRect(0, 0, 300, 100);
+    if (this.tagName === "HEADER") return new DOMRect(0, -scrollTop, 300, 200);
+    if (this.tagName === "P") {
+      const at = [...this.parentElement!.children].indexOf(this);
+      const top = this.parentElement!.tagName === "SECTION" ? 200 + tall() + 40 * (at - 2) : 200 + 40 * at;
+      return new DOMRect(0, top - scrollTop, 300, 40);
+    }
+    return new DOMRect(0, 200 - scrollTop, 300, this.hasAttribute("data-disclosure-body") ? tall() : natural());
+  });
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
+  const page = (open: boolean, rows: number) => <section style={{ overflowY: "auto" }}><header />
+    <DisclosureBody open={open} swap={`${rows}`}>{Array.from({ length: rows }, (_, at) => <p key={at}>row</p>)}</DisclosureBody>
+    {Array.from({ length: 10 }, (_, at) => <p key={at}>after</p>)}</section>;
+  const view = render(page(true, 5));
+  body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  const keeper = keepReading(view.container.querySelector("section")!);
+  // A frame asked for here is run even when this fails, or the next test's would never come.
+  onTestFinished(() => { act(() => { flushFrame(); }); keeper.release(); view.unmount(); });
+  // What it holds changes by itself: it lands at once, and what is read is held as it is painted.
+  view.rerender(page(true, 2));
+  expect(recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"))).toEqual([]);
+  keeper.keep();
+  expect(scrollTop).toBe(270);
+  // A person closes it: what follows goes where the fold takes it, and nothing puts it back as the fold ends.
+  view.rerender(page(false, 2));
+  await act(async () => { for (const entry of recorded) entry.finish(); });
+  expect(body.style.height).toBe("0px");
+  keeper.keep();
+  expect(scrollTop).toBe(270);
+});
+
+function Rows({ name, rows }: { name: string; rows: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows]);
+  return <div ref={box} data-list={name}>{Array.from({ length: rows }, (_, at) => <div key={at} data-motion-key={`${name}/${at}`} />)}</div>;
+}
+
+// Each list keeping its own height, the one inside the disclosure hid its shrink from it, which then closed up after the
+// rows had moved; and two moves each taking back the scroll as if alone left part of it to drop at the end.
+test("lists shrinking at the foot of a scroller, one in a following disclosure, neither jump as they start nor drop at the end", async () => {
+  let now = 0;
+  const frames: FrameRequestCallback[] = [];
+  const { recorded } = installWaapiHarness(() => now);
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private tell: () => void) {}
+    observe(element: Element) { if (element.hasAttribute("data-disclosure-body")) this.tell(); }
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // 30px a row; a list is as tall as its rows or as it is kept, and a disclosure as its list unless told a height.
+  // Layout clamps the scroller, 60px tall.
+  const tall = (box: HTMLElement): number => Number.parseFloat(box.style.height)
+    || (box.dataset.list ? Math.max(box.querySelectorAll(":scope > [data-motion-key]").length * 30, Number.parseFloat(box.style.minHeight) || 0)
+      : tall(box.querySelector<HTMLElement>("[data-list]")!));
+  const whole = (scroller: Element) => [...scroller.children].reduce((sum, child) => sum + tall(child as HTMLElement), 0);
+  let scrollTop = 0, scroller: Element | undefined;
+  const clamp = () => { if (scroller) scrollTop = Math.max(0, Math.min(scrollTop, whole(scroller) - 60)); };
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.tagName === "SECTION" ? scrollTop : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.tagName === "SECTION") { scrollTop = value; clamp() }
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.tagName === "SECTION" ? whole(this) : 0; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.tagName === "SECTION" ? 60 : 0; });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return tall(this); });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    clamp();
+    return new DOMRect(0, 0, 300, this.hasAttribute("data-motion-key") ? 30 : tall(this as HTMLElement));
+  });
+  const page = (rows: number) => <section style={{ overflowY: "auto" }}>
+    <DisclosureBody open swap={`${rows}`}><Rows name="in" rows={rows} /></DisclosureBody>
+    <Rows name="under" rows={rows} />
+  </section>;
+  now = 2000;
+  const view = render(page(3));
+  scroller = view.container.querySelector("section")!;
+  const kept = () => [...view.container.querySelectorAll<HTMLElement>("[data-list], [data-disclosure-body]")]
+    .map(box => box.style.minHeight || box.style.height).filter(Boolean);
+  scroller.scrollTop = 120;
+  now = 3000;
+  view.rerender(page(2));
+  // Nothing has moved yet, and the disclosure closes up in step with its rows rather than after them.
+  expect(scroller.scrollTop).toBe(120);
+  expect(recorded.some(entry => entry.target.hasAttribute("data-disclosure-clip"))).toBe(true);
+  now = 10000;
+  act(() => { for (const frame of frames.splice(0)) frame(now); });
+  for (const entry of recorded) entry.finish();
+  act(() => { for (const frame of frames.splice(0)) frame(now); });
+  expect(scroller.scrollTop).toBe(60);
+  await act(async () => { await Promise.resolve(); });
+  expect([scroller.scrollTop, kept()]).toEqual([60, []]);
 });
 
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {
@@ -676,8 +801,11 @@ test("a fold that ends while it waits to turn stands at its end, and settles whe
   await vi.waitFor(() => expect(body.textContent).toBe(""));
 });
 
-test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap", async () => {
+test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap, on a list's pace", async () => {
   const { recorded } = installWaapiHarness();
+  const style = document.documentElement.style;
+  for (const [step, ms] of [["base", 200], ["unfold", 240], ["slow", 320]]) style.setProperty(`--motion-${step}`, `${ms}ms`);
+  onTestFinished(() => { for (const step of ["base", "unfold", "slow"]) style.removeProperty(`--motion-${step}`); });
   let height = 40;
   let observed: (() => void) | null = null;
   vi.stubGlobal("ResizeObserver", class {
@@ -698,6 +826,8 @@ test("an open swapping disclosure records its settled height after a compositor 
   act(() => { observed?.(); });
   const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
   expect(verticalSpan(openClip).distance).toBe(40);
+  // Opened by a press, it unfolds; grown with no press, it keeps step with the list's items (below).
+  expect(openClip.options.duration).toBe(240);
 
   // Opening finishes without changing box layout height again; onFoldSettled records 40px as the settled height.
   await act(async () => { openClip.finish(); await Promise.resolve(); });
@@ -709,6 +839,7 @@ test("an open swapping disclosure records its settled height after a compositor 
   const swapClip = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"));
   expect(swapClip).toBeDefined();
   expect(verticalSpan(swapClip!)).toEqual({ startY: -100, endY: 0, distance: 100 });
+  expect(swapClip!.options.duration).toBe(200);
 });
 
 test("a data-fold-surface's ground follows the fold's edge by transform alone, opening and closing", async () => {
@@ -763,6 +894,35 @@ test("a data-fold-surface's ground follows the fold's edge by transform alone, o
     expect(lining.getAnimations({ subtree: true })).toEqual([]);
     expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
   }
+});
+
+test("what a closing fold's edge pushes off is pushed less by as far as a hand scrolls, not by the scroll carried with it", () => {
+  const { recorded } = installWaapiHarness();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const bottom = this.hasAttribute("data-fold-stuck") ? 60 : 100;
+    return { left: 0, top: 0, right: 300, bottom, width: 300, height: bottom } as DOMRect;
+  });
+  const view = render(<div data-scroller="" style={{ overflowY: "auto" }}>
+    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)" }}><h2 data-fold-stuck="" /><div data-body /></div>
+  </div>);
+  const at = (name: string) => view.container.querySelector<HTMLElement>(`[${name}]`)!;
+  const scroller = at("data-scroller");
+  Object.defineProperty(scroller, "scrollTop", { value: 200, writable: true });
+  const scrolled = () => { scroller.dispatchEvent(new Event("scroll")); flushFrame(); };
+  glideFlowAround(at("data-body"), { from: 0, to: -60 }, { duration: 200, easing: "linear" });
+  const pushedTo = () => recorded.find(entry => entry.target === at("data-fold-stuck"))!.frames.at(-1)!.translate;
+  expect(pushedTo()).toBe("0px -20px");
+
+  let gone = 0;
+  carryScroll(scroller, scroller, { shrink: 6, progress: () => gone, left: () => 6, moveTo: top => { scroller.scrollTop = top; }, live: () => true });
+  gone = 1;
+  flushFrame();
+  scrolled();
+  expect([scroller.scrollTop, pushedTo()]).toEqual([194, "0px -20px"]);
+
+  scroller.scrollTop -= 15;
+  scrolled();
+  expect(pushedTo()).toBe("0px -5px");
 });
 
 test.each(["short", "tall"])("a row that only the taller of two folds draws into sight moves with both, so it keeps its place under their surface (%s first)", first => {

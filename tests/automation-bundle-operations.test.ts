@@ -150,7 +150,7 @@ export function run(event) {
       store.write(db => {
         const target = readBundleAutomation(db, automation);
         for (let number = 1; number <= 21; number++) {
-          acceptSignal(db, target, { number }, { kind: 'user' }, randomUUID(), new Date(now - 21 + number), null);
+          acceptSignal(db, f.root, target, { number }, { kind: 'user' }, randomUUID(), new Date(now - 21 + number), null);
         }
       });
     } finally { store.close(); }
@@ -456,7 +456,7 @@ export function run() { return { summary: 'Ready' }; }
       const owner = readBundleAutomation(db, automation);
       const snapshot = JSON.parse(String(db.prepare("SELECT result FROM automation_previews WHERE json_extract(result,'$.hash')=?")
         .get(second.hash)!.result)).folderSnapshot;
-      return enqueueBundleRun(db, owner, version, event, 'trial', new Date(), null, snapshot);
+      return enqueueBundleRun(db, f.root, owner, version, event, 'trial', new Date(), null, snapshot);
     });
     writeFileSync(file, 'changed while queued');
     const stopped = await f.finished(automation, queued.number);

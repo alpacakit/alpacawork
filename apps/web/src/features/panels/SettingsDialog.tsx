@@ -33,7 +33,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { tab: requestedTab = SETTINGS_TABS[0], request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
-  const [modelsSaved, setModelsSaved] = useState(false);
   const [policyActions, setPolicyActions] = useState<HTMLDivElement | null>(null);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusNotifications = focus === "notifications";
@@ -42,7 +41,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { t: setup } = useTranslation("setup");
   const coarsePointer = useCoarsePointer();
   const updateMarked = useUpdateMarked();
-  const setTab = useDialogStore(state => state.rememberSettingsTab);
+  const setTab = useDialogStore(state => state.showSettingsTab);
   // The app guide is meant to be read at a computer.
   const availableTabs = SETTINGS_TABS.filter(value => value !== "apps" || !coarsePointer);
   const tab = availableTabs.includes(requestedTab) ? requestedTab : SETTINGS_TABS[0];
@@ -62,7 +61,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const tabsMore = useScrollMore(list);
   const body = useRef<HTMLDivElement>(null);
   const focusedRequest = useRef<number | undefined>(undefined);
-  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab]);
   useEffect(() => {
     if (focusNotifications && tab === "notifications" && request !== undefined && focusedRequest.current !== request) {
       focusedRequest.current = request;
@@ -94,7 +92,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         <AiSettingsTab shown={tab === "ai"} />
       </TabsContent>
       <TabsContent value="models">
-        <ModelSettings actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} focus={focusStack} request={request} />
+        <ModelSettings actions={modelActions} focus={focusStack} request={request} />
       </TabsContent>
       <TabsContent value="snippets">
         <SnippetsTab actions={snippetActions} />
@@ -139,7 +137,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <SettingsBody ref={body} description={writingSnippet ? undefined : description[tab]} examples={!writingSnippet}>
         {panels}
       </SettingsBody>
-      {showsServerDraft(tab) && <ServerDraftFooter />}
+      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
       {tab === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}
       {tab === "policy" && <SettingsFooter ref={setPolicyActions} />}
       {tab === "snippets" && <SettingsFooter ref={setSnippetActions} />}

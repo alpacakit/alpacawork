@@ -343,6 +343,7 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
       : operation.name === "folder.put" || operation.name === "folder.edit" ? t("operation.folderFailed")
       : operation.name === "coordinator.run" ? t("operation.runCoordinatorFailed")
       : operation.name === "automation.disable" ? t("operation.disableFailed")
+      : operation.name === "settings.set" ? t("operation.settingsFailed")
       : t("operation.otherFailed", { name: operation.name });
     return why ? `${what}${t("colon")}${why}` : what;
   }
@@ -387,6 +388,14 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   if (operation.name === "folder.put" || operation.name === "folder.edit")
     return t(operation.replaced ? "operation.wouldWriteFolder" : "operation.wroteFolder");
   if (operation.name === "automation.disable") return t(operation.replaced ? "operation.wouldDisable" : "operation.disable");
+  if (operation.name === "settings.set") {
+    const what = t(operation.replaced ? "operation.wouldSettings" : "operation.settings");
+    const chosen = [
+      ...typeof input.timezone === "string" ? [`${t("panels:settings.personal.timezone")} ${input.timezone}`] : [],
+      ...typeof input.language === "string" ? [`${t("panels:settings.personal.language")} ${t(`panels:settings.personal.option.${input.language}`)}`] : [],
+    ];
+    return chosen.length ? `${what}${t("colon")}${chosen.join(t("join"))}` : what;
+  }
   return t("operation.other", { name: operation.name });
 }
 

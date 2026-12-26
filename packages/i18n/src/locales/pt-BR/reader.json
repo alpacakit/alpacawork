@@ -283,6 +283,13 @@
     "expandVideo": "Abrir vídeo no visualizador",
     "fullScreen": "Tela cheia",
     "fullScreenFailed": "Não foi possível abrir em tela cheia. Tente novamente ou abra o vídeo original.",
+    "keys": {
+      "move": "Item anterior / próximo",
+      "play": "Reproduzir / pausar",
+      "seek": "Voltar / avançar {{seconds}} s",
+      "title": "Atalhos de teclado",
+      "when": "Funcionam depois de clicar no vídeo ou nos controles."
+    },
     "mute": "Silenciar",
     "nextImage": "Próxima imagem",
     "nextMedia": "Próximo item",

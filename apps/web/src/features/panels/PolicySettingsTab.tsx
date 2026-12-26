@@ -5,7 +5,7 @@ import { policyKey, type Policy } from "@alpacawork/contract";
 import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
-import { SettingsActions } from "@/components/settings/SettingsActions";
+import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ProjectTile } from "@/components/ui/project-tile";
@@ -33,7 +33,8 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
   const save = useSavePolicy(), denied = useWriteDisabled();
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const [reason, setReason] = useState("");
-  const [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const status = useDraftStatus();
   // The first policy the last save refused: its box is brought into view, since the boxes run past the screen.
   const [refused, setRefused] = useState<{ project: string | null } | null>(null);
   useShowPolicyProblem(refused && `policy-${policyKey(refused.project)}`, refused);
@@ -66,7 +67,6 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     }
     setSaving(false);
     setRefused(first);
-    setSaved(!failed);
     if (!failed) setReason("");
   };
 
@@ -83,7 +83,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
       problem={draft?.problem} onTakeSaved={() => put(policy.project, null)}
       placeholder={example} className={className} value={text}
       // What was saved elsewhere stays in sight while it is worked into the words typed.
-      onChange={({ target }) => { setSaved(false); const over = draft?.over ?? policy;
+      onChange={({ target }) => { const over = draft?.over ?? policy;
         put(policy.project, target.value === over.text ? null : { text: target.value, over,
           problem: typeof draft?.problem === "object" ? draft.problem : undefined }); }} />;
   };
@@ -109,9 +109,10 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
         })}
       </SettingSection>}
     </fieldset>
-    {actions && (dirty || saving || saved) && createPortal(<div data-policy-save>
+    {actions && createPortal(<div data-policy-save>
       {dirty && <ChangeReasonField id="policy-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
-      <SettingsActions status={t(saving ? "settings.personal.saving" : dirty ? "settings.status.dirty" : "settings.status.saved")}>
+      <SettingsActions status={status({ saving,
+        changed: changed.map(({ project }) => project === null ? t("settings.policy.global") : projects.find(({ id }) => id === project)!.title) })}>
         <Button type="button" variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
         <Button type="button" disabled={!dirty || saving || denied} onClick={() => void submit()}>{t("settings.server.save")}</Button>
       </SettingsActions>

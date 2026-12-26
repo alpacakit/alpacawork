@@ -1,35 +1,58 @@
-import { canSelectSkill, type SKILL_OFFERS, type SkillJob, type SkillName, type SkillStatus } from "@alpacawork/contract";
-
-/**
- * Where one offered skill stands on this PC, for its row in Settings. A skill that comes with alpacawork has no version
- * of its own (an update of alpacawork replaces it): it is installed or not. One fetched from GitHub is versioned by
- * the day its folder there last changed: the day recorded when it was installed, and the latest read from GitHub.
- * It is behind when the latest is later, or when the day it was installed from is not known; the latest not read
- * leaves an installed one as installed, never behind.
- */
-export type SkillVersionState =
-  | { kind: "absent" }
-  | { kind: "installed" }
-  | { kind: "current" }
-  | { kind: "behind" };
-
-export function skillVersionState(input: { bundled: boolean; installed: boolean; installedAt: string | null; latestAt: string | null }): SkillVersionState {
-  if (!input.installed) return { kind: "absent" };
-  if (input.bundled || input.latestAt === null) return { kind: "installed" };
-  if (input.installedAt === null) return { kind: "behind" };
-  return Date.parse(input.latestAt) > Date.parse(input.installedAt) ? { kind: "behind" } : { kind: "current" };
-}
+import { canSelectSkill, type SKILL_OFFERS, type SkillJob, type SkillInstallRequest, type SkillName, type SkillPress, type SkillStatus } from "@alpacawork/contract";
 
 export type SkillOfferEntry = typeof SKILL_OFFERS[number];
+
+/**
+ * Where one offered skill stands on this PC. The first that fits, in this order, is the one it is in:
+ * - `conflict`: something else has its name in Claude Code's skills folder, so it cannot be linked there
+ * - `absent`: not installed
+ * - `unlinked`: installed, but Claude Code cannot see it
+ *
+ * then, for one fetched from GitHub, whose version is the day its folder there last changed:
+ * - `unread`: the latest day could not be read
+ * - `undated`: which day was installed is not recorded
+ * - `behind`: the latest is later than the installed one
+ * - `current`: it is the latest
+ *
+ * or, for one that comes with alpacawork:
+ * - `apart`: placed by hand, so an update of alpacawork does not reach it
+ * - `withApp`: an update of alpacawork replaces it
+ */
+export type SkillState = "conflict" | "absent" | "unlinked" | "unread" | "undated" | "behind" | "current" | "apart" | "withApp";
+
+export function skillState(status: SkillStatus, offer: SkillOfferEntry, latestAt: string | null): SkillState {
+  if (status.claudeLink === "conflict") return "conflict";
+  if (!status.installed) return "absent";
+  if (status.claudeLink === "missing") return "unlinked";
+  if (offer.from.kind === "bundled") return status.updatesWithApp ? "withApp" : "apart";
+  if (latestAt === null) return "unread";
+  if (status.installedAt === null) return "undated";
+  return Date.parse(latestAt) > Date.parse(status.installedAt) ? "behind" : "current";
+}
+
+/** Installed where the agents on this PC read it. */
+export const isUsable = (state: SkillState): boolean => state !== "conflict" && state !== "absent" && state !== "unlinked";
+
+/** The one press each state offers. */
+const PRESS: Record<SkillState, SkillPress | null> = {
+  conflict: null, absent: "install", unlinked: "connect", unread: null, undated: "update", behind: "update", current: null,
+  apart: "takeOver", withApp: null,
+};
+
+/**
+ * The press that replaces files which may be the person's own, so it asks first: a take-over, or an update of files whose
+ * install is not recorded. One that stopped halfway was asked about, or was replacing recorded files.
+ */
+export const asksToReplace = (row: SkillRowView): row is SkillRowView & { press: "takeOver" | "update" } =>
+  row.press === "takeOver" || row.press === "update" && row.state === "undated" && !row.incompleteUpdate;
+
 export type SkillFailureReason = Extract<SkillJob["items"][number], { state: "failed" }>["reason"];
 export type SkillRowFailure = { reason: SkillFailureReason; detail?: string };
 export type SkillRowAction =
-  | { kind: "installing"; mode: "install" | "update" }
+  | { kind: "none" }
+  | { kind: "running" }
   | { kind: "waiting" }
-  | { kind: "retry"; mode: "install" | "update"; disabled: boolean }
-  | { kind: "install"; disabled: boolean }
-  | { kind: "update"; disabled: boolean }
-  | { kind: "done"; label: "upToDate" | "installed" };
+  | { kind: "retry" | "press"; disabled: boolean };
 
 /** What a person comes to a skill for: to bring it up to date, to install it, or to see that it is there. */
 export type SkillGroup = "update" | "install" | "installed";
@@ -38,16 +61,12 @@ export type SkillRowView = {
   group: SkillGroup;
   offer: SkillOfferEntry;
   status: SkillStatus;
-  bundled: boolean;
   latestAt: string | null;
-  version: SkillVersionState;
-  selectable: boolean;
-  /** True for an already-installed repository skill whose actions and errors speak about updating, not installing. */
-  isUpdateContext: boolean;
-  /** Single eligibility rule shared by each row's Update button and the bulk Update all action. */
-  isUpdateTarget: boolean;
+  state: SkillState;
+  /** What the row's press does, or what was pressed while that runs or after it failed; null when there is nothing to press. */
+  press: SkillPress | null;
   failed: SkillRowFailure | null;
-  /** True when an update of an installed repository skill failed after clearing its recorded date, so files may be incomplete. */
+  /** An update that failed after clearing the recorded day, so some files may be the new ones and some the old. */
   incompleteUpdate: boolean;
   action: SkillRowAction;
 };
@@ -55,113 +74,73 @@ export type SkillRowView = {
 export type SkillBulkView =
   | { kind: "available"; count: number; names: SkillName[]; disabled: boolean }
   | { kind: "busy"; done: number; total: number; progress: number }
-  | { kind: "failed"; doneCount: number; failedCount: number; failedNames: SkillName[]; disabled: boolean };
+  | { kind: "failed"; doneCount: number; failedCount: number; failedNames: SkillName[] };
 
-export type SkillsSettingsView = {
-  rows: SkillRowView[];
-  updatableNames: SkillName[];
-  bulk: SkillBulkView | null;
-  requestFailedForUpdate: boolean;
-};
+export type SkillsSettingsView = { rows: SkillRowView[]; bulk: SkillBulkView | null };
 
 /**
- * Derives every row's state and the bulk-update summary for the Settings skills screen from one place, so individual
- * updates and "Update all" always agree on which skills are updatable, running, queued, or retryable after a failure.
- * Uninstalled skills and skills bundled with alpacawork are never included in bulk updates or bulk retries.
+ * Every row and the bulk update of the Settings skills screen, from one place, so a row and "Update all" agree on what
+ * can be updated, runs, waits or failed. A job goes first: what it did last says more than the state it left behind (a
+ * failed update clears the recorded day). `kept` holds the rows pressed since the screen opened in the group they
+ * were pressed in, so finishing one does not move the rows under the next press.
  */
 export function deriveSkillsSettingsView(input: {
   offers: readonly SkillOfferEntry[];
   statuses: readonly SkillStatus[];
   latest: readonly { name: SkillName; latestAt: string | null }[] | null;
   job: SkillJob | null;
-  sendingNames: readonly SkillName[] | null;
-  failedRequestNames?: readonly SkillName[] | null;
+  sending: SkillInstallRequest | null;
   busy: boolean;
+  kept?: ReadonlyMap<SkillName, SkillGroup>;
 }): SkillsSettingsView {
-  const { offers, statuses, latest, job, sendingNames, failedRequestNames = null, busy } = input;
+  const { offers, statuses, latest, sending, busy, kept } = input;
   const statusByName = new Map(statuses.map(each => [each.name, each]));
   const latestByName = new Map((latest ?? []).map(each => [each.name, each.latestAt]));
-  const sending = sendingNames && sendingNames.length > 0 ? sendingNames : null;
-  const activeJobItems = sending
-    ? sending.map((name, index) => ({ name, state: index === 0 ? "installing" as const : "waiting" as const }))
-    : job && !job.finished ? job.items : null;
-  const jobItemByName = new Map((sending ? [] : job?.items ?? []).map(each => [each.name, each]));
+  // Asked but not answered yet reads as the job it is about to be; the job before it no longer speaks.
+  const asked = sending?.press ?? input.job?.press ?? null;
+  const items: SkillJob["items"] = sending
+    ? sending.names.map((name, index) => ({ name, state: index === 0 ? "installing" as const : "waiting" as const }))
+    : input.job?.items ?? [];
+  const running = busy && items.length > 0 && (sending !== null || !input.job?.finished);
 
-  const rows: SkillRowView[] = offers.map(offer => {
-    const status = statusByName.get(offer.name)!;
-    const bundled = offer.from.kind === "bundled";
-    const latestAt = bundled ? null : latestByName.get(offer.name) ?? null;
-    const version = skillVersionState({ bundled, installed: status.installed, installedAt: status.installedAt, latestAt });
-    const selectable = canSelectSkill(status);
-    const isUpdateContext = status.installed && !bundled;
-    const isUpdateTarget = version.kind === "behind" && selectable;
-
-    const activeItem = busy ? activeJobItems?.find(each => each.name === offer.name) : undefined;
-    const item = jobItemByName.get(offer.name);
-    const failed: SkillRowFailure | null = !sending && item?.state === "failed"
-      ? { reason: item.reason, ...(item.detail ? { detail: item.detail } : {}) }
-      : null;
-    const incompleteUpdate = failed !== null && isUpdateContext && status.installedAt === null;
-
-    let action: SkillRowAction;
-    if (activeItem?.state === "installing") {
-      action = { kind: "installing", mode: isUpdateContext ? "update" : "install" };
-    } else if (activeItem?.state === "waiting") {
-      action = { kind: "waiting" };
-    } else if (failed) {
-      action = { kind: "retry", mode: isUpdateContext ? "update" : "install", disabled: busy || !selectable };
-    } else if (version.kind === "absent") {
-      action = { kind: "install", disabled: busy || !selectable };
-    } else if (isUpdateTarget) {
-      action = { kind: "update", disabled: busy };
-    } else {
-      action = { kind: "done", label: version.kind === "current" ? "upToDate" : "installed" };
-    }
-
-    const group: SkillGroup = version.kind === "absent" ? "install"
-      : isUpdateContext && action.kind !== "done" ? "update" : "installed";
-
-    return { group, offer, status, bundled, latestAt, version, selectable, isUpdateContext, isUpdateTarget, failed, incompleteUpdate, action };
+  const rows = offers.map((offer): SkillRowView => {
+    const status = statusByName.get(offer.name)!, item = items.find(each => each.name === offer.name);
+    const latestAt = latestByName.get(offer.name) ?? null;
+    const state = skillState(status, offer, latestAt);
+    // Refused because of the item still in the way: the state says so.
+    const failed: SkillRowFailure | null = item?.state === "failed" && !(state === "conflict" && item.reason === "link_conflict")
+      ? { reason: item.reason, ...(item.detail ? { detail: item.detail } : {}) } : null;
+    const active = running && (item?.state === "installing" || item?.state === "waiting") ? item.state : null;
+    const press = active || failed ? asked : PRESS[state];
+    const action: SkillRowAction = active ? { kind: active === "installing" ? "running" : "waiting" }
+      : failed ? { kind: "retry", disabled: busy || !canSelectSkill(status) }
+      : press ? { kind: "press", disabled: busy || !canSelectSkill(status) }
+      : { kind: "none" };
+    const group: SkillGroup = !status.installed ? "install"
+      : kept?.get(offer.name) ?? (state === "behind" || press === "update" && (active || failed) ? "update" : "installed");
+    return { group, offer, status, latestAt, state, press, failed,
+      incompleteUpdate: failed !== null && press === "update" && status.installedAt === null, action };
   });
 
-  const rowByName = new Map(rows.map(row => [row.offer.name, row]));
-  const updatableNames = rows.filter(row => row.isUpdateTarget).map(row => row.offer.name);
-  const requestFailedForUpdate = !!failedRequestNames
-    && failedRequestNames.length > 0
-    && failedRequestNames.every(name => rowByName.get(name)?.isUpdateContext);
+  return { rows, bulk: bulkUpdate(rows, items, running, busy) };
+}
 
-  let bulk: SkillBulkView | null = null;
-  if (busy && activeJobItems) {
-    const activeUpdateItems = activeJobItems.filter(item => rowByName.get(item.name)?.isUpdateContext);
-    const activeUpdateNames = new Set(activeUpdateItems.map(item => item.name));
-    const coversBulk = activeUpdateItems.length > 0
-      && (activeUpdateItems.length > 1 || updatableNames.every(name => activeUpdateNames.has(name)));
-    if (coversBulk) {
-      const total = activeUpdateItems.length;
-      const done = activeUpdateItems.filter(item => item.state === "done" || item.state === "failed").length;
-      bulk = { kind: "busy", done, total, progress: done / total };
-    } else if (updatableNames.length > 0) {
-      bulk = { kind: "available", count: updatableNames.length, names: updatableNames, disabled: true };
+/** Only the skills known to be behind are updated together; one of unknown age is the person's own press. */
+function bulkUpdate(rows: readonly SkillRowView[], items: SkillJob["items"], running: boolean, busy: boolean): SkillBulkView | null {
+  const updates = new Map(rows.filter(row => row.group === "update").map(row => [row.offer.name, row]));
+  const behind = [...updates.values()].filter(row => row.state === "behind").map(row => row.offer.name);
+  const asked = items.filter(item => updates.has(item.name));
+  /** Whether the job is about the group as a whole: several of it, or all there is left in it. */
+  const covers = (names: readonly SkillName[]) => names.length > 0 && (asked.length > 1 || behind.every(name => names.includes(name)));
+  if (running) {
+    if (covers(asked.map(item => item.name))) {
+      const done = asked.filter(item => item.state === "done" || item.state === "failed").length;
+      return { kind: "busy", done, total: asked.length, progress: done / asked.length };
     }
-  } else if (!busy && job?.finished) {
-    const jobUpdateItems = job.items.filter(item => rowByName.get(item.name)?.isUpdateContext);
-    const failedItems = jobUpdateItems.filter(
-      (item): item is Extract<SkillJob["items"][number], { state: "failed" }> =>
-        item.state === "failed" && !!rowByName.get(item.name)?.selectable,
-    );
-    const failedNames = failedItems.map(item => item.name);
-    const failedSet = new Set(failedNames);
-    const showsBulkFailure = failedNames.length > 0
-      && (jobUpdateItems.length > 1 || updatableNames.every(name => failedSet.has(name)));
-    if (showsBulkFailure) {
-      const doneCount = jobUpdateItems.filter(item => item.state === "done").length;
-      bulk = { kind: "failed", doneCount, failedCount: failedNames.length, failedNames, disabled: false };
-    } else if (updatableNames.length > 0) {
-      bulk = { kind: "available", count: updatableNames.length, names: updatableNames, disabled: false };
-    }
-  } else if (updatableNames.length > 0) {
-    bulk = { kind: "available", count: updatableNames.length, names: updatableNames, disabled: busy };
+  } else if (!busy) {
+    const failedNames = asked.filter(item => updates.get(item.name)!.failed).map(item => item.name);
+    if (covers(failedNames))
+      return { kind: "failed", doneCount: asked.filter(item => item.state === "done").length, failedCount: failedNames.length, failedNames };
   }
-
-  return { rows, updatableNames, bulk, requestFailedForUpdate };
+  return behind.length > 0 ? { kind: "available", count: behind.length, names: behind, disabled: busy } : null;
 }
