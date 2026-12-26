@@ -482,7 +482,7 @@
       "rework": "O gasto do primeiro NG ao último veredito, dividido igualmente quando um trabalho corrigiu várias verificações.",
       "changeUnclear": "A diferença é pequena demais para o número de casos e não indica melhora nem piora.",
       "checkChange": "Torná-la mais rígida já reduz os OK, por isso não leva cor de melhora ou piora.",
-      "perFinished": "Tokens, tempo ou inícios do intervalo divididos pelas tarefas aceitas ou paradas nele. Esmaecido com menos de 10 tarefas.",
+      "perFinished": "Inícios do intervalo divididos pelas tarefas aceitas ou paradas nele. Esmaecido com menos de 10 tarefas.",
       "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas.",
       "fix": "O resultado foi mantido e uma parte corrigida.",
       "redo": "O trabalho foi refeito e o resultado substituído.",
@@ -680,10 +680,10 @@
     "all": "Total",
     "perTask": "Por tarefa",
     "allNote": "Total de todas as IAs iniciadas, inclusive tarefas ainda não aceitas",
-    "allNoteDay": "Total de todas as IAs iniciadas. À esquerda, a média diária dos últimos 7 dias",
+    "allNoteDay": "Total de todas as IAs iniciadas. Os números grandes são a média diária dos últimos 7 dias",
     "runMsNote": "Soma as IAs que trabalharam ao mesmo tempo",
     "speed": "Velocidade de tokens",
-    "speedNote": "Saída por segundo de execução"
+    "speedNote": "Tokens de saída por segundo de execução"
   },
   "compare": {
     "role": {

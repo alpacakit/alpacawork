@@ -5,7 +5,7 @@ import { readCompareChoices, readComparison, runFigures } from './compare.js';
 import { acceptedCosts, modelCosts } from './cost-metrics.js';
 import { perTaskStart } from './per-task-trend.js';
 import { trendStart } from './trend-days.js';
-import { usageTotals } from './usage-totals.js';
+import { outputSpeed, usageTotals } from './usage-totals.js';
 import { acceptanceOf, coreMetrics, withoutCorrection } from './core-metrics.js';
 import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
@@ -1155,6 +1155,7 @@ class ScopedAnalysis {
     if (!input.value) return counted(null);
     if (input.value === 'cost') return counted(costOf({ unit, runs }));
     if (input.value === 'calls') return counted(runs.reduce((sum, run) => sum + this.calls(run, input.by, input.key), 0));
+    if (input.value === 'outputSpeed') return counted(outputSpeed(runs, this.now));
     const counts = this.useCounts(items);
     const values: Record<string, number> = {
       launches: counts.launches, runMs: counts.runMs, newConversations: counts.newConversations,

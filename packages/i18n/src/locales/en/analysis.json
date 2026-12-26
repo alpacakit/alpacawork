@@ -471,7 +471,7 @@
       "rework": "Spent from the first NG to the last verdict, split evenly when one piece of work fixed several checks.",
       "changeUnclear": "The difference is too small for the number of cases to call it better or worse.",
       "checkChange": "A stricter check lowers its own OKs, so its changes carry no good or bad colour.",
-      "perFinished": "Tokens, run time or launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
+      "perFinished": "Launches of the interval divided by the tasks accepted or stopped in it. Pale under 10 tasks.",
       "wastedShare": "The share of tokens used on tasks that are stopped, waiting for review or on hold now.",
       "fix": "The result was kept and part of it corrected.",
       "redo": "The work was done again and the result replaced.",
@@ -658,10 +658,10 @@
     "all": "All work",
     "perTask": "Per task",
     "allNote": "Total of every AI started, including tasks not accepted yet",
-    "allNoteDay": "Total of every AI started. On the left, the daily average of the last 7 days",
+    "allNoteDay": "Total of every AI started. The large figures are the daily average of the last 7 days",
     "runMsNote": "Adds up AIs that ran at the same time",
     "speed": "Token speed",
-    "speedNote": "Output per second of run time"
+    "speedNote": "Output tokens per second of run time"
   },
   "compare": {
     "role": {

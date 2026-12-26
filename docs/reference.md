@@ -314,14 +314,15 @@ For a drill-down, choose `--set passed|reworked|stopped|doneUnaccepted|accepted|
 arrays with two strings: use `--key '["provider","tool"]'` for a tool, or `--key '["provider","server:tool"]'` for MCP.
 With `--set used --by skill|tool|mcp`, omit `--key` to list Tasks with at least one matching launch since collection began.
 `--value launches` counts each matching launch once, even if it used several entries in that breakdown.
-`--value calls` sums all calls for the tool or MCP breakdown. The row values add up to the corresponding usage total.
+`--value calls` sums all calls for the tool or MCP breakdown. The row values add up to the corresponding usage total, except `outputSpeed`.
 
 | Set | `--by` | `--value` |
 | --- | --- | --- |
 | `passed`, `reworked`, `stopped`, `doneUnaccepted`, `accepted`, `finished`, `unfinished` | `model`, `agent`, `project` | `lead`, `submits`, `questions`, `prs`, `you`, `ai`, `other` |
-| `used` | `model`, `effort`, `role`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `input`, `cache`, `cost`, `calls` |
+| `used` | `model`, `effort`, `role`, `agent`, `project`, `skill`, `tool`, `mcp` | `launches`, `runMs`, `newConversations`, `tokens`, `output`, `outputSpeed`, `input`, `cache`, `cost`, `calls` |
 
-`tokens` sums output, input and cache. `calls` requires a `tool` or `mcp` breakdown. `--value` returns and sorts by
+`tokens` sums output, input and cache. `outputSpeed` is output tokens per second of run time, over the Runs with tokens on
+record. `calls` requires a `tool` or `mcp` breakdown. `--value` returns and sorts by
 that contribution. `--limit` accepts up to
 100 rows. Use the returned `cursor` with the same selection to get the next page. `--order day` puts the Tasks that ended
 last first, and `--order cost` those that cost the most; Tasks with equal values come in the order they ended, the last

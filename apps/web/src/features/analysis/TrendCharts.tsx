@@ -5,12 +5,12 @@ import { cn } from "@/lib/utils";
 import { ANALYSIS_GRID_BODY } from "@/components/ui/skeleton";
 import type { Bucket } from "./contract";
 import { delta, monthLabel, previousName, shortSpan, type Kind } from "./format";
-import { HEADING } from "./OverviewParts";
+import { Explained, HEADING } from "./OverviewParts";
 import { BarChart, ChartGroup, DayAxis, GRID, LineLanes, Row, scaleLabel, Total, useScale, type DayList, type LineScale, type RowSay } from "./rows";
 
 export type TrendPoint = AnalysisDays & { complete: boolean };
 /** One number of a trend. `bars`: many points stand as bars too, as amounts do; the others are a line. */
-export type TrendMetric<P> = { name: string; note?: string; kind: Kind & LineScale; color: string; bars?: boolean;
+export type TrendMetric<P> = { name: string; note?: string; info?: ReactNode; kind: Kind & LineScale; color: string; bars?: boolean;
   read: (point: P) => number | null; write: (value: number) => string; parts?: RowSay["parts"]; list: (at: number) => DayList | null };
 
 /** Up to this many points stand as bars, each with its amount and its days over it. */
@@ -42,7 +42,8 @@ export function TrendCharts<P extends TrendPoint>({ head, bucket, points, metric
     {metrics.map((metric, row) => {
       const value = metric.read(now), earlier = metric.read(before);
       return <Row key={metric.name} row={row} className={cn("py-3 narrow:py-3", few && row === 0 && "border-t-0")} left={<>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h3 className={HEADING.small}>{metric.name}</h3><Total written={said(metric, now)} /></div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">{metric.info ? <Explained name={metric.name} shown={<h3 className={cn(HEADING.small, "inline")}>{metric.name}</h3>}>{metric.info}</Explained>
+          : <h3 className={HEADING.small}>{metric.name}</h3>}<Total written={said(metric, now)} /></div>
         {metric.note && <p className="text-xs text-soft">{metric.note}</p>}
         <p className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-xs text-soft tabular-nums"><span>{beforeName} {said(metric, before)}</span>
           {comparable && value !== null && earlier !== null && <span>{delta(metric.kind, value, earlier)}</span>}</p>

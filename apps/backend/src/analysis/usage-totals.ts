@@ -18,13 +18,30 @@ const add = (sum: Sum, more: Sum) => {
   sum.outputMs += more.outputMs;
 };
 
+/** What a Run put out and the time it took for it: a Run with no tokens on record says nothing of the speed. */
+export function runOutput(run: FactLaunch, now: number) {
+  const tokens = runUsageTokens(run);
+  return tokens ? { output: tokens.output, outputMs: runUsageMs(run, now) } : { output: 0, outputMs: 0 };
+}
+
+/** Output tokens for each second these Runs ran, or null where none has tokens on record. */
+export function outputSpeed(runs: readonly FactLaunch[], now: number): number | null {
+  let output = 0, outputMs = 0;
+  for (const run of runs) {
+    const put = runOutput(run, now);
+    output += put.output; outputMs += put.outputMs;
+  }
+  return outputMs ? output / outputMs * 1000 : null;
+}
+
 /** `launches`: those from the first day the trend counts (`trendStart`). */
 export async function usageTotals(head: AnalysisHead, launches: Iterable<{ day: string; run: FactLaunch }>, figures: RunFigures, now: number, slices: Slices): Promise<Totals> {
   const days = new Map<string, Sum>();
   for (const { day, run } of launches) {
     const runMs = runUsageMs(run, now), tokens = runUsageTokens(run);
-    add(accumulatorAt(days, day, none), { cost: figures.cost(run), runMs,
-      tokens: tokens ? totalTokenCounters(tokens) : 0, output: tokens?.output ?? 0, outputMs: tokens ? runMs : 0 });
+    // A Run with no tokens on record costs 0 to the other sums; here it says nothing of the price.
+    add(accumulatorAt(days, day, none), { cost: tokens && figures.cost(run), runMs,
+      tokens: tokens ? totalTokenCounters(tokens) : 0, ...runOutput(run, now) });
     if (slices.due) await slices.pause();
   }
   const counted = (bucket: AnalysisBucket) => trendDays(head, bucket).map(point => {
@@ -33,7 +50,8 @@ export async function usageTotals(head: AnalysisHead, launches: Iterable<{ day: 
       const sum = days.get(day);
       if (sum) add(total, sum);
     }
-    return { ...point, ...total };
+    // Today is still going on: alone it is not a day like the others.
+    return { ...point, complete: point.complete && (bucket !== 'day' || point.to < head.today), ...total };
   });
   return { day: counted('day'), week: counted('week'), month: counted('month') };
 }

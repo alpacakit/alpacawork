@@ -909,6 +909,7 @@ export const LineLanes = ({ row, height, lanes }: { row: number; height: string;
 
 function LineChart({ row, height, scale, top: given, lines, follow }: Lane & { row: number; height: string; follow: boolean }) {
   const group = useGroup();
+  // Drawn again when the language changes: the scale's unit is written outside a hook.
   useTranslation("analysis");
   const { box, density } = useDensity();
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
