@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-const preloads = new Set(['server-page', 'onboarding']);
+const preloads = new Set(['server-page', 'onboarding', 'find-bar-page']);
 
 export default defineConfig(({ mode }) => {
   const preload = preloads.has(mode);
