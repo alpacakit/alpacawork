@@ -846,10 +846,11 @@ const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, action, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; action: ReactNode; gear: ReactNode; children: ReactNode }) {
   if (!phone) return <DeskCard taskId={taskId} card={card} label={label} action={action} gear={gear}>{children}</DeskCard>;
-  return <PhoneSection card={card} label={label} action={<span className="flex items-center gap-3">{action}
+  const openTab = () => opensOf(card.key)!.open(taskId);
+  return <PhoneSection card={card} label={label} onPress={openTab} action={<span className="flex items-center gap-3">{action}
     {/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */}
     <span className="flex">{gear}
-      <Button type="button" variant="quiet" size="icon" className="w-7" data-widget-open={card.key} aria-label={label} onClick={() => opensOf(card.key)!.open(taskId)}><Icon name="right" className="size-3" /></Button>
+      <Button type="button" variant="quiet" size="icon" className="w-7" data-widget-open={card.key} aria-label={label} onClick={openTab}><Icon name="right" className="size-3" /></Button>
     </span></span>}>{children}</PhoneSection>;
 }
 
@@ -1431,7 +1432,7 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const fold = () => overviewLayout.set(foldCard(overviewLayout.get(), card.key));
   const press = children ? fold : openTab;
   return (
-    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className="flex flex-col">
+    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
       <div data-widget-caption className="grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
@@ -1467,6 +1468,9 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   );
 }
 
+/** While an empty card's guide has its button, the gear to the same screen gives way. Folded, the card shows its gear. */
+const GEAR_GIVES_WAY = "[&:has([data-card-set-up]):not(:has([data-widget-heading][aria-expanded=false]))_[data-gear]]:hidden";
+
 /** A card's body: a press on it opens what the card is of, and a press on something in it that opens, that. */
 function PressedBody({ label, onPress, opensTab, children }: { label: string; onPress: (() => void) | undefined; opensTab?: boolean; children: ReactNode }) {
   const { t } = useTranslation("ui");
@@ -1474,7 +1478,7 @@ function PressedBody({ label, onPress, opensTab, children }: { label: string; on
     <div data-widget-body className={cn("flex flex-col", onPress && "relative isolate")}>
       {/* The guide of an empty card is a press of its own. */}
       {onPress && <button type="button" {...(opensTab && { "data-widget-body-open": true })} aria-label={t("inbox.widgets.open", { name: label })} onClick={onPress}
-        className="focus-inset absolute -inset-x-2 -inset-y-1 -z-1 cursor-pointer rounded-control hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
+        className="focus-inset absolute -inset-x-2 inset-y-0 -z-1 cursor-pointer rounded-control hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
       {onPress ? <div className="pointer-events-none [&_:is(a,button)]:pointer-events-auto">{children}</div> : children}
     </div>
   );
@@ -1492,7 +1496,7 @@ function PhoneSection({ card, label, count, unread, action, onPress, children }:
   const { gist } = card;
   if (!gist) {
     return (
-      <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
+      <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
         <Caption icon={card.icon} label={label} count={count} action={action} />
         {onPress ? <PressedBody label={label} onPress={onPress}>{children}</PressedBody> : children}
       </section>

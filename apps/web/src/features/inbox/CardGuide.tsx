@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 export function CardGuide({ say, onSetUp }: { say: string; onSetUp?: () => void }) {
   const { t } = useTranslation("ui");
   const id = useId();
-  // With its button it takes two lines, as the policy's words do, so choosing between a written one and an empty one moves nothing.
-  return <div data-card-guide className={cn("relative flex w-full items-center gap-3 text-sm", onSetUp && "min-h-[2lh]")}>
-    <p id={id} className="m-0 min-w-0 flex-1 text-muted wrap-anywhere [word-break:auto-phrase]">{say}</p>
+  // With its button beside it it takes two lines, as the policy's words do, so choosing between a written one and an empty
+  // one moves nothing. In a card too narrow for both, the button stands under the words.
+  // Browsers find no phrases in Chinese, so there a line ends only after a clause.
+  return <div data-card-guide className={cn("relative flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm", onSetUp && "min-h-[2lh]")}>
+    <p id={id} className="m-0 min-w-40 flex-1 text-balance text-muted wrap-anywhere [word-break:auto-phrase] [&:lang(zh)]:[word-break:keep-all]">{say}</p>
     {onSetUp && <Button type="button" variant="outline" size="small" data-card-set-up aria-describedby={id} onClick={onSetUp}
       className="static flex-none before:-inset-x-2 before:-inset-y-1">{t("inbox.widgets.setUp")}</Button>}
   </div>;

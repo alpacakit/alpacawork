@@ -6,11 +6,12 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
+import { CardGuide } from "@/features/inbox/CardGuide";
 import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
 import { DayWords } from "@/features/reader/DayHead";
 import { useNow } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
-import { useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
+import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
 import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
 import { LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
@@ -41,7 +42,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
   const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
   const { now, only, at, day, list, lines, ownLines, before } = useGroupDay(task, group, back);
-  const opened = useOpenedBeside(task, groupTabPlace(group));
+  const opened = useOpenedBeside(task, groupTabPlace(group)), groups = useChangeGroups();
   const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
   const earlier = !!before.data?.unread;
   const unread = lines?.filter(isUnread).length ?? 0, count = lines?.length ?? 0;
@@ -77,7 +78,8 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {ownLines.length > 0 && <MoreLine data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       {ownOpen && rows(ownLines, true)}
-      {count + ownLines.length === 0 && <p data-widget-meta className="m-0 py-1">{t("card.empty")}</p>}
+      {count + ownLines.length === 0 && <CardGuide say={only || back ? t("card.empty")
+        : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}
   </div>;
 }

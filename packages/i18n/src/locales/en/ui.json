@@ -581,7 +581,7 @@
       "open": "Open {{name}}",
       "setUp": "Set up",
       "guide": {
-        "policy": "Instructions for the AI, followed in every task.",
+        "policy": "Rules for the AI. Write them and it always follows them.",
         "automations": "AI work that starts by itself. Add one to run it at set times or on events.",
         "checklist": "Checks for the results. Register one, and the AI checks it before finishing.",
         "projectContext": "A summary of the project. Write it, and the AIs working here get it.",
@@ -590,7 +590,9 @@
         "family": "How the work is divided. When the AI splits it, the subtasks are listed here.",
         "dependencies": "The order tasks start in. Ask to “start after T12”, and it waits for T12 to finish.",
         "stats": "A record of time and tokens. It appears once work starts.",
-        "changes": "A record of settings changes. Change a policy or another setting, and it is kept here."
+        "changes": "A record of settings changes. Change a policy or another setting, and it is kept here.",
+        "builtinGroup": "Changes to the settings that steer the AI. Today’s are listed here.",
+        "group": "Changes to what this group covers. Today’s are listed here."
       }
     },
     "side": "Overview",

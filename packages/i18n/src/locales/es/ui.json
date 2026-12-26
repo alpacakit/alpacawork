@@ -598,7 +598,7 @@
       "open": "Abrir {{name}}",
       "setUp": "Configurar",
       "guide": {
-        "policy": "Instrucciones para la IA que sigue en cada tarea.",
+        "policy": "Reglas para la IA. Escríbelas y las sigue siempre.",
         "automations": "Trabajo de la IA que empieza solo. Añade uno para iniciarlo a una hora fija o ante un evento.",
         "checklist": "Comprobaciones de los resultados. Registra una y la IA la verificará antes de terminar.",
         "projectContext": "Resumen del proyecto. Escríbelo y lo recibirán las IA que trabajan aquí.",
@@ -607,7 +607,9 @@
         "family": "Reparto del trabajo. Cuando la IA lo divide, las subtareas aparecen aquí.",
         "dependencies": "Orden de inicio de las tareas. Pide «empieza después de T12» y esperará a que termine.",
         "stats": "Registro de tiempo y tokens. Aparece cuando empieza el trabajo.",
-        "changes": "Registro de cambios de configuración. Al cambiar una política u otro ajuste, queda aquí."
+        "changes": "Registro de cambios de configuración. Al cambiar una política u otro ajuste, queda aquí.",
+        "builtinGroup": "Cambios en los ajustes que guían a la IA. Los de hoy aparecen aquí.",
+        "group": "Cambios en lo que abarca este grupo. Los de hoy aparecen aquí."
       }
     },
     "side": "Resumen",
