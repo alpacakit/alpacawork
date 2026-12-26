@@ -81,7 +81,7 @@ test.each([
   const body = doc.kind === "pages" ? doc.pages[0]!.body({ split: false, source: true }) : doc.content;
   const { container } = render(<TestWorkspace data={screenData(tree())}>
     <div>{body}</div>
-    <UnifiedFileDiff diff={patch} fileName="pr.diff" split={false} showSource full />
+    <UnifiedFileDiff onFollow={() => {}} diff={patch} fileName="pr.diff" split={false} showSource full />
   </TestWorkspace>);
   const groups = [...container.querySelectorAll("[data-line-rows]")];
   expect(groups).toHaveLength(2);
@@ -98,7 +98,7 @@ test("an offscreen diff file has its rows and their review highlight", async () 
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("const a = 2;"));
   const patch = Array.from({ length: 6 }, (_, index) => PLAIN.replaceAll("a.ts", `file-${index}.ts`)).join("");
   const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}>
-    <UnifiedFileDiff diff={patch} split={false} showSource textHighlight={{ excerptUrl: "/evidence.txt", label: "Review mark", tone: "ng" }} />
+    <UnifiedFileDiff onFollow={() => {}} diff={patch} split={false} showSource textHighlight={{ excerptUrl: "/evidence.txt", label: "Review mark", tone: "ng" }} />
   </TestWorkspace>);
   const distant = container.querySelectorAll<HTMLElement>("[data-diff-section]")[5]!;
   expect(within(distant).getByText("file-5.ts")).toBeTruthy();
@@ -150,7 +150,7 @@ test("a diff names each file under its page link, totals only when not one file,
   const linked = formatReportDiff({ ...REPORT, source: { ...REPORT.source, url },
     files: REPORT.files.map((file, index) => index === 0 ? { ...file, oldPath: "catalog/old.md", change: "renamed" } : file) });
   const withLink = render(<TestWorkspace data={screenData(tree())}>
-    <UnifiedFileDiff diff={linked} fileName="pr.diff" split={false} showSource={false} full />
+    <UnifiedFileDiff onFollow={() => {}} diff={linked} fileName="pr.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   const link = withLink.container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`);
   expect(link?.textContent).toContain(url);
@@ -167,7 +167,7 @@ test("a diff names each file under its page link, totals only when not one file,
   ]);
   cleanup();
   const withoutLink = render(<TestWorkspace data={screenData(tree())}>
-    <UnifiedFileDiff diff={formatReportDiff(REPORT)} fileName="pr.diff" split={false} showSource={false} full />
+    <UnifiedFileDiff onFollow={() => {}} diff={formatReportDiff(REPORT)} fileName="pr.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   expect(withoutLink.container.querySelector("a")).toBeNull();
   expect(withoutLink.container.querySelectorAll("[data-diff-counts]")).toHaveLength(1);
@@ -176,7 +176,7 @@ test("a diff names each file under its page link, totals only when not one file,
   const single = formatReportDiff({ ...REPORT, files: [REPORT.files[0]!],
     patch: patchOf("catalog/plants/catalog.md", ["-" + BEFORE, "+" + AFTER]) });
   const one = render(<TestWorkspace data={screenData(tree())}>
-    <UnifiedFileDiff diff={single} fileName="one.diff" split={false} showSource={false} full />
+    <UnifiedFileDiff onFollow={() => {}} diff={single} fileName="one.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   expect(one.container.querySelector("[data-diff-counts]")).toBeNull();
   const oneNames = [...one.container.querySelectorAll<HTMLElement>("[data-diff-file-name]")];
@@ -184,7 +184,7 @@ test("a diff names each file under its page link, totals only when not one file,
   expect(oneNames[0]!.parentElement?.textContent).toContain("catalog/plants/");
   cleanup();
   const none = render(<TestWorkspace data={screenData(tree())}>
-    <UnifiedFileDiff diff={formatReportDiff({ ...REPORT, files: [], patch: "" })} fileName="none.diff" split={false} showSource={false} full />
+    <UnifiedFileDiff onFollow={() => {}} diff={formatReportDiff({ ...REPORT, files: [], patch: "" })} fileName="none.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   expect(none.container.querySelector("[data-unified-diff]")).toBeNull();
   expect(none.container.querySelector("[data-diff-file-name]")).toBeNull();

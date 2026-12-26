@@ -16,7 +16,7 @@ import { automationsMoved, automationsValues, readAutomations } from "../src/fea
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { dayCounts, whenText } from "../src/features/automations/words";
 import { automation, listOf, run, seedAllRuns, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
-import { screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
@@ -559,6 +559,17 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   expect(limits).toContain("10 minutes");
   expect(limits).toContain("Continue without waiting");
   expect(limits).toContain("UTC");
+});
+
+test("a task named in the overview's words opens when pressed", () => {
+  pointerCanHover();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  const base = version();
+  seedAutomations(data, listOf([automation({ id: "A1", latest: version({ docs: { ...base.docs, run: { ...base.docs.run, summary: "Continues T1" } } }) })]));
+  opened("A1");
+  windowOn(data, "A1");
+  fireEvent.click(document.querySelector('[data-automation-stage="run"] [data-task-reference="T1"]')!);
+  expect(useViewStore.getState()).toMatchObject({ selected: "T1", reader: { open: true } });
 });
 
 test("trial dialog counts distinct created tasks and distinguishes existing-task requests and stops", async () => {

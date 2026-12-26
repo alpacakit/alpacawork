@@ -559,7 +559,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     if (ref) {
       const flow = FLOW[variant ?? "page"];
       return <DeliverableFrame key={href} deliverable={ref.id} version={ref.version} part={ref.part} against={ref.against} show={ref.show}
-        caption={node.label} size="inline" mediaKey={mediaKey} galleryReportKey={galleryReportKey} inHistory={inHistory}
+        caption={node.label} size="inline" onFollow={onFollow} mediaKey={mediaKey} galleryReportKey={galleryReportKey} inHistory={inHistory}
         occurrence={medium?.kind === "file" ? medium.occurrence : undefined}
         className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />;
     }

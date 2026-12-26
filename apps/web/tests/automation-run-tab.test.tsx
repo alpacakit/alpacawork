@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationRunAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, run, seedAutomations, version } from "./automation-fixture";
-import { dto, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
 import { openAutomations } from "../src/features/automations/open";
@@ -52,7 +52,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
       usage: null, at: "2026-12-13T00:52:05.000Z" },
   ];
   const detail: RunDetail = {
-    ...first, runStartedAt: "2026-12-13T00:52:04.000Z", operations, report: "Detailed report", output: { stdout: "done", stderr: "" },
+    ...first, runStartedAt: "2026-12-13T00:52:04.000Z", operations, report: "Continues T2", output: { stdout: "done", stderr: "" },
     event: { ...first.event, at: first.at, title: "T1 instruction", fields: [["task", "T1"], ["action", "sent"], ["by", "user"]], description: "Please register the reusable check." },
   };
   queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, first.version], detail);
@@ -75,6 +75,21 @@ test("the run tab shows the task's run in three steps", async () => {
   expect(view.container.querySelector('[data-run-task="T2"]')).toBeTruthy();
   expect(view.container.querySelectorAll("[data-run-other]")).toHaveLength(2);
   expect(view.container.querySelector('[data-run-other="42"]')?.getAttribute("aria-current")).toBe("true");
+});
+
+test("a task named in the run's report opens when pressed", async () => {
+  pointerCanHover();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
+  seedRun(data);
+  const view = render(
+    <TestWorkspace data={data}>
+      <AutomationRunStage taskId="T1" automationId="A1" runNumber={42} />
+    </TestWorkspace>,
+  );
+  await waitFor(() => expect(view.container.querySelector("[data-run-report-toggle]")).toBeTruthy());
+  fireEvent.click(view.container.querySelector("[data-run-report-toggle]")!);
+  fireEvent.click(view.container.querySelector('[data-run-report] [data-task-reference="T2"]')!);
+  expect(useViewStore.getState()).toMatchObject({ selected: "T2" });
 });
 
 test("an explicit runNumber outside the task's triggered runs (such as madeBy) still loads its detail", async () => {
