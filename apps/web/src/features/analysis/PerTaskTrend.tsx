@@ -7,7 +7,7 @@ import { DetailBinControl, type AnalysisDetailProps } from "./DetailFigures";
 import { delta, duration, format, monthLabel, previousName, share, shareDelta, shortSpan, type Kind } from "./format";
 import { useKept } from "./kept";
 import { BlockTitle, colors, HEADING, SectionSkeleton, type OpenMetric } from "./OverviewParts";
-import { ReadPart, useReadSet } from "./parts";
+import { ReadPart } from "./parts";
 import { BarChart, ChartGroup, DayAxis, GRID, LineLanes, Parts, Row, TOLD_SHARE, Total, useScale, type Bin, type RowSay } from "./rows";
 import { modelColors, modelParts } from "./series";
 import type { Bucket } from "./contract";
@@ -28,14 +28,13 @@ export function PerTaskTrend({ cost, project, span, open, root }: Pick<AnalysisD
   const { t } = useTranslation("analysis");
   const [bucket, setBucket] = useKept<Bucket>("perTask", "week");
   const read = useUsageCost(project, span, root, true);
-  const set = useReadSet("perTask", [read.usage]);
   const name = t("overview.layer.perTask");
   return <section ref={read.ref} aria-label={name}>
     <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h2 className={HEADING.large}>{name}<span className="ms-2 text-xs font-normal text-soft">{t(bucket === "day" ? "trend.perTaskNoteDay" : "trend.perTaskNote")}</span></h2>
       <DetailBinControl bucket={bucket} onChange={setBucket} />
     </div>
-    <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([usage]) =>
+    <ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([usage]) =>
       <PerTaskCharts cost={cost} spent={(usage as CostUsageView).models} bucket={bucket} open={open} />}</ReadPart>
   </section>;
 }

@@ -12,7 +12,7 @@ import { useKept } from "./kept";
 import { InfoCard } from "./OverviewParts";
 import { decimalText, duration, format, share, type Kind } from "./format";
 import { DIMENSION_BYS, TASK_GROUPS, type DimensionBy, type ListSet, type ListValue } from "./place";
-import { ReadPart, rowName, useReadSet } from "./parts";
+import { ReadPart, rowName } from "./parts";
 
 type TaskAxis = typeof TASK_GROUPS[number];
 
@@ -31,12 +31,11 @@ function TaskDimensions({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const [axis, setAxis] = useKept<TaskAxis>("taskAxis", "project");
   const read = useTasksBreakdown(project, span, "day", axis);
-  const set = useReadSet("task-dimensions", [read]);
   const axisName = (key: TaskAxis) => t(key === "project" ? "details.project" : `usage.by.${key}`);
   return <>
     <Seg label={t("overview.row.dimensions")} value={axis} onChange={setAxis}
       items={TASK_GROUPS.map(key => [key, axisName(key)])} />
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>
+    <ReadPart reads={[read]} skeleton={<RegionSkeleton shape="analysisRows" />}>
       {([data]) => {
         const view = data as InfiniteData<TasksBreakdownView>;
         const { breakdown: { by }, head } = view.pages[0]!;
@@ -70,11 +69,10 @@ function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const [axis, setAxis] = useKept<DimensionBy>("usageAxis", "model");
   const read = useUsageBreakdown(project, span, null, axis);
-  const set = useReadSet("usage-dimensions", [read]);
   return <>
     <Seg label={t("overview.row.dimensions")} value={axis} onChange={setAxis}
       items={DIMENSION_BYS.map(key => [key, t(`usage.by.${key}`)])} />
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>
+    <ReadPart reads={[read]} skeleton={<RegionSkeleton shape="analysisRows" />}>
       {([data]) => {
         const view = data as InfiniteData<UsageBreakdownView>;
         const { breakdown: { by, since }, head } = view.pages[0]!;

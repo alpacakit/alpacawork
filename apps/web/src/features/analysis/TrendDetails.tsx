@@ -12,7 +12,7 @@ import { useCore, useDimensions, useProcess, useRework, useTurnActivity } from "
 import { duration, format, share } from "./format";
 import { useKept } from "./kept";
 import { BlockTitle, colors, Figure, MetricTrend, Rate, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
-import { ReadPart, useReadSet } from "./parts";
+import { ReadPart } from "./parts";
 import { DIMENSION_BYS, type DimensionBy, type DrilldownSelection } from "./place";
 import { Row } from "./rows";
 import { PullRequestDetails } from "./TaskHistoryDetails";
@@ -21,9 +21,9 @@ import { UsageHistoryDetails } from "./UsageHistoryDetails";
 /** The accepted tasks by day: how often their reports were sent back and what that added, and the tokens each used. */
 export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
-  const set = useReadSet("sendBacks", [useCore(project, span), useRework(project, span)]);
+  const reads = [useCore(project, span), useRework(project, span)];
   const metric = (name: string) => t(`overview.metric.${name}`);
-  return <ReadPart set={set} skeleton={<SectionSkeleton />}>{([core, rework]) => {
+  return <ReadPart reads={reads} skeleton={<SectionSkeleton />}>{([core, rework]) => {
     const { head, daily, counts: { value: { tokens } } } = core as CoreTasksView, { sendBacks: { frequency }, daily: days } = rework as ReworkTasksView;
     const counted = { zero: [colors.good, days.map(day => day.accepted - day.sentBackOnce - day.sentBackMultiple)],
       one: [colors.choice, days.map(day => day.sentBackOnce)], multiple: [colors.change, days.map(day => day.sentBackMultiple)] } as const;
@@ -50,10 +50,9 @@ export function RevisionDetails(props: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const { project, span, open } = props;
   const read = useProcess(project, span);
-  const set = useReadSet("process", [read]);
   const metric = (name: string) => t(`overview.metric.${name}`);
   return <>
-    <ReadPart set={set} skeleton={<SectionSkeleton />}>{([data]) => {
+    <ReadPart reads={[read]} skeleton={<SectionSkeleton />}>{([data]) => {
       const { deliverables } = data as ProcessTasksView;
       const excluded = deliverables.importedWithoutHistory + deliverables.importedTimingUnknown + deliverables.withoutVersions;
       return <Row left={<>
@@ -80,9 +79,9 @@ const usageTokens = ({ tokens }: TurnsActivityView["attribution"]["assigned"]) =
 /** The turns by how many Runs each launched. */
 export function TurnDetails(props: AnalysisDetailProps) {
   const { project, span } = props;
-  const set = useReadSet("turns", [useTurnActivity(project, span)]);
+  const reads = [useTurnActivity(project, span)];
   return <>
-    <ReadPart set={set} skeleton={<SectionSkeleton />}>{([turns]) => <TurnChart {...props} activity={turns as TurnsActivityView} />}</ReadPart>
+    <ReadPart reads={reads} skeleton={<SectionSkeleton />}>{([turns]) => <TurnChart {...props} activity={turns as TurnsActivityView} />}</ReadPart>
     <UsageHistoryDetails {...props} />
   </>;
 }
@@ -109,11 +108,10 @@ export function BreakdownDetails(props: AnalysisDetailProps) {
   const { project, span, open } = props;
   const [axis, setAxis] = useKept<DimensionBy>("breakdown", "model");
   const read = useDimensions(project, span, axis);
-  const set = useReadSet("dimensions", [read]);
   return <>
     <BlockTitle name="dimensions" />
     <Seg label={t("overview.row.dimensions")} value={axis} onChange={setAxis} items={DIMENSION_BYS.map(by => [by, t(`usage.by.${by}`)])} />
-    <ReadPart set={set} skeleton={<SectionSkeleton />}>{([data]) => {
+    <ReadPart reads={[read]} skeleton={<SectionSkeleton />}>{([data]) => {
       const pages = (data as { pages: UsageDimensionsView[] }).pages, rows = pages.flatMap(page => page.rows);
       return <>
         <DimensionTable dimensions={{ by: pages[0]!.by, rows }} open={open} />
