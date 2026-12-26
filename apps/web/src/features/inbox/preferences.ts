@@ -2,10 +2,8 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
 
 const pinned = jsonCodec((value) => typeof value === "boolean" ? value : null);
 
-export const faceRightPin = (face: string) => deviceValue(`alpacawork.${face}.rightPinned`, pinned, true);
-export const analysisRightPin = faceRightPin("analysis");
-
-export const rightPin = deviceValue("alpacawork.inbox.rightPinned", pinned, true);
+/** Whether the person keeps the Overview open beside the desk. */
+export const overviewPin = deviceValue("alpacawork.inbox.rightPinned", pinned, false);
 
 export const pixels = {
   read(raw: string) {

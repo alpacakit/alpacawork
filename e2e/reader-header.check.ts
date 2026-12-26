@@ -85,14 +85,13 @@ test.describe('phone reading header', () => {
     await expect(phone).toHaveAttribute('data-foot-away', 'shown');
   });
 
-  test('the Context copy action clears the returned panel header and tabs', async ({ page, runtime }) => {
+  test('the Context copy action clears the foot under the returned panel header', async ({ page, runtime }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: runtime.origin });
     await openReading(page, runtime);
     await openAbout(page.locator('aside[data-reader-mode]'));
     const context = page.locator('[data-widget-page="context"]');
     const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
     const heading = sheet.locator('[data-viewer-dock-grip]');
-    const tabs = sheet.locator('[data-phone-panel-footer]');
     const bottomRoom = () => context.evaluate(el => getComputedStyle(el).paddingBottom);
     const topRoom = () => context.evaluate(el => getComputedStyle(el).paddingTop);
     const shownRoom = await bottomRoom();
@@ -102,7 +101,6 @@ test.describe('phone reading header', () => {
     await context.evaluate(el => { el.scrollTop = 260; });
     await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'hidden');
     await expect.poll(() => heading.evaluate(el => (el as HTMLElement).inert)).toBe(true);
-    await expect.poll(() => tabs.evaluate(el => (el as HTMLElement).inert)).toBe(true);
     expect(await bottomRoom()).toBe(shownRoom);
     expect(await topRoom()).toBe(shownTop);
 
@@ -112,12 +110,12 @@ test.describe('phone reading header', () => {
     await settleMotion(page, sheet);
     const copy = context.locator('[data-copy]');
     const copyBox = (await copy.boundingBox())!;
-    expect(copyBox.y + copyBox.height).toBeLessThan((await tabs.boundingBox())!.y);
+    expect(copyBox.y + copyBox.height).toBeLessThan((await sheet.boundingBox())!.y + (await sheet.boundingBox())!.height);
     await copy.tap();
     await expect(copy).toHaveAttribute('data-copy', 'done');
   });
 
-  test('a long check detail retracts its header and tabs together and returns them on a short verdict or close', async ({ page, runtime }) => {
+  test('a long check detail retracts its header with its tab row and returns it on a short verdict; Overview in the row leaves it', async ({ page, runtime }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, runtime, '?agent=1&task=T112');
     const reader = page.locator('aside[data-reader-mode="sheet"]');
@@ -132,13 +130,12 @@ test.describe('phone reading header', () => {
     const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
     await expect(sheet).toBeVisible();
     const heading = sheet.locator('[data-viewer-dock-grip]');
-    const tabs = sheet.locator('[data-phone-panel-footer]');
     const scroller = sheet.locator('[data-phone-panel] [data-sheet-scroll]').first();
     await expect(sheet).toContainText('End of the long latest verdict.');
     await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'shown');
     const bounds = async () => {
-      const [layer, head, foot] = await Promise.all([sheet.boundingBox(), heading.boundingBox(), tabs.boundingBox()]);
-      return { sheet: layer!, head: head!, foot: foot! };
+      const [layer, head] = await Promise.all([sheet.boundingBox(), heading.boundingBox()]);
+      return { sheet: layer!, head: head! };
     };
     const scrollDown = async () => {
       const box = (await scroller.boundingBox())!;
@@ -151,13 +148,11 @@ test.describe('phone reading header', () => {
       await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'hidden');
       await settleMotion(page, sheet, true);
       await expect.poll(() => heading.evaluate(el => (el as HTMLElement).inert)).toBe(true);
-      await expect.poll(() => tabs.evaluate(el => (el as HTMLElement).inert)).toBe(true);
       const placed = await bounds();
       expect(placed.head.y + placed.head.height).toBeLessThanOrEqual(placed.sheet.y + 1);
-      expect(placed.foot.y).toBeGreaterThanOrEqual(placed.sheet.y + placed.sheet.height - 1);
     };
 
-    // The past verdict is short: choosing it and returning to the latest verdict keep the panel chrome shown.
+    // The past verdict is short: choosing it and returning to the latest verdict keep the panel's header shown.
     await sheet.locator('[data-check-history-toggle]').tap();
     await sheet.locator('[data-check-history-row="1"]').tap();
     await expect(sheet).toContainText('Short past verdict.');
@@ -166,15 +161,15 @@ test.describe('phone reading header', () => {
     await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'shown');
 
     await scrollDown();
-    // Browser Forward returns to the short verdict after the long scroller hid both layers; shrinking reveals them.
+    // Browser Forward returns to the short verdict after the long scroller hid the header; shrinking reveals it.
     await page.goForward();
     await expect(sheet).toContainText('Short past verdict.');
     await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'shown');
     await expect.poll(() => heading.evaluate(el => (el as HTMLElement).inert)).toBe(false);
-    await expect.poll(() => tabs.evaluate(el => (el as HTMLElement).inert)).toBe(false);
 
-    await sheet.locator('[data-phone-panel-close]').tap();
+    await sheet.locator('[data-phone-switch]').tap();
     await expect(sheet).toHaveCount(0);
+    await expect(checklist).toBeVisible();
     const bar = page.locator('[data-bar-inner]');
     await expect.poll(() => bar.evaluate(el => (el as HTMLElement).inert)).toBe(false);
     await page.locator('[data-inbox-left-head] [data-project-trigger]').tap();

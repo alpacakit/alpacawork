@@ -14,6 +14,7 @@ import type { ChecklistViewerTarget, DeliverableViewerTarget, DeliverableView } 
 import { CheckVerification } from "@/features/checks/CheckVerification";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
+import { openTaskLink } from "@/state/bootstrap";
 import type { CheckSubjectPosition } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
@@ -463,6 +464,7 @@ export function CheckStage({
                         presentation="embedded"
                         target={{ ...subjectTarget, ...subjectPositionForVerdict?.view }}
                         checkOverlay={checkOverlay}
+                        onFollow={openTaskLink}
                         onViewChange={(changes: DeliverableView) => selectSubject({
                           verdict: activeEntry.verdict.seq,
                           index: safeSubjectIdx,

@@ -522,7 +522,8 @@
       "scope": {
         "task": "このタスク"
       },
-      "wholeApp": "アプリ全体"
+      "wholeApp": "アプリ全体",
+      "opened": "開いているタブ"
     },
     "page": {
       "stats": "統計",
@@ -536,7 +537,8 @@
     "chatHeightEdge": "会話の高さを変更",
     "columnEdge": {
       "left": "一覧の幅を変更",
-      "right": "概要の幅を変更"
+      "right": "右の列の幅を変更",
+      "overview": "概要の幅を変更"
     },
     "widgets": {
       "card": {
@@ -565,12 +567,21 @@
     "side": "概要",
     "history": "履歴",
     "unread": "未読",
-    "nothingChosen": "タスクが選択されていません",
     "none": "ありません",
     "emptyTitle": "タスクを選択すると履歴が表示されます",
     "onlyThisTask": {
       "label": "このタスク",
       "hint": "このタスクと配下の分だけを表示"
+    },
+    "strip": {
+      "failed": "失敗 {{n}}",
+      "turn": "あなたの確認待ち {{n}}",
+      "waitsFor": "完了待ち {{n}}",
+      "failedRuns": "失敗した実行 {{n}}",
+      "running": "実行中 {{n}}",
+      "unread": "未読 {{n}}",
+      "unreadBefore": "前の日に未読あり",
+      "fresh": "新着 {{n}}"
     }
   }
 }

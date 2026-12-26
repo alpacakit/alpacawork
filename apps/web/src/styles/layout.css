@@ -183,13 +183,7 @@
     --layout-id-min: 2em;          /* a row's number keeps this width, so titles start on one line whatever the number's length */
     --layout-pad-section: 12px;    /* block padding of a right-column section */
     --layout-gutter: 12px;         /* the one frame gap: window edge → sheet, on every side */
-    --layout-strip-w: 44px;        /* the right column when it is not pinned */
-    --layout-strip-cell-h: 44px;   /* a strip button that carries a figure */
-    /* Column widths. A column keeps its width whatever it shows; the middle takes the rest and is the last to shrink.
-       --layout-left-w and --layout-right-w are non-inheriting custom properties declared directly on <main> (and mirrored
-       to the unpinned strip) so dragging or resizing columns never cascades style recalculations into descendants. */
-    --layout-left-min: 240px;
-    --layout-right-min: 280px;
+    --layout-strip-cell-h: 44px;   /* a button of the Overview's strip that carries a figure */
     --layout-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
     --layout-chat-min-h: 320px;    /* least height the chat panel opens with */
     --layout-chat-edge-h: 10px;    /* the band that takes the chat panel's top edge */

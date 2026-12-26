@@ -116,7 +116,7 @@ describe("DeliverableStage mobile version history filter", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { container } = render(
       <QueryClientProvider client={client}>
-        <DeliverableStage target={{ kind: "deliverable", id: "D1" }} />
+        <DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D1" }} />
       </QueryClientProvider>,
     );
 

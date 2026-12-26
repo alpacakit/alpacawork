@@ -13,34 +13,30 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Keep the task tabs reachable while scrolling the overview. */
-  [data-phone-reading="inline"] [data-phone-nav] {
-    position: sticky;
-    top: -0.5rem;
-    z-index: 2;
-    background: var(--surface);
-  }
-
-  /* Positioned (sticky while a view replaces History) so the task's reading line runs along its bottom edge. */
+  /* A task's tab row, the last of the reader's head and the first of a panel's. Its line is the head's own. */
   [data-phone-nav] {
-    position: relative;
-    margin-inline: calc(-1 * var(--pane-inset)) calc(-1 * var(--scroll-end, var(--pane-inset)));
-    padding-inline: var(--pane-inset) var(--scroll-end, var(--pane-inset));
+    padding-inline: var(--pane-inset);
     border-bottom: 1px solid var(--line);
   }
+  .reader-header:has(~ * [data-phone-nav]) {
+    border-bottom: 0;
+  }
 
-  /* The History and Overview controls share the summary row. */
-  [data-phone-details] [data-phone-tabbar] {
-    position: relative;
+  [data-phone-tabbar] {
     display: flex;
     align-items: center;
-    gap: --spacing(0.5);
+    gap: --spacing(1.5);
     min-height: var(--header-h);
   }
 
-  [data-phone-details] [data-phone-tab] {
+  /* History and Overview are one switch, on a ground of its own: what stands after it was opened and can be closed. */
+  [data-phone-views] {
     position: relative;
+    display: flex;
     flex: none;
+    align-items: center;
+    border-radius: var(--radius-control);
+    background: var(--well);
   }
 
   [data-phone-summary] {
@@ -312,6 +308,10 @@
     min-block-size: var(--control);
     padding: --spacing(1) var(--pane-inset) --spacing(2);
   }
+  /* Under a tab row's line the title keeps the room it has over its own line. */
+  [data-phone-nav] + [data-viewer-dock-head] {
+    padding-block-start: --spacing(2);
+  }
   [data-viewer-dock-head] h2 {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -379,9 +379,6 @@
     font-size: var(--text-xs);
   }
 
-  .reader-reading[data-reading-header="hidden"] [data-phone-reading="inline"] [data-phone-nav] {
-    top: calc(-0.5rem - var(--reader-header-h, 0px));
-  }
   @media (hover: hover) {
     [data-phone-details] [data-widget-fold-head]:hover::before {
       background: var(--hover);

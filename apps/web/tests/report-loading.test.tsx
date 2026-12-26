@@ -148,7 +148,7 @@ test("the next task's History keeps the one read for the shared wait, then stand
 
 test("returning to a report reuses the pinned deliverable already read", async () => {
   const calls = transport();
-  const frame = <DeliverableFrame deliverable="D1" version={2} size="inline" />;
+  const frame = <DeliverableFrame onFollow={() => {}} deliverable="D1" version={2} size="inline" />;
   const view = render(<TestWorkspace>{frame}</TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
@@ -166,7 +166,7 @@ test("returning to a report reuses the pinned deliverable already read", async (
 test("reopening the latest deliverable shows an update received while its tab was closed", async () => {
   const { data, index } = prepare();
   const calls = transport();
-  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const frame = <DeliverableFrame onFollow={() => {}} deliverable="D1" size="inline" />;
   const body = (name: string, number: number) => ({
     latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
     version: { turn: null, number, based_on: null, change: "", source: "person", created_at: "2026-10-10T12:00:00Z" },
@@ -194,7 +194,7 @@ test("reopening the latest deliverable shows an update received while its tab wa
 test("an update during the first read cannot leave a stale deliverable in a reopened tab", async () => {
   const { data, index } = prepare();
   const calls = transport();
-  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const frame = <DeliverableFrame onFollow={() => {}} deliverable="D1" size="inline" />;
   const at = "2026-10-10T12:00:00Z";
   const body = (name: string, number: number) => ({
     latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
@@ -232,7 +232,7 @@ test("repeated task updates allow a deliverable to display and catch up with one
     version: { turn: null, number, based_on: null, change: "", source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
   });
-  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const frame = <DeliverableFrame onFollow={() => {}} deliverable="D1" size="inline" />;
   const view = render(<TestWorkspace data={data}>{frame}</TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   act(() => { for (let pv = 1; pv <= 4; pv++) publish(pv); });
@@ -342,7 +342,7 @@ test("the first deliverable list and review reads reflect a newer full index rec
 
 test("an embed keeps the writer's caption and opens the part it shows through the tab action", async () => {
   const calls = transport();
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} part="phone" caption="Phone layout" size="inline" /></TestWorkspace>);
+  const view = render(<TestWorkspace><DeliverableFrame onFollow={() => {}} deliverable="D1" version={2} part="phone" caption="Phone layout" size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   expect(view.getByText("Phone layout")).toBeTruthy();
   const part = (label: string) => ({ label, role: "whole", kind: "url", path: null, ref: `https://example.org/${label}` });
@@ -374,7 +374,7 @@ test("a pinned version refreshes its work summary until the producing Run ends",
     };
     const reads = () => calls.filter(call => call.url.includes("deliverable/get?id=D1&version=1"));
     const view = render(
-      <TestWorkspace><DeliverableStage target={{ kind: "deliverable", id: "D1", version: 1 }} /></TestWorkspace>,
+      <TestWorkspace><DeliverableStage onFollow={() => {}} target={{ kind: "deliverable", id: "D1", version: 1 }} /></TestWorkspace>,
     );
     await waitFor(() => expect(reads()).toHaveLength(1));
     await act(async () => reads()[0]!.answer(data));
@@ -411,7 +411,7 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   const calls = transport();
   const part = { label: "guide", role: "whole", kind: "file", path: "guide.md", ref: null };
   useViewStore.getState().openTask("T1", { reader: true, whole: false });
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  const view = render(<TestWorkspace><DeliverableFrame onFollow={() => {}} deliverable="D1" version={2} size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
@@ -438,7 +438,7 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
 
 test("a quoted whole pair overrides the base and closes to the cited version and its findings", async () => {
   const role = "whole", calls = transport();
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
+  const view = render(<TestWorkspace><DeliverableFrame onFollow={() => {}} deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
   const at = "2026-10-10T12:00:00Z";
   const link = (n: number) => ({ label: "guide", role, kind: "url", path: null, ref: `https://example.org/${n}` });
   await waitFor(() => expect(calls).toHaveLength(1));
@@ -478,7 +478,7 @@ test("a quoted whole pair overrides the base and closes to the cited version and
 
 test("an embed that cannot be read says so under its caption", async () => {
   const calls = transport();
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} caption="Phone layout" size="inline" /></TestWorkspace>);
+  const view = render(<TestWorkspace><DeliverableFrame onFollow={() => {}} deliverable="D1" version={2} caption="Phone layout" size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500));
   await view.findByText("Could not load the deliverable");
@@ -488,7 +488,7 @@ test("an embed that cannot be read says so under its caption", async () => {
 
 test("a comparison that cannot be read keeps the cited version in view", async () => {
   const calls = transport();
-  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
+  const view = render(<TestWorkspace><DeliverableFrame onFollow={() => {}} deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
   const link = (n: number) => ({ label: "guide", role: "whole", kind: "url", path: null, ref: `https://example.org/${n}` });
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
@@ -521,7 +521,7 @@ test("an embedded deliverable with change parts opens on change mode and carries
     area_w: 120,
     area_h: 60,
   };
-  render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  render(<TestWorkspace><DeliverableFrame onFollow={() => {}} deliverable="D1" version={2} size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Settings", note: "", task_id: "T1" },

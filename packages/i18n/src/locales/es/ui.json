@@ -556,7 +556,8 @@
       "scope": {
         "task": "Esta tarea"
       },
-      "wholeApp": "Toda la aplicación"
+      "wholeApp": "Toda la aplicación",
+      "opened": "Pestañas abiertas"
     },
     "page": {
       "stats": "Estadísticas",
@@ -570,7 +571,8 @@
     "chatHeightEdge": "Cambiar la altura de la conversación",
     "columnEdge": {
       "left": "Cambiar el ancho de la lista",
-      "right": "Cambiar el ancho del resumen"
+      "right": "Cambiar el ancho de la columna derecha",
+      "overview": "Cambiar el ancho del resumen"
     },
     "widgets": {
       "card": {
@@ -599,12 +601,21 @@
     "side": "Resumen",
     "history": "Historial",
     "unread": "Sin leer",
-    "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
     "emptyTitle": "Selecciona una tarea para ver su historial",
     "onlyThisTask": {
       "label": "Esta tarea",
       "hint": "Mostrar solo esta tarea y las inferiores"
+    },
+    "strip": {
+      "failed": "Con error: {{n}}",
+      "turn": "Te esperan: {{n}}",
+      "waitsFor": "Esperando a que terminen: {{n}}",
+      "failedRuns": "Ejecuciones con error: {{n}}",
+      "running": "En ejecución: {{n}}",
+      "unread": "Sin leer: {{n}}",
+      "unreadBefore": "Sin leer de días anteriores",
+      "fresh": "Nuevos: {{n}}"
     }
   }
 }

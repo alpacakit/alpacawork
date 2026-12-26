@@ -205,10 +205,6 @@ export function useTabPresentation(
         name = t("inbox.tabs.history");
         icon = "history";
         break;
-      case "overview":
-        name = t("inbox.side");
-        icon = "info";
-        break;
       case "file":
         name = labelForFile(otherTask ? [] : deliverables, shown.path);
         icon = iconForFile(shown.path);
@@ -326,8 +322,8 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   onClose?: () => void;
   desktopId?: string;
   fresh?: boolean;
-  /** In the phone's strip of opened items, which has no sliding mark: the tab shown lays its own ground, and a finger
-   *  reaches 44px. Elsewhere it stands in a tab bar. */
+  /** In the phone's row, beside the views it is not one of: an outline marks what can be closed, the tab shown lays its
+   *  own ground, and a finger reaches 44px. Elsewhere it stands in a tab bar. */
   inStrip?: boolean;
   tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
@@ -335,7 +331,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   const closeLabel = t("inbox.tabs.close", { name: accessibleName ?? name });
   return (
     <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined}
-      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "h-(--control) max-w-[clamp(8rem,56vw,14rem)] flex-none pe-0 data-active:bg-tint data-active:outline data-active:-outline-offset-1 data-active:outline-line narrow:h-(--control)")}>
+      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "min-w-0 pe-0 outline -outline-offset-1 outline-line data-active:bg-tint")}>
       <button
         type="button"
         role="tab"
@@ -359,7 +355,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         data-inbox-tab-close
         aria-label={closeLabel}
         onClick={onClose}
-        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-(--control) touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
+        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-9 touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
       >
         <Icon name="close" className="size-3" />

@@ -176,7 +176,15 @@ export async function pressFileRow(page: Page, runtime: Runtime, task: string, p
   await row.click();
 }
 
-/** Diagnostics remain reachable without a permanent status footer. */
+/** A phone's panel shows the item last opened in its row; the task's others are behind its +N. */
+export async function openOtherOnPhone(page: Page, kind: string, name?: string | RegExp) {
+  await page.locator("[data-viewer-dock-sheet][data-open] [data-phone-more]").tap();
+  await page.locator(`[data-phone-other-tab="${kind}"]`).filter({ hasText: name }).tap();
+}
+
+/** The Overview stands open as a column, for a check that is not about how it is opened. */
+export const pinOverview = (page: Page) => page.addInitScript(() => localStorage.setItem("alpacawork.inbox.rightPinned", "true"));
+
 /**
  * Context, as a person opens it: on a phone sheet via Task details -> Context; on desktop via the right column -> Context.
  */
@@ -297,7 +305,13 @@ export const unseenAnswer = (page: Page) => page.locator("[data-coordinator-unse
 /** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
   const field = page.locator("[data-one-input]");
-  await page.locator("[data-coordinator-write]:visible, [data-one-input]:visible").first().click();
+  // Past the chip of what the words are about, which covers the start of the line.
+  const write = page.locator("[data-coordinator-write]:visible, [data-one-input]:visible").first();
+  // The folded line gives way to the input while a page opens, so what is measured may be gone: measure again.
+  await expect(async () => {
+    const at = (await write.boundingBox())!;
+    await write.click({ position: { x: at.width - 16, y: at.height / 2 }, timeout: 2_000 });
+  }).toPass();
   await expect(field).toBeFocused();
 }
 /** Where the open task's Change state and Done stand: the conversation's row over its input. */

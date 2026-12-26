@@ -36,9 +36,7 @@ for(const phone of [false,true])test(`a document link A -> B follows the ${phone
  await go(1);await flush();
  expect(viewed()).toBe('T1/work/b.md');
  if (phone) {
-  const tabs = document.querySelectorAll('[data-phone-panel-tabs] [role="tab"]');
-  expect(Array.from(tabs, tab => [tab.textContent, tab.getAttribute('aria-selected')]))
-   .toEqual([['a.md', 'false'], ['b.md', 'true']]);
+  expect(phoneTabs()).toEqual([['b.md', 'true'], '+1']);
  }
  }finally{mobile.restore();}
 });
@@ -54,8 +52,10 @@ async function openPhoneDocuments() {
 
 const openFile = (path: string, owner = 'T1') =>
  act(() => useViewStore.getState().openTaskFile(owner, path));
-const phoneTabs = () => Array.from(document.querySelectorAll('[data-phone-panel-tabs] [role="tab"]'),
- tab => [tab.textContent, tab.getAttribute('aria-selected')]);
+/** What the row over an opened item says: the item, and how many others are open. */
+const PANEL_ROW = '[data-viewer-dock-sheet][data-open] [data-phone-nav]';
+const phoneTabs = () => Array.from(document.querySelectorAll(`${PANEL_ROW} :is([role="tab"], [data-phone-more])`),
+ tab => tab.role === 'tab' ? [tab.textContent, tab.getAttribute('aria-selected')] : tab.textContent);
 
 test('opening a file again selects its existing phone tab', async () => {
  const mobile = narrowScreen(true);
@@ -64,22 +64,31 @@ test('opening a file again selects its existing phone tab', async () => {
   openFile('a.md');
   openFile('b.md');
   openFile('a.md');
-  expect(phoneTabs()).toEqual([['a.md', 'true'], ['b.md', 'false']]);
+  expect(phoneTabs()).toEqual([['a.md', 'true'], '+1']);
  } finally { mobile.restore(); }
 });
 
-test('closing a phone panel keeps that task’s tabs available to reopen', async () => {
+test('leaving a phone panel for History keeps the item in the task’s row, and closing it there opens nothing', async () => {
  const mobile = narrowScreen(true);
  try {
   await openPhoneDocuments();
+  const kept = () => document.querySelector<HTMLElement>('[data-reader-header] [data-phone-opened] [role="tab"]');
+  const toHistory = async () => {
+   fireEvent.click(document.querySelector(`${PANEL_ROW} [data-reader-entry="task"]`)!);
+   await waitFor(() => expect(viewed()).toBeNull());
+  };
   openFile('a.md');
-  fireEvent.click(document.querySelector('[data-phone-panel-close]')!);
-  await waitFor(() => expect(viewed()).toBeNull());
+  await toHistory();
   await open('T2');
-  expect(document.querySelector('[data-phone-tabs-reopen]')).toBeNull();
+  expect(kept()).toBeNull();
   await open('T1');
-  fireEvent.click(document.querySelector('[data-phone-tabs-reopen]')!);
+  fireEvent.click(kept()!);
   expect(phoneTabs()).toEqual([['a.md', 'true']]);
+  openFile('b.md');
+  await toHistory();
+  fireEvent.click(document.querySelector('[data-reader-header] [data-phone-opened] [data-inbox-tab-close]')!);
+  await waitFor(() => expect(kept()?.textContent).toBe('a.md'));
+  expect(viewed()).toBeNull();
  } finally { mobile.restore(); }
 });
 
@@ -154,7 +163,7 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     act(() => useViewStore.getState().openTask("T1", { reader: true }));
     act(() => useViewStore.getState().setReaderSummary(true));
     await flush();
-    const activeCatalog = '[data-phone-panel-tabs] [data-inbox-tab="check-catalog"][data-active]';
+    const activeCatalog = `${PANEL_ROW} [data-inbox-tab="check-catalog"][data-active]`;
     const gear = await waitFor(() => {
       const el = document.querySelector<HTMLButtonElement>("[data-phone-details] [data-check-catalog-open]");
       expect(el).not.toBeNull();
@@ -186,7 +195,7 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     await waitFor(() => expect(catalog()?.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
     expect(document.querySelector(activeCatalog)).not.toBeNull();
     expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-    expect(document.querySelector('[data-phone-panel-tabs] [data-inbox-tab="checklist"] [role="tab"]')?.getAttribute("aria-selected")).toBe("false");
+    expect(phoneTabs().at(-1)).toBe("+1");
     fireEvent.click(document.querySelector(activeCatalog + " [data-inbox-tab-close]")!);
     await waitFor(() => expect(viewed()).toBe("checklist:T2/C1"));
     expect(document.querySelector("[data-check-stage]")?.textContent).toContain("Old check");

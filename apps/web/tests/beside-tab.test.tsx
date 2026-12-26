@@ -2,8 +2,8 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open";
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
-import { emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
-import { closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
+import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
+import { activateDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { openAutomationBeside, openChangesBeside, openViewBeside } from "@/features/inbox/state";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -27,19 +27,20 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
-function stand(address: string, desk: string, rightVisible = true) {
+function stand(address: string, desk: string, oneColumn = false) {
   history.replaceState(null, "", address);
   function Host() {
     useUrlBootstrap();
-    useDeskPlacement(desk, rightVisible);
+    useDeskPlacement(desk, oneColumn);
     return null;
   }
   render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1" })] }))}><Host /></TestWorkspace>);
 }
 /** The tabs on screen, one for each pane. */
 function onScreen(desk: string) {
-  const { store, preferences } = deskModel(desk);
-  return slots.flatMap(at => shownAt(preferences.get(), store.getState().tasks[desk] ?? emptyTabs, at)?.id ?? []);
+  const { store, preferences } = deskModel(desk), { tasks, oneColumn } = store.getState();
+  const drawn = drawnDesk(preferences.get(), tasks[desk] ?? emptyTabs, oneColumn);
+  return slots.flatMap(at => shownAt(drawn.layout, drawn.tabs, at)?.id ?? []);
 }
 const face = () => faceOf(screenNavigation());
 const task = "/?task=T1", over = (name: FaceName) => `/?face=${name}`;
@@ -67,13 +68,14 @@ test.each([
   expect(openedFaceTab(screenNavigation())?.kind ?? "task").toBe("task");
 });
 
-test("a tab folded away in a narrow window comes back when the same mark is pressed again", () => {
-  stand(over("analysis"), "analysis", false);
-  const { store } = deskModel("analysis");
+test("a tab covered in a window of one column comes forward when the same mark is pressed again", () => {
+  stand(over("analysis"), "analysis", true);
   act(() => openHarnessChanges("2026-12-22"));
-  store.setState({ peekRequest: undefined });
+  expect(onScreen("analysis")).toEqual(["change-list"]);
+  act(() => activateDeskTab("analysis", deskModel("analysis").store.getState().tasks.analysis!.open.find(({ id }) => id === "analysis")!));
+  expect(onScreen("analysis")).toEqual(["analysis"]);
   act(() => openHarnessChanges("2026-12-22"));
-  expect(store.getState().peekRequest).toBeTruthy();
+  expect(onScreen("analysis")).toEqual(["change-list"]);
 });
 
 test("another mark moves the one change history beside the analysis", () => {

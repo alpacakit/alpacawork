@@ -633,12 +633,10 @@ function DirectEffects({ version }: { version: Version }) {
   </Fact>;
 }
 
-const NOOP_FOLLOW = () => {};
-
 function ProgramText({ doc }: { doc: Doc }) {
   return <div className="text-sm">
-    <div dir="auto" className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={NOOP_FOLLOW} /></div>
-    {doc.body && <div className="text-muted"><MarkdownBody variant="note" text={doc.body} task={null} onFollow={NOOP_FOLLOW} /></div>}
+    <div dir="auto" className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={followTask} /></div>
+    {doc.body && <div className="text-muted"><MarkdownBody variant="note" text={doc.body} task={null} onFollow={followTask} /></div>}
   </div>;
 }
 
