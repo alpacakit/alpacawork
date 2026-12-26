@@ -615,5 +615,6 @@
       "unreadBefore": "Unread from earlier days",
       "fresh": "New {{n}}"
     }
-  }
+  },
+  "betaNote": "On trial: what it does and how it is used may change."
 }

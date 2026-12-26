@@ -6,6 +6,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { HEAD_ROW } from "@/components/ui/reading";
+import { useWorkspaceInfo } from "@/data/queries";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
 import { SHEET_SURFACE, StandingGrip, TaskSheet, useSheetControl } from "@/features/reader/TaskSheet";
@@ -45,6 +46,8 @@ function openingOn(opening: OpenDialog | null, page: DraftTab | undefined): Open
 export function SettingsFrame({ kind, children }: { kind: SettingsSurface; children: ReactNode }) {
   const { t } = useTranslation("panels");
   const opening = useDialogStore(state => state.dialog);
+  // A project's settings are named by the project, so its page says whose they are however far it is scrolled.
+  const project = useWorkspaceInfo(info => opening?.kind === "project" ? info.projects.find(({ id }) => id === opening.project)?.title : undefined);
   // The one on screen: the one before stays until the opened one is read (OpenedPlace).
   const [shown, setShown] = useState(kind);
   const [head, setHead] = useState<HTMLElement | null>(null);
@@ -69,7 +72,7 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
       <StandingGrip />
       <div ref={setHead} className="contents" />
       <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}>
-        <Surface value={{ label: t(SETTINGS_TITLE[kind]), opening, head, read }}>{children}</Surface>
+        <Surface value={{ label: project ?? t(SETTINGS_TITLE[kind]), opening, head, read }}>{children}</Surface>
       </OpenedPlace>
     </section>
   </TaskSheet>;
@@ -88,8 +91,13 @@ function useFace(root: RefObject<HTMLElement | null>) {
     };
   }, [root, opener]);
   useEscapeLayer(true, ESCAPE_LAYER.face, event => {
-    // Escape inside an editor keeps the face open.
-    if (event.target instanceof Element && event.target.closest("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]")) return;
+    // Escape inside an editor leaves the editor and keeps the face open; the next one goes back. An editor outside the
+    // face (the coordinator's input) keeps its own.
+    const editor = event.target instanceof Element ? event.target.closest<HTMLElement>("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]") : null;
+    if (editor) {
+      if (root.current?.contains(editor)) editor.blur();
+      return;
+    }
     backInSettings();
   });
 }
@@ -113,14 +121,14 @@ export function SettingsBar({ children }: { children?: ReactNode }) {
   if (sheet) return createPortal(<header className="flex-none border-b border-line">
     <div {...sheet.grip} className={cn("flex min-w-0 items-center pe-2", behind ? "ps-3" : "ps-5", HEAD_ROW)}>
       {backButton}
-      <h1 className="m-0 min-w-0 flex-1 cap-truncate text-md font-semibold text-ink">{label}</h1>
+      <h1 dir="auto" className="m-0 min-w-0 flex-1 cap-truncate text-md font-semibold text-ink">{label}</h1>
       {closeButton}
     </div>
     {children && <div className="flex px-3">{children}</div>}
   </header>, head);
   return createPortal(<header data-inbox-tabbar className="flex min-w-0 gap-2 px-3">
     {backButton}
-    <h1 className={cn("m-0 flex-none px-1 text-sm font-semibold text-ink", children && "border-e border-line pe-3")}>{label}</h1>
+    <h1 dir="auto" title={label} className={cn("m-0 max-w-64 flex-none truncate px-1 text-sm font-semibold text-ink", children && "border-e border-line pe-3")}>{label}</h1>
     {children}
     <span className="ms-auto flex flex-none">{closeButton}</span>
   </header>, head);

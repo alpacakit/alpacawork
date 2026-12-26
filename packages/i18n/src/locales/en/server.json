@@ -39,10 +39,10 @@
     "coordinator": "Coordinator",
     "cpu": "CPU at {{percent}}% for {{minutes}} minutes",
     "disk": "{{gigabytes}} GB disk free",
-    "heaviest_one": "Heaviest: {{tasks}} ({{count}} run)",
-    "heaviest_other": "Heaviest: {{tasks}} ({{count}} runs)",
+    "heaviest_one": "Heaviest: {{tasks}} ({{count}} agent)",
+    "heaviest_other": "Heaviest: {{tasks}} ({{count}} agents)",
     "memory": "Memory at {{percent}}% for {{minutes}} minutes",
-    "noRuns": "No runs in progress",
+    "noRuns": "No agents working",
     "partSeparator": "; ",
     "taskSeparator": ", ",
     "title": "This PC is under heavy load"
@@ -173,7 +173,14 @@
       "replace": "overwrite"
     },
     "skills": {
-      "baseMissing": "The alpacawork skill was not found. Run alpacawork setup with the same HOME as this server, then try again."
+      "baseMissing": "The alpacawork skill was not found. Run alpacawork setup with the same HOME as this server, then try again.",
+      "locked": "Other work on the skills folder was in progress. Try again after a while.",
+      "notPlaced": "The installer finished, but the skill files were not placed.",
+      "error": "Error: {{message}}",
+      "toolNoNpm": "{{step}}: npm was not found on this server.",
+      "toolTimeout": "{{step}}: it did not finish in time.",
+      "toolFailed": "{{step}}: it ended with an error.",
+      "toolMissing": "{{step}}: it finished, but this server cannot find the {{command}} command. Check where npm installs global commands."
     },
     "skillWriteFailed": "Could not overwrite the skill. Fix the cause shown in the log, then run alpacawork setup again.",
     "startFailure": {

@@ -21,6 +21,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHea
 import { Icon } from "@/components/ui/icon";
 import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
+import { formatNoticeTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
@@ -157,7 +158,7 @@ export function VersionLine() {
   const version = desktop
     ? t("update.appAndServerVersion", { app: desktop.version, server: APP_VERSION })
     : desktopShell() ? t("update.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
-  return <SettingRow id="setting-version" group label={t("settings.server.version")}>
+  return <SettingRow id="setting-version" group label={t("settings.server.version")} hint={desktop ? t("update.appUpdatesApart") : undefined}>
     <span data-version-line className="min-w-0 text-sm text-muted tabular-nums [overflow-wrap:anywhere] @min-[32rem]/setting-list:text-end">{version}</span>
   </SettingRow>;
 }
@@ -285,15 +286,16 @@ function useDesktopCard(version: string, state: ReturnType<typeof presentDesktop
  * and its presses. Only the mark and the title take the warning colour; the words under them stay readable.
  */
 type Card = { tone: "ok" | "new" | "busy" | "warn" | "info"; title: string; from: string | null; to: string; body?: string;
-  action?: { label: string; run: () => void }; pause?: string };
-function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], checkOverdue: boolean): Card {
-  const { t } = useTranslation("panels");
+  action?: { label: string; run: () => void; aside?: boolean }; pause?: string };
+/** `check`: how the check for a newer version stands, where the card offers one. */
+function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], check: { overdue: boolean; at: string | null } | null): Card {
+  const { t, i18n } = useTranslation("panels");
   const now = APP_VERSION;
   switch (state.kind) {
-    case "current": return checkOverdue
-      ? { tone: "info", title: t("update.card.checkOverdue"), from: null, to: now,
-        action: { label: t("update.checkNow"), run: () => void checkForUpdate() } }
-      : { tone: "ok", title: t("update.card.latest"), from: null, to: now };
+    case "current": return {
+      ...check?.overdue ? { tone: "info", title: t("update.card.checkOverdue") } : { tone: "ok", title: t("update.card.latest") }, from: null, to: now,
+      ...check && { body: check.at ? t("update.card.checkedAt", { time: formatNoticeTime(check.at, i18n.language) }) : undefined,
+        action: { label: t("update.checkNow"), run: () => void checkForUpdate(), aside: !check.overdue } } };
     case "withdrawn": return { tone: "ok", title: t("update.card.latest"), from: null, to: now, body: t("update.card.withdrawn", { version: state.version }) };
     case "available":
     case "ready": {
@@ -326,9 +328,10 @@ function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], checkO
 /** `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news. */
 export function UpdateCard({ quiet = false, showCheck = false }: { quiet?: boolean; showCheck?: boolean }) {
   const { t } = useTranslation("panels");
-  const { card: state, checkOverdue } = useUpdatePresentation();
+  const { card: state, automatic, checkOverdue, checkedAt } = useUpdatePresentation();
   const sending = useUpdateLocal((local) => local.sending);
-  const card = useCard(state, showCheck && checkOverdue);
+  // A PC whose alpacawork this app does not update has nothing to check.
+  const card = useCard(state, showCheck && automatic !== null ? { overdue: checkOverdue, at: checkedAt } : null);
   if (quiet && (state.kind === "current" || state.kind === "withdrawn")) return null;
   const checkNotice = showCheck && checkOverdue && state.kind !== "current"
     ? <div className="col-span-full mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 [grid-row:5]">
@@ -370,6 +373,6 @@ function UpdateCardShell({ kind, card, sending, children }: {
 /** A card's press: the way forward in ink, a step aside (put off) outlined; held while its answer is awaited. */
 function CardPress({ card, sending }: { card: Card; sending: boolean }) {
   const action = card.action!;
-  return <Button data-update-action className={BUSY_PRESS}
+  return <Button data-update-action variant={action.aside ? "outline" : undefined} className={BUSY_PRESS}
     aria-disabled={sending || undefined} onClick={() => { if (!sending) action.run(); }}>{action.label}</Button>;
 }

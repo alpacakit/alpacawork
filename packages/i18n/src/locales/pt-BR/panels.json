@@ -326,7 +326,7 @@
     "calm": "Com bastante folga",
     "cpu": "CPU",
     "disk": "Disco",
-    "episodeRuns": "Execuções naquele momento",
+    "episodeRuns": "Agentes ativos naquele momento",
     "episodeRunsNote": "Pico de CPU · pico de memória",
     "episodes": "Períodos de carga alta",
     "episodesNote": "Últimos 90 dias",
@@ -343,23 +343,17 @@
     "loadError": "Não foi possível carregar o status deste PC.",
     "memory": "Memória",
     "minutesGone": "Os registros minuto a minuto são mantidos por 7 dias.",
-    "moreRuns_one": "Mais {{count}} execução",
-    "moreRuns_many": "Mais {{count}} execuções",
-    "moreRuns_other": "Mais {{count}} execuções",
     "noDiskChart": "Nenhum gráfico do disco é registrado.",
     "noEpisodes": "Nenhum até agora.",
-    "noEpisodesHint": "Os períodos de carga alta ficam registrados aqui, com as execuções ativas naquele momento.",
-    "noRuns": "Nenhuma execução em andamento.",
+    "noEpisodesHint": "Os períodos de carga alta ficam registrados aqui, com os agentes ativos naquele momento.",
+    "noRuns": "Nenhum agente ativo.",
     "ongoing": "{{from}} – em andamento",
     "outside": "Fora do alpacawork",
     "outsideNames": "{{names}} e outros",
     "reasonCpu": "CPU {{value}}",
     "reasonDisk": "{{value}} livres em disco",
     "reasonMemory": "Memória {{value}}",
-    "runCount_one": "{{count}} execução",
-    "runCount_many": "{{count}} execuções",
-    "runCount_other": "{{count}} execuções",
-    "runs": "Execuções ativas",
+    "runs": "Agentes ativos",
     "since": "desde {{time}} · {{minutes}} min",
     "span": "{{from}} – {{to}} · {{minutes}} min",
     "tight": "Sob carga alta",
@@ -370,7 +364,11 @@
     "vram": "VRAM",
     "whole": "durante os {{minutes}} min",
     "worker": "membro",
-    "yesterday": "Ontem"
+    "yesterday": "Ontem",
+    "more": "Mais {{count}}",
+    "runCount_one": "{{count}} agente",
+    "runCount_many": "{{count}} agentes",
+    "runCount_other": "{{count}} agentes"
   },
   "project": {
     "alias": "Nome curto",
@@ -387,7 +385,7 @@
     "inherited": "Políticas e resumos herdados (se divergirem, vale a política mais próxima deste projeto)",
     "locationInherits": "Se ficar vazio, os agentes usam {{path}}, do projeto pai.",
     "locationNotSaved": "A pasta de trabalho não foi salva. Os outros campos foram.",
-    "locationRoot": "Se ficar vazio, os agentes usam {{path}}.",
+    "locationRoot": "Se ficar vazio, os agentes usam a pasta de registros do alpacawork.",
     "name": "Nome",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "ex.: Reescrita do app para celular",
@@ -408,7 +406,7 @@
     "settingsTitle": "Configurações do projeto",
     "summary": "Resumo",
     "summaryEmpty": "Se ficar vazio, o coordenador o escreve na próxima solicitação",
-    "summaryHint": "Uma frase sobre o que este projeto trata. O coordenador a lê para escolher onde uma solicitação entra, e os agentes ao trabalhar aqui.",
+    "summaryHint": "Uma frase sobre o que este projeto trata. Os agentes a leem.",
     "title": "Novo projeto",
     "inheritedError": "Não foi possível carregar “{{title}}”.",
     "tabs": {
@@ -421,14 +419,19 @@
       "fix": "Corrija “{{name}}” em {{tab}} para salvar",
       "fixHere": "Corrija “{{name}}” para salvar"
     },
-    "within": "Em {{title}}"
+    "within": "Em {{title}}",
+    "parentHint": "Peça ao coordenador para movê-lo."
   },
   "push": {
     "unsupportedDesktop": "As notificações não estão disponíveis neste PC.",
     "desktopDevice": "App de desktop",
     "desktopHint": "Receba notificações neste PC enquanto a janela do app estiver aberta.",
     "desktopSubscribed": "Este PC recebe notificações enquanto a janela do app está aberta. Clique na notificação de uma tarefa para abri-la.",
-    "denied": "As notificações estão bloqueadas para este site. Permita-as nas configurações do navegador e tente novamente.",
+    "denied": {
+      "site": "As notificações estão bloqueadas para este site. Permita-as pelo ícone à esquerda do endereço do navegador e recarregue a tela.",
+      "safari": "As notificações estão bloqueadas para este site. Permita-as em Safari → Ajustes → Sites → Notificações e recarregue a tela.",
+      "ios": "As notificações estão bloqueadas para este app. Permita-as em Ajustes → Notificações → alpacawork e abra o app de novo."
+    },
     "devices": "Dispositivos registrados",
     "hint": "Avisa você sobre as mudanças escolhidas em “{{events}}”, mesmo com a tela fechada.",
     "none": "Nenhum",
@@ -440,13 +443,16 @@
     "title": "Notificações push",
     "unsubscribe": "Parar de receber neste dispositivo",
     "unsubscribeFailed": "Não foi possível parar as notificações neste dispositivo",
-    "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início).",
+    "unsupported": "Este navegador não oferece suporte a notificações.",
     "devicesError": "Não foi possível carregar os dispositivos registrados.",
     "removeConfirm": {
       "title": "Remover “{{device}}”?",
       "description": "Esse dispositivo deixará de receber notificações. Para voltar a receber, registre-o novamente nele.",
       "cancel": "Cancelar"
-    }
+    },
+    "registeredAt": "Registrado: {{time}}",
+    "insecure": "As notificações só funcionam em uma tela aberta por HTTPS. Abra o alpacawork pela URL criada em “{{phone}}”, nas configurações do seu PC.",
+    "homeScreen": "No iPhone ou iPad, adicione primeiro o alpacawork à Tela de Início e abra-o por esse ícone."
   },
   "settings": {
     "ask": {
@@ -554,11 +560,12 @@
       "qrLabel": "QR code para abrir este app no celular",
       "readError": "Não foi possível verificar a URL configurada.",
       "scanBody": "Abra no Safari, no iPhone ou iPad, ou no Chrome, no Android.",
-      "scanLater": "Quando a URL estiver pronta, abra as configurações de novo para ver o QR code aqui.",
+      "scanLater": "O QR code aparece aqui quando a URL estiver pronta.",
       "scanTitle": "Leia o QR code com a câmera",
       "vpnBody": "É um app de VPN que conecta entre si apenas os seus próprios dispositivos. No celular, instale pela loja de apps, e entre com a mesma conta (do Google, por exemplo) em ambos. Os dispositivos conectados abrem o alpacawork sem senha, então não adicione os de outras pessoas.",
       "vpnLink": "Baixar o Tailscale",
-      "vpnTitle": "Instale o Tailscale no PC e no celular"
+      "vpnTitle": "Instale o Tailscale no PC e no celular",
+      "copyCommand": "Copiar comando"
     },
     "discard": "Descartar alterações",
     "down": "Descer",
@@ -814,7 +821,9 @@
           "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão mais recente do GitHub. As alterações feitas ali são perdidas.",
           "confirm": "Substituir e atualizar"
         }
-      }
+      },
+      "lead": "Skills recomendadas para usar com o alpacawork. Instalar uma altera a forma como a IA trabalha e o que ela consegue fazer.",
+      "busy": "Disponível quando a skill em andamento terminar"
     },
     "snippets": {
       "add": "Adicionar um trecho",
@@ -1058,7 +1067,8 @@
       "runsActiveBody_many": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de parada e tente novamente quando pararem. Você pode continuar usando esta versão.",
       "runsActiveBody_one": "A troca poderá ser feita quando o trabalho terminar (há um agente em execução). Envie ao coordenador a instrução de parada e tente novamente quando ele parar. Você pode continuar usando esta versão.",
       "runsActiveBody_other": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de parada e tente novamente quando pararem. Você pode continuar usando esta versão.",
-      "withdrawn": "A versão {{version}} foi retirada, então você continua na versão atual."
+      "withdrawn": "A versão {{version}} foi retirada, então você continua na versão atual.",
+      "checkedAt": "Última verificação: {{time}}"
     },
     "changed": "O status da atualização mudou. Verifique o que ele mostra agora.",
     "checkFailed": "Não foi possível verificar se há atualizações. Tente novamente.",
@@ -1102,7 +1112,8 @@
     "start": "Atualizar",
     "startNow": "Atualizar agora",
     "unavailable": "Não é possível iniciar a atualização agora. Tente novamente em alguns instantes.",
-    "loadError": "Não foi possível carregar o status da atualização."
+    "loadError": "Não foi possível carregar o status da atualização.",
+    "appUpdatesApart": "O app e o servidor são atualizados separadamente."
   },
   "workspaceStop": {
     "failed": "Não foi possível mostrar a tela.",

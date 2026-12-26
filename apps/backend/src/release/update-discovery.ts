@@ -16,6 +16,10 @@ import { readUpdateRuns } from './update-execution.js';
 import type { inspectExecution } from '../runs/execution-control.js';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
 
+/** When each release place last got npm's answer. Kept in this process only: every start checks again at once. */
+const answered = new Map<string, string>();
+export const lastChecked = (releases: string): string | null => answered.get(releases) ?? null;
+
 export async function discoverUpdate(runtime: UpdateRuntime, signal?: AbortSignal): Promise<'deferred' | void> {
   const { releases } = runtime.place;
   const journal = loadJournal(runtime.place), state = readUpdateRecord(releases), op = state.operation;
@@ -26,6 +30,7 @@ export async function discoverUpdate(runtime: UpdateRuntime, signal?: AbortSigna
   const result = await observeNpmCandidate({ releases, candidateId: randomUUID(), expectedActive: current,
     registry: { ...runtime.registry, signal }, environment: runtime.environment });
   if (signal?.aborted) return;
+  if (result.ok) answered.set(releases, new Date().toISOString());
   try {
     return updateDecision(releases, () => {
       const after = loadJournal(runtime.place);

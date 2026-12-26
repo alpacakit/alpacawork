@@ -1,5 +1,5 @@
 /** How the Resources tab writes its numbers and draws its lines. */
-import type { HostEpisode } from "@alpacawork/contract";
+import type { HostEpisode, HostSampleDTO } from "@alpacawork/contract";
 
 const GB = 1024 ** 3;
 
@@ -26,6 +26,38 @@ export const usedPercent = (free: number | null) => free === null ? null : 100 -
 
 /** Whole minutes, at least one, for a stretch shown as "12m". */
 export const spanMinutes = (from: number, to: number) => Math.max(1, Math.round((to - from) / 60_000));
+
+type EpisodeRun = HostEpisode["runs"][number];
+const larger = (a: number | null, b: number | null) => a === null ? b : b === null ? a : Math.max(a, b);
+/**
+ * The Runs of a stretch by what they worked on: a Task once, however many of its Runs came and went, under the name
+ * and command of its heaviest; a Run without a Task by itself. `runs` come heaviest first, and so do these.
+ */
+export function episodeWork(runs: readonly EpisodeRun[]): (EpisodeRun & { count: number })[] {
+  const work = new Map<string, EpisodeRun & { count: number }>();
+  for (const run of runs) {
+    const key = run.taskId ?? run.runId, seen = work.get(key);
+    work.set(key, seen ? { ...seen, count: seen.count + 1, memoryPeakBytes: larger(seen.memoryPeakBytes, run.memoryPeakBytes),
+      firstSeen: Math.min(seen.firstSeen, run.firstSeen), lastSeen: Math.max(seen.lastSeen, run.lastSeen) } : { ...run, count: 1 });
+  }
+  return [...work.values()];
+}
+
+/** The rows of the load breakdown, by key: the heaviest and what runs outside alpacawork (`OUTSIDE`), then the rest. */
+export type HeavyOrder = { top: readonly string[]; rest: readonly string[] };
+export const OUTSIDE = "outside";
+export function heavyOrder({ runs, outside }: Pick<HostSampleDTO, "runs" | "outside">): HeavyOrder {
+  const top = [...runs.slice(0, 3).map(run => ({ key: run.runId, cpu: run.cpu, memory: run.memoryBytes })),
+    { key: OUTSIDE, cpu: outside.cpu, memory: outside.memoryBytes }]
+    .sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1) || (b.memory ?? -1) - (a.memory ?? -1));
+  return { top: top.map(row => row.key), rest: runs.slice(3).map(run => run.runId) };
+}
+/** `now`'s rows in the places `held` has for them: one that ended is gone, one that began joins the rest. */
+export function keepOrder(held: HeavyOrder, now: HeavyOrder): HeavyOrder {
+  const keys = [...now.top, ...now.rest], known = new Set([...held.top, ...held.rest]);
+  const here = (key: string) => keys.includes(key);
+  return { top: held.top.filter(here), rest: [...held.rest.filter(here), ...keys.filter(key => !known.has(key))] };
+}
 
 /** What was tight and how far, in the order the measures were recorded. */
 export function episodeReasons(episode: HostEpisode, locale: string): { kind: HostEpisode["kinds"][number]; value: string }[] {
