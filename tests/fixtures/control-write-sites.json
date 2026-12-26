@@ -658,6 +658,13 @@
     "status": "touch"
   },
   {
+    "file": "apps/backend/src/control/change-exclusions.ts",
+    "sql": "UPDATE change_exclusions SET revision=?,rules=?",
+    "table": "change_exclusions",
+    "line": 18,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/control/change-groups.ts",
     "sql": "INSERT INTO change_groups(name,records,paths,widget) VALUES (?,?,?,?)",
     "table": "change_groups",

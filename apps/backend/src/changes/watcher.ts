@@ -10,7 +10,7 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { gitTargetKey, isCommitRef, type ChangeGroupRecord } from '@alpacawork/contract';
 import { worktreeTarget, type ChangeBatch, type FoundCommit, type FoundRef, type WatchedState } from '../control/file-changes.js';
 import { FileReader } from './file-reader.js';
-import { commitFacts, ignoredFolders, isIgnored, knownCommits, loggedCommits, mergedPullRequests, uncommitted, workCopies, type LoggedCommit } from './git.js';
+import { commitFacts, ignoredFolders, ignoredPaths, knownCommits, loggedCommits, mergedPullRequests, uncommitted, workCopies, type LoggedCommit } from './git.js';
 import { gitLogFolder, PathWatch, watchFolder, type FolderBudget } from './path-watch.js';
 import { canonicalPath, entryAt, groupPlaces, isGone, outermost, slashed, subjectOf, within, workCopyOf, type Place, type WorkCopy } from './places.js';
 import { RunWriters, type Span, type Writer } from './writers.js';
@@ -126,17 +126,28 @@ export class ChangeWatcher {
     const places = new Map<string, Place>();
     for (const group of groups) for (const place of groupPlaces(group, environment)) if (!places.has(place.path)) places.set(place.path, place);
     this.places = [...places.values()];
-    const named = outermost(places.keys()), roots = [...named, ...this.stillWatched(named, now)], inFiles: string[] = [], inGit = new Map<string, { copy: WorkCopy; places: string[] }>();
+    const named = outermost(places.keys()), roots = [...named, ...this.stillWatched(named, now)], inFiles: string[] = [], inCopies = new Map<string, { copy: WorkCopy; places: string[] }>();
     for (const root of roots) {
-      const copy = workCopyOf(root), inside = copy ? slashed(relative(copy.top, root)) : '';
-      if (!copy || inside && await isIgnored(copy, inside)) { inFiles.push(root); continue; }
-      const held = inGit.get(copy.main) ?? { copy, places: [] };
-      held.places.push(root); inGit.set(copy.main, held);
+      const copy = workCopyOf(root);
+      if (!copy) { inFiles.push(root); continue; }
+      const held = inCopies.get(copy.top) ?? { copy, places: [] };
+      held.places.push(root); inCopies.set(copy.top, held);
+    }
+    const inGit: typeof inCopies = new Map();
+    for (const { copy, places: held } of inCopies.values()) {
+      const inside = new Map(held.map(root => [root, slashed(relative(copy.top, root))]));
+      const ignored = await ignoredPaths(copy, [...inside.values()].filter(Boolean));
+      const kept = held.filter(root => !ignored.has(inside.get(root)!));
+      inFiles.push(...held.filter(root => !kept.includes(root)));
+      if (kept.length) inGit.set(copy.main, { copy, places: [...inGit.get(copy.main)?.places ?? [], ...kept] });
     }
 
-    const batch = emptyBatch(), fresh = roots.filter(root => !this.since.has(root));
+    // A place Git ignores from now on ends in Git, and starts as files with what they hold.
+    const wereInGit = new Set([...[...this.repositories.values()].flatMap(repository => repository.places), ...[...this.states.values()].flatMap(states => [...states.keys()])]);
+    const moved = inFiles.filter(root => this.since.has(root) && wereInGit.has(root));
+    const batch = emptyBatch(), fresh = [...roots.filter(root => !this.since.has(root)), ...moved];
     batch.started = fresh.map(path => ({ path, since: now }));
-    batch.stopped = [...this.since.keys()].filter(path => !roots.includes(path));
+    batch.stopped = [...[...this.since.keys()].filter(path => !roots.includes(path)), ...moved];
     // A file that was in one place and is now in another goes on from what it held.
     for (const path of batch.stopped) {
       this.fileRoots.get(path)?.close(); this.fileRoots.delete(path);
@@ -167,7 +178,7 @@ export class ChangeWatcher {
         }
         const states = await this.copyStates(repository, item, added).catch(() => null);
         for (const [place, files] of states ?? []) {
-          batch.states.push({ copy: item.copy.top, place, target: worktreeTarget(item.copy.top, place), title: basename(place), project: null,
+          batch.states.push({ copy: item.copy.top, place, target: worktreeTarget(item.copy.top, place), title: this.titleOf(place), project: null,
             state: files, files: Object.keys(files).map(path => `${main}/${path}`), at: null, writer: null });
           settle.push(() => item.states.set(place, files));
         }
@@ -175,8 +186,11 @@ export class ChangeWatcher {
     }
     if (batch.started.length || batch.stopped.length || batch.gone.length) {
       if (!await this.options.save(batch)) { this.files.forget(met); throw new Error('The watched places could not be recorded'); }
+      for (const path of batch.stopped) {
+        this.since.delete(path); this.leaving.delete(path);
+        for (const states of this.states.values()) states.delete(path);
+      }
       for (const { path } of batch.started) this.since.set(path, now);
-      for (const path of batch.stopped) { this.since.delete(path); this.leaving.delete(path); }
       this.files.accept(met);
       for (const done of settle) done();
     }
@@ -281,7 +295,7 @@ export class ChangeWatcher {
       const writer: Writer | null = this.writers.wrote(change.path, change.span)
         ?? (subject.kind === 'skill' && this.deployed(change.path, change.span.to) ? { actor: 'deploy', task: null } : null);
       const key = JSON.stringify([subject, writer]);
-      const held = found.get(key) ?? { ...subject, title: basename(subject.path), at: 0, writer, files: [], spans: [] };
+      const held = found.get(key) ?? { ...subject, title: this.titleOf(subject.path), at: 0, writer, files: [], spans: [] };
       held.at = Math.max(held.at, change.span.to);
       held.files.push({ path: change.path, before: change.before, after: change.after });
       held.spans.push({ path: change.path, span: change.span });
@@ -309,6 +323,10 @@ export class ChangeWatcher {
       files[path] = stat ? `${stat.size}:${stat.mtimeMs}` : '-';
     }
     return states;
+  }
+
+  private titleOf(path: string): string {
+    return this.places.find(place => place.path === path)?.title ?? basename(path);
   }
 
   private projectAt(path: string): string | null {
@@ -343,7 +361,7 @@ export class ChangeWatcher {
         if (spans.length < 50) spans.push({ path: `${top}/${path}`, span });
       }
       const target = worktreeTarget(top, place);
-      batch.states.push({ copy: top, place, target, title: basename(place), project: this.projectAt(repository.main), state: files,
+      batch.states.push({ copy: top, place, target, title: this.titleOf(place), project: this.projectAt(repository.main), state: files,
         files: Object.keys(files).map(path => `${repository.main}/${path}`), at, writer: writer?.by ?? null });
       if (at !== null && !writer) this.lookUpLater({ kind: 'git', target, at, paths: spans, tries: 0 });
     }

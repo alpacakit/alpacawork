@@ -141,6 +141,8 @@ export type Action =
   | { name: 'check.register' | 'check.manage' | 'checklist.manage' | 'checklist.result' }
   /** policy set: the global policy and each project's own. */
   | { name: 'policy.set' }
+  /** change-history exclusions set and add: what every view of the change history leaves out. */
+  | { name: 'change-exclusions.set' }
   | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'coordinator.message' | 'runtime' | 'config.inspect' | 'config.set' | 'model.rules.write' | 'admin' | 'release' };
 
 /**
@@ -279,6 +281,8 @@ export const ACTIONS = {
   'config.set': { grants: [['user']] },
   'model.rules.write': { grants: [['user']] },
   'policy.set': { grants: [['user']] },
+  /** Not a Run: it could keep its own changes from the reader. */
+  'change-exclusions.set': { grants: [['user']] },
   /**
    * The person's settings, read and saved by the person and the coordinator that talks with them. A Run hears the user
    * only through quoted words, so it neither reads nor changes them.

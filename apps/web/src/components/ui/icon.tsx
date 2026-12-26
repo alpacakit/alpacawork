@@ -108,6 +108,8 @@ const paths = {
   rows: <path d="M4.5 5h15v14h-15zM4.5 12h15" />,
   /* A document read as it shows (an eye) or as written (its source, code's brackets). */
   preview: <><path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12z" /><circle cx="12" cy="12" r="2.75" /></>,
+  /* What is no longer shown: the same eye, struck through. */
+  hide: <><path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12z" /><circle cx="12" cy="12" r="2.75" /><path d="m4.5 4.5 15 15" /></>,
   code: <path d="m8.5 7.5-4.5 4.5 4.5 4.5M15.5 7.5l4.5 4.5-4.5 4.5M13.25 5.5l-2.5 13" />,
   /* Whole screen: one arrow out to the top right, one to the bottom left. */
   maximize: <path d="M14.5 3.5h6v6M20.5 3.5l-7 7M9.5 20.5h-6v-6M3.5 20.5l7-7" />,

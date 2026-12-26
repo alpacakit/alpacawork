@@ -414,6 +414,8 @@ export function run() { return { summary: 'Reviewed' }; }
       agents: settings.agentsText, expectedConfigHash: STALE }), allow: proxies },
     { act: 'policy.set', call: post('/api/commands/policy/set', { text: 'New policy', expectedRevision: 100, reason: 'Change the policy for test' }),
       allow: proxies, note: 'a policy is the user\'s words' },
+    { act: 'change-exclusions.set', call: post('/api/commands/change-history/exclusions/set', { rules: '*.tsv', expectedRevision: 100 }),
+      allow: proxies, note: 'a Run could keep its own changes from the reader' },
     { act: 'model.rules.write', call: post('/api/commands/model/rules/set', {
       root: true, aiStack: [], expectedVersion: 100, expectedActiveVersion: null, reason: 'Replace the root order',
     }), allow: proxies },
