@@ -16,6 +16,7 @@ import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHis
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
+import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
 import { Toaster } from "../src/components/ui/toaster";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
@@ -522,9 +523,12 @@ describe("ChangeHistoryFace screen behavior", () => {
 
   test("a group's card counts what the reader asked for on a day that holds nothing else", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => jsonResponse(String(input).includes("/unread?") ? { unread: false }
-      : { entries: [{ ...sampleEntries[0]!, actor: "human", at: Date.now() }], nextBefore: null, through: null }));
-    render(<TestWorkspace data={makeWorkspace()}><GroupRows task="T1" group={1} onOpen={() => {}} /></TestWorkspace>);
+      : { entries: [{ ...sampleEntries[0]!, actor: "human", unread: 1, at: Date.now() }], nextBefore: null, through: null }));
+    const strip = <OverviewStrip task="T1" widgets={[{ key: "group-1", icon: "sliders", rows: [], rest: [], folded: [], summary: { lines: [], rest: [] } }]} fresh={() => 0} peek={false} busy={false} onOpen={() => {}} />;
+    render(<TestWorkspace data={makeWorkspace()}><TooltipProvider><GroupRows task="T1" group={1} onOpen={() => {}} />{strip}</TooltipProvider></TestWorkspace>);
     await waitFor(() => expect(document.querySelector("[data-group-own]")?.textContent).toMatch(/1/));
+    expect(document.querySelector("[data-group-unread]")?.textContent).toMatch(/1/);
+    expect(document.querySelector("[data-strip-figure]")?.textContent).toBe("1");
     expect(document.querySelector("[data-group-row]")).toBeNull();
     fireEvent.click(document.querySelector("[data-group-own]")!);
     expect(document.querySelectorAll("[data-group-row]")).toHaveLength(1);
