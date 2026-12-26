@@ -107,6 +107,24 @@ test('the instruction files of a project are in the history, in a repository and
   assert.deepEqual(rows(instructions).map(({ target, title }) => [target.kind, title]).sort(), [['file', 'plain/AGENTS.md'], ['git', 'repo/CLAUDE.md']]);
 });
 
+test('an instruction file Git ignores is watched as a file, also once it comes to be ignored', async t => {
+  const { look, rows, write } = watched(t, ({ repo }) => [{ id: 'P1', path: repo }]);
+  write('repo/.git/info/exclude', 'CLAUDE.local.md\n');
+  write('repo/CLAUDE.local.md', 'one\n');
+  await look();
+  write('repo/CLAUDE.local.md', 'two\n');
+  write('repo/AGENTS.md', 'one\n');
+  await look();
+  const shown = () => rows().map(({ target, title }) => [target.kind, title]);
+  assert.deepEqual(shown(), [['file', 'repo/CLAUDE.local.md']], 'what is not committed shows only in a group');
+  write('repo/.git/info/exclude', 'CLAUDE.local.md\nAGENTS.md\n');
+  await look();
+  assert.deepEqual(shown(), [['file', 'repo/CLAUDE.local.md']], 'being ignored changes no file');
+  write('repo/AGENTS.md', 'two\n');
+  await look();
+  assert.deepEqual(shown().sort(), [['file', 'repo/AGENTS.md'], ['file', 'repo/CLAUDE.local.md']]);
+});
+
 test('a group shows its files however many places it is about', async t => {
   const { base, group, look, store, write } = watched(t);
   await look();

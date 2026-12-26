@@ -1012,7 +1012,7 @@ const definitions = {
   'change-history/exclusions/get': command('read', 'Read the rules for the files hidden from the change history', changeExclusionsGetInput, [],
     { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
   'change-history/exclusions/set': command('write', 'Replace the rules for the files hidden from the change history', changeExclusionsSetInput,
-    [file('rules', CHANGE_EXCLUSIONS_LIMIT * 4, 'All the rules as they should now read; an empty text leaves nothing out'),
+    [file('rules', CHANGE_EXCLUSIONS_LIMIT * 4, 'All the rules as they should now read; an empty text hides nothing'),
       number('expectedRevision', 'Latest revision from change-history exclusions get')],
     { output: changeExclusionsSchema, help: help(exclusionsHelp) }),
   'change-history/exclusions/add': command('write', 'Add one rule for the files hidden from the change history', changeExclusionsAddInput,
