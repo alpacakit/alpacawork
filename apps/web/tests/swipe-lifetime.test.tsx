@@ -5,6 +5,8 @@ import { SwipeStamp, useSwipeAnswer } from '../src/features/reader/swipe-answer'
 import { CardBehind } from '../src/features/reader/next-card';
 import { flyAway } from '../src/features/reader/departure';
 import { settle, settleTime } from '../src/lib/motion';
+import { notifyManager } from '@tanstack/react-query';
+import '../src/data/query-client';
 
 const run = vi.fn(() => 'retired' as 'retained' | 'retired' | 'rejected');
 function Swipe({ on = true, identity = 'one', more = true }: { on?: boolean; identity?: string; more?: boolean }) {
@@ -45,20 +47,62 @@ for (const ending of ['pointercancel', 'lostpointercapture', 'hidden', 'rerender
     expect(run).not.toHaveBeenCalled();
   });
 
+test('what is read while the finger carries the card is drawn once the finger is still', () => {
+  vi.useFakeTimers();
+  render(<Swipe />);
+  pointer('pointerdown', 50); pointer('pointermove', 210);
+  const draw = vi.fn();
+  notifyManager.schedule(draw);
+  vi.advanceTimersByTime(100);
+  expect(draw).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(100);
+  expect(draw).toHaveBeenCalledOnce();
+});
+
+/** Past the frame that shows the card let go on its way, when it is answered. */
+const drawn = () => act(() => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve))));
+
+test('a card let go to answer is on its way before it is answered, and is answered once however it is interrupted', async () => {
+  const moved = vi.spyOn(Element.prototype, 'animate');
+  const view = render(<Swipe />);
+  pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointerup', 210);
+  expect(moved.mock.contexts).toContain(document.querySelector('aside'));
+  expect(run).not.toHaveBeenCalled();
+  await drawn();
+  expect(run).toHaveBeenCalledOnce();
+  // Timed by the page from that frame, so what takes it over goes on from there, not from the start.
+  expect((moved.mock.results[0]!.value as Animation).startTime).toBeTypeOf('number');
+  for (const interrupt of [
+    () => { vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); document.dispatchEvent(new Event('visibilitychange')); },
+    () => window.dispatchEvent(new Event('pagehide')),
+    () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    () => view.rerender(<Swipe identity="two" />),
+  ]) {
+    run.mockClear();
+    pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointerup', 210);
+    act(() => { interrupt(); });
+    expect(run).toHaveBeenCalledOnce();
+    await drawn();
+    expect(run).toHaveBeenCalledOnce();
+  }
+});
+
 for (const admission of ['retained', 'retired'] as const)
-test(`local ${admission} submission captures the release pose then cleans the live panel immediately`, () => {
+test(`local ${admission} submission captures the release pose then cleans the live panel immediately`, async () => {
   let pose = '';
   run.mockImplementationOnce(() => { pose = document.querySelector('aside')!.style.transform; return admission; });
   const back = vi.spyOn(Element.prototype, 'animate');
   render(<Swipe />);
   pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointerup', 210);
+  const set = back.mock.calls.length;
+  await drawn();
   expect(run).toHaveBeenCalledOnce();
   expect(pose).toContain('translateX(160px)');
   const card = document.querySelector('aside')!;
   expect(card.style.transform).toBe('');
   expect(card.hasAttribute('data-carried')).toBe(false);
-  // A card still on screen springs back from the release pose; a retired one has its copy leave instead.
-  expect(back.mock.calls.length > 0).toBe(admission !== 'retired');
+  // A card still on screen springs back; a retired one has its copy leave instead.
+  expect(back.mock.calls.length > set).toBe(admission !== 'retired');
 });
 
 test('transferring implicit capture from a choice to the content keeps the gesture', () => {
@@ -76,7 +120,7 @@ test('a paused decorative flight has a deadline and removes its input shield too
   vi.useFakeTimers();
   const card = document.createElement('aside'); card.dataset.readerMode = 'sheet'; document.body.append(card);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'paused',
-    finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+    finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} }) as unknown as Animation);
   flyAway('send', 'Sent', true);
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
   await vi.advanceTimersByTimeAsync(10_000);
@@ -88,7 +132,7 @@ test('a paused decorative flight has a deadline and removes its input shield too
 test('hiding a flight removes it once and a hidden receipt creates no copy', () => {
   const card = document.createElement('aside'); card.dataset.readerMode = 'sheet'; document.body.append(card);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null,
-    finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+    finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} }) as unknown as Animation);
   flyAway('send', 'Sent', true);
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   document.dispatchEvent(new Event('visibilitychange'));
@@ -128,7 +172,7 @@ test('a flying card\'s copy stands among boxless ancestor shells in the body chi
   root.append(page);
   document.body.append(root);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'running',
-    finished: Promise.resolve(), cancel() {} }) as unknown as Animation);
+    finished: Promise.resolve(), pause() {}, play() {}, cancel() {} }) as unknown as Animation);
   const flight = flyAway('send', 'Sent', true)!;
   const copy = root.querySelector<HTMLElement>('[data-flying-card]')!;
   expect(root.contains(copy)).toBe(true);
@@ -164,7 +208,7 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
   card.style.opacity = '0';
   card.append(document.createElement('div'));
   document.body.append(card);
-  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} }) as unknown as Animation);
   flyAway('send', 'Sent', true, { drawn: 0.5, whole: null });
   expect(document.querySelector<HTMLElement>('[data-flying-card]')!.style.opacity).toBe('0');
   window.dispatchEvent(new Event('pagehide'));
@@ -179,7 +223,7 @@ test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is bes
   const moved: string[] = [];
   vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
     if (this.matches('[data-flying-card]')) moved.push(...(frames as Keyframe[]).flatMap(frame => frame.transform ? [String(frame.transform)] : []));
-    return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+    return { startTime: null, finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} } as unknown as Animation;
   });
   flyAway('done', 'Done', true, { drawn: 1, whole: 0 });
   expect(document.querySelector('[data-flying-card]')).toBeTruthy();
@@ -192,18 +236,22 @@ test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }
   holder.innerHTML = `<div data-card-behind>${sheet}</div><aside data-reader-mode="pane"></aside><div data-card-cover>${sheet}</div>`;
   document.body.append(holder);
   onTestFinished(() => holder.remove());
-  const fades = new Map<string, { from: number; to: number }>();
+  const fades = new Map<string, { from: number; to: number }>(), held = new Set<Element>();
   vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames, timing) {
     const part = this.matches('[data-stamp]') ? 'stamp' : this.matches('[data-next-stand-in]') ? 'stand-in' : null;
     const { delay, duration } = timing as { delay: number; duration: number };
     if (part && Number((frames as Keyframe[]).at(-1)!.opacity) === 0) fades.set(part, { from: delay, to: delay + duration });
-    return { startTime: null, finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+    const element = this;
+    return { startTime: null, finished: new Promise(() => {}), pause() { held.add(element); }, play() { held.delete(element); }, cancel() {} } as unknown as Animation;
   });
   flyAway('done', 'Done', true, letGo);
+  // What uncovers the next card does not run before that is drawn, however long the drawing takes.
+  expect(held.size).toBeGreaterThan(0);
   // Until the first frame is up the next card is not drawn: the stand-in still hides the answered one.
   expect(fades.has('stand-in')).toBe(false);
   await vi.waitFor(() => expect(fades.has('stand-in')).toBe(true));
   expect(fades.get('stand-in')!.to).toBeLessThanOrEqual(fades.get('stamp')!.from);
+  await vi.waitFor(() => expect(held.size).toBe(0));
 });
 
 test.each([['another card comes', true], ['it is the last', false]])('a carried card hides what is behind it, which looks like a card only when %s', (_, more) => {
@@ -220,7 +268,7 @@ test.each([['another card comes', true], ['it is the last', false]])('a carried 
   expect(card.style.backgroundColor).toBe('');
 });
 
-test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
+test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', async () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
   render(<Swipe />);
   pointer('pointerdown', 50); pointer('pointermove', 210); pointer('pointercancel', 210);
@@ -229,6 +277,7 @@ test('a card caught on its way back goes on from where it is, and only the finge
   expect(document.querySelector('aside')!.style.transform).toContain('translateX(175px)');
   // 20px of the finger, flicked or not, is short of answering, though the card is drawn past the line.
   pointer('pointermove', 120); pointer('pointerup', 120);
+  await drawn();
   expect(run).not.toHaveBeenCalled();
 });
 
@@ -237,12 +286,13 @@ for (const [name, to, answers] of [
   ['short of the line', [180, 180], false],
   ['back a little from the line', [210, 206], true],
   ['back further from the line', [210, 180], false],
-] as const) test(`a finger let go ${name} ${answers ? 'answers' : 'takes nothing'}`, () => {
+] as const) test(`a finger let go ${name} ${answers ? 'answers' : 'takes nothing'}`, async () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 150px
   render(<Swipe />);
   pointer('pointerdown', 50); for (const x of to) pointer('pointermove', x);
   pointerClock += 400; // Held still before it is let go.
   pointer('pointerup', to[1]);
+  await drawn();
   expect(run).toHaveBeenCalledTimes(answers ? 1 : 0);
 });
 

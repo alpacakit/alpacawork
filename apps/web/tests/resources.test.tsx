@@ -163,6 +163,18 @@ test("a receipt displays its document while the server index and question remain
   expect(queryClient.getQueryData<TaskProjectedViewDTO>(resources.taskView(index.root, created.id).queryKey)?.task.values?.notes).toBe(created.values?.notes);
 });
 
+test("a row the feed takes out leaves the rows after it the objects they were, so they are not drawn again", () => {
+  const index = indexOf(tree({ tasks: [dto(), dto({ id: "T2", path: "tasks/T2", title: "Two" }), dto({ id: "T3", path: "tasks/T3", title: "Three" })] }));
+  fixtureReceipt(indexKey, index);
+  const rows = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey)!;
+  const before = rows();
+  receivePatch(queryClient, { ...serverPatch(index, []), tasks: { upsert: [], remove: ["T1"] }, home: { upsert: [], remove: ["T1"] } });
+  const after = rows();
+  for (const row of after.tasks) expect(row).toBe(before.tasks.find(held => held.id === row.id));
+  for (const row of after.home) expect(row).toBe(before.home.find(held => held.taskId === row.taskId));
+  expect(after.tasks.map(row => row.id)).not.toContain("T1");
+});
+
 test("a write answer older than a change the feed already showed does not replace the newer row", () => {
   const written = dto({ title: "Mine", version: 11, hash: "a".repeat(64) });
   const newer = dto({ title: "Agent's", version: 12, hash: "b".repeat(64) });

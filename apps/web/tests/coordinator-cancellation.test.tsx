@@ -297,8 +297,8 @@ test('a successful check GET from another generation settles admission without d
   const id = setup(), errors = vi.spyOn(notify, 'error');
   fetcher(() => Promise.reject(new TypeError('reply lost')), () => new Response(JSON.stringify({ ...conversationSnapshot(conv([turn(id)])), generation: 'restarted-serve' })));
   mount(); fireEvent.click(document.querySelector('[data-ask-send]')!);
-  await waitFor(() => expect(useOutbox.getState().live.size).toBe(0));
-  expect(outgoing(useDraftStore.getState().entries, root)[0]?.stage).toBe('accepted');
+  await waitFor(() => expect(outgoing(useDraftStore.getState().entries, root)[0]?.stage).toBe('accepted'));
+  expect(useOutbox.getState().live.size).toBe(0);
   expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false);
   expect(useConversation.getState().conversation?.turns).toEqual([]);
   expect(errors.mock.calls.some(([text]) => String(text).includes('分かりません'))).toBe(false);
@@ -529,4 +529,20 @@ for (const branch of ['started', 'pending'] as const) for (const edited of [fals
   if (edited) { expect(useDraftStore.getState().entries[key]!.values.doc).toContain('new unsent words'); expect(button.disabled).toBe(false); }
   else { expect(useDraftStore.getState().entries[key]!.values.doc).not.toContain('already started words'); expect(button.disabled).toBe(true); }
   expect(posts).toEqual([]);
+});
+test('Enter keeps the words in sight when nothing can be sent, and takes them at once when they can go', async () => {
+  setup('kept words'); const fetch = fetcher(() => reply(conv())); mount();
+  const { useConnection } = await import('../src/data/connection');
+  const enter = () => fireEvent.keyDown(document.querySelector('[data-one-input]')!, { key: 'Enter' });
+  const form = document.querySelector('form')!;
+  try {
+    act(() => { useConnection.setState({ offline: true }); });
+    enter();
+    expect(form.hasAttribute('data-sending')).toBe(false);
+  } finally { act(() => { useConnection.setState({ offline: false }); }); }
+  enter();
+  expect(form.hasAttribute('data-sending')).toBe(true);
+  await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator/messages')).toHaveLength(1));
+  expect(form.hasAttribute('data-sending')).toBe(false);
+  await finish();
 });

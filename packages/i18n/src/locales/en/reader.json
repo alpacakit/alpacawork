@@ -657,7 +657,7 @@
     },
     "flow": {
       "again": "Re-request",
-      "assignee": "Assigned to",
+      "assignee": "Agent",
       "compactionCount_one": "Conversation compacted once",
       "compactionCount_other": "Conversation compacted {{count}} times",
       "contextShare": " ({{before}}% → {{after}}% of the limit)",
@@ -806,7 +806,7 @@
       "cancelled": "Cancelled before it started",
       "failed": "An error occurred while it ran",
       "launch": "The agent could not start",
-      "replaced": "the assigned agent was changed",
+      "replaced": "the owner was changed",
       "stopped": {
         "child": "The subtask's owner stopped it",
         "coordinator": "The coordinator stopped it",
@@ -905,8 +905,8 @@
     "workUnread": "Could not load work details",
     "you": "you",
     "legend": {
-      "label": "About the agents, lines and symbols",
-      "seats": "Agents",
+      "label": "About the people, agents, lines and symbols",
+      "seats": "People and agents",
       "lines": "Lines and symbols",
       "working": "Time at work",
       "waiting": "Time waiting",
