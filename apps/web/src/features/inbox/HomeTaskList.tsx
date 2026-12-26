@@ -334,7 +334,7 @@ function InboxView({
   onToggleRow: (key: string) => void;
 }) {
   const { t: tt } = useTranslation("tree");
-  // A phone has no column beside the list: the next steps stand in its empty room.
+  // A phone has no column beside the list: the next steps stand after its rows.
   const next = useNextSteps(), narrow = useNarrow();
   // A lone day's count would only repeat the mode bar's.
   const showDayCounts = days.length > 1;
@@ -344,12 +344,11 @@ function InboxView({
   return (
     <section ref={list} data-inbox-section="review">
       <AutomationAttentionRows stacked={stacked} />
-      {waitingCount === 0 ? (<>
+      {waitingCount === 0 ? (
         <p data-motion-key="none" className="m-0 px-pane py-3 text-xs text-soft">
           {tt("home.turnNone")}
         </p>
-        {next && narrow && <div data-motion-key="next-steps" className="px-pane pb-4"><NextSteps /></div>}
-      </>) : (
+      ) : (
         days.map((day) => (
           <Fragment key={day.key}>
             <DayLine day={day} count={showDayCounts ? day.rows.flat().length : undefined} />
@@ -366,6 +365,7 @@ function InboxView({
           </Fragment>
         ))
       )}
+      {next && narrow && <div data-motion-key="next-steps" className="px-pane pt-3 pb-4"><NextSteps /></div>}
     </section>
   );
 }
