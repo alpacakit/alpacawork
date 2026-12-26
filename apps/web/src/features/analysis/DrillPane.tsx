@@ -10,17 +10,15 @@ import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { useDrilldown } from "./data";
 import type { DrilldownView } from "./contract";
 import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill, openAnalysisItem } from "./DetailRows";
-import { duration, format, instant } from "./format";
-import { Figure } from "./OverviewParts";
+import { format, instant } from "./format";
+import { amounts, Figure } from "./OverviewParts";
 import { ReadPart } from "./parts";
 import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type DrillPlace, type FailureCause } from "./place";
 import { EFFORT_NONE } from "./series";
 
-const details = (row: { count?: number; tokens: number | null; runMs: number | null }) => [
-  row.count === undefined || row.count === 1 ? null : format("times", row.count),
-  row.tokens === null ? null : format("tokens", row.tokens),
-  row.runMs === null ? null : duration(row.runMs),
-].filter(Boolean).join(" · ");
+const details = ({ count, tokens, runMs }: { count?: number; tokens: number | null; runMs: number | null }) => amounts({ times: count, tokens, ms: runMs });
+/** What a tab's rows are: launches and turns are times, the rest are things. */
+const rowsOf = (tab: DrilldownView["tab"]) => tab === "runs" || tab === "launches" || tab === "turns" || tab === "sendBacks" ? "times" : "tasks";
 
 function RunFilters({ selection, dimension, update }: {
   selection: DrillPlace; dimension: DrilldownView["dimension"]; update: (patch: Partial<DrilldownSelection>) => void;
@@ -111,13 +109,13 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
     {!current ? <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>
       {() => null}
     </ReadPart> : <>
-      <Figure label={t(`overview.tab.${current.tab}`)} value={format("plain", total!)} />
+      <Figure label={t(`overview.tab.${current.tab}`)} value={format(rowsOf(current.tab), total!)} />
       {current.tab === "tasks" && current.matches !== undefined && current.matches !== total &&
-        <Figure label={t("overview.metric.matchedRecords")} value={format("plain", current.matches)} />}
+        <Figure label={t("overview.metric.matchedRecords")} value={format("tasks", current.matches)} />}
       {current.tab === "subjects" && <div className="grid gap-x-4 rounded-control border border-line p-2 sm:grid-cols-2">
         {Object.entries(current.outcomes).map(([kind, count]) =>
-          <Figure key={kind} label={t(`overview.metric.${kind}`)} value={format("plain", count)} />)}
-        <Figure label={t("overview.metric.subjectMissing")} value={format("plain", current.withoutSubject)}
+          <Figure key={kind} label={t(`overview.metric.${kind}`)} value={format("tasks", count)} />)}
+        <Figure label={t("overview.metric.subjectMissing")} value={format("tasks", current.withoutSubject)}
           open={current.withoutSubject ? () => update({ tab: "history", subjectMissing: true }) : undefined} />
       </div>}
       {total === 0 && <p className="text-sm text-muted">{t("overview.empty")}</p>}
@@ -132,9 +130,7 @@ function DrillRows({ page }: { page: DrilldownView }) {
   const zone = page.head.timeZone;
   switch (page.tab) {
     case "tasks": return <>{page.rows.map(row => <li key={row.task}>
-      <TaskLink task={row.task} title={row.title}>
-        <span className="max-w-[40%] shrink-0 self-start text-end text-xs tabular-nums text-muted">{details(row)}</span>
-      </TaskLink>
+      <TaskLink task={row.task} title={row.title} note={details(row)} />
     </li>)}</>;
     case "subjects": return <>{page.rows.map(row => <SubjectRow key={row.event} row={row} zone={zone} />)}</>;
     case "history": return <>{page.rows.map(row => <li key={row.event} className="py-2">

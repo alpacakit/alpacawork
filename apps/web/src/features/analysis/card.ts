@@ -97,8 +97,8 @@ const parts = (kind: Parameters<typeof written>[0], value: number): Figure => {
   return { ...each, spaced: !!each.unit && text(each) !== `${each.value}${each.unit}` };
 };
 /**
- * A token count as the card writes it. A language that says large numbers in its own words (`unit.tokenWords`: Japanese
- * 万・億・兆) writes them so, as its standard short form does (138億, 1.2万), to three figures; a count that rounds up to
+ * A token count as the card writes it. The card is read by those who never see the app, so a language that says large
+ * numbers in its own words (`unit.tokenWords`: Japanese 万・億・兆) writes them so, as its standard short form does (138億, 1.2万), to three figures; a count that rounds up to
  * the next word is written in it (9,999.6 is 1万, 99,995,000 is 1億); under 万, whole (9,876). Every other language
  * writes the count as the rest of the app does (1.2B).
  */

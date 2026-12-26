@@ -42,7 +42,7 @@
     "model": "Modelo mais usado",
     "more": "Outros apps",
     "numbers": "Métricas exibidas (até {{limit}})",
-    "passed": "1ª aceitação sem correções",
+    "passed": "Sem correções",
     "postCancel": "Cancelar",
     "postClose": "OK",
     "postCopied": "Imagem copiada para a área de transferência. Cole-a na sua publicação no {{name}}",
@@ -72,7 +72,12 @@
     "save": "Salvar",
     "saved": "Imagem salva",
     "shareFailed": "Não foi possível compartilhar",
-    "theme": "Tema"
+    "theme": "Tema",
+    "room_one": "Você pode escolher mais {{count}}.",
+    "room_other": "Você pode escolher mais {{count}}.",
+    "room_many": "Você pode escolher mais {{count}}.",
+    "full": "Você chegou ao limite. Tire uma para escolher outra.",
+    "noValue": "Sem valor neste período: {{names}}"
   },
   "cause": {
     "external": "Fator externo",
@@ -172,7 +177,8 @@
     "empty": "Nenhuma tarefa",
     "outcome": "Resultado",
     "task": "Tarefa",
-    "usedTitle": "{{name}}"
+    "usedTitle": "{{name}}",
+    "usedNote": "Tarefas em que uma IA trabalhou neste período, inclusive as em andamento ou concluídas depois."
   },
   "outcome": {
     "none": "Em andamento",
@@ -233,7 +239,8 @@
       "checkBy": "Proporção de itens cujo primeiro veredito foi NG, por modelo criador, modelo revisor ou skill lida. Com menos de 10, aparece esmaecida.",
       "skillModels": "Compara, dentro do mesmo modelo, as tarefas que usaram a skill e as que não usaram, sem misturar diferenças entre modelos.",
       "skillChanges": "Mudanças nesta skill no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
-      "checkChanges": "Mudanças nesta verificação no período, com os resultados antes e depois. Abra uma linha para ver o que mudou."
+      "checkChanges": "Mudanças nesta verificação no período, com os resultados antes e depois. Abra uma linha para ver o que mudou.",
+      "modelSpend": "Toda a IA iniciada no período, inclusive tarefas ainda não aceitas. Um azul mais escuro é um valor maior."
     },
     "infoLabel": "Abrir explicação de {{name}}",
     "layer": {
@@ -274,7 +281,7 @@
       "importedTimingUnknown": "Momento da versão desconhecido",
       "importedWithoutHistory": "Sem histórico de versões antes de aceitar",
       "initialOnly": "Apenas versão inicial",
-      "laterInTask": "Execução posterior na mesma tarefa",
+      "laterInTask": "Execuções posteriores na mesma tarefa",
       "laterTokens": "Trabalho posterior",
       "launches": "Inícios",
       "live": "Em execução",
@@ -284,7 +291,7 @@
       "measurementRate": "Taxa de registro de tokens",
       "merged": "Compartilhadas entre turnos",
       "model": "Modelo",
-      "modelSequences": "Modelos na ordem de uso",
+      "modelSequences": "Modelos na ordem de uso (mais frequentes primeiro)",
       "modelUnrecorded": "Modelo não registrado",
       "multiple": "2+ vezes",
       "multipleNgThenOk": "OK após 2 ou mais NG",
@@ -303,16 +310,16 @@
       "otherTasksWaitMs": "Espera enquanto você atendia outras tarefas",
       "overlappingRuns": "Já em execução antes do NG",
       "recorded": "Registrados",
-      "regressed": "NG após OK",
+      "regressed": "NG de novo após OK",
       "repeated": "NG 2 ou mais vezes",
-      "replaced": "Substituída por uma instrução",
+      "replaced": "Nova instrução em vez de resposta",
       "responseMedian": "Mediana de resposta",
       "retry": "Nova tentativa",
-      "revisedAgainRate": "Taxa de nova revisão",
+      "revisedAgainRate": "Versões adicionadas que foram revisadas de novo",
       "revisedMultiple": "Revisado 2+ vezes",
       "revisedOk": "Aprovado após revisão",
       "revisedOnce": "Revisado 1 vez",
-      "revisionRate": "Taxa de revisão",
+      "revisionRate": "Proporção revisada",
       "revisionsAddedAfterAcceptance": "Entregáveis adicionados após a aceitação",
       "rolling7": "média de 7 dias",
       "sameVersionOk": "Aprovado na mesma versão",
@@ -336,7 +343,7 @@
       "withdrawn": "Retirada",
       "withoutChoiceOrCorrection": "Sem perguntas nem correções",
       "withoutCorrection": "Sem correções",
-      "withoutQuestionsOneSubmission": "Sem perguntas, aceita de primeira",
+      "withoutQuestionsOneSubmission": "Sem nenhuma pergunta, aceita de primeira",
       "withoutVersions": "Sem versões registradas",
       "zero": "0 vezes",
       "rollingAiMs": "Trabalho da IA por tarefa (média de 7 dias)",
@@ -353,8 +360,9 @@
       "afterAcceptance": "Devolvidas após a aceitação",
       "activeChecks": "Verificações ativas",
       "withSubject": "Versão alvo registrada",
-      "extraTokens": "Tokens adicionais",
-      "extraTime": "Tempo adicional da IA"
+      "extraTokens": "Total de tokens adicionais",
+      "extraTime": "Total de tempo adicional da IA",
+      "withoutHistory": "Não contadas: sem registro de versões"
     },
     "noFirstViewed": "O horário em que você abriu a pergunta não é registrado, então o tempo é medido da criação até a resposta.",
     "questionCorrection": {
@@ -389,11 +397,12 @@
       "checkChanges": "Mudanças nesta verificação",
       "checkTurns": "De NG a OK",
       "changesWaiting": "Mudanças aguardando resultados",
-      "changesCompared": "Mudanças comparadas",
+      "changesCompared": "Mudanças com uma diferença clara",
       "changeArrived": "Mudança selecionada",
       "sendBacks": "Devoluções",
       "tokens": "Tokens por tarefa",
-      "checkBy": "De onde vêm os NG"
+      "checkBy": "De onde vêm os NG",
+      "modelSpend": "Detalhamento do custo por modelo"
     },
     "runState": {
       "cancelled": "Cancelada",
@@ -465,7 +474,9 @@
       "changeUnclear": "A diferença é pequena demais para o número de casos e não indica melhora nem piora.",
       "checkChange": "Torná-la mais rígida já reduz os OK, por isso não leva cor de melhora ou piora.",
       "perFinished": "Tokens, tempo ou inícios do intervalo divididos pelas tarefas aceitas ou paradas nele. Esmaecido com menos de 10 tarefas.",
-      "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas."
+      "wastedShare": "Proporção de tokens usados em tarefas agora paradas, em revisão ou adiadas.",
+      "fix": "O resultado foi mantido e uma parte corrigida.",
+      "redo": "O trabalho foi refeito e o resultado substituído."
     }
   },
   "period": {
@@ -534,7 +545,7 @@
     "other": "IA parada",
     "review": "Aguardando sua revisão",
     "total": "Tempo total",
-    "you": "Aguardando você"
+    "you": "Aguardando você (ausências incluídas)"
   },
   "unit": {
     "conversations_many": "conversas",
@@ -641,8 +652,8 @@
     "tokensPerTask": "Tokens (média por tarefa)",
     "compareModels": "Comparar na aba Modelos",
     "last7": "Últimos 7 dias",
-    "before7": "7 dias anteriores",
-    "costMedian": "Custo por tarefa (mediana)"
+    "costMedian": "Custo por tarefa (mediana)",
+    "until7": "7 dias até {{day}}"
   },
   "compare": {
     "role": {
@@ -660,14 +671,13 @@
     "quality": "Qualidade",
     "cost": "Custo",
     "costOne": "Custo por tarefa",
-    "relative": "Custo frente ao mesmo tamanho",
+    "relative": "Custo (trabalho do mesmo tamanho = 1×)",
     "base": "Referência",
     "setBase": "Usar como referência",
     "tags": "Rótulos",
-    "own": "Deste modelo: {{share}}",
+    "own": "Parte do custo total usada por este modelo: {{share}}",
     "makers": "Modelo criador",
     "reviewers": "Modelo revisor",
-    "none": "Nenhuma tarefa corresponde.",
     "verdicts": "Vereditos",
     "recheckedNg": "NG ao julgar de novo",
     "verdictCost": "Custo por veredito",
@@ -683,9 +693,6 @@
     "few_one": "{{count}} modelo com menos de 10 tarefas",
     "few_many": "{{count}} modelos com menos de 10 tarefas",
     "few_other": "{{count}} modelos com menos de 10 tarefas",
-    "outOf_one": "{{part}} de {{count}} tarefa",
-    "outOf_many": "{{part}} de {{count}} tarefas",
-    "outOf_other": "{{part}} de {{count}} tarefas",
     "filter": {
       "size": "Tamanho do trabalho",
       "since": "Pedido",
@@ -728,12 +735,13 @@
     "unclear": "Sem diferença clara",
     "baseNote_one": "{{count}} tarefa comparada · referência: {{model}}",
     "baseNote_many": "{{count}} tarefas comparadas · referência: {{model}}",
-    "baseNote_other": "{{count}} tarefas comparadas · referência: {{model}}"
+    "baseNote_other": "{{count}} tarefas comparadas · referência: {{model}}",
+    "checkOnly": "Enquanto houver uma verificação escolhida, os resultados das regras de modelos e o detalhamento do custo por modelo não aparecem."
   },
   "rules": {
     "work": "Tipo de trabalho",
     "runs": "Inícios",
-    "adopted": "Usado como veio",
+    "adopted": "Usado sem correções",
     "none": "Sem regra",
     "order": "{{first}} (reserva: {{others}})",
     "join": ", ",
@@ -762,7 +770,7 @@
     "share": "Proporção",
     "rework": "Custo de corrigir",
     "weeks": "NG por semana",
-    "perInstruction": "Contado por instrução: {{total}}",
+    "perInstruction": "{{total}} no total (o mesmo item conta uma vez por instrução)",
     "belowWhole": "Os filtros não se aplicam daqui para baixo.",
     "reasonsWhole": "Os filtros não se aplicam aqui.",
     "aspect": "O que foi corrigido",
@@ -787,7 +795,8 @@
     "compareReviewers": "Comparar modelos revisores na aba Modelos",
     "whole": "Todos os vereditos do período (sem filtro)",
     "counted": "O que contar",
-    "allNg": "Todos os NG (sem filtro)"
+    "allNg": "Todos os NG (sem filtro)",
+    "noLists": "Com filtros ativos, os números não abrem suas tarefas."
   },
   "changes": {
     "kind": {
@@ -797,11 +806,11 @@
       "skill": "Skill",
       "model-rule": "Regra de modelo"
     },
-    "edits_one": "{{count}} edição seguida",
-    "edits_many": "{{count}} edições seguidas",
-    "edits_other": "{{count}} edições seguidas",
+    "edits_one": "{{count}} edição comparada",
+    "edits_many": "{{count}} edições comparadas juntas",
+    "edits_other": "{{count}} edições comparadas juntas",
     "none": "Sem mudanças neste período.",
-    "noneCompared": "Nenhuma mudança pôde ser comparada.",
+    "noneCompared": "Nenhuma mudança fez uma diferença clara.",
     "what": "O que mudou",
     "notRecorded": "Não registrado.",
     "task": "Abrir a tarefa que mudou isto",
@@ -810,7 +819,7 @@
     "measure": {
       "first-check-ok": "OK na primeira",
       "passed": "Sem correções",
-      "request-adopted": "Usado como veio",
+      "request-adopted": "Usado sem correções",
       "automation-done": "Execuções concluídas"
     },
     "difference": {
@@ -836,14 +845,21 @@
     },
     "notCounted": {
       "open": "Aguardando resultado",
-      "straddled": "Atravessou a mudança",
+      "straddled": "Começou antes da mudança e terminou depois",
       "unknownVersion": "Versão desconhecida",
       "noResult": "Sem registro de resultado",
       "bypassed": "Executado com outra indicação"
     },
     "state": {
       "too-few": "Resultados insuficientes para comparar",
-      "not-comparable": "Sem nada com que comparar"
+      "not-comparable": "Sem nada com que comparar",
+      "unclear": "Sem diferença clara"
     }
+  },
+  "empty": {
+    "filtered": "Nada corresponde a estes filtros.",
+    "period": "Sem registros neste período.",
+    "accepted": "Nenhuma tarefa foi aceita neste período.",
+    "see": "{{period}}"
   }
 }

@@ -38,7 +38,7 @@
     "model": "最多使用モデル",
     "more": "ほかの​アプリ",
     "numbers": "表示する指標（最大{{limit}}件）",
-    "passed": "修正指示なしで初回受け入れ",
+    "passed": "修正なし",
     "postCancel": "キャンセル",
     "postClose": "OK",
     "postCopied": "画像をクリップボードにコピーしました。{{name}} の投稿画面で貼り付けてください",
@@ -62,7 +62,10 @@
     "save": "保存",
     "saved": "画像を保存しました",
     "shareFailed": "共有できませんでした",
-    "theme": "テーマ"
+    "theme": "テーマ",
+    "room_other": "あと{{count}}件選べます。",
+    "full": "上限まで選んでいます。ほかの指標を選ぶには、どれかを外してください。",
+    "noValue": "この期間に値がない指標: {{names}}"
   },
   "cause": {
     "external": "外部要因",
@@ -154,7 +157,8 @@
     "empty": "タスクはありません",
     "outcome": "結果",
     "task": "タスク",
-    "usedTitle": "{{name}}のタスク"
+    "usedTitle": "{{name}}のタスク",
+    "usedNote": "この期間に AI が動いたタスクです。作業中のタスクや、期間の後に終わったタスクも含みます。"
   },
   "outcome": {
     "none": "作業中",
@@ -215,7 +219,8 @@
       "checkBy": "最初の判定が NG だった項目を、作成したモデル・点検したモデル・読み込んだスキルごとに分けた割合です。10件未満は薄く表示します。",
       "skillModels": "同じモデルどうしで、スキルを使ったタスクと使わなかったタスクを比べます。モデルの違いによる差は混ざりません。",
       "skillChanges": "期間中にこのスキルが変わった記録と、その前後の結果です。行を開くと、変えた内容を見られます。",
-      "checkChanges": "期間中にこのチェックが変わった記録と、その前後の結果です。行を開くと、変えた内容を見られます。"
+      "checkChanges": "期間中にこのチェックが変わった記録と、その前後の結果です。行を開くと、変えた内容を見られます。",
+      "modelSpend": "期間中に起動した AI すべての合計です。受け入れ前のタスクの分も含みます。青が濃いほど金額が大きいことを表します。"
     },
     "infoLabel": "{{name}} の説明を開く",
     "layer": {
@@ -266,7 +271,7 @@
       "measurementRate": "トークンの記録率",
       "merged": "複数ターンが合流",
       "model": "モデル",
-      "modelSequences": "モデルの使用順",
+      "modelSequences": "モデルの使用順（多い順）",
       "modelUnrecorded": "モデル未記録",
       "multiple": "2回以上",
       "multipleNgThenOk": "NG 2回以上の後に OK",
@@ -285,16 +290,16 @@
       "otherTasksWaitMs": "ほかのタスクの対応中の待ち",
       "overlappingRuns": "NG の前から実行中",
       "recorded": "記録あり",
-      "regressed": "OK 後に NG",
+      "regressed": "OK の後にまた NG",
       "repeated": "2回以上 NG",
-      "replaced": "回答せず指示",
+      "replaced": "回答の代わりに新しい指示",
       "responseMedian": "回答時間の中央値",
       "retry": "再試行",
-      "revisedAgainRate": "再改版率",
+      "revisedAgainRate": "追加した版のうち、さらに改版した割合",
       "revisedMultiple": "複数回改版",
       "revisedOk": "改版後OK",
       "revisedOnce": "1回改版",
-      "revisionRate": "改版率",
+      "revisionRate": "改版した割合",
       "revisionsAddedAfterAcceptance": "受け入れ後に追加された成果物",
       "rolling7": "7日平均",
       "sameVersionOk": "同一版で再判定OK",
@@ -318,7 +323,7 @@
       "withdrawn": "取り下げ",
       "withoutChoiceOrCorrection": "質問も修正もなし",
       "withoutCorrection": "修正なし",
-      "withoutQuestionsOneSubmission": "質問なし・1回で受け入れ",
+      "withoutQuestionsOneSubmission": "承認の確認もなく、1回で受け入れ",
       "withoutVersions": "版の記録なし",
       "zero": "0回",
       "rollingAiMs": "1件の AI の作業時間（7日平均）",
@@ -335,8 +340,9 @@
       "afterAcceptance": "受け入れ後の差し戻し",
       "activeChecks": "有効なチェック",
       "withSubject": "対象版の記録あり",
-      "extraTokens": "追加トークン",
-      "extraTime": "追加の作業時間"
+      "extraTokens": "追加トークンの合計",
+      "extraTime": "追加の作業時間の合計",
+      "withoutHistory": "版の記録がなく数えないもの"
     },
     "noFirstViewed": "質問を開いた時刻は未記録のため、作成から回答までの時間を示しています。",
     "questionCorrection": {
@@ -371,11 +377,12 @@
       "checkChanges": "このチェックの変更",
       "checkTurns": "NG から OK までの流れ",
       "changesWaiting": "結果待ちの変更",
-      "changesCompared": "前後を比較した変更",
+      "changesCompared": "明確な差があった変更",
       "changeArrived": "選んだ変更",
       "sendBacks": "差し戻しの回数",
       "tokens": "1件のトークン",
-      "checkBy": "NG の内訳"
+      "checkBy": "NG の内訳",
+      "modelSpend": "モデル別の金額の内訳"
     },
     "runState": {
       "cancelled": "取消",
@@ -447,7 +454,9 @@
       "changeUnclear": "件数に対して差が小さく、良くなったとも悪くなったとも言えないもの。",
       "checkChange": "基準を厳しくしただけでも OK は減るため、良し悪しの色は付けません。",
       "perFinished": "その区間のトークン・実行時間・起動を、受け入れか中止で終わったタスクの数で割った値。10件未満は薄く表示します。",
-      "wastedShare": "現在、中止・確認待ち・保留のタスクで使ったトークンの割合。"
+      "wastedShare": "現在、中止・確認待ち・保留のタスクで使ったトークンの割合。",
+      "fix": "結果を残し、一部を直したもの。",
+      "redo": "作業をやり直し、結果を作り替えたもの。"
     }
   },
   "period": {
@@ -510,7 +519,7 @@
     "other": "AI が動いていない時間",
     "review": "確認待ち",
     "total": "総所要時間",
-    "you": "あなたの対応待ち"
+    "you": "あなたの対応待ち（離席中も含む）"
   },
   "unit": {
     "conversations_other": "件",
@@ -603,8 +612,8 @@
     "tokensPerTask": "トークン（1件平均）",
     "compareModels": "「モデル」タブで比べる",
     "last7": "直近7日",
-    "before7": "その前の7日",
-    "costMedian": "1件の金額（中央値）"
+    "costMedian": "1件の金額（中央値）",
+    "until7": "{{day}}までの7日"
   },
   "compare": {
     "role": {
@@ -622,14 +631,13 @@
     "quality": "質",
     "cost": "金額",
     "costOne": "1件の金額",
-    "relative": "金額（同規模比）",
+    "relative": "金額（同じ規模の仕事を1倍）",
     "base": "基準",
     "setBase": "基準にする",
     "tags": "比較の表示",
-    "own": "合計のうちこのモデル {{share}}",
+    "own": "合計金額のうち、このモデルが使った分 {{share}}",
     "makers": "作成モデル",
     "reviewers": "点検モデル",
-    "none": "条件に合うタスクはありません。",
     "verdicts": "判定",
     "recheckedNg": "再判定で NG",
     "verdictCost": "判定1回の金額",
@@ -638,8 +646,7 @@
     "costlyTasks": "金額の大きいタスク",
     "of_other": "{{count}}件",
     "afterRules_other": "規則変更（{{at}}）後 {{count}}件・{{share}}・{{cost}}",
-    "few_other": "10件未満のモデル {{count}}",
-    "outOf_other": "{{count}}件のうち {{part}}件",
+    "few_other": "10件未満のモデル {{count}}個",
     "filter": {
       "size": "仕事の規模",
       "since": "依頼した時期",
@@ -674,12 +681,13 @@
     "cheaper": "割安",
     "dearer": "割高",
     "unclear": "明確な差なし",
-    "baseNote_other": "{{count}}件を比較・基準: {{model}}"
+    "baseNote_other": "{{count}}件を比較・基準: {{model}}",
+    "checkOnly": "チェックを選んでいる間は、モデル規則の結果とモデル別の金額の内訳は表示しません。"
   },
   "rules": {
     "work": "仕事の種類",
     "runs": "起動",
-    "adopted": "そのまま採用",
+    "adopted": "修正なしで採用",
     "none": "規則なし",
     "order": "{{first}}（予備 {{others}}）",
     "join": "、",
@@ -704,7 +712,7 @@
     "share": "割合",
     "rework": "修正の金額",
     "weeks": "NG 率の推移",
-    "perInstruction": "指示ごとに数えて {{total}}件",
+    "perInstruction": "合計 {{total}}（同じ項目でも、指示ごとに1件と数えます）",
     "belowWhole": "ここから下には、絞り込みは反映されません。",
     "reasonsWhole": "絞り込みは反映されません。",
     "aspect": "修正した点",
@@ -727,7 +735,8 @@
     "compareReviewers": "「モデル」タブで点検モデルを比べる",
     "whole": "期間中のすべての判定（絞り込みなし）",
     "counted": "集計の対象",
-    "allNg": "すべての NG（絞り込みなし）"
+    "allNg": "すべての NG（絞り込みなし）",
+    "noLists": "絞り込み中は、数字からタスクの一覧を開けません。"
   },
   "changes": {
     "kind": {
@@ -737,9 +746,9 @@
       "skill": "スキル",
       "model-rule": "モデル規則"
     },
-    "edits_other": "連続 {{count}}回の変更",
+    "edits_other": "{{count}}回の変更をまとめて比較",
     "none": "この期間の変更はありません。",
-    "noneCompared": "比較できた変更はありません。",
+    "noneCompared": "明確な差があった変更はありません。",
     "what": "変更内容",
     "notRecorded": "変更内容の記録はありません。",
     "task": "変更したタスクを開く",
@@ -748,7 +757,7 @@
     "measure": {
       "first-check-ok": "初回 OK",
       "passed": "修正なし",
-      "request-adopted": "そのまま採用",
+      "request-adopted": "修正なしで採用",
       "automation-done": "完了した実行"
     },
     "difference": {
@@ -774,14 +783,21 @@
     },
     "notCounted": {
       "open": "結果待ち",
-      "straddled": "変更をまたいだ",
+      "straddled": "変更の前に始まり、後に終わった",
       "unknownVersion": "版が不明",
       "noResult": "結果の記録なし",
       "bypassed": "別の指定で実行"
     },
     "state": {
       "too-few": "件数不足で比較できない変更",
-      "not-comparable": "比較対象がない変更"
+      "not-comparable": "比較対象がない変更",
+      "unclear": "明確な差がない変更"
     }
+  },
+  "empty": {
+    "filtered": "この条件に合う記録はありません。",
+    "period": "この期間の記録はありません。",
+    "accepted": "この期間に受け入れたタスクはありません。",
+    "see": "{{period}}を見る"
   }
 }

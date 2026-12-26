@@ -544,8 +544,8 @@ const definitions = {
     list('kind', `Only settings of these kinds (${settingKindSchema.options.join(', ')})`),
     text('view', 'dates: list instead only which setting changed when, without the results, which is much lighter'),
     text('target', 'One setting, by its target.id or target.title'),
-    list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, compared before and after, ` +
-      'too few to compare, or with no other side to compare with. They come state by state in the order given, those that say the most first; ' +
+    list('state', `Only changes whose results stand so (${CHANGE_STATES.join(', ')}): still coming in, clearly different before and after, ` +
+      'compared with no clear difference, too few to compare, or with no other side to compare with. They come state by state in the order given; ' +
       'counts then gives how many there are of each state and kind'),
     text('change', 'Read one change by its ID, or by the ID of any of its edits. Takes no period, kind, target, state or view'),
     text('cursor', 'cursor from the previous page'), number('limit', 'Most changes (default 50) or, with --change, cases (default 100) per page, up to 100'),

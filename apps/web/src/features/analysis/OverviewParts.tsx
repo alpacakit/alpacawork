@@ -8,7 +8,7 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import type { Head } from "./contract";
-import { format, unitOf, type Kind } from "./format";
+import { duration, format, partOf, shareOf, unitOf, word, type Kind } from "./format";
 import { LINE, MarkRoom, OpenMark, PRESS_ROW } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
 import { BarChart, ChartGroup, ChartMarks, DayAxis, LineChart, Parts, Row, lineTop, useLineLabel, useScale, type DayList, type LineScale, type RowSay, type SettingMarks } from "./rows";
@@ -71,6 +71,25 @@ export function BlockTitle({ name, info, size = "small" }: { name: string; info?
 export const SubTitle = ({ className, children }: { className?: string; children: ReactNode }) =>
   <h4 className={cn("mb-1 text-base font-medium text-ink", className)}>{children}</h4>;
 
+/** What goes with a number, quieter than it: what it is of, or what else is counted. Where the room is short it takes the next line. */
+export const Aside = ({ children }: { children: ReactNode }) => <>{" "}<small className="text-xs font-normal whitespace-nowrap text-soft">{children}</small></>;
+
+/** A number that nothing was counted for: no value, and the count (none) that says why. */
+export const Uncounted = ({ kind = "tasks" }: { kind?: Kind }) => <>—<Aside>{format(kind, 0)}</Aside></>;
+
+/**
+ * Tokens and a time side by side, each by its name (トークン 19.4M・実行時間 30分), after how many times where that is
+ * more than one; one not on record is left out, and with none there is null. A line breaks between them only.
+ */
+export function amounts({ times = 1, tokens, ms, time = "usage.runMs" }: { times?: number; tokens: number | null; ms: number | null; time?: "usage.runMs" | "time.ai" }) {
+  const said = [times !== 1 && format("times", times), tokens !== null && `${word("usage.tokens")} ${format("tokens", tokens)}`, ms !== null && `${word(time)} ${duration(ms)}`].filter(each => each !== false);
+  return said.length ? said.map((each, at) => <span key={each} className="inline-block">{each}{at < said.length - 1 && <span className="whitespace-pre">{word("sep")}</span>}</span>) : null;
+}
+
+/** A share with what it is of: 89% 85/95件. `of`: said otherwise than as a count. */
+export const Rate = ({ part, whole, kind, of }: { part: number; whole: number; kind?: Kind; of?: string }) => whole
+  ? <><b className="font-medium whitespace-nowrap">{shareOf(part, whole)}</b><Aside>{of ?? partOf(part, whole, kind)}</Aside></> : <Uncounted kind={kind} />;
+
 /** A named number. A count that can open its tasks passes `open` even while it has none, so its row keeps one height. */
 export function Figure(props: { label: ReactNode; value: ReactNode; open?: () => void }) {
   const { label, value, open } = props;
@@ -89,10 +108,13 @@ export function Figure(props: { label: ReactNode; value: ReactNode; open?: () =>
 export type ChartSeries = {
   name: string; color: string; total: number; values: number[];
   selection?: DrilldownSelection;
-  label?: string;
+  /** What stands for the total beside the name, and what goes with it. */
+  label?: string; share?: string;
 };
 
-export type ChartLine = { name: string; color?: string; values: (number | null)[]; format: (value: number) => string };
+export type ChartLine = { name: string; color?: string; values: (number | null)[]; format: (value: number) => string;
+  /** Its last value stands on the page already, so it is not said again beside the chart (which names the line itself). */
+  told?: boolean };
 /** Lines read against each other: one chart of their own, on one scale (`top` where it is not theirs to set). */
 export type LineGroup = { scale: LineScale; top?: number; lines: ChartLine[] };
 
@@ -141,9 +163,9 @@ export function MetricTrend({ name, head, daily, series, lines = [], kind = "pla
       <BlockTitle name={name} info={info} />
       {headline}
       <Parts items={series.map(item => ({
-        color: item.color, name: item.name, value: item.label ?? format(kind, item.total),
+        color: item.color, name: item.name, value: item.label ?? format(kind, item.total), share: item.share,
         onOpen: item.selection && item.total ? () => open(item.selection!) : undefined,
-      }))} line={all.map(line => ({ name: line.name, color: line.color, value: written(line, line.values.at(-1)) }))} />
+      }))} line={all.filter(line => !line.told).map(line => ({ name: line.name, color: line.color, value: written(line, line.values.at(-1)) }))} />
       {children && <div className="mt-2">{children}</div>}
     </>}>
       {lines.map(({ scale: unit, top: given, lines: of }, index) => {
@@ -166,7 +188,7 @@ export function BarList({ items }: { items: { key: string; label: ReactNode; val
     const cells = <>
       <span className="text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">{label}</span>
       <span className="h-2.5"><i style={{ width: `${value / most * 100}%` }} className={cn("block h-full rounded-e-mark", color ?? colors.total)} /></span>
-      <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-medium whitespace-nowrap tabular-nums">{text}{open ? <OpenMark /> : <MarkRoom />}</span>
+      <span className="inline-flex items-baseline justify-end gap-0.5 text-end font-medium whitespace-nowrap tabular-nums"><span>{text}</span>{open ? <OpenMark /> : <MarkRoom />}</span>
     </>;
     const row = cn("col-span-full grid grid-cols-subgrid items-center gap-x-3", LINE);
     return <li key={key} className="col-span-full grid grid-cols-subgrid">{open

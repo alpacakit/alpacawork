@@ -38,7 +38,7 @@
     "model": "最常用的模型",
     "more": "其他​应用",
     "numbers": "显示的指标（最多 {{limit}} 项）",
-    "passed": "首次验收无修改指示",
+    "passed": "无需返工",
     "postCancel": "取消",
     "postClose": "知道了",
     "postCopied": "已将图片复制到剪贴板。请在 {{name}} 的发帖页面粘贴",
@@ -62,7 +62,10 @@
     "save": "保存",
     "saved": "已保存图片",
     "shareFailed": "无法分享",
-    "theme": "主题"
+    "theme": "主题",
+    "room_other": "还可选择 {{count}} 项。",
+    "full": "已达上限。要选择其他指标，请先取消一项。",
+    "noValue": "此期间没有数值的指标：{{names}}"
   },
   "cause": {
     "external": "外部因素",
@@ -154,7 +157,8 @@
     "empty": "没有任务",
     "outcome": "结果",
     "task": "任务",
-    "usedTitle": "{{name}} 的任务"
+    "usedTitle": "{{name}} 的任务",
+    "usedNote": "此期间 AI 处理过的任务，也包含进行中或在期间之后完成的任务。"
   },
   "outcome": {
     "none": "进行中",
@@ -198,10 +202,10 @@
       "revisions": "按首次验收时的版本统计已验收任务的交付物。没有版本记录的不计入。",
       "turns": "从你的指示到 AI 回复计为一个回合。多个回合共用的启动仅在启动当天计一次。",
       "activity": "当天验收或中止的任务数。无论选择哪个期间，都会显示所有有记录的日期。",
-      "cost": "按公开单价换算。检查自12月4日起单独记录，此前计入成员。",
+      "cost": "按公开单价换算。审查自12月4日起单独记录，此前计入成员。",
       "modelCost": "期间内启动的全部 AI 的合计，也包含尚未验收的任务。",
       "rules": "自当前规则生效以来，按规则所定模型启动的部分。展开该行还可查看请求中指定的模型。",
-      "models": "每个任务计入除检查外输出最多的模型。",
+      "models": "每个任务计入除审查外输出最多的模型。",
       "costlyFixes": "从首次 NG 到最后一次判定所花的金额。",
       "reasons": "修改或重做结果时记录的原因。一件可能有多个。",
       "ngNotes": "由给出 NG 的 AI 撰写。",
@@ -212,10 +216,11 @@
       "sendBacks": "追加部分为从首次退回到验收所使用的量。",
       "tokens": "已验收任务在验收前平均使用的令牌。",
       "waiting": "当前等待你确认或回答的任务，与所选期间无关。",
-      "checkBy": "首次判定为 NG 的项目占比，按制作模型、检查模型或读取的技能划分。少于10件时淡色显示。",
+      "checkBy": "首次判定为 NG 的项目占比，按制作模型、审查模型或读取的技能划分。少于10件时淡色显示。",
       "skillModels": "在同一模型内比较使用与未使用该技能的任务，不混入模型之间的差异。",
       "skillChanges": "期间内此技能的变更及其前后结果。展开该行可查看变更内容。",
-      "checkChanges": "期间内此检查的变更及其前后结果。展开该行可查看变更内容。"
+      "checkChanges": "期间内此检查的变更及其前后结果。展开该行可查看变更内容。",
+      "modelSpend": "期间内启动的全部 AI 的合计，也包含尚未验收的任务。蓝色越深表示金额越大。"
     },
     "infoLabel": "打开{{name}}的说明",
     "layer": {
@@ -256,7 +261,7 @@
       "importedTimingUnknown": "版本记录时间不明",
       "importedWithoutHistory": "验收前无版本历史",
       "initialOnly": "仅初版",
-      "laterInTask": "同任务后续运行",
+      "laterInTask": "同一任务的后续运行",
       "laterTokens": "后续工作",
       "launches": "启动",
       "live": "运行中",
@@ -266,7 +271,7 @@
       "measurementRate": "令牌记录率",
       "merged": "多回合合并",
       "model": "模型",
-      "modelSequences": "模型使用顺序",
+      "modelSequences": "模型使用顺序（由多到少）",
       "modelUnrecorded": "未记录模型",
       "multiple": "2次及以上",
       "multipleNgThenOk": "NG 2次及以上后 OK",
@@ -285,16 +290,16 @@
       "otherTasksWaitMs": "你处理其他任务期间的等待",
       "overlappingRuns": "NG 之前已在运行",
       "recorded": "有记录",
-      "regressed": "OK 后 NG",
+      "regressed": "OK 后再次 NG",
       "repeated": "NG 2次及以上",
-      "replaced": "以指示代替回答",
+      "replaced": "以新指示代替回答",
       "responseMedian": "回答时间中位数",
       "retry": "重试",
-      "revisedAgainRate": "再修订率",
+      "revisedAgainRate": "新增版本中再次修订的比例",
       "revisedMultiple": "多次修订",
       "revisedOk": "修订后通过",
       "revisedOnce": "修订1次",
-      "revisionRate": "修订率",
+      "revisionRate": "修订的比例",
       "revisionsAddedAfterAcceptance": "验收后新增的交付物",
       "rolling7": "7日平均",
       "sameVersionOk": "同版本复检通过",
@@ -318,7 +323,7 @@
       "withdrawn": "已撤回",
       "withoutChoiceOrCorrection": "无提问、无修改",
       "withoutCorrection": "无修改",
-      "withoutQuestionsOneSubmission": "无提问、一次验收",
+      "withoutQuestionsOneSubmission": "没有任何提问，一次验收",
       "withoutVersions": "无版本记录",
       "zero": "0次",
       "rollingAiMs": "单任务 AI 工作时间（7日平均）",
@@ -335,8 +340,9 @@
       "afterAcceptance": "验收后退回",
       "activeChecks": "有效检查",
       "withSubject": "已记录目标版本",
-      "extraTokens": "追加令牌",
-      "extraTime": "追加 AI 工作时间"
+      "extraTokens": "追加令牌合计",
+      "extraTime": "追加 AI 工作时间合计",
+      "withoutHistory": "因无版本记录而不计入"
     },
     "noFirstViewed": "未记录打开提问的时间，因此回答时间按从创建提问到回答计算。",
     "questionCorrection": {
@@ -360,7 +366,7 @@
       "modelCost": "按模型的金额",
       "rules": "当前模型规则的结果",
       "models": "模型比较",
-      "reviewers": "检查模型比较",
+      "reviewers": "审查模型比较",
       "skillUse": "使用与未使用时",
       "skillModels": "按制作模型",
       "skillChanges": "此技能的变更",
@@ -371,11 +377,12 @@
       "checkChanges": "此检查的变更",
       "checkTurns": "从 NG 到 OK 的过程",
       "changesWaiting": "等待结果的变更",
-      "changesCompared": "已对比前后的变更",
+      "changesCompared": "有明确差异的变更",
       "changeArrived": "所选变更",
       "sendBacks": "退回次数",
       "tokens": "单任务令牌",
-      "checkBy": "NG 的构成"
+      "checkBy": "NG 的构成",
+      "modelSpend": "按模型的金额明细"
     },
     "runState": {
       "cancelled": "已取消",
@@ -420,7 +427,7 @@
       "costMedian": "按金额排序后居中的值，不易受个别高额任务影响。",
       "owner": "负责该任务的 AI。",
       "worker": "受负责人委托工作的 AI。",
-      "reviewer": "检查结果的 AI。",
+      "reviewer": "审查结果的 AI。",
       "aiMsAverage": "每个已验收任务中 AI 运行时间的平均值。",
       "aiMsTotal": "AI 运行的时间。",
       "thisTaskWaitMs": "等待你确认或回答的时间。不含你离开（30分钟以上无操作）及处理其他任务的时间。",
@@ -435,7 +442,7 @@
       "costOne": "单任务中位数，包含该任务的全部 AI。",
       "costRun": "该 AI 单次启动的中位数。",
       "tags": "与基准模型比较的结果，展开某行可更换基准。没有标签表示没有明确差异，并不代表相同。少于10件不比较。",
-      "adopted": "发出请求的 AI 未经修改或重做就使用回复的比例。检查不显示，因为收到结果并不能说明检查正确。",
+      "adopted": "发出请求的 AI 未经修改或重做就使用回复的比例。审查不显示，因为收到结果并不能说明审查正确。",
       "named": "在请求中指定模型的启动。工作难度不同，不宜直接比较。",
       "recheckedNg": "其 OK 中再次判定后变为 NG 的比例，也包含重做之后的 NG。多数 OK 不会再次判定。",
       "used": "有记录表明制作 AI 读取过该技能的任务。选择检查时，仅计入首次判定之前的读取。",
@@ -447,7 +454,9 @@
       "changeUnclear": "相对件数差异过小，无法判断变好还是变差。",
       "checkChange": "仅仅变严也会使 OK 减少，因此不标优劣颜色。",
       "perFinished": "该区间的令牌、运行时间或启动数除以其间验收或中止的任务数。少于10件时淡色显示。",
-      "wastedShare": "目前处于中止、待验收或搁置的任务所用令牌的比例。"
+      "wastedShare": "目前处于中止、待验收或搁置的任务所用令牌的比例。",
+      "fix": "保留结果并修改了一部分。",
+      "redo": "重新进行工作并替换了结果。"
     }
   },
   "period": {
@@ -510,7 +519,7 @@
     "other": "AI 未工作",
     "review": "等待确认",
     "total": "耗时合计",
-    "you": "等待你的处理"
+    "you": "等待你的处理（含离开）"
   },
   "unit": {
     "conversations_other": "个",
@@ -603,14 +612,14 @@
     "tokensPerTask": "令牌（单任务平均）",
     "compareModels": "在“模型”标签页比较",
     "last7": "最近7天",
-    "before7": "再前7天",
-    "costMedian": "单任务金额（中位数）"
+    "costMedian": "单任务金额（中位数）",
+    "until7": "截至{{day}}的7天"
   },
   "compare": {
     "role": {
       "owner": "负责人",
       "worker": "成员",
-      "reviewer": "检查者"
+      "reviewer": "审查者"
     },
     "total": "合计",
     "any": "全部",
@@ -622,14 +631,13 @@
     "quality": "质量",
     "cost": "金额",
     "costOne": "单任务金额",
-    "relative": "金额（同规模比）",
+    "relative": "金额（同规模工作为1倍）",
     "base": "基准",
     "setBase": "设为基准",
     "tags": "比较标签",
-    "own": "其中该模型自身 {{share}}",
+    "own": "合计金额中该模型自身使用的部分 {{share}}",
     "makers": "制作模型",
-    "reviewers": "检查模型",
-    "none": "没有符合条件的任务。",
+    "reviewers": "审查模型",
     "verdicts": "判定",
     "recheckedNg": "复查为 NG",
     "verdictCost": "单次判定金额",
@@ -639,7 +647,6 @@
     "of_other": "{{count}} 件",
     "afterRules_other": "规则变更（{{at}}）后 {{count}} 件・{{share}}・{{cost}}",
     "few_other": "少于10件的模型 {{count}} 个",
-    "outOf_other": "{{count}} 件中的 {{part}} 件",
     "filter": {
       "size": "工作规模",
       "since": "请求时期",
@@ -674,12 +681,13 @@
     "cheaper": "较便宜",
     "dearer": "较贵",
     "unclear": "无明确差异",
-    "baseNote_other": "比较 {{count}} 件・基准：{{model}}"
+    "baseNote_other": "比较 {{count}} 件・基准：{{model}}",
+    "checkOnly": "选择检查时，不显示模型规则的结果和按模型的金额明细。"
   },
   "rules": {
     "work": "工作种类",
     "runs": "启动",
-    "adopted": "直接采用",
+    "adopted": "无修改直接采用",
     "none": "无规则",
     "order": "{{first}}（备用 {{others}}）",
     "join": "、",
@@ -704,7 +712,7 @@
     "share": "比例",
     "rework": "修改金额",
     "weeks": "每周 NG 率",
-    "perInstruction": "按指示计数：{{total}} 项",
+    "perInstruction": "合计 {{total}}（同一项目按每次指示各计一项）",
     "belowWhole": "以下内容不受筛选影响。",
     "reasonsWhole": "不受筛选影响。",
     "aspect": "修改之处",
@@ -720,14 +728,15 @@
     "allNotes": "全部",
     "firstNotes": "仅首次",
     "maker": "制作 {{model}}",
-    "reviewer": "检查 {{model}}",
+    "reviewer": "审查 {{model}}",
     "noNote": "无说明",
     "noNg": "没有 NG。",
     "compareMakers": "在“模型”标签页比较制作模型",
-    "compareReviewers": "在“模型”标签页比较检查模型",
+    "compareReviewers": "在“模型”标签页比较审查模型",
     "whole": "期间内的全部判定（不筛选）",
     "counted": "统计对象",
-    "allNg": "全部 NG（不筛选）"
+    "allNg": "全部 NG（不筛选）",
+    "noLists": "筛选期间无法从数字打开任务列表。"
   },
   "changes": {
     "kind": {
@@ -737,9 +746,9 @@
       "skill": "技能",
       "model-rule": "模型规则"
     },
-    "edits_other": "连续变更 {{count}} 次",
+    "edits_other": "将 {{count}} 次变更合并比较",
     "none": "此期间没有变更。",
-    "noneCompared": "没有可比较的变更。",
+    "noneCompared": "没有产生明确差异的变更。",
     "what": "变更内容",
     "notRecorded": "没有变更内容的记录。",
     "task": "打开进行变更的任务",
@@ -748,7 +757,7 @@
     "measure": {
       "first-check-ok": "首次 OK",
       "passed": "无修改",
-      "request-adopted": "直接采用",
+      "request-adopted": "无修改直接采用",
       "automation-done": "完成的执行"
     },
     "difference": {
@@ -774,14 +783,21 @@
     },
     "notCounted": {
       "open": "等待结果",
-      "straddled": "跨越变更",
+      "straddled": "变更前开始、变更后结束",
       "unknownVersion": "版本不明",
       "noResult": "无结果记录",
       "bypassed": "以其他指定运行"
     },
     "state": {
       "too-few": "件数不足无法比较的变更",
-      "not-comparable": "没有比较对象的变更"
+      "not-comparable": "没有比较对象的变更",
+      "unclear": "无明确差异的变更"
     }
+  },
+  "empty": {
+    "filtered": "没有符合这些条件的记录。",
+    "period": "此期间没有记录。",
+    "accepted": "此期间没有验收的任务。",
+    "see": "查看{{period}}"
   }
 }
