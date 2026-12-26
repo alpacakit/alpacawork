@@ -358,6 +358,21 @@ export function run() { return { summary: ${JSON.stringify(summary)} }; }
     const refused = await f.post('enable', { automation: draft.id, expectedHash: waiting.hash, reason }, asRun);
     assert.equal(refused.status, 403);
     assert.match(await refused.text(), /Only a person enables a new version/);
+
+    const reader = await act('new', { under: f.project, name: 'Conversation reader', reason, files: [{ path: 'main.ts', source: `
+export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 10 }, uses: { coordinator: true } })};
+/** Report the conversation when it can be read. */
+export async function run(_event, context) {
+  return { summary: await context.coordinator.getContext().then(() => 'read', () => 'refused') };
+}
+` }] });
+    const { preview } = await f.json(f.post('preview', { automation: reader.id, run: true }, asRun));
+    const test = { automation: reader.id, previewHash: preview.hash };
+    const leaked = await f.post('try', test, asRun);
+    assert.equal(leaked.status, 403, 'a Run cannot read the conversation through a version no person approved');
+    assert.match(await leaked.text(), /Only a person tests a new version/);
+    const byPerson = await f.json(f.post('try', test));
+    assert.equal((await f.finished(reader.id, byPerson.run.number)).run.summary, 'read');
   } finally { await f.close(); }
 });
 

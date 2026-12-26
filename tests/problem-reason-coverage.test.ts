@@ -96,6 +96,8 @@ const notForPeople: { file: string; why: string; messages: string[] }[] = [
     messages: [`'A test check needs --command. Other checks have no test command.'`] },
   { file: 'apps/backend/src/automations/bundle-store.ts', why: 'A person is never refused.',
     messages: [`'Only a person enables a new version of this automation: its edit approval is manual'`] },
+  { file: 'apps/backend/src/automations/bundle-commands.ts', why: 'A person is never refused.',
+    messages: [`"Only a person tests a new version that reads the coordinator's conversation: its edit approval is manual"`] },
   { file: 'packages/core/src/platform/windows-service.ts', why: 'Services are installed from a terminal.',
     messages: [`'Task Scheduler needs absolute launcher paths without quotes, percent signs, exclamation marks or control characters'`] },
   { file: 'packages/raw/src/control-document.ts', why: 'Only `task` commands write the analysis subject.',

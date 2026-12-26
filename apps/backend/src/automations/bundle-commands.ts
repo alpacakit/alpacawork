@@ -30,7 +30,7 @@ import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.j
 import {
   automationLocalDay, bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
   bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
-  editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
+  editableBundleAutomation, latestAwaitsPerson, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
   resolveAutomationEditApproval, runnableConfig, saveBundleAutomation,
   setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
@@ -374,6 +374,9 @@ export const bundleCommands = {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted', undefined,
         { reason: { kind: 'automation_does_not_exist' } });
       const version = bundleRunnableVersion(db, root, automation.uuid, automation.latest);
+      // Its report would hand the person's conversation to the caller before a person approved the version.
+      if (version.config.uses?.coordinator && caller(context).kind !== 'human' && latestAwaitsPerson(db, automation))
+        throw new Problem(PROBLEM_CODE.forbidden, "Only a person tests a new version that reads the coordinator's conversation: its edit approval is manual");
       const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });

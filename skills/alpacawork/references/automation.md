@@ -6,7 +6,7 @@ How to create, edit, test and run an automation, and what each role can do:
 - **Owner and member**: the same for automations of their own project, except deleting, renaming, restoring an earlier version, creating a hook and stopping a run, which the coordinator does. In a task that an automation created, they only read and preview; anything else is refused.
 - **Only a person**:
   - Register a destination. The screen's coordinator can too, when the user sent it the URL (step 2 below).
-  - Enable a version other than the one enabled last, while the automation's edit approval is `manual` (`automation.editApproval.effective`).
+  - While the automation's edit approval is `manual` (`automation.editApproval.effective`), enable a version other than the one enabled last, or test such a version when it declares `uses.coordinator`.
 
 When something asked for is beyond your role, tell the requester who can do it.
 
@@ -30,7 +30,7 @@ When something asked for is beyond your role, tell the requester who can do it.
    - Check `automation.editStatus` in the response to see whether the saved version was `applied` or is `awaiting`, with the reason: `manual` (a person has to enable it, also when the automation is off), `not_running` (the automation is off) or `unapplied` (usually a missing destination). `missingDestinations` stays until the person registers the destination.
    - For incoming HTTP on a `signal` automation, the coordinator creates its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
 5. Turn it on (its latest saved version) or off only when the request asks for it: `alpacawork automation enable --automation <id> --expected-hash <hash> --reason "<why>"` or `alpacawork automation disable --automation <id> --reason "<why>"`. Enabling is refused while a destination is missing.
-6. Briefly say what the automation does, whether it is on, and its ID (`A<number>`) and name. When it is still off, offer to test it (["Test an automation"](#test-an-automation)) or turn it on; when only a person can turn it on, ask them to. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
+6. Briefly say what the automation does, whether it is on, after an edit whether the new version is already running (`automation.editStatus`), and its ID (`A<number>`) and name. When it is still off, offer to test it (["Test an automation"](#test-an-automation)) or turn it on; when only a person can turn it on, ask them to. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
 
 ## Preview an automation
 
@@ -47,7 +47,7 @@ A test run (`automation try`) uses the latest saved version, including a draft a
 1. Read what the automation does: `alpacawork automation get --automation <id>`, in `automation.latest`.
    - `docs` describes it.
    - `missingDestinations` names destinations that are not registered. A test is refused until they are, so tell the requester the names and how to register them (["Create or edit an automation"](#create-or-edit-an-automation), step 2) and stop here.
-   - `outsideEffects` lists the ways its program can act outside its context (network, files, processes). A preview does not hold these back, so when the list is not empty, do step 3 from `docs` before you preview.
+   - `outsideEffects` lists the ways its program can act outside its context (network, files, processes). A preview does not hold these back. When the list is not empty, first tell the requester what they will do, as step 3 says, going by `docs`; then preview.
 2. Preview it with `--run` (["Preview an automation"](#preview-an-automation)). The test acts on the task or data of the event you preview. When no recent event matches and you cannot write one, or the condition declines every event that suits, tell the requester.
 3. Write in the conversation what the run will create, send and call, then go on without waiting for a reply. If any of it is beyond what the request and `docs` lead the requester to expect, get an answer first; a member returns it to its owner.
 4. Start the test when `preview.outcome.state` is `done`: `alpacawork automation try --automation <id> --preview-hash <preview.hash>`. With any other state it is refused; tell the requester that state, and `preview.outcome.error` when there is one.

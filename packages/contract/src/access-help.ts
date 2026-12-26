@@ -328,6 +328,8 @@ export function accessHelp(command: string): string {
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
   if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
     lines.push('  A Run reads automations and runs only in its own project.');
+  if (['automation.new', 'automation.save', 'automation.enable', 'automation.disable', 'automation.try', 'automation run.now', 'automation.signal'].includes(command))
+    lines.push('  A Run of a task that an automation created is refused.');
   if (command === 'settings.get') lines.push('  A Run reads only the workspace-wide values and its own project\'s.');
   if (command.startsWith('analysis.') && command !== 'analysis.rebuild') lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');

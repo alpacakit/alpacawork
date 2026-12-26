@@ -46,6 +46,7 @@
 
 `automation try` の条件とエラーは次のとおりです。
 
+- 「新しい版の確認」が `manual`（確認する）のとき、最後に有効にした版以外で `uses.coordinator: true` を宣言した版は、人だけがテストできます（ほかは `forbidden`）。
 - 最新版に対する 7 日以内のプレビューで、完了かつ `condition` を通過したものが必要です（`run: false` で止まったプレビューや未完了のプレビューは `conflict`）。
 - `--event` と `--event-file` を両方渡すと入力エラー（`invalid_input`）になります。
 - 片方を再指定した場合、候補が見つからなければ `not_found`、イベントの種類が `config.on.event` と違えば `invalid_input` になります。

@@ -705,7 +705,8 @@ const definitions = {
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
     { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema),
       help: help('The test run acts for real: it can create and request tasks, send to destinations and call AI. ' +
-        'Pass the preview.hash from automation preview --automation <id>, then read the outcome with automation run get.') }),
+        'Pass the preview.hash from automation preview --automation <id>, then read the outcome with automation run get. ' +
+        'When the edit approval is manual, only a person tests a new version that declares uses.coordinator.') }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
     [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,

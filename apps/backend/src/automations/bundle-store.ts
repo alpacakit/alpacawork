@@ -637,6 +637,11 @@ export function bundleVersionEnableRefusal(db: DatabaseSync, root: string, autom
   return bundleEnableRefusal(db, root, automation, bundleVersion(db, automation.uuid, digest), now);
 }
 
+/** Whether the latest version waits for a person's approval: under manual edit approval, any version but the one enabled last. */
+export function latestAwaitsPerson(db: DatabaseSync, automation: BundleAutomation): boolean {
+  return resolveAutomationEditApproval(db, automation).effective === 'manual' && lastEnabledVersion(db, automation.uuid) !== automation.latest;
+}
+
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
   { kind: 'enabled'; approvedBy?: 'auto' } | { kind: 'disabled'; disabledReason?: string } | { kind: 'deleted' }
   | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, reason: AutomationChangeReason,
@@ -648,8 +653,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       const version = bundleVersion(db, automation.uuid, automation.latest);
       const refusal = bundleEnableRefusal(db, root, automation, version, now);
       if (refusal) throw refusal;
-      if ((actor.kind === 'main' || actor.kind === 'placement') && resolveAutomationEditApproval(db, automation).effective === 'manual'
-        && lastEnabledVersion(db, automation.uuid) !== automation.latest)
+      if ((actor.kind === 'main' || actor.kind === 'placement') && latestAwaitsPerson(db, automation))
         throw new Problem(PROBLEM_CODE.forbidden, 'Only a person enables a new version of this automation: its edit approval is manual');
       if (command.approvedBy === 'auto') {
         acknowledgement = { source: 'auto' };
