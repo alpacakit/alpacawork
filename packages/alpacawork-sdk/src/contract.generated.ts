@@ -933,17 +933,6 @@ export type AutomationRun = {
   activationRevision: number | null;
   /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
-  /** Who started a test run or a run now, or null when the trigger started the run or it was not recorded. */
-  startedBy:
-    | {
-        /** Who started the run: the user, or the coordinator the user asked. */
-        kind: "user" | "coordinator";
-        /** The words of the user the coordinator recorded, or null if none. */
-        quote: string | null;
-        /** Request ID of the screen message the coordinator acted on, or null if none. */
-        sourceRequest: string | null;
-      }
-    | null;
   /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
   mode: "live" | "trial";
   /** Current lifecycle state of this run. */
@@ -4186,7 +4175,6 @@ export const automationShapes = {
       "digest",
       "activationRevision",
       "event",
-      "startedBy",
       "mode",
       "state",
       "phase",
@@ -4231,53 +4219,6 @@ export const automationShapes = {
       },
       "event": {
         "ref": "AutomationEventReference"
-      },
-      "startedBy": {
-        "type": "union",
-        "options": [
-          {
-            "type": "object",
-            "required": [
-              "kind",
-              "quote",
-              "sourceRequest"
-            ],
-            "properties": {
-              "kind": {
-                "type": "enum",
-                "values": [
-                  "user",
-                  "coordinator"
-                ]
-              },
-              "quote": {
-                "type": "union",
-                "options": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "sourceRequest": {
-                "type": "union",
-                "options": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "type": "null"
-          }
-        ]
       },
       "mode": {
         "type": "enum",

@@ -38,7 +38,7 @@ import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
 import { chooseAutomationResults, readAutomationResults } from './results.js';
-import { receiveSignal, recordTriggerReceipt, signalTarget } from './signals.js';
+import { receiveSignal, recordTriggerReceipt, startTarget } from './signals.js';
 
 const bodyLimit = 4 * 1024 * 1024;
 type AutomationCommands = Extract<import('@alpacawork/contract/commands').CommandName, `automation/${string}`>;
@@ -354,7 +354,7 @@ export const bundleCommands = {
     },
   },
   'automation/try': {
-    act: input => ({ action: { name: 'automation.try' }, task: null, quote: input.quote }), limit: bodyLimit,
+    act: (input, context) => ({ action: { name: 'automation.try' }, task: startTarget(context.db, input.automation, context.caller, 'automation.try') }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted', undefined,
         { reason: { kind: 'automation_does_not_exist' } });
@@ -390,13 +390,13 @@ export const bundleCommands = {
             { reason: { kind: 'automation_preview_outdated' } });
         }
       }
-      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot, actor(context));
+      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot);
       return input.receipt === 'start' ? { number: admitted.number }
         : { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },
   'automation/run/now': {
-    act: input => ({ action: { name: 'automation.run.now' }, task: null, quote: input.quote }), limit: bodyLimit,
+    act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it', undefined,
         { reason: { kind: 'automation_not_enabled' } });
@@ -404,7 +404,7 @@ export const bundleCommands = {
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
         { reason: { kind: 'automation_event_required' } });
-      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now), null, actor(context));
+      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now));
       return { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },
@@ -520,7 +520,7 @@ export const bundleCommands = {
   },
   'automation/signal': {
     automationIngress: ({ automation }) => automation,
-    act: (input, context) => ({ action: { name: 'automation.signal' }, task: signalTarget(context.db, input.automation, context.caller) }),
+    act: (input, context) => ({ action: { name: 'automation.signal' }, task: startTarget(context.db, input.automation, context.caller, 'automation.signal') }),
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now, opId) =>
       receiveSignal(db, automation, input, caller(context), opId, now)),
     limit: bodyLimit,

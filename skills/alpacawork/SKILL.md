@@ -81,6 +81,7 @@ Read the file for your role, and the others according to the situation.
 | Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet get`, `snippet set`, `snippet delete` |
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
 | Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
+| Test an automation (a test run really creates tasks, sends and calls AI) | `automation preview --run`, then `automation try` |
 | Declare, version, inspect, update, drop or export task deliverables | `deliverable declare`, `deliverable add`, `deliverable get`, `deliverable update`, `deliverable drop`, `deliverable export` |
 
 ## Projects and fields

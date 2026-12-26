@@ -183,8 +183,7 @@ export const ACTIONS = {
   'automation.run.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.run.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.preview': { grants: [['run'], ['user']], whileHeld: true },
-  /** A test run and a run now act for real: the user, or the coordinator the user asked. Never a Run or an automation's AI. */
-  'automation.try': { grants: [['user']] },
+  'automation.try': { grants: [['run', 'same_project'], ['user']] },
   'automation.new': { grants: [['user']] },
   'automation.enable': { grants: [['human']] },
   /** Who decides whether one automation's saved edits need a person: only a person, never an edit's author or the coordinator. */

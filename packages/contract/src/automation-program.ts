@@ -10,7 +10,7 @@ import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
 import { QUESTION_KINDS } from './task-schema.js';
-import { digestSchema, projectIdSchema, quoteTextSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonInput, jsonRecord, jsonValue } from './json-value.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
@@ -1457,11 +1457,6 @@ export const automationProgramRunSchema = z.strictObject({
   digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
   activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
   event: automationEventReferenceSchema,
-  startedBy: z.strictObject({
-    kind: z.enum(['user', 'coordinator']).describe('Who started the run: the user, or the coordinator the user asked.'),
-    quote: z.string().nullable().describe('The words of the user the coordinator recorded, or null if none.'),
-    sourceRequest: z.string().nullable().describe('Request ID of the screen message the coordinator acted on, or null if none.'),
-  }).nullable().describe('Who started a test run or a run now, or null when the trigger started the run or it was not recorded.'),
   mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
   state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
   phase: z.enum(['condition','run','stopping']).nullable()
@@ -1510,8 +1505,8 @@ const runListExtras = {
   tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by this run.'),
   httpStatus: z.number().nullable().describe('HTTP status from a destination operation recorded as failed in this run, or null if none.'),
 };
-export const automationRunSummarySchema = automationProgramRunSchema.omit({ startedBy: true, report: true, output: true, operations: true })
-  .extend(runListExtras).describe('One row of automation run list: a run without who started it, its report, operations and output.');
+export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
+  .extend(runListExtras).describe('One row of automation run list: a run without its report, operations and output.');
 export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
 const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: true, at: true, lastAt: true, httpStatus: true })
   .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true }).describe('Task involved in the run.')).describe('Tasks involved in the last run.') })
@@ -1699,8 +1694,6 @@ const expected = selection.extend({ expectedHash: digestSchema });
 const changeReason = changeReasonInputSchema.describe('Why this setting is changed. Required for AI and program callers.');
 const versionReference = selection.extend({ version: digestSchema });
 const sourceRequest = text(256).optional();
-/** The user's words a coordinator starts a run on. */
-const startedByInput = { quote: quoteTextSchema.optional(), sourceRequest };
 const optionalEvent = automationProgramEventInput.shape;
 const eventChoice = <T extends z.ZodRawShape>(shape: T) => z.strictObject({ ...optionalEvent, ...shape })
   .refine(input => !('event' in input && input.event !== undefined && 'syntheticEvent' in input && input.syntheticEvent !== undefined),
@@ -1757,8 +1750,8 @@ export const automationProgramInputs = {
       ? !!value.automation && !!value.version && value.under === undefined && value.files === undefined && value.run === undefined
       : value.version === undefined && (value.automation ? value.under === undefined : !!value.files),
     'Choose an automation or provide files. A trial requires the saved version.'),
-  try: eventChoice({ ...selection.shape, ...startedByInput, previewHash: digestSchema, receipt: z.literal('start').optional() }),
-  runNow: eventChoice({ ...selection.shape, ...startedByInput }),
+  try: eventChoice({ ...selection.shape, previewHash: digestSchema, receipt: z.literal('start').optional() }),
+  runNow: eventChoice(selection.shape),
   destination: z.strictObject({ under: project, name,
     url: text(AUTOMATION_DESTINATION_MAX_CHARS).optional(), header: text(AUTOMATION_DESTINATION_MAX_CHARS).optional(),
     signingKey: text(128).optional(), sourceRequest }).refine(value => (value.url === undefined) !== (value.sourceRequest === undefined),

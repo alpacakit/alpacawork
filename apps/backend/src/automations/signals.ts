@@ -99,11 +99,12 @@ export function canonicalTriggerJson(value: AutomationSignalData[string]): strin
   return JSON.stringify(value);
 }
 
-export function signalTarget(db: DatabaseSync, id: string, caller: Caller): string | null {
+/** What a Run may start: an automation of its own project, unless an automation created its Task (that could loop). */
+export function startTarget(db: DatabaseSync, id: string, caller: Caller, action: 'automation.signal' | 'automation.try'): string | null {
   const { project } = readBundleAutomation(db, id);
   if (caller.kind === 'run' && taskOrigin(readTask(db, caller.taskId, 'none').meta.log))
-    throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot send a signal',
-      { action: 'automation.signal' });
+    throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot start an automation',
+      { action });
   return project;
 }
 

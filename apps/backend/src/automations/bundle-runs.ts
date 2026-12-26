@@ -4,7 +4,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { problemSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
-import { effectiveTaskState, type TaskActor, type TaskBaseState } from '@alpacawork/raw';
+import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import { addAutomationStats, touch } from '@alpacawork/db';
 import { systemChangeReason } from '../control/change-history-record.js';
 import { readFilePublication } from '../control/file-journal.js';
@@ -189,12 +189,11 @@ export function runProject(db: DatabaseSync, automation: BundleAutomation, event
 }
 
 export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
-  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null, startedBy: TaskActor | null = null) {
+  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null) {
   const number = nextRunNumber(db, automation), at = now.toISOString();
-  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id,started_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
-    mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event),
-    startedBy && JSON.stringify(startedBy))!;
+  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
     const settled = settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
@@ -263,8 +262,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   failRunningOperations(db, key);
   const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
-  // A run someone started by hand keeps its own row, so whoever asked can read it by its number.
-  const day = outcome.state === 'skipped' && live && !wroteFolder && row.started_by === null
+  const day = outcome.state === 'skipped' && live && !wroteFolder
     ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
   if (live && automation.activationEpoch === row.activation_epoch) {
     for (const phase of [...(outcome.resolveCondition ? ['condition'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
@@ -430,7 +428,7 @@ export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomati
   const row = bundleRunRow(db, { uuid: automation.uuid, number: admitted.number });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
     { reason: { kind: 'automation_run_does_not_exist' } });
-  return automationProgramRunSchema.parse({ ...runFields(row), startedBy: runStarter(row), report: null, operations: [], output: [] });
+  return automationProgramRunSchema.parse({ ...runFields(row), report: null, operations: [], output: [] });
 }
 
 /** What a run, a preview and a list say started it. Only the events of tasks carry an action. */
@@ -450,17 +448,9 @@ function runFields(row: DbRow) {
   };
 }
 
-/** Who started a run by hand, from the actor saved with it. */
-function runStarter(row: DbRow): AutomationProgramRun['startedBy'] {
-  const by = json<TaskActor | null>(row.started_by, null);
-  if (!by) return null;
-  return by.kind === 'main' ? { kind: 'coordinator', quote: by.quote ?? null, sourceRequest: by.message ?? null }
-    : { kind: 'user', quote: null, sourceRequest: null };
-}
-
 function bundleRunView(db: DatabaseSync, key: RunKey, row: DbRow): AutomationProgramRun {
   const data = db.prepare('SELECT report,output FROM automation_run_data WHERE automation_id=? AND run_number=?').get(key.uuid, key.number);
-  return automationProgramRunSchema.parse({ ...runFields(row), startedBy: runStarter(row), report: text(data?.report),
+  return automationProgramRunSchema.parse({ ...runFields(row), report: text(data?.report),
     operations: operationViews(db, key), output: json(data?.output, []) });
 }
 

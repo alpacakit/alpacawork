@@ -185,10 +185,10 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone })),
   ...(['automation.destination.list', 'automation.input'] as const)
     .map(act => ({ act, action: { name: act }, task: project, allow: everyone.filter(who => who !== 'foreign') })),
-  { act: 'automation.signal', action: { name: 'automation.signal' }, task: project,
-    allow: everyone.filter(who => who !== 'foreign' && who !== 'heldParent') },
+  ...(['automation.signal', 'automation.try'] as const).map(act => ({ act, action: { name: act }, task: project,
+    allow: everyone.filter(who => who !== 'foreign' && who !== 'heldParent') })),
   ...(['automation.save', 'automation.rename', 'automation.new', 'automation.disable', 'automation.restore',
-    'automation.delete', 'automation.hook.new', 'automation.run.stop', 'automation.try', 'automation.run.now'] as const)
+    'automation.delete', 'automation.hook.new', 'automation.run.stop', 'automation.run.now'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
   ...(['sdk.write', 'automation.enable', 'automation.approval.set', 'automation.destination.set',
     'automation.hook.rotate', 'automation.hook.delete', 'automation.hook.get'] as const)

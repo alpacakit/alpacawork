@@ -637,67 +637,6 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(taskCount(), Number(before) + 1);
   });
 
-test('the coordinator starts a test run and a run now, and the run keeps the words it acted on', async t => {
-  const f = await fixture(t);
-  const signal = await f.enable(await f.create('Started by hand', summaryBundle({ ...schedule, on: { event: 'signal' } }, 'Ran')));
-  const settled = async (number: number) => {
-    await eventually(() => f.runs(signal.id), rows => rows.find(row => row.number === number)?.state === 'done');
-    return automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: signal.id, number: String(number) })).run;
-  };
-  await f.request('signal', { automation: signal.id, key: 'first' });
-  assert.equal((await settled(1)).startedBy, null);
-
-  const ask = async (command: string, input: object) => {
-    const response = await commandFetch(new URL('/api/commands/automation/' + command, f.url), { method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-alpacawork-provider': 'codex', 'x-alpacawork-conversation': 'outside' },
-      body: JSON.stringify(input) });
-    const body = await response.text();
-    assert.equal(response.status, 200, body);
-    return JSON.parse(body);
-  };
-  const event = 'run:1', quote = 'Run it once for me';
-  const { preview } = automationProgramPreviewResultSchema.parse(await ask('preview', { automation: signal.id, event, run: true }));
-  for (const [command, input, mode] of [
-    ['try', { previewHash: preview!.hash }, 'trial'], ['run/now', { event }, 'live'],
-  ] as const) {
-    const { run } = automationProgramRunReceiptSchema.parse(await ask(command, { automation: signal.id, ...input, quote }));
-    const ended = await settled(run.number);
-    assert.deepEqual([ended.mode, ended.summary, ended.startedBy],
-      [mode, 'Ran', { kind: 'coordinator', quote, sourceRequest: null }]);
-  }
-  const { run } = automationProgramRunReceiptSchema.parse(await f.request('run/now', { automation: signal.id, event }));
-  assert.deepEqual((await settled(run.number)).startedBy, { kind: 'user', quote: null, sourceRequest: null });
-});
-
-test('a skipped run someone started by hand stays apart from the skips its trigger caused', async t => {
-  const f = await fixture(t);
-  const signal = await f.enable(await f.create('Skips every run', bundle({ ...schedule, on: { event: 'signal' } }, `
-    /** Never act. */
-    export async function condition() { return { run: false, reason: 'Nothing to do' }; }
-    /** Unused. */
-    export async function run() { return { summary: 'Ran' }; }
-  `)));
-  const at = new Date().toISOString();
-  const event = { kind: 'signal', ref: 'by-hand', at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
-  const byHand = () => f.request('run/now', { automation: signal.id, syntheticEvent: event });
-  const byTrigger = (key: string) => f.request('signal', { automation: signal.id, key });
-  const skips = async (total: number) => (await eventually(() => f.runs(signal.id), rows =>
-    rows.every(row => row.state === 'skipped') && rows.reduce((sum, row) => sum + row.count, 0) === total))
-    .map(row => [row.number, row.count]).sort(([a], [b]) => a! - b!);
-
-  await byHand();
-  await skips(1);
-  await byTrigger('first');
-  await skips(2);
-  await byHand();
-  await skips(3);
-  await byTrigger('second');
-  assert.deepEqual(await skips(4), [[1, 1], [2, 2], [3, 1]]);
-  const starters = await Promise.all([1, 2, 3].map(async number => automationProgramRunViewSchema.parse(
-    await f.request('run/get', undefined, { automation: signal.id, number: String(number) })).run.startedBy?.kind ?? null));
-  assert.deepEqual(starters, ['user', null, 'user']);
-});
-
 test('preview and trial reject versions saved with an older SDK contract', async t => {
   const f = await fixture(t);
   const saved = await f.create('Outdated SDK', summaryBundle(schedule, 'Ran'));

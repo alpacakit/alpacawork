@@ -234,7 +234,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.run.list', call: automationRuns, allow: everyone, notFound: 'F' },
     { act: 'automation.preview', call: { ...post('/api/commands/automation/preview', { automation }), allowed: [200] }, allow: everyone.filter(who => who !== 'AG'), notFound: 'F' },
     { act: 'automation.run.get', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
-    { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: proxies },
+    { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
     { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
     { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files, reason: 'Synthetic save' }), allow: proxies },
     { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name', reason: 'Synthetic rename' }), allow: proxies },

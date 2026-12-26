@@ -76,10 +76,10 @@ const run = {
   event: { ref: 'r1', manual: false, kind: 'signal', action: null },
   mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
-  startedBy: null, summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
+  summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;
 
-const { startedBy: _startedBy, report: _report, output: _output, operations: _operations, ...runSummary } = run;
+const { report: _report, output: _output, operations: _operations, ...runSummary } = run;
 const summary = {
   ...runSummary, tasks: [{ id: 'T1', title: 'Task', state: 'done' }], httpStatus: 202, automationId: 'A1',
 } as const;

@@ -24,6 +24,7 @@ import {
   automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
 } from './helpers/automation-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
+import { assignResponsible } from './helpers/control-fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
 
 const reader = { agent: 'claude', model: 'haiku', effort: 'low' } as const;
@@ -276,6 +277,36 @@ export async function run(_event, context) {
     const { run: refused } = await f.finished(denied, await f.runNow(denied, 'coord-denied'));
     assert.equal(refused.state, 'done', refused.reason ?? undefined);
     assert.equal(refused.summary, 'forbidden:coordinator.getContext');
+  } finally { await f.close(); }
+});
+
+test('the coordinator and a task Run can test an automation, but not a Run whose task an automation created', async t => {
+  const f = await operationFixture(t);
+  try {
+    const automation = await f.enable('Create a follow-up', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
+/** Create one task. */
+export async function run(_event, context) {
+  const task = await context.tasks.create({ title: 'Made by a test run' });
+  return { summary: String(task.taskId) };
+}
+`);
+    const asRun = async (task: Parameters<typeof f.work>[0]) => {
+      const { runId } = await f.work(task);
+      return { Authorization: `Alpacawork-Run ${runId}:${issueRunCredential(f.root, runId)}` };
+    };
+    const coordinator = { 'x-alpacawork-provider': 'codex', 'x-alpacawork-conversation': 'outside-tester' };
+    const previewHash = (await f.json(f.post('preview', { automation, run: true }, coordinator))).preview.hash;
+    let created = '';
+    for (const caller of [async () => coordinator, async () => asRun(await f.task('Check the automation'))]) {
+      const { run } = await f.json(f.post('try', { automation, previewHash }, await caller()));
+      const { run: ended } = await f.finished(automation, run.number);
+      assert.deepEqual([ended.mode, ended.state], ['trial', 'done'], ended.reason ?? undefined);
+      created = ended.summary!;
+    }
+    const byCreatedTask = await asRun({ id: created, placementId: (await assignResponsible(f.root, await f.get(created), 'fake')).id });
+    const refused = await f.post('try', { automation, previewHash }, byCreatedTask);
+    assert.match(await refused.text(), /automation-created task cannot start an automation/);
+    assert.equal(refused.status, 403);
   } finally { await f.close(); }
 });
 
