@@ -71,7 +71,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // The overview beside it tells of the same card, so it goes over to the next one with it, not under the stamp.
   const beside = reduced ? null : [...document.querySelectorAll<HTMLElement>("[data-widget-right]")].find(each => !card.contains(each) && each.offsetWidth) ?? null;
   const besideBox = beside?.getBoundingClientRect(), besidePaper = beside && paperOf(beside);
-  const fast = duration("fast"), base = duration("base"), read = duration("read");
+  const fast = duration("fast"), base = duration("base"), read = duration("read"), slow = duration("slow");
   const draw = duration("stamp"), fling = duration("fling"), rise = duration("rise");
   const outCurve = easing("out"), turnCurve = easing("in-out"), landCurve = easing("pop"), riseCurve = easing("rise");
   // A card still coming in (opened, or risen from behind, a moment ago) goes on coming in as its copy.
@@ -238,7 +238,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     clearTimeout(timer); clearTimeout(deadline);
     const wait = () => { const rest = seen - now(); if (rest > 0) timer = setTimeout(wait, rest); else release(); };
     wait();
-    deadline = setTimeout(remove, Math.max(0, end - now()) + duration("slow"));
+    deadline = setTimeout(remove, Math.max(0, end - now()) + slow);
   };
   const flight: NonNullable<typeof flying> = {
     untilShown: () => Math.max(0, seen - now()),
@@ -273,7 +273,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
         for (const each of covers) play(each, [{ opacity: covered! }, { opacity: 0 }], 0, fast, outCurve);
       }
       void last.finished.then(remove, () => {});
-      deadline = setTimeout(remove, fast + duration("slow"));
+      deadline = setTimeout(remove, fast + slow);
       clearSettled = remove;
     },
   };
