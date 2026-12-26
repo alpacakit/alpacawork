@@ -12,7 +12,7 @@ A test run (`automation try`) uses the latest saved version, including a draft a
    - When `events` is empty too, tell the requester that no recent event matches, or write one for `--event-file` in the format of `alpacawork.d.ts` (`alpacawork automation types --dir <directory>`).
    - When the preview is refused because the condition declined the event, preview another entry in `events`, or tell the requester why the automation would not run.
 3. Say what the run will create, send and call, then go on without waiting for a reply. If any of it is beyond what the request and `docs` lead them to expect, get an answer first; a member returns it to its owner.
-4. Start the test when `preview.outcome.state` is `done`: `alpacawork automation try --automation <A number> --preview-hash <preview.hash>`. It uses the event of that preview. With any other state it is refused; tell the requester what `preview.outcome.error` says.
+4. Start the test when `preview.outcome.state` is `done`: `alpacawork automation try --automation <A number> --preview-hash <preview.hash>`. It uses the event of that preview. With any other state it is refused; tell the requester that state, and `preview.outcome.error` when there is one.
 5. Read the run: `alpacawork automation run get --automation <A number> --number <run.number>`. It has ended when `run.state` is neither `waiting` nor `running`. If it is still going when you must reply, give the run number and its state.
 6. Tell the requester how it ended (`run.state`, with `run.reason` or `run.error` when it is not `done`), its `run.summary`, and what `run.operations` created or sent.
 
