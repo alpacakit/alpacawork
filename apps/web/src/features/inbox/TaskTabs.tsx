@@ -1,6 +1,6 @@
 import { NewDot } from "@/components/ui/new-mark";
 import { drillWords, listTitle } from "@/features/analysis/lists";
-import { memo, useCallback, type Key, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -24,8 +24,9 @@ import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type Ta
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
-import { TAB_WAIT_MS, ReadFailure, useKeptWhileWaiting, useReadAppearance } from "@/components/ui/loadable";
+import { OpenedPlace } from "@/components/ui/opened-place";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
@@ -42,9 +43,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { CheckCatalogButton, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
-import { useCheckItemHistory, useDeliverableRead, useFrameDrawable } from "@/features/reader/deliverable-data";
-import { useCatalogDrawable } from "@/data/checks";
-import { useCheckReading } from "@/features/reader/check-reading";
+import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
 import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
@@ -379,54 +378,14 @@ type TabBodyProps = {
   inPanel?: boolean;
 };
 
-const NO_CHECK = { kind: "checklist", itemId: "", seq: undefined } as const;
-
-/** Whether what this tab shows is here. A check, the checks to reuse and a deliverable tell; any other tab draws its own wait. */
-export function useTabDrawable(task: string, project: string, tab: TabRef, desk: string | null) {
-  const check = tab.kind === "checklist" ? tab : NO_CHECK, owner = tab.kind === "checklist" ? tabOwner(task, tab) : "";
-  const { checklist, itemId = "" } = useOpenedCheck(owner, check.itemId);
-  const reading = useDeskTabReading(desk, tabId(tab));
-  const { historyRead, drawable } = useCheckReading(
-    { kind: "checklist", task: owner, item: itemId, seq: check.seq }, checklist.state, reading?.read()?.checkSubject);
-  const view = tab.kind === "deliverable" ? deliverableViewOf(tab) : null;
-  const framed = useFrameDrawable(tab.kind === "deliverable" && view
-    ? { id: tab.deliverableId, version: view.version, against: view.against, part: view.part, show: view.mode }
-    : null);
-  const catalog = tab.kind === "check-catalog" ? tab : null, holder = catalog ? tabOwner(task, catalog) : "";
-  const known = holder.startsWith("P") ? holder : holder === task ? project : "";
-  const source = useReferenceTask(holder, !!holder && !known);
-  const listed = useCatalogDrawable(known || source.task?.projectId || "", catalog ?? {}, !!catalog);
-  if (catalog) return listed || !!source.error;
-  if (tab.kind !== "checklist") return framed;
-  return checklist.state === "failed" || historyRead.isError || checklist.state === "ready" && !itemId || drawable;
-}
-
-/**
- * What a tab's place shows: the tab it was on until the one it goes on to (`id`) can be drawn, so the place never empties.
- * `within`: what both must stand in, a former tab of another being dropped at once.
- */
-export function TabPlace({ id, within, drawable, children }: { id: string; within: Key; drawable: boolean; children: ReactNode }) {
-  // What changes in a tab already shown is taken up by the tab itself.
-  const { shown } = useReadAppearance(drawable, id);
-  const { kept, waited } = useKeptWhileWaiting(shown ? { id, within, children } : null, id, each => each.id, { wait: TAB_WAIT_MS });
-  // The one wait of this opening, for all that is drawn in it: a place inside a place goes on with the outer one's.
-  const outer = useContext(WaitFrom), opened = useRef<{ id: string; at: number }>(null), began = useRef<number>(undefined);
-  if (opened.current?.id !== id) opened.current = { id, at: outer() ?? performance.now() };
-  // Once the wait ran out, the placeholder that takes the former tab's place stands at full.
-  began.current = shown ? undefined : waited ? 0 : opened.current.at;
-  const waitFrom = useCallback(() => began.current, []);
-  return <WaitFrom.Provider value={waitFrom}>{kept?.within === within ? kept.children : children}</WaitFrom.Provider>;
-}
-
 export function OpenTaskTabBody(props: TabBodyProps) {
   const { task, activeTab } = props;
   const fileEntry = useViewerEntry();
-  const desk = useContext(DeskTabsContext);
   // Another point of the same check is the check's own to go on to (CheckStage).
   const point = activeTab.kind === "check-catalog" ? `${activeTab.check ?? ""}:${activeTab.path ?? ""}` : "";
-  return <TabPlace id={`${task}:${tabId(activeTab)}:${point}`} within={task} drawable={useTabDrawable(task, props.project, activeTab, desk)}>
+  return <OpenedPlace id={`${task}:${tabId(activeTab)}:${point}`} within={task}>
     <TabBody {...props} fileEntry={fileEntry} />
-  </TabPlace>;
+  </OpenedPlace>;
 }
 
 const TabBody = memo(function TabBody({

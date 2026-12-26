@@ -6,7 +6,7 @@ import { describeProblem, issueText, problemText } from "@/features/forms/proble
 import { ApiError } from "@/data/client";
 import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
 import { LazyFailureView } from "@/lib/lazy-surface";
-import { PLACEHOLDER_WAIT_MS, RegionSkeleton, WaitFrom, type SkeletonShape } from "./skeleton";
+import { PLACEHOLDER_WAIT_MS, RegionSkeleton, useHoldsOpening, WaitFrom, type SkeletonShape } from "./skeleton";
 import { useSurfaceReveal } from "./preserved-surface";
 import { cn } from "@/lib/utils";
 
@@ -62,6 +62,7 @@ export function useKeptWhileWaiting<T>(ready: T | null, key: string, keyOf: (val
  */
 export function PendingRegion({ pending, shape, waitFrom }: { pending: boolean; shape: SkeletonShape; waitFrom?: number }) {
   const waited = useWaited(pending && waitFrom === undefined);
+  useHoldsOpening(pending);
   if (pending && waitFrom !== undefined) return <RegionSkeleton shape={shape} waitFrom={waitFrom} />;
   return waited ? <RegionSkeleton shape={shape} /> : null;
 }
@@ -168,6 +169,7 @@ export function Loadable<T>({ query, skeleton, empty, children, readKey, initial
   // A wait under 150ms shows nothing; a longer one shows the skeleton, whose blocks come in slowly (`animate-placeholder`)
   // so a read that ends as they come is hardly seen. What arrives is drawn at once: the skeleton never holds it back.
   const waited = useWaited(missing);
+  useHoldsOpening(missing);
   const dim = useWaited(!!query.isPlaceholderData && query.isFetching);
   if (failed) return <ReadFailure size="region" error={failure.error} retry={failure.retry} />;
   if (missing && (waited || waitOver)) return <>{skeleton}</>;

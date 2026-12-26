@@ -14,6 +14,7 @@ import { TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
 import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg, TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
@@ -68,15 +69,19 @@ import { ChangesPane } from "./ChangesPane";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }: {
+export function AutomationWindow({ id, mode, inTab = false, preview, pane: shownPane, waited, onDeleted }: {
   id: string; mode: ReaderMode; inTab?: boolean;
+  /** The pane on screen where it is not (yet) the one opened: the reader keeps a former automation as it was (OpenedAutomation). */
+  pane?: AutomationPane;
+  /** The reader kept a former automation until the wait for this one ran out. */
+  waited?: boolean;
   preview?: { pane: AutomationPane; setPane: (pane: AutomationPane) => void };
   onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const storePane = useViewStore(state => state.automation?.pane ?? "about");
   const [tabPane, setTabPane] = useState<AutomationPane>("about");
-  const pane = preview?.pane ?? (inTab ? tabPane : storePane);
+  const pane = preview?.pane ?? (inTab ? tabPane : shownPane ?? storePane);
   const setPane = useCallback((next: AutomationPane) => {
     if (preview) preview.setPane(next);
     else if (inTab) setTabPane(next);
@@ -125,7 +130,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
         {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
-          : <RegionSkeleton shape="reports" />}
+          : <RegionSkeleton shape="reports" standing={waited} />}
         <SheetScrollRoom />
     </div>
   </aside>;
@@ -181,7 +186,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
         banded={pane === "about" && (beforeOn || !!automation.live)} />
       <PaneTabs pane={pane} setPane={choosePane} />
     </div>
-    <div ref={body} className={COLUMN.body}>
+    <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
       {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
         : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} /> : <>
@@ -194,7 +199,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
           onDeleted={onDeleted} />
       </>}
-    </div>
+    </div></OpenedPlace></div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
       onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
       onTried={() => { setTrying(false); setPane("log"); }} />}

@@ -139,12 +139,12 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         onArchived={onArchived} />
     </div>
     </TabsContent>
-    <TabsContent value="notifications">
+    {tab === "notifications" && <TabsContent value="notifications" forceMount>
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectNotificationRows {...scopedRows} /></fieldset>
-    </TabsContent>
-    <TabsContent value="behavior">
+    </TabsContent>}
+    {tab === "behavior" && <TabsContent value="behavior" forceMount>
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
-    </TabsContent>
+    </TabsContent>}
     {actions && (dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={fix || status}

@@ -14,7 +14,7 @@ import { focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { SETTINGS_TITLE, settingsSurfaceKind, useDialogBack, useDialogStore, type SettingsSurface } from "@/state/dialog-store";
+import { SETTINGS_TITLE, settingsSurfaceKind, useDialogBack, useDialogStore, type SettingsSurface, type SettingsTab } from "@/state/dialog-store";
 import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
 import { useSettingsGuidance } from "./settings-guidance";
@@ -105,17 +105,17 @@ export function SettingsBar({ children }: { children?: ReactNode }) {
  * screen-reader-only text far down the page, hangs off the window, and the window itself can then be scrolled, taking
  * its title and tabs out of sight with nothing to bring them back.
  */
-export function SettingsBody({ children, heading, description, examples, ...props }: ComponentProps<"div"> & {
-  heading?: ReactNode; description?: string; examples?: boolean;
+export function SettingsBody({ children, heading, description, examples, page, ...props }: ComponentProps<"div"> & {
+  heading?: ReactNode; description?: string; examples?: boolean; page?: SettingsTab;
 }) {
-  const guidance = useSettingsGuidance();
+  const guidance = useSettingsGuidance(page);
   const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
     <div className={cn(COLUMN.body, "py-6 narrow:py-5")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
-      {hasExamples && <SettingsPromptChips className={heading || description ? "mt-3" : "mt-0"} />}
+      {hasExamples && <SettingsPromptChips guidance={guidance} className={heading || description ? "mt-3" : "mt-0"} />}
       {children}
     </div>
     <SheetScrollRoom />

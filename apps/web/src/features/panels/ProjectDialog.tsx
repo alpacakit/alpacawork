@@ -1,3 +1,4 @@
+import { OpenedPlace } from "@/components/ui/opened-place";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -50,6 +51,8 @@ function EditProject({ id, focus }: { id: string; focus?: ProjectDialogTarget["f
   const root = useWorkspaceInfo(info => info.root);
   const navigation = useSettingsLeave()!;
   const [tab, setTab] = useState<ProjectTab>("basic");
+  // The tab on screen: the one before stays, with its save row, until Models is read (OpenedPlace).
+  const [shown, setShown] = useState(tab);
   const show = (next: ProjectTab) => { if (next !== tab) navigation.leave(() => setTab(next), next); };
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
@@ -75,14 +78,16 @@ function EditProject({ id, focus }: { id: string; focus?: ProjectDialogTarget["f
       </TabsList>
     </SettingsBar>
     {/* The words to ask an agent are about the Basic tab's fields; like Settings' tabs, a tab without its own shows none. */}
-    <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={tab === "basic"}>
-      <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} focus={focus} onArchived={onArchived} />
-      <TabsContent value="models">
-        <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
-        <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />
-      </TabsContent>
+    <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={shown === "basic"}>
+      <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={shown} onTab={show} focus={focus} onArchived={onArchived} />
+      <OpenedPlace id={tab} within={project.id} onShown={() => setShown(tab)}>
+        {tab === "models" && <TabsContent value="models" forceMount>
+          <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
+          <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />
+        </TabsContent>}
+      </OpenedPlace>
     </SettingsBody>
-    {tab === "models" ? <SettingsFooter ref={setModelActions} data-settings-foot /> : <SettingsFooter ref={setActions} />}
+    {shown === "models" ? <SettingsFooter ref={setModelActions} data-settings-foot /> : <SettingsFooter ref={setActions} />}
   </Tabs>;
 }
 

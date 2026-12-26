@@ -1,3 +1,4 @@
+import { OpenedPlace } from "@/components/ui/opened-place";
 import type { OpenAutomation } from "@/features/automations/place";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { navigate } from "@/lib/history";
@@ -7,19 +8,16 @@ import { besideAddress, besideTab } from "./beside-tab";
 import { DeskReaderTab } from "./DeskReaderTab";
 import type { Entry } from "./desk-layout";
 import { closeDeskTab } from "./desk-tabs";
-import { TabPlace, useTabDrawable } from "./TaskTabs";
-import { tabOwner } from "./tab-kinds";
 
 /** The body of a tab opened over a face (`openedFaceTab`). */
 export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
   const { id, ref } = entry;
   const close = () => closeDeskTab(desk, entry);
-  const drawable = useTabDrawable(tabOwner("", ref), "", ref, null);
   const beside = ref.kind === "automation-preview" ? null : besideTab(besideAddress(ref));
-  return <TabPlace id={id} within={desk} drawable={drawable}>
+  return <OpenedPlace id={ref.kind === "automation-preview" ? `${id}:${ref.id}` : id} within={desk}>
     {ref.kind === "automation-preview" ? <AutomationPreview key={ref.id} automation={ref} close={close} />
       : beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />}
-  </TabPlace>;
+  </OpenedPlace>;
 }
 
 function AutomationPreview({ automation, close }: { automation: OpenAutomation; close: () => void }) {
