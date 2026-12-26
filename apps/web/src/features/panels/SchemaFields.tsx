@@ -122,8 +122,8 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
       </li>}
     </SettingList>
     {own && <div className="mt-2 flex flex-wrap gap-2">
-      <Button type="button" variant="quiet" size="small" disabled={!inherited} data-schema-inherit
-        onClick={() => { if (inherited) onChange([...inherited], false); setOpen(null); }}>{t("fields.inherit")}</Button>
+      <Button type="button" variant="outline" size="small" disabled={!inherited} data-schema-inherit
+        onClick={() => { if (inherited) onChange([...inherited], false); setOpen(null); }}>{inheritedFrom ? t("fields.inheritFrom", { project: inheritedFrom }) : t("fields.inheritDefault")}</Button>
     </div>}
     </div>
   </SettingSection>;

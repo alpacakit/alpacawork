@@ -301,7 +301,8 @@
       "sizeHelp": "Las instrucciones de redacción que reciben los agentes empiezan por este tamaño: «{{note}}». Se puede guardar hasta un 30% más, aproximadamente ({{limits}}).",
       "title": "Título"
     },
-    "inherit": "Dejar de usar campos propios del proyecto",
+    "inheritDefault": "Volver a la lista estándar de la app",
+    "inheritFrom": "Volver a la lista de {{project}}",
     "inheritsDefault": "Usa la lista de campos estándar de la app. Si añades, quitas o reordenas campos, este proyecto pasa a tener su propia lista.",
     "inheritsFrom": "Usa los campos de {{project}}. Si los cambias, pasan a ser propios de este proyecto.",
     "kind": {
@@ -432,7 +433,12 @@
     "unsubscribe": "Dejar de recibir en este dispositivo",
     "unsubscribeFailed": "No se pudieron detener las notificaciones en este dispositivo",
     "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio).",
-    "devicesError": "No se pudieron cargar los dispositivos registrados."
+    "devicesError": "No se pudieron cargar los dispositivos registrados.",
+    "removeConfirm": {
+      "title": "¿Quitar «{{device}}»?",
+      "description": "Ese dispositivo dejará de recibir notificaciones. Para volver a recibirlas, regístralo de nuevo en ese dispositivo.",
+      "cancel": "Cancelar"
+    }
   },
   "settings": {
     "ask": {
@@ -783,8 +789,10 @@
       "loadError": "No se pudieron cargar los fragmentos."
     },
     "status": {
-      "dirty": "Cambios sin guardar",
-      "dirtyIn": "Cambios sin guardar ({{places}})",
+      "dirty": "Sin guardar: {{places}}",
+      "dirtyMore_many": "Sin guardar: {{places}} y {{count}} más",
+      "dirtyMore_one": "Sin guardar: {{places}} y {{count}} más",
+      "dirtyMore_other": "Sin guardar: {{places}} y {{count}} más",
       "offline": "Estás sin conexión. Podrás guardar cuando vuelvas a tener conexión.",
       "placeSeparator": ", ",
       "saved": "Guardado"
@@ -1170,7 +1178,6 @@
     "unavailableCandidates": "Candidatos no disponibles: {{count}}",
     "allocationConflict": "No se pudo guardar porque se añadió otra fila en otro lugar. Vuelve a cargar la configuración e inténtalo de nuevo.",
     "fallbackModels": "Alternativas: {{models}}",
-    "unsaved": "Cambios sin guardar: {{count}}",
     "orderLead": "Se usan de arriba abajo. Si una no está disponible, la sustituye la siguiente.",
     "after": "Si ninguna está disponible",
     "afterContinue": "Usar {{names}}",

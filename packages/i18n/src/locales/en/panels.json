@@ -297,7 +297,8 @@
       "sizeHelp": "The writing instructions given to agents start with this size: \"{{note}}\" Up to about 1.3× that can be saved ({{limits}}).",
       "title": "Heading"
     },
-    "inherit": "Stop using project-specific fields",
+    "inheritDefault": "Go back to the app's standard list",
+    "inheritFrom": "Go back to the list of {{project}}",
     "inheritsDefault": "Uses the app's standard field list. Adding, removing or reordering fields gives this project its own list.",
     "inheritsFrom": "Uses the fields of {{project}}. Changing them makes them this project's own.",
     "kind": {
@@ -425,7 +426,12 @@
     "unsubscribe": "Stop receiving on this device",
     "unsubscribeFailed": "Could not stop notifications on this device",
     "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first).",
-    "devicesError": "Could not load the registered devices."
+    "devicesError": "Could not load the registered devices.",
+    "removeConfirm": {
+      "title": "Remove \"{{device}}\"?",
+      "description": "The removed device will stop getting notifications. To get them again, register it again on that device.",
+      "cancel": "Cancel"
+    }
   },
   "settings": {
     "ask": {
@@ -773,8 +779,9 @@
       "loadError": "Could not load the snippets."
     },
     "status": {
-      "dirty": "Unsaved changes",
-      "dirtyIn": "Unsaved changes ({{places}})",
+      "dirty": "Unsaved: {{places}}",
+      "dirtyMore_one": "Unsaved: {{places}} and {{count}} more",
+      "dirtyMore_other": "Unsaved: {{places}} and {{count}} more",
       "offline": "You are offline. You can save once you are back online.",
       "placeSeparator": ", ",
       "saved": "Saved"
@@ -1151,7 +1158,6 @@
     "unavailableCandidates": "Unavailable candidates: {{count}}",
     "allocationConflict": "Could not save because another row was added elsewhere. Reload the settings and try saving again.",
     "fallbackModels": "Fallbacks: {{models}}",
-    "unsaved": "Unsaved changes: {{count}}",
     "orderLead": "Used from the top. When one is unavailable, the next takes over.",
     "after": "When none is available",
     "afterContinue": "Continue with {{names}}",

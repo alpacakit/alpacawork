@@ -52,7 +52,6 @@ function EditProject({ id, tab, focus }: { id: string; tab: ProjectTab; focus?: 
   const show = (next: ProjectTab) => { if (next !== tab) navigation.leave(() => setTab(next), next); };
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
-  const [modelsSaved, setModelsSaved] = useState(false);
   const project = projects.find((each) => each.id === id);
   const parent = project && projects.find((each) => each.id === project.parentId);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
@@ -77,7 +76,7 @@ function EditProject({ id, tab, focus }: { id: string; tab: ProjectTab; focus?: 
       <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={tab} onTab={show} focus={focus} onArchived={onArchived} />
       <TabsContent value="models">
         <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
-        <ModelSettings project={project.id} actions={modelActions} saved={modelsSaved} onSaved={setModelsSaved} />
+        <ModelSettings project={project.id} actions={modelActions} />
       </TabsContent>
     </SettingsBody>
     {tab === "models" ? <SettingsFooter ref={setModelActions} data-settings-foot /> : <SettingsFooter ref={setActions} />}

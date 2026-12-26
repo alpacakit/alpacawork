@@ -51,7 +51,7 @@ test("a box written back to what it was is no draft, and a project made while th
   fireEvent.change(await box("Global policy"), { target: { value: "" } });
   // Space around the words is none of the policy either.
   fireEvent.change(await box("Global policy"), { target: { value: "\n" } });
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   policies.write(null, "Theirs");
   policies.add("P200");
   rerender(view([dto(), shop, project({ id: "P200", title: "App" })], { global: 1 }));
