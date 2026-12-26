@@ -160,12 +160,12 @@ test("the reader goes on through one automation's tasks before the rest, as the 
   function Probe() { order = useReaderShelf(null, "review").waiting.map(task => task.id); return null; }
   const view = render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
   expect(order).toEqual(["T1", "T3", "T2"]);
-  // A failed task is not a question, but where it stands places its automation's row.
+  // A failed task waits for the person in the same rows, and its place is its automation's row's.
   const [failed] = data.info.home;
   data.info.home = [...data.info.home.slice(1), { ...failed!, section: "error" }];
   data.tasks.find(task => task.id === "T1")!.movedAt = Date.parse(time(0));
   view.rerender(<TestWorkspace data={{ ...data }}><Probe /></TestWorkspace>);
-  expect(order).toEqual(["T3", "T2"]);
+  expect(order).toEqual(["T1", "T3", "T2"]);
 });
 
 // Ordinary typing must not redraw the reader; the shared shelf still follows fixed submissions.
@@ -203,15 +203,12 @@ test('reader shelf ignores editable drafts but follows submitted answer entries'
     answer:null,seen:false,answeredAt:null,error:null,result:{writes:[],refused:[],automations:[]}
   }] }),root, null,true); });
   expect(useDraftStore.getState().entries[outgoingKey(root,requestId)]?.values.stage).toBe('settled');
-  expect(waiting).toEqual([]);
-  const submitted = renders;
-  act(() => { returnReaderSubmission(root, requestId, 'refused'); });
-  expect(renders).toBeGreaterThan(submitted);
+  // The coordinator is done and the list still has the row: it waits for the person again.
   expect(waiting).toEqual(['T1']);
-  const returned = renders;
+  act(() => { returnReaderSubmission(root, requestId, 'refused'); });
+  expect(waiting).toEqual(['T1']);
   act(() => { cancelOutgoing(root, requestId, null); });
   expect(useDraftStore.getState().entries[outgoingKey(root, requestId)]).toBeUndefined();
-  expect(renders).toBeGreaterThan(returned);
   expect(waiting).toEqual(['T1']);
   cleanup();
   useDraftStore.setState({ entries: {}, unavailable: false });
@@ -253,6 +250,50 @@ test('answering follows the updated home order while the reader stays open, then
   approve();
   await screen.findByText(i18n.t('reader:nextQuestion.allAnswered'));
   expect(shown()).toBe('T3');
+});
+
+for (const [state, expected] of [['settled', 'T2'], ['accepted', 'T3']] as const)
+test(`Done goes on to ${expected} when the next row's earlier message is ${state}`, async () => {
+  const { data } = show([1, 2, 3].map(at => waits(`T${at}`, at)), 'T1');
+  const root = data.info.root, requestId = crypto.randomUUID();
+  // Words sent on T2 before: once the coordinator has replied, T2 is still a waiting row of the list.
+  act(() => {
+    freeze(root, { conversationId: 'c1', text: 'a remark', attachments: [] }, { doc: JSON.stringify(textDocument('a remark')), requestId }, undefined,
+      [{ ...readerTurn(data.tasks.find(task => task.id === 'T2')!), title: 'Question T2', kind: 'answer', answer: 'send', expectedWrites: null }]);
+    const key = outgoingKey(root, requestId), entry = useDraftStore.getState().entries[key]!;
+    updateDraft(key, { values: { ...entry.values, stage: state } });
+  });
+  approve();
+  await waitFor(() => expect(shown()).not.toBe('T1'));
+  expect(shown()).toBe(expected);
+  cleanup();
+  useDraftStore.setState({ entries: {}, unavailable: false });
+});
+
+test('a card answered on the way is not brought back while its row still waits, until the person opens a card by hand', async () => {
+  const { data } = show([1, 2, 3].map(at => waits(`T${at}`, at)), 'T1');
+  const answer = (id: string) => act(() => { answeredInReader(useSitting.getState().card, id, data.tasks.find(task => task.id === id)!.ball, 'approve'); });
+  answer('T1');
+  await waitFor(() => expect(shown()).toBe('T2'));
+  // Opened by hand, the last row is followed by the top of the list again.
+  act(() => useViewStore.getState().openTask('T3', { reader: true }));
+  answer('T3');
+  await waitFor(() => expect(shown()).toBe('T1'));
+  answer('T1');
+  await waitFor(() => expect(shown()).toBe('T2'));
+  answer('T2');
+  await waitFor(() => expect(useSitting.getState().emptied?.taskId).toBe('T2'));
+});
+
+test('a card whose row has left the list while it stays open goes on to the row that was below it', async () => {
+  const tasks = [1, 2, 3, 4].map(at => waits(`T${at}`, at));
+  const { view, data } = show(tasks, 'T2');
+  // Handed over by a message sent on it: at work in the list, still the person's turn to the server. T3 leaves as well.
+  const home = homeFixture([{ taskId: 'T2', section: 'doing' }, { taskId: 'T3', section: 'doing' }, { taskId: 'T1', section: 'review' }, { taskId: 'T4', section: 'review' }]);
+  act(() => view.rerender(<TestWorkspace data={screenData(tree({ tasks, home }))}>{contents}</TestWorkspace>));
+  expect(useSitting.getState()).toMatchObject({ order: ['T1', 'T2', 'T4'], waiting: ['T1', 'T4'] });
+  act(() => { answeredInReader(useSitting.getState().card, 'T2', data.tasks.find(task => task.id === 'T2')!.ball, 'approve'); });
+  await waitFor(() => expect(shown()).toBe('T4'));
 });
 
 test("✔ sends Review OK to the API; once locally saved the card is stamped and fades, and the reader is on the next question without a toast", async () => {
