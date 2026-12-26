@@ -76,9 +76,8 @@
     "unclear_request": "请求不明确"
   },
   "change": {
-    "failed": "无法读取变更",
-    "legend": "模型或方针变更",
-    "openDay": "打开 {{day}} 的变更"
+    "failed": "无法读取 Harness 变更",
+    "title": "Harness 变更"
   },
   "chart": {
     "partial": "进行中",

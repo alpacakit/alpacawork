@@ -157,8 +157,6 @@ export const changeDatesViewSchema = changeResultsViewSchema.omit({ counts: true
     /** When each edit that the change history holds was made; empty for a change from before the history. */
     editsInHistory: z.array(instant),
   })),
-  /** When the change history began, whichever setting's change it holds first; null while it is empty. */
-  historyFrom: instant.nullable(),
 });
 
 export const changeResultDetailSchema = z.strictObject({

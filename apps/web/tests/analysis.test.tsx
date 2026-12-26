@@ -8,7 +8,8 @@ import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, identifierEnd, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
 import { chipsThatFit } from "../src/features/analysis/CompareFilters";
-import { modelColors, reachingColors } from "../src/features/analysis/series";
+import type { AnalysisTasksCostView } from "@alpacawork/contract/analysis";
+import { modelColors } from "../src/features/analysis/series";
 import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
@@ -283,11 +284,14 @@ test("an identifier too long for its line keeps the piece that tells it apart", 
   expect(cut("claude-haiku-4-5-20251001")).toEqual(["claude-haiku-4-5-20251001", ""]);
 });
 
-test("the costliest six models have the colours, those without a cost only where one is left", () => {
-  const models = ["a", "b", "c", "d", "e", "f", "g"].map(model => ({ model }));
-  expect([...modelColors(models, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
-  expect([...modelColors(models.slice(0, 5), ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
-  // A chart that reaches further back names a model the period no longer uses, and no two share a colour.
-  const period = modelColors(models), reached = reachingColors(["old", "b", "a"], period);
-  expect([reached.get("b"), reached.get("a"), new Set(reached.values()).size]).toEqual([period.get("b"), period.get("a"), 3]);
+test("the six models with the largest share anywhere have one colour each, those without a cost only where one is left", () => {
+  const spent = (names: string) => [...names].map((model, at) => ({ model, total: 100 - at, weeks: [] }));
+  const none = { models: [], week: [], month: [] };
+  expect([...modelColors(spent("abcdefg"), none, ["g", "z"]).keys()]).toEqual(["a", "b", "c", "d", "e", "f"]);
+  expect([...modelColors(spent("abcde"), none, ["b", "z", "y"]).keys()]).toEqual(["a", "b", "c", "d", "e", "z"]);
+  // A model that took much of an earlier week takes the place of the least one, in every chart alike.
+  const week = [{ models: [0.7, 0.3] }] as unknown as AnalysisTasksCostView["perTask"]["week"];
+  const colours = modelColors(spent("abcdef"), { models: ["old", "a"], week, month: [] });
+  expect([...colours.keys()]).toEqual(["a", "b", "c", "d", "e", "old"]);
+  expect(new Set(colours.values()).size).toBe(6);
 });

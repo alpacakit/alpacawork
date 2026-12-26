@@ -9,7 +9,7 @@ import { useKept } from "./kept";
 import { BlockTitle, colors, HEADING, SectionSkeleton, type OpenMetric } from "./OverviewParts";
 import { ReadPart, useReadSet } from "./parts";
 import { BarChart, ChartGroup, DayAxis, GRID, LineLanes, Parts, Row, TOLD_SHARE, Total, useScale, type Bin, type RowSay } from "./rows";
-import { modelColors, modelParts, reachingColors } from "./series";
+import { modelColors, modelParts } from "./series";
 import type { Bucket } from "./contract";
 import { ANALYSIS_GRID_BODY } from "@/components/ui/skeleton";
 
@@ -22,7 +22,7 @@ const BARS = 8;
 
 /**
  * Whether one task gets cheaper and faster without getting worse: its cost, AI time, tokens and quality, and the models its
- * cost went to, one under another on the same days. The models have the colours of what every Run cost, so that is read too.
+ * cost went to, one under another on the same days. The models have the colours they have where every Run's cost is shown, so that is read too.
  */
 export function PerTaskTrend({ cost, project, span, open, root }: Pick<AnalysisDetailProps, "project" | "span" | "open"> & { cost: CostTasksView; root: HTMLElement | null }) {
   const { t } = useTranslation("analysis");
@@ -36,11 +36,11 @@ export function PerTaskTrend({ cost, project, span, open, root }: Pick<AnalysisD
       <DetailBinControl bucket={bucket} onChange={setBucket} />
     </div>
     <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([usage]) =>
-      <PerTaskCharts cost={cost} costliest={(usage as CostUsageView).models} bucket={bucket} open={open} />}</ReadPart>
+      <PerTaskCharts cost={cost} spent={(usage as CostUsageView).models} bucket={bucket} open={open} />}</ReadPart>
   </section>;
 }
 
-function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, open }: { cost: CostTasksView; costliest: CostUsageView["models"]; bucket: Bucket; open: OpenMetric }) {
+function PerTaskCharts({ cost: { head, perTask, counts }, spent, bucket, open }: { cost: CostTasksView; spent: CostUsageView["models"]; bucket: Bucket; open: OpenMetric }) {
   const { t } = useTranslation("analysis");
   const points = perTask[bucket], few = points.length <= BARS;
   const bins = points.map(({ from, to, complete }): Bin => ({ from, to, complete }));
@@ -54,10 +54,7 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
     { name: t("overview.metric.withoutCorrection"), kind: "percent", color: colors.good, facet: "withoutCorrection",
       read: point => point.accepted ? point.withoutCorrection / point.accepted : null, write: share },
   ];
-  // The models that ever took the largest shares, the same whichever step of time is shown.
-  const most = perTask.models.map((_, at) => Math.max(...[...perTask.week, ...perTask.month].map(({ models }) => models?.[at] ?? 0)));
-  const first = perTask.models.map((model, at) => ({ model, share: most[at]! })).sort((a, b) => b.share - a.share).map(({ model }) => model);
-  const parts = modelParts(perTask.models, reachingColors(first, modelColors(costliest)), t("details.others"));
+  const parts = modelParts(perTask.models, modelColors(spent, perTask), t("details.others"));
   const shares = (point: Point) => parts.map(({ of }) => point.models && of.reduce((sum, at) => sum + point.models![at]!, 0));
   const drawn = parts.filter((_, part) => points.some(point => shares(point)[part]));
   const shareOfPart = (point: Point, part: typeof parts[number]) => shares(point)[parts.indexOf(part)] ?? null;
