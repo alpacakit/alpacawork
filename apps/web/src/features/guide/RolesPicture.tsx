@@ -35,8 +35,12 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
       <Box c={c} lit={lit === "coordinator"} title={name("coordinator")} under={t("tree:guide.roles.where")} flow={at(3)} />
       {you(true)}
     </div>
-    <Line c={c} flow={at(4)} className="@max-[24rem]/roles:w-2" />
-    <div className="flex min-w-0 flex-col gap-2">
+    {/* The two Tasks share one height, so the middle, where the coordinator's line comes in, always falls between them,
+        whatever each holds in any language or width: the lit upright to the first Task ends exactly there. The line stands
+        in this box, not beside it, so both are measured from the same edges; it reaches over the upright to close the
+        corner. */}
+    <div className="relative grid min-w-0 auto-rows-fr gap-2 ps-3 @max-[24rem]/roles:ps-2">
+      <Line c={c} flow={at(4)} className="absolute top-[calc(50%-1px)] start-0 w-[calc(0.75rem+1px)] @max-[24rem]/roles:w-[calc(0.5rem+1px)]" />
       <Branch c={c} at="first" flow={at(5)}>
         <Frame c={c} title={t("tree:guide.roles.task")}>
           <div className="flex items-center gap-1.5">{owner(at(7))}<Line c={c} dashed grow /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
@@ -82,9 +86,9 @@ export function Box({ c, title, under, lit = false, dashed = false, flow }: { c:
 
 /** A Task as the box that holds who works in it, its kind named at its top. */
 function Frame({ c, title, children }: { c: Tone; title: string; children: React.ReactNode }) {
-  return <div className={cn("rounded-box border px-2 pt-0.5 pb-2 @max-[24rem]/roles:px-1.5", c.frame)}>
+  return <div className={cn("flex flex-col rounded-box border px-2 pt-0.5 pb-2 @max-[24rem]/roles:px-1.5", c.frame)}>
     <div className={cn("mb-1", c.frameTitle)}>{title}</div>
-    {children}
+    <div className="my-auto">{children}</div>
   </div>;
 }
 
@@ -106,7 +110,7 @@ function Line({ c, dashed = false, grow = false, flow, className }: { c: Tone; d
  */
 function Branch({ c, at, flow, children }: { c: Tone; at: "first" | "last"; flow?: number; children: React.ReactNode }) {
   const across = flow !== undefined ? flow + 1 : undefined;
-  return <div className="relative ps-3">
+  return <div className="relative grid ps-3">
     <span data-roles-flow-line={across} data-roles-flow-way="right" className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)}>{flowDot(across)}</span>
     <span data-roles-flow-line={flow} data-roles-flow-way="up" className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)}>{flowDot(flow)}</span>
     {children}

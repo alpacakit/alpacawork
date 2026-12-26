@@ -346,7 +346,9 @@
      on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the
      line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
   [data-roles-flow], [data-roles-flow-dot], [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
-  [data-roles-flow-line]::after { content: ""; position: absolute; inset: -1px; border: inherit; border-color: var(--raised); }
+  /* Over the line's own border and no further: past its ends it would stick out at the corners. */
+  [data-roles-flow-line]::after { content: ""; position: absolute; inset: 0 0 0 -1px; border: inherit; border-color: var(--raised); }
+  [data-roles-flow-way="right"]::after { inset: -1px 0 0; }
   [data-roles-flow-dot]::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 9999px; background: var(--raised); }
   [data-roles-flow-way="down"] > [data-roles-flow-dot],
   [data-roles-flow-way="up"] > [data-roles-flow-dot] { inset-block: 0; left: -1px; width: 1px; }
