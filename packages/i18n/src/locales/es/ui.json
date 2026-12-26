@@ -598,16 +598,16 @@
       "open": "Abrir {{name}}",
       "setUp": "Configurar",
       "guide": {
-        "policy": "Escribe las reglas que la IA debe seguir siempre.",
-        "automations": "Inicia trabajo de la IA a una hora fija o cuando ocurre algo.",
-        "checklist": "Condiciones que debe cumplir el resultado. La IA las comprueba antes de terminar.",
-        "projectContext": "Un resumen de este proyecto, que leen las IA que trabajan en él.",
-        "context": "Aquí aparecen el objetivo y el contexto que escribe la IA.",
-        "artifacts": "Aquí aparecen las pantallas y los documentos que crea la IA.",
-        "family": "Cuando el trabajo se divide, las subtareas aparecen aquí.",
-        "dependencies": "Pide «empieza después de T12» y aquí aparecerán las tareas que espera.",
-        "stats": "Aquí aparecen el tiempo y los tokens que usa el trabajo.",
-        "changes": "Aquí se registran los cambios de políticas y ajustes."
+        "policy": "Instrucciones para la IA que sigue en cada tarea.",
+        "automations": "Trabajo de la IA que empieza solo. Añade uno para iniciarlo a una hora fija o ante un evento.",
+        "checklist": "Comprobaciones de los resultados. Registra una y la IA la verificará antes de terminar.",
+        "projectContext": "Resumen del proyecto. Escríbelo y lo recibirán las IA que trabajan aquí.",
+        "context": "Objetivo y contexto de la tarea. La IA los escribe mientras trabaja.",
+        "artifacts": "Pantallas y documentos que crea la IA. Aparecen aquí cuando están listos.",
+        "family": "Reparto del trabajo. Cuando la IA lo divide, las subtareas aparecen aquí.",
+        "dependencies": "Orden de inicio de las tareas. Pide «empieza después de T12» y esperará a que termine.",
+        "stats": "Registro de tiempo y tokens. Aparece cuando empieza el trabajo.",
+        "changes": "Registro de cambios de configuración. Al cambiar una política u otro ajuste, queda aquí."
       }
     },
     "side": "Resumen",

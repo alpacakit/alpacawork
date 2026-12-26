@@ -581,16 +581,16 @@
       "open": "Open {{name}}",
       "setUp": "Set up",
       "guide": {
-        "policy": "Write the rules every AI should always follow.",
-        "automations": "Start AI work at set times or when something happens.",
-        "checklist": "Conditions a result must meet. The AI checks them before finishing.",
-        "projectContext": "A summary of this project, read by the AIs that work on it.",
-        "context": "The purpose and background the AI writes appear here.",
-        "artifacts": "Screens and documents the AI makes appear here.",
-        "family": "When the work is split, its subtasks appear here.",
-        "dependencies": "Ask to “start after T12”, and the tasks it waits for appear here.",
-        "stats": "The time and tokens the work takes appear here.",
-        "changes": "Changes to policies and settings are recorded here."
+        "policy": "Instructions for the AI, followed in every task.",
+        "automations": "AI work that starts by itself. Add one to run it at set times or on events.",
+        "checklist": "Checks for the results. Register one, and the AI checks it before finishing.",
+        "projectContext": "A summary of the project. Write it, and the AIs working here get it.",
+        "context": "The task’s purpose and background. The AI writes it as it works.",
+        "artifacts": "Screens and documents the AI makes. They are listed here once ready.",
+        "family": "How the work is divided. When the AI splits it, the subtasks are listed here.",
+        "dependencies": "The order tasks start in. Ask to “start after T12”, and it waits for T12 to finish.",
+        "stats": "A record of time and tokens. It appears once work starts.",
+        "changes": "A record of settings changes. Change a policy or another setting, and it is kept here."
       }
     },
     "side": "Overview",
