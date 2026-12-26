@@ -55,7 +55,7 @@ export function BuiltinMark() {
   const { t } = useTranslation("automations");
   return <Tip hover body={t("builtin.about")}>
     <button type="button" data-automation-mark="builtin"
-      className="touch-target relative z-1 flex-none cursor-pointer rounded-full hover:bg-hover [--touch-room-y:--spacing(3)]">
+      className="touch-target relative z-1 inline-flex flex-none cursor-pointer rounded-full hover:bg-hover [--touch-room-y:--spacing(3)]">
       <Tag>{t("builtin.badge")}</Tag>
     </button>
   </Tip>;

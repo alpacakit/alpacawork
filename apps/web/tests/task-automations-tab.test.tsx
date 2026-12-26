@@ -4,6 +4,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { automation, listOf, run, seedAllRuns, seedAutomations, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
+import { AutomationsCardBody } from "../src/features/automations/AutomationsCard";
 import { groupRuns } from "../src/features/automations/BesideRows";
 import { TaskAutomationsTab } from "../src/features/automations/TaskAutomationsTab";
 
@@ -27,7 +28,7 @@ test("the tab lists every automation in view and their runs, or this task's alon
   const at = (minute: number) => `2026-12-13T01:${String(minute).padStart(2, "0")}:00.000Z`;
   const own = [run(9, { automationId: "A1", at: at(9) }), run(2, { automationId: "A4", at: at(2), state: "failed" })];
   const all = [run(1, { automationId: "A2", at: at(30) }), ...own];
-  for (const read of ["limit=50", "latest=3"]) {
+  for (const read of ["limit=50", "latest=50"]) {
     seedAllRuns(data, read, all);
     seedAllRuns(data, `${read}&taskTree=T1`, own);
   }
@@ -58,4 +59,14 @@ test("runs of one automation that end the same one after another stand as one", 
   const failed = (number: number, automationId = "A1") => run(number, { automationId, state: "failed", reasonText: "503" });
   const groups = groupRuns([failed(5), failed(4), failed(3, "A2"), failed(2), run(1, { automationId: "A1" })], each => each.reasonText ?? "");
   expect(groups.map(({ run: { automationId, number }, times }) => [automationId, number, times])).toEqual([["A1", 5, 2], ["A2", 3, 1], ["A1", 2, 1], ["A1", 1, 1]]);
+});
+
+test("the card lists three things that happened, each with every time it did", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedAutomations(data, listOf(["A1", "A2", "A3", "A4"].map(id => automation({ id, name: id }))));
+  seedAllRuns(data, "latest=50", [...[5, 4, 3, 2].map(number => run(number, { automationId: "A1" })), run(1, { automationId: "A2" }), run(1, { automationId: "A3" }), run(1, { automationId: "A4" })]);
+  render(<TestWorkspace data={data}><AutomationsCardBody task="T1" /></TestWorkspace>);
+  const rows = [...document.querySelectorAll("[data-automation-run]")];
+  expect(rows.map(row => row.getAttribute("data-automation-run"))).toEqual(["A1:5", "A2:1", "A3:1"]);
+  expect(rows[0]!.textContent).toContain("4 runs");
 });

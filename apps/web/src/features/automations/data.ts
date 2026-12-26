@@ -154,9 +154,6 @@ export function useRunsBeside(task: string, only: boolean) {
   return useRuns({ limit: String(RUNS_SHOWN), ...besideTask(task, only, project) }, true, runsOf);
 }
 
-/** How many of the latest runs a card lists. */
-const RUNS_ON_CARD = 3;
-
 /**
  * The automations beside a task and the last things they did: those of the project in view; or, with `only`, those that
  * what happens on the task's project starts or that ran on it or a task below it. Those that failed come first, then the
@@ -166,7 +163,7 @@ const RUNS_ON_CARD = 3;
 export function useAutomationsBeside(task: string, only: boolean) {
   const project = useViewStore(state => state.project), taskProject = useTask(task)?.projectId ?? null;
   const list = useAutomationList(), inView = useAutomationsInView().automations;
-  const runs = useRuns({ latest: String(RUNS_ON_CARD), ...besideTask(task, only, project) }, true, wholeAnswer);
+  const runs = useRuns({ latest: String(RUNS_SHOWN), ...besideTask(task, only, project) }, true, wholeAnswer);
   const reads = [list, runs];
   const automations = useMemo(() => {
     if (!runs.data || !list.data || !inView) return undefined;

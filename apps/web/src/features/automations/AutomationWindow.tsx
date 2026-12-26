@@ -604,7 +604,7 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
     className={cn(SECTION, "flex flex-wrap items-center justify-between gap-x-3 gap-y-1")}>
     {/* The name doesn't break inside a word, so a value that no longer fits beside it takes its own line. */}
     <label htmlFor={id} className="flex-1 text-sm wrap-normal">{t("approval.rowLabel")}</label>
-    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full flex-none"
+    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full flex-none text-sm"
       onChange={event => {
         const next = event.target.value as AutomationApprovalSettingInput;
         if (next === saved) return;
