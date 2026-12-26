@@ -2973,9 +2973,13 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       }
     }
   };
-  const readContents = (root: HTMLElement, move: boolean, scanRoot = false) => {
-    // A surface that left takes its glides of what stood after it along: the list moves those from here.
+  // A surface that left takes its glides of what stood after it along: the list moves those from here. Ended before
+  // anything is read: what has left is drawn again as a picture, and would hold them to their end.
+  const endLeftGroups = () => {
     for (const group of activeContentGroupSet) if (!group.parent.isConnected) group.stop();
+  };
+  const readContents = (root: HTMLElement, move: boolean, scanRoot = false) => {
+    endLeftGroups();
     for (const room of contentRooms) {
       if (!room.isConnected) contentRooms.delete(room);
     }
@@ -3263,6 +3267,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     cancelSettle();
     // What has been drawn into the list until now is measured here: the mutations it made are this change, not another.
     drainRecords();
+    endLeftGroups();
     // How much of each item still showing its new part is hidden now. Every reveal ends here and is planned again from
     // what is drawn, so none outlives the change: an item that shrank, or a change that moves nothing, keeps no clip.
     // One whose item and the item under it land where they did goes on with their moves.
@@ -3604,14 +3609,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // A ground's foot put in its item is no change to plan for.
     watcher.current?.takeRecords();
     // Where something is drawn going. What appears fades in whole, except there: its ground stands at once, so no empty
-    // place is seen, and its words wait until those going have gone, so one set of words is never drawn over another.
+    // place is seen, and its words wait until those going have all but gone, so two sets of words are not read over each
+    // other. They begin a quarter of that wait early: begun as the last of the old goes, one frame would have neither.
     let went: readonly Spot[] = [];
     const appear = (item: HTMLElement) => {
       const to = now.get(keysOf(item)[0]!)!;
       const over = went.some(spot => to.top < spot.top + spot.height - 1 && to.top + to.height > spot.top + 1);
       if (!over) item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       else for (const words of wordsOf(item))
-        words.animate([{ opacity: 0 }, { opacity: 1 }], { ...half(fade), delay: Number(half(timing).duration), fill: "backwards" });
+        words.animate([{ opacity: 0 }, { opacity: 1 }], { ...half(fade), delay: Number(half(timing).duration) * 3 / 4, fill: "backwards" });
     };
     // How far what stood under a place closes up: the first item that was below it and stays, or the list's own foot
     // where none does.

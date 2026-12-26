@@ -838,11 +838,11 @@ test("a row taking a card's place shows its surface at once and only its words l
     const [top, height] = this.matches("[data-motion-key=row]") ? [pushed, 30] : this.matches("[data-motion-key]") ? [0, pushed] : [0, 0];
     return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
   });
-  const drawn: { on: Element; frames: Keyframe[] }[] = [];
+  const drawn: { on: Element; frames: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
   const animate = Element.prototype.animate;
   onTestFinished(() => { Element.prototype.animate = animate; });
   Element.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
-    drawn.push({ on: this, frames });
+    drawn.push({ on: this, frames, timing });
     return { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}),
       effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
   } as Element["animate"];
@@ -853,6 +853,10 @@ test("a row taking a card's place shows its surface at once and only its words l
   view.rerender(<Handoff done />);
   const faded = drawn.filter(each => each.frames[0]!.opacity === 0).map(each => each.on);
   expect(faded).toContain(view.container.querySelector("p"));
+  // They begin before the card going has faded out, so no frame has neither.
+  const coming = drawn.find(each => each.on === view.container.querySelector("p"))!;
+  const going = drawn.find(each => each.frames[0]!.opacity === 1 && each.frames.at(-1)!.opacity === 0)!;
+  expect(Number(coming.timing.delay)).toBeLessThan(Number(going.timing.duration));
   expect(faded.filter(on => on.matches("[data-motion-key=report], [data-fold-surface]"))).toEqual([]);
   // The card's picture stays where it stands: nothing under it closes up.
   const lifts = drawn.flatMap(each => each.frames.flatMap(frame => frame.translate ?? []));
