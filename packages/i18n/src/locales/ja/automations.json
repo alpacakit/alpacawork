@@ -294,8 +294,7 @@
   },
   "origin": {
     "chip": "自動化",
-    "deleted": "削除済みの自動化",
-    "line": "{{name}} が作成",
+    "deleted": "削除済み",
     "open": "自動化 {{id}} を開く",
     "run": "{{number}}回目",
     "tip": "自動化 {{id}}「{{name}}」が作成",
