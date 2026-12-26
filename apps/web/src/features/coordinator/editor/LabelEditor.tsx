@@ -42,7 +42,7 @@ import {
   resolveEnterAction,
 } from './editor-surface';
 import { projectInput } from './input-ownership';
-import { documentUpdate } from './document-update';
+import { documentUpdate, historyStartedOver } from './document-update';
 import { contentPieces, keepCopy, keptAnswer, piecesContent } from './clip';
 import { piecesClip, putClip, readPieces } from '@/lib/clipboard';
 import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
@@ -487,6 +487,8 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   useLayoutEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
   // Toggling editability is not a document edit; suppress Tiptap's default update emission.
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false); }, [editor, disabled]);
+  // The latest swap of the whole input the editor has taken in.
+  const swapSeen = useRef<string>(undefined);
   const commitDraft = useCallback(() => {
     if (!editor || editor.isDestroyed) return;
     const { entries } = useDraftStore.getState(), current = entries[draftKey];
@@ -497,6 +499,11 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     const doc = editor.state.schema.nodeFromJSON(draftDocument(values));
     const update = documentUpdate(editor.state, doc);
     if (update) editor.view.dispatch(update.setMeta('preventUpdate', true));
+    // Undo goes no further back than the latest swap of the whole input (lifecycle.ts).
+    if (values.swapped && values.swapped !== swapSeen.current) {
+      swapSeen.current = values.swapped;
+      editor.view.dispatch(historyStartedOver(editor.state).setMeta('preventUpdate', true));
+    }
   }, [editor, draftKey]);
   const commitDraftRef = useRef(commitDraft);
   commitDraftRef.current = commitDraft;
@@ -514,8 +521,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       if (editor.isDestroyed) return;
       const needsKeySync = !syncedToKey();
       if (!editor.view.dom.isConnected && !needsKeySync) return;
-      const next = readInputDraftValues(state.entries, draftKey).doc ?? '';
-      if (needsKeySync || next !== lastSyncedDoc.current) commitDraft();
+      const { doc: next = '', swapped } = readInputDraftValues(state.entries, draftKey);
+      // A swap can leave the words as they were (the same request put in again), and still counts.
+      if (needsKeySync || next !== lastSyncedDoc.current || swapped && swapped !== swapSeen.current) commitDraft();
     });
   }, [editor, commitDraft, draftKey, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);

@@ -1,5 +1,6 @@
 import { diffArrays } from 'diff';
 import type { Node } from '@tiptap/pm/model';
+import { history } from '@tiptap/pm/history';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 
 // Positions belong to content, not its formatting. Attributes distinguish atoms
@@ -50,4 +51,12 @@ export function documentUpdate(state: EditorState, next: Node): Transaction | nu
   // press after typing. Content changes (including answer chips) keep history.
   if (!changes.length) tr.setMeta('addToHistory', false);
   return tr;
+}
+
+const historyKey = history().spec.key!;
+/** Starts the undo history over: undo and redo never go past what the document holds now. */
+export function historyStartedOver(state: EditorState): Transaction {
+  const plugin = historyKey.get(state)!;
+  // The history takes its whole state from this meta, the way its own undo hands it over.
+  return state.tr.setMeta(historyKey, { historyState: plugin.spec.state!.init.call(plugin, {}, state) });
 }

@@ -50,8 +50,9 @@ export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primar
   return <ul className="m-0 list-none divide-y divide-line p-0">
     {rows.map(row => <li key={row.key} data-how-to-row={row.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 py-2 first:pt-0">
       <span className="flex min-w-0 flex-col items-start gap-0.5">
-        <span className="font-semibold"><Sentences words={row.title} />
-          {row.done && <Tag data-how-to-done tone="ok-tint" className="ms-2">{t("howItWorks.done")}</Tag>}</span>
+        {/* Spaced by a gap, so a mark that drops under a long title starts where the title does. */}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold"><span><Sentences words={row.title} /></span>
+          {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</span>
         <span className="text-muted"><Sentences words={row.lead} /></span>
         {row.also && <Button variant="ref" data-how-to-also className="touch-target-y" onClick={row.also.run}>{row.also.label}</Button>}
       </span>

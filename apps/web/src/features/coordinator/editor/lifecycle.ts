@@ -22,6 +22,10 @@
  * how the input then read). While it reads just so it is not the person's own, whatever the phase: sent and taken back
  * it comes back noted. Writing it out to nothing, or its admission, drops the note.
  *
+ * Putting a request in (also back after a send taken back), and giving back what it set aside, swap what the input holds
+ * as a whole. Each such swap is marked anew (`swapped`), and the editor's undo goes no further back than the latest one:
+ * the writing set aside stays in one place.
+ *
  * A locally submitted send leaves the current labels as prepared context; its body is retained only for delivery/recovery.
  * Admission consumes that retained body, never restores labels from it. What was seen is carried: the same panel adds nothing,
  * another opened Task replaces the labels. A refused send comes back as it was sent, `composing`. The phase is the draft's
@@ -51,6 +55,8 @@ function askedAsPut(values: Values, doc: Document): string | null {
   const asked = askedOf(values);
   return asked && JSON.stringify(documentUnits(asked[1])) === JSON.stringify(documentUnits(doc)) ? asked[0] : null;
 }
+/** The draft after what the input holds was swapped as a whole. */
+const swappedIn = (values: Values): Values => ({ ...values, swapped: crypto.randomUUID() });
 /** The guide whose request is in the input, as put in or written on; null for none, or once nothing of the input's words is left. */
 export const guideAsked = (values: Values, doc: Document): string | null =>
   doc.content.some(wordsOf) && askedOf(values)?.[0] || null;
@@ -165,7 +171,7 @@ const THEIRS = ['doc', 'phase', 'attachments', 'readerDraftTask', 'readerDraftTu
 export function replaced(values: Values, line: Document['content'][number], by: string, setAside: Values | null): { values: Values; aside: Values | null } {
   const put = (base: Values): Values => {
     const next = alone(base, line);
-    return { ...next, asked: JSON.stringify([by, draftDocument(next)] satisfies Asked) };
+    return swappedIn({ ...next, asked: JSON.stringify([by, draftDocument(next)] satisfies Asked) });
   };
   if (!held(values)) return { values: put(values), aside: setAside };
   const own = Object.fromEntries(THEIRS.flatMap(field => values[field] === undefined ? [] : [[field, values[field]]]));
@@ -186,7 +192,7 @@ function joined(earlier: Values, later: Values): Values {
 export function givenBack(values: Values, aside: Values): Values | null {
   const doc = draftDocument(values);
   if (held(values, doc) || doc.content.some(wordsOf) && !askedAsPut(values, doc)) return null;
-  return { ...unasked(values), ...aside };
+  return swappedIn({ ...unasked(values), ...aside });
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
 export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });
@@ -227,8 +233,14 @@ export function unbadged(values: Values, kept: string | null): Values | null {
   if (!left.length || !left.every(node => node.type === 'automationLabel' && node.attrs.id !== kept)) return null;
   return { ...unasked(values), phase: 'prepared', doc: JSON.stringify(filterDocument(draftDocument(values), (node: Inline) => node.type !== 'automationLabel')) };
 }
-/** A refused send back in its input: its own words and labels, composing; what the screen has seen since stays. */
-export const restored = (sent: Values, input: Values): Values => ({ ...sent, phase: 'composing', seen: input.seen ?? '', seenProject: input.seenProject ?? '' });
+/**
+ * A refused send back in its input: its own words and labels, composing; what the screen has seen since stays. A request
+ * that comes back as put in is put in once more.
+ */
+export function restored(sent: Values, input: Values): Values {
+  const back: Values = { ...sent, phase: 'composing', seen: input.seen ?? '', seenProject: input.seenProject ?? '' };
+  return askedAsPut(sent, draftDocument(sent)) === null ? back : swappedIn(back);
+}
 
 function seedDocument(seed: Seed): Document {
   return seed.kind === 'automation' ? aboutAutomation(emptyDocument(), { id: seed.id, name: seed.title, run: seed.run }) : labelsDocument([seed]);
