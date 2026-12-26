@@ -7,7 +7,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
 import { CardGuide } from "@/features/inbox/CardGuide";
-import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { useOnlyThisTask } from "@/features/inbox/only-this-task";
 import { DayWords } from "@/features/reader/DayHead";
 import { useNow } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";

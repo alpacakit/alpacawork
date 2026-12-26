@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { CardGuide } from "@/features/inbox/CardGuide";
-import { useOnlyThisTask } from "@/features/inbox/OnlyThisTask";
+import { useOnlyThisTask } from "@/features/inbox/only-this-task";
 import { openInboxChanges } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryList, useChangeHistorySummary, useReadToEnd, useTaskChangeVersion } from "./data";

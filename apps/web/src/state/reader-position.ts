@@ -85,7 +85,8 @@ export function whileShowingEntry(show: () => void) {
  * A task reference followed from the reader, `follow` opening its task, as one intent: the step it takes keeps where
  * the reader was and which reference it was (Back tints it), and writes the row it was read in into the step it leaves
  * (the URL's `event`, so Back opens that row again). A press that moves nothing keeps nothing; one given while the
- * reader moved on (a × under way) only follows.
+ * reader moved on (a × under way) only follows. A reference to the task it is read in or beside is a step where
+ * that uncovers the task: Back returns to the words.
  */
 export function followReference(button: HTMLElement, id: string, follow: () => void, fromSlot?: DeskIntent["fromSlot"]) {
   const content = button.closest<HTMLElement>("[data-reader-content]");
@@ -113,7 +114,7 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
       showScreen();
     }
     follow();
-  }, { fromSlot });
+  }, { fromSlot, write: "open" });
 }
 /**
  * A way to another Task from the reader that is no reference in what is read (a reply's slip in History opens its

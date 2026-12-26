@@ -1197,7 +1197,7 @@ test("an automation's changes open what they are about, never the automation alr
     if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
     if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null, through: null }; }
     const seq = Number(path.split("/")[1]);
-    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], canUndo: false, canRestorePoint: false };
+    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], exists: true };
   });
   const shown = (on: typeof data) => <TestWorkspace data={on}><AutomationWindow id={fine.id} mode="embedded" inTab /></TestWorkspace>;
   const view = render(shown(data));

@@ -2,7 +2,9 @@ import type { HistoryValue } from "@alpacawork/contract";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "@/components/ui/disclosure";
+import { ITEM_LABEL } from "@/components/ui/summary-grid";
+import { HelpTip } from "@/components/ui/tip";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { TextDiff } from "@/features/reader/diff/TextDiff";
@@ -11,7 +13,7 @@ import { buildTextDiff } from "@/features/reader/diff/text-diff";
 import { cn } from "@/lib/utils";
 import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { buildCodeDiff, fieldLabel, resolveDiffValue } from "./format";
-import { DIFF_INS_CLASS, DIFF_DEL_CLASS, DIFF_FILE_HEAD } from "@/components/ui/diff-look";
+import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
 /** Scalar settings whose values are discrete tokens rather than prose, so before -> after reads more clearly than inline word diff. */
 const ATOMIC_DIFF_FIELDS = new Set<HistoryValue["label"]>([
@@ -26,6 +28,10 @@ const ATOMIC_DIFF_FIELDS = new Set<HistoryValue["label"]>([
   "ai",
   "destinations",
 ]);
+
+/** The line that says a side, drawn over the edge so that words keep one start with it and without it. */
+const SIDE_LINE = "relative before:absolute before:inset-y-0 before:start-0 before:w-0.5";
+const SIDE_INK = { add: "before:bg-diff-add-line", del: "before:bg-diff-del-line" } as const;
 
 /** Settings read from an automation's code. One can be rewritten there without changing what it means. */
 const CODE_SETTINGS = new Set<HistoryValue["label"]>(["trigger", "limits", "ai"]);
@@ -60,13 +66,14 @@ export function FieldDiffList({
     return { items: scalar, codeChanges: code };
   }, [changes, t, i18n.language]);
 
-  // A change that only creates or only deletes has nothing to compare: its rows keep the side's line, without the
-  // fill, the added/removed badge or the current -> restored legend.
-  const sides = new Set([
-    ...items.flatMap(({ model }) => (model.kind === "empty" ? [] : [model.kind === "whole" ? model.side : "both"])),
-    ...codeChanges.map((change) => (change.before === null ? "add" : change.after === null ? "del" : "both")),
+  // A change that only creates or only deletes has nothing to compare: its frame has the side's line, without
+  // the fill, the added/removed badge or the current -> restored legend.
+  const sides = new Set<"add" | "del" | "both">([
+    ...items.flatMap(({ model }) => (model.kind === "empty" ? [] : [model.kind === "whole" ? model.side : "both" as const])),
+    ...codeChanges.map((change) => (change.before === null ? "add" as const : change.after === null ? "del" as const : "both" as const)),
   ]);
   const comparable = sides.size > 1 || sides.has("both");
+  const only = sides.values().next().value, side = comparable || only === "both" ? undefined : only;
 
   return (
     <div data-change-diff-list={variant} className="flex flex-col gap-2">
@@ -75,14 +82,15 @@ export function FieldDiffList({
           {variant === "restore" && comparable && (
             <div
               data-change-diff-legend=""
-              className="flex flex-wrap items-center gap-2 text-xs text-muted"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"
             >
-              <del className={DIFF_DEL_CLASS}>{t("restore.current")}</del>
-              <span aria-hidden="true" className="text-soft">→</span>
-              <ins className={DIFF_INS_CLASS}>{t("restore.afterRestore")}</ins>
+              {(["current", "afterRestore"] as const).map((each) => <span key={each} className="flex items-center gap-1.5">
+                <span aria-hidden="true" className={cn("size-3 rounded-mark border", each === "current" ? "border-diff-del-line bg-diff-del-word" : "border-diff-add-line bg-diff-add-word")} />
+                {t(`restore.${each}`)}
+              </span>)}
             </div>
           )}
-          <div className="overflow-hidden rounded-control border border-line bg-surface">
+          <div className={cn("overflow-hidden rounded-control border border-line bg-surface", side && [SIDE_LINE, SIDE_INK[side]])}>
             <div className="divide-y divide-line">
               {items.map(({ change, model }, index) => (
                 <FieldDiffRow
@@ -164,14 +172,14 @@ function FieldDiffRow({
   const fullToggle = canToggleFull ? (
     <Button
       type="button"
-      variant="outline"
-      size="note"
+      variant="quiet"
+      size="small"
       data-text-diff-full-toggle=""
-      aria-pressed={isShowingFull}
+      aria-expanded={isShowingFull}
       onClick={toggleFull}
-      className="shrink-0 [--touch-room-y:--spacing(2)]"
+      className="-me-2 shrink-0 text-xs text-ink [--touch-room-y:--spacing(2)]"
     >
-      <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
+      <DisclosureChevron open={isShowingFull} />
       <span>
         {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
       </span>
@@ -188,7 +196,7 @@ function FieldDiffRow({
           )}
         >
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-            <span className="font-semibold text-ink [overflow-wrap:anywhere]">{label}</span>
+            <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
             <span data-change-diff-stats="" className="inline-flex shrink-0 items-center font-medium">
               <DiffLineCounts
                 added={model.added + model.changed}
@@ -214,16 +222,15 @@ function FieldDiffRow({
       {...rowAttr}
       className={cn(
         "flex min-w-0 flex-col gap-1 px-3 py-2",
-        model.kind === "whole" && [
-          "border-s-2",
-          model.side === "add" ? "border-s-diff-add-line" : "border-s-diff-del-line",
-          comparable && (model.side === "add" ? "bg-diff-add" : "bg-diff-del"),
-        ],
+        model.kind === "whole" && comparable && [SIDE_LINE, SIDE_INK[model.side], model.side === "add" ? "bg-diff-add" : "bg-diff-del"],
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-          <span className="font-medium text-muted [overflow-wrap:anywhere]">{label}</span>
+          <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
+          {(change.label === "savedVersion" || change.label === "liveVersion") && <HelpTip label={t("versionHelp.about", { name: label })} heading={label}>
+            {t(`versionHelp.${change.label}`)}
+          </HelpTip>}
           {model.kind === "whole" && comparable && (
             <span
               data-change-diff-stats=""

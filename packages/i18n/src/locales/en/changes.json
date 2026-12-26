@@ -137,7 +137,9 @@
     "back": "All changes",
     "readAll": "Mark all as read",
     "readAllNarrowed": "Not available while a search or a date narrows the list",
-    "readAllNone": "Nothing is unread"
+    "readAllNone": "Nothing is unread",
+    "above": "Change above in the list",
+    "below": "Change below in the list"
   },
   "reason": {
     "label": "Change reason (optional)",
@@ -158,10 +160,8 @@
     "project": "Project",
     "liveVersion": "Running: {{version}}",
     "task": "Task",
-    "affectedProjects": "Affects projects: {{projects}}",
-    "affected": "Affects",
-    "relatedTitle_one": "{{count}} related entry in the same task",
-    "relatedTitle_other": "{{count}} related entries in the same task",
+    "affectedProjects": "Affects now: {{projects}}",
+    "affected": "Affects now",
     "reason": "Reason for the change",
     "systemReason": "The app changed it automatically",
     "systemReasons": {
@@ -176,12 +176,12 @@
       "builtin_enable": "It is on by default",
       "auto_apply_edit": "New versions apply without review"
     },
-    "reasonEmpty": "Not recorded",
+    "reasonEmpty": "No reason was given",
     "reasonRestricted": "Change reason hidden due to access restrictions",
     "sameOperationTitle": "Changed in the same operation",
     "appliesTo": "Applies to",
     "openModelSettings": "Open model settings",
-    "openCheck": "Open check",
+    "openCheck": "Open current check",
     "openAutomation": "Open automation",
     "openPolicySettings": "Open policy settings",
     "openProjectSettings": "Open project settings",
@@ -203,7 +203,13 @@
     "earlierTimes_other": "{{count}} earlier times",
     "excluded_one": "{{count}} file is not shown (set in \"{{setting}}\" under \"{{place}}\")",
     "excluded_other": "{{count}} files are not shown (set in \"{{setting}}\" under \"{{place}}\")",
-    "dayHint": "To undo a change, choose one of them above."
+    "dayHint": "To undo a change, choose one of them above",
+    "checkGone": "This check has been deleted",
+    "automationGone": "This automation has been deleted",
+    "projectGone": "This project has been deleted",
+    "relatedTitle": "Other changes from the same task in this list",
+    "reasonFiles": "No reasons are recorded for file changes",
+    "openFolder": "Open folder"
   },
   "diff": {
     "empty": "(none)",
@@ -212,9 +218,9 @@
   },
   "restore": {
     "titleUndo": "Undo this change",
-    "titlePoint": "Undo the changes after this",
-    "subtitleUndo": "Undoes the change to {{title}} ({{time}}).",
-    "subtitlePoint": "Undoes the setting changes made after {{title}} ({{time}}).",
+    "titlePoint": "Undo settings changed after this",
+    "subtitleUndo": "Undoes the change to “{{title}}” ({{time}}).",
+    "subtitlePoint": "Undoes the setting changes made after “{{title}}” ({{time}}).",
     "conflictTitle": "Settings changed while reviewing",
     "conflictBody": "What will be undone was worked out again from the latest values. Review it before applying.",
     "applyFailed": "Could not undo the changes",
@@ -224,10 +230,9 @@
     "nothingTitle": "Nothing to undo",
     "nothingBody": "This selection has no app setting changes that can be undone here.",
     "itemsHeading": "App settings to undo",
-    "current": "Current",
-    "afterRestore": "After undoing",
-    "pointSelectHint": "Select the settings to undo. Changes you made yourself and minor changes start unchecked.",
-    "noneSelectedSummary": "Select settings to undo",
+    "current": "Red: current",
+    "afterRestore": "Green: after undoing",
+    "pointSelectHint": "Select the settings to undo",
     "automationSavedOnlyNote": "Undoes the change to the saved version only. The running version ({{version}}) stays active.",
     "effect": {
       "removeTag": "Removes item",
@@ -251,14 +256,24 @@
     "done_one": "Undid the change to {{count}} setting",
     "done_other": "Undid the changes to {{count}} settings",
     "status": {
-      "changed-later": "Changed later",
-      "unsupported": "Cannot be undone"
+      "blocked": "Cannot be undone",
+      "changedLater": "Changed later"
     },
-    "statusHint": {
-      "changed-later": "A newer change exists for this item, so it is left untouched.",
-      "unsupported": "This item was removed or cannot be undone from the app.",
-      "liveOnly": "Switching the running version cannot be undone from here. Open the automation to turn it off or switch versions.",
-      "removeLiveAutomation": "This automation is active and cannot be deleted from here. Open the automation to turn it off first."
+    "titlePointCount_one": "Undo settings changed after this ({{count}})",
+    "titlePointCount_other": "Undo settings changed after this ({{count}})",
+    "pointNone": "None of the later setting changes can be undone from here",
+    "pointInTask": "To go back to this point, turn off “{{only}}”",
+    "blocked": {
+      "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
+      "builtin-automation": "A built-in automation cannot be deleted, so this cannot be undone here. If you do not use it, open the automation and turn it off",
+      "live-automation": "This automation is running, so it cannot be deleted here. Open the automation, turn it off, then delete it",
+      "live-version": "Switching the running version cannot be undone here. Open the automation to turn it off or switch versions",
+      "project-gone": "This project is no longer in use, so this change cannot be undone",
+      "catalog-conflict": "This no longer fits the current checks, so it cannot be undone. Edit it in the check list",
+      "files": "File changes cannot be undone here. Edit the file",
+      "folder": "Folder changes cannot be undone here. Edit the folder in the check list",
+      "settings": "This setting cannot be undone here. Change it in the settings",
+      "unchanged": "The setting is already the same as before this change"
     }
   },
   "git": {
@@ -385,7 +400,7 @@
       "file": "Hide changes to this file",
       "folder": "Hide changes to this skill"
     },
-    "done": "Changes to {{name}} are now hidden",
+    "done": "{{name}} was added to “{{setting}}” in “{{place}}”",
     "undo": "Undo",
     "unsaved": {
       "changed": "The rules were changed elsewhere first, so what you typed is not saved yet.",
@@ -397,5 +412,10 @@
     "savedNow": "The rules as saved now",
     "savedEmpty": "Nothing is written",
     "takeSaved": "Discard what I typed and use the saved rules"
+  },
+  "versionHelp": {
+    "about": "About “{{name}}”",
+    "savedVersion": "The version saved last. It is not used for runs until you switch the running version to it.",
+    "liveVersion": "The version used for runs."
   }
 }

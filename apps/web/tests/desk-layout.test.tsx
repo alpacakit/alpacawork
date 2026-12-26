@@ -1,9 +1,9 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepOf, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
-import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
@@ -131,6 +131,13 @@ test("shared tabs do not use up the places kept for opened items", () => {
   expect(tabsAt(layout, tabs, "right.top")).toHaveLength(5);
 });
 
+test("a tab in view takes keys while the address names it or no tab that closes", () => {
+  const { result } = renderHook(() => [useDeskTabTakesKeys("T2", file), useDeskTabTakesKeys("T2", deliverable)]);
+  expect(result.current, "the next task's address names its History alone").toEqual([true, true]);
+  act(() => useViewStore.setState({ view: "T2/notes.md" }));
+  expect(result.current).toEqual([true, false]);
+});
+
 test("an unused split disappears", () => {
   const layout = { ...defaultLayout(), split: { center: null, right: 0.5 } };
   expect(trimSplits(layout, {}).split.right).toBeNull();
@@ -174,6 +181,16 @@ test("one column draws both: the last tab chosen is in front, an opened item cov
   // The wider window has the two columns it had.
   expect(visibleSlots(layout, back)).toEqual(["center.top", "right.top"]);
   expect(shownAt(layout, back, "right.top")?.id).toBe("deliverable:D1");
+});
+
+test("a step of a maximized tab shows that tab again in one column, over History used since", () => {
+  const layout = defaultLayout();
+  const opened = openTab(layout, emptyTabs, { kind: "turns" }, { from: "center.top", now: 1 });
+  const maximized = { ...layout, maximized: opened.at };
+  const step = deskStepOf(maximized, "T1", opened.tabs);
+  const since = openTab(maximized, opened.tabs, { kind: "history" }, { now: 2 });
+  const view = drawnDesk(maximized, deskFromStep(maximized, since.tabs, step, null, { oneColumn: true, now: 2 }), true);
+  expect(shownAt(view.layout, view.tabs, "center.top")?.ref.kind).toBe("turns");
 });
 
 test("arranging tabs in one column changes their order there, and a wider window still has its two columns", () => {

@@ -1,6 +1,9 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** The name of one value of a thing opened to be read (a change, a check), beside or over that value. */
+export const ITEM_LABEL = "text-xs font-medium text-muted";
+
 /**
  * Label/value rows in two columns: the reader's
  * extracted summary and the diagnostics facts. Children are `<dt>`/`<dd>` pairs.

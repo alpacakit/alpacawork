@@ -1,37 +1,25 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
-import { onlyThisTask, useOnlyThisTask, type AppWideContent } from "@/features/inbox/OnlyThisTask";
+import type { AppWideContent } from "@/features/inbox/only-this-task";
 import { changeHistoryHome, changeHistoryPlace, type ChangeHistoryPlace } from "./place";
 
-/** What was searched and opened in a tab beside a task: another tab in between leaves it so. */
-const useTabPlaces = create<{ filters: Record<string, ChangeHistoryPlace>; opened: Record<string, number | undefined> }>(() => ({ filters: {}, opened: {} }));
+/** What was searched and chosen in a tab beside a task: it stays so from tab to tab and task to task. The change that is open is the tab's own, in its address. */
+const useTabFilters = create<Record<string, ChangeHistoryPlace>>(() => ({}));
 
 export type ChangesContent = Exclude<AppWideContent, "automations">;
 export const CHANGES_TAB = "changes";
 export const groupTabPlace = (group: number) => `group-${group}` as const;
 
-/** What narrows the changes stays as chosen from task to task. A change opened among a task's alone is that task's, as another has none of them. */
-const openedKey = (task: string, content: ChangesContent, only: boolean) => only ? `${content} ${task}` : content;
-
-export function useTabPlace(task: string, content: ChangesContent): ChangeHistoryPlace {
-  const key = openedKey(task, content, useOnlyThisTask(content));
-  const filters = useTabPlaces((places) => places.filters[content]) ?? changeHistoryHome, seq = useTabPlaces((places) => places.opened[key]);
+export function useTabPlace(content: ChangesContent, seq: number | undefined): ChangeHistoryPlace {
+  const filters = useTabFilters((kept) => kept[content]) ?? changeHistoryHome;
   return useMemo(() => changeHistoryPlace({ ...filters, seq }), [filters, seq]);
 }
 
 /** The change open in the tab standing beside the task, whose row its card marks. */
-export function useOpenedBeside(task: string, content: ChangesContent): number | undefined {
-  const { seq } = useTabPlace(task, content);
-  const { value: standing } = useVisibleTaskTab(task, (ref) =>
-    (ref.kind === "app-group" ? groupTabPlace(ref.group) : ref.kind === "app-changes" ? CHANGES_TAB : undefined) === content || undefined);
-  return standing ? seq : undefined;
-}
+export const useOpenedBeside = (task: string, content: ChangesContent): number | undefined =>
+  useVisibleTaskTab(task, (ref) =>
+    (ref.kind === "app-group" && groupTabPlace(ref.group) === content || ref.kind === "app-changes" && content === CHANGES_TAB) ? ref.seq : undefined).value;
 
-export function updateTabPlace(task: string, content: ChangesContent, patch: Partial<ChangeHistoryPlace>) {
-  const key = openedKey(task, content, onlyThisTask(content));
-  useTabPlaces.setState(({ filters, opened }) => {
-    const { seq, ...narrowed } = changeHistoryPlace({ ...filters[content], seq: opened[key], ...patch });
-    return { filters: { ...filters, [content]: narrowed }, opened: { ...opened, [key]: seq } };
-  });
-}
+export const updateTabFilters = (content: ChangesContent, patch: Omit<Partial<ChangeHistoryPlace>, "seq">) =>
+  useTabFilters.setState((kept) => ({ [content]: changeHistoryPlace({ ...kept[content], ...patch }) }));

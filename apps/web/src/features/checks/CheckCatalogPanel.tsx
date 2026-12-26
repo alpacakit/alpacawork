@@ -26,6 +26,7 @@ import type { CheckCatalogView } from "@/domain/viewer-target";
 import { openChangesBeside } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 import { CHECK_LINE, CHECK_WELL } from "@/components/ui/check-look";
+import { ITEM_LABEL } from "@/components/ui/summary-grid";
 
 type Listed = z.output<typeof checkListResultSchema>;
 type Summary = Listed["checks"][number];
@@ -251,11 +252,11 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
   const full = read.data!.check;
   // A task it came from is read in the reader's place, the list closing for it.
   const open = (task: string) => useViewStore.getState().openTask(task, { reader: true });
-  return <div className={cn(CHECK_WELL, "bg-well")} data-check-detail>
-    {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.when}</p></Part>}
-    <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
-    <Part label={t("turns.checklist.howLabel")}><CheckVerification check={full} t={t} /></Part>
-    {full.sourceTasks.length > 0 && <Part label={t("checkCatalog.sources")}>
+  return <div className={cn(CHECK_WELL, "bg-well text-sm")} data-check-detail>
+    {full.when.trim() !== when?.trim() && <Part label={<span className={ITEM_LABEL}>{t("checkCatalog.when")}</span>}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.when}</p></Part>}
+    <Part label={<span className={ITEM_LABEL}>{t("turns.checklist.pass")}</span>}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
+    <Part label={<span className={ITEM_LABEL}>{t("turns.checklist.howLabel")}</span>}><CheckVerification check={full} t={t} /></Part>
+    {full.sourceTasks.length > 0 && <Part label={<span className={ITEM_LABEL}>{t("checkCatalog.sources")}</span>}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 [--touch-room-x:--spacing(1)] [--touch-room-y:2px] narrow:gap-x-4 narrow:gap-y-6 narrow:[--touch-room-x:--spacing(2)] narrow:[--touch-room-y:--spacing(3)]">
         {full.sourceTasks.map(task => <Button key={task} type="button" variant="ref" onClick={() => open(task)}
           className="touch-target tabular-nums"><TaskId id={task} /></Button>)}
