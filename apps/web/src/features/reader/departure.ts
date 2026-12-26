@@ -88,9 +88,12 @@ export function setOff(card: HTMLElement, answer: Answer, veil: HTMLElement | nu
   if (sheet) running.push(sheet.animate([{ transform: behindTransform(Math.min(1, Math.abs(pose.carried) / pose.width)) },
     { transform: behindTransform(1) }], { duration: duration("fling"), easing: "linear", fill: "forwards" }));
   for (const each of running) void each.finished.catch(() => {});
-  setting = { card, running };
+  const begun = setting = { card, running };
+  // Timed by the page from this frame on. Left to the compositor, the start is not told here before the card is copied,
+  // and the copy would set off again from where the finger let go.
+  requestAnimationFrame(at => { if (setting === begun) for (const each of running) each.startTime = at; });
   return () => {
-    if (setting?.card !== card) return null;
+    if (setting !== begun) return null;
     const at = poseOf(card).carried;
     takeOver(card);
     return at;

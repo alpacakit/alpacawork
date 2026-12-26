@@ -70,6 +70,8 @@ test('a card let go to answer is on its way before it is answered, and is answer
   expect(run).not.toHaveBeenCalled();
   await drawn();
   expect(run).toHaveBeenCalledOnce();
+  // Timed by the page from that frame, so what takes it over goes on from there, not from the start.
+  expect((moved.mock.results[0]!.value as Animation).startTime).toBeTypeOf('number');
   for (const interrupt of [
     () => { vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); document.dispatchEvent(new Event('visibilitychange')); },
     () => window.dispatchEvent(new Event('pagehide')),
