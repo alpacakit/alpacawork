@@ -12,7 +12,7 @@ import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, s
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
 import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Figure, InfoCard, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
-import { ReadPart, tip, useReadSet, Value } from "./parts";
+import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
 import { useSettingMarks } from "./setting-marks";
@@ -198,13 +198,13 @@ const SHOWN_MODELS = 5, SHOWN_WEEKS = 8;
 const SERIES = ["bg-series-1", "bg-series-2", "bg-series-3", "bg-series-4", "bg-series-5", "bg-series-other"] as const;
 
 /** What every Run cost by its model: the days' total, and each week's shares. */
-function ModelCost({ project, span, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
   const read = useUsageCost(project, span, root);
   const set = useReadSet("usageCost", [read.usage]);
-  return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <ModelCostRow view={view as CostUsageView} />}</ReadPart></div>;
+  return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <ModelCostRow view={view as CostUsageView} openList={openList} />}</ReadPart></div>;
 }
 
-function ModelCostRow({ view }: { view: CostUsageView }) {
+function ModelCostRow({ view, openList }: { view: CostUsageView; openList: AnalysisDetailProps["openList"] }) {
   const { t } = useTranslation("analysis");
   const shown = view.models.slice(0, SHOWN_MODELS), rest = view.models.slice(SHOWN_MODELS);
   const items = [...shown.map(({ model, total, weeks }) => ({ name: model, total, weeks })), ...rest.length ? [{ name: t("details.others"),
@@ -228,7 +228,8 @@ function ModelCostRow({ view }: { view: CostUsageView }) {
         const words = [`${spanLabel(week.from, week.to)}  ${usd(total)}`, ...items.filter(item => item.weeks[at]! > 0)
           .map(item => `${item.name}  ${usd(item.weeks[at]!)}  ${shareOf(item.weeks[at]!, total)}`),
         ...rest.filter(({ weeks }) => weeks[at]! / total >= 0.01).sort((a, b) => b.weeks[at]! - a.weeks[at]!).map(({ model, weeks }) => `– ${model}  ${usd(weeks[at]!)}`)].join("\n");
-        return <button key={week.from} type="button" {...tip(words)} data-tip-tap="" className="min-w-0 rounded-mark text-center text-xs">
+        return <button key={week.from} {...tipOpens(words, t("window.list"), () => openList({ set: "used", value: "tokens", group: null, member: null, days: { from: week.from, to: week.to } }))}
+          className="min-w-0 cursor-pointer rounded-mark text-center text-xs">
           <b className="block truncate font-semibold">{usd(total)}</b>
           <span className="my-1 flex h-44 flex-col-reverse gap-0.5 overflow-hidden rounded-t-mark narrow:h-36">
             {total > 0 && items.map(item => item.weeks[at]! > 0 && <i key={item.name} style={{ flex: `${item.weeks[at]!} 1 0px` }}
@@ -263,7 +264,8 @@ function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailPro
       </Row>
       <LayerTitle name="usage" />
       <Row left={<BlockTitle name="activity" />}>
-        <Grass from={grass.from} counts={grass.finished} firstDay={head.firstDay} today={head.today} span={head.period} />
+        <Grass from={grass.from} counts={grass.finished} firstDay={head.firstDay} today={head.today} span={head.period}
+          open={day => openList({ set: "finished", value: null, group: null, member: null, days: { from: day, to: day } })} />
       </Row>
     </>;
   }}</ReadPart></div>;

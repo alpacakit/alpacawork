@@ -231,7 +231,8 @@ export async function readChangeResults(db: DatabaseSync, root: string, caller: 
     const page = pageOf(listed.map(record => ({ ...datesOf(record),
       editsInHistory: record.points.filter(({ historySeq }) => historySeq !== null).map(({ at }) => iso(at)) })), [...asked, input.view, listed.map(record => record.id)], input.cursor, input.limit ?? 50,
       { fits: pageBytes(row => row) });
-    return { head, changes: page.rows, total: page.total, cursor: page.cursor };
+    const since = db.prepare("SELECT at FROM change_history WHERE kind<>'git' ORDER BY at LIMIT 1").get();
+    return { head, changes: page.rows, total: page.total, cursor: page.cursor, historyFrom: since ? iso(Number(since.at)) : null };
   }
   // The other kinds are read only to tell what else changed in the time of a listed change, and to count the kinds.
   if (listed.length || input.state) for (const source of settingSources) if (!listedKind(source.kind)) await open(source);

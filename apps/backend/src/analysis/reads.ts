@@ -708,6 +708,7 @@ class ScopedAnalysis {
   async compare(db: DatabaseSync, root: string, caller: Caller, input: AnalysisCompareInput, slices: Slices) {
     const head = this.head(input);
     const scope = { head, now: this.now, facts: this.facts, accepted: await this.acceptedIn(head, slices),
+      acceptedOn: (period: AnalysisDays) => this.acceptedIn({ period }, slices),
       launches: [...this.launchesIn(head.period, {})], allows: this.allows, date: this.date, models: this.models };
     return input.by ? readComparison(db, root, caller, input.by, input, scope, slices) : readCompareChoices(db, root, caller, scope, slices);
   }

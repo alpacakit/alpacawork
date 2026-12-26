@@ -8,7 +8,7 @@ import { useProjectNames } from "@/features/change-history/data";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { openSettings } from "@/state/dialog-store";
 import { isNarrowed, FilterBar, NoRecord } from "./CompareFilters";
-import { Note, CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Scatter, Section, times, usd, WorkLines, type Column } from "./CompareParts";
+import { Note, CompareTable, CostGaps, CostTag, FEW, ModelKey, pagesOf, QualityTag, Scatter, Section, times, usd, useOpenRow, WorkLines, type Column } from "./CompareParts";
 import type { CostUsageView } from "./contract";
 import { useCompare, useUsageCost, type CompareQuery } from "./data";
 import type { AnalysisDetailProps, TabProps } from "./DetailFigures";
@@ -122,6 +122,7 @@ type CompareRead = ReturnType<typeof useCompare>;
 function Makers({ project, span, query, read, filtered }: Place & { query: CompareQuery; read: CompareRead; filtered: boolean }) {
   const { t } = useTranslation("analysis");
   const [few, setFew] = useKept("few", false);
+  const table = t("compare.makers"), openRow = useOpenRow(table);
   const set = useReadSet("makers", [read]);
   return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {
     const { rows, base, rulesChangedAt, head, counted } = pagesOf(data, "model")[0]!;
@@ -149,14 +150,14 @@ function Makers({ project, span, query, read, filtered }: Place & { query: Compa
         {row.ownCost !== null && row.totalCost > 0 && <span>{t("compare.own", { share: shareOf(row.ownCost, row.totalCost) })}</span>}
       </span>;
     };
-    const table = (of: ModelRow[]) => <CompareTable label={t("compare.makers")} heading={t("compare.makers")} columns={columns} rows={of} rowKey={row => row.key}
+    const tableOf = (of: ModelRow[]) => <CompareTable label={table} heading={table} columns={columns} rows={of} rowKey={row => row.key}
       sort="total" name={name} note={note} faint={row => row.count < FEW}
       detail={row => <MakerDetail project={project} span={span} query={{ ...query, key: row.key }} canBase={row.key !== base && row.count >= FEW} />} />;
     return <>
       <Note className="mb-3 text-sm [overflow-wrap:anywhere]">{base && enough.length > 1 ? t("compare.baseNote", { count: counted.all, model: base }) : t("compare.of", { count: counted.all })}</Note>
-      {points.length > 1 && <Scatter points={points} left={enough.filter(row => !points.some(point => point.key === row.key)).map(row => row.key)} yName={good} xName={relative} />}
-      {table(enough.length ? enough : rest)}
-      {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && table(rest)}</>}
+      {points.length > 1 && <Scatter points={points} left={enough.filter(row => !points.some(point => point.key === row.key)).map(row => row.key)} yName={good} xName={relative} open={openRow} />}
+      {tableOf(enough.length ? enough : rest)}
+      {enough.length > 0 && rest.length > 0 && <><MoreLine open={few} onClick={() => setFew(!few)} label={t("compare.few", { count: rest.length })} />{few && tableOf(rest)}</>}
     </>;
   }}</ReadPart>;
 }

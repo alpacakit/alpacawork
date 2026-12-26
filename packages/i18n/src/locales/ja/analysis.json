@@ -83,7 +83,10 @@
   "chart": {
     "partial": "途中",
     "binLabel": "{{day}}・{{name}} {{value}}",
-    "keys": "左右の矢印キーで列を選び、Enter でその列のタスクの一覧を開く"
+    "keys": "左右の矢印キーで列を選び、Enter でその列のタスクの一覧を開く",
+    "chosen": "選んだ期間 {{days}}",
+    "drawnPast": "{{days}}・枠は選んだ期間",
+    "since": "{{date}} から記録"
   },
   "day": "{{day}}（{{weekday}}）",
   "def": {
@@ -94,7 +97,6 @@
     "allTimePrs": "全期間の成果物 PR",
     "answerMethod": "選択肢による回答の割合",
     "callsBasis": "ツールと MCP は呼び出した回数、スキルは使った起動の回数です。",
-    "callsSince": "{{date}} から記録",
     "callsTrend": "呼び出しの推移",
     "correctionFreeRate": "修正なしの割合",
     "dimensions": "詳しい内訳",
@@ -684,7 +686,8 @@
     "dearer": "割高",
     "unclear": "明確な差なし",
     "baseNote_other": "{{count}}件を比較・基準: {{model}}",
-    "checkOnly": "チェックを選んでいる間は、モデル規則の結果とモデル別の金額の内訳は表示しません。"
+    "checkOnly": "チェックを選んでいる間は、モデル規則の結果とモデル別の金額の内訳は表示しません。",
+    "openRow": "表の行を開く"
   },
   "rules": {
     "work": "仕事の種類",
