@@ -319,7 +319,8 @@ function BandActs({ reason, children }: { reason?: Omit<ComponentProps<typeof Ch
       {reason && <Button variant="quiet" data-automation-reason aria-expanded={writing} disabled={reason.disabled}
         onClick={() => setWriting(!writing)}>{t("band.writeReason")}<DisclosureChevron open={writing} /></Button>}
     </div>
-    {reason && <DisclosureBody open={writing}><div ref={field}><ChangeReasonField {...reason} className="mt-2 max-w-xl" /></div></DisclosureBody>}
+    {/* The fold clips its foot: 4px of it is room for the field's focus ring, as in DialogFooter. */}
+    {reason && <DisclosureBody open={writing}><div ref={field}><ChangeReasonField {...reason} className="mt-2 max-w-xl pb-1" /></div></DisclosureBody>}
   </>;
 }
 
