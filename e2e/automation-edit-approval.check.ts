@@ -51,6 +51,11 @@ test("new version band checkbox skips future review, auto-switches next edit, an
 
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  const review = await commandPost(page.request, `${runtime.origin}/api/commands/scoped-settings/set`, {
+    headers: { Origin: runtime.origin },
+    data: { expectedRevision: 0, values: { "automations.edit_approval": "manual" }, reason: "Review every new version" },
+  });
+  expect(review.ok(), await review.text()).toBe(true);
   const created = await createEnabledAutomation(page, runtime.origin, "Morning review flow");
   await saveVersion(page, runtime.origin, created.id, `
     export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 1 } };

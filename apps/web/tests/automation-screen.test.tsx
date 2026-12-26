@@ -619,11 +619,11 @@ test("approvalChoices includes the inherited source and effective value for glob
   const globalDefault = approvalChoices(t, null, projects);
   expect(globalDefault.map(([value]) => value)).toEqual(["inherit", "manual", "auto"]);
   expect(globalDefault[0]![1]).toMatch(/global/i);
-  expect(globalDefault[0]![1]).toContain(manual);
+  expect(globalDefault[0]![1]).toContain(auto);
 
-  const globalAuto = approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects);
-  expect(globalAuto[0]![1]).toMatch(/global/i);
-  expect(globalAuto[0]![1]).toContain(auto);
+  const globalManual = approvalChoices(t, { value: "manual", source: { kind: "global" } }, projects);
+  expect(globalManual[0]![1]).toMatch(/global/i);
+  expect(globalManual[0]![1]).toContain(manual);
 
   const projectManual = approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects);
   expect(projectManual[0]![1]).toContain(shortenProjectName(projects[1]!.title));
