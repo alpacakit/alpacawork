@@ -10,7 +10,7 @@ import { savedHistoryLocale } from '../receiver/person-state.js';
 import { addedByAi } from './added-by-ai.js';
 import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
-import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
+import { allCatalogProjects, catalogProjects, catalogRevision, catalogScopesOf, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
   type CatalogEvent, type CheckSnapshot, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
 import { recordCheckHistory, saveChangeReason, validateChangeReason } from './change-history-record.js';
 
@@ -87,12 +87,23 @@ export function getReferencedCheck(db: DatabaseSync, caller: Caller, id: string)
   const scope: Scope = owner.project_task_id === null ? globalScope
     : { uuid: String(owner.project_task_id), id: String(owner.external_id), name: String(owner.title) };
   authorize(db, caller, { name: 'task.read' }, { task: scope.id, quote: null });
-  const entry = catalogState(db, [scope], id).entries.get(id);
-  if (!entry) throw missing();
-  const global = entry.link && catalogState(db, [globalScope], entry.link.global).entries.get(entry.link.global);
-  const check = registeredCheck(entry, global, catalogRevision(db, scope));
+  const check = checkNow(db, scope, id);
   if (!check) throw missing();
   return checkReadResult(db, check);
+}
+
+/** A check of a scope as it now stands, with the global one it follows; undefined once it is deleted. */
+function checkNow(db: DatabaseSync, scope: Scope, id: string): CatalogCheck | undefined {
+  const entry = catalogState(db, [scope], id).entries.get(id);
+  const global = entry?.link && catalogState(db, [globalScope], entry.link.global).entries.get(entry.link.global);
+  return entry && registeredCheck(entry, global, catalogRevision(db, scope));
+}
+
+/** Whether a check of a project (null: a global one) is still registered, and whether an AI added it on its own judgment. */
+export function checkStanding(db: DatabaseSync, project: string | null, id: string): { exists: boolean; auto: boolean } {
+  const [scope] = project === null ? [globalScope] : catalogScopesOf(db, { ids: new Set([project]), global: false });
+  const check = scope && checkNow(db, scope, id);
+  return { exists: !!check, auto: !!check?.auto };
 }
 
 function checkReadResult(db: DatabaseSync, check: CatalogCheck, effective?: CatalogCheck) {

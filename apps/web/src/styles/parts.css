@@ -179,6 +179,11 @@
   @variant hover {
     text-decoration-color: var(--ink);
   }
+  /* A press answers wherever it is made, a finger's too. */
+  &:active {
+    color: var(--muted);
+    text-decoration-color: var(--ink);
+  }
 }
 /* The mark after a link's words (OpensHereMark), in their size and quiet as the `↗` of an address that leaves the
    screen. A word joiner keeps it on the last letter's line; written here, it stays out of the link's own text. */

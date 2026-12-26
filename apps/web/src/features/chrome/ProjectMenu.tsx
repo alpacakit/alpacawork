@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { isComposingKey } from "@/components/ui/composing";
-import { useAllProjectCounts, useProjects } from "@/data/queries";
+import { useAllProjectCounts, useProjectInView, useProjects } from "@/data/queries";
 import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/features/inbox/use-unread-waiting";
 import { useProjectMarks } from "@/data/project-marks";
 import { ProjectTile } from "@/components/ui/project-tile";
@@ -30,9 +30,8 @@ import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-dis
 export function useViewName(): string | null {
   const { t } = useTranslation("chrome");
   const projects = useProjects();
-  const project = useViewStore((state) => state.project);
-  if (project !== null) return projects.find(({ id }) => id === project)?.title ?? project;
-  return projects.length === 1 ? projects[0]!.title : t("projects.all");
+  const project = useProjectInView();
+  return project === null ? t("projects.all") : projects.find(({ id }) => id === project)?.title ?? project;
 }
 
 /** A project's numbers as the index counts them over its tree, nested projects included. */
@@ -82,15 +81,13 @@ export interface ProjectHeaderDisplay {
 export function useProjectHeaderData() {
   const name = useViewName() ?? "";
   const projects = useProjects();
-  const project = useViewStore((state) => state.project);
+  const project = useProjectInView();
   const marks = useProjectMarks();
-  const activeProject = project !== null
-    ? projects.find(({ id }) => id === project) ?? null
-    : projects.length === 1 ? projects[0]! : null;
+  const activeProject = projects.find(({ id }) => id === project) ?? null;
   const activeMark = activeProject
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
-  const kind: ProjectHeaderKind = activeProject || project !== null ? "single" : "all";
+  const kind: ProjectHeaderKind = project !== null ? "single" : "all";
   const shortLabel = activeProject?.alias?.trim() || undefined;
   return { name, kind, shortLabel, activeProject, activeMark };
 }

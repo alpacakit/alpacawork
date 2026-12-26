@@ -147,6 +147,17 @@ export function chunkLines(lines: readonly HistoryLine[], fold: boolean): LineCh
   return chunks;
 }
 
+/** A line where a list draws it, under the key of its row there. */
+export type ListedLine = { key: string; line: HistoryLine };
+
+/** Whether a list folds its small changes and its work in Git: not where it is narrowed, nor in a group. */
+export const foldsRuns = (narrowed: boolean, group: number | undefined) => !narrowed && group === undefined;
+
+/** The lines of a list from its top to its end, those in a fold among them. */
+export const listedLines = (days: readonly ChangeHistoryDayGroup[], fold: boolean): ListedLine[] => days.flatMap(({ dayKey, lines, ownLines }) =>
+  [...chunkLines(lines, fold).flatMap((chunk) => chunk.kind === "line" ? [chunk.line] : chunk.lines), ...ownLines]
+    .map((line) => ({ key: `${dayKey}-${line.id}`, line })));
+
 /**
  * True when `dayKey` sits at the trailing boundary of currently loaded pages while older server pages remain,
  * meaning more entries for that day may exist on the next page.

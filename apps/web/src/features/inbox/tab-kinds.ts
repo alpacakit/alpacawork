@@ -1,8 +1,9 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
-import { appContentAddress, changeGroupAddress, automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { automationRunAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
+import { onlyThisTask } from "./only-this-task";
 
 export type InboxPage = "stats" | "context";
 export type Column = "center" | "right";
@@ -31,11 +32,11 @@ type TabFields = {
   stats: { owner?: string };
   context: { owner?: string };
   files: { path?: string; owner?: string };
-  /** The app's change history and automations beside a task. */
-  "app-changes": object;
+  /** The app's change history and automations beside a task. `seq`: the change opened in the list's place. */
+  "app-changes": { seq?: number };
   "app-automations": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
-  "app-group": { group: number };
+  "app-group": { group: number; seq?: number };
   /** The change history as something pressed asks for it (a day, an item): one tab, which moves to what is asked next. */
   "change-list": { changes: ChangeHistoryPlace };
 };
@@ -68,6 +69,8 @@ interface TabKind<K extends Kind> {
   address: (task: string, tab: TabRef<K>) => Address;
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
+/** An opened change goes on to the next task with the list it stands in, not where that list is of one task alone. */
+const openedChange = (content: Parameters<typeof onlyThisTask>[0], seq: number | undefined) => ({ seq: onlyThisTask(content) ? undefined : seq });
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
@@ -171,15 +174,28 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       ? { kind: "context", ...(destination === "analysis" && { owner: task }) } : null,
     address: () => ({ pane: "about", view: null }),
   },
-  "app-changes": appContent("changes"),
-  "app-automations": appContent("automations"),
+  "app-changes": {
+    scope: "task",
+    carries: ({ seq }) => openedChange("changes", seq),
+    fromView: (task, _, target, destination) =>
+      target?.kind === "changes" && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
+        ? { kind: "app-changes", seq: target.seq } : null,
+    address: (task, { seq }) => itemAddress(changesAddress(task, { seq })),
+  },
+  "app-automations": {
+    scope: "task",
+    fromView: (task, _, target, destination) =>
+      target?.kind === "automations" && target.task === task && (destination === "desk" || destination === "phone")
+        ? { kind: "app-automations" } : null,
+    address: (task) => itemAddress(automationsAddress(task)),
+  },
   "app-group": {
     scope: "task",
-    carries: ({ group }) => ({ group }),
+    carries: ({ group, seq }) => ({ group, ...openedChange(`group-${group}`, seq) }),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group !== undefined && target.task === task && (destination === "desk" || destination === "phone")
-        ? { kind: "app-group", group: target.group } : null,
-    address: (task, { group }) => itemAddress(changeGroupAddress(task, group)),
+        ? { kind: "app-group", group: target.group, seq: target.seq } : null,
+    address: (task, { group, seq }) => itemAddress(changesAddress(task, { group, seq })),
   },
   "change-list": {
     scope: "item",
@@ -188,17 +204,6 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     address: (_, { changes }) => itemAddress(changeListAddress(changes)),
   },
 };
-
-function appContent<K extends "app-changes" | "app-automations">(content: "changes" | "automations"): TabKind<K> {
-  const kind = `app-${content}` as K;
-  return {
-    scope: "task",
-    fromView: (task, _, target, destination) =>
-      target?.kind === content && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
-        ? { kind } as TabRef<K> : null,
-    address: (task) => itemAddress(appContentAddress(content, task)),
-  };
-}
 
 /** Whether this build has the tab's kind: a saved tab can come from another build. */
 export const isKnownTab = (ref: { kind: string }): ref is TabRef => Object.hasOwn(kinds, ref.kind);

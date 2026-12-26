@@ -141,7 +141,7 @@ test('change history reads committed settings and protects a confirmed restore a
   const rows = historyListSchema.parse(await ok(get(`${rootPath}?project=${archived}&kind=policy`)));
   const active = await plan(rows.entries[0]!.seq);
   await commands.lifecycle({ id: archived, action: 'archive', expectedTaskHash: currentTaskHash(fixture.root, archived) });
-  assert.equal((await plan(active.request.seq)).items[0]!.status, 'unsupported');
+  assert.equal((await plan(active.request.seq)).items[0]!.status, 'project-gone');
   assert.equal((await post(`${rootPath}/restore`, {
     ...active.request, token: active.token, reason: 'Restore archived project policy in test',
     items: active.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })),

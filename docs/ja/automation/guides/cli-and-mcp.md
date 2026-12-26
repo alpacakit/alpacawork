@@ -44,7 +44,7 @@ console.log(reply.receipt.status, reply.receipt.runNumber);
 
 ### 今すぐ 1 回実行する（`automation run now`）
 
-有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行され、自分の端末（人）からのみ呼べます。定期実行以外で渡す `ref` やイベント JSON の用意の仕方は [定期実行以外のとき](cli-workflow.md#定期実行以外のとき) にあります。
+有効な自動化を、定期実行の予定時刻やイベント発生を待たずに今すぐ 1 回だけ本番実行（`mode: 'live'`）します。1 日の上限や間隔制限（`limits`）の範囲内で実行されます。呼べるのは、人・コーディネーターと、同じプロジェクトのタスクの責任者・作業者です。自動化が作ったタスクの AI は呼べません。定期実行以外で渡す `ref` やイベント JSON の用意の仕方は [定期実行以外のとき](cli-workflow.md#定期実行以外のとき) にあります。
 
 ```sh
 AUTOMATION_ID=A3
@@ -117,9 +117,10 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 ### MCP からは使えないコマンド
 
-外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。次のコマンドは自分の端末の CLI で実行します（`run now`・`try`・`enable`・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
+外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。次のコマンドは自分の端末の CLI で実行します（有効化・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
-- `automation run now`
-- `automation try`・`automation enable`・`automation approval set`
+- `automation approval set`
+- `automation enable`（新しい版の確認が `manual`（確認する）で、最後に有効にした版以外を有効にするときだけ）
+- `automation try`（同じ設定で、最後に有効にした版以外の、`uses.coordinator: true` を宣言した版をテストするときだけ）
 - `automation destination set`（人の直接指定・`--source-request` とも外部 MCP 不可）

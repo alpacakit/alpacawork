@@ -51,7 +51,7 @@ const view = {
   },
   editStatus: { state: 'applied', by: 'person' },
   enabled: true, disabledReason: null,
-  latest: version, live: version, lastEnabledDigest: digest, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null,
+  latest: version, live: version, lastEnabled: { digest: version.digest, docs: version.docs }, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null,
   day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 },
   week: { matched: 0, started: 0, done: 0, skipped: 0, failed: 0, stopped: 0, busiestDay: 0, skippedBy: [], operations: [] },
   stats: null, hook: { exists: false }, pendingSignal: null,
@@ -74,7 +74,7 @@ const entry = {
 const run = {
   number: 1, version: 2, digest, activationRevision: 1,
   event: { ref: 'r1', manual: false, kind: 'signal', action: null },
-  mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
+  startedBy: null, mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;

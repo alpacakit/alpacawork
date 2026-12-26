@@ -23,7 +23,7 @@ import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/cha
 import { useViewStore } from "@/state/view-store";
 import { isFailing } from "./attention";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
-import { needsBefore, type Automation, type AutomationList, type ListedAutomation, type Run } from "./shape";
+import { missingDestination, type Automation, type AutomationList, type ListedAutomation, type Run } from "./shape";
 import {
   madeTasksKey,
   useAutomation,
@@ -309,8 +309,8 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
     if (act === "switch") {
       const restored = storeSaved(await api.request(commandRoute("automation/restore"), automationProgramViewResultSchema, undefined,
         { automation: automation.id, expectedHash: automation.hash, version, reason: trimmedReason }, crypto.randomUUID(), workspaceWriteBasis()));
-      // One that needs the person's look first (it adds access, or a destination is missing) waits in the band that shows it.
-      return restored?.live && !needsBefore(restored.latest, restored.live) ? enable(restored.hash) : restored;
+      // One that misses a destination waits in the band where it is entered.
+      return restored?.live && !missingDestination(restored.latest) ? enable(restored.hash) : restored;
     }
     const body = act === "disable"
       ? { automation: automation.id, ...changing ? { reason: trimmedReason } : {} }

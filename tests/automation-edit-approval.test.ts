@@ -58,7 +58,7 @@ test('an automation follows its project\'s edit approval unless it decides its o
   });
 });
 
-test('synchronous auto-apply requires running automation, auto effective policy, and no added permissions', async t => {
+test('synchronous auto-apply requires a running automation and auto effective policy, whatever the edit adds', async t => {
   const { root, project } = await taskFlow(t);
   const v1 = bundleFor(root, 'v1');
   const v2 = bundleFor(root, 'v2');
@@ -75,11 +75,11 @@ test('synchronous auto-apply requires running automation, auto effective policy,
     const applied = saveBundleAutomation(db, root, enabled, v1, human, at('2026-01-01T00:00:04.000Z'), 'Synthetic save').automation;
     assert.equal(applied.live, v1.digest);
 
-    // Save v3 adding coordinator access → blocked from auto-apply.
-    const blocked = saveBundleAutomation(db, root, applied, v3Coord, human, at('2026-01-01T00:00:05.000Z'), 'Synthetic save').automation;
-    assert.equal(blocked.live, v1.digest);
-    return blocked;
+    // An edit that adds coordinator access applies like any other.
+    const added = saveBundleAutomation(db, root, applied, v3Coord, human, at('2026-01-01T00:00:05.000Z'), 'Synthetic save').automation;
+    assert.equal(added.live, v3Coord.digest);
+    return added;
   });
   assert.equal(saved.latest, v3Coord.digest);
-  assert.equal(saved.live, v1.digest);
+  assert.equal(saved.live, v3Coord.digest);
 });

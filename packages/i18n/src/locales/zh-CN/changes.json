@@ -132,7 +132,9 @@
     "back": "变更列表",
     "readAll": "全部标为已读",
     "readAllNarrowed": "按搜索或日期筛选时不可用",
-    "readAllNone": "没有未读变更"
+    "readAllNone": "没有未读变更",
+    "above": "列表中的上一项变更",
+    "below": "列表中的下一项变更"
   },
   "reason": {
     "label": "变更原因（选填）",
@@ -153,9 +155,8 @@
     "project": "项目",
     "liveVersion": "运行版本：{{version}}",
     "task": "任务",
-    "affectedProjects": "受影响的项目：{{projects}}",
-    "affected": "影响范围",
-    "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
+    "affectedProjects": "当前影响范围：{{projects}}",
+    "affected": "当前影响范围",
     "reason": "变更原因",
     "systemReason": "应用自动进行了更改",
     "systemReasons": {
@@ -170,12 +171,12 @@
       "builtin_enable": "默认启用的自动化",
       "auto_apply_edit": "已设置为新版本免确认生效"
     },
-    "reasonEmpty": "无记录",
+    "reasonEmpty": "未填写原因",
     "reasonRestricted": "由于访问权限限制，无法显示变更原因",
     "sameOperationTitle": "同一操作中的其他变更",
     "appliesTo": "适用范围",
     "openModelSettings": "打开模型设置",
-    "openCheck": "打开检查",
+    "openCheck": "打开当前检查",
     "openAutomation": "打开自动化",
     "openPolicySettings": "打开准则设置",
     "openProjectSettings": "打开项目设置",
@@ -194,7 +195,13 @@
     "moreFiles_other": "另有 {{count}} 个文件",
     "earlierTimes_other": "此前 {{count}} 次",
     "excluded_other": "有 {{count}} 个文件未显示（由“{{place}}”中的“{{setting}}”指定）",
-    "dayHint": "要撤销，请先在上方选择其中一次变更。"
+    "dayHint": "要撤销，请先在上方选择其中一次变更",
+    "checkGone": "此检查已被删除",
+    "automationGone": "此自动化已被删除",
+    "projectGone": "此项目已被删除",
+    "relatedTitle": "此列表中同一任务的变更",
+    "reasonFiles": "文件变更不记录原因",
+    "openFolder": "打开文件夹"
   },
   "diff": {
     "empty": "（无）",
@@ -203,9 +210,9 @@
   },
   "restore": {
     "titleUndo": "撤销此变更",
-    "titlePoint": "撤销此后的变更",
-    "subtitleUndo": "将撤销 {{title}}（{{time}}）的变更。",
-    "subtitlePoint": "将撤销 {{title}}（{{time}}）之后的应用设置变更。",
+    "titlePoint": "撤销此时间点之后的设置",
+    "subtitleUndo": "将撤销 “{{title}}”（{{time}}）的变更。",
+    "subtitlePoint": "将撤销 “{{title}}”（{{time}}）之后的应用设置变更。",
     "conflictTitle": "确认期间设置已发生变化",
     "conflictBody": "已使用最新状态重新计算撤销范围。请在确认更新后的内容后再执行。",
     "applyFailed": "无法撤销变更",
@@ -215,10 +222,9 @@
     "nothingTitle": "没有可撤销的设置",
     "nothingBody": "此范围内没有可由应用撤销的设置变更。",
     "itemsHeading": "要撤销的应用设置",
-    "current": "当前",
-    "afterRestore": "撤销后",
-    "pointSelectHint": "请勾选要撤销的设置。你本人所做的变更和细微变更默认未勾选。",
-    "noneSelectedSummary": "请选择要撤销的设置",
+    "current": "红色：当前",
+    "afterRestore": "绿色：撤销后",
+    "pointSelectHint": "请选择要撤销的设置",
     "automationSavedOnlyNote": "仅撤销已保存版本的变更。运行版本（{{version}}）保持不变。",
     "effect": {
       "removeTag": "将删除",
@@ -238,14 +244,23 @@
     "submitting": "正在撤销…",
     "done_other": "已撤销 {{count}} 项设置",
     "status": {
-      "changed-later": "之后已有更新",
-      "unsupported": "无法撤销"
+      "blocked": "无法撤销",
+      "changedLater": "之后已有更新"
     },
-    "statusHint": {
-      "changed-later": "此项存在更新的变更，因此保持不变。",
-      "unsupported": "此项已被删除，或无法由应用撤销。",
-      "liveOnly": "无法从这里撤销运行版本的切换。请打开自动化以关闭或切换版本。",
-      "removeLiveAutomation": "此自动化正在运行，无法在此删除。请先打开自动化将其关闭。"
+    "titlePointCount_other": "撤销此时间点之后的设置（{{count}} 项）",
+    "pointNone": "此后的设置变更均无法从这里撤销",
+    "pointInTask": "要回到此时间点，请关闭“{{only}}”",
+    "blocked": {
+      "changed-later": "此后有更新的变更，因此无法单独撤销这一项",
+      "builtin-automation": "标准自动化无法删除，因此不能从这里撤销。不使用时，请打开自动化将其关闭",
+      "live-automation": "此自动化正在运行，因此不能从这里删除。请打开自动化，关闭后再删除",
+      "live-version": "运行版本的切换无法从这里撤销。请打开自动化将其关闭或切换版本",
+      "project-gone": "此项目已不再使用，因此无法撤销此变更",
+      "catalog-conflict": "与当前的检查列表不符，因此无法撤销。请在检查列表中修改",
+      "files": "文件变更无法从这里撤销。请直接修改文件",
+      "folder": "文件夹变更无法从这里撤销。请在检查列表中修改",
+      "settings": "此设置的变更无法从这里撤销。请在设置页面中修改",
+      "unchanged": "当前设置与此变更之前相同"
     }
   },
   "git": {
@@ -316,7 +331,7 @@
     "git_other": "{{count}} 个 PR 和提交"
   },
   "line": {
-    "policyOf": "{{name}} 的准则",
+    "policyOf": "{{name}}的准则",
     "modelOf": "模型：{{name}}",
     "unread": "未读",
     "from": {
@@ -364,7 +379,7 @@
       "file": "不显示此文件的变更",
       "folder": "不显示此技能的变更"
     },
-    "done": "已不再显示 {{name}} 的变更",
+    "done": "已将 {{name}} 添加到“{{place}}”的“{{setting}}”",
     "undo": "撤销",
     "unsaved": {
       "changed": "规则已先在其他位置更改，你输入的内容尚未保存。",
@@ -376,5 +391,10 @@
     "savedNow": "当前已保存的内容",
     "savedEmpty": "没有内容",
     "takeSaved": "放弃输入，恢复为已保存的内容"
+  },
+  "versionHelp": {
+    "about": "关于“{{name}}”",
+    "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于执行。",
+    "liveVersion": "用于执行的版本。"
   }
 }
