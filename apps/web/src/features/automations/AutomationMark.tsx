@@ -35,21 +35,21 @@ export function AutomationScopeTile({ project }: { project: string | null }) {
 }
 
 type Attention = ReturnType<typeof automationAttention>;
-type Marked = Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason">;
+type Marked = Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason" | "builtin">;
 
 /**
- * The tags beside a name, less what stands around them already says: the status next to it, or, on a `listed` row, the
- * switch and the group heading that say it is off.
+ * The tags beside a name, less what stands around them already says: the status next to it, or, on a row with a switch
+ * (`switched`), the switch that says it is off.
  */
-export function shownMarks(automation: Marked, attention: Attention, listed = false): NameMark[] {
-  const said: Record<NameMark, boolean> = { draft: false, off: listed || !!attention, awaiting: attention?.display.label === "mark.awaiting" };
+export function shownMarks(automation: Marked, attention: Attention, switched = false): NameMark[] {
+  const said: Record<NameMark, boolean> = { draft: false, off: switched || !!attention, awaiting: attention?.display.label === "mark.awaiting" };
   return nameMarks(automation).filter(mark => !said[mark]);
 }
 
 /** `awaitingSaid`: a band below already says a new version waits. */
-export function AutomationMark({ automation, attention = null, listed, awaitingSaid }: { automation: Marked; attention?: Attention; listed?: boolean; awaitingSaid?: boolean }) {
+export function AutomationMark({ automation, attention = null, switched, awaitingSaid }: { automation: Marked; attention?: Attention; switched?: boolean; awaitingSaid?: boolean }) {
   const { t } = useTranslation("automations");
-  return shownMarks(automation, attention, listed).filter(mark => !(awaitingSaid && mark === "awaiting")).map(mark =>
+  return shownMarks(automation, attention, switched).filter(mark => !(awaitingSaid && mark === "awaiting")).map(mark =>
     <Tag key={mark} data-automation-mark={mark} className={mark === "awaiting" ? "text-turn" : undefined}>{t(`mark.${mark}`)}</Tag>);
 }
 

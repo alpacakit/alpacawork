@@ -34,13 +34,14 @@ export const PARTS = {
   workingRow: '[data-row-section="doing"], [data-row-section="todo"], [data-row-section="awaited"], [data-row-section="review"]',
   /** A list row awaiting the person's answer to a question. */
   questionRow: '[data-row-turn="question"]',
+  /** The In progress heading while it is folded over its rows, as it is until first pressed. */
+  doingFolded: "[data-inbox-doing-toggle][aria-expanded=false]",
   /** A list row awaiting the person for anything else: a report, mostly. */
   resultRow: '[data-row-turn="result"]',
   /** The detail beside the list, where an open Task is read. */
   detail: ":is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet])",
   /** The open questions in the detail, in their box: each one's number, what it asks and its choices. */
   asked: "[data-waiting-report-actions]",
-  /** The detail while it lies over the page (over the list, or taking the whole screen), not beside the list. */
   /** Done, which accepts a report, once it can be pressed. */
   finish: "[data-task-done]:not(:disabled)",
   /** Change state in the detail, where a Task (and the AI on it) is stopped. */
@@ -60,6 +61,9 @@ export const PARTS = {
   madeTask: '[data-row="{task}"]',
   /** That Task open in the detail. */
   openTask: '[data-reader-task="{task}"]',
+  /** The row of a Task a walkthrough's request made that asks the person, and, with it open, its questions' box. */
+  askingRow: '[data-row="{question}"]',
+  askingBox: '[data-reader-task="{question}"] [data-waiting-report-actions]',
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
   evidence: "[data-verdict-note]",
@@ -161,6 +165,11 @@ export type GuideStep = {
    * over then.
    */
   closing?: true;
+  /**
+   * Said in place of whichever step the guide is at, for as long as `when` holds. It is never read nor passed, so it is
+   * said again each time, and the guide stays where it was.
+   */
+  anytime?: true;
   /** The head can be shown now. Otherwise it stays pending. */
   when: (facts: GuideFacts) => boolean;
   part?: GuidePart;
@@ -312,7 +321,10 @@ export function tour({ id, offer, screen, request, story, intro, ask, wait, make
   const finish = (t: TFunction) => t("tree:guide.finishTour");
   /** The request was answered and nothing it was to make or change came of it. */
   const cameToNothing = (f: GuideFacts) => f.sent && f.settled && !f.made[kind];
-  return { id, kind: "course", offer, screen, makes, steps: [
+  // A question that came back is the person's to answer before anything more happens; not while what they just sent is
+  // still with the coordinator, which is how an answer travels.
+  const asking = { anytime: true, say: (t: TFunction) => t("tree:guide.tour.asked") } as const;
+  return { id, kind: "course", offer, screen, makes: [...makes, "question"], steps: [
     { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", fresh: true, story, minutes: offer.minutes,
       completed: f => f.sent, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // Its request put in the input (nothing is read or made until it is sent), then sending it.
@@ -325,6 +337,10 @@ export function tour({ id, offer, screen, request, story, intro, ask, wait, make
     { id: `${id}-wait`, part: "coordinator", clear: ["foot", "overInput"], side: "top",
       completed: f => !!f.made[kind], when: f => f.sent && !f.made[kind],
       next: cameToNothing, nextLabel: finish, leave: showHome, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
+    // A Task the request made may ask back: its question, or its row while the question is not open.
+    { id: `${id}-asked`, ...asking, part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
+      when: f => !f.busy && f.on("askingBox") },
+    { id: `${id}-asking`, ...asking, part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     // Finished at the wait, the steps about what was made are passed over.
     { id: `${id}-open`, ...pointed, past: cameToNothing, when: f => !!f.made[kind],
       ...run && { action: { label: (t: TFunction) => t("tree:guide.open"), run: (_t: TFunction, f: GuideFacts) => { const made = f.made[kind]; if (made) run(made); } } } },
@@ -362,6 +378,8 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   const { stage } = f;
   if (f.doneHere === undefined) return { entry: null, again: false, acknowledge: false, next: stage };
   const { steps } = guide;
+  const interrupting = steps.find(step => step.anytime && step.when(f));
+  if (interrupting) return { entry: interrupting, again: false, acknowledge: false, next: stage };
   const seen = new Set(stage.seen);
   const close = f.doneHere && hasClose(guide);
   const reminder = (before: number) => {
@@ -371,7 +389,7 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   let index = Math.max(0, steps.findIndex(step => step.id === stage.cursor));
   for (; index < steps.length; index++) {
     const step = steps[index]!;
-    if (seen.has(step.id) || (close && !step.closing)) continue;
+    if (step.anytime || seen.has(step.id) || (close && !step.closing)) continue;
     if (step.closing && (!close || f.drafting)) break;
     if (completed(step, f)) {
       seen.add(step.id);

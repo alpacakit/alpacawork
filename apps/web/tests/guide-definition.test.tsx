@@ -68,6 +68,19 @@ test("waiting instructions keep their position and point back to a completed act
   expect(advanceGuide(FIRST_GUIDE, facts({ stage: draft })).entry?.id).toBe("send");
 });
 
+test("work under a folded In progress is unfolded first, and again if folded before its row is opened", () => {
+  const stage = { ...started, cursor: "received", seen: ["send", "send-ready", "received"] };
+  const at = (from: GoingStage, seen: string[], over: Partial<GuideFacts> = {}) =>
+    advanceGuide(FIRST_GUIDE, facts({ stage: from, sent: true, talked: true, working: 1, on: part => seen.includes(part), ...over }));
+  const folded = at(stage, ["doingFolded"]);
+  expect(folded.entry?.id).toBe("unfold");
+  const shown = at(folded.next as GoingStage, ["workingRow"]);
+  expect(shown.entry?.id).toBe("working");
+  expect(at(shown.next as GoingStage, ["doingFolded"]).entry?.id).toBe("unfold");
+  // A question that comes while it is folded has a row of its own to go on with.
+  expect(at(stage, ["doingFolded", "workingRow"], { working: 0, questions: 1 }).entry?.id).toBe("working");
+});
+
 test("a draft entered while reading the detail cannot preempt the answer explanation", () => {
   const choice = { open: "question", questions: 1, drafting: true, reading: true } as const;
   expect(step("detail", choice).entry?.id).toBe("detail");
@@ -140,6 +153,13 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   expect(at()).toBe("fiction-ask");
   expect(at({ drafting: true })).toBe("fiction-send");
   expect(at({ sent: true })).toBe("fiction-wait");
+  // A question comes back: its row is pointed at, or its box once open; answered, the wait goes on. A second one too.
+  const asking = { sent: true, made: { question: { key: "T9", id: "T9" } } };
+  for (const answer of ["first", "second"]) {
+    expect(at(asking), answer).toBe("fiction-asking");
+    expect(at({ ...asking, on: part => part === "askingBox" }), answer).toBe("fiction-asked");
+    expect(at({ sent: true }), answer).toBe("fiction-wait");
+  }
   const made = { automation: { key: "A1", id: "A1" } };
   expect(at({ sent: true, made })).toBe("fiction-open");
   expect(at({ sent: true, made, on: part => part === "automationWindow" || part === "flow" })).toBe("fiction-look");

@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { guideStage } from "../src/features/guide/guide-state";
 import { GUIDES } from "../src/features/guide/guides";
+import { nameMarks } from "../src/domain/automations";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
@@ -44,6 +45,8 @@ test("the table puts those asking for a look first, shows the run that failed, a
   expect(document.querySelector('[data-automation-row="A7"] [data-automation-last] [data-automation-attention="runs.state.failed"]')?.textContent)
     .toContain(formatLogTime("2026-11-27T00:33:00.000Z", "en"));
   expect(document.querySelector('[data-automation-row="A9"] [data-automation-mark="draft"]')).not.toBeNull();
+  // A standard one never turned on is off, not a draft of the person's.
+  expect([nameMarks(draft), nameMarks({ ...draft, builtin: "weekly-skill" })]).toEqual([["draft"], ["off"]]);
   // Its switch and group heading already say a row is off.
   expect(document.querySelector('[data-automation-row="A10"] [data-automation-mark]')).toBeNull();
   const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;

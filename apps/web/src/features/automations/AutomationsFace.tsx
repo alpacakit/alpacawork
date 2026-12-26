@@ -227,9 +227,9 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const factsLine = [first, labeledSecond, compact && statsText].filter(Boolean).join(t("join"));
   const attention = trigger === "signal" ? null : automationAttention(automation);
   const recent = recentRuns(automation, attention, trigger === "signal", t);
-  const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
-  const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} listed /></>;
   const hasRowToggle = canToggleInRow(automation);
+  const marked = automation.builtin || shownMarks(automation, attention, hasRowToggle).length > 0;
+  const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched={hasRowToggle} /></>;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined}
     className={cn(LIST_ROW, "flex items-center gap-2 py-2 hover:bg-hover aria-[current=true]:bg-tint")}>
     <div className={ROW_GRID}>

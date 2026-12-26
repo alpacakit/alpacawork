@@ -28,6 +28,8 @@ const swipeWords = (t: TFunction) => ({ finish: finish(t), hold: t("reader:swipe
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
 const hasRow = (f: GuideFacts) => f.working + f.questions + f.results > 0;
+/** The only rows there are stand under In progress, folded as the list first holds it. */
+const rowsFolded = (f: GuideFacts) => f.on("doingFolded") && !f.on("workingRow");
 const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 && f.results > 0;
 
 /** The requests the features' empty screens show and put in the input. */
@@ -56,9 +58,11 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: t => t("tree:guide.say.sendReady"), again: t => t("tree:guide.say.sendReady") },
   { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, repeatWhen: f => f.busy && !f.soon, when: f => (f.sent || f.busy || f.talked) && !f.soon, roles: "sent",
     say: t => t("tree:guide.say.received"), again: t => t("tree:guide.again.received") },
-  { id: "working", part: "workingRow", side: "bottom", next: true, repeatWhen: f => f.working > 0 && !f.busy && !f.questions && !f.results, when: hasRow, roles: "owner",
+  { id: "unfold", part: "doingFolded", side: "bottom", until: "workingRow", past: f => f.reading || f.questions > 0 || f.results > 0,
+    when: f => f.on("doingFolded"), say: t => t("tree:guide.say.unfold") },
+  { id: "working", part: "workingRow", side: "bottom", next: true, repeatWhen: f => f.working > 0 && !rowsFolded(f) && !f.busy && !f.questions && !f.results, when: f => hasRow(f) && !rowsFolded(f), roles: "owner",
     say: t => t("tree:guide.say.working", { section: turnSection(t) }), again: t => t("tree:guide.again.working", { section: turnSection(t) }) },
-  { id: "open-row", part: "workingRow", side: "bottom", completed: f => f.reading, repeatWhen: f => f.stage.stage === "started" && hasRow(f) && !f.reading && !f.busy, when: hasRow,
+  { id: "open-row", part: "workingRow", side: "bottom", completed: f => f.reading, repeatWhen: f => f.stage.stage === "started" && hasRow(f) && !rowsFolded(f) && !f.reading && !f.busy, when: f => hasRow(f) && !rowsFolded(f),
     say: t => t("tree:guide.say.openRow") },
   { id: "detail", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading,
     say: t => t("tree:guide.say.detail") },

@@ -1,15 +1,16 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { modelRuleId, modelRulesReadResultSchema, taskChecklistViewSchema } from "@alpacawork/contract";
+import { modelRuleId, modelRulesReadResultSchema, taskChecklistViewSchema, userTurn } from "@alpacawork/contract";
 import { usePolicies } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
 import type { Task } from "@/data/types";
 import { useAutomationList } from "@/features/automations/home-data";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 
-/** The kinds of things a walkthrough's request makes or changes. */
-export type RecordKind = "policy" | "order" | "task" | "check" | "automation" | "reply";
+/** The kinds of things a walkthrough's request makes or changes, or comes back with. */
+export type RecordKind = "policy" | "order" | "task" | "check" | "automation" | "reply" | "question";
 /**
  * One thing of a kind, as the screen holds it now: a `key` that is new once a request has made or changed it, the `id`
  * it is pointed at by, its project where that is needed to open it, and whether it is switched on where it has a switch.
@@ -41,6 +42,11 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
   // A Task made since the walkthrough began, once its result has come.
   task: function useTaskRecords(at) {
     return madeSince(at).filter(each => each.state === "waiting" || each.state === "done").map(({ id }) => ({ key: id, id }));
+  },
+  // A Task made since the walkthrough began that asks the person, until they have answered it from here.
+  question: function useQuestionRecords(at) {
+    const { submitted } = useSubmittedTurns();
+    return madeSince(at).filter(each => userTurn(each.ball)?.reason === "question" && !submitted(each)).map(({ id }) => ({ key: id, id }));
   },
   // A check to reuse registered on a Task made since the walkthrough began.
   check: function useCheckRecords(at) {
