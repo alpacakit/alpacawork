@@ -27,7 +27,9 @@ import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
+import { IssueTab } from "../src/features/analysis/IssueTab";
 import { ReadPart } from "../src/features/analysis/parts";
+import { SkillTab } from "../src/features/analysis/SkillTab";
 import { Swap, useChosenNow } from "../src/features/analysis/swap";
 import { useAnalysisRebuild } from "../src/features/analysis/rebuild";
 import {
@@ -610,6 +612,38 @@ test("a new choice is drawn once, when the last read of it is in, a read within 
   await waitFor(() => expect(body()).toBe(week));
   view.rerender(surface({ period: "28d" }));
   await waitFor(() => expect(body()).toBe(month));
+});
+
+test("while a new choice of a tab is read, the skill used most is read beside its detail, and the checks stay marked as sorted", async () => {
+  const asked: string[] = [], waiting: (() => void)[] = [];
+  let hold = false;
+  const side = { count: 12, good: 9, cost: 1, priced: 12, relativeCost: 1, sized: 12, aiMs: 1000 };
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const { pathname, searchParams: ask } = new URL(String(input), "http://fixture"), period = ask.get("period")!, by = ask.get("by");
+    if (hold) { asked.push(`${by} ${ask.get("key") ?? ask.get("order") ?? ""}`.trim()); await new Promise<void>(resolve => { waiting.push(resolve); }); }
+    if (!pathname.endsWith("/compare")) return new Response("unavailable", { status: 503 });
+    return Response.json({ by, head: headOf(period), counted: { all: 12, unpriced: 0, unrecorded: 0, skillsUnknown: 0 }, total: 1, cursor: null, detail: null,
+      rows: [by === "skill" ? { key: "draft-reply", used: side, unused: side, quality: "unclear", costDifference: "unclear" }
+        : { key: "K1", label: "Check 1", folder: null, judged: 9, firstNg: 3, ng: 4, mostNg: 2, regressed: 1, repeated: 2, rework: { total: 1, median: 1 }, weeks: [] }] });
+  }));
+  const data = screenData(), store = createWorkspaceStore(data), client = makeClient();
+  const surface = (Tab: typeof SkillTab | typeof IssueTab, filters: { size?: "small" }) => <Surface client={client} store={store} data={data}>
+    <Swap choice={{ project: null, span: { period: "7d" }, filters }}>{shown => <Tab {...shown} open={() => {}} openList={() => {}} openCheck={() => {}} root={null} />}</Swap></Surface>;
+  const view = render(surface(SkillTab, {}));
+  await waitFor(() => expect(view.container.textContent).toContain("75%"));
+  hold = true;
+  view.rerender(surface(SkillTab, { size: "small" }));
+  await waitFor(() => expect(asked).toEqual(expect.arrayContaining(["skill", "skill draft-reply"])));
+
+  hold = false;
+  await act(async () => { waiting.splice(0).forEach(answer => answer()); });
+  view.rerender(surface(IssueTab, {}));
+  const sorted = () => view.container.querySelectorAll('[aria-sort="descending"]').length;
+  await waitFor(() => expect(sorted()).toBe(1));
+  hold = true;
+  fireEvent.click(view.getByText(i18n.t("analysis:overview.metric.repeated")));
+  await waitFor(() => expect(asked).toContain("check repeated"));
+  expect(sorted()).toBe(1);
 });
 
 test("the previous value stays shown while another span is loading", async () => {
