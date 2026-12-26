@@ -4,7 +4,7 @@ import { seedNotices, fixtureReceipt } from './read-fixtures';
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
-import { NOTICE_VERSION, taskBaseline, taskEvents, type NoticeSaved } from "../src/data/notice-model";
+import { NOTICE_VERSION, hasNews, taskBaseline, type NoticeSaved } from "../src/data/notice-model";
 import { createNoticeStore } from "../src/data/notice-store";
 import { queryClient } from "../src/data/query-client";
 import { receiveFullIndex, indexKey, resources, startRequiredReadSession } from "../src/data/resources";
@@ -28,49 +28,35 @@ const task = row();
 const reports = Array.from({ length: 10 }, (_, index) => logEntry({ id: `R${index}`, kind: "reported", at: "2026-09-23T10:00:00Z", title: `Report ${index}` }));
 beforeEach(() => { vi.restoreAllMocks(); queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree({ root: '/one' }))); useConnection.setState({ state: 'live', offline: false }); useReadStore.setState(useReadStore.getInitialState(), true); });
 
-test("new tasks produce one creation plus the latest report, without other differences", () => {
-  const current = row({ state: "waiting", log: [logEntry({ at: "2026-09-22T10:00:00Z", title: "Task created" }), ...reports] });
-  const events = taskEvents([current], {});
-  expect(events).toHaveLength(2);
-  expect(events[0]).toMatchObject({ id: "T5|created", kind: "created", at: "2026-09-22T10:00:00Z" });
-  expect(events[1]).toMatchObject({ id: "T5|log|10", kind: "reported", line: "Report 9" });
-});
-
-test("body, state and ten reports are distinct facts with stable report IDs", () => {
+test("a new task, and each of body, state and report after the baseline, is news", () => {
+  expect(hasNews(task, {})).toBe(true);
   const baselines = { T5: taskBaseline(task) };
-  const current = { ...doc, state: "waiting" as const, values: { notes: "Edited" }, log: reports };
-  const events = taskEvents([rowOf(current)], baselines);
-  expect(events).toHaveLength(3);
-  expect(events.find((event) => event.kind === "state")).toMatchObject({ from: "doing", to: "waiting" });
-  expect(events.filter((event) => event.kind === "body")).toHaveLength(1);
-  expect(events.filter((event) => event.kind !== "reported").every((event) => event.at === undefined)).toBe(true);
-  const replay = taskEvents([rowOf({ ...current, version: 20, state: "todo" })], baselines);
-  expect(replay.filter((event) => event.kind === "reported").map((event) => event.id))
-    .toEqual(events.filter((event) => event.kind === "reported").map((event) => event.id));
+  for (const change of [{ values: { notes: "Edited" } }, { state: "waiting" as const }, { log: reports }])
+    expect(hasNews(row(change), baselines)).toBe(true);
 });
 
 test("a finished task is never news, whatever changed; work taken up again is news against the old baseline", () => {
   const finished = { values: { notes: "Edited" }, log: reports };
   for (const state of ["done", "stopped"] as const) {
-    expect(taskEvents([row({ ...finished, state })], {})).toEqual([]);
-    expect(taskEvents([row({ ...finished, state })], { T5: taskBaseline(task) })).toEqual([]);
+    expect(hasNews(row({ ...finished, state }), {})).toBe(false);
+    expect(hasNews(row({ ...finished, state }), { T5: taskBaseline(task) })).toBe(false);
   }
   const ended = { T5: taskBaseline(row({ state: "done" })) };
-  expect(taskEvents([row({ ...finished, state: "doing" })], ended).map(event => event.kind)).toEqual(["state", "body", "reported"]);
+  expect(hasNews(row({ ...finished, state: "doing" }), ended)).toBe(true);
 });
 
 test("unchanged tasks and shortened logs do not invent reports; only reports, responsibility, review and place changes count", () => {
-  expect(taskEvents([task], { T5: taskBaseline(task) })).toEqual([]);
-  expect(taskEvents([row({ log: reports.slice(0, 2) })], { T5: taskBaseline(row({ log: reports })) })).toEqual([]);
+  expect(hasNews(task, { T5: taskBaseline(task) })).toBe(false);
+  expect(hasNews(row({ log: reports.slice(0, 2) }), { T5: taskBaseline(row({ log: reports })) })).toBe(false);
   const noticed = ["reported", "responsible_changed", "review_approved", "review_sent_back", "moved", "archived", "deleted", "restored"] as const;
-  const log = [...(["created", "retitled"] as const), ...noticed].map((kind, index) => logEntry({ id: `K${index}`, kind, title: kind }));
-  // The latest noticed entry stands for the news; a later retitle is not news.
-  const events = taskEvents([row({ log })], { T5: taskBaseline(task) });
-  expect(events.map((event) => event.kind === "reported" && event.line)).toEqual(["restored"]);
-  expect(events.map((event) => event.id)).toEqual([`T5|log|${noticed.length + 1}`]);
-  expect(taskEvents([row({ log: [...log, logEntry({ id: "K99", kind: "retitled" })] })], { T5: taskBaseline(task) })
-    .map((event) => event.id)).toEqual([`T5|log|${noticed.length + 1}`]);
-  expect(taskEvents([row({ log: log.slice(0, 2) })], { T5: taskBaseline(task) })).toEqual([]);
+  const quiet = (["created", "retitled"] as const).map(kind => logEntry({ id: kind, kind }));
+  expect(hasNews(row({ log: quiet }), { T5: taskBaseline(task) })).toBe(false);
+  for (const kind of noticed) {
+    const log = [...quiet, logEntry({ id: "K1", kind }), logEntry({ id: "K2", kind: "retitled" })];
+    expect(hasNews(row({ log }), { T5: taskBaseline(task) })).toBe(true);
+    // Read since: a later retitle is not news.
+    expect(hasNews(row({ log }), { T5: taskBaseline(row({ log: log.slice(0, 3) })) })).toBe(false);
+  }
 });
 
 test("a turn is news by the key the row projects, compared as sent: no key is read from the ball", () => {
@@ -78,10 +64,10 @@ test("a turn is news by the key the row projects, compared as sent: no key is re
   const baseline = { ...taskBaseline(task), turnKey: null };
   const projected = { ...task, ball, notice: { ...task.notice, turnKey: "K-row" } };
   expect(taskBaseline(projected).turnKey).toBe("K-row");
-  expect(taskEvents([projected], { T5: baseline })).toMatchObject([{ id: "T5|turn|K-row", kind: "turn", at: "2026-10-02T01:00:00.000Z" }]);
+  expect(hasNews(projected, { T5: baseline })).toBe(true);
   // The same key read again is no news; a ball the row projects no key for is none either.
-  expect(taskEvents([projected], { T5: taskBaseline(projected) })).toEqual([]);
-  expect(taskEvents([{ ...projected, notice: { ...task.notice, turnKey: null } }], { T5: baseline })).toEqual([]);
+  expect(hasNews(projected, { T5: taskBaseline(projected) })).toBe(false);
+  expect(hasNews({ ...projected, notice: { ...task.notice, turnKey: null } }, { T5: baseline })).toBe(false);
 });
 
 test("a question asked of the user is news by its asking record, and its turn by the row's key", () => {
@@ -90,9 +76,11 @@ test("a question asked of the user is news by its asking record, and its turn by
   const value = tree({ tasks: [taskFixture({ ...doc, log: [asked],
     ball: userBall("question", "Q1", "2026-10-02T01:00:00.000Z", { questionId: "Q1" }) })] });
   const current = rowOf(value.tasks.find((each) => each.id === doc.id)!, value);
-  expect(taskEvents([current], { T5: taskBaseline(task) })).toMatchObject([
-    { id: "T5|turn|Q1", kind: "turn" }, { id: "T5|log|0", kind: "reported", line: "Which one?" }]);
-  expect(taskEvents([current], { T5: taskBaseline(current) })).toEqual([]);
+  const read = taskBaseline(current);
+  expect(read).toMatchObject({ turnKey: "Q1", log: 1 });
+  expect(hasNews(current, { T5: { ...read, turnKey: null } })).toBe(true);
+  expect(hasNews(current, { T5: { ...read, log: 0 } })).toBe(true);
+  expect(hasNews(current, { T5: read })).toBe(false);
 });
 
 test('first server snapshot creates a checkpoint and two views share reads', async () => {
@@ -236,14 +224,14 @@ for (const source of ['checkpoint', 'reads'] as const) {
         reads: source === 'reads' ? { [task.id]: baseline } : {} });
       const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ revision: 'r2' })));
       const read = (value: typeof task) => store.getState().read(value);
-      expect(taskEvents([current], { [task.id]: baseline }).map(event => event.kind)).toEqual(['turn']);
+      expect(hasNews(current, { [task.id]: baseline })).toBe(true);
       expect(await read(current)).toBe(true);
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(store.getState().reads[task.id]?.turnKey).toBe('RET-current');
-      expect(taskEvents([current], store.getState().reads)).toEqual([]);
+      expect(hasNews(current, store.getState().reads)).toBe(false);
       expect(await read(current)).toBe(true);
       const removed = { ...current, notice: { ...current.notice, turnKey: null } };
-      expect(taskEvents([removed], store.getState().reads)).toEqual([]);
+      expect(hasNews(removed, store.getState().reads)).toBe(false);
       expect(await read(removed)).toBe(true);
       expect(fetcher).toHaveBeenCalledTimes(1);
     });
@@ -259,13 +247,13 @@ for (const source of ['checkpoint', 'reads'] as const) {
       row({ values: { notes: 'changed' }, state: 'waiting', log: reports })];
     for (const [index, current] of changes.entries()) {
       const before = { ...store.getState().checkpoint?.tasks, ...store.getState().reads };
-      expect(taskEvents([current], before).map(event => event.kind)).toEqual([['body'], ['state'], ['reported']][index]);
+      expect(hasNews(current, before)).toBe(true);
       expect(await store.getState().read(current)).toBe(true);
       expect(fetcher).toHaveBeenCalledTimes(index + 1);
-      expect(taskEvents([current], store.getState().reads)).toEqual([]);
+      expect(hasNews(current, store.getState().reads)).toBe(false);
     }
     const quiet = row({ values: { notes: 'changed' }, state: 'waiting', log: [...reports, logEntry({ kind: 'retitled' })] });
-    expect(taskEvents([quiet], store.getState().reads)).toEqual([]);
+    expect(hasNews(quiet, store.getState().reads)).toBe(false);
     expect(await store.getState().read(quiet)).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
@@ -292,7 +280,7 @@ for (const source of ['checkpoint', 'reads'] as const) {
     expect(attempts).toEqual(['r1', 'r2']);
     expect(saved.reads[other.id]).toEqual(taskBaseline(other));
     expect(saved.reads[task.id]).toEqual(taskBaseline(current));
-    expect(taskEvents([current, other], saved.reads)).toEqual([]);
+    expect([current, other].some(each => hasNews(each, saved.reads))).toBe(false);
   });
 
 test('a reload that finds the same revision leaves the store untouched', async () => {
@@ -366,7 +354,7 @@ test('a committed read overtaken by a newer revision is not a failure', async ()
     return new Response(JSON.stringify(receipt));
   });
   await markRead(task.id);
-  expect(taskEvents(snapshot.tasks.filter(each => each.id === task.id), { ...useReadStore.getState().checkpoint?.tasks, ...useReadStore.getState().reads })).toEqual([]);
+  expect(hasNews(snapshot.tasks.find(each => each.id === task.id)!, { ...useReadStore.getState().checkpoint?.tasks, ...useReadStore.getState().reads })).toBe(false);
   expect(notice).not.toHaveBeenCalled();
   expect(useReadStore.getState().status).toBe('ready');
 });
@@ -461,16 +449,16 @@ test('explicit reads project immediately through old receipts and roll back only
   });
   const read = (value: typeof task) => store.getState().read(value);
   const a = read(first), b = read(second);
-  const events = () => taskEvents([first, second], { ...store.getState().checkpoint?.tasks, ...store.getState().reads });
+  const news = () => [first, second].filter(each => hasNews(each, { ...store.getState().checkpoint?.tasks, ...store.getState().reads })).map(each => each.id);
   // No microtask, save, or response has happened at this assertion.
-  expect(events()).toEqual([]);
+  expect(news()).toEqual([]);
   await vi.waitFor(() => expect(posts).toBe(1));
   fixtureReceipt(resources.notices('/synthetic').queryKey, { state: original, revision: 'r1' });
-  expect(events()).toEqual([]);
+  expect(news()).toEqual([]);
   // A confirmed missing effect retires A, while B remains projected until its own save.
   release(problemResponse('forbidden'));
   expect(await a).toBe(false);
-  expect(events().map(event => event.task.id)).toEqual(['T5']);
+  expect(news()).toEqual(['T5']);
   expect(await b).toBe(true);
   expect(store.getState().reads.T6).toEqual(taskBaseline(second));
   expect(store.getState().reads.T5).toBeUndefined();
@@ -494,10 +482,10 @@ test('pending reads stay projected during other-device conflict recovery and do 
   });
   const reading = store.getState().read(first);
   await vi.waitFor(() => expect(posts).toBe(2));
-  expect(taskEvents([first], { ...store.getState().checkpoint?.tasks, ...store.getState().reads })).toEqual([]);
+  expect(hasNews(first, { ...store.getState().checkpoint?.tasks, ...store.getState().reads })).toBe(false);
   expect(store.getState().reads.T6).toEqual(taskBaseline(other));
   const newer = row({ values: { notes: 'arrived after opening' } });
-  expect(taskEvents([newer], { ...store.getState().checkpoint?.tasks, ...store.getState().reads }).map(event => event.kind)).toEqual(['body']);
+  expect(hasNews(newer, { ...store.getState().checkpoint?.tasks, ...store.getState().reads })).toBe(true);
   const index = queryClient.getQueryData<import('@alpacawork/contract/control').ProjectedIndexDTO>(indexKey)!;
   receiveFullIndex(queryClient, { ...index, generation: 'another-generation' });
   expect(store.getState().reads.T5).toBeUndefined();
@@ -532,7 +520,7 @@ test('a read never regresses a newer read from another device', async () => {
   receiveFullIndex(queryClient, { ...index, person: { ...index.person, notices: 'r2' } });
   fixtureReceipt(resources.notices('/synthetic').queryKey, { state: remote, revision: 'r2' });
   expect(store.getState().reads.T5).toEqual(taskBaseline(latest));
-  expect(taskEvents([latest], { ...store.getState().checkpoint?.tasks, ...store.getState().reads })).toEqual([]);
+  expect(hasNews(latest, { ...store.getState().checkpoint?.tasks, ...store.getState().reads })).toBe(false);
   release(problemResponse('conflict'));
   expect(await reading).toBe(true);
   expect(written.reads.T5).toEqual(taskBaseline(latest));

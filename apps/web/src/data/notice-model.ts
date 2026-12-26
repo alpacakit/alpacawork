@@ -1,4 +1,4 @@
-import { noticeStateSchema, userTurn } from "@alpacawork/contract";
+import { noticeStateSchema } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import type { TaskRowDTO } from "@alpacawork/contract/control";
 
@@ -18,49 +18,22 @@ export function taskBaseline(task: Pick<TaskRowDTO, "notice" | "state">): TaskBa
     turnKey: task.notice.turnKey };
 }
 
-type EventBase = { id: string; task: TaskRowDTO; at?: string };
-export type NoticeEvent = EventBase & (
-  | { kind: "created" }
-  | { kind: "reported"; line: string }
-  | { kind: "state"; from: TaskRowDTO["state"]; to: TaskRowDTO["state"] }
-  | { kind: "body" }
-  | { kind: "turn" }
-);
-
 /**
- * Compare facts only, for Tasks not finished. Report identity does not depend on the task's mutable state.
+ * Whether the task holds news for this reader: compare facts only, for Tasks not finished.
  * A report is news when the latest noticed log entry (NOTICED_LOG_KINDS: a report, a question or its answer, a
  * change of the responsible person, a review decision, a move or shelving) came after the baseline. A turn is news
  * when the row's turn key differs from the baseline's: the key is compared as projected, never derived here.
  */
-export function taskEvents(tasks: TaskRowDTO[], baselines: Record<string, TaskBaseline>): NoticeEvent[] {
-  return tasks.flatMap((task) => {
-    // A finished Task is read: what ended is seldom looked at again, and a reader who opens Done is not catching up on news.
-    // Work taken up again is news once more, against the baseline read before it finished.
-    if (isFinished(task.state)) return [];
-    const baseline = baselines[task.id];
-    const current = taskBaseline(task);
-    const events: NoticeEvent[] = [];
-    if (!baseline) {
-      events.push({ id: `${task.id}|created`, kind: "created", task, at: task.createdAt ?? undefined });
-    } else {
-      if (current.turnKey && baseline.turnKey !== current.turnKey) events.push({
-        id: `${task.id}|turn|${current.turnKey}`, kind: "turn", task, at: userTurn(task.ball)?.at,
-      });
-      if (baseline.state !== current.state) events.push({
-        id: `${task.id}|state|${baseline.state}|${current.state}`,
-        kind: "state", task, from: baseline.state, to: current.state,
-      });
-      if (baseline.body !== current.body) events.push({
-        id: `${task.id}|body|${current.body}`, kind: "body", task,
-      });
-    }
-    const noticed = task.notice.lastNoticed;
-    if (noticed && noticed.position >= (baseline?.log ?? 0))
-      events.push({ id: `${task.id}|log|${noticed.position}`, kind: "reported", task,
-        line: noticed.title ?? "", at: noticed.at });
-    return events;
-  });
+export function hasNews(task: TaskRowDTO, baselines: Record<string, TaskBaseline>): boolean {
+  // A finished Task is read: what ended is seldom looked at again, and a reader who opens Done is not catching up on news.
+  // Work taken up again is news once more, against the baseline read before it finished.
+  if (isFinished(task.state)) return false;
+  const baseline = baselines[task.id];
+  if (!baseline) return true;
+  const current = taskBaseline(task), noticed = task.notice.lastNoticed;
+  return !!current.turnKey && baseline.turnKey !== current.turnKey
+    || baseline.state !== current.state || baseline.body !== current.body
+    || !!noticed && noticed.position >= baseline.log;
 }
 
 /**
@@ -69,7 +42,7 @@ export function taskEvents(tasks: TaskRowDTO[], baselines: Record<string, TaskBa
  */
 export function unseen(task: TaskRowDTO, baselines: Record<string, TaskBaseline>): boolean {
   const baseline = baselines[task.id];
-  return taskEvents([task], baselines).length > 0
+  return hasNews(task, baselines)
     || isFinished(task.state) && (baseline?.state !== task.state || baseline.log < task.notice.logCount);
 }
 
@@ -79,6 +52,6 @@ export const NOTICE_VERSION = noticeStateSchema.shape.version.value;
 export type NoticeSaved = { version: typeof NOTICE_VERSION; checkpoint: NoticeCheckpoint; reads: Record<string, TaskBaseline> };
 
 export function readTaskIds(tasks: TaskRowDTO[], checkpoint: NoticeCheckpoint | undefined, reads: Record<string, TaskBaseline>) {
-  const unread = new Set(taskEvents(tasks, { ...checkpoint?.tasks, ...reads }).map((event) => event.task.id));
-  return new Set(tasks.filter((task) => !unread.has(task.id)).map((task) => task.id));
+  const baselines = { ...checkpoint?.tasks, ...reads };
+  return new Set(tasks.filter((task) => !hasNews(task, baselines)).map((task) => task.id));
 }

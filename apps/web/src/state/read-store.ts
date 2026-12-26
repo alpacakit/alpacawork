@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { i18n } from "@alpacawork/i18n";
 import { notify } from "../lib/notify";
 import { createNoticeStore, type NoticeReadResult } from "../data/notice-store";
-import { taskEvents } from "../data/notice-model";
+import { hasNews } from "../data/notice-model";
 import { queryClient } from "../data/query-client";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { indexKey } from "../data/resources";
@@ -24,7 +24,8 @@ function reconcileReadFailure() {
   }
   const state = store.getState(), facts = serverReadFacts(queryClient);
   if (!state.fresh || !state.checkpoint || !facts) return;
-  const unread = new Set(taskEvents(facts.tasks, { ...state.checkpoint.tasks, ...state.reads }).map(event => event.task.id));
+  const baselines = { ...state.checkpoint.tasks, ...state.reads };
+  const unread = new Set(facts.tasks.filter(task => hasNews(task, baselines)).map(task => task.id));
   for (const id of failedReads) if (!unread.has(id)) failedReads.delete(id);
   if (!failedReads.size) notify.dismiss('read-failed');
 }

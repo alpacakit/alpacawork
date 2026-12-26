@@ -59,14 +59,15 @@ export function Workspace({ children }: { children: ReactNode }) {
     if (!rows || !placements || !runs) return null;
     return previousPeople.current = indexPeople({ tasks: rows, placements, runs }, previousPeople.current ?? undefined);
   }, [rows, placements, runs]);
-  const news = useRef<Pick<WorkspaceData, 'readIds'> | null>(null);
+  // Without the server's current facts, what was known to be read stays so.
+  const readIds = useRef<WorkspaceData['readIds'] | null>(null);
   const staleIds = index?.staleIds, indexRoot = index?.root, serverRows = server?.tasks;
   const { checkpoint, reads } = baseline;
   const mapped = useMemo(() => {
     if (!rows || !staleIds || !checkpoint || baseline.root !== indexRoot || personStatus !== "ready") return null;
-    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads }, serverRows && { tasks: serverRows }, news.current ?? undefined);
-    if (serverRows || !news.current) news.current = { readIds: mapped.readIds };
-    return { ...mapped, ...news.current };
+    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads }, serverRows && { tasks: serverRows });
+    if (serverRows || !readIds.current) readIds.current = mapped.readIds;
+    return { ...mapped, readIds: readIds.current };
   }, [rows, staleIds, indexRoot, serverRows, baseline.root, checkpoint, reads, personStatus]);
   const data = useMemo(() => {
     if (!index || !people || !mapped || !checkpoint) return null;

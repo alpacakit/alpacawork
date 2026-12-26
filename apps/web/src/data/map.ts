@@ -16,10 +16,10 @@ type TaskRows = Pick<ProjectedIndexDTO, "tasks" | "staleIds">;
  * The tree shows active tasks; archived and deleted ones are listed apart
  * (`shelved`), keeping their place in the logical tree.
  */
-export function mapWorkspace(index: TaskRows, baselines: ReadBaselines, server: Pick<TaskRows, "tasks"> | undefined = index, held?: { readIds: Set<string> }) {
+export function mapWorkspace(index: TaskRows, baselines: ReadBaselines, server: Pick<TaskRows, "tasks"> = index) {
   const { checkpoint, reads } = baselines;
   const stale = new Set(index.staleIds);
-  const current = (server?.tasks ?? []).filter((task) => !stale.has(task.id));
+  const current = server.tasks.filter((task) => !stale.has(task.id));
   const toTask = (task: TaskRowDTO): Task => {
     const previous = projected.get(task);
     if (previous) return previous;
@@ -37,7 +37,7 @@ export function mapWorkspace(index: TaskRows, baselines: ReadBaselines, server: 
   // not known to be unread.
   const known = new Set(current.map((task) => task.id)), unknown = [...index.staleIds, ...index.tasks.flatMap(({ id }) => known.has(id) ? [] : [id])];
   return { tasks, shelved,
-    readIds: server ? new Set([...readTaskIds(current, checkpoint, reads), ...unknown]) : held?.readIds ?? new Set<string>() };
+    readIds: new Set([...readTaskIds(current, checkpoint, reads), ...unknown]) };
 }
 
 /**
