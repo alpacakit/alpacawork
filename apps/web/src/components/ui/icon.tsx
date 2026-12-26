@@ -225,6 +225,8 @@ const paths = {
   pending: <path d="M12 4a8 8 0 1 1-8 8" />,
   request: <path d="M7 17 17 7M9 7h8v8" />,
   report: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
+  /* The change history: what was added and what was taken away, told apart from the clock of a task's own History. */
+  changeHistory: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M12 7v5.5M9.25 9.75h5.5M9.25 16h5.5" /></>,
   /* The reader's History tab: a clock turned back, unlike the plain clock of an instruction not yet read. */
   history: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5" /><path d="M12 8v4l3 2" /></>,
   /* History's arrow: from the one a record came from to the one it went to (ReportFeed's RowName). */

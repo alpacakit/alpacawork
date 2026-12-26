@@ -36,7 +36,7 @@ export function ChangesCardBody({ task }: { task: string }) {
 
 /** A line of a card that leads to its tab. */
 function Onward({ label, ...props }: { label: string; onClick: () => void; "data-card-git"?: boolean }) {
-  return <button type="button" {...props} className="focus-inset hang flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-control text-left text-xs text-muted tabular-nums hover:bg-hover narrow:min-h-11">
+  return <button type="button" {...props} className="focus-inset hang flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-control text-left text-xs text-muted tabular-nums hover:bg-hover active:bg-press narrow:min-h-11">
     {label}<Icon name="right" className="size-3 flex-none text-soft" />
   </button>;
 }

@@ -246,7 +246,7 @@ export function RestoreDrawer({
                       <DisclosureRow
                         open={minorOpen}
                         onClick={() => setMinorOpen((openState) => !openState)}
-                        className="hang min-h-9 text-xs text-muted hover:bg-hover narrow:min-h-11"
+                        className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11"
                       >
                         <span>
                           {t("restore.minorToggle", {
@@ -295,16 +295,8 @@ export function RestoreDrawer({
               disabled={apply.isPending} />
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              data-change-restore-count
-              aria-live="polite"
-              className="text-xs font-medium text-muted tabular-nums"
-            >
-              {needsSelectionHint
-                ? t("restore.noneSelectedSummary")
-                : t("restore.selectedSummary", { count: chosenItems.length })}
-            </span>
-            <div className="flex items-center gap-2">
+            <span aria-live="polite" className="text-xs font-medium text-muted">{needsSelectionHint && t("restore.noneSelectedSummary")}</span>
+            <div className="ms-auto flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"

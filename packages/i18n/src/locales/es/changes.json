@@ -19,10 +19,10 @@
     "file": "Archivo"
   },
   "action": {
-    "created": "Creado",
-    "updated": "Actualizado",
+    "created": "Añadido",
+    "updated": "Cambiado",
     "removed": "Eliminado",
-    "restored": "Restaurado",
+    "restored": "Cambio deshecho",
     "activated": "Activado",
     "deactivated": "Desactivado",
     "referenced": "Referenciado",
@@ -40,7 +40,7 @@
     "title": "Título",
     "name": "Nombre",
     "text": "Descripción",
-    "when": "Cuándo",
+    "when": "Cuándo aplica",
     "pass": "Criterio de aprobación",
     "how": "Cómo comprobarlo",
     "path": "Carpeta",
@@ -84,13 +84,12 @@
     "more": "+{{others}} más"
   },
   "actor": {
-    "unknown": "Desconocido",
+    "unknown": "Origen desconocido",
     "user": "Tú",
     "run": "Agente",
     "coordinator": "Coordinador",
     "automation": "Automatización",
-    "deploy": "Actualización de alpacawork",
-    "unknownWriter": "No se sabe quién lo cambió"
+    "deploy": "Actualización de alpacawork"
   },
   "day": {
     "todayWithDate": "Hoy ({{date}})",
@@ -117,9 +116,8 @@
     "summary_other": "{{count}} cambios menores"
   },
   "filters": {
-    "searchPlaceholder": "Buscar cambios",
+    "searchPlaceholder": "Título, ID o tarea",
     "searchLabel": "Buscar en el historial de cambios",
-    "clearSearch": "Borrar búsqueda",
     "kindLabel": "Elegir qué cambios mostrar",
     "kindAll": "Todos los cambios",
     "dayLabel": "Filtrar por fecha",
@@ -131,7 +129,6 @@
       "30d": "Últimos 30 días"
     },
     "clear": "Limpiar filtros",
-    "clearShort": "Limpiar",
     "scopedTarget": "Mostrando el historial de cambios de {{target}}",
     "showAllItems": "Mostrar todos los elementos",
     "groups": "Grupos",
@@ -139,10 +136,12 @@
   },
   "list": {
     "failed": "No se pudo cargar el historial de cambios",
-    "loadMore": "Cargar cambios anteriores",
-    "loadingMore": "Cargando...",
+    "loadMore": "Cambios anteriores",
+    "loadingMore": "Cargando…",
     "back": "Todos los cambios",
-    "readAll": "Marcar todo como leído"
+    "readAll": "Marcar todo como leído",
+    "readAllNarrowed": "No disponible mientras una búsqueda o una fecha filtra la lista",
+    "readAllNone": "No hay nada sin leer"
   },
   "reason": {
     "label": "Motivo del cambio (opcional)",
@@ -153,7 +152,7 @@
     "title": "Aún no hay cambios registrados",
     "body": "Los cambios en comprobaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
-    "filteredBody": "Prueba a limpiar o ajustar la búsqueda o los filtros de tipo y fecha.",
+    "filteredBody": "Se buscó en títulos, ID, nombres de tareas y ramas.",
     "task": "Aún no hay cambios registrados en esta tarea ni en sus subtareas"
   },
   "detail": {
@@ -168,7 +167,7 @@
     "relatedTitle_one": "{{count}} entrada relacionada en la misma tarea",
     "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
     "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
-    "reason": "Qué lo motivó",
+    "reason": "Motivo del cambio",
     "systemReason": "El sistema actualizó esta configuración",
     "systemReasons": {
       "seed_model_recommendations": "Se añadieron los ajustes de modelos recomendados",
@@ -186,8 +185,6 @@
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
     "openModelSettings": "Abrir ajustes de modelos",
-    "restoreUndo": "Deshacer este cambio…",
-    "restorePoint": "Revertir los cambios posteriores…",
     "openCheck": "Abrir comprobación",
     "openAutomation": "Abrir automatización",
     "openPolicySettings": "Abrir ajustes de política",
@@ -213,7 +210,8 @@
     "earlierTimes_other": "{{count}} veces antes",
     "excluded_one": "{{count}} archivo no se muestra (según «{{setting}}» en «{{place}}»)",
     "excluded_many": "{{count}} archivos no se muestran (según «{{setting}}» en «{{place}}»)",
-    "excluded_other": "{{count}} archivos no se muestran (según «{{setting}}» en «{{place}}»)"
+    "excluded_other": "{{count}} archivos no se muestran (según «{{setting}}» en «{{place}}»)",
+    "dayHint": "Para deshacer un cambio, elige uno de ellos arriba."
   },
   "diff": {
     "empty": "(ninguno)",
@@ -228,24 +226,24 @@
     "hideCode": "Ocultar código"
   },
   "restore": {
-    "titleUndo": "Revisar cambio a deshacer",
-    "titlePoint": "Revisar configuración a restaurar",
-    "subtitleUndo": "Revierte {{title}} ({{time}}).",
-    "subtitlePoint": "Restaura la configuración al estado justo después de {{title}} ({{time}}).",
+    "titleUndo": "Deshacer este cambio",
+    "titlePoint": "Deshacer los cambios posteriores",
+    "subtitleUndo": "Deshace el cambio de {{title}} ({{time}}).",
+    "subtitlePoint": "Deshace los cambios de configuración posteriores a {{title}} ({{time}}).",
     "conflictTitle": "La configuración cambió durante la revisión",
-    "conflictBody": "Se actualizó el plan de restauración con los valores más recientes. Revisa el alcance antes de aplicar.",
-    "applyFailed": "No se pudo aplicar la restauración",
+    "conflictBody": "Se volvió a calcular qué se deshará con los valores más recientes. Revísalo antes de aplicar.",
+    "applyFailed": "No se pudieron deshacer los cambios",
     "writeDisabledTitle": "El espacio de trabajo es de solo lectura",
-    "writeDisabledBody": "Puedes revisar el alcance aquí, pero aplicar cambios requiere acceso de escritura.",
-    "planFailed": "No se pudo calcular el alcance de restauración",
-    "nothingTitle": "No hay configuración para restaurar",
-    "nothingBody": "No se encontraron cambios de configuración restaurables para esta selección.",
+    "writeDisabledBody": "Puedes revisar aquí qué se desharía, pero aplicarlo requiere acceso de escritura.",
+    "planFailed": "No se pudo calcular qué deshacer",
+    "nothingTitle": "No hay nada que deshacer",
+    "nothingBody": "Esta selección no tiene cambios de configuración que se puedan deshacer aquí.",
     "itemsHeading": "Ajustes de la aplicación que se restaurarán",
     "current": "Actual",
-    "afterRestore": "Tras restaurar",
-    "pointSelectHint": "Selecciona los ajustes que quieres restaurar. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
-    "noneSelectedSummary": "Selecciona ajustes para restaurar",
-    "automationSavedOnlyNote": "Solo restaura la versión guardada. La versión activa ({{version}}) no cambia.",
+    "afterRestore": "Después de deshacer",
+    "pointSelectHint": "Selecciona los ajustes que quieres deshacer. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
+    "noneSelectedSummary": "Selecciona ajustes para deshacer",
+    "automationSavedOnlyNote": "Solo deshace el cambio de la versión guardada. La versión activa ({{version}}) no cambia.",
     "effect": {
       "removeTag": "Se elimina",
       "removeCheck": "Al deshacer la creación se elimina esta verificación del catálogo. Los resultados de tareas anteriores se conservan.",
@@ -253,36 +251,33 @@
       "clearPolicyTag": "Vacía la política",
       "clearPolicy": "Borra el texto de la política.",
       "recreateTag": "Se vuelve a crear",
-      "recreate": "Restaurar este cambio vuelve a añadir el ajuste eliminado."
+      "recreate": "Deshacer este cambio vuelve a añadir el ajuste eliminado."
     },
-    "selectableCount_one": "{{count}} restaurable",
-    "selectableCount_many": "{{count}} restaurables",
-    "selectableCount_other": "{{count}} restaurables",
+    "selectableCount_one": "{{count}} se puede deshacer",
+    "selectableCount_many": "{{count}} se pueden deshacer",
+    "selectableCount_other": "{{count}} se pueden deshacer",
     "minorToggle_one": "Cambios menores ({{selected}}/{{count}} seleccionado)",
     "minorToggle_many": "Cambios menores ({{selected}}/{{count}} seleccionados)",
     "minorToggle_other": "Cambios menores ({{selected}}/{{count}} seleccionados)",
     "gitHeading": "Cambios de Git como referencia",
-    "gitNote": "Solo como referencia y sin contarse en la restauración de la aplicación. Revierte archivos con Git.",
-    "selectedSummary_one": "{{count}} ajuste seleccionado",
-    "selectedSummary_many": "{{count}} ajustes seleccionados",
-    "selectedSummary_other": "{{count}} ajustes seleccionados",
+    "gitNote": "Solo como referencia; no se cuentan. Deshaz los cambios de los archivos con Git.",
     "cancel": "Cancelar",
-    "submit_one": "Restaurar {{count}} ajuste",
-    "submit_many": "Restaurar {{count}} ajustes",
-    "submit_other": "Restaurar {{count}} ajustes",
-    "submitting": "Restaurando...",
-    "done_one": "Se restauró {{count}} ajuste",
-    "done_many": "Se restauraron {{count}} ajustes",
-    "done_other": "Se restauraron {{count}} ajustes",
+    "submit_one": "Deshacer {{count}} ajuste",
+    "submit_many": "Deshacer {{count}} ajustes",
+    "submit_other": "Deshacer {{count}} ajustes",
+    "submitting": "Deshaciendo…",
+    "done_one": "Se deshizo el cambio de {{count}} ajuste",
+    "done_many": "Se deshicieron los cambios de {{count}} ajustes",
+    "done_other": "Se deshicieron los cambios de {{count}} ajustes",
     "status": {
       "changed-later": "Cambiado después",
-      "unsupported": "No restaurable"
+      "unsupported": "No se puede deshacer"
     },
     "statusHint": {
       "changed-later": "Existe un cambio más reciente para este elemento, por lo que no se modifica.",
-      "unsupported": "Este elemento fue eliminado o no admite restauración automática.",
+      "unsupported": "Este elemento fue eliminado o no se puede deshacer desde la aplicación.",
       "liveOnly": "Solo cambió la versión activa. Abre la automatización para desactivarla o cambiar de versión.",
-      "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde la restauración. Ábrela para desactivarla primero."
+      "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde aquí. Ábrela para desactivarla primero."
     }
   },
   "git": {
@@ -291,7 +286,10 @@
     "pulls_other": "{{count}} PR",
     "commits_one": "{{count}} commit",
     "commits_many": "{{count}} commits",
-    "commits_other": "{{count}} commits"
+    "commits_other": "{{count}} commits",
+    "summary_one": "{{count}} cambio de Git",
+    "summary_many": "{{count}} cambios de Git",
+    "summary_other": "{{count}} cambios de Git"
   },
   "live": {
     "changing": "Cambiando",
@@ -337,7 +335,8 @@
     "instructionsIn": {
       "home": "Comunes a todos los proyectos",
       "project": "Carpeta de trabajo de cada proyecto"
-    }
+    },
+    "autosave": "Los cambios se guardan al hacerlos."
   },
   "card": {
     "empty": "Sin cambios",
@@ -354,13 +353,14 @@
     "removed": "Eliminado",
     "added": "Añadido",
     "changed": "Cambiado",
-    "fieldChanged": "Cambio en {{field}}",
-    "conditions": "varios campos",
     "pull": "PR",
     "commit": "Commit",
     "model": "Modelos",
     "unread": "Sin leer",
-    "told": "<did/> por <who/>"
+    "told": "<did/> por <who/>",
+    "times_one": "{{count}} vez",
+    "times_many": "{{count}} veces",
+    "times_other": "{{count}} veces"
   },
   "openScreen": "Abrir la pantalla del historial de cambios",
   "exclusions": {

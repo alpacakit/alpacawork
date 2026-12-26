@@ -50,6 +50,7 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
         </HelpTip>} />
         <DialogBody>
           <div className="flex flex-col gap-5">
+            <p data-change-group-autosave className="m-0 text-xs text-muted">{t("group.autosave")}</p>
             <div role="group" aria-label={t("group.pick")} className="flex flex-wrap gap-1 border-b border-line pb-3">
               {groups.map((each) => <Button key={each.id} type="button" variant="quiet" size="note" data-change-group-pick={each.id}
                 aria-pressed={each === group} onClick={() => setPicked(each.id)} className="max-w-full">

@@ -19,10 +19,10 @@
     "file": "Arquivo"
   },
   "action": {
-    "created": "Criado",
-    "updated": "Atualizado",
+    "created": "Adicionado",
+    "updated": "Alterado",
     "removed": "Removido",
-    "restored": "Restaurado",
+    "restored": "Alteração desfeita",
     "activated": "Ativado",
     "deactivated": "Desativado",
     "referenced": "Referenciado",
@@ -40,7 +40,7 @@
     "title": "Título",
     "name": "Nome",
     "text": "Descrição",
-    "when": "Quando",
+    "when": "Quando se aplica",
     "pass": "Critério de aprovação",
     "how": "Verificação",
     "path": "Pasta",
@@ -84,13 +84,12 @@
     "more": "mais {{others}}"
   },
   "actor": {
-    "unknown": "Desconhecido",
+    "unknown": "Origem desconhecida",
     "user": "Você",
     "run": "Agente",
     "coordinator": "Coordenador",
     "automation": "Automação",
-    "deploy": "Atualização do alpacawork",
-    "unknownWriter": "Não se sabe quem alterou"
+    "deploy": "Atualização do alpacawork"
   },
   "day": {
     "todayWithDate": "Hoje ({{date}})",
@@ -117,9 +116,8 @@
     "summary_other": "{{count}} alterações menores"
   },
   "filters": {
-    "searchPlaceholder": "Buscar alterações",
+    "searchPlaceholder": "Título, ID ou tarefa",
     "searchLabel": "Buscar no histórico de alterações",
-    "clearSearch": "Limpar busca",
     "kindLabel": "Escolher quais alterações mostrar",
     "kindAll": "Todas as alterações",
     "dayLabel": "Filtrar por data",
@@ -131,7 +129,6 @@
       "30d": "Últimos 30 dias"
     },
     "clear": "Limpar filtros",
-    "clearShort": "Limpar",
     "scopedTarget": "Mostrando histórico de alterações de {{target}}",
     "showAllItems": "Mostrar todos os itens",
     "groups": "Grupos",
@@ -139,10 +136,12 @@
   },
   "list": {
     "failed": "Não foi possível carregar o histórico de alterações",
-    "loadMore": "Carregar alterações anteriores",
-    "loadingMore": "Carregando...",
+    "loadMore": "Alterações anteriores",
+    "loadingMore": "Carregando…",
     "back": "Todas as alterações",
-    "readAll": "Marcar tudo como lido"
+    "readAll": "Marcar tudo como lido",
+    "readAllNarrowed": "Indisponível enquanto uma busca ou data filtra a lista",
+    "readAllNone": "Não há nada não lido"
   },
   "reason": {
     "label": "Motivo da alteração (opcional)",
@@ -153,7 +152,7 @@
     "title": "Nenhuma alteração registrada ainda",
     "body": "Alterações em verificações, automações, políticas, regras de modelos, skills, nos arquivos que você adicionar e em referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
-    "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data.",
+    "filteredBody": "A busca olhou títulos, IDs, nomes de tarefas e de branches.",
     "task": "Nenhuma alteração registrada ainda nesta tarefa nem nas tarefas abaixo"
   },
   "detail": {
@@ -168,7 +167,7 @@
     "relatedTitle_one": "{{count}} registro relacionado na mesma tarefa",
     "relatedTitle_many": "{{count}} registros relacionados na mesma tarefa",
     "relatedTitle_other": "{{count}} registros relacionados na mesma tarefa",
-    "reason": "O que motivou",
+    "reason": "Motivo da alteração",
     "systemReason": "O sistema atualizou esta configuração",
     "systemReasons": {
       "seed_model_recommendations": "As configurações de modelos recomendadas foram adicionadas",
@@ -186,8 +185,6 @@
     "sameOperationTitle": "Alterado na mesma operação",
     "appliesTo": "Aplica-se a",
     "openModelSettings": "Abrir configurações de modelos",
-    "restoreUndo": "Desfazer esta alteração…",
-    "restorePoint": "Reverter as alterações posteriores…",
     "openCheck": "Abrir verificação",
     "openAutomation": "Abrir automação",
     "openPolicySettings": "Abrir configurações de política",
@@ -213,7 +210,8 @@
     "earlierTimes_other": "{{count}} vezes antes",
     "excluded_one": "{{count}} arquivo não aparece (definido em “{{setting}}”, nas “{{place}}”)",
     "excluded_many": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
-    "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)"
+    "excluded_other": "{{count}} arquivos não aparecem (definido em “{{setting}}”, nas “{{place}}”)",
+    "dayHint": "Para desfazer uma alteração, escolha uma delas acima."
   },
   "diff": {
     "empty": "(nenhum)",
@@ -228,24 +226,24 @@
     "hideCode": "Ocultar código"
   },
   "restore": {
-    "titleUndo": "Revisar alteração a desfazer",
-    "titlePoint": "Revisar configurações a restaurar",
-    "subtitleUndo": "Reverte {{title}} ({{time}}).",
-    "subtitlePoint": "Restaura as configurações para o estado logo após {{title}} ({{time}}).",
+    "titleUndo": "Desfazer esta alteração",
+    "titlePoint": "Desfazer as alterações posteriores",
+    "subtitleUndo": "Desfaz a alteração de {{title}} ({{time}}).",
+    "subtitlePoint": "Desfaz as alterações de configuração feitas depois de {{title}} ({{time}}).",
     "conflictTitle": "As configurações mudaram durante a revisão",
-    "conflictBody": "O plano de restauração foi atualizado com os valores mais recentes. Revise o escopo antes de aplicar.",
-    "applyFailed": "Não foi possível aplicar a restauração",
+    "conflictBody": "O que será desfeito foi recalculado com os valores mais recentes. Revise antes de aplicar.",
+    "applyFailed": "Não foi possível desfazer as alterações",
     "writeDisabledTitle": "Workspace somente leitura",
-    "writeDisabledBody": "Você pode revisar o escopo aqui, mas aplicar alterações requer permissão de escrita.",
-    "planFailed": "Não foi possível calcular o escopo da restauração",
-    "nothingTitle": "Nenhuma configuração para restaurar",
-    "nothingBody": "Nenhuma alteração restaurável foi encontrada para esta seleção.",
+    "writeDisabledBody": "Você pode revisar aqui o que seria desfeito, mas aplicar requer permissão de escrita.",
+    "planFailed": "Não foi possível calcular o que desfazer",
+    "nothingTitle": "Nada para desfazer",
+    "nothingBody": "Esta seleção não tem alterações de configuração que possam ser desfeitas aqui.",
     "itemsHeading": "Configurações do app no escopo",
     "current": "Atual",
-    "afterRestore": "Após restaurar",
-    "pointSelectHint": "Selecione as configurações que deseja restaurar. Alterações feitas por você e alterações menores começam desmarcadas.",
-    "noneSelectedSummary": "Selecione configurações para restaurar",
-    "automationSavedOnlyNote": "Restaura apenas a versão salva. A versão ativa ({{version}}) não muda.",
+    "afterRestore": "Depois de desfazer",
+    "pointSelectHint": "Selecione as configurações que deseja desfazer. Alterações feitas por você e alterações menores começam desmarcadas.",
+    "noneSelectedSummary": "Selecione configurações para desfazer",
+    "automationSavedOnlyNote": "Desfaz apenas a alteração da versão salva. A versão ativa ({{version}}) não muda.",
     "effect": {
       "removeTag": "Remove item",
       "removeCheck": "Desfazer a criação remove esta verificação do catálogo. Os resultados de tarefas anteriores permanecem.",
@@ -253,36 +251,33 @@
       "clearPolicyTag": "Limpa a política",
       "clearPolicy": "Limpa o texto da política.",
       "recreateTag": "Recria item",
-      "recreate": "Restaurar esta alteração traz de volta a configuração removida."
+      "recreate": "Desfazer esta alteração traz de volta a configuração removida."
     },
-    "selectableCount_one": "{{count}} restaurável",
-    "selectableCount_many": "{{count}} restauráveis",
-    "selectableCount_other": "{{count}} restauráveis",
+    "selectableCount_one": "{{count}} pode ser desfeita",
+    "selectableCount_many": "{{count}} podem ser desfeitas",
+    "selectableCount_other": "{{count}} podem ser desfeitas",
     "minorToggle_one": "Alterações menores ({{selected}}/{{count}} selecionada)",
     "minorToggle_many": "Alterações menores ({{selected}}/{{count}} selecionadas)",
     "minorToggle_other": "Alterações menores ({{selected}}/{{count}} selecionadas)",
     "gitHeading": "Alterações do Git para referência",
-    "gitNote": "Exibidas apenas como referência e não contadas na restauração do aplicativo. Reverta arquivos com Git.",
-    "selectedSummary_one": "{{count}} configuração selecionada",
-    "selectedSummary_many": "{{count}} configurações selecionadas",
-    "selectedSummary_other": "{{count}} configurações selecionadas",
+    "gitNote": "Exibidas apenas como referência; não são contadas. Desfaça as alterações nos arquivos com Git.",
     "cancel": "Cancelar",
-    "submit_one": "Restaurar {{count}} configuração",
-    "submit_many": "Restaurar {{count}} configurações",
-    "submit_other": "Restaurar {{count}} configurações",
-    "submitting": "Restaurando...",
-    "done_one": "{{count}} configuração restaurada",
-    "done_many": "{{count}} configurações restauradas",
-    "done_other": "{{count}} configurações restauradas",
+    "submit_one": "Desfazer {{count}} configuração",
+    "submit_many": "Desfazer {{count}} configurações",
+    "submit_other": "Desfazer {{count}} configurações",
+    "submitting": "Desfazendo…",
+    "done_one": "Alteração de {{count}} configuração desfeita",
+    "done_many": "Alterações de {{count}} configurações desfeitas",
+    "done_other": "Alterações de {{count}} configurações desfeitas",
     "status": {
       "changed-later": "Alterado depois",
-      "unsupported": "Não restaurável"
+      "unsupported": "Não pode ser desfeita"
     },
     "statusHint": {
       "changed-later": "Há uma alteração mais recente para este item, por isso ele permanece inalterado.",
-      "unsupported": "Este item foi removido ou não pode ser restaurado automaticamente.",
+      "unsupported": "Este item foi removido ou não pode ser desfeito pelo aplicativo.",
       "liveOnly": "Apenas a versão ativa mudou. Abra a automação para desativá-la ou trocar de versão.",
-      "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída pela restauração. Abra a automação para desativá-la primeiro."
+      "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída por aqui. Abra a automação para desativá-la primeiro."
     }
   },
   "git": {
@@ -291,7 +286,10 @@
     "pulls_other": "{{count}} PRs",
     "commits_one": "{{count}} commit",
     "commits_many": "{{count}} commits",
-    "commits_other": "{{count}} commits"
+    "commits_other": "{{count}} commits",
+    "summary_one": "{{count}} alteração no Git",
+    "summary_many": "{{count}} alterações no Git",
+    "summary_other": "{{count}} alterações no Git"
   },
   "live": {
     "changing": "Alterando",
@@ -337,7 +335,8 @@
     "instructionsIn": {
       "home": "Comuns a todos os projetos",
       "project": "Pasta de trabalho de cada projeto"
-    }
+    },
+    "autosave": "As alterações são salvas na hora."
   },
   "card": {
     "empty": "Nenhuma alteração",
@@ -354,13 +353,14 @@
     "removed": "Removido",
     "added": "Adicionado",
     "changed": "Alterado",
-    "fieldChanged": "Alteração em {{field}}",
-    "conditions": "vários campos",
     "pull": "PR",
     "commit": "Commit",
     "model": "Modelos",
     "unread": "Não lido",
-    "told": "<did/> por <who/>"
+    "told": "<did/> por <who/>",
+    "times_one": "{{count}} vez",
+    "times_many": "{{count}} vezes",
+    "times_other": "{{count}} vezes"
   },
   "openScreen": "Abrir a tela do histórico de alterações",
   "exclusions": {
