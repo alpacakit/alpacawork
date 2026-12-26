@@ -7,15 +7,17 @@ import { NoRecord } from "./CompareFilters";
 import { CostGaps, usd } from "./CompareParts";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import type { CoreTasksView, CostTasksView, CostUsageView, ReworkTasksView, UsageOperationsView, WaitingTasksView } from "./contract";
-import { modelColors, OTHERS_COLOR } from "./series";
+import { modelColors, modelParts } from "./series";
 import { useOperations, useUsageCost, useWaiting } from "./data";
-import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, spanLabel } from "./format";
+import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, shortSpan, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
 import { showFace } from "./open";
+import { ModelTokens } from "./ModelTokens";
 import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figure, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
+import { PerTaskTrend } from "./PerTaskTrend";
 import { ReadPart, tipOpens, Value } from "./parts";
 import type { ListValue } from "./place";
-import { Lead, Leads, Parts, Row } from "./rows";
+import { Lead, Leads, Parts, Row, TOLD_SHARE } from "./rows";
 import { useDayChanges, type SettingChanges } from "./day-changes";
 import { WorkBand } from "./WorkBand";
 
@@ -26,7 +28,7 @@ type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; r
 /** How the work goes: its quality, cost, time and questions by day, the tasks waiting for the user, and how much was done each day. */
 export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, settingsFailed, root, ...detail }: Props) {
   const { t } = useTranslation("analysis");
-  const { span, open, openList } = detail;
+  const { project, span, open, openList } = detail;
   const { counts: { value }, daily, head } = core;
   const changes = useDayChanges(settings, settingsFailed, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -45,13 +47,12 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, s
     return { name: t(`compare.roleWhole.${role}`), color: roleColors[at]!, total,
       values: cost.daily.map(point => point.roles[role]), share: shareOf(total, all) };
   });
-  const hours = (name: string, color: string | undefined, told: boolean, read: (point: typeof daily[number]) => number | null) =>
-    ({ scale: "hours" as const, lines: [{ name: metric(name), color, told, values: daily.map(read), format: duration }] });
   const perTask = (value: number | null, write: (value: number) => string) => value === null ? <Uncounted /> : write(value);
   return <>
     <WorkBand work={core.activeWork} />
     {head.firstDay === null ? <p className="mb-5 text-soft">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
     <LeadFigures core={core} cost={cost} open={open} />
+    <PerTaskTrend project={project} span={span} cost={cost} open={open} root={root} />
     <LayerTitle name="quality" />
     <MetricTrend name="quality" head={head} daily={daily} open={open} selection={accepted()} kind="tasks" changes={changes}
       series={[
@@ -90,15 +91,14 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, s
     </MetricTrend>
     <LayerTitle name="cost">{t("trend.costNote")}</LayerTitle>
     <MetricTrend name="cost" head={head} daily={cost.daily} open={open} selection={accepted("cost")} kind="money" changes={changes} series={roles}
-      lines={[{ scale: "money", lines: [{ name: metric("rollingMedian"), told: true, values: cost.daily.map(point => point.rolling7), format: usd }] }]}
-      info={<><Meanings of={[...roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.roleWhole.${role}`) })), { key: "costMedian", name: metric("rollingMedian") }]} />
+      info={<><Meanings of={roleNames.map((role, at) => ({ key: role, color: roleColors[at]!, name: t(`compare.roleWhole.${role}`) }))} />
         <CostGaps unpriced={spent.unpriced} unrecorded={spent.unrecorded} />
         {(["first", "later"] as const).map(part => { const { perTask } = value.tokens[part];
         return <Figure key={part} label={`${metric(`${part}Tokens`)}${t("sep")}${t("trend.tokensPerTask")}`} value={perTask === null ? <Uncounted /> : format("tokens", perTask)} />; })}</>}>
       <Figure label={t("trend.tokensPerTask")} value={perTask(value.tokens.total.perTask, tokens => format("tokens", tokens))}
         open={value.accepted ? () => open(accepted("tokens")) : undefined} />
     </MetricTrend>
-    <ModelCost {...detail} root={root} />
+    <ModelCost {...detail} trend={cost.perTask} root={root} />
     <LayerTitle name="time" />
     <MetricTrend name="time" head={head} daily={daily} open={open} selection={accepted()} kind="hours"
       series={[
@@ -110,8 +110,8 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, s
         <Figure label={metric("awayWaitMs")} value={duration(value.time.awayWaitMs)} />
         <Figure label={metric("otherTasksWaitMs")} value={duration(value.time.otherTasksWaitMs)} />
       </>}
-      lines={[hours("rollingAiMs", undefined, true, point => point.rolling7.aiMsPerTask.value),
-        hours("rollingWait", "var(--color-turn)", week, point => point.rolling7.thisTaskWaitMsPerTask.value)]}>
+      lines={[{ scale: "hours", lines: [{ name: metric("rollingWait"), color: "var(--color-turn)", told: week,
+        values: daily.map(point => point.rolling7.thisTaskWaitMsPerTask.value), format: duration }] }]}>
       <Figure label={metric("thisTaskWaitAverage")} value={perTask(value.time.thisTaskWaitMs.perTask, duration)} />
     </MetricTrend>
     <LayerTitle name="questions" />
@@ -164,6 +164,7 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   const metric = (name: string) => t(`overview.metric.${name}`);
   const isWeek = daysBetween(period.from, period.to) === 7;
   const week = core.daily.at(-1)?.rolling7;
+  const [taskBefore, task] = cost.perTask.week.slice(-2);
   /** A moving value ends on its day, so the last day's is that of the seven days to it: said unless they are the days shown. */
   const weeks = (now: ReactNode, before: ReactNode, gap: string | null) => {
     const told = gap && <>{" "}<span className="whitespace-nowrap">{gap}</span></>;
@@ -177,9 +178,9 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
     const written = (rate: typeof before) => rate.denominator ? `${share(rate.value)} ${partOf(rate.numerator, rate.denominator)}` : `— ${format("tasks", 0)}`;
     return now && weeks(written(now), written(before), shareDelta(now.value, before.value));
   };
-  const compared = (kind: "money" | "hours", now: number | null | undefined, before: number | null) => {
+  const compared = (kind: "money" | "hours", now: number | null = null, before: number | null = null) => {
     const words = (value: number | null) => value === null ? "—" : kind === "hours" ? duration(value) : usd(value);
-    return now !== undefined && weeks(words(now), words(before), now === null || before === null ? null : delta(kind, now, before));
+    return weeks(words(now), words(before), now === null || before === null ? null : delta(kind, now, before));
   };
   const choose = (facet?: string) => () => open({ source: "acceptance", facet });
   const named = (key: string, name = metric(key)) => <Explained name={name}><p>{t(`overview.meaning.${key}`)}</p></Explained>;
@@ -190,27 +191,32 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
     <Lead name={named("withoutChoiceOrCorrection")} compare={shares("withoutChoiceOrCorrection")}
       value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big onOpen={value.withoutChoiceOrCorrectionRate.numerator ? choose("withoutChoiceOrCorrection") : undefined} />}
       note={partOf(value.withoutChoiceOrCorrectionRate.numerator, value.accepted)} />
-    <Lead name={named("costMedian", t("trend.costMedian"))} compare={compared("money", cost.daily.at(-1)?.rolling7, cost.weekBefore)}
+    <Lead name={named("costMedian", t("trend.costMedian"))} compare={compared("money", task?.cost, taskBefore?.cost)}
       value={<Value kind="money" value={spent.median} big onOpen={choose("cost")} />} note={format("tasks", spent.accepted - spent.unpriced)} />
-    <Lead name={named("aiMsAverage")} compare={compared("hours", week?.aiMsPerTask.value, core.weekBefore.aiMsPerTask.value)}
-      value={<Value kind="hours" value={value.time.aiMs.perTask} big onOpen={choose("aiMs")} />} note={format("tasks", value.accepted)} />
+    <Lead name={named("aiMsMedian")} compare={compared("hours", task?.aiMs, taskBefore?.aiMs)}
+      value={<Value kind="hours" value={cost.aiMsMedian} big onOpen={choose("aiMs")} />} note={format("tasks", value.accepted)} />
   </Leads>;
 }
 
 /** A part read as it is scrolled to. */
 type LaterPart = AnalysisDetailProps & { root: HTMLElement | null };
 
-/** What every Run cost by its model: the days' total, and each week's shares. */
-function ModelCost({ project, span, openList, root }: LaterPart) {
+/** What every Run cost by its model, the days' total and each week's shares, and the tokens they used. */
+function ModelCost({ project, span, openList, trend, root }: LaterPart & { trend: CostTasksView["perTask"] }) {
   const read = useUsageCost(project, span, root);
-  return <div ref={read.ref}><ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <ModelCostRow view={view as CostUsageView} openList={openList} />}</ReadPart></div>;
+  return <div ref={read.ref}><ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <>
+    <ModelCostRow view={view as CostUsageView} trend={trend} openList={openList} />
+    <ModelTokens view={view as CostUsageView} openList={openList} />
+  </>}</ReadPart></div>;
 }
 
-function ModelCostRow({ view, openList }: { view: CostUsageView; openList: AnalysisDetailProps["openList"] }) {
+function ModelCostRow({ view, trend, openList }: { view: CostUsageView; trend: CostTasksView["perTask"]; openList: AnalysisDetailProps["openList"] }) {
   const { t } = useTranslation("analysis");
-  const models = view.models.filter(({ total }) => total.cost > 0), colours = modelColors(models), rest = models.filter(({ model }) => !colours.has(model));
-  const items = [...models.flatMap(({ model, total, weeks }) => { const color = colours.get(model); return color ? [{ name: model, total: total.cost, weeks, color }] : []; }), ...rest.length ? [{ name: t("details.others"), color: OTHERS_COLOR,
-    total: rest.reduce((sum, model) => sum + model.total.cost, 0), weeks: view.weeks.map((_, week) => rest.reduce((sum, model) => sum + model.weeks[week]!, 0)) }] : []];
+  const models = view.models.filter(({ total }) => total.cost > 0), colours = modelColors(models, trend), rest = models.filter(({ model }) => !colours.has(model));
+  const items = modelParts(models.map(({ model }) => model), colours, t("details.others")).map(({ name, color, of }) => {
+    const sum = (read: (model: typeof models[number]) => number) => of.reduce((all, at) => all + read(models[at]!), 0);
+    return { name, color, total: sum(({ total }) => total.cost), weeks: view.weeks.map((_, week) => sum(({ weeks }) => weeks[week]!)) };
+  });
   if (!items.length) return <Row left={<BlockTitle name="modelCost" />}><p className="text-sm text-muted">{t("empty.period")}</p></Row>;
   return <Row left={<>
     <BlockTitle name="modelCost" info={<CostGaps unpriced={view.unpriced} unrecorded={view.unrecorded} />} />
@@ -236,16 +242,15 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
           <span className="my-1 flex h-44 flex-col-reverse gap-0.5 overflow-hidden rounded-t-mark narrow:h-36">
             {total > 0 && items.map(item => item.weeks[at]! > 0 && <i key={item.name} style={{ flex: `${item.weeks[at]!} 1 0px` }}
               className={`flex min-h-0 items-center justify-center overflow-hidden not-italic ${item.color}`}>
-              {item.weeks[at]! / total >= 0.09 && <span className="rounded-mark bg-surface px-1 text-ink">{shareOf(item.weeks[at]!, total)}</span>}
+              {item.weeks[at]! / total >= TOLD_SHARE && <span className="rounded-mark bg-surface px-1 text-ink">{shareOf(item.weeks[at]!, total)}</span>}
             </i>)}
           </span>
-          <span className="block text-soft">{shortDay(week.from)}–<wbr />{week.to.slice(5, 7) === week.from.slice(5, 7) ? Number(week.to.slice(8)) : shortDay(week.to)}</span>
+          <span className="block text-balance text-soft">{shortSpan(week.from, week.to)}</span>
         </button>;
       })}
     </div>}
   </Row>;
 }
-const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 
 /** The tasks waiting for the user now, by what they wait for and for how long, and the calendar of the finished ones: one read answers both. */
 function WaitingAndActivity({ project, span, openList, root }: LaterPart) {

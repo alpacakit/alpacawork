@@ -383,7 +383,7 @@ const fraction = z.strictObject({ numerator: count, denominator: count, value: m
 const average = z.strictObject({ total: count, perTask: measurement.nullable() });
 const coreTrend = z.strictObject({
   withoutCorrection: fraction, withoutChoiceOrCorrection: fraction,
-  tokensPerTask: fraction, aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction,
+  tokensPerTask: fraction, thisTaskWaitMsPerTask: fraction,
 });
 /** Core measurements all use the same first-accepted task cohort. Child work belongs to its analysis unit. */
 const coreTotals = z.strictObject({
@@ -410,11 +410,26 @@ const roleCosts = z.strictObject({ owner: dollars, worker: dollars, reviewer: do
  * `unrecorded`: those with a Run that worked for a minute or more and left no usage, so that its cost is missing.
  */
 const acceptedCost = z.strictObject({ accepted: count, unpriced: count, unrecorded: count, median: dollars.nullable(), roles: roleCosts });
+/**
+ * What one accepted task took over some days: medians of its cost (those without a price left out), its AI time and its tokens.
+ * `models`: the share of a task's cost each model took, averaged over the tasks that have a cost, so a large task weighs
+ * no more than a small one; it follows `perTask.models`, and is null when no task has a cost.
+ */
+const perTaskDays = z.strictObject({
+  from: analysisDaySchema, to: analysisDaySchema, /** Whether the record holds the whole of the days. */ complete: z.boolean(),
+  accepted: count, withoutCorrection: count,
+  cost: dollars.nullable(), aiMs: measurement.nullable(), tokens: measurement.nullable(), models: z.array(z.number().min(0)).nullable(),
+});
 export const analysisTasksCostViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(acceptedCost),
-  daily: z.array(acceptedCost.extend({ day: analysisDaySchema, rolling7: dollars.nullable() })),
-  /** What `rolling7` was seven days before the last day, also when the period starts after it. */
-  weekBefore: dollars.nullable(),
+  daily: z.array(acceptedCost.extend({ day: analysisDaySchema })),
+  /** The median AI time of the period's accepted tasks. */
+  aiMsMedian: measurement.nullable(),
+  /**
+   * One accepted task's figures over time. `day`: each day of the period, over the seven days to it. `week`: whole weeks
+   * back from the last day; `month`: calendar months. Both hold at least two, so the last has one to be read against.
+   */
+  perTask: z.strictObject({ models: z.array(z.string()), day: z.array(perTaskDays), week: z.array(perTaskDays), month: z.array(perTaskDays) }),
 });
 export type AnalysisTasksCostView = z.infer<typeof analysisTasksCostViewSchema>;
 
@@ -432,6 +447,12 @@ export const analysisUsageCostViewSchema = z.strictObject({
   models: z.array(spentPart.extend({ model: z.string(), weeks: z.array(dollars),
     efforts: z.array(spentPart.extend({ effort: z.string().nullable() })),
     tasks: z.array(spentPart.extend({ task: taskIdSchema, title: z.string() })) })),
+  /**
+   * The tokens of the same Runs, cache included and with or without a price, the most used model first. `daily`: each day
+   * of the period. `tasks`: the top-level tasks the model worked on.
+   */
+  tokens: z.strictObject({ total: count,
+    models: z.array(z.strictObject({ model: z.string(), total: count, tasks: count, daily: z.array(count) })) }),
 });
 export type AnalysisUsageCostView = z.infer<typeof analysisUsageCostViewSchema>;
 

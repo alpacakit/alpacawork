@@ -50,7 +50,7 @@ import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
-import type { Automation, Doc, Run, Version } from "./shape";
+import { addsAccess, missingDestination, needsBefore, type Automation, type Doc, type Run, type Version } from "./shape";
 import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -62,7 +62,7 @@ import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
-import { addsAccess, AutomationToggle, missingDestination, needsBefore } from "./AutomationToggle";
+import { AutomationToggle } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
 import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
@@ -503,7 +503,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   return <div data-automation-about>
     {automation.builtin && <div className="mb-3 space-y-1 text-sm text-muted">
       <p className="m-0">{builtinAbout(t, automation.builtin)}</p>
-      {automation.latest.savedBy.kind !== "system" && <p className="m-0">{t("builtin.changed")}</p>}
+      {[automation.live, automation.latest].some(each => each && each.savedBy.kind !== "system") && <p className="m-0">{t("builtin.changed")}</p>}
     </div>}
     <ol data-automation-flow role="list" className="m-0 grid list-none grid-cols-[max-content_minmax(0,1fr)] gap-x-3 p-0">
       {stages.map(({ key, icon, title, content, below }, index) => <li key={key} data-automation-stage={key}
@@ -723,7 +723,11 @@ function CodePane({ automation }: { automation: Automation }) {
     ?? versions.data?.find(each => each.digest === latest.digest);
   const digest = shown?.digest ?? version ?? latest.digest;
   const baseline = live?.digest !== digest ? live?.digest : undefined;
+  const switchable = shown && digest !== latest.digest && digest !== live?.digest;
   const files = useVersionFiles(automation.id, digest, true);
+  const act = useAutomationAct({ errorToast: false });
+  const writeDisabled = useWriteDisabled(), busy = useAutomationBusy(automation.id);
+  const [switching, setSwitching] = useState(false);
   const path = files.data?.some(each => each.path === file) ? file : files.data?.[0]?.path;
   const text = files.data?.find(each => each.path === path)?.text;
   const now = Date.now();
@@ -736,17 +740,28 @@ function CodePane({ automation }: { automation: Automation }) {
           className="min-w-0 flex-1 basis-62"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
-            const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
+            const status = each.digest === live?.digest ? "live" : each.digest !== latest.digest ? undefined
+              : !live ? "next" : automation.awaitingEnable ? "pending" : undefined;
             const at = `${formatCalendarDate(Date.parse(each.savedAt), now, i18n.language)} ${formatClock(each.savedAt)}`;
             const label = [t("code.versionNumber", { number: each.number })];
-            if (status) label.push(status === "live" ? t("code.running") : t("mark.awaiting"));
+            if (status) label.push(t(({ live: "code.running", next: "code.next", pending: "mark.awaiting" } as const)[status]));
+            if (automation.builtin && !each.builtin) label.push(t("builtin.edited"));
             label.push(at);
             if (each.builtin) label.push(t("builtin.savedBy"));
             return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
           })}
         </NativeSelect>
-        {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
-          className="ml-auto flex-none" onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
+        {(baseline || switchable) && <div className="ml-auto flex flex-none gap-2">
+          {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
+            onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
+          {switchable && <Button variant="outline" data-automation-switch
+            disabled={writeDisabled || busy} onClick={() => { act.reset(); setSwitching(true); }}>{t("code.switchTo")}</Button>}
+        </div>}
+        {shown?.change && <p data-version-change className="m-0 basis-full text-sm text-muted">{t("code.change", { text: shown.change })}</p>}
+        {switching && shown && <ChangeReasonDialog title={t("code.switchTitle", { number: shown.number })} confirmLabel={t("code.switch")}
+          cancelLabel={t("cancel")} pending={busy} error={act.error ? problemText(act.error) : undefined}
+          confirmData={{ "data-automation-switch-yes": "" }} onCancel={() => setSwitching(false)}
+          onConfirm={reason => act.mutate({ act: "switch", automation, version: digest, reason }, { onSuccess: () => setSwitching(false) })} />}
       </div>}
     {baseline && <DisclosureBody open={compare} release>
       <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>

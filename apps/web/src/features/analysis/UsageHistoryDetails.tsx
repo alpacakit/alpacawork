@@ -5,8 +5,8 @@ import { tokenStep } from "@/domain/tokens";
 import { MoreLine } from "@/components/ui/disclosure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
-import type { Bucket, CostUsageView, TasksView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
-import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageCost, useUsageView } from "./data";
+import type { Bucket, CostTasksView, CostUsageView, TasksView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
+import { useTasksView, useUsageBreakdownHistory, useTasksCost, useUsageChoices, useUsageCost, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, share, shareDelta, type Kind } from "./format";
 import { KeptSeg, useKept } from "./kept";
@@ -60,7 +60,7 @@ function effortBook(groups: readonly ChoiceGroup[]) {
  * same row, and their whole-record trend by day, week or month. Per-finished values show the tasks finished in each
  * interval as their denominator; the wasted share is the part of tokens spent by stopped tasks and tasks awaiting
  * review or on hold. Launches are stacked by model or effort under a filter that every opened task list keeps; the models
- * that cost most in the span have a colour, and the others are one part whose models a press lists. Skills, tools and MCP have their own section, read only for the selected kind.
+ * with a colour are those of the trend's other charts (`modelColors`), and the others are one part whose models a press lists. Skills, tools and MCP have their own section, read only for the selected kind.
  */
 export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
@@ -74,21 +74,22 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const modelChoices = useUsageChoices(project, "model");
   const effortChoices = useUsageChoices(project, "effort");
   const cost = useUsageCost(project, span, null, true).usage;
+  const accepted = useTasksCost(project, span);
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
     <div className="flex items-center gap-1.5"><DetailBinControl bucket={chosen} onChange={setBucket} />
       <InfoCard name={t("overview.row.launches")}><p>{t("details.usageBasis")}</p>
         <Meanings of={["perFinished", "wastedShare"].map(key => ({ key, name: t(`details.${key}`) }))} /></InfoCard></div>
-    <ReadPart reads={[usage, tasks, launches, modelChoices, effortChoices, cost]} skeleton={<RegionSkeleton shape="analysisOverview" />}>
-      {([usageData, taskData, launchData, models, efforts, costData]) => <UsageHistory
-        view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageHistoryBreakdownView} costliest={(costData as CostUsageView).models}
+    <ReadPart reads={[usage, tasks, launches, modelChoices, effortChoices, cost, accepted]} skeleton={<RegionSkeleton shape="analysisOverview" />}>
+      {([usageData, taskData, launchData, models, efforts, costData, acceptedData]) => <UsageHistory
+        view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageHistoryBreakdownView} spent={(costData as CostUsageView).models} trend={(acceptedData as CostTasksView).perTask}
         modelChoices={choicePage("model", models, modelChoices)} effortChoices={choicePage("effort", efforts, effortChoices)}
         bucket={bucket} project={project} span={span} openList={openList} />}
     </ReadPart>
   </div>;
 }
 
-function UsageHistory({ view, tasks, launchView, costliest, modelChoices, effortChoices, bucket, project, span, openList }: {
-  view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; costliest: CostUsageView["models"]; modelChoices: ChoicePage; effortChoices: ChoicePage;
+function UsageHistory({ view, tasks, launchView, spent, trend, modelChoices, effortChoices, bucket, project, span, openList }: {
+  view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; spent: CostUsageView["models"]; trend: CostTasksView["perTask"]; modelChoices: ChoicePage; effortChoices: ChoicePage;
   bucket: Bucket;
   project: string | null; span: Span; openList: AnalysisDetailProps["openList"];
 }) {
@@ -98,7 +99,7 @@ function UsageHistory({ view, tasks, launchView, costliest, modelChoices, effort
   if (head.firstDay === null || !points.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   const bins: Bin[] = points.map(({ from, to, complete }) => ({ from, to, complete }));
   return <div className="space-y-5">
-    <UsageCharts view={view} tasks={tasks} launchView={launchView} costliest={costliest} modelChoices={modelChoices} effortChoices={effortChoices}
+    <UsageCharts view={view} tasks={tasks} launchView={launchView} spent={spent} trend={trend} modelChoices={modelChoices} effortChoices={effortChoices}
       bins={bins} bucket={bucket} openList={openList} />
     <CallsHistory project={project} span={span} bucket={bucket} bins={bins} openList={openList} />
   </div>;
@@ -120,8 +121,8 @@ function lineValue(written: string) {
   return <b className="font-semibold tabular-nums">{written}</b>;
 }
 
-function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortChoices, bins, bucket, openList }: {
-  view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; costliest: CostUsageView["models"]; modelChoices: ChoicePage; effortChoices: ChoicePage;
+function UsageCharts({ view, tasks, launchView, spent, trend, modelChoices, effortChoices, bins, bucket, openList }: {
+  view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; spent: CostUsageView["models"]; trend: CostTasksView["perTask"]; modelChoices: ChoicePage; effortChoices: ChoicePage;
   bins: Bin[]; bucket: Bucket; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
@@ -151,7 +152,7 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
       return { others: [], launchParts: [...placed].sort((a, b) => (book.order.get(a.key) ?? last) - (book.order.get(b.key) ?? last) || byTotal(a, b))
         .map(group => partOf(group, book.colorOf(group.key, group.value))) };
     }
-    const colours = modelColors(costliest, placed.filter(group => group.period > 0).sort(byTotal).map(group => group.label));
+    const colours = modelColors(spent, trend, placed.filter(group => group.period > 0).sort(byTotal).map(group => group.label));
     const order = [...colours.keys()], isOther = (group: typeof placed[number]) => !colours.has(group.label);
     const rest = placed.filter(isOther).sort((a, b) => b.period - a.period || byTotal(a, b)).map(group => partOf(group, ""));
     return { others: rest, launchParts: [

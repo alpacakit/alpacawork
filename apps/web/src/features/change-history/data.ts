@@ -1,5 +1,6 @@
 import {
   CHANGE_HISTORY_SCOPE_KEYS,
+  changeExclusionsSchema,
   changeGroupsSchema,
   historyDetailSchema,
   historyFilesSchema,
@@ -8,6 +9,7 @@ import {
   historyRestoreResultSchema,
   historySummarySchema,
   historyUnreadSchema,
+  type ChangeExclusions,
   type ChangeGroup,
   type ChangeGroupInput,
   type ChangeHistoryScope,
@@ -18,13 +20,14 @@ import {
   type HistoryRestoreInput,
   type HistorySummary,
 } from "@alpacawork/contract";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { commandRoute } from "@alpacawork/contract/command-path";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
-import { api, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
+import { api, changeExclusionsKey, changeFilesKey, changeGroupsKey, changeHistoryKey } from "@/data/resources";
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
 import { dayFilterBounds } from "./place";
@@ -272,6 +275,38 @@ export function useChangeGroupEdit() {
       client.setQueryData(groupsKey(basis.root), answer);
       return answer.groups;
     },
+  });
+}
+
+/** Writes of the rules go one after another, whichever part of the screen sends them. */
+export const EXCLUSION_WRITES = { id: "change-exclusions" };
+export const exclusionsRead = (root: string) => queryOptions({
+  queryKey: [...changeExclusionsKey, root],
+  queryFn: ({ signal }) => api.request(commandRoute("change-history/exclusions/get"), changeExclusionsSchema, signal),
+  staleTime: Infinity,
+});
+
+/** The rules for what every view of the change history leaves out. */
+export function useChangeExclusions() {
+  const root = useWorkspaceInfo((info) => info.root);
+  return useQuery({ ...exclusionsRead(root), enabled: Boolean(root) });
+}
+
+/** Replaces the rules, or adds one; the answer holds them as they now read. The server tells every screen. */
+export async function writeExclusions(client: QueryClient, change: { rules: string; expectedRevision: number } | { rule: string }): Promise<ChangeExclusions> {
+  const basis = workspaceWriteBasis();
+  const saved = await api.request(commandRoute(`change-history/exclusions/${"rule" in change ? "add" : "set"}`), changeExclusionsSchema,
+    undefined, change, crypto.randomUUID(), basis);
+  client.setQueryData(exclusionsRead(basis.root).queryKey, saved);
+  return saved;
+}
+
+export function useChangeExclusionsEdit() {
+  const client = useQueryClient();
+  return useMutation({
+    scope: EXCLUSION_WRITES,
+    mutationFn: (change: Parameters<typeof writeExclusions>[1]) => writeExclusions(client, change),
+    onError: () => client.invalidateQueries({ queryKey: changeExclusionsKey }),
   });
 }
 

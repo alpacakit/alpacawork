@@ -8,17 +8,13 @@ import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { RUN_FILES, runConditionsSchema, runFolder, type RunConditions, type RunConditionsView, type RunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
+import { PERSONAL_INSTRUCTIONS } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
 import { personalSkillsFolder } from '../installation/agent-skill-links.js';
 
-/**
- * The person's own instruction files an agent reads at every start, relative to HOME: they steer it as skills do, and
- * no commit holds them. A work folder's own instruction files are in its commit.
- */
-export const PERSONAL_INSTRUCTIONS = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.agents/AGENTS.md'];
 /** A file up to this size is digested by its bytes; a larger one (a video, an archive) by its size and time. */
 const WHOLE_FILE = 256 * 1024;
 /** A skill of more files than this is too large to digest at every start: its digest is null. */
