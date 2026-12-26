@@ -476,6 +476,14 @@
         "review": {
           "label": "Plantilla de revisión",
           "words": "Crea el fragmento `review` para pedir revisiones, con campos para el objetivo y el foco, pidiendo ubicación, impacto y propuesta de corrección. Si ya existe esa clave, muéstrame las diferencias antes de guardar."
+        },
+        "preface": {
+          "label": "Introducción habitual",
+          "words": "Haz que pueda llamar con `pre` la introducción que escribo cada vez"
+        },
+        "past": {
+          "label": "De lo que suelo enviar",
+          "words": "Mira las instrucciones que envío a menudo y propón fragmentos. Registra solo los que yo elija"
         }
       },
       "notifications": {
@@ -528,6 +536,20 @@
         "child": {
           "label": "Crear subproyecto",
           "words": "Crea «Investigación de usuarios» dentro de «Desarrollo de producto», heredando su carpeta de trabajo, y añade las tareas iniciales «Elegir participantes» y «Preparar guion». Pregunta antes si hay varios padres con ese nombre."
+        }
+      },
+      "checks": {
+        "links": {
+          "label": "Enlaces rotos",
+          "words": "Registra «Sin enlaces rotos (todos los enlaces abren y muestran su página)» como comprobación de este proyecto"
+        },
+        "screens": {
+          "label": "Revisar pantallas",
+          "words": "Registra una comprobación: al cambiar una pantalla, nada se descuadra en el ancho de un ordenador ni en el de un teléfono"
+        },
+        "recent": {
+          "label": "De correcciones recientes",
+          "words": "Revisa lo que te pedí corregir en las tareas recientes y propón comprobaciones. Registra solo las que yo elija"
         }
       }
     },
