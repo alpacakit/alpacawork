@@ -723,6 +723,7 @@ function CodePane({ automation }: { automation: Automation }) {
     ?? versions.data?.find(each => each.digest === latest.digest);
   const digest = shown?.digest ?? version ?? latest.digest;
   const baseline = live?.digest !== digest ? live?.digest : undefined;
+  const switchable = shown && digest !== latest.digest && digest !== live?.digest;
   const files = useVersionFiles(automation.id, digest, true);
   const act = useAutomationAct({ errorToast: false });
   const writeDisabled = useWriteDisabled(), busy = useAutomationBusy(automation.id);
@@ -748,10 +749,12 @@ function CodePane({ automation }: { automation: Automation }) {
             return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
           })}
         </NativeSelect>
-        {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
-          className="ml-auto flex-none" onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
-        {shown && digest !== latest.digest && digest !== live?.digest && <Button variant="outline" data-automation-switch className="flex-none"
-          disabled={writeDisabled || busy} onClick={() => { act.reset(); setSwitching(true); }}>{t("code.switchTo")}</Button>}
+        {(baseline || switchable) && <div className="ml-auto flex flex-none gap-2">
+          {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
+            onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
+          {switchable && <Button variant="outline" data-automation-switch
+            disabled={writeDisabled || busy} onClick={() => { act.reset(); setSwitching(true); }}>{t("code.switchTo")}</Button>}
+        </div>}
         {shown?.change && <p data-version-change className="m-0 basis-full text-sm text-muted">{t("code.change", { text: shown.change })}</p>}
         {switching && shown && <ChangeReasonDialog title={t("code.switchTitle", { number: shown.number })} confirmLabel={t("code.switch")}
           cancelLabel={t("cancel")} pending={busy} error={act.error ? problemText(act.error) : undefined}
