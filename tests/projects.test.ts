@@ -262,7 +262,7 @@ test('task list --kind project lists the project Tasks; --kind task keeps the pr
     [work.id, 'task', nested.id]]);
 });
 
-test('task list includes a summary on the project that owns it, in both project and mixed lists', async t => {
+test('a project\'s summary is one line in the task lists and the live index, on the project that owns it', async t => {
   const h = await served(t);
   const summary = 'Issues and releases for the mobile apps.';
   const file = join(h.base, 'summary.json');
@@ -276,6 +276,8 @@ test('task list includes a summary on the project that owns it, in both project 
       .map((row: { id: string; summary: string }) => [row.id, row.summary]), [[mobile.id, summary]]);
     if (!args.length) assert.ok(tasks.some((row: { id: string }) => row.id === work.id));
   }
+  const { projects } = await (await fetch(new URL('/api/workspace/live', h.server.url))).json();
+  assert.deepEqual(projects.filter((row: object) => Object.hasOwn(row, 'summary')).map((row: { id: string; summary: string }) => [row.id, row.summary]), [[mobile.id, summary]]);
 });
 
 test('a folder\'s folders are listed by name for choosing a project\'s code location: no files, hidden ones on request', async t => {
@@ -584,7 +586,7 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   const after = await index();
   assert.ok(after.rev > initial.rev);
   assert.deepEqual(after.projects.find((p: { id: string }) => p.id === parent.id), {
-    ...initial.projects.find((p: { id: string }) => p.id === parent.id), title: 'Changed together', color: '#abcdef', cwd: join(h.base, 'code-b') });
+    ...initial.projects.find((p: { id: string }) => p.id === parent.id), title: 'Changed together', summary: 'Color survives every update', color: '#abcdef', cwd: join(h.base, 'code-b') });
   assert.equal(after.projects.find((p: { id: string }) => p.id === child.id).color, '#39659b', 'nested projects own their color');
   const commands = new ControlTaskCommands(h.root, { kind: 'human' });
   const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, id, expectedTaskHash: await h.hash(id), reason: () => null });

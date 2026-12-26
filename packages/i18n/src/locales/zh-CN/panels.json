@@ -181,7 +181,8 @@
       "insideDeleted": "位于已删除的项目中。",
       "restore": "恢复",
       "restoring": "正在恢复…",
-      "loadError": "无法加载已归档的项目。"
+      "loadError": "无法加载已归档的项目。",
+      "heading": "已归档"
     },
     "notice": {
       "archived": "已归档",
@@ -208,6 +209,7 @@
     "section": {
       "action": "归档…",
       "dirty": "请先保存或放弃更改。",
+      "heading": "归档",
       "note": "将它连同其中嵌套的全部内容从列表中移除。记录、文件和代码会保留。",
       "title": "归档项目"
     }
@@ -290,6 +292,7 @@
       "sharedBy_other": "这里的更改会影响使用此字段的全部 {{count}} 个项目。",
       "sharedNew": "你创建的字段，其他项目也可以添加。",
       "shipped": "此字段是应用自带的，只能更改是否必填。想使用其他措辞或长度，请添加自己的字段。",
+      "size": "建议长度",
       "sizeHelp": "给智能体的填写说明会以这段长度要求开头：“{{note}}”保存时最多可达该长度的约 1.3 倍（{{limits}}）。",
       "title": "标题"
     },
@@ -305,9 +308,9 @@
     },
     "own": "此项目自己的字段。其中的项目也会使用。",
     "remove": "移除",
-    "removeHint": "移除（已填写的内容会保留，重新添加此字段后会再次显示）",
     "system": "每个项目都需要此字段，因此无法移除",
-    "loadError": "无法加载字段。"
+    "loadError": "无法加载字段。",
+    "removeKeeps": "移除后，已填写的内容会保留；重新添加该字段后会再次显示。"
   },
   "host": {
     "automationPreview": "自动化预览",
@@ -599,7 +602,7 @@
       "pushReview": "任务待验收时",
       "pushScope": "通知类型和时段会自动保存，并应用于所有已注册的设备。",
       "pushStopped": "任务被中止时",
-      "pushTiming": "免打扰",
+      "pushTiming": "发送时机",
       "quiet": "每日免打扰时段",
       "quietFrom": "开始时间",
       "quietHelp": "时段结束后，仍在等待的通知会合并为一条发送。",
@@ -614,7 +617,7 @@
       "timezone": "时区",
       "timezoneHelp": "用于自动化的运行时间、每日上限和免打扰时段。代码中指定了时区的自动化使用其自身的时区。",
       "pushEventsNote": "这是所有项目的默认设置。可在各项目的设置 → 通知中单独更改。",
-      "pushThisPc": "这台电脑"
+      "pushHostHelp": "对所有项目通用。"
     },
     "policy": {
       "changedElsewhere": "此准则已在其他位置更改。再次保存将以你输入的内容覆盖。",
@@ -723,7 +726,6 @@
       "details": {
         "open": "显示{{name}}的详情",
         "close": "隐藏{{name}}的详情",
-        "name": "技能名称",
         "source": "来源",
         "version": "版本",
         "tool": "附加工具",
@@ -1046,6 +1048,7 @@
       "app": "alpacawork 本体",
       "appSkill": "使用 alpacawork 的技能",
       "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
+      "state": "当前状态",
       "targets": "更新对象",
       "targetsNote": "alpacawork 和此处列出的技能将一同更新至新版本。其他推荐技能请在设置的“推荐技能”中更新。"
     },

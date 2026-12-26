@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
@@ -81,9 +82,15 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const failed = base === null ? [query, tasksSchema, scopedQuery, policiesQuery].filter((read) => read.isError) : [];
   // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
   if (tab === "models" && (failed.length || base === null || !task)) return null;
-  if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
+  if (failed.length) return <SettingFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
-  if (base === null || !task) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>;
+  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
+  if (base === null || !task) return tab !== "basic" ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
+    : <div className="py-1">
+      <SettingPlaceholder className="mb-6"><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
+      {[{ id: "project-policy-heading", title: t("project.policy"), note: t("project.policyNote") }, fieldsHeading].map(heading =>
+        <SettingSection key={heading.id} {...heading} spaced><SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder></SettingSection>)}
+    </div>;
 
   const parent = projects.find(({ id }) => id === project.parentId);
   const fields = draft.fields ?? [];
@@ -105,7 +112,6 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
     onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
     {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
   </Button>;
-  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
   return <FormProvider {...form}>
     {/* Basic stays mounted while another tab is shown, so its fields keep what was typed and a refusal finds them. */}
     <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
@@ -126,13 +132,13 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         </SettingRow>
         <ProjectLocationRow project={project} projects={projects} />
       </SettingList>
-      <div className="mt-8" />
+      <div className="mt-6" />
       <ProjectPolicySection project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
         : <SettingSection {...fieldsHeading} spaced>
-          {catalog.isError ? <ReadFailure what={t("fields.loadError")} error={catalog.error} retry={() => void catalog.refetch()} />
+          {catalog.isError ? <SettingFailure what={t("fields.loadError")} error={catalog.error} retry={() => void catalog.refetch()} />
             : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={4} /></SettingPlaceholder>}
         </SettingSection>}
       </fieldset>

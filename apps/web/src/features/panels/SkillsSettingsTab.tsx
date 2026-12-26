@@ -6,17 +6,19 @@ import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { FieldError, FieldHint } from "@/components/ui/field";
-import { Icon, type IconName } from "@/components/ui/icon";
-import { ReadFailure, useReadFailure } from "@/components/ui/loadable";
+import { Icon } from "@/components/ui/icon";
+import { useReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { TextMark } from "@/components/ui/text-mark";
+import { ToneMark } from "@/components/ui/tone-mark";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useSkillInstall, useSkillLatest, useSkills } from "@/data/skills";
 import { formatCalendarDate } from "@/domain/time";
 import { asksToReplace, deriveSkillsSettingsView, type SkillBulkView, type SkillGroup, type SkillRowView } from "@/domain/skill-version";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
+import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
@@ -28,11 +30,6 @@ import { problemText } from "@/features/forms/problem-text";
 type BulkProgress = Exclude<SkillBulkView, { kind: "available" }>;
 /** What asks for a press first, then what can be added, then what is in place. */
 const GROUPS: readonly SkillGroup[] = ["update", "install", "installed"];
-
-const BULK_MARK: Record<BulkProgress["kind"], { icon: IconName; className: string }> = {
-  busy: { icon: "pending", className: "bg-[color:color-mix(in_oklab,var(--working)_14%,transparent)] text-working" },
-  failed: { icon: "warn", className: "bg-[color:color-mix(in_oklab,var(--warn)_14%,transparent)] text-warn" },
-};
 
 /**
  * The skills setup offers, here to install one or bring them up to date at any time, grouped by what a person comes
@@ -70,7 +67,7 @@ export function SkillsSettingsTab() {
       : t("settings.skills.bulk.updated", { count: items.length }));
   }, [install, t, setup]);
 
-  if (!skills.data && skillsFailure.failed) return <ReadFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />;
+  if (!skills.data && skillsFailure.failed) return <SettingFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />;
   if (!skills.data) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>;
 
   const { place } = skills.data;
@@ -110,7 +107,7 @@ export function SkillsSettingsTab() {
       if (rows.length === 0 && !progress) return null;
       return <SettingSection key={group} id={`settings-skills-${group}`}
         title={t(`settings.skills.groups.${group}`)}
-        action={bulk?.kind === "available" && bulk.count > 1 && <Button data-skills-update-all className="min-w-28" disabled={bulk.disabled}
+        action={bulk?.kind === "available" && bulk.count > 1 && <Button data-skills-update-all disabled={bulk.disabled}
           onClick={() => update(bulk.names)}>{t("settings.skills.updateAll")}</Button>}>
         {progress && <SkillsBulkBar bulk={progress} onRun={update} />}
         {rows.map(row => <SkillRow key={row.offer.name} row={row} place={place} checking={latest.isPending} onPress={() => press(row)} />)}
@@ -144,8 +141,8 @@ function ReplaceDialog({ press, folder, title, onClose, onConfirm }: { press: Re
 }
 
 /**
- * One skill: its name, one line of what its group is read for (what it does, to choose it; which skill and how it
- * stands, once it is in) and its press. The rest opens under it.
+ * One skill: its name, which skill it is and how it stands, what it does where that is read to choose it, and its
+ * press. The rest opens under it.
  */
 function SkillRow({ row, place, checking, onPress }: { row: SkillRowView; place: string; checking: boolean; onPress: () => void }) {
   const { t } = useTranslation("panels");
@@ -155,18 +152,16 @@ function SkillRow({ row, place, checking, onPress }: { row: SkillRowView; place:
   const title = setup(`skills.items.${offer.name}.title`), body = `skill-${offer.name}-details`;
   const reason = failed && (press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
-  const standing = <Standing row={row} checking={checking} />;
   return <div data-settings-skill={offer.name} data-skill-state={state}>
     <SettingOpenRow drop={row.action.kind !== "none"} control={<RowControl row={row} onPress={onPress} />}
       toggle={{ open, onToggle: () => setOpen(value => !value), controls: body,
         label: t(open ? "settings.skills.details.close" : "settings.skills.details.open", { name: title }) }}
       note={<>
-        <FieldHint className="mt-type-close">{group === "install" ? setup(`skills.items.${offer.name}.what`)
-          : <span className={PARTS}>
-            <code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code>
-            {standing}
-          </span>}</FieldHint>
-        {group === "install" && state === "conflict" && <FieldHint className="mt-type-close">{standing}</FieldHint>}
+        <FieldHint className="mt-type-close"><span className={PARTS}>
+          <code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code>
+          <Standing row={row} checking={checking} />
+        </span></FieldHint>
+        {group === "install" && <FieldHint className="mt-type-close">{setup(`skills.items.${offer.name}.what`)}</FieldHint>}
         {/* Installing runs at once, so what else it puts on the PC is said before the press. */}
         {group === "install" && "tool" in offer && <FieldHint className="mt-type-close text-xs text-soft"><SkillToolNote offer={offer} /></FieldHint>}
         {failed && <FieldError className="mt-type-close"><span className="block [overflow-wrap:anywhere] [word-break:auto-phrase]">
@@ -182,7 +177,7 @@ function SkillRow({ row, place, checking, onPress }: { row: SkillRowView; place:
   </div>;
 }
 
-/** What an opened skill says beyond its row: the rest of what it does, then which skill, where from, its version and how to remove it. */
+/** What an opened skill says beyond its row: the rest of what it does, then where from, its version and how to remove it. */
 function SkillDetails({ row: { offer, group, status, state, latestAt }, place }: { row: SkillRowView; place: string }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
@@ -191,7 +186,6 @@ function SkillDetails({ row: { offer, group, status, state, latestAt }, place }:
   return <div className="row-inset pb-3 text-sm text-muted">
     {words.map((text, at) => text && <p key={at} className="m-0 mb-2 max-w-prose [word-break:auto-phrase]">{text}</p>)}
     <SummaryGrid stackOnNarrow className="my-0 gap-y-1.5">
-      {described && <><dt>{t("settings.skills.details.name")}</dt><dd><code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code></dd></>}
       {offer.from.kind === "repo" && <>
         <dt>{t("settings.skills.details.source")}</dt>
         <dd>GitHub <a className="inline-link [overflow-wrap:anywhere]" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer">{offer.from.repo}</a></dd>
@@ -226,7 +220,6 @@ function Removal({ row: { offer, status }, place }: { row: Pick<SkillRowView, "o
  */
 function SkillsBulkBar({ bulk, onRun }: { bulk: BulkProgress; onRun: (names: SkillName[]) => void }) {
   const { t } = useTranslation("panels");
-  const mark = BULK_MARK[bulk.kind];
   const title = bulk.kind === "busy"
     ? t("settings.skills.bulk.updating", { done: bulk.done, total: bulk.total })
     : bulk.doneCount > 0
@@ -235,11 +228,10 @@ function SkillsBulkBar({ bulk, onRun }: { bulk: BulkProgress; onRun: (names: Ski
   return <div data-skills-bulk={bulk.kind} role="status" aria-live="polite"
     className={cn("relative row-inset flex flex-wrap items-center gap-x-4 gap-y-2", SETTING_ROW_SIZE)}>
     <h3 className={cn("m-0 min-w-0 flex-1 text-base font-normal tabular-nums [word-break:auto-phrase]", bulk.kind === "failed" ? "text-warn" : "text-ink")}>
-      <TextMark className="me-2"><span className={cn("grid size-6 place-items-center rounded-full", mark.className)}>
-        <Icon name={mark.icon} className={cn("size-3.5", bulk.kind === "busy" && "animate-spin-slow")} strokeWidth={2.5} /></span></TextMark>
+      <TextMark className="me-2"><ToneMark tone={bulk.kind === "busy" ? "busy" : "warn"} /></TextMark>
       {title}
     </h3>
-    {bulk.kind === "failed" && bulk.failedCount > 1 && <Button data-skills-update-all className="min-w-28 narrow:w-full" onClick={() => onRun(bulk.failedNames)}>{t("settings.skills.bulk.retryFailed", { count: bulk.failedCount })}</Button>}
+    {bulk.kind === "failed" && bulk.failedCount > 1 && <Button data-skills-update-all className="narrow:w-full" onClick={() => onRun(bulk.failedNames)}>{t("settings.skills.bulk.retryFailed", { count: bulk.failedCount })}</Button>}
     {bulk.kind === "busy" && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 text-working bg-progress-track">
       <div className="h-full origin-left bg-working transition-transform duration-(--motion-slow) ease-out"
         style={{ transform: `scaleX(${bulk.progress})` }} />
@@ -267,7 +259,7 @@ function RowControl({ row: { action, press, state }, onPress }: { row: SkillRowV
       {t(`settings.skills.press.${press}.running`)}
     </span>;
   }
-  return <Button data-skill-action variant="outline" className="min-w-28 shrink-0 px-3" disabled={action.disabled}
+  return <Button data-skill-action variant="outline" className="shrink-0" disabled={action.disabled}
     onClick={onPress}>{action.kind === "retry" ? t("settings.skills.retry") : t(`settings.skills.press.${press}.label`)}</Button>;
 }
 
@@ -295,7 +287,7 @@ function Standing({ row: { offer, status, state, latestAt, incompleteUpdate, act
   switch (state) {
     case "absent": case "current": return null;
     case "conflict": case "unlinked":
-      return <span className={cn(status.installed && PARTED, "text-warn [word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
+      return <span className={cn(PARTED, "text-warn [word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
     case "behind":
       // The two days stand as one part; the arrow ends the first, so a line never starts with it.
       return <span className={cn(PARTED, "flex min-w-0 flex-wrap items-baseline gap-x-1")}>

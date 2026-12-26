@@ -84,7 +84,7 @@ test("desktop settings share one update feed, and an early push wins over the pe
   expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
   expect(screen.getByText(`Server ${APP_VERSION}`)).toBeTruthy();
   expect(await within(server).findByRole("switch", { name: update("automaticServer") })).toBeTruthy();
-  expect(within(server).getByRole("heading", { name: update("page.targets"), level: 5 })).toBeTruthy();
+  expect(screen.getByRole("region", { name: update("page.targets") })).toBeTruthy();
 
   emit({ ...installed, phase: ready });
   await act(async () => initial.resolve(installed));
