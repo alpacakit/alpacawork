@@ -442,9 +442,9 @@
     "filterCount_other": "{{label}} {{count}}",
     "details": "Detalhes da execução",
     "oldGone": "Os registros antigos são removidos com o tempo. “Total de execuções” continua contando com eles.",
-    "latestOnly_one": "Só as {{count}} execuções mais recentes são exibidas.",
-    "latestOnly_many": "Só as {{count}} execuções mais recentes são exibidas.",
-    "latestOnly_other": "Só as {{count}} execuções mais recentes são exibidas."
+    "latestOnly_one": "Só é possível mostrar os {{count}} registros mais recentes.",
+    "latestOnly_many": "Só é possível mostrar os {{count}} registros mais recentes.",
+    "latestOnly_other": "Só é possível mostrar os {{count}} registros mais recentes."
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",
@@ -796,15 +796,15 @@
   "results": {
     "choice": {
       "label": "Como os resultados chegam a você",
-      "button": "Resultados: {{choice}}",
-      "urgent": "Avisar só os urgentes",
+      "button": "Avisos:",
+      "urgent": "Só urgentes",
       "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
       "list": "Não avisar",
       "listHint": "Os resultados urgentes também ficam só na aba Automações",
-      "history": "Não mostrar na lista",
+      "history": "Fora da lista",
       "historyHint": "Os resultados ficam só no histórico de execuções",
       "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção",
-      "saved": "Resultados: {{choice}}. Salvo."
+      "saved": "Avisos: {{choice}}. Salvo."
     },
     "unread_one": "{{count}} não lido",
     "unread_many": "{{count}} não lidos",
@@ -819,7 +819,7 @@
     "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
   },
   "changes": {
-    "made": "Das suas tarefas",
+    "made": "Das tarefas criadas",
     "settings": "Das suas configurações",
     "run": "Alterações da execução #{{number}}",
     "allRuns": "Ver todas as execuções",

@@ -141,7 +141,7 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
       htmlFor={switchId}
       onClick={event => event.stopPropagation()}
       className={cn(
-        "select-none text-xs font-medium",
+        "select-none text-xs font-medium @max-[22rem]:hidden",
         disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
         !disabled && (on ? "text-ink" : "text-muted"),
       )}

@@ -93,6 +93,7 @@ test("a history cut to the latest runs says so, and speaks of removed records on
   opened(one.id);
   windowOn(data, one.id);
   fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
+  expect(end()).toBe("more");
   fireEvent.click(document.querySelectorAll("[data-automation-runs] [role=group] button, [data-automation-runs] [role=radio]")[2]!);
   expect(end()).toBe("more");
   act(() => seedAutomations(data, listOf([one]), runs));

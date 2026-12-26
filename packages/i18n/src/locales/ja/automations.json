@@ -400,7 +400,7 @@
     "filterCount_other": "{{label}} {{count}}",
     "details": "実行の詳細",
     "oldGone": "古い記録は順に消えます。累計の実行には、消えた分も含みます。",
-    "latestOnly_other": "新しい{{count}}件だけを表示しています。"
+    "latestOnly_other": "新しい{{count}}件まで表示できます。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -724,7 +724,7 @@
   "results": {
     "choice": {
       "label": "結果の知らせ方",
-      "button": "結果: {{choice}}",
+      "button": "結果:",
       "urgent": "急ぎだけ通知",
       "urgentHint": "急ぎの結果はスマホに通知し、ほかは「自動化」タブに出します",
       "list": "通知しない",

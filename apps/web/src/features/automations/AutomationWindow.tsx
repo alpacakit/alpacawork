@@ -244,7 +244,7 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       {/* The number's globe says it already. */}
       {automation.project === null && !numbered && <Tag data-automation-mark="global" className="flex-none">{t("scope.global")}</Tag>}
       {/* The first tab opens with the same words, so a narrow line leaves the room to the choice. */}
-      {automation.builtin && <span className="flex flex-none @max-[24rem]:hidden"><BuiltinMark /></span>}
+      {automation.builtin && <span className="flex flex-none @max-[30rem]:hidden"><BuiltinMark /></span>}
     </div>
     {/* A trial needs no turning on: it keeps this corner in every state. */}
     <Button variant="outline" size="small" data-automation-try className="touch-target flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
@@ -758,7 +758,7 @@ function LogPane({ automation, onShowChanges }: { automation: Automation; onShow
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
       : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} onShowChanges={onShowChanges} />} />}
-    {runs.data && effective === "all" && (runs.data.more || (automation.stats?.calls ?? 0) > sum(all.filter(run => run.kind === "real"))) &&
+    {runs.data && (runs.data.more || shown.length === all.length && (automation.stats?.calls ?? 0) > sum(all.filter(run => run.kind === "real"))) &&
       <p data-automation-runs-end={runs.data.more ? "more" : "gone"} className="m-0 mt-3 text-xs text-muted">{runs.data.more ? t("runs.latestOnly", { count: all.length }) : t("runs.oldGone")}</p>}
   </div>;
 }

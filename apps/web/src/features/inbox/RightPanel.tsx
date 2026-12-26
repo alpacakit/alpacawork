@@ -1403,8 +1403,8 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
   const fold = () => overviewLayout.set(foldCard(overviewLayout.get(), card.key));
   const press = children ? fold : openTab;
   return (
-    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
-      <div data-widget-caption className="@container grid flex-none items-center">
+    <section data-inbox-widget={card.key} data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("@container flex flex-col", GEAR_GIVES_WAY)}>
+      <div data-widget-caption className="grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
             data-active={active && !children || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">
@@ -1415,14 +1415,12 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
           // What is seen of the marks stands evenly, about 12px apart (20px for a finger). An icon's face has room round
           // it, so the gap stands only beside what has none: the framed button and the chevron. A press on it is the heading's.
           <span data-widget-caption-action className="pointer-events-none flex flex-none items-center gap-1.5 pointer-coarse:me-1 pointer-coarse:gap-3 [&_button]:pointer-events-auto">
-            {/* Beside a toggle, a narrow card has no room for the name and every mark. Open, a press on its body opens the
-                tab; folded, the toggle has nothing to narrow. */}
-            {action && <span className={cn("flex", folded && "@max-[18rem]:hidden")}>{action}</span>}
+            {action && <span className="flex @max-[18rem]:hidden">{action}</span>}
             {(gear || tabMark) && (
               <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
                 {gear}
                 {tabMark && (
-                  <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className={cn("data-active:bg-tint", action && !folded && "@max-[18rem]:hidden")}
+                  <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
                     aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
                     <Icon name="externalLink" className="size-4" />
                   </Button>
@@ -1434,7 +1432,11 @@ function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, acti
       </div>
       {children && (
         <DisclosureBody id={id} open={!folded}>
-          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>{children}</PressedBody>
+          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>
+            {/* A narrow heading has no room for the name beside a toggle: there it stands at the head of what it narrows. */}
+            {action && <div className="hidden pb-2 @max-[18rem]:flex">{action}</div>}
+            {children}
+          </PressedBody>
         </DisclosureBody>
       )}
     </section>

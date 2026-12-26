@@ -28,8 +28,10 @@ export function ResultChoice({ automation }: { automation: Pick<Automation, "id"
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <Button type="button" variant="quiet" size="note" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
-        className="min-w-0 pe-1">
-        <span className="truncate">{t("results.choice.button", { choice: name })}</span>
+        aria-label={`${t("results.choice.button")} ${name}`} title={`${t("results.choice.label")}: ${name}`} className="min-w-0 pe-1">
+        {/* The choice in effect is what is read here: a narrow line gives up the word before it, not the choice. */}
+        <span className="flex-none @max-[24rem]:hidden">{t("results.choice.button")}</span>
+        <span className="truncate">{name}</span>
         <Icon name="down" aria-hidden className="size-3 flex-none" />
       </Button>
     </PopoverTrigger>
