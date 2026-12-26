@@ -183,7 +183,8 @@ export const ACTIONS = {
   'automation.run.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.run.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.preview': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.try': { grants: [['human']] },
+  /** A test run and a run now act for real: the user, or the coordinator the user asked. Never a Run or an automation's AI. */
+  'automation.try': { grants: [['user']] },
   'automation.new': { grants: [['user']] },
   'automation.enable': { grants: [['human']] },
   /** Who decides whether one automation's saved edits need a person: only a person, never an edit's author or the coordinator. */
@@ -203,7 +204,7 @@ export const ACTIONS = {
   'automation.signal': { grants: [['run', 'same_project'], ['user']] },
   'automation.input': { grants: [['run', 'same_project'], ['automation_ai', 'same_project'], ['user']], whileHeld: true },
   'automation.run.stop': { grants: [['user']] },
-  'automation.run.now': { grants: [['human']] },
+  'automation.run.now': { grants: [['user']] },
   /** A Run reads its own project, and the projects above it whose policies its launches carry. */
   'task.read': { grants: [['run', 'same_project'], ['run', 'project_above'], ['automation_ai', 'same_project'], ['automation_ai', 'project_above'], ['user']], whileHeld: true },
   'task.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },

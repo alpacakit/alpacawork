@@ -342,6 +342,9 @@ const schemaTask = text('task', 'Task ID. Omit for the Run’s own Task, the res
 const automationEventFile = {
   ...file('syntheticEvent', 2 * 1024 * 1024, 'Synthetic event JSON file', { jsonFile: true, relativePath: true }), cliKey: 'event',
 };
+const automationActsForReal = help('It acts for real: it can make and ask tasks, send to destinations and call AI. ' +
+  'The coordinator uses it only when the user asked for this run, and records their words with --quote (outside conversation) or --source-request (screen).',
+  'It returns once the run is accepted. Read the outcome with automation run get --automation <id> --number <run.number>.');
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
@@ -694,8 +697,8 @@ const definitions = {
     { output: automationProgramPreviewResultSchema.or(automationTrialPreviewResultSchema) }),
   'automation/try': command('write', 'Try an automation with a confirmed preview', automationProgramInputs.try,
     [automationId, text('previewHash', 'Hash returned by preview'), text('event', 'Choose a recent event'),
-      automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
-    { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
+      automationEventFile, quote, sourceRequest, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
+    { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema), help: automationActsForReal }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
     [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
@@ -752,8 +755,8 @@ const definitions = {
     [automationId, number('number', 'Run number within the automation'), number('expectedRunVersion', 'Current run version')],
     { output: automationProgramRunReceiptSchema }),
   'automation/run/now': command('write', 'Run an enabled automation once within its limits', automationProgramInputs.runNow,
-    [automationId, text('event', 'Choose a recent event'), automationEventFile],
-    { output: automationProgramRunReceiptSchema }),
+    [automationId, text('event', 'Choose a recent event'), automationEventFile, quote, sourceRequest],
+    { output: automationProgramRunReceiptSchema, help: automationActsForReal }),
   'task/get': command('read', 'Read one Task with its values, placements, open questions and the Run under review; ' +
     'more only when asked', taskGetInput, [
     taskId,

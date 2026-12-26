@@ -354,7 +354,7 @@ export const bundleCommands = {
     },
   },
   'automation/try': {
-    act: () => ({ action: { name: 'automation.try' }, task: null }), limit: bodyLimit,
+    act: input => ({ action: { name: 'automation.try' }, task: null, quote: input.quote }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted', undefined,
         { reason: { kind: 'automation_does_not_exist' } });
@@ -390,13 +390,13 @@ export const bundleCommands = {
             { reason: { kind: 'automation_preview_outdated' } });
         }
       }
-      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot);
+      const admitted = enqueueBundleRun(db, automation, automation.latest, event, 'trial', now, null, snapshot, actor(context));
       return input.receipt === 'start' ? { number: admitted.number }
         : { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },
   'automation/run/now': {
-    act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
+    act: input => ({ action: { name: 'automation.run.now' }, task: null, quote: input.quote }), limit: bodyLimit,
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it', undefined,
         { reason: { kind: 'automation_not_enabled' } });
@@ -404,7 +404,7 @@ export const bundleCommands = {
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
         { reason: { kind: 'automation_event_required' } });
-      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now));
+      const admitted = enqueueBundleRun(db, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now), null, actor(context));
       return { automation: { id: automation.id, project: automation.project }, run: bundleAdmissionView(db, automation, admitted) };
     }),
   },

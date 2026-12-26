@@ -32,7 +32,7 @@
 4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory> --reason "<why>"` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory> --reason "<why>"` (applies automatically when the automation is running, its effective edit approval policy is `auto`, and no permissions or destinations are added; otherwise keeps the currently running version in place until a person enables the new version). When acting on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](#what-arrives-from-the-screen)).
    - Check `automation.editStatus` in the response to see whether the saved version was applied automatically or is waiting for a person to enable it. `missingDestinations` stays until the person registers the destination.
    - For incoming HTTP on a `signal` automation, create its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
-5. In one or two lines, say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details, try it with an event, and turn it on when ready. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
+5. In one or two lines, say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details and turn it on when ready, and offer to run a test for them ([Run an automation for the user](#run-an-automation-for-the-user)). If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
 
 | Concept | Japanese screen term |
 | --- | --- |
@@ -44,6 +44,18 @@
 | Test run / Planned actions (preview) | テスト実行 / 実行予定の処理 |
 
 Avoid オートメーション, `cron`, and raw field names or values such as `awaitReview: false`.
+
+### Run an automation for the user
+
+A test run and a run now act for real: they can create and request tasks, send to destinations and call AI. Start one only when the user asked for that run; a request to create, edit or preview an automation is not one. Turning an automation on, its edit approval and its destinations stay with the person.
+
+1. Read the automation with `automation get --automation <id>` and choose the command:
+   - A draft, a disabled automation, or a saved version that is not running yet: a test run. Preview the saved version with `automation preview --automation <id> --run` (choose the event as in step 3 above), then `automation try --automation <id> --preview-hash <preview.hash>`, which uses the previewed event.
+   - An enabled automation: `automation run now --automation <id>`, with `--event` or `--event-file` unless it is a `schedule` automation. It counts toward the daily limit and reports its result as an ordinary run does.
+2. Before starting it, tell the user in one line what this run will create, send or call, from the preview or the source. When the run would do something the user is unlikely to expect from their words (such as a send outside), ask first.
+3. Record whose request it is: `--source-request <ID>` on the screen, `--quote "<the user's words>"` in an outside conversation.
+4. The command returns when the run is accepted. Read it with `automation run get --automation <id> --number <run.number>`. If it is still `running` when your time is up, tell the user the run's number and that you will read the result when they next write.
+5. Tell the user how it ended (`state`, with `reason` or `error` when it did not finish), its summary, and what it actually created or sent (`operations`). Do not start it again after a failure unless the user asks: what it already did stays done.
 
 ## Delegating a one-off job
 

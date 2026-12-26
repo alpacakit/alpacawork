@@ -180,7 +180,7 @@ for (const message of ctx.messages) {
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 
-`AutomationRun` から `report`・`operations`・`output` を除き、一覧表示用の項目を足した形です。
+`AutomationRun` から `startedBy`・`report`・`operations`・`output` を除き、一覧表示用の項目を足した形です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
@@ -205,10 +205,11 @@ for (const message of ctx.messages) {
 
 #### `AutomationRun`（`runs.get` の `run`）
 
-`AutomationRunSummary` の項目（`automationId`・`tasks`・`httpStatus` を除く）に加えて、次の 3 つを含みます。
+`AutomationRunSummary` の項目（`automationId`・`tasks`・`httpStatus` を除く）に加えて、次の 4 つを含みます。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
+| `startedBy` | `{ kind: 'user' \| 'coordinator'; quote: string \| null; sourceRequest: string \| null } \| null` | テスト実行や「今すぐ 1 回実行」を始めた人。コーディネーターなら、記録した利用者の言葉（`quote`）と画面での発言の ID（`sourceRequest`）も入る。トリガーで始まった回と、記録が無い回は `null` |
 | `report` | `string \| null` | `done` のときにプログラム（`run`）が返した詳細な報告 |
 | `operations` | `AutomationRunOperation[]` | 各操作の記録（下表） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |

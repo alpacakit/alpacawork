@@ -105,6 +105,5 @@ MCP サーバーが公開するツールは次の 2 つです。
 外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。これらは自分の端末から CLI または画面で実行します。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
-- `automation run now`
-- `automation try`・`automation enable`・`automation approval set`
+- `automation enable`・`automation approval set`
 - `automation destination set`（人の直接指定・`--source-request` とも外部 MCP 不可）
