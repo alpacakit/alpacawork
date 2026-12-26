@@ -27,8 +27,8 @@
   "deploy": {
     "accepted": "已接受部署：{{opId}}",
     "overwrite": {
-      "noRestore": "开始覆盖技能后，就无法用备份恢复到之前的应用。",
-      "switch": "数据库和运行格式与当前一致时，会在运行继续的同时切换。否则请在所有运行结束后重试。"
+      "noRestore": "开始覆盖技能后，就无法用备份恢复到之前的版本。",
+      "switch": "如果数据库以及与智能体通信的格式与当前相同，会在智能体运行的同时切换。如果新版本会改变它们，请在所有智能体结束后重新执行命令。"
     },
     "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}"
   },
@@ -44,7 +44,7 @@
     "noRuns": "没有进行中的运行",
     "partSeparator": "；",
     "taskSeparator": "、",
-    "title": "主机负载过高"
+    "title": "电脑负载过高"
   },
   "push": {
     "automationConsecutiveFailures": "因连续失败 3 次，已关闭此自动化。",
@@ -52,7 +52,7 @@
     "automationFailed": "{{automation}} 运行失败",
     "automationFailureAction": "请打开自动化查看原因。",
     "automationOff": "{{automation}} 已关闭",
-    "groupTitle": "{{updateCount}} 条更新",
+    "groupTitle": "{{updateCount}} 条通知",
     "reason": {
       "blocked": {
         "body": "无法启动智能体，请查看原因",
@@ -63,7 +63,7 @@
         "short": "已完成"
       },
       "failed": {
-        "body": "因出错而停止，请决定继续还是停止",
+        "body": "因出错而停止，请决定继续还是中止",
         "short": "出错"
       },
       "limit": {
@@ -79,12 +79,12 @@
         "short": "待验收"
       },
       "stopped": {
-        "body": "已停止",
-        "short": "已停止"
+        "body": "已中止",
+        "short": "已中止"
       },
       "unconfirmed": {
-        "body": "有委托可能没有送达，请检查",
-        "short": "未确认"
+        "body": "无法确认发送的内容是否已送达，请检查状态",
+        "short": "发送未确认"
       }
     },
     "withReport": "{{label}}：{{reportTitle}}"
@@ -154,7 +154,7 @@
       "overwrite": "覆盖",
       "releases": "应用版本",
       "resume": "继续",
-      "service": "服务",
+      "service": "自动启动",
       "skill": "技能",
       "warning": "警告"
     },

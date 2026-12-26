@@ -58,16 +58,16 @@
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
     "error": {
-      "attachment": "Could not read the attachment",
+      "attachment": "Could not load the attachment",
       "attachmentSave": "Could not save the reply attachments",
-      "config": "Could not read the agent settings",
+      "config": "Could not load the agent settings",
       "conversationBusy": "The conversation is in use",
       "exit": "The agent exited before finishing",
       "internal": "An internal error occurred while processing",
       "interrupted": "Interrupted",
       "launch": "Could not start the agent",
       "output": "Could not read the reply",
-      "server": "Could not read the server connection details",
+      "server": "Could not load the server connection details",
       "timeout": "Stopped after the time limit",
       "tooLarge": "The reply is too large",
       "unreadable": "The reply is corrupted"
@@ -118,14 +118,14 @@
     "popOutHint": "Open in a separate window (stays on top of other apps)",
     "posting": "Sending…",
     "queuedLocally": "Queued",
-    "readerConfirmed": "Sent to “{{tasks}}”.",
+    "readerConfirmed": "Sent to \"{{tasks}}\".",
     "readerTargetSeparator": ", ",
-    "readerUnconfirmed": "Could not confirm whether the message to “{{tasks}}” arrived. Please check.",
+    "readerUnconfirmed": "Could not confirm whether the message to \"{{tasks}}\" arrived. Please check.",
     "reattachFiles_one": "Reattach {{count}} attachment.",
     "reattachFiles_other": "Reattach {{count}} attachments.",
     "reattachNamedFiles": "Reattach {{names}}.",
     "refused": "Not sent ({{reason}})",
-    "refusedKept": "Not sent ({{reason}}). It is still in the chat.",
+    "refusedKept": "Not sent ({{reason}}). It is still in the conversation.",
     "refusedRestored": "Not sent ({{reason}}). Moved back to the input box.",
     "removeContext": "Remove {{id}}",
     "removeTask": "Remove {{id}}",
@@ -229,11 +229,11 @@
   "copyFailed": "Could not copy. Select the text shown and copy it.",
   "defaultField": {
     "conclusion": {
-      "hint": "What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
+      "hint": "What the parent and the list need to know, in 3 sentences or fewer: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
       "title": "Conclusion"
     },
     "decide": {
-      "hint": "Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice’s name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.",
+      "hint": "Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice's name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.",
       "title": "Questions"
     },
     "decide_choice": {
@@ -255,7 +255,7 @@
       "title": "Question kind"
     },
     "decide_note": {
-      "hint": "Where a running sample is and when it stops. Do not repeat the choices’ descriptions or review notes.",
+      "hint": "Where a running sample is and when it stops. Do not repeat the choices' descriptions or review notes.",
       "title": "Note"
     },
     "decide_question": {
@@ -287,7 +287,7 @@
       "title": "Policy"
     },
     "project_summary": {
-      "hint": "One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project’s name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.",
+      "hint": "One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project's name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.",
       "title": "Project summary"
     },
     "remaining": {
@@ -303,7 +303,7 @@
       "textList_other": "About {{chars}} characters each, up to {{count}} items."
     },
     "user_instructions": {
-      "hint": "On the top task, the user’s statements and decisions that still apply, as `<date hh:mm> “original words”` (the user’s local time, 24-hour clock, e.g. `2026-11-11 09:06 “…”`). Fold the same point into its latest one and add how it got there, like “(3 options → B → option 1)”. Quote only the key part of a long statement. Leave out replaced statements, interim options, commands and attachment descriptions (the original stays in History). Goes into the launch prompts of every task below.",
+      "hint": "On the top task, the user's statements and decisions that still apply, as `<date hh:mm> “original words”` (the user's local time, 24-hour clock, e.g. `2026-11-11 09:06 “…”`). Fold the same point into its latest one and add how it got there, like “(3 options → B → option 1)”. Quote only the key part of a long statement. Leave out replaced statements, interim options, commands and attachment descriptions (the original stays in History). Goes into the launch prompts of every task below.",
       "title": "User instructions"
     }
   },
@@ -336,7 +336,7 @@
     "shrink": "Make input shorter",
     "skillLimitReached": "This agent accepts one skill per message. Remove the selected skill to choose another.",
     "skillReasons": {
-      "invocation": "This agent cannot invoke skills by name from the input",
+      "invocation": "This agent cannot invoke skills by name from the input box",
       "launch": "Skill lists are not supported for this launch profile",
       "limit": "The skill list exceeds the read limit",
       "managed": "Organization skill settings cannot be verified",
@@ -367,7 +367,7 @@
   "loading": "Loading",
   "resume": {
     "autoResumed": "Continued automatically",
-    "exhausted": "Continued automatically {{tries}} times, and each time it stopped on the limit again. To go on, press “Continue with the same AI”.",
+    "exhausted": "Continued automatically {{tries}} times, and each time it stopped on the limit again. To go on, press \"Continue with the same AI\".",
     "scheduled": "Continues automatically with the same AI at {{when}}."
   },
   "role": {
@@ -376,7 +376,7 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "The AI’s executable could not start. Continue with another AI, retry, or stop",
+      "agentUnavailable": "The AI's executable could not start. Continue with another AI, retry, or stop",
       "modelCapacity": "The model was at capacity, so the run failed. Continue with the same AI later, continue with another AI, or stop",
       "modelLimit": "The agent hit its model's usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
       "sessionLimit": "The agent hit its 5-hour usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
@@ -384,7 +384,7 @@
       "weeklyLimit": "The agent hit its weekly usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop"
     },
     "causeReason": {
-      "agentUnavailable": "The AI’s executable could not start",
+      "agentUnavailable": "The AI's executable could not start",
       "modelCapacity": "The model is at capacity",
       "modelLimit": "Model usage limit reached",
       "sessionLimit": "5-hour usage limit reached",
@@ -551,7 +551,7 @@
       "pin": "Pin panel",
       "unpin": "Unpin"
     },
-    "emptyHint": "Select a task from the list to open it. Use the input below to message the coordinator anytime.",
+    "emptyHint": "Select a task from the list to open it. Use the input box below to message the coordinator anytime.",
     "chatHeightEdge": "Resize the conversation's height",
     "columnEdge": {
       "left": "Resize the list",

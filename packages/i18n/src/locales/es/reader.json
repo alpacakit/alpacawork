@@ -27,7 +27,7 @@
     "gitCommit": "Commit",
     "gitOpen": "Abrir los cambios en una pestaña",
     "gitUnavailable": "No hay cambios disponibles para esta versión.",
-    "itemList": "Elementos de la entrega",
+    "itemList": "Elementos del entregable",
     "itemTotal_one": "{{count}} elemento",
     "itemTotal_many": "{{count}} elementos",
     "itemTotal_other": "{{count}} elementos",
@@ -58,7 +58,7 @@
     "addressedByNg": "Versión corregida tras este NG",
     "nextChecked": "Siguiente versión comprobada",
     "evidence": "Evidencia",
-    "inspectedVersion": "Revisado",
+    "inspectedVersion": "Versión revisada",
     "verdictOk": "OK",
     "verdictNg": "NG",
     "restart": "Rehacer desde aquí",
@@ -69,7 +69,7 @@
     "restartPromptUnrestorable": "Partes sin archivo ni commit guardado (no se puede restaurar su estado de entonces):",
     "restartPromptReason": "Motivo para rehacer: ",
     "allVersions": "Todas",
-    "verdictOnly": "Solo con dictamen",
+    "verdictOnly": "Solo versiones con veredicto",
     "intermediateVersions_one": "{{count}} versión intermedia",
     "intermediateVersions_other": "{{count}} versiones intermedias",
     "intermediateVersions_many": "{{count}} versiones intermedias",
@@ -78,12 +78,12 @@
     "itemChanged": "Modificado",
     "itemAdded": "Nuevo",
     "itemRemoved": "Eliminado",
-    "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
+    "viewingPastVerdict": "Viendo veredicto anterior (#{{n}} {{what}})",
     "viewingPastState": "Viendo un estado anterior ({{state}})",
     "latestVerdict": "Más reciente: #{{n}} {{what}}",
     "compareAgainst": "Comparar con",
-    "comparePrevious": "Anterior (Versión {{n}})",
-    "compareInitial": "Inicial (Versión 1)",
+    "comparePrevious": "Anterior (versión {{n}})",
+    "compareInitial": "Inicial (versión 1)",
     "subjects": "Entregables revisados",
     "thumbnails": "Miniaturas",
     "none": "No hay entregables"
@@ -166,7 +166,7 @@
     "showUnchangedLines_other": "Mostrar {{count}} líneas sin cambios"
   },
   "diffCard": {
-    "binary": "binario",
+    "binary": "Binario",
     "binaryRows": "Un archivo binario no tiene líneas",
     "blankOnly": "Solo cambiaron líneas en blanco",
     "close": "Cerrar",
@@ -193,7 +193,7 @@
     "renamedOnly": "Solo se renombró (antes {{from}})",
     "tooLarge": "Demasiado grande para mostrarse: {{name}}",
     "unchanged": "Sin cambios (0 archivos)",
-    "unreadable": "No se pudieron leer las diferencias: {{name}}"
+    "unreadable": "No se pudieron cargar las diferencias: {{name}}"
   },
   "entries": {
     "dependencies": "Dependencias",
@@ -279,7 +279,7 @@
   "imageSlider": {
     "closeImage": "Cerrar imagen",
     "closeMedia": "Cerrar visor",
-    "controlsFailed": "No se pudieron cambiar los ajustes de reproducción. Vuelve a intentarlo.",
+    "controlsFailed": "No se pudo cambiar la configuración de reproducción. Vuelve a intentarlo.",
     "expandVideo": "Abrir el video en el visor",
     "fullScreen": "Pantalla completa",
     "fullScreenFailed": "No se pudo abrir la pantalla completa. Vuelve a intentarlo o abre el video original.",
@@ -315,7 +315,7 @@
     "allAnswered": "Ya respondiste todo lo que estaba por revisar",
     "allAnsweredHeld": "Ya respondiste todo lo que estaba en pausa",
     "autoSwipe": {
-      "hint": "Activado: al responder a una pregunta o a un informe de «$t(tree:home.turn)», la tarjeta se desliza y pasas a la siguiente tarea. Desactivado: al enviar, te quedas en esta tarea con el chat abierto.",
+      "hint": "Activado: al responder a una pregunta o a un informe de «$t(tree:home.turn)», la tarjeta se desliza y pasas a la siguiente tarea. Desactivado: al enviar, te quedas en esta tarea con el cuadro de texto abierto.",
       "label": "Avance automático",
       "toastOff": "Avance automático desactivado",
       "toastOffDetail": "Al enviar un mensaje te quedas en esta tarea",
@@ -358,12 +358,12 @@
   },
   "overview": {
     "contextHelpLabel": "Sobre el contexto",
-    "contextHelpLead": "La IA reúne aquí automáticamente el objetivo, las pautas y el estado actual de la tarea, de modo que el trabajo continúa sin tropiezos incluso al cambiar de IA o de modelo, o al empezar una conversación nueva.",
+    "contextHelpLead": "La IA reúne aquí automáticamente el objetivo, la política y el estado actual de la tarea, de modo que el trabajo continúa sin tropiezos incluso al cambiar de IA o de modelo, o al empezar una conversación nueva.",
     "contextHelpOthersBody": "Se pasa al empezar un trabajo nuevo. Las subtareas lo reciben como contexto de la tarea superior.",
     "contextHelpOthersTitle": "Miembros (IA de apoyo) y subtareas",
     "contextHelpOwnerBody": "Se incluye con su contenido actual cada vez que se envía una solicitud.",
     "contextHelpOwnerTitle": "IA responsable de esta tarea",
-    "contextHelpUserNote": "Las «Instrucciones del usuario» de la tarea de primer nivel se pasan a las IA de todas sus tareas inferiores.",
+    "contextHelpUserNote": "Las «Instrucciones del usuario» de la tarea de primer nivel se pasan a las IA de todas sus subtareas.",
     "createdAt": "Creada {{time}}",
     "empty": "Aún no tiene contenido.",
     "projectContextHelpLead": "El propósito del proyecto se conserva aquí para que las IA trabajen con la misma base en todas las tareas debajo de él, sin repetir las mismas indicaciones cada vez.",
@@ -391,29 +391,29 @@
     "previous": "Tarea anterior"
   },
   "recovery": {
-    "cancelled": "Se canceló el envío a “<title>{{title}}</title>”. Puedes enviarlo de nuevo.",
+    "cancelled": "Se canceló el envío a «<title>{{title}}</title>». Puedes enviarlo de nuevo.",
     "check": "Comprobar",
-    "closed": "La conversación terminó. Puedes volver a enviar a “<title>{{title}}</title>”.",
-    "confirmedDone": "Se marcó <subject>“<title>{{title}}</title>”</subject> como completada",
-    "confirmedHold": "Se puso en pausa <subject>“<title>{{title}}</title>”</subject>",
-    "confirmedRestore": "<subject>“<title>{{title}}</title>”</subject> vuelve a estar por revisar",
-    "confirmedSend": "Se envió a <subject>“<title>{{title}}</title>”</subject>",
-    "confirmedStop": "Se marcó <subject>“<title>{{title}}</title>”</subject> como detenida",
+    "closed": "La conversación terminó. Puedes volver a enviar a «<title>{{title}}</title>».",
+    "confirmedDone": "Se marcó <subject>«<title>{{title}}</title>»</subject> como completada",
+    "confirmedHold": "Se puso en pausa <subject>«<title>{{title}}</title>»</subject>",
+    "confirmedRestore": "<subject>«<title>{{title}}</title>»</subject> vuelve a estar por revisar",
+    "confirmedSend": "Se envió a <subject>«<title>{{title}}</title>»</subject>",
+    "confirmedStop": "Se marcó <subject>«<title>{{title}}</title>»</subject> como detenida",
     "latest": "Abrir",
     "notCarriedOut": "No hay constancia de que la acción solicitada se haya llevado a cabo. Comprueba el estado de la tarea y la respuesta del coordinador.",
     "pending_one": "Comprobando {{count}} resultado",
     "pending_many": "Comprobando {{count}} resultados",
     "pending_other": "Comprobando {{count}} resultados",
-    "refusedDone": "No se pudo marcar <subject>“<title>{{title}}</title>”</subject> como completada",
-    "refusedHold": "No se pudo poner en pausa <subject>“<title>{{title}}</title>”</subject>",
-    "refusedRestore": "No se pudo volver a dejar <subject>“<title>{{title}}</title>”</subject> por revisar",
-    "refusedSend": "Tu instrucción para <subject>“<title>{{title}}</title>”</subject> no se pudo entregar",
-    "refusedStop": "No se pudo detener <subject>“<title>{{title}}</title>”</subject>",
-    "unknownDone": "No se pudo confirmar si se guardó el cambio de <subject>“<title>{{title}}</title>”</subject> a completada",
-    "unknownHold": "No se pudo confirmar si se guardó la pausa de <subject>“<title>{{title}}</title>”</subject>",
-    "unknownRestore": "No se pudo confirmar si <subject>“<title>{{title}}</title>”</subject> volvió a quedar por revisar",
-    "unknownSend": "No se pudo confirmar si tu instrucción para <subject>“<title>{{title}}</title>”</subject> se entregó",
-    "unknownStop": "No se pudo confirmar si se guardó la detención de <subject>“<title>{{title}}</title>”</subject>"
+    "refusedDone": "No se pudo marcar <subject>«<title>{{title}}</title>»</subject> como completada",
+    "refusedHold": "No se pudo poner en pausa <subject>«<title>{{title}}</title>»</subject>",
+    "refusedRestore": "No se pudo volver a dejar <subject>«<title>{{title}}</title>»</subject> por revisar",
+    "refusedSend": "Tu instrucción para <subject>«<title>{{title}}</title>»</subject> no se pudo entregar",
+    "refusedStop": "No se pudo detener <subject>«<title>{{title}}</title>»</subject>",
+    "unknownDone": "No se pudo confirmar si se guardó el cambio de <subject>«<title>{{title}}</title>»</subject> a completada",
+    "unknownHold": "No se pudo confirmar si se guardó la pausa de <subject>«<title>{{title}}</title>»</subject>",
+    "unknownRestore": "No se pudo confirmar si <subject>«<title>{{title}}</title>»</subject> volvió a quedar por revisar",
+    "unknownSend": "No se pudo confirmar si tu instrucción para <subject>«<title>{{title}}</title>»</subject> se entregó",
+    "unknownStop": "No se pudo confirmar si se guardó la detención de <subject>«<title>{{title}}</title>»</subject>"
   },
   "reportFeed": {
     "childWorking": {
@@ -425,14 +425,14 @@
     "copy": "Copiar",
     "empty": {
       "unassigned": {
-        "next": "Envía una solicitud desde el cuadro de entrada para iniciar esta tarea.",
+        "next": "Envía una solicitud desde el cuadro de texto para iniciar esta tarea.",
         "title": "Aún no ha empezado"
       }
     },
     "jumpToLatest": "Ir a lo más reciente",
-    "questionsUnavailable": "No se pudieron leer las preguntas",
+    "questionsUnavailable": "No se pudieron cargar las preguntas",
     "received": "Recibido por esta tarea",
-    "reviewsUnavailable": "No se pudieron leer los elementos por revisar",
+    "reviewsUnavailable": "No se pudieron cargar los elementos por revisar",
     "row": {
       "answerTo": "Pregunta: {{question}}",
       "between": "De {{from}} a {{to}}",
@@ -441,7 +441,7 @@
         "next": "Se detuvo por {{reason}}; tomó el relevo la siguiente IA de la lista",
         "to": "Se detuvo por {{reason}}; {{next}} tomó el relevo"
       },
-      "cause": "Recibido: “{{title}}” · {{at}}",
+      "cause": "Recibido: «{{title}}» · {{at}}",
       "changedTo": "Cambió a {{state}}",
       "end": {
         "again": {
@@ -472,7 +472,7 @@
       "kind": {
         "answer": "Respuesta",
         "changed": "Cambio",
-        "comment": "Nota",
+        "comment": "Registro",
         "confirm": "Revisión",
         "done": "Completada",
         "error": "Error",
@@ -488,7 +488,7 @@
         "work": "Trabajo"
       },
       "older": "Mostrar anteriores ({{n}})",
-      "openTask": "Abrir “{{task}}”",
+      "openTask": "Abrir «{{task}}»",
       "own": "{{who}}:",
       "party": {
         "child": "Subtarea",
@@ -534,12 +534,12 @@
     "choose": "Elige una opción para enviar",
     "hold": "Pausar",
     "notAnswered": "No se puede enviar: aún no has respondido nada",
-    "notSaid": "No se puede enviar: falta la instrucción después de Otra",
+    "notSaid": "No se puede enviar: falta la instrucción después de «Otra»",
     "notWritten": "No se puede enviar: no has escrito ninguna respuesta",
-    "otherWords": "Escribe una instrucción después de Otra para enviar",
+    "otherWords": "Escribe una instrucción después de «Otra» para enviar",
     "send": "Enviar",
     "write": "Escribe una respuesta para enviar",
-    "writeAfterOther": "Escribe una instrucción después de Otra"
+    "writeAfterOther": "Escribe una instrucción después de «Otra»"
   },
   "taskActions": {
     "continue": "Continuar",
@@ -565,7 +565,7 @@
     "answerNotReceived": "Aún no se ha recibido",
     "because": {
       "another_ai": " (siguió otra IA)",
-      "asked": " (a petición)",
+      "asked": " (según la solicitud)",
       "askedBy": " (lo pidió: {{who}})",
       "directory_gone": " (se cerró el trabajo anterior)",
       "handoff": " (en un punto de corte)",
@@ -577,7 +577,7 @@
       "follows": "Sigue la comprobación global {{check}}",
       "how": {
         "review": "Revisión por otra IA",
-        "self": "Autoverificación de la IA asignada",
+        "self": "Autocomprobación de la IA asignada",
         "test": "Ejecución de prueba"
       },
       "howLabel": "Método de comprobación",
@@ -610,7 +610,7 @@
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
-      "unread": "No se pudo cargar la lista de comprobaciones",
+      "unread": "No se pudo cargar la lista de comprobación",
       "turnView": {
         "targetSection": "↻ Resolver / revisar ({{n}})",
         "addedSection": "+ Añadidas ({{n}})",
@@ -620,10 +620,10 @@
         "toResolve": "Por resolver {{n}}",
         "newCount": "Nuevas {{n}}",
         "noneInTurn": "Ninguna añadida ni resuelta",
-        "tagNgOk": "Fallo→Aprobada",
-        "tagNgTimesOk": "{{n}} fallos→Aprobada",
-        "tagNgNth": "Fallo n.º {{n}}",
-        "tagRecheck": "Revisar",
+        "tagNgOk": "NG→OK",
+        "tagNgTimesOk": "NG×{{n}}→OK",
+        "tagNgNth": "{{n}}.º NG",
+        "tagRecheck": "Volver a revisar",
         "turnLabel": "Turno {{n}} ({{k}})",
         "workingLabel": "Comprobaciones del turno {{n}}",
         "checksLabel_one": "{{count}} comprobación",
@@ -649,7 +649,7 @@
     "compacted": "Conversación compactada",
     "compactedBy": {
       "agent": " (por el agente)",
-      "asked": " (a petición)"
+      "asked": " (según la solicitud)"
     },
     "end": {
       "adopted": "Adoptado",
@@ -661,7 +661,7 @@
       "working": "En corrección"
     },
     "field": {
-      "conditions": "las condiciones de cierre",
+      "conditions": "las condiciones de finalización",
       "forbidden": "lo prohibido",
       "goal": "el objetivo",
       "policy": "la política"
@@ -679,7 +679,7 @@
     },
     "flow": {
       "again": "Nueva solicitud",
-      "assignee": "Responsable",
+      "assignee": "Asignado",
       "compactionCount_one": "Conversación compactada una vez",
       "compactionCount_other": "Conversación compactada {{count}} veces",
       "contextShare": " (del {{before}} % al {{after}} % del límite)",
@@ -689,7 +689,7 @@
       "gap": "{{duration}} después",
       "handoff": "Informe de relevo: {{title}}",
       "handoffFrom": "Continuación del informe de {{name}}",
-      "held": "En espera",
+      "held": "En pausa",
       "judgedBy": "{{judge}}: {{result}}",
       "member": "Miembro {{number}}",
       "nextTurn": "Seguimiento en la siguiente solicitud",
@@ -698,7 +698,7 @@
       "previous": "Anterior",
       "previousReport": "Informe de las {{at}}",
       "status": "Estado",
-      "usage": "Herramientas usadas",
+      "usage": "Funciones usadas",
       "compactionCount_many": "Conversación compactada {{count}} veces"
     },
     "head": {
@@ -845,7 +845,7 @@
       "cancelled": "Se canceló antes de empezar",
       "failed": "Se produjo un error durante la ejecución",
       "launch": "No se pudo iniciar el agente",
-      "replaced": "se pasó a otro responsable",
+      "replaced": "se cambió el agente asignado",
       "stopped": {
         "child": "Lo detuvo el responsable de la subtarea",
         "coordinator": "Lo detuvo el coordinador",
@@ -857,7 +857,7 @@
         "you": "Lo detuviste tú"
       },
       "stoppedBeforeStart": "Se detuvo antes de empezar",
-      "timeout": "Se detuvo al llegar al tiempo fijado",
+      "timeout": "Se detuvo al alcanzar el límite de tiempo de ejecución",
       "unconfirmed": "No se pudo confirmar que el agente lo recibiera"
     },
     "skills": "Skills",
@@ -868,7 +868,7 @@
       "to": "Solicitud a {{task}}"
     },
     "stats": {
-      "checksUnrecorded": "Sin tiempo registrado:",
+      "checksUnrecorded": "Sin tiempo registrado: ",
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",
       "ended": "El tiempo de trabajo y el número de ejecuciones incluyen las ejecuciones en curso. Los tokens, skills y MCP cuentan solo las terminadas.",
@@ -899,7 +899,7 @@
       "runsTimesLive_other": "{{count}} ejecuciones ({{live}} en curso)",
       "runsWithScope": "{{scope}}: {{runs}}",
       "self": "Solo esta tarea",
-      "subtree": "Con las tareas inferiores",
+      "subtree": "Incluye las subtareas",
       "times_one": "{{count}} uso",
       "times_many": "{{count}} usos",
       "times_other": "{{count}} usos",
@@ -909,7 +909,7 @@
       "tokensUnknown_many": "{{count}} ejecuciones sin registro de tokens.",
       "tokensUnknown_other": "{{count}} ejecuciones sin registro de tokens.",
       "total": "Total",
-      "unread": "No se pudieron leer las cifras",
+      "unread": "No se pudieron cargar las cifras",
       "usesUnknown_one": "{{count}} ejecución sin registro de skills y MCP.",
       "usesUnknown_many": "{{count}} ejecuciones sin registro de skills y MCP.",
       "usesUnknown_other": "{{count}} ejecuciones sin registro de skills y MCP."
@@ -944,7 +944,7 @@
       "refine": "Solo la redacción"
     },
     "triggerOf": "Por qué cambió {{fields}}:",
-    "unread": "No se pudo leer el texto completo",
+    "unread": "No se pudo cargar el texto completo",
     "untilLast": "De la solicitud al último trabajo: {{time}}",
     "untilResult": "De la solicitud al resultado: {{time}}",
     "verdict": {
@@ -953,7 +953,7 @@
     },
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
-    "workUnread": "No se pudieron leer los detalles del trabajo",
+    "workUnread": "No se pudieron cargar los detalles del trabajo",
     "you": "ti",
     "legend": {
       "label": "Sobre los agentes, las líneas y los símbolos",

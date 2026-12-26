@@ -29,7 +29,7 @@
   "howItWorks": {
     "button": "角色说明",
     "child": "子任务的负责人把结果交给父任务的负责人，而不是交给你。",
-    "coordinator": "在输入框中交互的 AI。将请求整理为任务并分配给负责人。",
+    "coordinator": "在输入框中交互的 AI。将委托整理为任务并分配给负责人。",
     "hide": "从菜单中隐藏",
     "hideHint": "可在{{settings}} → {{tab}}的“{{name}}”中重新显示。",
     "member": "负责人按需调用的成员。将结果返回给负责人。",
@@ -90,7 +90,7 @@
     "hostMemory": "内存可用 {{value}}",
     "hostMinutes_other": "{{count}} 分钟",
     "hostOpen": "查看",
-    "hostTight": "主机负载过高",
+    "hostTight": "电脑负载过高",
     "migrationOpen": "开始正常使用",
     "migrationOpenCancel": "取消",
     "migrationOpenConfirmBody": "确认后将恢复写入、自动化和 Run 启动，之后将无法再通过 `npx alpacawork@0.2.0 migrate back` 回退。",
@@ -140,7 +140,7 @@
     "empty": "没有匹配的任务。",
     "emptyHint": "请换个词再搜索。",
     "failedFirst": "无法搜索。",
-    "failedWhat": "无法读取更多搜索结果。",
+    "failedWhat": "无法加载更多搜索结果。",
     "loading": "正在搜索…",
     "more": "显示更多"
   },

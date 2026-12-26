@@ -49,8 +49,8 @@ test("all HTTP adapters keep machine refusal facts and translate diagnostics at 
     () => removeAttachment(destination, "r", "f", admitAttachmentRemoval(destination))]) {
     const error = await operation().catch(error => error);
     expect(error).toBeInstanceOf(ApiError);
-    expect(errorText(error)).toBe("問いはすでに閉じています");
-    expect(describeProblem(error)).toEqual({ title: "問いはすでに閉じています", detail: "", refusal: true });
+    expect(errorText(error)).toBe("質問はすでに閉じています");
+    expect(describeProblem(error)).toEqual({ title: "質問はすでに閉じています", detail: "", refusal: true });
     expect(error.detail).toEqual(refusal.detail);
     expect(error.issues).toEqual(refusal.issues);
     expect(error.retry).toBe("reread");
@@ -62,7 +62,7 @@ test("all HTTP adapters keep machine refusal facts and translate diagnostics at 
   }
   vi.stubGlobal("XMLHttpRequest", Upload);
   const error = await uploadAttachment(destination, "r", new File(["x"], "f"), "f", () => {}, new AbortController().signal, "op").catch(error => error);
-  expect(errorText(error)).toBe("問いはすでに閉じています");
+  expect(errorText(error)).toBe("質問はすでに閉じています");
   expect(error.detail).toEqual(refusal.detail);
   expect(error.issues).toEqual(refusal.issues);
 });
@@ -118,7 +118,7 @@ test('technical causes cannot replace the established Japanese wording of an app
   await i18n.changeLanguage('ja');
   const cause = Object.assign(new Error('SQLite diagnostic'), { code: 'ERR_SQLITE_ERROR', errcode: 5 });
   expect(errorText(apiError(errorBody(new Problem('question_closed', 'Question already closed', undefined, { cause })).error)))
-    .toBe('問いはすでに閉じています');
+    .toBe('質問はすでに閉じています');
   const { problemReasonText } = await import('../src/data/client');
   expect(problemReasonText({ kind: 'run_store_unavailable', cause: { kind: 'database_migration_required' } }))
     .toContain('データベース');

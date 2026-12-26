@@ -27,8 +27,8 @@
   "deploy": {
     "accepted": "Deployment accepted: {{opId}}",
     "overwrite": {
-      "noRestore": "After skill overwrite starts, backups cannot restore the previous application.",
-      "switch": "Switch while Runs continue when DB and execution FORMAT match. Otherwise retry after all Runs finish."
+      "noRestore": "After skill overwrite starts, backups cannot restore the previous version.",
+      "switch": "If the DB and the format used with agents stay the same, the switch happens while agents keep running. If the version changes them, run the command again after every agent has finished."
     },
     "preview": "Destination: {{workspace}}\n{{current}} → {{target}}\nConfirmation: {{confirmation}}"
   },
@@ -45,7 +45,7 @@
     "noRuns": "No runs in progress",
     "partSeparator": "; ",
     "taskSeparator": ", ",
-    "title": "This machine is under heavy load"
+    "title": "This PC is under heavy load"
   },
   "push": {
     "automationConsecutiveFailures": "Turned off after failing 3 times in a row.",
@@ -53,7 +53,7 @@
     "automationFailed": "{{automation}} failed",
     "automationFailureAction": "Open the automation to see why it failed.",
     "automationOff": "{{automation}} turned off",
-    "groupTitle": "{{updateCount}} updates",
+    "groupTitle": "{{updateCount}} notifications",
     "reason": {
       "blocked": {
         "body": "Could not start the agent. Check why",
@@ -155,7 +155,7 @@
       "overwrite": "Overwrite",
       "releases": "Releases",
       "resume": "Resume",
-      "service": "Service",
+      "service": "Auto-start",
       "skill": "Skills",
       "warning": "Warning"
     },
