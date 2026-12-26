@@ -316,8 +316,7 @@
   },
   "origin": {
     "chip": "Auto",
-    "deleted": "Automação excluída",
-    "line": "Criada por {{name}}",
+    "deleted": "Excluída",
     "open": "Abrir automação {{id}}",
     "run": "execução #{{number}}",
     "tip": "Criada pela automação {{id}} “{{name}}”",

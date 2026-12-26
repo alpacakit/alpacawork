@@ -144,7 +144,7 @@
      value, so a held task's grey turn does not take it. */
   --sent-back: oklch(49.5% 0.155 52);
   --changed: oklch(50% 0.2 290);
-  /* Tasks created by an automation: a cool teal distinct from working blue, done green, turn orange and unread violet. */
+  /* An automation's change in the change history: a cool teal distinct from working blue, done green, turn orange and unread violet. */
   --auto: oklch(44% 0.095 195);
   /* What a change did, beside added (--done) and removed (--error). */
   --altered: oklch(48% 0.085 80);
@@ -179,8 +179,8 @@
   --history-turn-wait-hover: oklch(94.6% 0.024 255);
   --history-turn-wait-line: oklch(70% 0.045 255);
   --history-tray-ground: oklch(50% 0.08 255 / 7%);
-  --turn-tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
-  --turn-tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
+  --tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
+  --tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
   /* How far a History record's words stand in from its ground, its border included. */
   --history-inset: 0.75rem;
   /* How much ink a History row's words take at rest. */
@@ -234,8 +234,6 @@
   --reworked: color-mix(in oklab, var(--turn) 74%, var(--bg));
   --stopped-part: color-mix(in oklab, var(--stopped) 62%, var(--bg));
   --rest: var(--rest-time);
-  --auto-badge-strength: 11%;
-  --auto-badge-line-strength: 26%;
   --verdict-wash-strength: 8%;
   --verdict-wash-hover-strength: 12%;
   --verdict-tag-strength: 12%;
@@ -260,8 +258,6 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(94%25 0.006 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(78% 0.010 262);
   --soft: oklch(70% 0.010 262);
-  --auto-badge-strength: 14%;
-  --auto-badge-line-strength: 30%;
   --verdict-wash-strength: 14%;
   --verdict-wash-hover-strength: 20%;
   --verdict-tag-strength: 18%;
@@ -308,8 +304,8 @@
   --history-turn-wait-hover: oklch(30.4% 0.022 255);
   --history-turn-wait-line: oklch(50% 0.042 255);
   --history-tray-ground: oklch(10% 0.02 255 / 18%);
-  --turn-tag-line: color-mix(in oklab, var(--ink) 18%, transparent);
-  --turn-tag-fill: color-mix(in oklab, var(--ink) 5%, transparent);
+  --tag-line: color-mix(in oklab, var(--ink) 18%, transparent);
+  --tag-fill: color-mix(in oklab, var(--ink) 5%, transparent);
   --row-words-share: 70%;
   --well-tone: oklch(75% 0.05 255 / 11%);
   --well: var(--well-tone);
@@ -423,8 +419,8 @@
   --color-history-turn-wait-hover: var(--history-turn-wait-hover);
   --color-history-turn-wait-line: var(--history-turn-wait-line);
   --color-history-tray-ground: var(--history-tray-ground);
-  --color-turn-tag-line: var(--turn-tag-line);
-  --color-turn-tag-fill: var(--turn-tag-fill);
+  --color-tag-line: var(--tag-line);
+  --color-tag-fill: var(--tag-fill);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);
@@ -449,10 +445,6 @@
   --color-kind-check: var(--kind-check);
   --color-kind-policy: var(--kind-policy);
   --color-kind-model: var(--kind-model);
-  --color-auto-badge: color-mix(in oklab, var(--auto) var(--auto-badge-strength), transparent);
-  --color-auto-badge-line: color-mix(in oklab, var(--auto) var(--auto-badge-line-strength), transparent);
-  --color-trial-badge: color-mix(in oklab, var(--accent) var(--auto-badge-strength), transparent);
-  --color-trial-badge-line: color-mix(in oklab, var(--accent) var(--auto-badge-line-strength), transparent);
   /* Editable selection references in launch options; system references stay soft. */
   --color-option-param: var(--option-param);
   --color-warn: var(--warn);
