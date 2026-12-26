@@ -34,7 +34,7 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 SDK は環境変数 `ALPACAWORK_SERVER` を自動では読みません。環境変数から渡すときは `new AlpacaworkClient({ server: process.env.ALPACAWORK_SERVER ?? 'http://127.0.0.1:5499' })` のように明示します。
 
-このページの `node` で実行する例は、Node.js 22.18 以上では `.mts` として保存すると `package.json` の設定に関係なく `node <ファイル名>` でそのまま実行できます。22.18 より前の Node.js 22 では、拡張子を `.mjs` に替えて保存・実行してください（どの例も型注釈が無いため `.mjs` でも動きます）。
+このページの `node` で実行する例は、Node.js 22.18 以上では `.mts` として保存すると `package.json` の設定に関係なく `node <ファイル名>` でそのまま実行できます。22.18 より前の Node.js 22 では、拡張子を `.mjs` に替えて保存・実行してください。
 
 ## 最小の例: タスクを作って結果を読む
 
