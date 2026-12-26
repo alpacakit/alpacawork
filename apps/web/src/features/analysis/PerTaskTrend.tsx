@@ -93,7 +93,7 @@ function PerTaskCharts({ cost: { head, perTask, counts }, costliest, bucket, ope
       <BlockTitle name="perTaskModels" info={<CostGaps unpriced={counts.value.unpriced} unrecorded={counts.value.unrecorded} />} />
       <Parts items={drawn.map(part => { const value = shareOfPart(now, part);
         return { color: part.color, name: part.name, value: share(value), share: shareDelta(value, shareOfPart(before, part)) }; })} />
-      <p className="mt-1 text-end text-xs text-soft">{t("trend.gapFrom", { before: beforeName })}</p>
+      {drawn.length > 0 && <p className="mt-1 text-end text-xs text-soft">{t("trend.gapFrom", { before: beforeName })}</p>}
     </>}>
       <BarChart row={last} height="h-44 narrow:h-36" proportional scale={{ top: 1, label: "100%" }}
         values={at => drawn.map((part, index) => [part.color, shareOfPart(points[at]!, part) ?? 0, index])}
