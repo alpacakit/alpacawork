@@ -739,8 +739,8 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
   const group = useGroup(), all = useContext(MarksContext);
   const marks = row === 0 && !follow ? all : undefined;
   const { t } = useTranslation("analysis");
-  // The marks are named only where one stands; while they are read, the name keeps its room.
-  const named = marks === "reading" || marks === "failed" || group.bins.some(bin => markedOn(marks, bin.from));
+  // The marks are named only where one stands; the name keeps its room, so knowing the days moves no chart.
+  const named = marks === "failed" || group.bins.some(bin => markedOn(marks, bin.from));
   // On a computer a chart takes the focus once: the arrows (Home, End) choose its day, starting from the span's last,
   // and its legend says it; Enter opens that day's tasks; Escape lets go.
   const keys = group.narrow || follow ? {} : {
@@ -756,8 +756,8 @@ function Frame({ row, scale, lines = [], height, follow, amounts, children }: { 
   return <>{row === 0 && !follow && <MarkStrip />}<div data-chart-row={row} {...keys} className={cn("rounded-mark", follow && "mt-3")}>
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale}</span>
-      {(named || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
-        {named && <span data-mark-name="" className={cn("flex items-baseline", marks === "reading" && "invisible")}><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}</span>}
+      {(marks || lines.length > 0) && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
+        {marks && <span data-mark-name="" className={cn("flex items-baseline", !named && "invisible")}><TextMark className="me-1.5"><MarkDiamond className="size-2" /></TextMark>{t(marks === "failed" ? "change.failed" : "change.legend")}</span>}
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>

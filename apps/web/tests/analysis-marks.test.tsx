@@ -442,15 +442,15 @@ test("the marks' line stands while the days are read, so their arrival moves no 
   </ChartGroup></ChartMarks>;
   const view = render(group("reading"));
   const strip = () => view.container.querySelector("[data-mark-strip]");
-  const name = () => view.container.querySelector("[data-mark-name]")?.textContent;
+  const named = () => !view.container.querySelector("[data-mark-name]")!.classList.contains("invisible");
   expect(strip()).not.toBeNull();
   expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(0);
   view.rerender(group(["2026-11-25"]));
   expect(strip()!.querySelectorAll("[data-mark]")).toHaveLength(1);
-  expect(name()).toBe("ハーネスの変更");
+  expect(named()).toBe(true);
   view.rerender(group([]));
   expect(strip()).not.toBeNull();
-  expect(name()).toBeUndefined();
+  expect(named()).toBe(false);
   view.unmount();
 });
 
