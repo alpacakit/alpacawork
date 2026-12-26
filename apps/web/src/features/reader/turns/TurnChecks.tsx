@@ -223,14 +223,14 @@ function CheckItemRow({
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-1.5 text-xs">
+        <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
           <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
           </span>
-          {/* Short of room, the folder gives way before the name of the AI does. */}
-          <CheckFolderTag path={path} className="min-w-8 shrink-[9999]" />
+          {/* Short of room, the folder gives way first; then the name of the AI takes a line of its own. */}
+          {path && <span className="flex max-w-max min-w-8 grow basis-8"><CheckFolderTag path={path} /></span>}
           {tag && (
             <Tag data-turn-check-tag={tag.tone} tone={TAG_TONE[tag.tone]} className="text-micro">
               {tag.label}
@@ -822,7 +822,7 @@ function TurnJump({ onClick }: { onClick: () => void }) {
   const label = t("turns.checklist.turnView.showInHistory");
   return (
     <button type="button" data-turn-jump aria-label={label} title={label} onClick={onClick}
-      className="touch-target focus-inset absolute end-px top-2 inline-flex size-7 items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink active:bg-press">
+      className="touch-target focus-inset absolute end-0 top-2 inline-flex size-7 items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink active:bg-press">
       <Icon name="history" className="size-3.5" />
     </button>
   );
