@@ -53,7 +53,12 @@
     background: var(--tint);
   }
   [data-inbox="columns"] [data-widget-body] {
-    padding-block: --spacing(1);
+    padding-block-start: --spacing(1);
+  }
+  /* Rows bring the room under their own words, and their grounds end as far from the card's edge below as beside it.
+     Words without a ground, a failed read's included, bring that room themselves. */
+  [data-inbox="columns"] [data-widget-body] :is([data-card-words], [data-read-failure]) {
+    margin-block-end: --spacing(1);
   }
   [data-inbox="columns"] [data-widget-body] [data-widget-share] {
     margin-block: --spacing(1);
