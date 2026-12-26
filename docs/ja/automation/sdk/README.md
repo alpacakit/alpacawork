@@ -103,13 +103,13 @@ try {
   } else if (error.code === 'temporary') {
     console.error('サーバーにつながらないか、一時的に使えません:', error.message);
   } else {
-    console.error(error.code, error.message);
+    console.error(error.code, error.message, 'opId:', error.opId);
   }
   process.exitCode = 1;
 }
 ```
 
-時間切れになっても AI の作業は続くため、同じ `taskId` で `tasks.wait` をもう一度呼びます（最初から実行すると別のタスクがもう 1 件できます）。`unknown_result`（送った結果が分からない）のときは、同じ `opId` で送り直せば二重に作られません（[呼び出し側が送り直すときの重複防止](reference.md#呼び出し側が送り直すときの重複防止)）。すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
+時間切れになっても AI の作業は続くため、同じ `taskId` で `tasks.wait` をもう一度呼びます（最初から実行すると別のタスクがもう 1 件できます）。`unknown_result`（送った結果が分からない）のときは、表示された `opId` を `createAndRequest` の第 2 引数 `{ opId }` に渡し、同じ内容で送り直せば二重に作られません（[呼び出し側が送り直すときの重複防止](reference.md#呼び出し側が送り直すときの重複防止)）。すべてのエラーコードは [エラー（`AlpacaworkError`）](reference.md#エラーalpacaworkerror) にあります。
 
 ### 質問への回答・追加の依頼・`ai` の指定
 
