@@ -1,6 +1,5 @@
 /** The least each part keeps beside the others, in px. The grid lays them out by these same figures (`columnMeasures`). */
-/** The least width whose header still names the project beside a usage limit. */
-const LIST_MIN = 296;
+const LIST_MIN = 296; // its header still names the project beside a usage limit
 export const COLUMN_MIN = 400;
 const OVERVIEW_MIN = 280;
 const STRIP = 44;
