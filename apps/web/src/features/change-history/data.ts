@@ -22,7 +22,7 @@ import {
   type HistorySummary,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
@@ -48,6 +48,13 @@ export type ChangeHistoryQueryFilters = ChangeHistoryScope & {
 };
 
 type ListPage = { before?: string; nowMs?: number };
+
+/** A page with the version it was read for and the filters it answers. */
+type ListAnswer = HistoryList & { of?: string; asked: ChangeHistoryQueryFilters };
+
+/** Whether two reads are of the same project's, task's or item's changes, whatever narrows them. */
+const sameChanges = (one: ChangeHistoryQueryFilters, other: ChangeHistoryQueryFilters) =>
+  (["project", ...CHANGE_HISTORY_SCOPE_KEYS] as const).every((key) => key === "kind" || (one[key] ?? null) === (other[key] ?? null));
 
 function scopeParams(scope: ChangeHistoryScope & { project?: string | null; group?: number }): URLSearchParams {
   const params = new URLSearchParams();
@@ -80,9 +87,10 @@ export function changeHistoryListPath(
 /**
  * Fetches descending pages of change history entries using cursor pagination (`before`),
  * deduplicating by `seq` across pages so live updates cannot duplicate rows. When `version` moves, the pages read so
- * far are read again, so the list keeps up with a count read for the same version.
+ * far are read again, so the list keeps up with a count read for the same version. `narrowable`: while the same changes
+ * are read through other filters the last answer stays; `asked` says which filters what is held answers.
  */
-export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string) {
+export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string, narrowable = false) {
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
@@ -98,11 +106,12 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
+    placeholderData: (last: InfiniteData<ListAnswer, string | undefined> | undefined) => narrowable && last && sameChanges(last.pages[0]!.asked, filters) ? last : undefined,
     // Being read again draws nothing by itself; a list that keeps up with a version waits for that read to end.
-    notifyOnChangeProps: ["data", "error", "isError", "isPending", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
+    notifyOnChangeProps: ["data", "error", "isError", "isPending", "isPlaceholderData", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
       ...(version === undefined ? [] : ["isFetching" as const])],
-    queryFn: async ({ pageParam, signal }): Promise<HistoryList & { of?: string }> =>
-      ({ ...await api.request(changeHistoryListPath(filters, { before: pageParam }), historyListSchema, signal), of: version }),
+    queryFn: async ({ pageParam, signal }): Promise<ListAnswer> =>
+      ({ ...await api.request(changeHistoryListPath(filters, { before: pageParam }), historyListSchema, signal), of: version, asked: filters }),
   });
   useKeptUp(query, query.data?.pages[0]?.of, version, version !== undefined);
 
@@ -119,15 +128,17 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     return combined;
   }, [query.data]);
 
-  return { ...query, entries };
+  const { isPlaceholderData: waiting, data } = query;
+  return { ...query, entries, waiting, asked: data?.pages[0]?.asked ?? filters,
+    hasNextPage: waiting ? data?.pages.at(-1)?.nextBefore != null : query.hasNextPage };
 }
 
 /** Reads a list on to its end while `on`: a day's lines and counts stand for all that was done that day. */
-export function useReadToEnd({ data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage }: ReturnType<typeof useChangeHistoryList>, on: boolean) {
+export function useReadToEnd({ data, waiting, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage }: ReturnType<typeof useChangeHistoryList>, on: boolean) {
   const pages = data?.pages.length;
   useEffect(() => {
-    if (on && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [on, pages, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+    if (on && !waiting && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [on, waiting, pages, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 }
 
 /** Whether something the scope shows from before `to` is still unread. */

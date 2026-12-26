@@ -1,6 +1,6 @@
 import { GLOBAL_POLICY } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
@@ -69,13 +69,14 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     target: place.target,
     q: place.q,
     day: place.day,
-  }, taskTree && task?.version);
+  }, taskTree && task?.version, true);
 
-  const entries = listQuery.entries;
-  const inGroup = place.group !== undefined;
+  // The list is drawn by the filters it answers, so that a choice changes it once: when its answer is here.
+  const { entries, asked } = listQuery;
+  const inGroup = place.group !== undefined, listedByGroup = asked.group !== undefined;
   // Only a group's lines stand by whether they are still changing.
-  const now = useNow(), at = inGroup ? now : 0;
-  const dayGroups = useMemo(() => groupEntriesByDay(entries, at || Date.now(), inGroup), [entries, at, inGroup]);
+  const now = useNow(), at = listedByGroup ? now : 0;
+  const dayGroups = useMemo(() => groupEntriesByDay(entries, at || Date.now(), listedByGroup), [entries, at, listedByGroup]);
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { readAll, isPending: reading } = useReadAllChanges();
   const writeDisabled = useWriteDisabled() || isAgentView();
@@ -86,16 +87,23 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
     : listQuery.data && (!through || !listQuery.hasNextPage && !entries.some((entry) => entry.unread)) ? t("list.readAllNone") : undefined;
   const readAllButton = <span className="flex flex-none" title={nothingToRead}>
     <Button type="button" variant="quiet" data-change-read-all disabled={writeDisabled || reading || !through || !!nothingToRead} onClick={() => through && readAll({
-      list: { project: projectId ?? undefined, taskTree, group: place.group, kind: place.kind, target: place.target },
+      list: { project: projectId ?? undefined, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</Button>
   </span>;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind } : { ...place, seq: undefined }))} />;
-  const isFiltered = Boolean(place.q || place.kind || place.target || place.day);
+  const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const attachScroll = useViewerScroll(useViewerReading());
   const scrollRef = useRef<HTMLDivElement>(null);
   const timelineRef = useComposedRefs<HTMLDivElement>(scrollRef, attachScroll, measureScrollGutter);
   useStickyHeads(scrollRef);
+  // Another answer is read from its top.
+  const answer = [asked.group, asked.kind, asked.q, asked.day].join("\n"), shownAnswer = useRef(answer);
+  useLayoutEffect(() => {
+    if (shownAnswer.current === answer) return;
+    shownAnswer.current = answer;
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [answer]);
 
   // Resolve a readable name for the scoped target banner (preferring loaded history entries, then project/automation catalogs).
   const scopedTargetLabel = useMemo(() => {
@@ -185,15 +193,15 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
         <ChangeHistoryList
           listQuery={listQuery}
           dayGroups={dayGroups}
-          group={place.group}
+          group={asked.group}
           openSeq={place.seq ?? null}
           onOpen={openChange}
           onOpenView={onOpenView}
           narrowed={isFiltered || !!taskTree}
           inTask={taskTree}
-          oneDay={isOneDay(place.day)}
+          oneDay={isOneDay(asked.day)}
           empty={isFiltered
-            ? { title: t("empty.filteredTitle"), description: place.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }
+            ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }
             : group ? { title: t(taskTree ? "empty.task" : "group.empty"), description: !taskTree && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
             : taskTree ? { title: t("empty.task") } : { title: t("empty.title"), description: t("empty.body") }}
         />

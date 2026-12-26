@@ -58,6 +58,11 @@ function nowOffset(hoursAgo: number, daysAgo = 0): number {
   return date.getTime();
 }
 
+const choose = (filter: string, value: string) => {
+  fireEvent.click(document.querySelector(`[data-filter="${filter}"]`)!);
+  fireEvent.click(document.querySelector(`[data-filter-menu="${filter}"] [data-filter-choice="${value}"]`)!);
+};
+
 const sampleEntries: HistoryEntry[] = [
   {
     seq: 105,
@@ -297,6 +302,22 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true);
   });
 
+  test("a list stays while its next answer is on the way, and changes once", async () => {
+    let answer!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url.includes("from=") ? new Promise<Response>((resolve) => { answer = resolve; }) : jsonResponse({ entries: sampleEntries, nextBefore: null, through: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
+    await waitFor(() => expect(document.querySelector("[data-change-line]")).toBeTruthy());
+    const shown = () => document.querySelector("[data-change-days]")?.textContent, before = shown();
+    choose("change-day", "yesterday");
+    await waitFor(() => expect(answer).toBeTypeOf("function"));
+    expect(shown()).toBe(before);
+    await act(async () => answer(jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null, through: null })));
+    await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(1));
+  });
+
   test("a filter on one day reads that day to its end, one on a kind stops at the page it was given", async () => {
     const past = sampleEntries.slice(4).map((entry) => ({ ...entry, unread: entry.seq }));
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -311,10 +332,6 @@ describe("ChangeHistoryFace screen behavior", () => {
     );
     const readOn = () => fetcher.mock.calls.some(([call]) => String(call).includes("before="));
     await waitFor(() => expect(document.querySelector("[data-change-load-more]")).toBeTruthy());
-    const choose = (filter: string, value: string) => {
-      fireEvent.click(document.querySelector(`[data-filter="${filter}"]`)!);
-      fireEvent.click(document.querySelector(`[data-filter-menu="${filter}"] [data-filter-choice="${value}"]`)!);
-    };
     choose("change-view", "kind:check");
     await waitFor(() => expect(document.querySelectorAll("[data-change-line]")).toHaveLength(6));
     expect(readOn()).toBe(false);

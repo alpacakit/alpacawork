@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, ty
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { readInk } from "@/components/ui/new-mark";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -74,7 +74,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   // Today and the one day a filter asks for are read to their end, as a line stands for all its task did that day.
   const last = dayGroups.at(-1);
   const readsOn = last !== undefined && (last.isToday || oneDay);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery;
+  const { waiting, hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery, dim = useWaited(waiting);
   useReadToEnd(listQuery, readsOn);
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
@@ -102,7 +102,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
     </li>;
   };
 
-  const days = () => <div data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column)}>
+  const days = () => <div data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column, dim && "opacity-50")}>
     {dayGroups.map((day) => {
       const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
@@ -119,7 +119,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
       </section>;
     })}
     {/* An older day or a later find never stops silently. */}
-    {hasNextPage && <MoreLine data-change-load-more open={false} disabled={isFetchingNextPage} label={t(isFetchingNextPage ? "list.loadingMore" : "list.loadMore")}
+    {hasNextPage && <MoreLine data-change-load-more open={false} disabled={waiting || isFetchingNextPage} label={t(isFetchingNextPage ? "list.loadingMore" : "list.loadMore")}
       onClick={() => void fetchNextPage()} />}
   </div>;
 
