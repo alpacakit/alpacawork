@@ -319,7 +319,7 @@ function ChangeTip() {
   if (group.narrow || !pointed) return null;
   const day = group.bins[pointed.at]!.from, of = changesOn(changes, day), place = (pointed.at + 0.5) / group.bins.length * 100;
   if (!of.length) return null;
-  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-[calc(var(--stick-top,0px)+--spacing(16))]">
+  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-[calc(var(--stick-top,0px)+--spacing(20))]">
     <button type="button" data-change-tip="" onClick={() => openHarnessChanges(day)} style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
       onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group.chartOf(pointed.row)?.focus({ preventScroll: true }); group.point(null); }}
       className="group/open surface-raised pointer-events-auto absolute bottom-full flex w-max max-w-full cursor-pointer items-baseline gap-3 rounded-box border border-lit-line px-3 py-1.5 text-start text-sm shadow-float">
