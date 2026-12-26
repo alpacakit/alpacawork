@@ -4,7 +4,7 @@ import { ControlStore } from '@alpacawork/db';
 import { systemChangeReason } from '../../control/change-history-record.js';
 import { savedLanguage } from '../../receiver/person-state.js';
 import { AUTOMATION_SYSTEM_REASONS, automationBundleDigest, bundleLifecycle, bundleVersionEnableRefusal,
-  createBundleAutomation, readBuiltinAutomation, prepareAutomationVersion, saveBundleAutomation,
+  bundleMaybeAutoApplyEdit, createBundleAutomation, readBuiltinAutomation, prepareAutomationVersion, saveBundleAutomation,
   type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
 
@@ -21,7 +21,8 @@ function shippedVersion(root: string) {
 /**
  * Install or update the global built-in automation once for the whole workspace. A release that is new to it becomes its
  * latest version, also over a person's own edit, which stays among its versions. After that it leaves the version a person
- * chose alone; while the release is the latest version, it follows the display language.
+ * chose alone; while the release is the latest version, it follows the display language, and one that waits for review
+ * starts running once the review setting no longer asks for it.
  */
 export function installBuiltins(root: string, now = new Date()) {
   try {
@@ -34,9 +35,10 @@ export function installBuiltins(root: string, now = new Date()) {
       const isNew = (current: Installed) => current.shipped === null || !shipped.digests.includes(current.shipped);
       const needsUpdate = (current: Installed) => isNew(current)
         || shipped.digests.includes(current.latest) && (current.latest !== shipped.digest || current.name !== nameFor(current));
+      const waits = ({ live, latest }: BundleAutomation) => live !== null && live !== latest && shipped.digests.includes(latest);
       const needsWork = control.read(db => {
         const current = readBuiltinAutomation(db, null, key);
-        if (!current || needsUpdate(current)) return true;
+        if (!current || needsUpdate(current) || waits(current)) return true;
         if (current.live === null) return false;
         return bundleVersionEnableRefusal(db, root, current, current.live, now)?.reason?.kind === 'automation_builtin_ai_unavailable';
       });
@@ -63,8 +65,9 @@ export function installBuiltins(root: string, now = new Date()) {
           const bundle = prepareAutomationVersion(root, files, now, false);
           ({ automation } = saveBundleAutomation(db, root, current, bundle, system, now,
             systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinUpdate), undefined,
-            { name: nameFor(current), change: isNew(current) ? shipped.change : null }));
+            { name: nameFor(current), change: shipped.change }));
         }
+        if (waits(automation)) automation = bundleMaybeAutoApplyEdit(db, root, automation, now);
         if (automation.live === null) return;
         if (bundleVersionEnableRefusal(db, root, automation, automation.live, now)?.reason?.kind === 'automation_builtin_ai_unavailable') {
           bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.aiUnavailable },

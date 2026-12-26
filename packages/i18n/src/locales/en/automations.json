@@ -108,7 +108,8 @@
     "change": "What changed: {{text}}",
     "switch": "Switch",
     "switchTitle": "Switch to version {{number}}?",
-    "switchTo": "Switch to this version"
+    "switchTo": "Switch to this version",
+    "next": "Runs when turned on"
   },
   "colon": ": ",
   "delete": "Delete",
@@ -591,7 +592,8 @@
     "about": "This automation comes with alpacawork.",
     "notice": "Added the built-in automation “Propose rules from repeated instructions”.",
     "dismiss": "Dismiss",
-    "changed": "This automation’s code has been edited. When an alpacawork update brings a new version, it switches to that version. The edited version stays under Code, where you can switch back to it.",
+    "changed": "This automation’s code has been edited. New versions from alpacawork updates do not include your edits. The edited version stays under Code, where you can switch back to it.",
+    "edited": "Edited",
     "configureAi": "Enable an agent in AI settings, then turn on this automation.",
     "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
   },

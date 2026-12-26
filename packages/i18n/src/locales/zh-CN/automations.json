@@ -105,7 +105,8 @@
     "change": "变更内容：{{text}}",
     "switch": "切换",
     "switchTitle": "要切换到第 {{number}} 版吗？",
-    "switchTo": "切换到此版本"
+    "switchTo": "切换到此版本",
+    "next": "开启后运行"
   },
   "colon": "：",
   "delete": "删除",
@@ -567,7 +568,8 @@
     "about": "此自动化内置于 alpacawork。",
     "notice": "已添加内置自动化“从重复指示中提议规则”。",
     "dismiss": "关闭",
-    "changed": "此自动化的代码已被修改。alpacawork 更新带来新版本时，会切换到新版本。修改过的版本会保留在“代码”中，可随时切换回来。",
+    "changed": "此自动化的代码已被修改。alpacawork 更新带来的新版本不包含你的修改。修改过的版本会保留在“代码”中，可随时切换回来。",
+    "edited": "已修改",
     "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
     "instructionLessonsAbout": "内置自动化，用于发现指示中反复出现的规则，并提议将其添加到项目准则或检查清单。"
   },

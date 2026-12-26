@@ -217,6 +217,30 @@ console.log('2.1.330');
   assert.equal(findGlobal().live, mine.digest);
   assert.equal(findGlobal().latest, mine.digest);
 
+  // So it does when the release brought exactly the version the person had gone back to.
+  const anotherRelease = (db: DatabaseSync, now: Date) => saveBundleAutomation(db, flow.root, findGlobal(), variant('Another release.'), system, now,
+    systemChangeReason('synthetic_update'), undefined, { name: findGlobal().name, change: null });
+  const switchTo = (digest: string) => edit((db, now) => {
+    const back = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest }, 'Synthetic restore', human, now);
+    if (back.live !== back.latest) bundleLifecycle(db, flow.root, back, { kind: 'enabled' }, 'Synthetic enable', human, now);
+  });
+  edit(anotherRelease);
+  switchTo(replaced.latest);
+  install();
+  switchTo(mine.digest);
+  install();
+  assert.equal(findGlobal().live, mine.digest);
+
+  // A release that waited for review starts running at the next start after the setting stops asking for it.
+  const review = (value: 'manual' | 'auto') => edit((db, now) => { setBundleEditApproval(db, findGlobal(), value, 'Synthetic setting', human, now.toISOString()); });
+  review('manual');
+  edit(anotherRelease);
+  install();
+  assert.deepEqual([findGlobal().live, findGlobal().latest], [mine.digest, replaced.latest]);
+  review('auto');
+  install();
+  assert.equal(findGlobal().live, replaced.latest);
+
   const server = await startServer(flow.root, 0, { installBuiltinAutomations: true });
   try {
     const response = await commandFetch(new URL('/api/commands/task/new', server.url), {
@@ -335,8 +359,8 @@ test('built-in installation enables on first install, while updates follow edit 
 });
 
 test('a changed built-in program comes with a line saying what changed', () => {
-  assert.equal(automationBundleDigest(instructionLessons('en').files), lastChange.digest,
-    'The program changed: rewrite the line in instruction-lessons/change.ts and set its digest');
+  assert.deepEqual(Object.fromEntries(uiLocales.map(locale => [locale, automationBundleDigest(instructionLessons(locale).files)])), lastChange.digests,
+    'The program changed: rewrite the line in instruction-lessons/change.ts and set its digests');
 });
 
 async function a1Fixture(t: TestContext) {

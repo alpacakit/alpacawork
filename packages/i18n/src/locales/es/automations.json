@@ -111,7 +111,8 @@
     "change": "Qué cambió: {{text}}",
     "switch": "Cambiar",
     "switchTitle": "¿Cambiar a la versión {{number}}?",
-    "switchTo": "Cambiar a esta versión"
+    "switchTo": "Cambiar a esta versión",
+    "next": "Se usará al activarla"
   },
   "colon": ": ",
   "delete": "Eliminar",
@@ -615,7 +616,8 @@
     "about": "Esta automatización está integrada en alpacawork.",
     "notice": "Se añadió la automatización integrada «Proponer reglas de instrucciones repetidas».",
     "dismiss": "Cerrar",
-    "changed": "El código de esta automatización se ha editado. Cuando una actualización de alpacawork trae una versión nueva, se cambia a ella. La versión editada se conserva en «Código», donde puedes volver a ella.",
+    "changed": "El código de esta automatización se ha editado. Las versiones nuevas de las actualizaciones de alpacawork no incluyen tus cambios. La versión editada se conserva en «Código», donde puedes volver a ella.",
+    "edited": "Editada",
     "configureAi": "Activa un agente en la configuración de IA y luego activa esta automatización.",
     "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobaciones."
   },

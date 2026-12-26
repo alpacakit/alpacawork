@@ -189,7 +189,7 @@ function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomatio
   db.prepare('INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING')
     .run(bundle.digest, bundle.contractVersion, JSON.stringify(bundle.files));
   return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,change)
-    VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
+    VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO UPDATE SET change=excluded.change WHERE excluded.change IS NOT NULL`)
     .run(uuid, bundle.digest, now, JSON.stringify(actor), JSON.stringify(bundle.config),
       JSON.stringify(bundle.docs), JSON.stringify(bundle.parts), JSON.stringify(bundle.aiUses), +bundle.directFetch, change).changes;
 }
@@ -304,13 +304,17 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
   return { automation, inserted: true };
 }
 
+/**
+ * Save a version as the latest. One an alpacawork update ships (`shipped`) is recorded even where its content is the latest
+ * already: that record is what tells the next start that this release has arrived (readBuiltinAutomation).
+ */
 export function saveBundleAutomation(db: DatabaseSync, root: string, automation: BundleAutomation, bundle: PreparedAutomationVersion,
   actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5],
   shipped?: { name: string; change: string | null }) {
   const at = now.toISOString();
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor, shipped?.change);
   const values = { ...automation, name: shipped?.name ?? automation.name, latest: bundle.digest };
-  if (values.latest === automation.latest && values.name === automation.name) return { automation, inserted };
+  if (!shipped && values.latest === automation.latest) return { automation, inserted };
   const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message, reason });
   const updated = values.latest !== automation.latest
     ? bundleMaybeAutoApplyEdit(db, root, saved.automation, now)
@@ -690,11 +694,11 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
 }
 
 /**
- * The one synchronous automatic application path on edit save: applies the newly saved edit to a currently
+ * The one synchronous automatic application path, on edit save and for a built-in release at start: applies the latest version to a currently
  * running automation only when the resolved approval policy is auto, the edit adds no access, and all enable
  * preconditions hold. Otherwise leaves the running version active for a person to confirm.
  */
-function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
+export function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
   if (automation.deleted || automation.live === null || automation.live === automation.latest) return automation;
   if (resolveAutomationEditApproval(db, automation).effective !== 'auto') return automation;
   const live = bundleVersion(db, automation.uuid, automation.live);
