@@ -1,10 +1,10 @@
 /** What every Run cost, took and used, by day, week and month. */
 import { addAnalysisDays, type AnalysisBucket, type AnalysisHead, type AnalysisUsageCostView } from '@alpacawork/contract/analysis';
-import { runUsageMs, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
+import { runUsageMs, runUsageTokens } from '@alpacawork/contract';
 import type { RunFigures } from './compared-work.js';
 import { accumulatorAt } from './daily-metrics.js';
 import type { FactLaunch } from './facts.js';
-import { usageUnrecorded } from './run-cost.js';
+import { usageUnrecorded, usedTokens } from './run-cost.js';
 import type { Slices } from './slices.js';
 import { trendDays } from './trend-days.js';
 
@@ -41,7 +41,7 @@ export function outputSpeed(runs: readonly FactLaunch[], now: number): number | 
 export async function usageTotals(head: AnalysisHead, launches: Iterable<{ day: string; run: FactLaunch }>, figures: RunFigures, now: number, slices: Slices): Promise<Totals> {
   const days = new Map<string, Sum>();
   for (const { day, run } of launches) {
-    const runMs = runUsageMs(run, now), counters = runUsageTokens(run), tokens = counters ? totalTokenCounters(counters) : 0;
+    const runMs = runUsageMs(run, now), tokens = usedTokens(run);
     // A Run that used no tokens costs 0 to the other sums; here it says nothing of the price.
     const cost = tokens ? figures.cost(run) : null;
     add(accumulatorAt(days, day, none), { cost, unpriced: tokens && cost === null ? 1 : 0, unrecorded: usageUnrecorded(run) ? 1 : 0,
