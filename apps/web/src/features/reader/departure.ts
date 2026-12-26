@@ -66,7 +66,7 @@ function goingOff(answer: Answer, { carried, width, box }: ReturnType<typeof pos
 let setting: { card: HTMLElement; running: Animation[] } | null = null;
 
 /** Ends what setOff has going on `card`, and says since when it has gone (null: not drawn yet, or nothing was set off). */
-function takeOver(card: HTMLElement) {
+function endSetOff(card: HTMLElement) {
   if (setting?.card !== card) return null;
   const since = setting.running[0]?.startTime ?? null;
   for (const each of setting.running) each.cancel();
@@ -103,7 +103,7 @@ export function setOff(card: HTMLElement, answer: Answer, veil: HTMLElement | nu
   return () => {
     if (setting !== begun) return null;
     const at = poseOf(card).carried;
-    takeOver(card);
+    endSetOff(card);
     return at;
   };
 }
@@ -126,7 +126,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const card = document.querySelector<HTMLElement>("aside[data-reader-mode]");
   if (!card) return null;
   flying?.settle();
-  const since = takeOver(card);
+  const since = endSetOff(card);
   if (document.visibilityState === 'hidden') return null;
   // Everything is read before anything is placed on the page: a read after that would lay out the copy in the middle of
   // starting the departure.

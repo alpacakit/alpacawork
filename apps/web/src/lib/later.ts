@@ -21,7 +21,7 @@ const MOVED_ON = ['pointerdown', 'keydown', 'beforeinput', 'pagehide', 'visibili
  * sets going holds the page; at once, ahead of it, when the person moves on. It runs once; returns what runs it now, for
  * a caller that is going away.
  */
-export function afterDrawn(work: () => void) {
+export function onceShownOrMovedOn(work: () => void) {
   let done = false, timer: ReturnType<typeof setTimeout> | undefined;
   const run = () => {
     if (done) return;

@@ -2,7 +2,7 @@ import { useTaskReport } from './use-task-report';
 import { countUse } from '@/features/telemetry/count';
 import { hasNext, useReaderTurnHeld, useReaderCard, type ReaderAdmission } from "./next-question";
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { afterDrawn, fingerMoved } from "@/lib/later";
+import { fingerMoved, onceShownOrMovedOn } from "@/lib/later";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { setOff, settleDeparture } from "./departure";
 import { cardCover, carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
@@ -261,7 +261,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       const stop = setOff(aside, released.kind, veil, next?.sheet ?? null);
       const home = () => { drawn = stop() ?? drawn; back(speed); };
       // A press or a key meanwhile finds the card answered already.
-      sending = afterDrawn(() => {
+      sending = onceShownOrMovedOn(() => {
         sending = null;
         // Eligibility may have changed since the finger came down (recording, upload, sending, task update). Another
         // card's actions are not this one's: its own, as let go, check again for themselves.

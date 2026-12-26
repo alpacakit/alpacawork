@@ -8,7 +8,7 @@ import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { afterDrawn } from '@/lib/later';
+import { onceShownOrMovedOn } from '@/lib/later';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
@@ -232,6 +232,31 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     return admitted;
   };
   /**
+   * Whether what is written goes as things stand, only read: what goes, else `goes: false`, `stale` when the operation in
+   * its words no longer holds, which the person is told. Only the explicit retry may refresh the operation's guards.
+   */
+  const judgeSend = (explicitRetry = false) => {
+    const refused = { goes: false, stale: false } as const, stale = { goes: false, stale: true } as const;
+    const entries = useDraftStore.getState().entries, stored = entries[draftKey];
+    const available = availableInput(entries, draftKey);
+    const current = stored && available ? { ...stored, values: available } : stored;
+    const doc = current ? draftDocument(current.values) : currentInputDraftDocument(draftKey);
+    const attached = current ? attachmentsOf(current.values) : [];
+    if (!current?.values.requestId || pendingInput(entries, root, draftKey) || !canSend || !conversation || !hasContent(doc, attached)) return refused;
+    const goes = { goes: true, conversationId: conversation.id, values: current.values, doc, attached } as const;
+    const operation = editableIntent(current.values, doc);
+    if (operation.kind === 'none') return { ...goes, operation: null };
+    if (operation.kind === 'invalid') return stale;
+    const { intent, turn } = operation;
+    const source = serverTasksFor(client)?.find(task => task.id === intent.task);
+    const sourcePeople = source && readerPeopleFor(client, root, source.id);
+    // Ordinary send retains the captured operation.
+    if (!source || !sourcePeople || !canSendWrites(coordinatorWriteBasis({ intent })) || !explicitRetry && (
+      source.hash !== intent.expectedTaskHash || !sameTurn(readerTurn(source), turn)
+      || intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision)) return stale;
+    return { ...goes, operation: { intent, source, sourcePeople } };
+  };
+  /**
    * What is written becomes a fixed request while the draft remains until admission, in one storage write; then it goes
    * (deliverOutgoing). Every way of sending it (the button, its keys, a report's swipe) comes here. `way` is how: from the
    * input itself, which stays on its card with the input open unless auto-swipe is on (swipesOnSend); a swipe that
@@ -239,36 +264,23 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
    */
   const send = (way: 'input' | 'finish' | 'retry' = 'input', by: 'button' | 'key' = 'button'): ReaderAdmission => {
     const explicitRetry = way === 'retry';
-    const entries = useDraftStore.getState().entries, stored = entries[draftKey];
-    const available = availableInput(entries, draftKey);
-    const current = stored && available ? { ...stored, values: available } : stored;
-    const doc = current ? draftDocument(current.values) : currentInputDraftDocument(draftKey);
-    const attached = current ? attachmentsOf(current.values) : [];
-    if (!current?.values.requestId || pendingInput(entries, root, draftKey) || !canSend || !conversation || !hasContent(doc, attached)) return "rejected";
-    const operation = editableIntent(current.values, doc);
-    if (operation.kind === 'invalid') { sendError(t('forms:reportForm.chooseAgain')); return 'rejected'; }
-    let retryIntent: SentIntent | null = null;
-    if (operation.kind === 'intent') {
-      const { intent, turn } = operation;
-      const source = serverTasksFor(client)?.find(task => task.id === intent.task);
-      const sourcePeople = source && readerPeopleFor(client, root, source.id);
-      // Only the existing explicit retry entrance may refresh guards. Ordinary send retains the captured operation.
-      if (!source || !sourcePeople || !canSendWrites(coordinatorWriteBasis({ intent })) || !explicitRetry && (
-        source.hash !== intent.expectedTaskHash || !sameTurn(readerTurn(source), turn)
-        || intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision)) {
-        sendError(t('forms:reportForm.chooseAgain')); return 'rejected';
-      }
-      retryIntent = explicitRetry ? retryReaderIntent(intent, source, sourcePeople) : intent;
+    const judged = judgeSend(explicitRetry);
+    if (!judged.goes) {
+      if (judged.stale) sendError(t('forms:reportForm.chooseAgain'));
+      return 'rejected';
     }
+    const { conversationId, values, doc, attached, operation } = judged;
+    const retryIntent = operation && (explicitRetry
+      ? retryReaderIntent(operation.intent, operation.source, operation.sourcePeople) : operation.intent);
     // Staying, the card answered is kept out of the submission's departure: it is neither stamped nor left.
     const card = useSitting.getState().card, stays = way === 'input' && !swipesOnSend();
     // Its choices retain their original question and shown versions for the coordinator to interpret.
-    const local = fix(conversation.id, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, current.values, {
+    const local = fix(conversationId, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, values, {
       from: draftKey }, stays ? null : card);
     if (!local) return 'rejected';
     const view = useViewStore.getState();
     expectWorkAfterSend(stays && !own && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
-      && !view.image && !view.view ? card.taskId : undefined, current.values.requestId);
+      && !view.image && !view.view ? card.taskId : undefined, values.requestId!);
     // How it was sent (a swipe counts itself, as the gesture); and the sends kept on the card, auto-swipe being off.
     if (way === 'input') { countUse(by === 'key' ? 'send.key' : 'send.button'); if (stays) countUse('send.pinned'); }
     notify.dismiss(SEND_ERROR); setLong(false); setTall(false);
@@ -279,8 +291,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     return local;
   };
   /**
-   * A press of the input's own button or key. What is written leaves the field in the first frame; sending it, which
-   * draws the conversation, the list and the rest again, follows, checked then against what is so then.
+   * A press of the input's own button or key. What can go leaves the field in the first frame; sending it, which draws
+   * the conversation, the list and the rest again, follows, judged again against what is so then. What cannot go is left
+   * as it is, and `send` says why at once.
    */
   const form = useRef<HTMLFormElement>(null);
   const sending = useRef<(() => void) | null>(null);
@@ -288,15 +301,15 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const pressSend = (by: 'button' | 'key') => {
     const at = form.current;
     if (!at || sending.current) return;
+    if (!judgeSend().goes) return void send('input', by);
     at.setAttribute('data-sending', '');
     // The button took the focus from the words. An input that stays open gets it back within the press, which is what
     // keeps a phone's keyboard up.
     if (!swipesOnSend() && useConversation.getState().open) at.querySelector<HTMLElement>('[data-one-input]')?.focus({ preventScroll: true });
-    sending.current = afterDrawn(() => {
+    sending.current = onceShownOrMovedOn(() => {
       sending.current = null;
-      latestSend.current('input', by);
-      // Not gone, what is written shows again.
-      at.removeAttribute('data-sending');
+      // Gone or not, what the field then holds is seen.
+      try { latestSend.current('input', by); } finally { at.removeAttribute('data-sending'); }
     });
   };
   /**

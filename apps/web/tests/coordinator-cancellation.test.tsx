@@ -530,3 +530,19 @@ for (const branch of ['started', 'pending'] as const) for (const edited of [fals
   else { expect(useDraftStore.getState().entries[key]!.values.doc).not.toContain('already started words'); expect(button.disabled).toBe(true); }
   expect(posts).toEqual([]);
 });
+test('Enter keeps the words in sight when nothing can be sent, and takes them at once when they can go', async () => {
+  setup('kept words'); const fetch = fetcher(() => reply(conv())); mount();
+  const { useConnection } = await import('../src/data/connection');
+  const enter = () => fireEvent.keyDown(document.querySelector('[data-one-input]')!, { key: 'Enter' });
+  const form = document.querySelector('form')!;
+  try {
+    act(() => { useConnection.setState({ offline: true }); });
+    enter();
+    expect(form.hasAttribute('data-sending')).toBe(false);
+  } finally { act(() => { useConnection.setState({ offline: false }); }); }
+  enter();
+  expect(form.hasAttribute('data-sending')).toBe(true);
+  await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator/messages')).toHaveLength(1));
+  expect(form.hasAttribute('data-sending')).toBe(false);
+  await finish();
+});
