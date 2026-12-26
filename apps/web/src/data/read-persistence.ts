@@ -60,16 +60,19 @@ function encodeSlot(slot: Slot): z.infer<typeof rawSlotSchema> {
   return { ...slot, payload: readPayload(data, shareDepth(slot)).text, query: { ...slot.query, state: metadata } };
 }
 type Checkpoint = { control: Control; slots: Slot[] };
-/** This session's last commit, as stored rows and their logical sizes. Data is weak: a collected row parses its payload
- * again. The index's is kept: every save reads it back, a paced save comes after the index it wrote was replaced and
- * collected, and parsing it was most of such a save. It shares its unchanged rows with the index in use. */
-type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown; bytes: number }> };
+/** This session's last commit, as stored rows and their logical sizes (undefined for a row a decode would refuse). Data
+ * is weak: a collected row is read and parsed again. The index's is kept: every save compares with it, a paced save comes
+ * after the index it wrote was replaced and collected, and parsing it was most of such a save. It shares its unchanged
+ * rows with the index in use. */
+type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown; bytes: number } | undefined> };
 // Rows this session writes get the schema check a decode would give them, once, when written.
 const decodable = (record: unknown) => rawSlotSchema.safeParse(record).success;
 // Trust: every writer advances control.revision, so while epoch and revision are still those of our last commit,
-// each row we wrote holds what we wrote; it skips the schema and payload comparison. Any other write re-checks all rows.
+// the store holds exactly the rows we wrote, and a save does not read them back. After any other write it reads and checks
+// all rows.
 function remember(control: Control, slots: Slot[], undecodable: ReadonlySet<string>): Written {
-  return { epoch: control.epoch, revision: control.revision, rows: new Map(slots.filter(slot => !undecodable.has(slot.hash)).map(slot => {
+  return { epoch: control.epoch, revision: control.revision, rows: new Map(slots.map(slot => {
+    if (undecodable.has(slot.hash)) return [slot.hash, undefined];
     const data = slot.query.state.data;
     return [slot.hash, {
       slot: slotRecord(slot, null),
@@ -78,15 +81,19 @@ function remember(control: Control, slots: Slot[], undecodable: ReadonlySet<stri
     }];
   })) };
 }
-function recall(written: Written | undefined, control: Control, raw: unknown): Slot | undefined {
-  if (!written || written.epoch !== control.epoch || written.revision !== control.revision || !raw || typeof raw !== 'object') return;
-  const row = raw as Partial<Slot>, known = typeof row.hash === 'string' ? written.rows.get(row.hash) : undefined;
-  if (!known || known.slot.slotId !== row.slotId || known.slot.acquisitionId !== row.acquisitionId) return;
-  const data = known.data instanceof WeakRef ? known.data.deref() : known.data;
-  if (data === undefined) return;
-  const slot = slotRecord(known.slot, data);
-  slotSizes.set(slot, known.bytes);
-  return slot;
+/** The stored rows this session still holds, and the hashes of the ones to read; undefined when the store is not our last commit. */
+function recall(written: Written | undefined, held: unknown): { slots: Slot[]; missing: string[] } | undefined {
+  const control = held as Partial<Control> | undefined;
+  if (!written || written.epoch !== control?.epoch || written.revision !== control.revision) return;
+  const slots: Slot[] = [], missing: string[] = [];
+  for (const [hash, known] of written.rows) {
+    const data = known?.data instanceof WeakRef ? known.data.deref() : known?.data;
+    if (!known || data === undefined) { missing.push(hash); continue; }
+    const slot = slotRecord(known.slot, data);
+    slotSizes.set(slot, known.bytes);
+    slots.push(slot);
+  }
+  return { slots, missing };
 }
 type Binding = { slotId?: string; acquisitionId?: string; target?: WeakRef<object>; initialPresent?: boolean; committedRefusalSerial: number };
 const bindings = new WeakMap<Query, Binding>();
@@ -149,15 +156,24 @@ function open(versionChanged: () => void): Promise<IDBDatabase> {
     };
   });
 }
-/** Both stores share one transaction. No HTTP/non-IDB await runs in its callback. */
-function transact<T>(db: IDBDatabase, change: (held: { control: unknown; slots: unknown[] }, tx: IDBTransaction) => T, durability?: IDBTransactionDurability): Promise<T> {
+type Held = { control: unknown; slots: unknown[]; recalled: Slot[] };
+/** Both stores share one transaction. No HTTP/non-IDB await runs in its callback. Reading every row back copies all of
+ * them (megabytes) onto the page's thread, so what this session wrote last and still holds is not read. */
+function transact<T>(db: IDBDatabase, change: (held: Held, tx: IDBTransaction) => T, written?: Written, durability?: IDBTransactionDurability): Promise<T> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['control', 'slots'], 'readwrite', durability ? { durability } : undefined);
-    const control = tx.objectStore('control').get('current'), slots = tx.objectStore('slots').getAll();
-    let result: T, remaining = 2, failure: unknown;
-    const read = () => { if (--remaining) return; try { result = change({ control: control.result, slots: slots.result }, tx); }
-      catch (error) { failure = error; tx.abort(); } };
-    control.onsuccess = read; slots.onsuccess = read;
+    const control = tx.objectStore('control').get('current'), store = tx.objectStore('slots');
+    let result: T, failure: unknown;
+    const attempt = (step: () => void) => () => { try { step(); } catch (error) { failure = error; tx.abort(); } };
+    control.onsuccess = attempt(() => {
+      const ours = recall(written, control.result), recalled = ours?.slots ?? [];
+      const finish = (slots: unknown[]) => { result = change({ control: control.result, slots, recalled }, tx); };
+      if (!ours) { const all = store.getAll(); all.onsuccess = attempt(() => finish(all.result)); return; }
+      if (!ours.missing.length) return finish([]);
+      const reads = ours.missing.map(hash => store.get(hash));
+      // Requests of one transaction finish in the order they were made.
+      reads.at(-1)!.onsuccess = attempt(() => finish(reads.map(read => read.result)));
+    });
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(failure ?? tx.error ?? new DOMException('Read storage transaction aborted', 'AbortError'));
   });
@@ -183,17 +199,15 @@ function sameSlot(before: Slot, after: Slot) {
 }
 const checkpointBytes = (control: Control, slots: Slot[]) => readSize({ control, slots: [] })
   + slots.reduce((bytes, slot) => bytes + slotBytes(slot), 0) + Math.max(0, slots.length - 1);
-function decode(held: { control: unknown; slots: unknown[] }, client: QueryClient, written?: Written): Checkpoint | undefined {
+function decode(held: Held, client: QueryClient): Checkpoint | undefined {
   const control = controlSchema.safeParse(held.control);
   if (!control.success) return;
   const now = Date.now();
   if (control.data.savedAt !== null && control.data.savedAt > now + READ_DAY || control.data.indexReceivedAt !== null && control.data.indexReceivedAt > now + READ_DAY) return;
-  const slots = held.slots.flatMap((raw, at) => {
-    // getAll owns a disposable snapshot. Keep this row locally, releasing the
-    // request's reference before decoding; durable records and row order stay intact.
+  const read = held.slots.flatMap((raw, at) => {
+    // The rows read are a disposable snapshot. Keep this one locally, releasing the
+    // array's reference before decoding (after getAll, the only one); durable records stay intact.
     held.slots[at] = undefined;
-    const ours = recall(written, control.data, raw);
-    if (ours) return [ours];
     const slot = rawSlotSchema.safeParse(raw);
     if (!slot.success) return [];
     const query = client.getQueryCache().get(slot.data.hash);
@@ -207,6 +221,7 @@ function decode(held: { control: unknown; slots: unknown[] }, client: QueryClien
     const { payload: _payload, ...metadata } = slot.data;
     return [{ ...metadata, query: { ...metadata.query, state: { ...metadata.query.state, data } } }];
   });
+  const slots = [...held.recalled, ...read];
   if (checkpointBytes(control.data, slots) > READ_MAX_BYTES) return;
   return { control: control.data, slots };
 }
@@ -475,7 +490,7 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
         const captured = client.getQueryCache().getAll().filter(query => hasPendingReadRefusal(query, client)).map(query => ({ query, serial: readRefusalSequence(query) }));
         const started = performance.now();
         const result = await transact(state.db, (raw, tx) => {
-          const held = decode(raw, client, state.written);
+          const held = decode(raw, client);
           if (!held || held.control.epoch !== expectedEpoch) { terminateWriter(client, state, 'Read storage scope changed in another tab', true); return; }
           if (localEpoch !== state.localEpoch || state.terminal) return;
           const slots = tx.objectStore('slots'), controls = tx.objectStore('control');
@@ -503,7 +518,7 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
           for (const slot of held.slots) if (!next.slots.some(next => next.hash === slot.hash)) slots.delete(slot.hash);
           controls.put(next.control, 'current');
           return { control: next.control, selected: next, current, localEpoch, intent, captured, undecodable };
-        }, erase || revoke ? 'strict' : undefined);
+        }, state.written, erase || revoke ? 'strict' : undefined);
         if (!result) continue;
         // Every successful self commit advances the CAS basis, even when a newer local intent arrived meanwhile.
         state.expectedEpoch = result.control.epoch;

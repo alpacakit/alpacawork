@@ -3,7 +3,7 @@ import { readPayload } from '../src/data/read-json';
 export function checkpointFixture() {
   const stores = new Map<string, Map<unknown, unknown>>();
   let initialized = false, transactions = Promise.resolve(), writeFault: Error | undefined, nextCommitFault: Error | undefined;
-  let nextRead: Promise<void> | undefined, nextCommit: Promise<void> | undefined, started = 0, committed = 0, puts = 0;
+  let nextRead: Promise<void> | undefined, nextCommit: Promise<void> | undefined, started = 0, committed = 0, puts = 0, rowsRead = 0;
   const clone = (value: any): any => value === undefined ? undefined : structuredClone(value);
   const readRaw = () => clone({ control: stores.get('control')?.get('current'), slots: [...(stores.get('slots')?.values() ?? [])] }) as any;
   const replaceRaw = (value: any) => { stores.set('control', new Map([['current', clone(value.control)]])); stores.set('slots', new Map(value.slots.map((slot: any) => [slot.hash, clone(slot)]))); };
@@ -21,8 +21,8 @@ export function checkpointFixture() {
       let aborted = false, pending: Map<string, Map<unknown, unknown>>;
       tx.abort = () => { if (!aborted) { aborted = true; tx.onabort?.(); } };
       tx.objectStore = (name: string) => ({
-        get(key: unknown) { const request: any = {}; reads.push(() => { request.result = clone(pending.get(name)?.get(key)); request.onsuccess?.(); }); return request; },
-        getAll() { const request: any = {}; reads.push(() => { request.result = clone([...pending.get(name)!.values()]); request.onsuccess?.(); }); return request; },
+        get(key: unknown) { const request: any = {}; reads.push(() => { request.result = clone(pending.get(name)?.get(key)); if (name === 'slots') rowsRead++; request.onsuccess?.(); }); return request; },
+        getAll() { const request: any = {}; reads.push(() => { request.result = clone([...pending.get(name)!.values()]); if (name === 'slots') rowsRead += request.result.length; request.onsuccess?.(); }); return request; },
         put(value: any, key?: unknown) {
           if (writeFault) { const error = writeFault; writeFault = undefined; throw error; }
           puts++;
@@ -58,7 +58,7 @@ export function checkpointFixture() {
     holdNextCommit: () => { let release!: () => void; nextCommit = new Promise<void>(resolve => { release = resolve; }); return release; },
     abortNextCommit: (error: Error) => { nextCommitFault = error; },
     failNextWrite: (error: Error) => { writeFault = error; },
-    counts: () => ({ started, committed, puts }),
+    counts: () => ({ started, committed, puts, rowsRead }),
     holdNextRead: () => { let release!: () => void; nextRead = new Promise<void>(resolve => { release = resolve; }); return release; },
   };
 }

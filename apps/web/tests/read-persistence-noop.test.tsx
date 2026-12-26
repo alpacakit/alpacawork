@@ -115,6 +115,24 @@ test.each(['body', 'proof'] as const)("another tab's altered %s is inspected aga
   expect(slot(h.storage.read()).qualification.proof.generation).toBe(h.index.generation);
 });
 
+test('a save reads back no row this session wrote and still holds, only the ones it let go', async () => {
+  const h = await fixture(), disk = h.storage.read();
+  h.advance(); receiveFullIndex(h.value, { ...readIndex(h.value)!, writable: false });
+  let before = await flush(h); writes(h, before, 1);
+  expect(h.storage.counts().rowsRead).toBe(before.rowsRead);
+  expect(slot(h.storage.read(), 'index').query.state.data.writable).toBe(false);
+  expect(h.storage.read().slots).toHaveLength(disk.slots.length);
+  // A Task the page let go and the browser collected: its row alone is read, and stays as it was stored.
+  const letGo = h.query.state.data, stored = h.storage.read(), deref = WeakRef.prototype.deref;
+  h.value.removeQueries({ queryKey: h.query.queryKey, exact: true });
+  vi.spyOn(WeakRef.prototype, 'deref').mockImplementation(function (this: WeakRef<object>) {
+    const value = deref.call(this); return value === letGo ? undefined : value;
+  });
+  h.advance(); before = await flush(h); writes(h, before, 0);
+  expect(h.storage.counts().rowsRead - before.rowsRead).toBe(1);
+  expect(h.storage.read().slots).toEqual(stored.slots);
+});
+
 test('inactive no-ops do not renew the retention deadline', async () => {
   const h = await fixture(); h.advance(READ_TASK_AGE + 1);
   const before = await flush(h); writes(h, before, 0);
