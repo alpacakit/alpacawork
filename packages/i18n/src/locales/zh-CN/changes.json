@@ -78,7 +78,7 @@
     "unknown": "未知来源",
     "user": "你",
     "coordinator": "协调员",
-    "run": "负责的 AI",
+    "run": "智能体",
     "automation": "自动化",
     "deploy": "alpacawork 更新",
     "more": "另有 {{others}} 方"
@@ -86,7 +86,7 @@
   "actor": {
     "unknown": "未知来源",
     "user": "你",
-    "run": "负责的 AI",
+    "run": "智能体",
     "coordinator": "协调员",
     "automation": "自动化",
     "deploy": "alpacawork 更新"
@@ -198,12 +198,7 @@
   "diff": {
     "empty": "（无）",
     "sameAfterDay": "当天最初与最后的内容相同。",
-    "noFieldChanges": "此变更没有字段级差异。",
-    "codeLines_other": "{{count}} 行",
-    "showCodeDiff": "查看差异",
-    "hideCodeDiff": "隐藏差异",
-    "showCode": "查看代码",
-    "hideCode": "隐藏代码"
+    "noFieldChanges": "此变更没有字段级差异。"
   },
   "restore": {
     "titleUndo": "撤销此变更",

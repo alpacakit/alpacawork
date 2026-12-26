@@ -60,7 +60,7 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
   // A yes or no is a switch and stays beside the name; a choice can run long.
-  const layout = definition.kind === 'select' ? 'drop' : 'control';
+  const layout = definition.kind === 'select' || definition.kind === 'timeZone' ? 'drop' : 'control';
   return <SettingRow id={id} label={label} layout={layout}
     hint={definition.helpKey ? t(definition.helpKey) : undefined} error={error}>
     {/* On a phone the way to read again stands under the control. */}
@@ -206,7 +206,7 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
   return <>
     <PersonalReadState />
     <SettingSection id="settings-general-display" title={t('settings.general.display')}>
-      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
+      {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
     <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>

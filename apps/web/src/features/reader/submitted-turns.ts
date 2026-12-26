@@ -1,15 +1,18 @@
 import { useShallow } from 'zustand/react/shallow';
-import { hasReaderSubmission, readerTurnEntries } from '@/features/coordinator/editor/outbox';
+import { awaitsReaderResult, readerTurnEntries } from '@/features/coordinator/editor/outbox';
 import { useDraftStore, type DraftEntry } from '@/features/forms/draft-store';
 import { intentKeyParts, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
 import { useWorkspaceInfo } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { readerOutcome, readerTurn, sameTurn } from './submission';
 
-/** Whether the automatic deck has submitted this turn, from each transport's fixed records. This does not block follow-up. */
+/**
+ * Whether what was submitted on this turn still waits for its result, from each transport's fixed records. Until then the
+ * card's own controls wait and the reader passes its row over; a Task still listed after that waits for the person again.
+ */
 export function submittedReaderTurn(drafts: Record<string, DraftEntry>, writes: Record<string, WriteIntent>, root: string,
   current: ReturnType<typeof readerTurn>) {
-  return hasReaderSubmission(drafts, root, current) || directSubmittedTurn(writes, root, current);
+  return awaitsReaderResult(drafts, root, current) || directSubmittedTurn(writes, root, current);
 }
 export function directSubmittedTurn(writes: Record<string, WriteIntent>, root: string, current: ReturnType<typeof readerTurn>,
   answer?: NonNullable<WriteIntent['reader']>['answer']) {

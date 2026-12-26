@@ -39,7 +39,7 @@
   "ai": {
     "agent": "エージェントの実行: {{ai}}",
     "coordinator": "コーディネーターの実行: {{ai}}",
-    "ownerOrDefault": "割り当て済みの AI（いなければ {{ai}}）",
+    "ownerOrDefault": "タスクの責任者（いなければ {{ai}}）",
     "purpose": "{{purpose}}: {{ai}}",
     "taskRequest": "タスクへの依頼: {{ai}}"
   },
@@ -283,6 +283,9 @@
     "wouldStop": "タスク {{task}} を中止",
     "wouldStopNew": "新規タスクを中止",
     "wouldDisable": "この自動化を無効化",
+    "settings": "設定を変更しました",
+    "wouldSettings": "設定を変更",
+    "settingsFailed": "設定を変更できませんでした",
     "wroteFolder": "自動化フォルダへ書き込みました",
     "wouldWriteFolder": "自動化フォルダへ書き込み",
     "wouldRunCoordinator": "コーディネーターが必要なタスクを作成・依頼"
@@ -333,7 +336,7 @@
     "pending_other": "外部呼び出し{{count}}件を待機中です。実行可能になり次第、まとめて1回実行されます。",
     "reason": {
       "aborted": "操作が中断されました",
-      "ai_unavailable": "担当 AI を利用できませんでした（設定 → AI）",
+      "ai_unavailable": "エージェントを利用できませんでした（設定 → AI）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "有効期限を過ぎていました",
       "cancelled": "手動で停止しました",

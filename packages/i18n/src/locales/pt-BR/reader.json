@@ -283,6 +283,13 @@
     "expandVideo": "Abrir vídeo no visualizador",
     "fullScreen": "Tela cheia",
     "fullScreenFailed": "Não foi possível abrir em tela cheia. Tente novamente ou abra o vídeo original.",
+    "keys": {
+      "move": "Item anterior / próximo",
+      "play": "Reproduzir / pausar",
+      "seek": "Voltar / avançar {{seconds}} s",
+      "title": "Atalhos de teclado",
+      "when": "Funcionam depois de clicar no vídeo ou nos controles."
+    },
     "mute": "Silenciar",
     "nextImage": "Próxima imagem",
     "nextMedia": "Próximo item",
@@ -845,7 +852,7 @@
       "cancelled": "Cancelado antes de começar",
       "failed": "Ocorreu um erro durante a execução",
       "launch": "Não foi possível iniciar o agente",
-      "replaced": "agente substituído",
+      "replaced": "responsável substituído",
       "stopped": {
         "child": "O responsável da subtarefa parou",
         "coordinator": "O coordenador parou",
@@ -956,8 +963,8 @@
     "workUnread": "Não foi possível carregar os detalhes do trabalho",
     "you": "você",
     "legend": {
-      "label": "Sobre os agentes, as linhas e os símbolos",
-      "seats": "Agentes",
+      "label": "Sobre as pessoas, os agentes, as linhas e os símbolos",
+      "seats": "Pessoas e agentes",
       "lines": "Linhas e símbolos",
       "working": "Tempo trabalhando",
       "waiting": "Tempo esperando",

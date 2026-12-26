@@ -209,7 +209,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('no_runs_stop') }).strict(),
   z.object({ kind: z.literal('cannot_read_repair_file_before_editing'), name: z.string() }).strict(),
   z.object({ kind: z.literal('cannot_confirm_reread_before_retrying'), name: z.string() }).strict(),
-  z.object({ kind: z.literal('invalid_time_zone') }).strict(),
   z.object({ kind: z.literal('invalid_setting_or_value') }).strict(),
   z.object({ kind: z.literal('settings_changed_another_view') }).strict(),
   z.object({ kind: z.literal('snippets_changed') }).strict(),

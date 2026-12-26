@@ -39,7 +39,7 @@
   "ai": {
     "agent": "智能体运行：{{ai}}",
     "coordinator": "协调员运行：{{ai}}",
-    "ownerOrDefault": "已分配的 AI（若无则用 {{ai}}）",
+    "ownerOrDefault": "任务负责人（若无则用 {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
     "taskRequest": "任务委托：{{ai}}"
   },
@@ -283,6 +283,9 @@
     "wouldStop": "中止任务 {{task}}",
     "wouldStopNew": "中止新任务",
     "wouldDisable": "关闭此自动化",
+    "settings": "已更改设置",
+    "wouldSettings": "更改设置",
+    "settingsFailed": "未能更改设置",
     "wroteFolder": "已写入自动化文件夹",
     "wouldWriteFolder": "写入自动化文件夹",
     "wouldRunCoordinator": "运行协调员，按需创建并委托任务"
@@ -333,7 +336,7 @@
     "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
     "reason": {
       "aborted": "操作已中断",
-      "ai_unavailable": "负责的 AI 不可用（设置 → AI）",
+      "ai_unavailable": "智能体不可用（设置 → AI）",
       "answered": "目标返回了 HTTP {{status}}",
       "automation_expired": "已过有效期",
       "cancelled": "手动停止",

@@ -11,6 +11,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
+import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
@@ -567,12 +568,12 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
     // The rows hang: their ground reaches past the line their words stand on.
     <div ref={scroll} data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto scroll-gutter-ground">
       <div data-reading-column="" className={COLUMN.body}>
-        {hasTurns ? <TurnWordsScope>
+        {hasTurns ? <TurnWordsScope><NewsList deps={[turns, checklist]}>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="tab"
             focusedTurn={focusedTurn} opening={{ asked, onShown, kept: place?.unfolded, onFolds }} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-        </TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
+        </NewsList></TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
           : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
         {failure && <ReadFailure error={failure} retry={retry} />}
       </div>

@@ -1,6 +1,6 @@
 import { resumeStatus } from './control/auto-resume.js';
 import { policyKey, modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
-import { savedLanguage } from './receiver/person-state.js';
+import { createPersonSettings, savedLanguage, sdkSettings } from './receiver/person-state.js';
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
@@ -12,7 +12,7 @@ import { bundleCommands, operateProblem } from './automations/bundle-commands.js
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
-import type { DeliverableOverviewTurn } from '@alpacawork/contract';
+import type { DeliverableOverviewTurn, PersonalSettingsResponse } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
@@ -84,6 +84,8 @@ export interface Context {
   agentInspection?: import('./agents/availability.js').InspectionEnvironment;
   automationLanguage?: () => UiLocale;
   installBuiltins?: () => void;
+  /** Every change to the person's settings: saves them, then lets what depends on them follow. */
+  saveSettings?: (choices: Record<string, unknown>, expectedRevision: string | null) => Promise<PersonalSettingsResponse>;
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
   hookOrigin?: string;
@@ -701,6 +703,16 @@ export const taskCommands = {
         operateProblem(error);
       }
     },
+  },
+  'sdk/settings/get': {
+    run: (root, _input, context) => {
+      authorizeRead(root, context, { name: 'settings.read' }, null);
+      return sdkSettings(createPersonSettings(root).values());
+    },
+  },
+  'sdk/settings/set': {
+    act: () => ({ action: { name: 'settings.set' }, task: null }),
+    run: async (_root, input, context) => ({ ...sdkSettings((await context.saveSettings!(input, null)).values), preview: false as const }),
   },
   'sdk/run/get': {
     run: (root, input, context) => {

@@ -207,13 +207,7 @@
   "diff": {
     "empty": "(none)",
     "sameAfterDay": "The day began and ended with the same content.",
-    "noFieldChanges": "No field-level diff recorded for this entry.",
-    "codeLines_one": "{{count}} line",
-    "codeLines_other": "{{count}} lines",
-    "showCodeDiff": "Show diff",
-    "hideCodeDiff": "Hide diff",
-    "showCode": "Show code",
-    "hideCode": "Hide code"
+    "noFieldChanges": "No field-level diff recorded for this entry."
   },
   "restore": {
     "titleUndo": "Undo this change",

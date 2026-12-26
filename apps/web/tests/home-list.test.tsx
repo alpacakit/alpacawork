@@ -164,6 +164,24 @@ test("a start is told once the task stands in progress, not while its row is sti
   expect(pill()).toContain(i18n.t("tree:home.started", { title: "Margins" }));
 });
 
+test("a notice the opened list has shown does not come back to the folded heading", () => {
+  stillScreen();
+  nothingInSight();
+  converse();
+  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "m1" } });
+  const list = (...tasks: ReturnType<typeof dto>[]) => <TestWorkspace data={screenData(tree({ tasks,
+    home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))) }))}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  const { container, rerender } = render(list(dto({ id: "T1" })));
+  const toggle = () => fireEvent.click(container.querySelector("[data-inbox-doing-toggle]")!);
+  toggle();
+  act(() => converse(new Date().toISOString()));
+  rerender(list(dto({ id: "T1" }), dto({ id: "T2", title: "Margins", log: [chat] })));
+  expect(heading(container, "doing")).toContain("Margins");
+  toggle();
+  toggle();
+  expect(heading(container, "doing")).not.toContain("Margins");
+});
+
 test("a task whose agent was at work is lit once as it comes to wait; one already waiting, or back without starting, is not", () => {
   vi.useFakeTimers();
   onTestFinished(() => { vi.useRealTimers(); });
@@ -238,19 +256,23 @@ test("a new chat task is asked for while its message is at work, then says the s
   };
   const { container, rerender } = render(list());
   const said = () => container.querySelector('[data-row="T2"] [data-row-status]')?.textContent;
+  const toggle = () => fireEvent.click(container.querySelector("[data-inbox-doing-toggle]")!);
+  const words = [["queued", "tree:status.queued"], [null, "tree:status.queued"], ["unclear", "tree:status.unclear"]] as const;
+  // Folded as it comes, the heading says it.
+  toggle();
   act(() => converse(sent));
   rerender(list("queued"));
-  expect(said()).toBe(i18n.t("tree:status.requesting"));
+  expect(heading(container, "doing")).toContain(i18n.t("tree:status.requesting"));
   act(() => converse(sent, "succeeded"));
-  for (const status of ["queued", null, "unclear"] as const) {
+  for (const [status, word] of words) {
     rerender(list(status));
-    const word = said();
-    expect(word).toBe(i18n.t(status === "unclear" ? "tree:status.unclear" : "tree:status.queued"));
-    const toggle = container.querySelector("[data-inbox-doing-toggle]")!;
-    expect(heading(container, "doing")).not.toContain(word);
-    fireEvent.click(toggle);
-    expect(heading(container, "doing")).toContain(word);
-    fireEvent.click(toggle);
+    expect(heading(container, "doing")).toContain(i18n.t(word));
+  }
+  // Opened, its row says the same.
+  toggle();
+  for (const [status, word] of words) {
+    rerender(list(status));
+    expect(said()).toBe(i18n.t(word));
   }
 });
 
@@ -553,7 +575,7 @@ test("a row crossing to another section of Others moves there, and the headings 
   rerender(<TestWorkspace data={data("held")}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(moved).toContain("section:held");
   // The row would be cut away on its way into the other section: it fades where it stood (a picture of it) instead.
-  expect(document.querySelector('[data-inbox-other-sections] > li[data-row="T1"]')).not.toBeNull();
+  expect(document.querySelector('[data-inbox-other-sections] > [data-motion-gone] > li[data-row="T1"]')).not.toBeNull();
 });
 
 test("In progress shows its first five rows and folds the rest behind their count and how many are overdue; a task selected there opens them, a reorder does not", () => {

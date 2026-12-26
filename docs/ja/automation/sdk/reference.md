@@ -4,11 +4,11 @@
 
 ## 公開するシンボル
 
-公開する値（クラス・関数）は次の 3 つです。各名前空間（`Tasks`・`Runs`・`Coordinator`・`Automations`・`AutomationRuns`）や入出力・イベント・エラーの型はパッケージの型宣言ファイル（`dist/index.d.ts`）から `import type` できます。
+公開する値（クラス・関数）は次の 3 つです。各名前空間（`Tasks`・`Runs`・`Coordinator`・`Settings`・`Automations`・`AutomationRuns`）や入出力・イベント・エラーの型はパッケージの型宣言ファイル（`dist/index.d.ts`）から `import type` できます。
 
 | シンボル | 種類 | 役割 |
 | --- | --- | --- |
-| `AlpacaworkClient` | クラス | サーバーのオリジンを指定してタスク・Run・コーディネーター・自動化を操作する |
+| `AlpacaworkClient` | クラス | サーバーのオリジンを指定してタスク・Run・コーディネーター・設定・自動化を操作する |
 | `sendHook` | 関数 | 発行済みの受信 URL へ JSON を送信する |
 | `AlpacaworkError` | クラス | 呼び出し中の失敗を表すエラー |
 
@@ -44,7 +44,7 @@
 
 ## 呼び出しオプション
 
-各メソッドの末尾の引数で、その呼び出しだけに効く設定を渡せます。入力オブジェクトを取るメソッドでは第 2 引数、入力オブジェクトがない `coordinator.getContext(options?)` では第 1 引数です。読む操作は `RequestOptions`、書く操作は `WriteOptions`、`tasks.wait` と `automations.runs.wait` は `WaitOptions`、`sendHook` は `SendHookOptions` です。
+各メソッドの末尾の引数で、その呼び出しだけに効く設定を渡せます。入力オブジェクトを取るメソッドでは第 2 引数、入力オブジェクトがない `coordinator.getContext(options?)`・`settings.get(options?)` では第 1 引数です。読む操作は `RequestOptions`、書く操作は `WriteOptions`、`tasks.wait` と `automations.runs.wait` は `WaitOptions`、`sendHook` は `SendHookOptions` です。
 
 | 項目 | 型 | 対象 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
@@ -105,6 +105,22 @@ if (ctx.memo !== null) {
 for (const message of ctx.messages) {
   console.log(message.at, message.text);
 }
+```
+
+## 設定の操作（`Settings`）
+
+設定画面の「タイムゾーン」と「表示言語」を読み書きします。ほかの設定は扱いません。
+
+| メソッド | 入力 | 戻り値 |
+| --- | --- | --- |
+| `settings.get(options?)` | なし（第 1 引数が `RequestOptions`） | `{ timezone, language }` |
+| `settings.set(input, options?)` | `{ timezone?, language? }`（省略した項目は変わらない） | 変更後の `{ timezone, language, preview }` |
+
+`timezone` は IANA 名（例 `'Asia/Tokyo'`）、`language` は `'en'`・`'ja'`・`'zh-CN'`・`'es'`・`'pt-BR'` です。それ以外の値は `invalid` になります。変更がどこに反映されるかは [`settings.set`](../reference/context.md#settingsset) にあります。
+
+```ts
+const { timezone } = await aw.settings.get();
+await aw.settings.set({ timezone: 'America/Los_Angeles' });
 ```
 
 ## 自動化の操作
@@ -335,10 +351,10 @@ try {
 
 ### SDK が自動で行う再送
 
-- 書く操作（`tasks.*` の書き込み・`automations.signal`・`automations.runs.stop`・`sendHook`）で結果を確定できない失敗（送信後の切断・時間切れ、HTML や空本文の `503` のように alpacawork の応答形式として解釈できない応答、`retry: 'check'` の応答など）が起きた場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ミリ秒・1,000 ミリ秒待機、1 回の HTTP 試行は最大 30 秒）自動再送します。それでも確定しない場合、または結果未確定の試行の後に拒否応答・リダイレクト（3xx）・`204` が返った場合は `unknown_result` を投げます。
+- 書く操作（`tasks.*` の書き込み・`settings.set`・`automations.signal`・`automations.runs.stop`・`sendHook`）で結果を確定できない失敗（送信後の切断・時間切れ、HTML や空本文の `503` のように alpacawork の応答形式として解釈できない応答、`retry: 'check'` の応答など）が起きた場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ミリ秒・1,000 ミリ秒待機、1 回の HTTP 試行は最大 30 秒）自動再送します。それでも確定しない場合、または結果未確定の試行の後に拒否応答・リダイレクト（3xx）・`204` が返った場合は `unknown_result` を投げます。
 - 書く操作でも、alpacawork が明確に拒否した応答（構造化されたエラー応答で `retry !== 'check'` のもの、および `sendHook` での `408`・`429`）は再送せず、その失敗をすぐ返します。HTTP ステータス番号だけで再送の有無が決まるのではなく、「明確な拒否応答か、結果を確定できない応答か」で分かれます。
 - `tasks.wait` と `automations.runs.wait` は待機中に一時エラー（`temporary`）や 1 回の試行の時間切れが起きた場合、`timeoutMs` の範囲内でポーリングを続けます。
-- そのほかの読む操作（`tasks.get`・`tasks.list`・`runs.get`・`coordinator.getContext`・`automations.list`・`automations.get`・`automations.runs.list`・`automations.runs.get`）は自動再送しません（1 試行あたり最大 30 秒、`timeoutMs` の範囲内）。
+- そのほかの読む操作（`tasks.get`・`tasks.list`・`runs.get`・`coordinator.getContext`・`settings.get`・`automations.list`・`automations.get`・`automations.runs.list`・`automations.runs.get`）は自動再送しません（1 試行あたり最大 30 秒、`timeoutMs` の範囲内）。
 
 ### 呼び出し側が送り直すときの重複防止
 
@@ -350,6 +366,7 @@ OP_ID=ここにerror.opIdを入れる
 alpacawork --server "$SERVER" operation get --op-id "$OP_ID"
 ```
 
+- `settings.set`: 同じ値で呼び直します。
 - `automations.signal`: `key` を指定した場合は同じ `key` と同じ `data`、`key` を省略した場合は同じ `opId` と同じ `data` で送り直します（受付記録の保持期間や照合条件は [重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持) にあります）。保持期間後やリストア後は先に `automations.runs.list` で確認します。
 - `sendHook`: `opId` は使わないため、同じ `url`・`key`・`data` で送り直します（失敗時の `unknown_result` の扱いは [`sendHook(input, options?)`](#sendhookinput-options) にあります）。
 - `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
@@ -366,7 +383,7 @@ SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ�
 
 ## 自動化の中（`context`）との違い
 
-タスク・Run・コーディネーターの操作は、自動化プログラム（`main.ts`）の第 2 引数（[context の操作](../reference/context.md)）と基本の名前と戻り値が共通ですが、次の点が異なります。
+タスク・Run・コーディネーター・設定の操作は、自動化プログラム（`main.ts`）の第 2 引数（[context の操作](../reference/context.md)）と基本の名前と戻り値が共通ですが、次の点が異なります。
 
 | 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
 | --- | --- | --- |

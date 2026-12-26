@@ -596,7 +596,7 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
 });
 
 test('tasks.wait returns immediately when not waiting on AI, resolves on transition, times out, and honors abortSignal & phase cap', async t => {
-  const { flow, createProject, createAutomation, openRun, openPreview } = await setupWorkspace(t);
+  const { flow, createProject, createAutomation, openRun, openPreview, saveSettings } = await setupWorkspace(t);
   const projectA = await createProject('Wait A');
   const config = scheduleConfig();
   const auto = createAutomation(projectA.id, 'Waiter', config);
@@ -686,7 +686,7 @@ export async function run(_event, context) {
     hold: () => () => {},
     remainingMs: () => Math.max(0, runPhaseDeadlineAt - Date.now()),
   };
-  const workerOperate = createBundleOperator(flow.root, ctx, { clock: workerClock });
+  const workerOperate = createBundleOperator(flow.root, ctx, { saveSettings, clock: workerClock });
   const completion = await runAutomationBundle({
     entry: join(bundleDir, 'main.mjs'),
     cwd: bundleDir,
@@ -862,7 +862,7 @@ test('Spec 3.3: previewing a global automation as a task Run scopes automation.g
 });
 
 test('parent boundary owns deadline, 5s margin after paused clock, <5s immediate read/timeout, automation stop -> aborted, and committed write on cancel', async t => {
-  const { flow, createProject, createAutomation, openRun } = await setupWorkspace(t);
+  const { flow, createProject, createAutomation, openRun, saveSettings } = await setupWorkspace(t);
   const projectA = await createProject('Deadline A');
   const config = scheduleConfig();
   const auto = createAutomation(projectA.id, 'Deadline owner', config);
@@ -884,7 +884,7 @@ test('parent boundary owns deadline, 5s margin after paused clock, <5s immediate
       return remaining;
     },
   };
-  const pausedOperate = createBundleOperator(flow.root, ctx, { clock: pausedClock });
+  const pausedOperate = createBundleOperator(flow.root, ctx, { saveSettings, clock: pausedClock });
   const pauseStart = Date.now();
   await expectError(() => pausedOperate('run', 'tasks.wait', { taskId: activeTaskId }, signal, 0, { timeoutMs: 30_000 }), 'timeout');
   const pauseElapsed = Date.now() - pauseStart;
@@ -892,7 +892,7 @@ test('parent boundary owns deadline, 5s margin after paused clock, <5s immediate
 
   // Case 3: <5s remaining reads once and returns immediately when not waiting on AI, or times out immediately when waiting on AI
   const shortClock: PhaseClockHandle = { hold: () => () => {}, remainingMs: () => 3_000 };
-  const shortOperate = createBundleOperator(flow.root, ctx, { clock: shortClock });
+  const shortOperate = createBundleOperator(flow.root, ctx, { saveSettings, clock: shortClock });
   const immediate = await shortOperate('run', 'tasks.wait', { taskId: todoTaskId }, signal, 0, { timeoutMs: 30_000 }) as { task: SdkTaskDetail };
   assert.equal(immediate.task.id, todoTaskId);
   assert.equal(immediate.task.waitingFor, null);
@@ -904,7 +904,8 @@ test('parent boundary owns deadline, 5s margin after paused clock, <5s immediate
 
   // Case 5: BundleRuntime.operate (used by automation/operate) rejects tasks.wait without timeoutMs as invalid
   // and enforces the same OperatorDependencies.clock 5-second margin
-  const runtime = new BundleRuntime(flow.root, 'http://127.0.0.1:0', work => Promise.resolve(work()));
+  const runtime = new BundleRuntime(flow.root, 'http://127.0.0.1:0', work => Promise.resolve(work()),
+    { saveSettings });
   const attemptId = randomUUID();
   const runtimeStop = new AbortController();
   (runtime as unknown as {

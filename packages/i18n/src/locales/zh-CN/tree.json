@@ -152,7 +152,7 @@
       "depth": "层级上限",
       "failed": "失败",
       "limit": "已达上限",
-      "noProfile": "未配置负责的 AI",
+      "noProfile": "未配置智能体",
       "notResumable": "无法继续",
       "refused": "被拒绝",
       "responsibleUnavailable": "无法启动",

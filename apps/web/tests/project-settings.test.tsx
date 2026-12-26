@@ -362,23 +362,6 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   expect(JSON.parse(String((fieldSet[1] as RequestInit).body))).not.toHaveProperty("title");
 });
 
-test("a project opened from Settings' Projects goes back to that list with Back; × closes both; opened on its own it has no Back", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => refusal(404));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsHost /></TestWorkspace>);
-  act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
-  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
-  expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
-  fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-  await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
-  act(() => useDialogStore.getState().openProject(PROJECT_TASK));
-  await screen.findByRole("button", { name: "Close" });
-  expect(document.querySelector("[data-dialog-back]")).toBeNull();
-});
-
 test("Settings' Projects stay under the opened project's head until it is read, and it can be closed meanwhile", async () => {
   let answerView = () => {};
   const read = new Promise<void>(resolve => { answerView = resolve; });

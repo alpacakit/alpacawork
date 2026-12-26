@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SNIPPET_MARK } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { OpenedPlace } from "@/components/ui/opened-place";
@@ -42,7 +42,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { t: setup } = useTranslation("setup");
   const coarsePointer = useCoarsePointer();
   const updateMarked = useUpdateMarked();
-  const setTab = useDialogStore(state => state.rememberSettingsTab);
+  const setTab = useDialogStore(state => state.showSettingsTab);
   // The app guide is meant to be read at a computer.
   const availableTabs = SETTINGS_TABS.filter(value => value !== "apps" || !coarsePointer);
   const tab = availableTabs.includes(requestedTab) ? requestedTab : SETTINGS_TABS[0];
@@ -62,12 +62,6 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   };
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const tabsMore = useScrollMore(list);
-  const body = useRef<HTMLDivElement>(null);
-  // Each page starts at its top; what it was opened at is gone to after that (useOpeningState).
-  const goOn = () => {
-    if (body.current) body.current.scrollTop = 0;
-    setShown(tab);
-  };
   useEffect(() => {
     const active = list?.querySelector('[data-state="active"]');
     if (!list || !active) return;
@@ -112,7 +106,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <TabsContent value="general" forceMount hidden={shown !== "general"}>
         {pages.general}
       </TabsContent>
-      <OpenedPlace id={tab} within="settings" onShown={goOn}>
+      <OpenedPlace id={tab} within="settings" onShown={() => setShown(tab)}>
         {!showsServerDraft(tab) && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
       </OpenedPlace>
   </>;
@@ -124,7 +118,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         navigation.leave(() => setTab(destination), destination);
       }}>
       <SettingsBar>{tabList}</SettingsBar>
-      <SettingsBody ref={body} description={writingSnippet ? undefined : description[shown]} examples={!writingSnippet} page={shown}>
+      <SettingsBody description={writingSnippet ? undefined : description[shown]} examples={!writingSnippet} page={shown}>
         {panels}
       </SettingsBody>
       {showsServerDraft(shown) && <ServerDraftFooter />}

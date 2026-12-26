@@ -84,7 +84,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     return c.json({ unread: readForScreen(c.req.raw, db => hasUnreadBefore(db, input, placesOf)) }, 200, headers);
   });
   api.get(`${prefix}/:seq`, c => {
-    const result = readForScreen(c.req.raw, (db, caller) => readChangeHistory(db,
+    const result = readForScreen(c.req.raw, (db, caller) => readChangeHistory(db, options.root,
       parseInput(sequence, c.req.param('seq')), scope => canReadHistoryScope(db, caller, scope)));
     return c.json(result, 200, headers);
   });
@@ -98,7 +98,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
   api.post(`${prefix}/restore-plan`, async c => {
     readForScreen(c.req.raw, () => undefined);
     const input = parseInput(historyRestoreInputSchema, await options.readJson(c.req.raw));
-    const result = readForScreen(c.req.raw, db => planChangeRestore(db, input));
+    const result = readForScreen(c.req.raw, db => planChangeRestore(db, options.root, input));
     return c.json(result, 200, headers);
   });
   api.post(`${prefix}/restore`, async c => {
@@ -111,7 +111,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
         const receipt = await store.writeOperationAsync({
           opId, operation: 'change-history.restore', fingerprint: operationFingerprint(input),
         }, () => withControlTransaction(options.root, store.connection, tx => ({
-          status: 200, body: applyChangeRestore(tx, input, options.callerIn(store.connection, c.req.raw)),
+          status: 200, body: applyChangeRestore(tx, options.root, input, options.callerIn(store.connection, c.req.raw)),
         })), () => {
           authorizeScreen(store.connection, options.callerIn(store.connection, c.req.raw));
         });

@@ -45,6 +45,7 @@ async function readHookDelivery(req: IncomingMessage) {
 }
 
 type HookAdmission = {
+  root: string;
   read: <T>(work: (db: DatabaseSync) => T) => T;
   write: <T>(work: (db: DatabaseSync) => T) => Promise<T>;
   admit: () => void;
@@ -81,7 +82,7 @@ export async function handleHook(req: IncomingMessage, res: ServerResponse, path
 
     const receipt = await admission.write(db => {
       admission.admit();
-      return receiveHook(db, token, delivery, admission.generation(), new Date());
+      return receiveHook(db, admission.root, token, delivery, admission.generation(), new Date());
     });
     if (!receipt) res.writeHead(AUTOMATION_HOOK_STATUS.disabled, hookHeaders).end();
     else {

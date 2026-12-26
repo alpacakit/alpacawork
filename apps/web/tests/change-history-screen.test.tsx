@@ -1,5 +1,6 @@
 import type { HistoryDetail, HistoryEntry, HistoryList, HistoryRestorePlan } from "@alpacawork/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
@@ -9,6 +10,8 @@ import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-st
 import { formatClock } from "../src/domain/time";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
+import { groupEntriesByDay } from "../src/features/change-history/grouping";
 import { ChangeGroupSettings } from "../src/features/change-history/ChangeGroupSettings";
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
@@ -216,6 +219,22 @@ describe("ChangeHistoryFace screen behavior", () => {
     openChange(105);
     await waitFor(() => expect(document.querySelector('[data-change-restore-undo="105"]')).toBeTruthy());
     expect(document.querySelector("[data-change-restore-point]")).toBeNull();
+  });
+
+  test("a line coming in above leaves the lines there as they were, not drawn anew", () => {
+    const entry = (seq: number): HistoryEntry => ({ ...sampleEntries[0]!, seq, minor: false });
+    const list = (seqs: number[]) => {
+      const entries = seqs.map(entry);
+      const listQuery = { entries, data: { pages: [] }, isPending: false, isError: false, hasNextPage: false,
+        isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: vi.fn(), refetch: vi.fn() } as unknown as ComponentProps<typeof ChangeHistoryList>["listQuery"];
+      return <TestWorkspace data={makeWorkspace()}><ChangeHistoryList listQuery={listQuery} dayGroups={groupEntriesByDay(entries)} openSeq={null}
+        onOpen={() => {}} onOpenView={() => {}} narrowed={false} empty={{ title: "none" }} /></TestWorkspace>;
+    };
+    const { rerender } = render(list([2, 1]));
+    const there = document.querySelector('[data-change-line="1"]');
+    expect(there).toBeTruthy();
+    rerender(list([3, 2, 1]));
+    expect(document.querySelector('[data-change-line="1"]')).toBe(there);
   });
 
   test("an opened day stands while a new change is read, and says when one cannot be", async () => {
@@ -431,6 +450,75 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.change(field, { target: { value: "*.log\ncache/" } });
     settings.unmount();
     await waitFor(() => expect(written.at(-1)).toEqual(["set", { rules: "*.log\ncache/", expectedRevision: 5 }]));
+  });
+
+  test("EntryFiles shows withheld secret and size notices inside UnifiedFileDiff without exposing content or prose toggle", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse({
+        files: [
+          { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" },
+          { path: "/w/dump.bin", name: "dump.bin", before: null, after: null, withheld: "size" },
+        ],
+        more: 0,
+        excluded: 0,
+        times: [],
+        unread: null,
+      }),
+    );
+    const { container } = render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={sampleEntries[0]!} group={undefined} /></TestWorkspace>);
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(2));
+    expect(container.textContent).toContain("It holds secrets, so its content is not shown or kept");
+    expect(container.textContent).toContain("Too large or not text, so its content is not shown");
+    expect(container.querySelector('[data-diff-header] [role="group"]')).toBeNull();
+  });
+
+  test("EntryFiles keeps a collapsed file closed when watched files update or reorder", async () => {
+    type TestHistoryFile = {
+      path: string;
+      name: string;
+      before: string | null;
+      after: string | null;
+      withheld?: "secret" | "size";
+    };
+    let payload: {
+      files: TestHistoryFile[];
+      more: number;
+      excluded: number;
+      times: [];
+      unread: null;
+    } = {
+      files: [
+        { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" },
+        { path: "/w/SKILL.md", name: "SKILL.md", before: "old\n", after: "new\n" },
+      ],
+      more: 0,
+      excluded: 0,
+      times: [],
+      unread: null,
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(payload));
+    const entry = sampleEntries[0]!;
+    const { container } = render(
+      <TestWorkspace data={makeWorkspace()}><EntryFiles entry={entry} group={1} /></TestWorkspace>,
+    );
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(2));
+    const envHead = () => container.querySelector<HTMLButtonElement>('[data-diff-section="/w/.env"] > button[data-diff-file-head]');
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(envHead()!);
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("false");
+
+    // Simulate a live watched update inserting a new file before .env and editing SKILL.md.
+    payload = {
+      ...payload,
+      files: [
+        { path: "/w/A_FIRST.md", name: "A_FIRST.md", before: null, after: "# Added\n" },
+        { path: "/w/.env", name: ".env", before: null, after: null, withheld: "secret" as const },
+        { path: "/w/SKILL.md", name: "SKILL.md", before: "old\n", after: "newer\n" },
+      ],
+    };
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(3));
+    expect(envHead()?.getAttribute("aria-expanded")).toBe("false");
   });
 
   test("rules typed are kept until they are saved: over someone else's save, over one's own still being made, and after a failure", async () => {
@@ -1185,11 +1273,11 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(restoreLimitsRow?.querySelector("ins")?.textContent).toBe("1");
     expect(document.querySelector("[data-restore-live-note]")?.textContent).toContain("Version 1");
 
-    // Code diff starts collapsed with a concise summary and expands into DiffBlock on click.
-    expect(document.querySelector("[data-change-code-diff]")).toBeNull();
-    fireEvent.click(document.querySelector("[data-change-code-toggle]")!);
-    await waitFor(() => expect(document.querySelector("[data-change-code-diff]")).toBeTruthy());
-    expect(document.querySelector("[data-change-code-diff]")?.textContent).toContain("const hour = 10;");
+    // Code diff starts collapsed with a concise summary and expands into UnifiedFileDiff on click.
+    expect(document.querySelector('[data-change-diff-row="code"] [data-unified-diff]')).toBeNull();
+    fireEvent.click(document.querySelector('[data-change-diff-row="code"] [data-diff-collapse]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-diff-row="code"] [data-unified-diff]')).toBeTruthy());
+    expect(document.querySelector('[data-change-diff-row="code"] [data-unified-diff]')?.textContent).toContain("const hour = 10;");
 
     // Close drawer and open point restore where ready item starts unchecked.
     fireEvent.click(document.querySelector("[data-change-restore-drawer] footer button")!);

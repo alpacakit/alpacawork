@@ -17,7 +17,7 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
 }) {
   const { t } = useTranslation("automations");
   const about = useId();
-  return <li data-automation-row={automation.id} aria-current={active || undefined}
+  return <li data-automation-row={automation.id} data-motion-key={automation.id} data-motion-row="" aria-current={active || undefined}
     className={cn(LIST_ROW, "flex items-center gap-2 py-1.5 before:hidden hover:bg-hover aria-[current=true]:bg-tint")}>
     <div className="min-w-0 flex-1">
       <button type="button" aria-describedby={about} onClick={onOpen} title={automation.name}
@@ -34,7 +34,7 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
 export function RunLine({ run, name, active, onOpen }: { run: Run; name?: string; active?: boolean; onOpen: () => void }) {
   const { t, i18n } = useTranslation("automations");
   const about = useId(), words = runWords(t, run);
-  return <li data-automation-run={`${run.automationId}:${run.number}`} aria-current={active || undefined}
+  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`} aria-current={active || undefined}
     className={cn(LIST_ROW, "flex min-h-7 items-center gap-2 py-1 before:hidden hover:bg-hover narrow:min-h-11 aria-[current=true]:bg-tint")}>
     <RunMark run={run} />
     <div className="min-w-0 flex-1">
