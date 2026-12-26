@@ -80,9 +80,8 @@
     "coordinator": "协调员",
     "run": "智能体",
     "automation": "自动化",
-    "system": "alpacawork 本体",
-    "deploy": "alpacawork 更新",
-    "more": "另有 {{others}} 方"
+    "more": "另有 {{others}} 方",
+    "moreChanged": "另有{{others}}个来源也做了更改"
   },
   "actor": {
     "unknown": "未知来源",
@@ -90,7 +89,7 @@
     "run": "智能体",
     "coordinator": "协调员",
     "automation": "自动化",
-    "system": "alpacawork 本体",
+    "system": "应用（自动）",
     "deploy": "alpacawork 更新"
   },
   "day": {
@@ -158,17 +157,18 @@
     "affected": "影响范围",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
     "reason": "变更原因",
-    "systemReason": "系统已更新此设置",
+    "systemReason": "应用自动进行了更改",
     "systemReasons": {
-      "seed_model_recommendations": "已添加推荐的模型设置",
-      "consecutive_failures": "因连续运行失败而停止",
-      "program_contract_changed": "因自动化运行规范变更而停止",
+      "seed_model_recommendations": "应用自带推荐设置",
+      "consecutive_failures": "连续运行失败",
+      "program_contract_changed": "自动化运行规范已变更",
       "program_disabled": "自动化程序请求停止",
-      "ai_unavailable": "因 AI 不可用而停止",
-      "builtin_install": "已添加内置自动化",
-      "builtin_update": "已将内置自动化更新到新版本",
-      "builtin_enable": "已启用内置自动化",
-      "auto_apply_edit": "按免确认设置自动切换"
+      "ai_unavailable": "AI 不可用",
+      "builtin_install": "应用自带的自动化",
+      "builtin_update": "应用更新更改了默认内容",
+      "builtin_language": "显示语言已切换",
+      "builtin_enable": "默认启用的自动化",
+      "auto_apply_edit": "已设置为新版本免确认生效"
     },
     "reasonEmpty": "无记录",
     "reasonRestricted": "由于访问权限限制，无法显示变更原因",
@@ -323,7 +323,8 @@
       "created": "创建者",
       "updated": "更新者",
       "removed": "删除者",
-      "changed": "变更者"
+      "changed": "变更者",
+      "reason": "原因"
     },
     "globalPolicy": "全局",
     "thing": {

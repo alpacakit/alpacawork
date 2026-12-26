@@ -80,9 +80,8 @@
     "coordinator": "o coordenador",
     "run": "um agente",
     "automation": "uma automação",
-    "system": "alpacawork (o app)",
-    "deploy": "uma atualização do alpacawork",
-    "more": "mais {{others}}"
+    "more": "mais {{others}}",
+    "moreChanged": "+{{others}} também alteraram"
   },
   "actor": {
     "unknown": "Origem desconhecida",
@@ -90,7 +89,7 @@
     "run": "Agente",
     "coordinator": "Coordenador",
     "automation": "Automação",
-    "system": "alpacawork (o app)",
+    "system": "O app (automático)",
     "deploy": "Atualização do alpacawork"
   },
   "day": {
@@ -170,17 +169,18 @@
     "relatedTitle_many": "{{count}} registros relacionados na mesma tarefa",
     "relatedTitle_other": "{{count}} registros relacionados na mesma tarefa",
     "reason": "Motivo da alteração",
-    "systemReason": "O sistema atualizou esta configuração",
+    "systemReason": "O app alterou automaticamente",
     "systemReasons": {
-      "seed_model_recommendations": "As configurações de modelos recomendadas foram adicionadas",
-      "consecutive_failures": "Desativada após falhas consecutivas de execução",
-      "program_contract_changed": "Desativada porque o contrato da automação mudou",
+      "seed_model_recommendations": "O app inclui configurações recomendadas",
+      "consecutive_failures": "As execuções falharam várias vezes seguidas",
+      "program_contract_changed": "O contrato da automação mudou",
       "program_disabled": "O programa de automação pediu para parar",
-      "ai_unavailable": "Desativada porque a IA estava indisponível",
-      "builtin_install": "Uma automação integrada foi adicionada",
-      "builtin_update": "Uma automação integrada foi atualizada para uma nova versão",
-      "builtin_enable": "Uma automação integrada foi ativada",
-      "auto_apply_edit": "Aplicada automaticamente sem revisão"
+      "ai_unavailable": "A IA estava indisponível",
+      "builtin_install": "Vem incluída no app",
+      "builtin_update": "Uma atualização do app mudou o conteúdo padrão",
+      "builtin_language": "O idioma de exibição mudou",
+      "builtin_enable": "Vem ativada por padrão",
+      "auto_apply_edit": "Novas versões são aplicadas sem revisão"
     },
     "reasonEmpty": "Não registrado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
@@ -363,7 +363,8 @@
       "created": "Criado por",
       "updated": "Atualizado por",
       "removed": "Removido por",
-      "changed": "Alterado por"
+      "changed": "Alterado por",
+      "reason": "Motivo"
     },
     "globalPolicy": "Global",
     "thing": {

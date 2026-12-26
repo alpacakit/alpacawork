@@ -80,9 +80,8 @@
     "coordinator": "コーディネーター",
     "run": "エージェント",
     "automation": "自動化",
-    "system": "alpacawork 本体",
-    "deploy": "alpacawork のアップデート",
-    "more": "ほか{{others}}名"
+    "more": "ほか{{others}}名",
+    "moreChanged": "ほか{{others}}名も変更"
   },
   "actor": {
     "unknown": "不明な変更元",
@@ -90,7 +89,7 @@
     "run": "エージェント",
     "coordinator": "コーディネーター",
     "automation": "自動化",
-    "system": "alpacawork 本体",
+    "system": "アプリ（自動）",
     "deploy": "alpacawork のアップデート"
   },
   "day": {
@@ -158,17 +157,18 @@
     "affected": "影響先",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
     "reason": "変更理由",
-    "systemReason": "システムが設定を更新しました",
+    "systemReason": "アプリが自動で変更したため",
     "systemReasons": {
-      "seed_model_recommendations": "おすすめのモデル設定を追加しました",
-      "consecutive_failures": "実行が連続で失敗したため停止",
-      "program_contract_changed": "自動化の実行仕様が変わったため停止",
-      "program_disabled": "自動化プログラムが停止を指定",
-      "ai_unavailable": "AI を利用できないため停止",
-      "builtin_install": "標準の自動化を追加",
-      "builtin_update": "標準の自動化を新版に更新",
-      "builtin_enable": "標準の自動化を有効化",
-      "auto_apply_edit": "確認なしの設定により自動で切り替え"
+      "seed_model_recommendations": "おすすめの設定が標準で入るため",
+      "consecutive_failures": "実行が続けて失敗したため",
+      "program_contract_changed": "自動化の実行仕様が変わったため",
+      "program_disabled": "自動化のプログラムが停止を指定したため",
+      "ai_unavailable": "AI を利用できないため",
+      "builtin_install": "標準で付いてくる自動化のため",
+      "builtin_update": "アプリのアップデートで標準の内容が変わったため",
+      "builtin_language": "表示言語が切り替わったため",
+      "builtin_enable": "標準で有効になる自動化のため",
+      "auto_apply_edit": "新しい版を確認なしで使う設定のため"
     },
     "reasonEmpty": "記録なし",
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
@@ -323,7 +323,8 @@
       "created": "作成元",
       "updated": "更新元",
       "removed": "削除元",
-      "changed": "変更元"
+      "changed": "変更元",
+      "reason": "理由"
     },
     "globalPolicy": "グローバル",
     "thing": {

@@ -80,9 +80,8 @@
     "coordinator": "el coordinador",
     "run": "un agente",
     "automation": "una automatización",
-    "system": "alpacawork (la app)",
-    "deploy": "una actualización de alpacawork",
-    "more": "+{{others}} más"
+    "more": "+{{others}} más",
+    "moreChanged": "+{{others}} más lo cambiaron"
   },
   "actor": {
     "unknown": "Origen desconocido",
@@ -90,7 +89,7 @@
     "run": "Agente",
     "coordinator": "Coordinador",
     "automation": "Automatización",
-    "system": "alpacawork (la app)",
+    "system": "La app (automático)",
     "deploy": "Actualización de alpacawork"
   },
   "day": {
@@ -170,17 +169,18 @@
     "relatedTitle_many": "{{count}} entradas relacionadas en la misma tarea",
     "relatedTitle_other": "{{count}} entradas relacionadas en la misma tarea",
     "reason": "Motivo del cambio",
-    "systemReason": "El sistema actualizó esta configuración",
+    "systemReason": "La app lo cambió automáticamente",
     "systemReasons": {
-      "seed_model_recommendations": "Se añadió la configuración de modelos recomendada",
-      "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
-      "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
+      "seed_model_recommendations": "La app incluye ajustes recomendados",
+      "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
+      "program_contract_changed": "Cambió el contrato de automatización",
       "program_disabled": "El programa de automatización solicitó detenerse",
-      "ai_unavailable": "Se detuvo porque la IA no estaba disponible",
-      "builtin_install": "Se añadió una automatización integrada",
-      "builtin_update": "Se actualizó una automatización integrada a una nueva versión",
-      "builtin_enable": "Se activó una automatización integrada",
-      "auto_apply_edit": "Se aplicó automáticamente sin revisión"
+      "ai_unavailable": "La IA no estaba disponible",
+      "builtin_install": "Viene incluida en la app",
+      "builtin_update": "Una actualización de la app cambió el contenido predeterminado",
+      "builtin_language": "Cambió el idioma de la interfaz",
+      "builtin_enable": "Está activada de forma predeterminada",
+      "auto_apply_edit": "Las versiones nuevas se aplican sin revisión"
     },
     "reasonEmpty": "Sin registrar",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
@@ -363,7 +363,8 @@
       "created": "Creado por",
       "updated": "Actualizado por",
       "removed": "Eliminado por",
-      "changed": "Cambiado por"
+      "changed": "Cambiado por",
+      "reason": "Motivo"
     },
     "globalPolicy": "Global",
     "thing": {

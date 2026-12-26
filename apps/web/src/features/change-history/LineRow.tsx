@@ -9,7 +9,7 @@ import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { useProjectNames } from "./data";
-import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, type LineEffect, type LineMaker, type ListedFor } from "./format";
+import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitForm, isUnread, type HistoryLine } from "./grouping";
 
 const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered", plain: "text-muted" };
@@ -23,7 +23,8 @@ const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordina
 export function Maker({ maker, linked = false, brief = false }: { maker: LineMaker; linked?: boolean; brief?: boolean }) {
   const { t } = useTranslation("changes");
   const icon = maker.by === "automation" ? "play" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
-  const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title : formatActor(maker.id, t, "maker");
+  const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title
+    : maker.by === "app" ? reasonText(t, { source: "system", text: maker.why }) : formatActor(maker.id, t, "maker");
   const said = <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
     {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
@@ -38,11 +39,11 @@ export function TaskLink({ task, children }: { task: string; children: ReactNode
 }
 
 /** How many more changed a line's thing, beside the name of the one who did what it says. An automation among them shows its figure. */
-function OtherMakers({ makers }: { makers: readonly LineMaker[] }) {
+function OtherMakers({ makers, afterReason }: { makers: readonly LineMaker[]; afterReason: boolean }) {
   const { t } = useTranslation("changes");
   return <span data-change-others className="flex flex-none items-baseline gap-1">
     {makers.some(({ by }) => by === "automation") && <Icon name="play" className="size-3 flex-none self-center" />}
-    {t("maker.more", { others: makers.length })}
+    {t(afterReason ? "maker.moreChanged" : "maker.more", { others: makers.length })}
   </span>;
 }
 
@@ -57,13 +58,13 @@ export function Deed({ line, changing, className }: { line: HistoryLine; changin
   return <span data-change-effect className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
 }
 
-/** What the makers named after it did, wherever a change says who made it. */
-export function FromLabel({ did }: { did: LineEffect["from"] }) {
+/** What the makers named after it did, wherever a change says who made it, or that a reason follows. */
+export function FromLabel({ did }: { did: LineEffect["from"] | "reason" }) {
   const { t } = useTranslation("changes");
   return <span data-change-from className="flex-none text-soft">{t(`line.from.${did}`)}</span>;
 }
 
-/** Who made a line's changes: the one who did what it says, after a label that says so, and how many more. */
+/** Who made a line's changes: the one who did what it says, or why alpacawork did, after a label that says so, and how many more. */
 export function Makers({ line, changing, linked = false, brief = false, listedFor }: {
   line: HistoryLine;
   changing: boolean;
@@ -75,7 +76,7 @@ export function Makers({ line, changing, linked = false, brief = false, listedFo
 }) {
   const { t } = useTranslation("changes");
   const { doer, others } = madeBy(t, line, changing, listedFor);
-  return <>{doer && <><FromLabel did={lineEffect(t, line, changing).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}{others.length > 0 && <OtherMakers makers={others} />}</>;
+  return <>{doer && <><FromLabel did={doer.by === "app" ? "reason" : lineEffect(t, line, changing).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}{others.length > 0 && <OtherMakers makers={others} afterReason={doer?.by === "app"} />}</>;
 }
 
 const madeBy = (t: TFunction<"changes">, line: HistoryLine, changing: boolean, listedFor: ListedFor) =>

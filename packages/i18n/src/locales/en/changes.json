@@ -80,9 +80,8 @@
     "coordinator": "the coordinator",
     "run": "an agent",
     "automation": "an automation",
-    "system": "alpacawork (the app)",
-    "deploy": "an alpacawork update",
-    "more": "+{{others}} more"
+    "more": "+{{others}} more",
+    "moreChanged": "+{{others}} more changed it"
   },
   "actor": {
     "unknown": "Unknown source",
@@ -90,7 +89,7 @@
     "run": "Agent",
     "coordinator": "Coordinator",
     "automation": "Automation",
-    "system": "alpacawork (the app)",
+    "system": "The app (automatic)",
     "deploy": "alpacawork update"
   },
   "day": {
@@ -164,17 +163,18 @@
     "relatedTitle_one": "{{count}} related entry in the same task",
     "relatedTitle_other": "{{count}} related entries in the same task",
     "reason": "Reason for the change",
-    "systemReason": "The system updated this setting",
+    "systemReason": "The app changed it automatically",
     "systemReasons": {
-      "seed_model_recommendations": "Added the recommended model settings",
-      "consecutive_failures": "Stopped after consecutive run failures",
-      "program_contract_changed": "Stopped because the automation contract changed",
+      "seed_model_recommendations": "Recommended settings come with the app",
+      "consecutive_failures": "Its runs kept failing",
+      "program_contract_changed": "The automation contract changed",
       "program_disabled": "The automation program requested a stop",
-      "ai_unavailable": "Stopped because AI was unavailable",
-      "builtin_install": "Added a built-in automation",
-      "builtin_update": "Updated a built-in automation to a new version",
-      "builtin_enable": "Enabled a built-in automation",
-      "auto_apply_edit": "Applied automatically without review"
+      "ai_unavailable": "AI was unavailable",
+      "builtin_install": "It comes with the app",
+      "builtin_update": "An app update changed the default",
+      "builtin_language": "The display language changed",
+      "builtin_enable": "It is on by default",
+      "auto_apply_edit": "New versions apply without review"
     },
     "reasonEmpty": "Not recorded",
     "reasonRestricted": "Change reason hidden due to access restrictions",
@@ -343,7 +343,8 @@
       "created": "Created by",
       "updated": "Updated by",
       "removed": "Removed by",
-      "changed": "Changed by"
+      "changed": "Changed by",
+      "reason": "Reason"
     },
     "globalPolicy": "Global",
     "thing": {

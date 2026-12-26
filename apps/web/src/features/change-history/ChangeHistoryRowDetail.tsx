@@ -18,6 +18,7 @@ import {
   actionLabel,
   formatEntryClock,
   formatVersionNumber,
+  makerOf,
   reasonText,
   severalMakers,
   tasksUnnamed,
@@ -237,6 +238,8 @@ export function ChangeHistoryRowDetail({
 
   const reason = detail.reason;
   const reasons = [...new Set(details.flatMap(({ reason }) => reason?.status === "recorded" ? [reasonText(t, reason)] : []))];
+  // What alpacawork did by itself is headed by its reason.
+  const headed = reasons.length <= 1 && shown.every((each) => makerOf(each, {})?.by === "app");
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
@@ -304,7 +307,7 @@ export function ChangeHistoryRowDetail({
       ) : <EntryFiles key={entry.seq} entry={entry} group={group} />}
 
       {/* Git entries carry no reason. */}
-      {entry.target.kind !== "git" && (
+      {entry.target.kind !== "git" && !headed && (
         <div data-change-reason={reasons.length > 0 ? "recorded" : reason?.status ?? "missing"}>
           <h3 className="m-0 mb-1 text-xs font-normal text-soft">{t("detail.reason")}</h3>
           {reasons.length > 0 ? <p data-change-reason-text className="m-0 whitespace-pre-wrap wrap-anywhere">{reasons.join("\n")}</p>

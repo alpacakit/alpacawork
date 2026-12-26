@@ -344,16 +344,19 @@ export function resolveDiffValue(
 /** The task or the automation whose changes a list shows, which its lines do not name again. */
 export type ListedFor = { inTask?: string; inAutomation?: string };
 
-/** Who or what made a change: the automation behind its task, or else the task, or else a person or alpacawork itself. */
+/** Who or what made a change: the automation behind its task, or else the task, or else a person. Where alpacawork did it by itself nobody did, so `why` stands for them. */
 export type LineMaker =
   | { by: "automation"; id: string; name: string }
   | { by: "task"; id: string; title: string | null }
+  | { by: "app"; id: null; why: string }
   | { by: "actor"; id: string | null };
 
 /** null where the list names it already. */
-export function makerOf({ madeBy, task, taskTitle, actor }: HistoryMaker, { inTask, inAutomation }: ListedFor): LineMaker | null {
+export function makerOf({ madeBy, task, taskTitle, actor, reason }: HistoryMaker & Partial<Pick<HistoryEntry, "reason">>, { inTask, inAutomation }: ListedFor): LineMaker | null {
   if (task !== null && task === inTask) return null;
   if (madeBy && madeBy.automationId !== inAutomation) return { by: "automation", id: madeBy.automationId, name: madeBy.name };
+  // An update replaces the files of alpacawork's own skills as it does its other defaults, and records no reason with them.
+  if (task === null && (actor === "system" || actor === "deploy")) return { by: "app", id: null, why: actor === "deploy" ? "builtin_update" : reason?.text ?? "" };
   if (task === null) return { by: "actor", id: actor };
   return { by: "task", id: task, title: taskTitle };
 }
@@ -394,7 +397,8 @@ export function formatActor(actor: string | null, t: TFunction<"changes">, as: "
   switch (actor) {
     case null: return t(`${as}.unknown`);
     case "human": return t(`${as}.user`);
-    case "user": case "run": case "coordinator": case "automation": case "deploy": case "system": return t(`${as}.${actor}`);
+    case "user": case "run": case "coordinator": case "automation": return t(`${as}.${actor}`);
+    case "deploy": case "system": return t(`actor.${actor}`);
     default: return actor;
   }
 }
