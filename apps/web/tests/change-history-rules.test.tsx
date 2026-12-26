@@ -8,6 +8,7 @@ import { ApiError } from "../src/data/client";
 import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
 import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
 import type { useChangeHistoryList } from "../src/features/change-history/data";
+import { ChangeTimes } from "../src/features/change-history/EntryFiles";
 import {
   buildCodeDiff,
   historyEntryTitle,
@@ -371,4 +372,18 @@ describe("change history formatting, Git labels, code diffs, and restore effects
       }),
     ).toBe("update");
   });
+});
+
+test("the times of a day's changes name each maker by its title, and none that the opened change names already", () => {
+  const at = new Date(2026, 8, 10, 9).getTime(), minute = 60_000;
+  const named = (entries: HistoryEntry[]) => {
+    cleanup();
+    return [...render(<ChangeTimes entries={entries} times={entries} />).container.querySelectorAll("li")].map((line) => line.textContent);
+  };
+  const task = (seq: number, id: string, title: string) => makeEntry({ seq, at: at + seq * minute, actor: "run", task: id, taskTitle: title });
+  expect(named([task(1, "T4", "Sort results"), task(2, "T4", "Sort results"), task(3, "T5", "Shorten mail")]))
+    .toEqual(["09:0109:02T4 Sort results", "09:03T5 Shorten mail"]);
+  const alone = (seq: number) => makeEntry({ seq, at: at + seq * minute, actor: "system" });
+  expect(named([alone(1)])).toEqual([]);
+  expect(named([alone(1), alone(2)])).toEqual(["09:0109:02"]);
 });

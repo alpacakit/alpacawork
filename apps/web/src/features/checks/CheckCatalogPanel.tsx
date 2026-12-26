@@ -256,7 +256,7 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
       <Button type="button" variant="quiet" size="note" data-check-change-history
         onClick={() => openChangesBeside({ kind: "check", target: full.id })}
         className="hang-start [--touch-room-y:--spacing(2)]">
-        <Icon name="history" className="size-3.5" />
+        <Icon name="changeHistory" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>
       </Button>
     </div>

@@ -38,7 +38,7 @@ export function EntryFiles({ entry, group, times = false }: {
   if (!times && files.length === 0 && more === 0 && excluded === 0) return null;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
-      {times && <ChangeTimes entry={entry} times={query.data.times} />}
+      {times && <ChangeTimes entries={[entry]} times={query.data.times} />}
       {files.length > 0 && <ul className="m-0 list-none p-0">
         {files.map((file) => <li key={file.path}>
           <FileChange file={file} open={chosen[file.path] ?? files.length === 1}
@@ -69,21 +69,38 @@ export function ExcludeButton({ path, holds }: { path: string; holds: "file" | "
 const TimeTask = ({ maker, task }: { maker: LineMaker; task: string }) => maker.by === "automation" ? <Maker maker={maker} />
   : <span className="block truncate">{[task, maker.by === "task" && maker.title].filter(Boolean).join(" ")}</span>;
 
-/** When an entry changed, oldest first, and by whom. */
-export function ChangeTimes({ entry, times }: { entry: HistoryEntry; times: HistoryFiles["times"] }) {
+type Times = readonly HistoryFiles["times"][number][];
+type By = Pick<Times[number], "actor" | "task">;
+const sameMaker = (a: By, b: By) => a.actor === b.actor && a.task === b.task;
+
+/** Whether naming who made each change adds to the one the opened change names: several did, or the name leads to its task. */
+export const makersTell = (times: Times) => times.some((time) => time.task !== null || !sameMaker(time, times[0]!));
+
+/** When the entries changed, oldest first, and by whom: those one maker made in a row share its name. */
+export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry[]; times: Times }) {
   const { t } = useTranslation("changes");
-  const all = times.length > 0 ? times : [entry], [whole, setWhole] = useState(false);
-  // A time names its maker by ID; the entry knows all of them by title.
-  const makerAt = ({ actor, task }: (typeof all)[number]) => makerOf(
-    [entry, ...entry.writers].find((maker) => maker.actor === actor && maker.task === task) ?? { actor, task, taskTitle: null, madeBy: null }, false, {});
+  const all: Times = times.length > 0 ? times : entries, [whole, setWhole] = useState(false);
+  const uncommitted = entries.at(-1)?.action === "uncommitted", named = makersTell(all);
+  if (all.length === 1 && !named && !uncommitted) return null;
+  // A time names its maker by ID; the entries know all of them by title.
+  const makerAt = (time: By) => makerOf(
+    entries.flatMap((entry) => [entry, ...entry.writers]).find((maker) => sameMaker(maker, time)) ?? { ...time, taskTitle: null, madeBy: null }, false, {})!;
+  const turns: Times[number][][] = [];
+  for (const time of whole ? all : all.slice(-TIMES)) {
+    const last = turns.at(-1);
+    if (last && sameMaker(last[0]!, time)) last.push(time); else turns.push([time]);
+  }
   return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
-    {(whole ? all : all.slice(-TIMES)).map((time, index, shown) => <li key={`${time.at}-${index}`} className="flex min-w-0 items-baseline gap-2 py-0.5">
-      <span className="flex-none tabular-nums">{formatEntryClock(time.at)}</span>
-      {time.task ? <Button type="button" variant="ref" data-change-task-link={time.task} className="touch-target min-w-0 [--touch-room-y:--spacing(4)]"
-        onClick={() => useViewStore.getState().openTask(time.task!, { reader: true })}><TimeTask maker={makerAt(time)!} task={time.task} /></Button> : <Maker maker={makerAt(time)!} form="actor" />}
-      {index === shown.length - 1 && entry.action === "uncommitted" && <span className="flex-none">{t("action.uncommitted")}</span>}
-    </li>)}
+    {turns.map((turn, index) => {
+      const [{ task }] = turn as [Times[number]], maker = makerAt(turn[0]!);
+      return <li key={turn[0]!.at} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+        {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
+        {task ? <Button type="button" variant="ref" data-change-task-link={task} className="touch-target max-w-full min-w-0 [--touch-room-y:--spacing(4)]"
+          onClick={() => useViewStore.getState().openTask(task, { reader: true })}><TimeTask maker={maker} task={task} /></Button> : named && <Maker maker={maker} form="actor" />}
+        {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
+      </li>;
+    })}
   </ul>;
 }
 

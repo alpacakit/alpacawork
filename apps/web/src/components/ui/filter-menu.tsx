@@ -20,8 +20,10 @@ export type FilterChoice<K extends string> = {
  * One filter of a list: a button that says what is chosen, as wide as its words, and the choices it opens. `label` stands
  * on the button while nothing is chosen, `title` names the filter over its choices.
  */
-export function FilterMenu<K extends string>({ name: filter, label, title = label, current, choices, active, onChange }: {
+export function FilterMenu<K extends string>({ name: filter, label, title = label, current, choices, active, className, onChange }: {
   name: string; label: string; title?: string; current: K; choices: readonly FilterChoice<K>[]; active: boolean; onChange: (value: K) => void;
+  /** Where the button stands: `flex-initial` lets it give way, its words cut short, in a row that has no more room. */
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const selected = choices.find(choice => choice.value === current);
@@ -31,7 +33,7 @@ export function FilterMenu<K extends string>({ name: filter, label, title = labe
   const showLabel = !active || !!selected?.whole;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <FilterButton aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu" data-filter={filter} className="min-w-0 flex-none"
+      <FilterButton aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu" data-filter={filter} className={cn("min-w-0 flex-none", className)}
         label={showLabel ? label : undefined} value={hasValue ? selected.name : undefined} active={active} />
     </PopoverTrigger>
     <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-filter-menu={filter}

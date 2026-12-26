@@ -313,7 +313,7 @@ test("switching tasks keeps the rail's icons in place without the figures of the
 
   // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only its own figures, the cards of the whole app and the policy of its project.
   refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
-  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["play", "history", "activity", "compass"]));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["play", "changeHistory", "activity", "compass"]));
   vi.restoreAllMocks();
 });
 

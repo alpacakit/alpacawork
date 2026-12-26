@@ -717,8 +717,6 @@ describe("ChangeHistoryFace screen behavior", () => {
         "K18 · Require clean error handling",
       ),
     );
-    // Only the scoped target banner clear button is shown when no extra search/day filter is active.
-    expect(document.querySelector("[data-change-clear-filters]")).toBeNull();
 
     fireEvent.click(document.querySelector("[data-change-clear-target]")!);
     await waitFor(() => expect(document.querySelector("[data-change-target-scope]")).toBeNull());

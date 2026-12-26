@@ -16,7 +16,7 @@ import { analysisHome } from "../src/features/analysis/place";
 import { ANALYSIS_DESK } from "../src/features/inbox/analysis-desk-address";
 import { activateDeskTab, deskModel, moveDeskTab, openDeskTab } from "../src/features/inbox/desk-tabs";
 import { useCloseOnBack } from "../src/lib/close-on-back";
-import { navigate } from "../src/lib/history";
+import { navigate, stepBefore } from "../src/lib/history";
 import { useViewStore } from "../src/state/view-store";
 import { useOpenFromNotification } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
@@ -57,6 +57,28 @@ test("the list, A, then B, then ×: the browser goes to the list's step, so Back
   act(() => closeReaderStep()); await wait(20);
   expect(closed()).toBe(true);
   expect(session._currentIndex).toBe(0);
+});
+
+test("the change history, a change, one from its links, then its list: the browser goes to the list's step, and only over changes it opened", async () => {
+  const session = sessionHistory(), navigation = fakeNavigation();
+  mount(); await wait(5);
+  const show = async (seq?: number) => { act(() => useViewStore.getState().showChanges({ kind: "git", ...seq && { seq } })); await wait(5); };
+  const toList = async () => { act(() => navigate(() => useViewStore.getState().showChanges({ kind: "git" }), { write: { closes: "chSeq" } })); await wait(20); };
+  await show(); await show(3); await show(2);
+  await toList();
+  expect([useViewStore.getState().changes, session._currentIndex]).toEqual([{ kind: "git" }, 1]);
+  // Come straight to a change from another face: the list takes its place, and Back shows that face.
+  act(() => openAnalysis()); await wait(5);
+  await show(3); await toList();
+  expect([useViewStore.getState().changes, session._currentIndex]).toEqual([{ kind: "git" }, 3]);
+  await back();
+  expect(useViewStore.getState().analysis).not.toBeNull();
+  // The same in a tab, whose address holds the change.
+  cleanup();
+  const tab = (view: string) => `/?task=T2&view=${encodeURIComponent(view)}`;
+  for (const view of ["change-list", "change-list?chSeq=3", "change-list?chSeq=2"]) history.pushState(null, "", tab(view));
+  const list = navigation.entries().at(-3)!;
+  expect(stepBefore(new URL(tab("change-list"), location.href), "chSeq")).toBe(list.key);
 });
 
 test("an automation opened over the home stands in the reader's window: × goes back to the step before, the home as it was", async () => {

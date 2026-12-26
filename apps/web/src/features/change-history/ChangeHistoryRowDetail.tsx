@@ -11,7 +11,7 @@ import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
-import { ChangeTimes, EntryFiles, ExcludeButton } from "./EntryFiles";
+import { ChangeTimes, EntryFiles, ExcludeButton, makersTell } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import {
   actionLabel,
@@ -239,8 +239,8 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  // One change says who made it under its title.
-  if (whole) facts.push({ name: t("detail.actor"), value: <ChangeTimes entry={entry} times={shown} /> });
+  // What stands under the title says who made it, but not who made which.
+  if (whole && makersTell(shown)) facts.push({ name: t("detail.actor"), value: <ChangeTimes entries={shown} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),

@@ -157,11 +157,11 @@ export function useTabPresentation(
       case "changes":
       case "app-changes":
         name = t("inbox.view.changes");
-        icon = "history";
+        icon = "changeHistory";
         break;
       case "change-list":
         name = [t("inbox.view.changes"), shown.changes.target].filter(Boolean).join(" · ");
-        icon = "history";
+        icon = "changeHistory";
         break;
       case "app-group":
         name = groupTitle(tc, changeGroups?.find(({ id }) => id === shown.group));

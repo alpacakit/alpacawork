@@ -129,7 +129,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
           onOpen={onOpen} onRequestRestore={requestRestore} scoped={inTask !== undefined || shownAutomation !== undefined} inTask={inTask} onOpenView={onOpenView} shownAutomation={shownAutomation} />
         : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
         : listQuery.isPending ? <RegionSkeleton shape="rows" />
-        : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="history" {...empty} /></div>
+        : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="changeHistory" {...empty} /></div>
         : days()}
       <RestoreDrawer
         request={restore?.request ?? null}

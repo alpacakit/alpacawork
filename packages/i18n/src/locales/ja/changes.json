@@ -81,7 +81,7 @@
     "run": "担当AI",
     "automation": "自動化",
     "deploy": "alpacawork の更新",
-    "more": "ほかの担当 {{others}}"
+    "more": "ほか{{others}}名"
   },
   "actor": {
     "unknown": "不明な担当",
@@ -119,7 +119,6 @@
       "30d": "過去30日"
     },
     "clear": "絞り込みを解除",
-    "clearShort": "検索と日付を解除",
     "scopedTarget": "対象項目で絞り込み中: {{target}}",
     "showAllItems": "すべての項目を表示",
     "groups": "グループ",
@@ -209,10 +208,10 @@
   "restore": {
     "titleUndo": "この変更を戻す",
     "titlePoint": "これより後の変更を戻す",
-    "subtitleUndo": "{{title}}（{{time}}）の変更を取り消します。",
+    "subtitleUndo": "{{title}}（{{time}}）の変更を戻します。",
     "subtitlePoint": "{{title}}（{{time}}）の直後の状態へアプリ設定を戻します。",
     "conflictTitle": "確認中に設定が更新されました",
-    "conflictBody": "最新の状態で復元範囲を再計算しました。内容を確認してから実行してください。",
+    "conflictBody": "最新の状態で戻す範囲を計算し直しました。内容を確認してから実行してください。",
     "applyFailed": "設定を戻せませんでした",
     "writeDisabledTitle": "現在読み取り専用です",
     "writeDisabledBody": "戻す範囲の確認はできますが、設定の反映には書き込み権限が必要です。",
@@ -227,8 +226,8 @@
     "automationSavedOnlyNote": "保存版だけを戻します。稼働版（{{version}}）は変わりません。",
     "effect": {
       "removeTag": "削除",
-      "removeCheck": "作成を取り消すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
-      "removeAutomation": "作成を取り消すため、この自動化は削除されます。作成済みのタスクは残ります。",
+      "removeCheck": "作成する前に戻すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
+      "removeAutomation": "作成する前に戻すため、この自動化は削除されます。作成済みのタスクは残ります。",
       "clearPolicyTag": "方針を空にする",
       "clearPolicy": "方針の本文を空にします。",
       "recreateTag": "再登録",
@@ -237,20 +236,20 @@
     "selectableCount_other": "選択可能 {{count}}件",
     "minorToggle_other": "細かい変更（{{selected}}/{{count}}件を選択）",
     "gitHeading": "Git で確認する変更（参照）",
-    "gitNote": "参照情報のみ表示しています。アプリ設定の復元件数には含まれません。実ファイルは Git で戻してください。",
+    "gitNote": "参照のために表示しています。戻す件数には含まれません。実ファイルは Git で戻してください。",
     "cancel": "キャンセル",
     "submit_other": "{{count}}件の設定を戻す",
     "submitting": "戻しています…",
     "done_other": "{{count}}件の設定を戻しました",
     "status": {
       "changed-later": "後に更新あり",
-      "unsupported": "自動復元不可"
+      "unsupported": "戻せません"
     },
     "statusHint": {
       "changed-later": "より新しい変更があるため対象外にしています。",
-      "unsupported": "削除済みまたは自動復元に対応していないため対象外です。",
+      "unsupported": "削除済みか、アプリから戻せない項目のため対象外です。",
       "liveOnly": "稼働版の切り替えはここから戻せません。自動化を開いて停止や版の切り替えを行ってください。",
-      "removeLiveAutomation": "稼働中の自動化は復元から削除できません。自動化を開いて停止してから削除してください。"
+      "removeLiveAutomation": "稼働中の自動化はここから削除できません。自動化を開いて停止してから削除してください。"
     }
   },
   "git": {

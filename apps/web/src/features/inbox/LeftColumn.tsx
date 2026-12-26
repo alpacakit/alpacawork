@@ -128,7 +128,7 @@ function useSecondaryViewItems(): { items: SecondaryViewItem[]; attention: numbe
     },
     {
       id: "changes",
-      icon: "history",
+      icon: "changeHistory",
       name: t("inbox.view.changes"),
       label: t("inbox.view.changes"),
       pressed: face === "changes" && !settingsOpen,

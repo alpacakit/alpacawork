@@ -41,13 +41,25 @@ const navigationApi = (): Navigation | null => {
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
 
-export function previousStepAt(url: URL): string | undefined {
+/** An address without its value `name`, which a tab's address within it can hold too. */
+const addressWithout = (address: string | URL, name: string) => {
+  const { pathname, searchParams } = new URL(address);
+  return JSON.stringify([pathname, ...[...searchParams].filter(([key]) => key !== name).map(([key, value]) => {
+    const [path, query] = value.split("?", 2);
+    return [key, path, [...new URLSearchParams(query)].filter(([inner]) => inner !== name)];
+  })]);
+};
+
+/** The step a close goes back to: the one before at `url`, or, given what it `closes`, the one before those that show it there. */
+export function stepBefore(url: URL, closes?: string): string | undefined {
   const navigation = navigationApi();
   if (!navigation) return;
   const entries = navigation.entries();
-  const index = entries.findIndex(entry => entry.key === navigation.currentEntry?.key);
-  const previous = entries[index - 1];
-  if (previous?.url === url.href) return previous.key;
+  for (let at = entries.findIndex(({ key }) => key === navigation.currentEntry?.key) - 1; at >= 0; at--) {
+    const { key, url: address } = entries[at]!;
+    if (address === url.href) return key;
+    if (!closes || !address || addressWithout(address, closes) !== addressWithout(url, closes)) return;
+  }
 }
 function subscribeReach(notify: () => void) {
   const navigation = navigationApi();
@@ -96,8 +108,11 @@ export function attachScreen(next: Screen) {
 /** Shows the URL where the browser is, on the screen showing it. */
 export const showScreen = () => screen?.show();
 
-/** How an intent is recorded: a new step, an update, or a close that can return to the previous step. */
-export type Write = "step" | "over" | "close";
+/**
+ * How an intent is recorded: a new step, an update, or a close that can return to the previous step. A close that names
+ * the address's value it takes away (`closes`) returns to the step before all of those that show one there.
+ */
+export type Write = "step" | "over" | "close" | { closes: string };
 type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent };
 type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */

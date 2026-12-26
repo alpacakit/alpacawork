@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { SearchInput } from "@/components/ui/search-input";
+import { Tip } from "@/components/ui/tip";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { useCachedAutomationList } from "@/features/automations/home-data";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
@@ -81,16 +82,17 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
   const { readAll, isPending: reading } = useReadAllChanges();
   const writeDisabled = useWriteDisabled() || isAgentView();
   const through = listQuery.data?.pages[0]?.through;
-  const narrowedList = Boolean(place.q || place.day);
   // What changed since the list was read stays unread. A search or a day shows a part of what this would read.
-  const nothingToRead = narrowedList ? t("list.readAllNarrowed")
+  const nothingToRead = place.q || place.day ? t("list.readAllNarrowed")
     : listQuery.data && (!through || !listQuery.hasNextPage && !entries.some((entry) => entry.unread)) ? t("list.readAllNone") : undefined;
-  const readAllButton = <span className="flex flex-none" title={nothingToRead}>
-    <Button type="button" variant="quiet" data-change-read-all disabled={writeDisabled || reading || !through || !!nothingToRead} onClick={() => through && readAll({
+  const readAllPress = <Button type="button" variant="quiet" data-change-read-all className="flex-none aria-disabled:cursor-default aria-disabled:opacity-38"
+    disabled={!nothingToRead && (writeDisabled || reading || !through)} aria-disabled={!!nothingToRead || undefined} aria-description={nothingToRead}
+    onClick={nothingToRead ? undefined : () => through && readAll({
       list: { project: projectId ?? undefined, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
-    })}>{t("list.readAll")}</Button>
-  </span>;
+    })}>{t("list.readAll")}</Button>;
+  // With nothing for it to do, a press says why.
+  const readAllButton = nothingToRead ? <Tip hover body={nothingToRead}>{readAllPress}</Tip> : readAllPress;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind } : { ...place, seq: undefined }))} />;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const attachScroll = useViewerScroll(useViewerReading());
@@ -132,12 +134,14 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
 
   const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside} />;
   const dayFilter = <ChangeDayFilter day={place.day} days={dayGroups} onChange={(day) => update({ day })} />;
-  const search = <SearchInput paused name="change-history-search" data-change-search maxLength={200} value={place.q ?? ""} onSearch={(q) => update({ q: q || undefined })}
-    label={t("filters.searchLabel")} placeholder={t("filters.searchPlaceholder")} className="min-w-0 flex-1" />;
-  const clearNarrowing = narrowedList && <Button type="button" variant="quiet" data-change-clear-filters className="flex-none" onClick={() => update({ q: undefined, day: undefined })}>
-    {t("filters.clearShort")}
-  </Button>;
-  const back = () => navigate(() => update({ seq: undefined }), { write: "close" });
+  // Where the two do not fit on one line they take one each, whole: the search asks for 13rem, and gives way only on a phone.
+  const narrowing = <div className="flex max-w-full min-w-0 items-center gap-2">{viewFilter}{dayFilter}</div>;
+  const finding = <div className="flex min-w-0 grow items-center gap-2 narrow:basis-full">
+    <SearchInput paused name="change-history-search" data-change-search maxLength={200} value={place.q ?? ""} onSearch={(q) => update({ q: q || undefined })}
+      label={t("filters.searchLabel")} placeholder={t("filters.searchPlaceholder")} className="w-52 min-w-0 flex-auto" />
+    {readAllButton}
+  </div>;
+  const back = () => navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });
 
   return (
     <>
@@ -172,13 +176,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, beside }: {
               {beside.choice}{viewFilter}{!task && dayFilter}
               <span className="ms-auto flex flex-none items-center">{task && inGroup && readAllButton}{wholeScreen}</span>
             </div>
-            {!(task && inGroup) && <div className="flex items-center gap-2">{search}{clearNarrowing || readAllButton}</div>}
-          </> : narrow ? <>
-            <div className="flex items-center gap-2">{search}{clearNarrowing || readAllButton}</div>
-            <div className="flex min-w-0 items-center gap-2">{viewFilter}{dayFilter}</div>
-          </>
-            // What is pressed stands before the search, which alone gives and takes room, so none of it moves as it is used.
-            : <div className="flex items-center gap-2">{viewFilter}{dayFilter}{search}{clearNarrowing}{readAllButton}</div>}
+            {!(task && inGroup) && finding}
+          </> : <div className="flex flex-wrap items-center gap-2">{narrow ? <>{finding}{narrowing}</> : <>{narrowing}{finding}</>}</div>}
           </>}
         </div>
       </PaneBar>

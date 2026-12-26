@@ -157,7 +157,7 @@ function RunChanges({ automation, run, onShow }: { automation: string; run: numb
   if (!total) return null;
   return <button type="button" data-automation-run-changes onClick={() => onShow(run)}
     className="hang mb-2 flex min-h-(--control) w-full items-center gap-2 rounded-control text-start text-sm text-ink hover:bg-hover narrow:min-h-11">
-    <Icon name="history" className="size-3.5 flex-none text-muted" />
+    <Icon name="changeHistory" className="size-3.5 flex-none text-muted" />
     <span className="min-w-0 flex-1">{t("changes.ofRun", { count: total })}</span>
     <Icon name="right" className="size-3 flex-none text-muted" />
   </button>;
