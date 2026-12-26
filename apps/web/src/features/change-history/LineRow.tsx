@@ -47,14 +47,14 @@ function OtherMakers({ makers }: { makers: readonly LineMaker[] }) {
 }
 
 /**
- * What kind of thing a line changed and what became of it, read on from the thing's name; for Git, its references and
- * files. The ink of what came or went is kept for what is still unread.
+ * What kind of thing a line changed and what became of it, read on from the thing's name. The ink of what came or went is
+ * kept for what is still unread.
  */
 export function Deed({ line, changing, className }: { line: HistoryLine; changing: boolean; className?: string }) {
   const { t } = useTranslation("changes");
   const { entry } = line, git = entry.target.kind === "git", { did, tone } = lineEffect(t, line);
   if (changing) return <ChangingMark>{git ? undefined : t("line.what.changing", { thing: thingName(t, entry) })}</ChangingMark>;
-  return <span data-change-effect title={git ? did : undefined} className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
+  return <span data-change-effect className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
 }
 
 /** What the makers named after it did, wherever a change says who made it. */
@@ -104,11 +104,13 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry, at, entries } = line, { kind } = entry.target, unread = isUnread(line);
-  const git = kind === "git", listedFor = { inTask, inAutomation };
+  const git = kind === "git", { beside } = lineEffect(t, line);
+  // The task that titles its work in Git is not named again as the one who did it.
+  const titledBy = git && entry.taskTitle ? entry.task : null, listedFor = { inTask: titledBy ?? inTask, inAutomation };
   const { doer } = madeBy(t, line, changing, listedFor), over = above && madeBy(t, above, false, listedFor).doer;
   const name = historyEntryName(entry, t, projectNames), times = !git && !partial ? entries.length : 1;
   // A narrow list keeps its first line for what changed. With nothing to say under it, a time without its date stays beside it.
-  const second = git || dated || times > 1 || (!own && !!doer);
+  const second = !!beside || dated || times > 1 || (!own && !!doer);
   return <button
     type="button"
     data-change-line={entry.seq}
@@ -126,12 +128,13 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
     <span className={cn("flex min-w-0 items-baseline gap-2 text-sm", second && "col-span-2 @2xl/changes:col-span-1")}>
       <span data-change-title dir="auto" title={name} className={cn("truncate", readInk(unread || !!props["data-active"]))}>
         {unread && <span className="sr-only">{t("line.unread")} </span>}
+        {titledBy && <span data-change-titled-by className="me-1 font-normal text-muted tabular-nums">{titledBy}</span>}
         {name}
       </span>
-      {!git && <Deed line={line} changing={changing} className="flex-none" />}
+      <Deed line={line} changing={changing} className="flex-none" />
     </span>
     <span data-change-made className="col-start-2 row-start-2 flex min-w-0 items-baseline gap-2 text-xs text-soft @2xl/changes:col-start-3 @2xl/changes:row-start-1 @2xl/changes:ps-4">
-      {git && <Deed line={line} changing={changing} />}
+      {beside && <span data-change-beside title={beside} className="min-w-0 truncate">{beside}</span>}
       {!own && <Makers line={line} changing={changing} listedFor={listedFor} brief={doer?.by === "task" && over?.by === "task" && doer.id === over.id} />}
       {times > 1 && <span data-change-line-times className="flex-none tabular-nums">{t("line.times", { count: times })}</span>}
     </span>

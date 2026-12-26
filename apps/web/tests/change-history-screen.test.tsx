@@ -20,6 +20,7 @@ import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
+import { openInboxChanges } from "../src/features/inbox/state";
 import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
 import { Toaster } from "../src/components/ui/toaster";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
@@ -235,7 +236,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(last()).toEqual({ kind: "check", q: "phone", task: only ? "T1" : null }));
     fireEvent.click(document.querySelector("[data-only-this-task]")!);
     await waitFor(() => expect(last()).toEqual({ kind: "check", q: "phone", task: only ? null : "T1" }));
-    updateTabPlace("T1", "changes", { kind: undefined, q: undefined });
+    // A card that leads to the rest of its list is not answered by what the tab was narrowed to.
+    act(() => { updateTabPlace("T1", "changes", { group: 1 }); });
+    await waitFor(() => expect(asked.at(-1)?.get("group")).toBe("1"));
+    act(() => openInboxChanges("T1", undefined, "git"));
+    await waitFor(() => expect([asked.at(-1)?.get("group"), last()]).toEqual([null, { kind: "git", q: null, task: only ? null : "T1" }]));
+    act(() => { updateTabPlace("T1", "changes", { kind: undefined }); });
   });
 
   test.each([["settings", ["K1", "K2", "K3"], ["K4", "K5"]], ["git", ["#1", "#2", "#3"], ["#4", "#5"]]])("an Overview card shows the latest three %s and unfolds the others in place", async (kind, first, rest) => {

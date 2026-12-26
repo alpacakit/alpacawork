@@ -256,7 +256,18 @@
     "commit": "提交 {{id}}",
     "pulls_other": "{{count}} 个 PR",
     "commits_other": "{{count}} 个提交",
-    "summary_other": "Git 变更 {{count}} 项"
+    "summary_other": "Git 变更 {{count}} 项",
+    "thing": {
+      "pull": "PR",
+      "commit": "提交"
+    },
+    "did": {
+      "created": "{{thing}} 创建",
+      "merged": "{{thing}} 合并",
+      "referenced": "{{thing}} 引用",
+      "committed": "{{thing}}已添加",
+      "uncommitted": "未提交的变更"
+    }
   },
   "live": {
     "changing": "变更中",
@@ -312,10 +323,10 @@
     "modelOf": "模型：{{name}}",
     "unread": "未读",
     "from": {
-      "created": "创建来源",
-      "updated": "更新来源",
-      "removed": "删除来源",
-      "changed": "变更来源"
+      "created": "创建者",
+      "updated": "更新者",
+      "removed": "删除者",
+      "changed": "变更者"
     },
     "globalPolicy": "全局",
     "thing": {

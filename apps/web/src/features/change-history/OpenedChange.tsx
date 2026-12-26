@@ -75,20 +75,23 @@ function OpenedLine({ seq, line, entries, group, inTask, onOpen, ...actions }: {
   const day = group !== undefined && !git && members.length > 1 ? { on, choose } : undefined;
   // One of the line's changes is said for itself.
   const shown = day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!, changing = isChanging(shown, now);
+  // The one reference that is open titles its change, not the task it is listed under, which is named as who made it.
+  const titled = git ? { ...shown, entry: { ...shown.entry, taskTitle: null } } : shown;
+  // Where several made it, each is named with its times below, and opens its task there.
+  const several = severalMakers(shown.entries);
   return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto pt-2 pb-6", DETAIL_WIDTH.column)}>
     <div className="flex items-center gap-2">
       <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
         <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
-        <Deed line={shown} changing={changing} className="font-medium text-muted" />
-        {entry.check?.folder && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
+        <Deed line={titled} changing={changing} className="font-medium text-muted" />
+        {entry.check?.folder && !entry.target.id.startsWith("/") && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
       </span>
       <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatLogTime(new Date(shown.at).toISOString(), i18n.language)}</span>
     </div>
-    <h2 dir="auto" className="mt-1.5 mb-1 text-lg font-semibold wrap-anywhere text-ink">{historyEntryName(entry, t, projectNames)}</h2>
-    {/* Where several made it, each is named with its times below, and opens its task there. */}
-    <div data-change-made className="mb-5 flex min-w-0 items-baseline gap-2 text-xs text-soft">
-      <Makers line={shown} changing={changing} linked={!severalMakers(shown.entries)} listedFor={NOWHERE} />
-    </div>
+    <h2 dir="auto" className={cn("mt-1.5 text-lg font-semibold wrap-anywhere text-ink", several ? "mb-5" : "mb-1")}>{historyEntryName(titled.entry, t, projectNames)}</h2>
+    {!several && <div data-change-made className="mb-5 flex min-w-0 items-baseline gap-2 text-xs text-soft">
+      <Makers line={shown} changing={changing} linked listedFor={NOWHERE} />
+    </div>}
     {followsFiles(entry)
       ? <FollowedRowDetail entry={entry} members={members} group={group} inTask={inTask} onSelectEntry={onOpen} />
       : <ChangeHistoryRowDetail entry={entry} members={members} day={day} group={group} inTask={inTask} relatedEntries={related} onSelectEntry={onOpen} {...actions} />}

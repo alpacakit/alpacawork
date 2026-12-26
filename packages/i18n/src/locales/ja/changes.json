@@ -256,7 +256,18 @@
     "commit": "コミット {{id}}",
     "pulls_other": "PR {{count}}件",
     "commits_other": "コミット {{count}}件",
-    "summary_other": "Git の変更 {{count}}件"
+    "summary_other": "Git の変更 {{count}}件",
+    "thing": {
+      "pull": "PR",
+      "commit": "コミット"
+    },
+    "did": {
+      "created": "{{thing}}の作成",
+      "merged": "{{thing}}のマージ",
+      "referenced": "{{thing}}の参照",
+      "committed": "{{thing}}の追加",
+      "uncommitted": "コミット前の変更"
+    }
   },
   "live": {
     "changing": "変更中",
@@ -332,7 +343,7 @@
       "created": "{{thing}}の作成",
       "updated": "{{thing}}の更新",
       "removed": "{{thing}}の削除",
-      "restored": "{{thing}}の変更を戻した",
+      "restored": "{{thing}}の変更の取り消し",
       "activated": "{{thing}}の有効化",
       "deactivated": "{{thing}}の停止",
       "changing": "{{thing}}を更新中"

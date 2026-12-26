@@ -116,7 +116,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const added = { ...tidy, action: "created" as const }, writer = (made: object) => ({ task: null, taskTitle: null, actor: null, madeBy: null, ...made });
   expect(told([{ actor: "system" }, added])).toBe("Check created · Created by · T1Tidy up · +1 more");
   expect(told([sweep, added])).toBe("Check created · Created by · T1Tidy up · +1 more");
-  expect(told([sweep, added], { inTask: "T1" })).toBe("Check created · +1 more");
+  expect(told([sweep, added], { inTask: "T1" }), "the count of the others follows a name").toBe("Check created · Created by · T1Tidy up · +1 more");
   expect(told([{ ...tidy, action: "removed" }, sweep])).toBe("Check removed · Removed by · T1Tidy up · +1 more");
   // Of several who changed it, the automation is the one named, whoever came after it.
   expect(told([{ actor: null }, tidy, sweep])).toBe("Check updated · Updated by · Nightly review · +2 more");
@@ -329,9 +329,27 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(said({}, { action: "created" }), "new that day").toEqual(["文字が切れない", "チェックの作成", "added"]);
     expect(said({ target: { kind: "check", id: "/画面" }, title: "画面", action: "created" })).toEqual(["画面", "チェックのフォルダの作成", "added"]);
     expect(said({ action: "removed" }).slice(1)).toEqual(["チェックの削除", "removed"]);
-    expect(said({ action: "restored", actor: "human" }, { actor: "human" })[1]).toBe("チェックの変更を戻した");
+    expect(said({ action: "restored", actor: "human" }, { actor: "human" })[1]).toBe("チェックの変更の取り消し");
     expect(said({ action: "restored", actor: "human" }, { actor: "run", task: "T5" })[1], "one undid what another changed").toBe("チェックの更新");
     expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["サンプル", "方針の更新", "changed"]);
+  });
+
+  test("a line of Git work says what became of what its name stands for", async () => {
+    await i18n.loadLanguages("ja");
+    const t = i18n.getFixedT("ja", "changes");
+    const pull = (number: number, action: HistoryEntry["action"]) => ({ target: { kind: "git" as const, id: `https://github.com/example/app/pull/${number}` }, title: `PR #${number}`, action });
+    const commit = (id: string, action: HistoryEntry["action"] = "committed") => ({ target: { kind: "git" as const, id }, title: id, action, files: 2 });
+    const said = (listedFor: string | undefined, ...entries: Partial<HistoryEntry>[]) => {
+      const work = entries.map((entry, index) => makeEntry({ seq: 9 - index, at: 9 - index, task: "T1", taskTitle: "書き出し", ...entry }));
+      const line = historyLines(listedForTask(work, listedFor))[0]!, { did, beside } = lineEffect(t, line);
+      return [historyEntryName(line.entry, t, new Map()), did, beside];
+    };
+    expect(said(undefined, pull(12, "merged"), commit("abc1234"))).toEqual(["書き出し", "PR #12のマージ", "ほか コミット 1件"]);
+    expect(said(undefined, pull(12, "merged"), pull(11, "merged"))[1]).toBe("PR 2件のマージ");
+    expect(said(undefined, pull(12, "created"), pull(11, "merged")).slice(1), "each came to something else").toEqual(["PR #12の作成", "ほか PR #11"]);
+    expect(said(undefined, commit("abc1234"), commit("def5678", "referenced"))[1]).toBe("コミット 2件の追加");
+    expect(said("T1", pull(12, "created"), pull(11, "merged")), "named by one, it tells of that one").toEqual(["PR #12", "PRの作成", "ほか PR #11"]);
+    expect(said("T1", commit("abc1234"))).toEqual(["コミット abc1234", "コミットの追加", "2ファイル"]);
   });
 
   test("shows the model changes in settings terms and retains the configured order", async () => {
@@ -408,10 +426,8 @@ test("a task has a line of its own only where no name on the change opens it", (
   const madeBy = { automationId: "A1", name: "Nightly check", runNumber: 1, revision: 1 };
   const byTask = makeEntry({ seq: 1, at: 1, actor: "run", task: "T4", taskTitle: "Sort results" });
   const byAutomation = makeEntry({ seq: 2, at: 2, actor: "run", task: "T6", taskTitle: "Review", madeBy });
-  const git = makeEntry({ ...byTask, target: { kind: "git", id: "abc1234" } });
   expect(tasksUnnamed([byTask])).toEqual([]);
   expect(tasksUnnamed([byTask, { ...byTask, writers: [byAutomation] }])).toEqual([{ id: "T6", title: "Review" }]);
-  expect(tasksUnnamed([git]), "titled by the task already").toEqual([{ id: "T4", title: null }]);
 
   const links = (ui: ReactElement) => { cleanup(); return [...render(ui).container.querySelectorAll("[data-change-task-link]")].map((link) => link.textContent); };
   const told = (entry: HistoryEntry) => <Makers line={historyLines([entry])[0]!} changing={false} linked listedFor={{}} />;

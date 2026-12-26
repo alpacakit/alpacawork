@@ -254,9 +254,6 @@ export function ChangeHistoryRowDetail({
         {whole && details.some((each) => each.canUndo || each.canRestorePoint && !scoped) && <p data-change-day-hint className="mt-1.5 mb-0 text-xs text-muted">{t("detail.dayHint")}</p>}
       </>,
     });
-  } else if (entry.target.kind === "git" && entry.taskTitle) {
-    // Without a task to name it, the row is already titled by the reference.
-    facts.push({ name: t("kind.git"), "data-change-git-ref": true, value: <GitRefName entry={entry} /> });
   }
   if (git && git.status !== "unknown") {
     facts.push({ name: t("field.status"), "data-change-git-status": true, value: gitStatusLabel(t, git.status) });
@@ -264,7 +261,6 @@ export function ChangeHistoryRowDetail({
   if (git?.branch) {
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
-  // What stands under the title says who made it, but not who made which.
   if (whole && severalMakers(shown)) facts.push({ name: t("line.from.changed"), value: <ChangeTimes entries={shown} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({

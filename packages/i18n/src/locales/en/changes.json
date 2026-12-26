@@ -273,7 +273,18 @@
     "commits_one": "{{count}} commit",
     "commits_other": "{{count}} commits",
     "summary_one": "{{count}} Git change",
-    "summary_other": "{{count}} Git changes"
+    "summary_other": "{{count}} Git changes",
+    "thing": {
+      "pull": "PR",
+      "commit": "Commit"
+    },
+    "did": {
+      "created": "{{thing}} created",
+      "merged": "{{thing}} merged",
+      "referenced": "{{thing}} referenced",
+      "committed": "{{thing}} added",
+      "uncommitted": "Uncommitted changes"
+    }
   },
   "live": {
     "changing": "Changing",

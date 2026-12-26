@@ -84,7 +84,7 @@ export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
     {turns.map((turn, index) => <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
       {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}
-      {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={makerOf(makerAt(entries, turn[0]!), false, {})!} linked /></span>}
+      {named && <span className="flex min-w-2/5 flex-1 basis-0"><Maker maker={makerOf(makerAt(entries, turn[0]!), {})!} linked /></span>}
       {index === turns.length - 1 && uncommitted && <span className="flex-none">{t("action.uncommitted")}</span>}
     </li>)}
   </ul>;

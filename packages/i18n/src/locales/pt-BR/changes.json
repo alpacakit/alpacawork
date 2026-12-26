@@ -290,7 +290,18 @@
     "commits_other": "{{count}} commits",
     "summary_one": "{{count}} alteração no Git",
     "summary_many": "{{count}} alterações no Git",
-    "summary_other": "{{count}} alterações no Git"
+    "summary_other": "{{count}} alterações no Git",
+    "thing": {
+      "pull": "PR",
+      "commit": "commit"
+    },
+    "did": {
+      "created": "Criação de {{thing}}",
+      "merged": "Mesclagem de {{thing}}",
+      "referenced": "Referência a {{thing}}",
+      "committed": "Adição de {{thing}}",
+      "uncommitted": "Alterações sem commit"
+    }
   },
   "live": {
     "changing": "Alterando",
