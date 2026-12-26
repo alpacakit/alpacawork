@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon, type IconName } from "@/components/ui/icon";
@@ -17,16 +17,17 @@ import { ChangeTab } from "./ChangeTab";
 import { IssueTab } from "./IssueTab";
 import { ModelTab } from "./ModelTab";
 import { useAnalysisRebuild } from "./rebuild";
+import { useSettingChanges } from "./setting-marks";
 import { SkillTab } from "./SkillTab";
 import { TrendTab } from "./TrendTab";
 import type { CoreTasksView, CostTasksView, ReworkTasksView } from "./contract";
 import { useCore, useRework, useTasksCost } from "./data";
 import { daysBetween, shortSpan, spanLabel } from "./format";
 import { KeptIn, useKeptScroll } from "./kept";
-import { AnalysisLiveProvider } from "./live";
+import { AnalysisLiveProvider, ChosenPlace } from "./live";
 import { openLayer, showFace } from "./open";
-import { PointerTip, ReadPart, useReadSet } from "./parts";
-import { ANALYSIS_TABS, cardSpanOf, normalizeDrill, PERIODS, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
+import { PointerTip, ReadPart, ReadTogether } from "./parts";
+import { ANALYSIS_TABS, cardSpanOf, normalizeDrill, PERIODS, spanDays, spanNow, stepChosen, type AnalysisPlace, type CompareFilters, type Period, type Span } from "./place";
 import { SectionSkeleton } from "./OverviewParts";
 
 type Props = { place: AnalysisPlace; mode: ReaderMode };
@@ -45,10 +46,12 @@ function AnalysisBody({ place, mode }: Props) {
   const project = useViewStore(state => state.project);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const span = place.span;
+  const chosen = useMemo(() => ({ project, span }), [project, span]);
   const tab = place.tab ?? ANALYSIS_TABS[0], filters = place.filters ?? NO_FILTERS;
   const head = useCore(project, span).data?.head;
   useKeptScroll(root, [tab, filters.change].filter(Boolean).join(":"));
-  const days = head?.period ?? null;
+  // The days answer with the length pressed: they are told from the span itself, not from the numbers still to come.
+  const days = head ? spanDays(span, head.today, head.firstDay) : null;
   const length = days ? daysBetween(days.from, days.to) : 0;
   // The lengths end today: days further back are none of them, so pressing one leads back to it.
   const preset = "period" in span ? span.period : "";
@@ -92,16 +95,16 @@ function AnalysisBody({ place, mode }: Props) {
           </div>
         </div>
         {/* The trend's own parts are read as they are scrolled to, each in room kept for it. */}
-        <KeptIn name={tab}><div key={tab} data-analysis-tab={tab} data-read-in-order={tab === "trend" ? undefined : ""}>
+        <ChosenPlace value={chosen}><KeptIn name={tab}><div key={tab} data-analysis-tab={tab} data-read-in-order={tab === "trend" ? undefined : ""}>
           {tab === "trend" ? <Trend project={project} span={span} root={root} {...OPEN} />
             : tab === "model" ? <ModelTab {...tabProps} />
               : tab === "skill" ? <SkillTab {...tabProps} />
                 : tab === "issue" ? <IssueTab {...tabProps} openCheck={openCheck} />
                   : <ChangeTab {...tabProps} />}
-        </div></KeptIn>
+        </div></KeptIn></ChosenPlace>
       </div>
     </ListScroll>
-    {mode === "sheet" && <AnalysisLayers place={place} project={project} days={days} />}
+    {mode === "sheet" && <AnalysisLayers place={place} project={project} days={head?.period ?? null} />}
     <PointerTip root={root} />
   </>;
 }
@@ -137,8 +140,13 @@ function StepButton({ direction, next, step }: { direction: "left" | "right"; ne
 
 type TrendProps = AnalysisDetailProps & { root: HTMLElement | null };
 function Trend({ project, span, root, ...open }: TrendProps) {
-  const set = useReadSet("trend", [useCore(project, span), useTasksCost(project, span), useRework(project, span)]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>
-    {([core, cost, rework]) => <TrendTab project={project} span={span} {...open} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView} />}
-  </ReadPart>;
+  const reads = [useCore(project, span), useTasksCost(project, span), useRework(project, span)];
+  // What the charts mark is read after the numbers when the face first opens, and with them from then on.
+  const changes = useSettingChanges(project, span, reads.every(read => read.data));
+  return <ReadTogether choice={[project, span]} reads={[...reads, changes]}>
+    <ReadPart reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
+      {([core, cost, rework]) => <TrendTab span={span} {...open} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
+        changes={changes.data} changesFailed={changes.isError} />}
+    </ReadPart>
+  </ReadTogether>;
 }

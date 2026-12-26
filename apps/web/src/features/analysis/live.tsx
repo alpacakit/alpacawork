@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react
 import { assessRead, registerAnalysisRecovery } from "@/data/resources";
 import { readQuery } from "@/data/read-model";
 import { useWorkspaceStore } from "@/data/workspace-store";
+import type { AnalysisDetailProps } from "./DetailFigures";
 import { FRESH_AFTER_MS } from "./today";
 
 /**
@@ -21,6 +22,16 @@ type LiveController = {
 
 const LiveContext = createContext<LiveController | null>(null);
 export const AnalysisReadVisibility = createContext(true);
+/**
+ * The project and days chosen now, for a part that reads by itself inside one that stands as it was drawn until its
+ * answers come (`ReadPart`, `ReadTogether`): its own read begins with theirs, not once they are drawn.
+ */
+export const ChosenPlace = createContext<Pick<AnalysisDetailProps, "project" | "span"> | null>(null);
+export function useChosenPlace() {
+  const place = useContext(ChosenPlace);
+  if (!place) throw new Error("The analysis has no chosen place here");
+  return place;
+}
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function createController(client: QueryClient): LiveController {

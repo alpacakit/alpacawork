@@ -114,10 +114,10 @@ export function useTasksCost(project: string | null, span: Span) {
 }
 
 /** Send-backs, questions and the user's decisions on the accepted tasks. */
-export function useRework(project: string | null, span: Span) {
+export function useRework(project: string | null, span: Span, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisView<ReworkTasksView>(root, "tasks", { ...scope(project, span), view: "rework" });
-  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 
 /** What every Run of the days cost, by model and role; read when near unless `eager`. */
@@ -185,20 +185,23 @@ export function useCompareChoices(project: string | null, span: Span, needed: bo
 
 export type ChangeQuery = { kind?: SettingKind; target?: string; state?: readonly ChangeState[]; limit: string };
 /** The changes of the settings in the days, a page at a time: those of one kind, of one setting or in one state. */
-export function useChangeList(project: string | null, span: Span, query: ChangeQuery) {
+export function useChangeList(project: string | null, span: Span, query: ChangeQuery | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisChangeResults(root, { ...scope(project, span), ...query });
-  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+  const options = resources.analysisChangeResults(root, query ? { ...scope(project, span), ...query } : {});
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!query) });
 }
+/** The changes of one setting (none while it is not known). */
+export const useChangesOf = (project: string | null, span: Span, kind: SettingKind, target: string | undefined) =>
+  useChangeList(project, span, target ? { kind, target, limit: "10" } : null);
 
 /**
  * When the settings of these kinds changed in the days (`analysis change-results --view dates`). The pages are read on
  * to the last: a chart's marks need the whole. Until then the read has no answer.
  */
-export function useChangeDates(project: string | null, span: Span, kind: readonly SettingKind[]): PartRead<AllChanges> {
+export function useChangeDates(project: string | null, span: Span, kind: readonly SettingKind[], enabled = true): PartRead<AllChanges> {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisChangeDates(root, { ...scope(project, span), kind, limit: "100" });
-  const query = useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+  const query = useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
   const { data, hasNextPage, isFetching, isError, isFetchNextPageError, isPlaceholderData, fetchNextPage, refetch, error } = query;
   useEffect(() => { if (hasNextPage && !isFetching && !isError && !isPlaceholderData) void fetchNextPage(); },
     [hasNextPage, isFetching, isError, isPlaceholderData, fetchNextPage, data]);

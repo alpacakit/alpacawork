@@ -24,9 +24,10 @@ export const analysisRoute = (name: string, input: Record<string, string | null 
  */
 export type Answer<T> = { data: T; current: boolean };
 
+/** Dimmed only once the wait is long enough to be felt, and drawn at once in full when the answer comes: a short wait changes nothing but the answer. One within another dims once. */
 export function Shown({ current, className, children }: { current: boolean; className?: string; children: ReactNode }) {
   return <div inert={!current} data-answer={current ? "current" : "other"}
-    className={cn("transition-opacity duration-(--motion-base)", !current && "opacity-60", className)}>{children}</div>;
+    className={cn(!current && "opacity-60 in-data-[answer=other]:opacity-100 transition-opacity delay-(--motion-base) duration-(--motion-base)", className)}>{children}</div>;
 }
 
 const revisionChanged = (next: WorkspaceData, before: WorkspaceData) => next.info.rev !== before.info.rev;

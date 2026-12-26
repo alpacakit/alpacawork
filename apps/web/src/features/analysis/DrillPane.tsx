@@ -78,7 +78,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
         <input type="checkbox" name="subjectMissing" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
         {t("overview.metric.subjectMissing")}
       </label>}
-    {!current ? <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>
+    {!current ? <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>
       {() => null}
     </ReadPart> : <>
       {current.tab === "subjects" && <div className="grid gap-x-4 rounded-control border border-line p-2 sm:grid-cols-2">

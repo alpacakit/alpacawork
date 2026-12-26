@@ -8,10 +8,10 @@ import type { Bucket, CostUsageView, TasksView, UsageCounts, UsageHistoryBreakdo
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageCost, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, share, shareDelta, type Kind } from "./format";
-import { useKept } from "./kept";
+import { KeptSeg, useKept } from "./kept";
 import { choicePage, EFFORT_ORDER, LaunchChips, type ChoiceGroup, type ChoicePage, type SeriesBy } from "./launch-choices";
 import { DrawnDays, Explained, Figure, HEADING, InfoCard, Meanings } from "./OverviewParts";
-import { Compare, ReadPart, useReadSet, Value } from "./parts";
+import { Compare, ReadPart, Value } from "./parts";
 import type { ListPlace, ListSet, ListValue, Span } from "./place";
 import { BarChart, barPeak, ChartGroup, DayAxis, LineLanes, Parts, Row, useScale, type Bin, type DayList, type Lane, type RowSay } from "./rows";
 import { EFFORT_NONE, MODEL_COLORS, modelColors, OTHERS_COLOR, type LaunchFilter } from "./series";
@@ -66,32 +66,28 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const [bucket, setBucket] = useBucket();
   const usage = useUsageView(project, span, bucket, null, true, "history");
   const tasks = useTasksView(project, span, bucket, null);
-  const [launchBy, setLaunchBy] = useKept<SeriesBy>("launchBy", "model");
-  const [filter, setFilter] = useKept<LaunchFilter>("launchFilter", NO_FILTER);
+  const [launchBy] = useKept<SeriesBy>("launchBy", "model");
+  const [filter] = useKept<LaunchFilter>("launchFilter", NO_FILTER);
   const launches = useUsageBreakdownHistory(project, span, bucket, launchBy, filter);
   const modelChoices = useUsageChoices(project, "model");
   const effortChoices = useUsageChoices(project, "effort");
   const cost = useUsageCost(project, span, null, true).usage;
-  const set = useReadSet("usage-history", [usage, tasks, launches, modelChoices, effortChoices, cost]);
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
     <div className="flex items-center gap-1.5"><DetailBinControl bucket={bucket} onChange={setBucket} />
       <InfoCard name={t("overview.row.launches")}><p>{t("details.usageBasis")}</p>
         <Meanings of={["perFinished", "wastedShare"].map(key => ({ key, name: t(`details.${key}`) }))} /></InfoCard></div>
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisOverview" />}>
+    <ReadPart reads={[usage, tasks, launches, modelChoices, effortChoices, cost]} skeleton={<RegionSkeleton shape="analysisOverview" />}>
       {([usageData, taskData, launchData, models, efforts, costData]) => <UsageHistory
         view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageHistoryBreakdownView} costliest={(costData as CostUsageView).models}
         modelChoices={choicePage("model", models, modelChoices)} effortChoices={choicePage("effort", efforts, effortChoices)}
-        bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy}
-        filter={filter} setFilter={setFilter} project={project} span={span} openList={openList} />}
+        bucket={bucket} project={project} span={span} openList={openList} />}
     </ReadPart>
   </div>;
 }
 
-function UsageHistory({ view, tasks, launchView, costliest, modelChoices, effortChoices, bucket, launchBy, setLaunchBy,
-  filter, setFilter, project, span, openList }: {
+function UsageHistory({ view, tasks, launchView, costliest, modelChoices, effortChoices, bucket, project, span, openList }: {
   view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; costliest: CostUsageView["models"]; modelChoices: ChoicePage; effortChoices: ChoicePage;
-  bucket: Bucket; launchBy: SeriesBy; setLaunchBy: (by: SeriesBy) => void;
-  filter: LaunchFilter; setFilter: (filter: LaunchFilter) => void;
+  bucket: Bucket;
   project: string | null; span: Span; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
@@ -101,8 +97,7 @@ function UsageHistory({ view, tasks, launchView, costliest, modelChoices, effort
   const bins: Bin[] = points.map(({ from, to, complete }) => ({ from, to, complete }));
   return <div className="space-y-5">
     <UsageCharts view={view} tasks={tasks} launchView={launchView} costliest={costliest} modelChoices={modelChoices} effortChoices={effortChoices}
-      bins={bins} bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
-      openList={openList} />
+      bins={bins} bucket={bucket} openList={openList} />
     <CallsHistory project={project} span={span} bucket={bucket} bins={bins} openList={openList} />
   </div>;
 }
@@ -123,11 +118,9 @@ function lineValue(written: string) {
   return <b className="font-semibold tabular-nums">{written}</b>;
 }
 
-function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortChoices, bins, bucket, launchBy, setLaunchBy,
-  filter, setFilter, openList }: {
+function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortChoices, bins, bucket, openList }: {
   view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; costliest: CostUsageView["models"]; modelChoices: ChoicePage; effortChoices: ChoicePage;
-  bins: Bin[]; bucket: Bucket; launchBy: SeriesBy; setLaunchBy: (by: SeriesBy) => void;
-  filter: LaunchFilter; setFilter: (filter: LaunchFilter) => void; openList: AnalysisDetailProps["openList"];
+  bins: Bin[]; bucket: Bucket; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
   const head = view.head, days = head.period, today = head.today;
@@ -364,8 +357,7 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
             previous={isFiltered ? null : before?.launches ?? null}
             ever={whole ? null : isFiltered ? everLaunchTotal : lifetime?.launches} length={length}
             onOpen={() => openList(listOf("used", "launches", isFiltered ? { filter: appliedFilter } : undefined))} />
-          <LaunchControls launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
-            modelChoices={modelChoices} effortChoices={effortChoices} />
+          <LaunchControls modelChoices={modelChoices} effortChoices={effortChoices} />
           <Parts items={[...spanParts(launchParts), ...(!isFiltered ? [newConversationsPart] : [])]}
             line={!isFiltered ? perEntry("launches") : undefined} />
           {shownOthers.length > 0 && <div className="mt-1 [--hang:0px]">
@@ -383,15 +375,14 @@ function UsageCharts({ view, tasks, launchView, costliest, modelChoices, effortC
   </div>;
 }
 
-function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices, effortChoices }: {
-  launchBy: SeriesBy; setLaunchBy: (by: SeriesBy) => void; filter: LaunchFilter; setFilter: (filter: LaunchFilter) => void;
-  modelChoices: ChoicePage; effortChoices: ChoicePage;
-}) {
+/** They read what is chosen themselves, so they show it at once while the chart they stand in waits for it (`ReadPart`). */
+function LaunchControls({ modelChoices, effortChoices }: { modelChoices: ChoicePage; effortChoices: ChoicePage }) {
   const { t } = useTranslation("analysis");
+  const [filter, setFilter] = useKept<LaunchFilter>("launchFilter", NO_FILTER);
   return <div className="mt-3 flex flex-col gap-2">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="text-xs text-muted">{t("details.launchColor")}</span>
-      <Seg label={t("details.launchColor")} value={launchBy} onChange={setLaunchBy}
+      <KeptSeg<SeriesBy> name="launchBy" first="model" label={t("details.launchColor")}
         items={[["model", t("usage.by.model")], ["effort", t("usage.by.effort")]]} />
     </div>
     <div className="flex flex-wrap gap-2">
@@ -406,7 +397,6 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
   const { t } = useTranslation("analysis");
   const [callsBy, setCallsBy] = useKept<CallsBy>("callsBy", "skill");
   const read = useUsageBreakdownHistory(project, span, bucket, callsBy, null);
-  const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-line pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div className={HEADING.small}><Explained name={t("usage.calls")} shown={<h3 className="inline">{t("usage.calls")}</h3>}>
@@ -414,7 +404,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
       <Seg label={t("usage.calls")} value={callsBy} onChange={setCallsBy}
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />
     </div>
-    <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
+    <ReadPart reads={[read]} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => <CallsContent view={data as UsageHistoryBreakdownView} bucket={bucket} bins={bins} openList={openList} />}
     </ReadPart>
   </section>;

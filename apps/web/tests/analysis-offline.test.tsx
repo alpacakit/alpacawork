@@ -7,7 +7,7 @@ import { restoreReadPersistence, startReadPersistence } from '../src/data/read-p
 import { readQuery } from '../src/data/read-model';
 import { useConnection } from '../src/data/connection';
 import { OFFLINE_SHOWN_AFTER_MS } from '../src/data/reach';
-import { ReadPart, useReadSet, type PartRead } from '../src/features/analysis/parts';
+import { ReadPart, ReadTogether, type PartRead } from '../src/features/analysis/parts';
 import { checkpointFixture } from './checkpoint-fixture';
 import { indexOf, tree } from './fixtures';
 
@@ -76,15 +76,9 @@ test('the analysis read once is kept for offline and drawn again at the next sta
   expect(assessRead(next, readQuery(next, options().queryKey)!)).toMatchObject({ display: true, needsRead: true });
 });
 
-/** A part over its reads, as the analysis draws one. */
-function Part({ kind = 'part', reads, skeleton, children }: { kind?: string; reads: PartRead<unknown>[]; skeleton: React.ReactNode;
-  children: (data: readonly unknown[]) => React.ReactNode }) {
-  return <ReadPart set={useReadSet(kind, reads)} skeleton={skeleton}>{children}</ReadPart>;
-}
-
 test('a part never read stands, offline, as what the list of tasks says of what it has not read, and its failure as every read says it', async () => {
   const read = { data: undefined, isPlaceholderData: false, isError: false, error: null, refetch: () => {} };
-  const offline = render(<Part reads={[read]} skeleton={<i data-skeleton />}>{() => <p>drawn</p>}</Part>);
+  const offline = render(<ReadPart reads={[read]} skeleton={<i data-skeleton />}>{() => <p>drawn</p>}</ReadPart>);
   act(() => useConnection.setState({ offline: true, state: 'reconnecting', failures: 1 }));
   await waitFor(() => expect(offline.container.querySelector('[data-read-note="absent"]')).not.toBeNull(), { timeout: OFFLINE_SHOWN_AFTER_MS + 2000 });
   expect(offline.container.querySelector('[data-skeleton]')).toBeNull();
@@ -92,29 +86,16 @@ test('a part never read stands, offline, as what the list of tasks says of what 
   act(() => useConnection.setState({ offline: false, state: 'live', failures: 0 }));
   const retry = vi.fn();
   // A part drawn from two reads (the AI's use and its finished tasks): one that failed is said, and asked again.
-  const failed = render(<Part reads={[{ ...read, data: 1 }, { ...read, isError: true, error: new Error('x'), refetch: retry }]}
-    skeleton={<i data-skeleton />}>{() => <p>drawn</p>}</Part>);
+  const failed = render(<ReadPart reads={[{ ...read, data: 1 }, { ...read, isError: true, error: new Error('x'), refetch: retry }]}
+    skeleton={<i data-skeleton />}>{() => <p>drawn</p>}</ReadPart>);
   expect(failed.container.querySelector('[data-read-failure]')).not.toBeNull();
   expect(failed.queryByText('drawn')).toBeNull();
   failed.unmount();
-  const waiting = render(<Part reads={[{ ...read, data: 1 }, read]} skeleton={<i data-skeleton />}>{() => <p>drawn</p>}</Part>);
+  const waiting = render(<ReadPart reads={[{ ...read, data: 1 }, read]} skeleton={<i data-skeleton />}>{() => <p>drawn</p>}</ReadPart>);
   // Until both have come, its own shape: nothing drawn now to be pushed down by what comes later.
   expect(waiting.container.querySelector('[data-skeleton]')).not.toBeNull();
   expect(waiting.queryByText('drawn')).toBeNull();
   waiting.unmount();
-});
-
-test("a part drawn from two reads shows one choice's set whole: the last until all of the next has come", () => {
-  const answer = (data: string, placeholder = false) => ({ data, isPlaceholderData: placeholder, isError: false, error: null, refetch: () => {} });
-  const draw = (reads: PartRead<unknown>[]) => <Part reads={reads} skeleton={<i data-skeleton />}>{data => <p>{data.join(' ')}</p>}</Part>;
-  const view = render(draw([answer('7日のトークン'), answer('7日の終わったタスク')]));
-  expect(view.getByText('7日のトークン 7日の終わったタスク')).toBeTruthy();
-  // 28 days chosen: the AI's use has come, its finished tasks not yet (the 7 days' stand in for them).
-  view.rerender(draw([answer('28日のトークン'), answer('7日の終わったタスク', true)]));
-  expect(view.getByText('7日のトークン 7日の終わったタスク').closest('[data-answer]')!.getAttribute('data-answer')).toBe('other');
-  view.rerender(draw([answer('28日のトークン'), answer('28日の終わったタスク')]));
-  expect(view.getByText('28日のトークン 28日の終わったタスク').closest('[data-answer]')!.getAttribute('data-answer')).toBe('current');
-  view.unmount();
 });
 
 const answer = (data: string, placeholder = false) => ({ data, isPlaceholderData: placeholder, isError: false, error: null, refetch: () => {} });
@@ -123,31 +104,44 @@ const shownAs = (view: ReturnType<typeof render>) => {
   return shown && { text: shown.textContent, answer: shown.getAttribute('data-answer') };
 };
 
-test('a set is whole only when every answer is for what is chosen now, wherever the person came from', () => {
-  const draw = (kind: string, reads: PartRead<unknown>[]) =>
-    <Part kind={kind} reads={reads} skeleton={<i data-skeleton />}>{data => <p>{data.join(' ')}</p>}</Part>;
-  // The AI's use over 7 days, then the finished tasks over 28 days.
-  const view = render(draw('usage', [answer('7日のトークン'), answer('7日の終わったタスク')]));
-  view.rerender(draw('tasks', [answer('28日の終わったタスク')]));
-  expect(shownAs(view)).toEqual({ text: '28日の終わったタスク', answer: 'current' });
-  // Back to the use: its tokens for 28 days are on their way (the 7 days' stand in for them), its finished tasks have
-  // come. The last whole set of the use stands, dimmed, never the 7 days' tokens beside the 28 days' tasks.
-  view.rerender(draw('usage', [answer('7日のトークン', true), answer('28日の終わったタスク')]));
-  expect(shownAs(view)).toEqual({ text: '7日のトークン 7日の終わったタスク', answer: 'other' });
-  expect(view.queryByText(/7日のトークン 28日/)).toBeNull();
-  view.rerender(draw('usage', [answer('28日のトークン'), answer('28日の終わったタスク')]));
-  expect(shownAs(view)).toEqual({ text: '28日のトークン 28日の終わったタスク', answer: 'current' });
+test("a part stands as it was drawn, words and all, until every read has its answer for the new choice", () => {
+  // The heading is of the choice, not of the answers: it must not go ahead of them.
+  const draw = (days: string, reads: PartRead<unknown>[]) => <ReadPart reads={reads} skeleton={<i data-skeleton />}>{data => <p>{days}: {data.join(' ')}</p>}</ReadPart>;
+  const view = render(draw('7日', [answer('7日のトークン'), answer('7日の終わったタスク')]));
+  expect(shownAs(view)).toEqual({ text: '7日: 7日のトークン 7日の終わったタスク', answer: 'current' });
+  // 28 days chosen: the AI's use has come, its finished tasks not yet (the 7 days' stand in for them).
+  view.rerender(draw('28日', [answer('28日のトークン'), answer('7日の終わったタスク', true)]));
+  expect(shownAs(view)).toEqual({ text: '7日: 7日のトークン 7日の終わったタスク', answer: 'other' });
+  view.rerender(draw('28日', [answer('28日のトークン'), answer('28日の終わったタスク')]));
+  expect(shownAs(view)).toEqual({ text: '28日: 28日のトークン 28日の終わったタスク', answer: 'current' });
   view.unmount();
-  // With no whole set of its own yet, answers for other choices are not drawn together: its shape stands.
-  const fresh = render(draw('usage', [answer('7日のトークン', true), answer('28日の終わったタスク')]));
+  // Never drawn yet, answers for other choices are not drawn together: its shape stands.
+  const fresh = render(draw('28日', [answer('7日のトークン', true), answer('28日の終わったタスク')]));
   expect(fresh.container.querySelector('[data-skeleton]')).not.toBeNull();
   expect(shownAs(fresh)).toBeNull();
   fresh.unmount();
 });
 
+test('parts one choice changes together change at once, and are not held back by a read that failed', () => {
+  const failed = { data: undefined, isPlaceholderData: false, isError: true, error: new Error('x'), refetch: () => {} };
+  const draw = (model: string | null, words: string, reads: PartRead<unknown>[]) =>
+    <ReadTogether choice={[model]} reads={reads}><p>{words}</p>{!model && <p>by model</p>}</ReadTogether>;
+  const view = render(draw(null, 'all', [answer('a'), answer('b')]));
+  view.rerender(draw('opus', 'opus', [answer('a', true), answer('c')]));
+  expect(shownAs(view)).toEqual({ text: 'allby model', answer: 'other' });
+  view.rerender(draw('opus', 'opus', [answer('d'), answer('c')]));
+  expect(shownAs(view)).toEqual({ text: 'opus', answer: 'current' });
+  // What changes without the choice is drawn as it comes, though a read is under way.
+  view.rerender(draw('opus', 'opus, sorted', [answer('d', true), answer('c')]));
+  expect(shownAs(view)).toEqual({ text: 'opus, sorted', answer: 'current' });
+  view.rerender(draw(null, 'all', [failed, answer('b')]));
+  expect(shownAs(view)).toEqual({ text: 'allby model', answer: 'current' });
+  view.unmount();
+});
+
 test('a read that fails after a new choice is said in its place with a way to ask again, though the last set stood', async () => {
   const retry = vi.fn(), waiting = vi.fn();
-  const draw = (reads: PartRead<unknown>[]) => <Part kind="usage" reads={reads} skeleton={<i data-skeleton />}>{data => <p>{data.join(' ')}</p>}</Part>;
+  const draw = (reads: PartRead<unknown>[]) => <ReadPart reads={reads} skeleton={<i data-skeleton />}>{data => <p>{data.join(' ')}</p>}</ReadPart>;
   const view = render(draw([answer('7日のトークン'), answer('7日の終わったタスク')]));
   // 28 days chosen: the finished tasks could not be read, the tokens are still on their way.
   view.rerender(draw([{ ...answer('7日のトークン', true), refetch: waiting },

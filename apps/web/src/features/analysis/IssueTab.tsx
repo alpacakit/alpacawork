@@ -14,10 +14,11 @@ import { format, partOf, shareOf, spanLabel } from "./format";
 import { useKept } from "./kept";
 import { Aside, BarList, Figure, Meanings, Rate, SectionSkeleton, SubTitle, type OpenMetric } from "./OverviewParts";
 import { cn } from "@/lib/utils";
-import { LINE, OPEN, OpenMark, ReadPart, tip, useReadSet } from "./parts";
+import { LINE, OPEN, OpenMark, ReadPart, ReadTogether, tip } from "./parts";
 import type { CheckMetric, CompareFilters } from "./place";
 
 type CheckRow = AnalysisCompareRow<"check">;
+type WholeRead = ReturnType<typeof useProcess>;
 
 /** What keeps going wrong: the checks that got NG, and why results were sent back. */
 export function IssueTab({ project, span, filters, open, openCheck }: TabProps & { openCheck: (check: string) => void }) {
@@ -25,8 +26,9 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   const [counted, setCounted] = useKept<CheckMetric>("counted", "firstNg");
   const [order, setOrder] = useKept<AnalysisCheckOrder>("order", counted);
   const { folder, size, model }: CompareFilters = filters;
+  const [judge, setJudge] = useKept<By>("reasonsBy", "user");
   const read = useCompare(project, span, { by: "check", folder, size, model, order, limit: "10" });
-  const set = useReadSet("checks", [read]);
+  const whole = useProcess(project, span), rework = useRework(project, span, judge === "user");
   const columns: Column<CheckRow>[] = [
     { key: counted, label: t(`overview.metric.${counted}`), cell: row => partOf(row[counted], row.judged), sort: row => row[counted] },
     { key: "share", label: t("issues.share"), cell: row => shareOf(row[counted], row.judged), sort: counted === "firstNg" ? row => row.firstNg / row.judged : undefined },
@@ -36,37 +38,37 @@ export function IssueTab({ project, span, filters, open, openCheck }: TabProps &
   const names = ["folder", "size", "model"] as const, filtered = isNarrowed(names, filters);
   return <>
     <FilterBar names={names} project={project} span={span} filters={filters} />
-    <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} /><CostGaps {...read.data?.pages[0]?.counted} />
-      <CheckCounts project={project} span={span} /></>}>
-      <div className="flex flex-wrap items-center gap-2"><Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
-        items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
-        <CheckFinder project={project} span={span} openCheck={openCheck} /></div>
-      <div className="mt-3"><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
-        const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
-        return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
-          name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
-          go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
-          : <NoRecord filtered={filtered} span={span} />;
-      }}</ReadPart></div>
-      <AllNg project={project} span={span} open={open} />
-    </Section>
-    <Reasons project={project} span={span} open={open} narrowed={filtered} />
+    <ReadTogether choice={[project, span, folder, size, model]} reads={[read, whole, ...judge === "user" ? [rework] : []]}>
+      <Section name="ngChecks" info={<><Meanings of={[...ANALYSIS_CHECK_METRICS.map(key => ({ key, name: t(`overview.metric.${key}`) })), { key: "rework", name: t("issues.rework") }]} /><CostGaps {...read.data?.pages[0]?.counted} />
+        <CheckCounts read={whole} /></>}>
+        <div className="flex flex-wrap items-center gap-2"><Seg label={t("issues.counted")} value={counted} onChange={next => { setCounted(next); setOrder(next); }}
+          items={ANALYSIS_CHECK_METRICS.map(key => [key, t(`overview.metric.${key}`)])} />
+          <CheckFinder project={project} span={span} openCheck={openCheck} /></div>
+        <div className="mt-3"><ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+          const pages = pagesOf(data, "check"), rows = pages.flatMap(page => page.rows);
+          return rows.length ? <><CompareTable label={t("overview.row.ngChecks")} heading={t("compare.filter.check")} columns={columns} rows={rows} rowKey={row => row.key}
+            name={row => <span><small className="me-1 font-mono text-xs font-normal text-soft">{row.key}</small>{row.label} <CheckFolderTag path={row.folder} className="align-middle" /></span>}
+            go={row => openCheck(row.key)} sort={order} onSort={key => setOrder(key as AnalysisCheckOrder)} /><PageTail query={read} total={pages[0]!.total} shown={rows.length} /></>
+            : <NoRecord filtered={filtered} span={span} />;
+        }}</ReadPart></div>
+        <AllNg read={whole} open={open} />
+      </Section>
+      <Reasons by={judge} onBy={setJudge} read={judge === "user" ? rework : whole} open={open} narrowed={filtered} />
+    </ReadTogether>
   </>;
 }
 
 /** Every NG of the days, whichever check it was on: the way into the tasks that got them. */
-function AllNg({ project, span, open }: Pick<TabProps, "project" | "span" | "open">) {
+function AllNg({ read, open }: { read: WholeRead; open: OpenMetric }) {
   const { t } = useTranslation("analysis");
-  const set = useReadSet("allNg", [useProcess(project, span)]);
   const row = (ng: number | null) => <Figure label={t("issues.allNg")} value={ng === null ? "…" : format("times", ng)}
     open={ng ? () => open({ source: "checkNg", tab: "tasks" }) : undefined} />;
-  return <div className="mt-3 max-w-md"><ReadPart set={set} skeleton={row(null)}>{([data]) => row((data as ProcessTasksView).checks.counts.ng)}</ReadPart></div>;
+  return <div className="mt-3 max-w-md"><ReadPart reads={[read]} skeleton={row(null)}>{([data]) => row((data as ProcessTasksView).checks.counts.ng)}</ReadPart></div>;
 }
 
-/** Every verdict of the days, and what the counts above leave out; read when its card is opened. */
-function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
+/** Every verdict of the days, and what the counts above leave out. */
+function CheckCounts({ read }: { read: WholeRead }) {
   const { t } = useTranslation("analysis");
-  const set = useReadSet("checkCounts", [useProcess(project, span)]);
   const rows = (checks: ProcessTasksView["checks"] | null) => {
     const row = (name: string, read: (checks: ProcessTasksView["checks"]) => ReactNode) =>
       <Figure label={t(`overview.metric.${name}`)} value={checks ? read(checks) : "…"} />;
@@ -84,7 +86,7 @@ function CheckCounts({ project, span }: Pick<TabProps, "project" | "span">) {
     </>;
   };
   return <div className="mt-2"><SubTitle>{t("issues.whole")}</SubTitle>
-    <ReadPart set={set} skeleton={rows(null)}>{([data]) => rows((data as ProcessTasksView).checks)}</ReadPart></div>;
+    <ReadPart reads={[read]} skeleton={rows(null)}>{([data]) => rows((data as ProcessTasksView).checks)}</ReadPart></div>;
 }
 
 /** The share of items that got NG first, week by week: a small line, and the last two weeks in numbers. */
@@ -102,24 +104,13 @@ export function WeekShares({ weeks }: { weeks: CheckRow["weeks"] }) {
 
 type By = "user" | "ai";
 
-function Reasons({ project, span, open, narrowed }: Pick<TabProps, "project" | "span" | "open"> & { narrowed: boolean }) {
+function Reasons({ by, onBy, read, open, narrowed }: { by: By; onBy: (by: By) => void; read: WholeRead | ReturnType<typeof useRework>; open: OpenMetric; narrowed: boolean }) {
   const { t } = useTranslation("analysis");
-  const [by, setBy] = useKept<By>("reasonsBy", "user");
-  const props = { project, span, open };
   return <Section name="reasons" info={<Meanings of={(["fix", "redo"] as const).map(key => ({ key, name: t(`overview.decision.${key}`) }))} />} note={narrowed ? t("issues.reasonsWhole") : undefined}>
-    <Seg label={t("overview.row.reasons")} value={by} onChange={setBy} items={[["user", t("overview.metric.user")], ["ai", t("overview.metric.ai")]]} />
-    <div className="mt-3">{by === "user" ? <UserReasons {...props} /> : <AiReasons {...props} />}</div>
+    <Seg label={t("overview.row.reasons")} value={by} onChange={onBy} items={[["user", t("overview.metric.user")], ["ai", t("overview.metric.ai")]]} />
+    <div className="mt-3"><ReadPart key={by} reads={[read]} skeleton={<SectionSkeleton />}>{([data]) =>
+      <ReasonBars decisions={by === "user" ? (data as ReworkTasksView).decisions.user : (data as ProcessTasksView).aiDecisions} by={by} open={open} />}</ReadPart></div>
   </Section>;
-}
-type ReasonProps = Pick<TabProps, "project" | "span" | "open">;
-function UserReasons({ project, span, open }: ReasonProps) {
-  const set = useReadSet("userReasons", [useRework(project, span)]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton />}>{([view]) => <ReasonBars decisions={(view as ReworkTasksView).decisions.user} by="user" open={open} />}</ReadPart>;
-}
-function AiReasons({ project, span, open }: ReasonProps) {
-  const set = useReadSet("aiReasons", [useProcess(project, span)]);
-  return <ReadPart set={set} skeleton={<SectionSkeleton />}>{([data]) =>
-    <ReasonBars decisions={(data as ProcessTasksView).aiDecisions} by="ai" open={open} />}</ReadPart>;
 }
 
 function ReasonBars({ decisions: { taken, causes, aspects }, by, open }: { decisions: ReworkTasksView["decisions"]["user"]; by: By; open: OpenMetric }) {

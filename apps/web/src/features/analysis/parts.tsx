@@ -233,42 +233,57 @@ function TipBox({ words, x, top, bottom, tipRef, onEnter, onLeave, children }: {
 
 /** A read a part of the analysis draws from: its answer, or that it is on its way or could not be read. */
 export type PartRead<T> = { data: T | undefined; isPlaceholderData: boolean; isError: boolean; error: Error | null; refetch: () => unknown };
-/**
- * What a part shows of its reads: one set, every answer in it for the same choice. The set is whole when every read has
- * its own answer for what is chosen now, wherever the person came from; a stand-in answer (a placeholder, the last
- * choice's) is for some earlier choice, so a set with one is never shown as it is. While a choice's answers come in, the
- * last whole set of this `kind` (what the reads are for, as a look) stands as it was (dimmed, `current` false) and the
- * new one replaces it at once when all of it has come: no answer of one choice is ever drawn beside another's. A single
- * read's stand-in is one choice's whole answer, so it stands in too.
- */
-export type ReadSet = { data: readonly unknown[] | null; current: boolean; reads: readonly PartRead<unknown>[] };
-export function useReadSet(kind: string, reads: readonly PartRead<unknown>[]): ReadSet {
-  const held = useRef(new Map<string, readonly unknown[]>());
-  const whole = reads.every(read => read.data !== undefined && !read.isPlaceholderData);
-  const answers = reads.map(read => read.data);
-  if (whole) held.current.set(kind, answers);
-  const kept = held.current.get(kind) ?? (reads.length === 1 && reads[0]!.data !== undefined ? answers : null);
-  return { data: whole ? answers : kept, current: whole, reads };
+/** Whether a read has its own answer for what is chosen now; a stand-in (a placeholder, the last choice's) is for an earlier one. */
+const answered = (read: PartRead<unknown>) => read.data !== undefined && !read.isPlaceholderData;
+/** Whether none of them is waited for any longer: each was answered or could not be read, or none can be, offline. */
+export function useSettled(reads: readonly PartRead<unknown>[]) {
+  const offline = useOfflineShown();
+  return offline || reads.every(read => read.isError || answered(read));
+}
+/** `value` as it last stood while `now` held, or as it is until it did once: what is drawn from it changes when that does. */
+export function useHeld<T>(value: T, now: boolean): T {
+  const held = useRef<{ value: T; now: boolean } | null>(null);
+  if (now || !held.current?.now) held.current = { value, now };
+  return held.current.value;
 }
 
 /**
  * Every part of the analysis (the face, a breakdown, a list, a task's values) stands in its place by one rule, whatever
- * it waits for: drawn from its whole set of answers (`useReadSet`; one for an earlier choice dimmed and out of reach until
- * the new one has wholly come, `Shown`); until it has one, its own shape (`skeleton`), never nothing, so nothing is put in
- * above what is drawn later; any read for what is chosen now that could not be read said in its place as every read says
- * it, with a way to ask again, even while an earlier set stands (it would not be replaced); and, offline, what was never
- * read said as the list of tasks says it (ReadNote), not a wait that cannot end.
+ * it waits for: drawn once every read has its own answer for what is chosen now. While another choice's answers come in,
+ * what was drawn stands exactly as it was, its words and columns as much as its numbers (out of reach, `Shown`), and the
+ * new one replaces it at once: nothing of one choice is ever drawn beside another's. Until it was drawn, its own shape
+ * (`skeleton`), never nothing, so nothing is put in above what is drawn later; any read for what is chosen now that could
+ * not be read said in its place as every read says it, with a way to ask again, even while an earlier one stands (it would
+ * not be replaced); and, offline, what was never read said as the list of tasks says it (ReadNote), not a wait that cannot
+ * end. A control whose choice is waited for stands outside the part, or reads its own value (`KeptSeg`), so it answers at once.
  */
-export function ReadPart({ set, skeleton, children }: { set: ReadSet; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
+export function ReadPart({ reads, skeleton, children }: { reads: readonly PartRead<unknown>[]; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
   const offline = useOfflineShown();
-  const failed = set.current ? undefined : set.reads.find(read => read.isError);
-  const appearance = useReadAppearance(set.data !== null && !failed);
+  const current = reads.every(answered);
+  const drawn = useHeld(current ? { node: children(reads.map(read => read.data)) } : null, current);
+  const failed = current ? undefined : reads.find(read => read.isError);
+  const appearance = useReadAppearance(drawn !== null && !failed);
   if (failed) return <ReadFailure error={failed.error} retry={() => {
-    for (const read of set.reads) if (read.isError || read.data === undefined || read.isPlaceholderData) void read.refetch();
+    for (const read of reads) if (read.isError || !answered(read)) void read.refetch();
   }} />;
-  if (set.data) return <Shown current={set.current} className={appearance.className}>{children(set.data)}</Shown>;
+  if (drawn) return <Shown current={current} className={appearance.className}>{drawn.node}</Shown>;
   if (offline) return <ReadNote kind="absent" />;
   return <div data-first-read className="contents">{skeleton}</div>;
+}
+
+/**
+ * Parts that one choice changes together (a tab under its filters): they stand as they were drawn until every one of
+ * `reads` is settled for the new `choice`, then change at once, so none of them goes, comes or moves before the others.
+ * What changes without the choice (a table's order, a part unfolded) is drawn as it comes. A read that failed, or cannot
+ * be made offline, is waited for no longer: its part says so (`ReadPart`).
+ */
+export function ReadTogether({ choice, reads, children }: { choice: readonly unknown[]; reads: readonly PartRead<unknown>[]; children: ReactNode }) {
+  const settled = useSettled(reads);
+  const chosen = JSON.stringify(choice);
+  const drawn = useRef<{ chosen: string; node: ReactNode } | null>(null);
+  if (!drawn.current || drawn.current.chosen === chosen || settled)
+    drawn.current = { chosen, node: children };
+  return <Shown current={drawn.current.chosen === chosen}>{drawn.current.node}</Shown>;
 }
 
 /**

@@ -11,22 +11,26 @@ import { modelColors, OTHERS_COLOR } from "./series";
 import { useOperations, useUsageCost, useWaiting } from "./data";
 import { dayLabel, daysBetween, delta, duration, format, partOf, previousName, share, shareDelta, shareOf, spanLabel } from "./format";
 import { LaunchChart } from "./LaunchChart";
+import { useChosenPlace } from "./live";
 import { showFace } from "./open";
 import { ageColors, amounts, Aside, BarList, BlockTitle, colors, Explained, Figure, LayerTitle, LinkButton, Meanings, MetricTrend, Rate, SectionSkeleton, SubTitle, Uncounted, type ChartSeries } from "./OverviewParts";
-import { ReadPart, tipOpens, useReadSet, Value } from "./parts";
+import { ReadPart, tipOpens, Value } from "./parts";
 import type { ListValue } from "./place";
 import { Lead, Leads, Parts, Row } from "./rows";
-import { useSettingMarks } from "./setting-marks";
+import { useSettingMarks, type SettingChanges } from "./setting-marks";
 import { WorkBand } from "./WorkBand";
 
-type Props = AnalysisDetailProps & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null };
+type Opens = Pick<AnalysisDetailProps, "open" | "openList">;
+type Props = Opens & Pick<AnalysisDetailProps, "span"> & { core: CoreTasksView; cost: CostTasksView; rework: ReworkTasksView; root: HTMLElement | null;
+  /** The changes the charts mark, where they are read; whether they could not be. */
+  changes: SettingChanges | undefined; changesFailed: boolean };
 
 /** How the work goes: its quality, cost, time and questions by day, the tasks waiting for the user, and how much was done each day. */
-export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...details }: Props) {
+export const TrendTab = memo(function TrendTab({ core, cost, rework, changes, changesFailed, span, root, ...opens }: Props) {
   const { t } = useTranslation("analysis");
-  const { open, openList, project, span } = details;
+  const { open, openList } = opens;
   const { counts: { value }, daily, head } = core;
-  const marks = useSettingMarks(project, span, head);
+  const marks = useSettingMarks(changes, changesFailed, head);
   const metric = (name: string) => t(`overview.metric.${name}`);
   // The seven days the moving numbers end on are the days shown: their last value is the number of the days itself.
   const week = daysBetween(head.period.from, head.period.to) === 7;
@@ -96,7 +100,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
       <Figure label={t("trend.tokensPerTask")} value={perTask(value.tokens.total.perTask, tokens => format("tokens", tokens))}
         open={value.accepted ? () => open(accepted("tokens")) : undefined} />
     </MetricTrend>
-    <ModelCost {...details} root={root} />
+    <ModelCost {...opens} root={root} />
     <LayerTitle name="time" />
     <MetricTrend name="time" head={head} daily={daily} open={open} selection={accepted()} kind="hours"
       series={[
@@ -139,15 +143,15 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, root, ...de
         open={recommendations.unidentified ? () => open({ source: "recommendations", facet: "unidentified" }) : undefined} />
       <Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? <Uncounted kind="questions" /> : duration(questions.response.medianMs)} />
     </MetricTrend>
-    <WaitingAndActivity {...details} root={root} />
-    <Launches {...details} root={root} />
+    <WaitingAndActivity {...opens} root={root} />
+    <Launches {...opens} root={root} />
     <div className="mt-6">
-      <AnalysisDisclosure name="waitingHistory" {...details} />
-      <AnalysisDisclosure name="taskHistory" {...details} />
-      <AnalysisDisclosure name="sendBacks" {...details} />
-      <AnalysisDisclosure name="revisions" {...details} />
-      <AnalysisDisclosure name="turns" {...details} />
-      <AnalysisDisclosure name="breakdown" {...details} />
+      <AnalysisDisclosure name="waitingHistory" {...opens} />
+      <AnalysisDisclosure name="taskHistory" {...opens} />
+      <AnalysisDisclosure name="sendBacks" {...opens} />
+      <AnalysisDisclosure name="revisions" {...opens} />
+      <AnalysisDisclosure name="turns" {...opens} />
+      <AnalysisDisclosure name="breakdown" {...opens} />
     </div>
   </>;
 });
@@ -195,11 +199,14 @@ function LeadFigures({ core, cost, open }: Pick<Props, "core" | "cost" | "open">
   </Leads>;
 }
 
+/** A part read as it is scrolled to, by itself and for the days chosen now. */
+type LaterPart = Opens & { root: HTMLElement | null };
+
 /** What every Run cost by its model: the days' total, and each week's shares. */
-function ModelCost({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+function ModelCost({ openList, root }: LaterPart) {
+  const { project, span } = useChosenPlace();
   const read = useUsageCost(project, span, root);
-  const set = useReadSet("usageCost", [read.usage]);
-  return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <ModelCostRow view={view as CostUsageView} openList={openList} />}</ReadPart></div>;
+  return <div ref={read.ref}><ReadPart reads={[read.usage]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) => <ModelCostRow view={view as CostUsageView} openList={openList} />}</ReadPart></div>;
 }
 
 function ModelCostRow({ view, openList }: { view: CostUsageView; openList: AnalysisDetailProps["openList"] }) {
@@ -244,11 +251,11 @@ function ModelCostRow({ view, openList }: { view: CostUsageView; openList: Analy
 const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 
 /** The tasks waiting for the user now, by what they wait for and for how long, and the calendar of the finished ones: one read answers both. */
-function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+function WaitingAndActivity({ openList, root }: LaterPart) {
   const { t } = useTranslation("analysis");
+  const { project, span } = useChosenPlace();
   const read = useWaiting(project, span, root);
-  const set = useReadSet("waiting", [read.waiting]);
-  return <div ref={read.ref}><ReadPart set={set} skeleton={<><SectionSkeleton shape="analysisRow" /><SectionSkeleton shape="analysisRow" /></>}>{([data]) => {
+  return <div ref={read.ref}><ReadPart reads={[read.waiting]} skeleton={<><SectionSkeleton shape="analysisRow" /><SectionSkeleton shape="analysisRow" /></>}>{([data]) => {
     const { head, waitingForUser, waitAges, grass } = data as WaitingTasksView;
     const list = (value: ListValue) => () => openList({ set: "waitingForUser", value, group: null, member: null, days: { from: head.today, to: head.today } });
     return <>
@@ -270,9 +277,9 @@ function WaitingAndActivity({ project, span, openList, root }: AnalysisDetailPro
 }
 
 /** How many Runs were launched each day, and their tokens. */
-function Launches({ project, span, open, openList, root }: AnalysisDetailProps & { root: HTMLElement | null }) {
+function Launches({ open, openList, root }: LaterPart) {
+  const { project, span } = useChosenPlace();
   const read = useOperations(project, span, root);
-  const set = useReadSet("operations", [read.operations]);
-  return <div ref={read.ref}><ReadPart set={set} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) =>
+  return <div ref={read.ref}><ReadPart reads={[read.operations]} skeleton={<SectionSkeleton shape="analysisRow" />}>{([view]) =>
     <LaunchChart operations={view as UsageOperationsView} open={open} openList={openList} />}</ReadPart></div>;
 }

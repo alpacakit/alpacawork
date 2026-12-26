@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FilterButton } from "@/components/ui/filter-button";
@@ -15,7 +15,7 @@ import { daysBetween, format, instant } from "./format";
 import { SEARCHED } from "./kept";
 import { setFilters, showFace } from "./open";
 import { SectionSkeleton } from "./OverviewParts";
-import { ReadPart, useReadSet } from "./parts";
+import { ReadPart } from "./parts";
 import { PERIODS, type CompareFilters, type Span } from "./place";
 import { seenChecks } from "./seen-checks";
 
@@ -83,7 +83,6 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
   // They are read when a list is first opened, or at once where what is chosen is named by them alone.
   const [asked, setAsked] = useState(false);
   const read = useCompareChoices(project, span, asked || !!filters.check || !!filters.since), choices = read.data;
-  const reading = useReadSet("choices", [read]);
   const size = (key: string) => t(`compare.size.${key}`);
   const since = (at: string, zone: string) => t("compare.sinceRule", { at: instant(at, zone) });
   const choicesOf = (name: Chosen, of: CompareChoices): Choice[] => {
@@ -111,7 +110,7 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
   });
   const chip = (name: Chosen, className?: string) => <FilterChip key={name} {...faceOf(name)} className={className}
     choices={choices && choicesOf(name, choices)} recent={name === "check" ? seen : undefined} words={wordsOf(name, filters[name])}
-    onOpen={() => setAsked(true)} reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
+    onOpen={() => setAsked(true)} reading={<ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
     value={filters[name]} none={name === required ? undefined : t("compare.any")} onChange={key => set({ [name]: key })} />;
   const clear = clears && <Button type="button" variant="quiet" className="flex-none" onClick={() => set(Object.fromEntries(held.map(name => [name, undefined])))}>{t("overview.clearDimension")}</Button>;
   // One line: the chips that have no room on it stand in one list behind a button that says how many of them are set.
@@ -141,18 +140,19 @@ export function FilterBar({ names, project, span, filters, required, set = setFi
 /** How many of the chips measured in `room` (after the button the rest stand behind) stand on `row`'s one line. */
 function useStanding(row: RefObject<HTMLElement | null>, room: RefObject<HTMLElement | null>) {
   const [standing, setStanding] = useState(Infinity);
+  const read = useCallback(() => {
+    if (!row.current || !room.current) return;
+    const [fold = 0, ...chips] = [...room.current.children].map(each => each.getBoundingClientRect().width);
+    setStanding(chipsThatFit(chips, fold, parseFloat(getComputedStyle(room.current).columnGap) || 0, row.current.clientWidth));
+  }, [row, room]);
+  // What a chip says changes its width: counted again before that is painted, so the chips never stand a moment as they no longer fit.
+  useLayoutEffect(read);
   useLayoutEffect(() => {
     if (!row.current || !room.current || typeof ResizeObserver === "undefined") return;
-    const line = row.current, all = room.current;
-    const read = () => {
-      const [fold = 0, ...chips] = [...all.children].map(each => each.getBoundingClientRect().width);
-      setStanding(chipsThatFit(chips, fold, parseFloat(getComputedStyle(all).columnGap) || 0, line.clientWidth));
-    };
-    read();
     const watch = new ResizeObserver(read);
-    watch.observe(line); watch.observe(all);
+    watch.observe(row.current); watch.observe(room.current);
     return () => watch.disconnect();
-  }, [row, room]);
+  }, [row, room, read]);
   return standing;
 }
 /** How many chips stand on one line: all where they fit, else as many as leave room for the button (`fold`) the rest stand behind; the first always does. */
@@ -168,9 +168,9 @@ export function chipsThatFit(chips: readonly number[], fold: number, gap: number
 export function CheckFinder({ project, span, openCheck }: { project: string | null; span: Span; openCheck: (check: string) => void }) {
   const { t } = useTranslation("analysis");
   const [asked, setAsked] = useState(false);
-  const read = useCompareChoices(project, span, asked), reading = useReadSet("choices", [read]);
+  const read = useCompareChoices(project, span, asked);
   return <FilterChip label={t("issues.findCheck")} value={undefined} recent={useDeviceValue(seenChecks)} onOpen={() => setAsked(true)}
-    choices={read.data?.checks.map(checkChoice)} reading={<ReadPart set={reading} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
+    choices={read.data?.checks.map(checkChoice)} reading={<ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisRows" />}>{() => null}</ReadPart>}
     onChange={key => { if (key) openCheck(key); }} />;
 }
 

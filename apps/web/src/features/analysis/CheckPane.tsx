@@ -13,13 +13,14 @@ import type { CompareView } from "./contract";
 import { useCheckDetail, useCompare } from "./data";
 import { dayLabel, format, instant, numberText, partOf, shareOf, spanLabel } from "./format";
 import { PageTail, SubjectRow, TaskLink, detailDrill } from "./DetailRows";
-import { KeptDisclosure, useKept } from "./kept";
+import { KeptDisclosure, KeptSeg, useKept } from "./kept";
 import { openCheckSettings, setFilters as setFaceFilters, setFiltersHere, setSpanHere } from "./open";
 import { amounts, Aside, BarList, BlockTitle, CutText, Explained, Figure, LinkButton, Meanings, Rate, SectionSkeleton, Uncounted } from "./OverviewParts";
-import { ReadPart, tip, useReadSet, Value } from "./parts";
+import { ReadPart, ReadTogether, tip, Value } from "./parts";
 import { PERIODS, type AnalysisPlace, type CheckMetric, type CompareFilters, type Period } from "./place";
 import { rememberCheck } from "./seen-checks";
 
+type Notes = "all" | "first";
 type OpenNg = (criteria: CheckMetric) => void;
 const convergence = ["firstOk", "oneNgThenOk", "multipleNgThenOk", "endedNg"] as const;
 
@@ -28,8 +29,9 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const { t } = useTranslation("analysis");
   const filters: CompareFilters = { size: place.filters?.size, model: place.filters?.model };
   const query = useCheckDetail(project, place.span, place.check ?? null);
-  const pages = query.data?.pages ?? [];
-  const view = pages[0];
+  const [notes] = useKept<Notes>("notes", "all");
+  const problems = useCompare(project, place.span, { by: "check", key: place.check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
+  const view = query.data?.pages[0];
   useEffect(() => rememberCheck(place.check!), [place.check]);
   // The heading and its days stand while other days are read, or hold nothing of the check, so they can be stepped through; until its name is known a heading would grow and push them down.
   const [named, setNamed] = useState({ check: place.check, label: "" });
@@ -41,12 +43,25 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
       <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in place.span ? place.span.period : ""} onChange={period => setSpanHere({ period: period as Period })}
         items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
-      <span className="text-xs text-soft">{view && !query.isPlaceholderData && spanLabel(view.head.period.from, view.head.period.to)}</span>
+      <span className="text-xs text-soft">{view && spanLabel(view.head.period.from, view.head.period.to)}</span>
     </div>
   </header>;
-  if (!view || query.isPlaceholderData) return <div className="pb-5" data-analysis-detail="check">{label && header}<ReadPart set={{ data: null, current: false, reads: [query] }}
-    skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart></div>;
-  if (!view.check) return <div className="pb-5" data-analysis-detail="check">{header}<p className="text-sm text-muted">{t("empty.period")}</p></div>;
+  return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
+    {(label || view) && header}
+    <ReadTogether choice={[project, place.span, filters]} reads={[query, problems]}>
+      <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{([data]) =>
+        <CheckFound place={place} project={project} filters={filters} pages={(data as NonNullable<typeof query.data>).pages} query={query} problems={problems} />}</ReadPart>
+    </ReadTogether>
+  </div>;
+}
+
+type CheckRead = ReturnType<typeof useCheckDetail>;
+
+function CheckFound({ place, project, filters, pages, query, problems }: { place: AnalysisPlace; project: string | null; filters: CompareFilters;
+  pages: NonNullable<CheckRead["data"]>["pages"]; query: CheckRead; problems: ReturnType<typeof useCompare> }) {
+  const { t } = useTranslation("analysis");
+  const view = pages[0]!;
+  if (!view.check) return <p className="text-sm text-muted">{t("empty.period")}</p>;
   const { check, calls, followUp, head } = view, comparisons = pages.flatMap(page => page.comparisons.rows);
   const count = (value: number) => format("tasks", value);
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -56,9 +71,8 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const ng: OpenNg = criteria =>
     detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
   const whole = !filters.size && !filters.model;
-  return <div className="@container/analysis pb-5" data-analysis-detail="check" data-read-in-order>
-    {header}
-    <CheckProblems place={place} project={project} check={check.key} ng={ng} filters={filters} course={<div>
+  return <>
+    <CheckProblems place={place} project={project} read={problems} check={check.key} ng={ng} filters={filters} course={<div>
       <BlockTitle name="checkTurns" />
       {/* An item two instructions had judged is two here and one in the share beside it. */}
       <p className="text-xs text-soft">{t("issues.perInstruction", { total: count(convergence.reduce((sum, key) => sum + view.convergence[key], 0)) })}</p>
@@ -84,7 +98,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       <ul>{comparisons.map(row => <SubjectRow key={row.event} row={row} zone={head.timeZone} />)}</ul>
       {!view.comparisons.total && <p className="text-sm text-muted">{t("overview.empty")}</p>}
       <PageTail query={query} total={view.comparisons.total} shown={comparisons.length} /></Folded>
-  </div>;
+  </>;
 }
 
 /** A part of the detail below what answers first: its name and its number say whether to open it, its own words stand inside. */
@@ -100,27 +114,24 @@ function Folded({ name, title, count, children }: { name: string; title?: string
 const NOTES = 4;
 
 /** What passes, how often it did not and what that cost, what the NGs said, and by which model, reviewer and skill; the face's filters hold the work still, here as in its tabs. */
-function CheckProblems({ place, project, check, ng, filters, course }: {
-  place: AnalysisPlace; project: string | null; check: string; ng: OpenNg; filters: CompareFilters;
+function CheckProblems({ place, project, read, check, ng, filters, course }: {
+  place: AnalysisPlace; project: string | null; read: ReturnType<typeof useCompare>; check: string; ng: OpenNg; filters: CompareFilters;
   /** How the work went from NG to OK, beside how often it got NG. */
   course: ReactNode;
 }) {
   const { t } = useTranslation("analysis");
   const metric = (name: string) => t(`overview.metric.${name}`);
-  const [notes, setNotes] = useKept<"all" | "first">("notes", "all");
-  const read = useCompare(project, place.span, { by: "check", key: check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
-  const set = useReadSet("checkProblems", [read]);
   const owner = useViewStore(state => state.project);
   // The lists of tasks behind the numbers are of the whole period: a filtered number does not open them.
   const whole = !filters.size && !filters.model;
   const opens = (criteria: CheckMetric, value: number) => whole && value ? () => ng(criteria) : undefined;
-  return <ReadPart set={set} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {
+  return <ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisOverview" />}>{([data]) => {
     const pages = pagesOf(data, "check"), { rows: [row], detail: found, head } = pages[0]!;
     const detail = found?.by === "check" ? found : null;
     const written = pages.flatMap(page => page.detail?.by === "check" ? page.detail.notes.rows : []);
     return <>
       {row?.folder && <p className="mb-3 flex"><CheckFolderTag path={row.folder} /></p>}
-      <FilterBar names={["size", "model"]} project={project} span={place.span} filters={filters} set={setFiltersHere} />
+      <FiltersHere project={project} span={place.span} />
       {!whole && row && <Note className="-mt-3 mb-4 text-xs">{t("issues.noLists")}</Note>}
       {!row || !detail ? <><p className="mb-5 text-sm text-muted">{t(whole ? "empty.period" : "empty.filtered")}</p><div className="pb-6">{course}</div></> : <>
         <div className="grid gap-x-8 gap-y-3 pb-6 @min-pane-sm/analysis:grid-cols-2">
@@ -136,7 +147,7 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
           {course}
         </div>
         <Section name="ngNotes">
-          <Seg label={t("overview.row.ngNotes")} value={notes} onChange={setNotes} items={[["all", t("issues.allNotes")], ["first", t("issues.firstNotes")]]} />
+          <KeptSeg<Notes> name="notes" first="all" label={t("overview.row.ngNotes")} items={[["all", t("issues.allNotes")], ["first", t("issues.firstNotes")]]} />
           <ul className="mt-1 grid grid-cols-1 gap-x-8 @min-pane-sm/analysis:grid-cols-2">{written.map(note => <li key={`${note.task} ${note.at}`} className="border-b border-line pt-3 pb-1 text-sm">
             {note.note ? <CutText lines="line-clamp-3" className="font-medium text-ink">{note.note}</CutText> : <p className="text-muted">{t("issues.noNote")}</p>}
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-soft"><span>{instant(note.at, head.timeZone)}</span>{note.maker && <span>{t("issues.maker", { model: note.maker })}</span>}
@@ -162,6 +173,12 @@ function CheckProblems({ place, project, check, ng, filters, course }: {
       <Folded name="checkChanges"><ChangesOf project={project} span={place.span} kind="check" target={check} /></Folded>
     </>;
   }}</ReadPart>;
+}
+
+/** The detail's own filters, as they are set now even while what they count stands as it was drawn (`ReadPart`). */
+function FiltersHere(place: { project: string | null; span: AnalysisPlace["span"] }) {
+  const filters = useViewStore(state => state.analysis?.filters);
+  return <FilterBar names={["size", "model"]} {...place} filters={{ size: filters?.size, model: filters?.model }} set={setFiltersHere} />;
 }
 
 type CheckDetail = Extract<NonNullable<Extract<CompareView, { by: "check" }>["detail"]>, { by: "check" }>;
