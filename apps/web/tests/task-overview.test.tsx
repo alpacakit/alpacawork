@@ -23,6 +23,10 @@ vi.mock("../src/features/analysis/lazy", async (importOriginal) => {
 
 beforeAll(() => startI18n());
 beforeEach(async () => {
+  // Room for both columns of a desk: jsdom draws nothing, and no room is one column.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.matches("main") ? new DOMRect(0, 0, 1440, 900) : new DOMRect();
+  });
   await i18n.changeLanguage("en");
   localStorage.removeItem("alpacawork.navigation.v2");
   queryClient.clear();
@@ -213,20 +217,20 @@ test("phone task bar exposes only one interactive Overview entry and keeps the s
   const onChange = vi.fn();
   function PhoneHost() {
     const task = useTask("T1");
-    return task ? <PhoneDetails task={task} open={false} panel={null} onChange={onChange} foldFlow={{ current: null }} /> : null;
+    return task ? <PhoneDetails task={task} open={false} panel={null} onChange={onChange} head={document.body} foldFlow={{ current: null }} /> : null;
   }
-  const { container } = render(
+  render(
     <TestWorkspace data={{ ...seeded, seed: () => {} }}>
       <PhoneHost />
     </TestWorkspace>,
   );
-  const overviewButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-phone-tabbar] button")]
+  const overviewButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-phone-tabbar] button")]
     .filter(button => button.textContent?.includes("Overview") || button.getAttribute("aria-label")?.includes("Overview"));
   expect(overviewButtons).toHaveLength(1);
   expect(overviewButtons[0]!.dataset.inboxTab).toBe("details");
 
   const summary = await waitFor(() => {
-    const found = container.querySelector<HTMLElement>("[data-phone-summary]");
+    const found = document.querySelector<HTMLElement>("[data-phone-summary]");
     expect(found).not.toBeNull();
     return found!;
   });

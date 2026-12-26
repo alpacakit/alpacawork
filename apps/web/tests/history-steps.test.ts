@@ -8,7 +8,7 @@ import { tree, screenData, narrowScreen } from "./fixtures";
 test("changing a list or selected tab takes a step; closing and arranging replace it", () => {
   const reader = { ...screenNavigation(), task: "T1" };
   const url = new URL("https://example.test/?task=T1");
-  const from: DeskStep = { task: "T1", items: [], shown: { "right.top": "overview" }, maximized: null };
+  const from: DeskStep = { task: "T1", items: [], shown: { "right.top": "deliverable:D1" }, maximized: null };
   const to: DeskStep = { ...from, shown: { "right.top": "file:readme.md" } };
   expect(isStep(reader, reader, url, url, undefined, from, to)).toBe(true);
   expect(isStep(reader, reader, url, url, "over", from, to)).toBe(false);
@@ -30,15 +30,12 @@ test("a desk entry restores its choices at current placements and reopens its mi
   const step: DeskStep = {
     task: "T1",
     items: [{ ref: notes, at: "right.bottom" }, { ref: deliverable, at: "right.top" }],
-    shown: { "right.bottom": "file:notes.md", "right.top": "overview" },
+    shown: { "right.bottom": "file:notes.md", "right.top": "deliverable:D1" },
     maximized: null,
   };
-  const options = { rightVisible: true };
-  const restored = deskFromStep(layout, current, step, null, options);
+  const restored = deskFromStep(layout, current, step, null, {});
   expect(shownAt(layout, restored, "center.top")?.ref).toEqual(notes);
-  expect(shownAt(layout, restored, "right.top")?.id).toBe("overview");
-  expect(restored.open.map(tab => tab.ref)).toContainEqual(deliverable);
-  expect(shownAt(layout, deskFromStep(layout, current, step, deliverable, options), "right.top")?.ref).toEqual(deliverable);
+  expect(shownAt(layout, restored, "right.top")?.ref).toEqual(deliverable);
 });
 
 test("the other tasks list survives a URL round trip, including under an analysis drill-down", () => {

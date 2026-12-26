@@ -48,7 +48,7 @@ test("every deliverable in sight is marked in the list, and pressing a marked ro
     { id, name: `Preview ${id}`, latest: 1, thumbnail: null, primary_path: "a.md", updated_at: "2026-10-03T00:00:00.000Z", dropped_at: null, turnVersions: [] })), heads: [] } as never);
   useViewStore.getState().openTask(task.id, { reader: true, pane: "files" });
   const at = (id: string, slot: Slot) => ({ id: `deliverable:${id}`, ref: { kind: "deliverable" as const, deliverableId: id }, at: slot, lastUsed: 1 });
-  useDeskTabs.setState({ rightVisible: true, tasks: { [task.id]: { ...emptyTabs, open: [at("D1", "center.top"), at("D2", "right.top")], shown: { "center.top": "deliverable:D1", "right.top": "deliverable:D2" } } } });
+  useDeskTabs.setState({ tasks: { [task.id]: { ...emptyTabs, open: [at("D1", "center.top"), at("D2", "right.top")], shown: { "center.top": "deliverable:D1", "right.top": "deliverable:D2" } } } });
   render(<TestWorkspace data={data}><DeskTabsContext value={task.id}><FilesTab task={task} path="" /></DeskTabsContext></TestWorkspace>);
   const marked = () => [...document.querySelectorAll("[data-deliverable-pick][aria-current]")].map(row => row.getAttribute("data-deliverable-pick"));
   expect(marked()).toEqual(["D1", "D2"]);

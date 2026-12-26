@@ -1,25 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { createPortal } from "react-dom";
 import { Icon } from "@/components/ui/icon";
-import { TAB, TabMarker } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
+import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import type { Task } from "@/data/types";
+import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
-import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
-import { useInboxTabEscape } from "./TaskTabs";
-import { AddTab } from "./AddTab";
+import { useInboxTabEscape, useTabPresentation } from "./TaskTabs";
+import { useHistoryArrival } from "./history-arrival";
 import { PhoneItemPanels } from "./PhoneItemPanels";
+import { PhoneTabRow, type PhoneView } from "./PhoneTabRow";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
-import { cardLabel, stripButtonLabel } from "./RightPanel";
+import { countFigure, saidOf } from "./card-figure";
+import { cardLabel, countedLabel } from "./RightPanel";
 import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
 import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
 import { CHECK_MARK } from "@/components/ui/check-look";
-
-/** History and Overview: under 375px they close up to leave the figures their room. */
-const PHONE_TAB = cn(TAB, "max-[375px]:px-1.5");
 
 /** Keeps the detail sheet in place while item panels are over it. */
 export function usePhoneReaderInline(): ReaderInline {
@@ -35,29 +34,31 @@ export function usePhoneReaderInline(): ReaderInline {
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
+  // A step onward even from an item opened over the same view, so Back returns to the item.
   const onChange = useCallback((show: boolean) => {
-    useViewStore.getState().setReaderSummary(show);
+    navigate(() => useViewStore.getState().setReaderSummary(show), { bound: true, write: "step" });
   }, []);
   return useMemo(() => ({
     place,
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task, reading) => (
-      <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}
+    render: (task, reading, head) => (
+      <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading} head={head}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),
   }), [place, detailsOpen, selected, panel, onChange]);
 }
 
-export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }: {
+export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, head }: {
   task: Task; open: boolean; panel: InboxTab | null; onChange: (open: boolean) => void;
   foldFlow: RefObject<HTMLDivElement | null>;
   /** The task's reading line (Reader's TaskReadingLine) while Overview replaces History under the tab row. */
   reading?: ReactNode;
+  /** Where the tab row stands: the end of the reader's head. */
+  head: HTMLElement | null;
 }) {
   const { t } = useTranslation("ui");
-  const { t: reader } = useTranslation("reader");
-  const { data, read, overview } = useTaskOverview(task, open);
+  const { data, read, overview } = useTaskOverview(task, open && !panel);
   const { widgets, checklist } = read.content;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
@@ -65,93 +66,54 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
     if (open && visitedFor !== task.id) setVisitedFor(task.id);
   }, [open, task.id, visitedFor]);
 
-  const history = !open;
-  useInboxTabEscape(!history && !panel, () => onChange(false));
+  const describe = useTabPresentation(task.id, checklist, data.deliverables, data.deliverableEntities);
+  const root = useWorkspaceInfo(info => info.root);
+  const row = {
+    task: task.id, describe,
+    fresh: overview.busy ? 0 : widgets.reduce((n, card) => n + overview.fresh(card.key), 0),
+    historyHasNew: useHistoryArrival(task.id, !open && !panel, useTaskHistory(root, task.id)),
+    onView: (view: PhoneView) => {
+      if (panel || (view === "overview") !== open) onChange(view === "overview");
+    },
+  };
+  useInboxTabEscape(open && !panel, () => onChange(false));
 
-  // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
+  // The first two cards that count something, in desktop order, always labelled in words. The dependencies count them all here.
   // Say a task's figures once its cards are all here, not the ones that arrive first, and keep them while more is read.
   const whole = useRef<{ task: string; widgets: typeof widgets }>(undefined);
   if (read.complete) whole.current = { task: task.id, widgets };
   const summaryItems = (whole.current?.task === task.id ? whole.current.widgets : [])
     .flatMap(card => {
-      if (card.brief) return [{ card, brief: card.brief }];
-      if (card.key === "dependencies" && card.count) {
-        return [{ card, brief: { value: card.count > 99 ? "99+" : String(card.count) } }];
-      }
-      return [];
+      const figure = card.key === "dependencies" ? card.count ? countFigure(card.count) : undefined : card.figure;
+      return figure ? [{ card, figure }] : [];
     })
     .slice(0, 2);
 
-  const summaryText = summaryItems.map(({ card, brief }) =>
-    card.key === "dependencies"
-      ? `${reader("entries.dependencies")} ${brief.value}`
-      : stripButtonLabel(card, t),
-  ).join(" · ");
+  const summaryText = summaryItems.map(({ card, figure }) => countedLabel(card, figure, t)).join(" · ");
 
-  const renderSummaryItem = (entry: (typeof summaryItems)[number]) => {
-    const { card, brief } = entry;
-    switch (card.key) {
-      case "checklist":
-        return (
-          <span data-figure="checklist" data-tone={brief.tone}>
-            <Icon name={brief.tone === "ng" ? CHECK_MARK.ng : "checks"} />
-            <span>{t("inbox.right.ok", { n: brief.value })}</span>
-            {brief.ng ? <strong>{t("inbox.right.ng", { n: brief.ng })}</strong> : null}
-          </span>
-        );
-      case "family":
-        return (
-          <span data-figure="family" data-tone={brief.tone}>
-            <span>{card.progress ? t("inbox.widgets.children", { done: card.progress.done, n: card.progress.total }) : brief.value}</span>
-          </span>
-        );
-      case "dependencies":
-        return (
-          <span data-figure="dependencies">
-            <span>{reader("entries.dependencies")} {brief.value}</span>
-          </span>
-        );
-      default:
-        return (
-          <span data-figure={card.key} data-tone={brief.tone}>
-            <span>{cardLabel(card, t)} {brief.value}</span>
-          </span>
-        );
-    }
+  const renderSummaryItem = ({ card, figure }: (typeof summaryItems)[number]) => {
+    const { tone } = figure, ng = saidOf(figure, "ng", t);
+    return <span data-figure={card.key} data-tone={tone}>
+      {card.key === "checklist" && <Icon name={tone === "ng" ? CHECK_MARK.ng : "checks"} />}
+      <span>{saidOf(figure, "ok", t) ?? saidOf(figure, "children", t) ?? `${cardLabel(card, t)} ${figure.value}`}</span>
+      {ng && <strong>{ng}</strong>}
+    </span>;
   };
 
   return <div data-phone-details data-inbox-controls data-phone-reading={open ? "inline" : undefined}>
-    <div data-phone-nav>
-      <div data-reader-entries data-phone-tabbar>
-        <TabMarker place key={task.id} current='[data-phone-tab][aria-current="page"]' />
-        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={history || undefined} className={PHONE_TAB} aria-current={history ? "page" : undefined}
-          onClick={() => onChange(false)}>
-          <EntryFace icon="history" label={t("inbox.history")} />
-        </button>
-        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={open || undefined} className={PHONE_TAB} aria-current={open ? "page" : undefined}
-          onClick={() => { if (!open) onChange(true); }}>
-          <EntryFace icon="sidebar" label={t("inbox.side")} />
-        </button>
-        <AddTab task={task.id} />
-        {history && summaryItems.length > 0 ? (
-          <span
-            data-phone-summary
-            aria-label={summaryText}
-          >
-            <span data-phone-figures aria-hidden="true">
-              {summaryItems.map((entry, idx) => (
-                <span key={entry.card.key} data-phone-figure-entry>
-                  {idx > 0 && <span data-phone-figure-sep>·</span>}
-                  {renderSummaryItem(entry)}
-                </span>
-              ))}
+    {head && createPortal(<><PhoneTabRow {...row} shown={open ? "overview" : "history"} figures={!open && summaryItems.length > 0 && (
+      <span data-phone-summary aria-label={summaryText}>
+        <span data-phone-figures aria-hidden="true">
+          {summaryItems.map((entry, idx) => (
+            <span key={entry.card.key} data-phone-figure-entry>
+              {idx > 0 && <span data-phone-figure-sep>·</span>}
+              {renderSummaryItem(entry)}
             </span>
-          </span>
-        ) : null}
-      </div>
-      {reading}
-    </div>
-    <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} />
+          ))}
+        </span>
+      </span>
+    )} />{reading}</>, head)}
+    <PhoneItemPanels key={task.id} data={data} tab={panel} row={row} />
     {visited && <div data-phone-fold-view hidden={!open}>
       <TaskOverviewView overview={overview} phone foldFlow={foldFlow} />
     </div>}

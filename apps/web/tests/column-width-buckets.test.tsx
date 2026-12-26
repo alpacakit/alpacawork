@@ -9,12 +9,13 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { deskModel, openDeskTab } from "@/features/inbox/desk-tabs";
+import { overviewPin } from "@/features/inbox/preferences";
 import { useInboxStore } from "@/features/inbox/state";
 import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 
-test("InboxWorkbench skips re-renders for width changes inside the same dock bucket", () => {
+test("InboxWorkbench re-renders only when the window crosses a width that changes its columns", () => {
   startI18n();
   const observed = new Map<Element, Set<ResizeObserverCallback>>();
   const OriginalRO = globalThis.ResizeObserver;
@@ -55,6 +56,7 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock buc
   });
   globalThis.ResizeObserver = StubResizeObserver as unknown as typeof ResizeObserver;
 
+  overviewPin.set(true);
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   useViewStore.setState({
     navigationReady: true,
@@ -76,53 +78,48 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock buc
     const main = view.container.querySelector<HTMLElement>("main#main")!;
     expect(main).toBeTruthy();
     expect(main.style.getPropertyValue("--header-room")).toBe("");
-    expect(view.container.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
+    expect(main.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
 
     const settledRenders = renders;
-
-    // Resizes within the dockable bucket (>= 900px) must not re-render InboxWorkbench.
-    for (const width of [1320, 1180, 960, 900]) {
+    for (const width of [1320, 1240, 1170]) {
       mainWidth = width;
       resize(main, width);
     }
     expect(renders).toBe(settledRenders);
-    expect(view.container.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
 
-    // Crossing below the dock threshold switches placement to strip without mirroring width vars onto the strip.
-    mainWidth = 850;
-    resize(main, 850);
+    // Too narrow for the pinned Overview: it goes back to its strip, and the pin itself is kept for a wider window.
+    mainWidth = 900;
+    resize(main, mainWidth);
     expect(renders).toBeGreaterThan(settledRenders);
-    const strip = view.container.querySelector<HTMLElement>('[data-inbox-side="strip"]');
-    expect(strip).toBeTruthy();
-    expect(strip!.style.getPropertyValue("--layout-left-w")).toBe("");
-    expect(strip!.style.getPropertyValue("--layout-mid-min")).toBe("");
+    expect(main.querySelector('[data-inbox-side="pinned"]')).toBeNull();
+    expect(overviewPin.get()).toBe(true);
+    mainWidth = 1400;
+    resize(main, mainWidth);
+    expect(main.querySelector('[data-inbox-side="pinned"]')).toBeTruthy();
 
-    // Analysis uses the main desk width for its own tabs.
+    // The other faces share the desk's columns, and have no Overview.
     act(() => {
       useViewStore.getState().showAnalysis(analysisHome({ period: "7d" }));
       openDeskTab(ANALYSIS_DESK, { kind: "task", owner: "T1" });
     });
-    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
-    expect(main.querySelector("[data-inbox-face-stage]")).toBeNull();
-    mainWidth = 1200;
-    resize(main, mainWidth);
+    expect(main.querySelector("[data-inbox-side]")).toBeNull();
     expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
-    const afterAnalysisDock = renders;
-    for (const width of [1130, 990, 900]) {
+    const twoColumns = renders;
+    for (const width of [1300, 1200, 1120]) {
       mainWidth = width;
       resize(main, width);
     }
-    expect(renders).toBe(afterAnalysisDock);
-    mainWidth = 850;
+    expect(renders).toBe(twoColumns);
+    mainWidth = 1000;
     resize(main, mainWidth);
-    expect(renders).toBeGreaterThan(afterAnalysisDock);
-    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
+    expect(main.querySelector('[data-desk-slot="right.top"]')).toBeNull();
+    expect(main.querySelector('[data-desk-slot="center.top"]')).toBeTruthy();
 
     act(() => {
       useViewStore.getState().showAutomations(automationsHome);
       openDeskTab("automations", { kind: "automation-preview", id: "A16", pane: "about" });
     });
-    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
+    expect(main.querySelector('[data-desk-slot="right.top"]')).toBeNull();
     mainWidth = 1200;
     resize(main, mainWidth);
     expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
@@ -131,6 +128,7 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock buc
     view.unmount();
     globalThis.ResizeObserver = OriginalRO;
     rectSpy.mockRestore();
+    overviewPin.remove();
     useViewStore.setState(useViewStore.getInitialState());
     const analysis = deskModel(ANALYSIS_DESK).store;
     analysis.setState(analysis.getInitialState(), true);

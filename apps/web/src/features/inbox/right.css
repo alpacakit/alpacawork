@@ -321,17 +321,17 @@
       transform var(--motion-base) var(--ease-out);
   }
 
-  /* Leave the desk strip reachable while a pointer hover opens its preview. */
-  [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  /* Leave the strip reachable while a pointer hover opens the Overview beside it. */
+  [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) {
     inset-inline-end: var(--layout-strip-w);
   }
 
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting] {
+    [data-inbox] [data-inbox-right-panel][data-exiting] {
       --peek-leave: var(--motion-panel-leave);
       --peek-leave-ease: var(--ease-move);
     }
-    [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting="pointer-leave"] {
+    [data-inbox] [data-inbox-right-panel][data-exiting="pointer-leave"] {
       /* The painted surface can catch a returning pointer. Its contents stay inert. */
       pointer-events: auto;
     }

@@ -8,18 +8,17 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { AddTab } from "./AddTab";
-import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
+import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, useTabPresentation } from "./TaskTabs";
 import { DeskColumn } from "./DeskColumn";
 import { TuckedTabs } from "./TuckedTabs";
 import { useDeskTabControls } from "./DeskTabControls";
-import { RightDock, type DockContent } from "./RightDock";
-import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
+import { drawnDesk, emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
 import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
-import { isFaceDeskKind, isFixedKind, type Slot } from "./tab-kinds";
+import { isFaceDeskKind, isFixedKind, type Column, type Slot } from "./tab-kinds";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
 import { ColumnSlot } from "./column";
-import type { RightPlacement } from "./column-width";
+import { ColumnEdge } from "./column-width";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 
 export const deskColumnClass = "relative flex min-h-0 min-w-0 flex-1 flex-col";
@@ -42,12 +41,24 @@ function useOwnElement(active: boolean, mark: string, attach?: (element: HTMLEle
 export function DeskTaskId({ id }: { id: string }) {
   return <TaskId id={id} data-desk-task-id="" className="flex-none cap-box text-xs font-medium tabular-nums text-muted" />;
 }
-export function useDeskShape(task: string | null) {
-  const { store, preferences } = deskModel(task);
+/** A desk's arrangement and tabs, and whether both its columns hold some, a maximized pane aside. */
+export function useDesk(key: string | null) {
+  const { store, preferences } = deskModel(key);
   const layout = useDeviceValue(preferences);
-  const tabs = store(state => task ? state.tasks[task] ?? emptyTabs : emptyTabs);
-  const visible = useMemo(() => task ? visibleSlots(layout, tabs, true) : [], [task, layout, tabs]);
-  return { layout, tabs, visible, center: visible.some(at => columnOf(at) === "center"), right: visible.some(at => columnOf(at) === "right") };
+  const tabs = store(state => key ? state.tasks[key] ?? emptyTabs : emptyTabs);
+  const two = useMemo(() => columnsOf(visibleSlots({ ...layout, maximized: null }, tabs)).length === 2, [layout, tabs]);
+  return { layout, tabs, two: !!key && two };
+}
+
+const columnsOf = (visible: readonly Slot[]): Column[] => [...new Set(visible.map(columnOf))];
+
+/** The desk as this window draws it. */
+export type DeskShape = { layout: DeskArrangement; tabs: TaskTabs; visible: Slot[]; columns: Column[] };
+export function useDeskShape({ layout, tabs }: ReturnType<typeof useDesk>, oneColumn: boolean): DeskShape {
+  return useMemo(() => {
+    const drawn = drawnDesk(layout, tabs, oneColumn), visible = visibleSlots(drawn.layout, drawn.tabs);
+    return { ...drawn, visible, columns: columnsOf(visible) };
+  }, [layout, tabs, oneColumn]);
 }
 
 const surfaceScroller = "[data-reader-content], [data-widget-right], [data-list-scroll], [data-settings-face-scroll]";
@@ -98,21 +109,12 @@ type TabWords = Pick<Parameters<typeof OpenItemTabs>[0], "checklist" | "delivera
 type SlotContent = { body: ReactNode; reading?: ReactNode; badge?: ReactNode };
 
 export function DeskWorkspace({
-  placement, layout, tabs, visible, center, right, desk, words, historyHasNew = false,
-  fallback, empty, paint, dock,
-}: { placement: RightPlacement; desk: string | null; words: TabWords; historyHasNew?: boolean;
+  layout, tabs, visible, columns, desk, words, historyHasNew = false, fallback, empty, paint,
+}: DeskShape & { desk: string | null; words: TabWords; historyHasNew?: boolean;
   fallback?: ReactNode; empty?: boolean;
   paint: (entry: Entry, at: Slot) => SlotContent;
-  dock?: (content: DockContent) => ReactNode;
-} & ReturnType<typeof useDeskShape>) {
+}) {
   const entries = useMemo(() => Object.fromEntries(slots.map(at => [at, tabsAt(layout, tabs, at)])) as Record<Slot, Entry[]>, [layout, tabs]);
-  const rightVisible = placement === "pinned";
-  const centerSlots = visible.filter(at => columnOf(at) === "center");
-  const rightSlots = visible.filter(at => columnOf(at) === "right");
-  const rightInMain = !center && right && !rightVisible;
-  const mainSlots = rightInMain ? rightSlots : centerSlots;
-  const mainColumn = rightInMain ? "right" : "center";
-  const rightTabs = rightSlots.flatMap(at => entries[at]);
   const controls = useDeskTabControls(desk, visible.flatMap(at => entries[at]), layout, tabs);
   const urlTab = useAddressedDeskTab(desk);
   const urlEntry = tabs.open.find(entry => entry.id === urlTab && !isFixedKind(entry.ref.kind));
@@ -128,28 +130,23 @@ export function DeskWorkspace({
     return true;
   });
   usePageFlag("data-page-inbox-tabbar", !!desk);
-  const paintSlot = (at: Slot, pin?: ReactNode) => {
+  const paintSlot = (at: Slot) => {
     const active = shownAt(layout, tabs, at, entries[at]);
     if (!desk || !active) return null;
     return <DeskSlot key={at} at={at} entries={entries[at]} active={active} maximized={layout.maximized === at}
-      desk={desk} words={words} pin={pin} historyHasNew={historyHasNew && layout.home.history === at}
+      desk={desk} words={words} historyHasNew={historyHasNew && layout.home.history === at}
       tabBar={controls.tabBar} {...paint(active, at)} />;
   };
-  const side: DockContent | null = desk && {
-    key: desk, visible: right && !rightInMain, resize: center,
-    render: (pin, expanded) => expanded && <div className={deskColumnClass}>
-      <DeskColumn column="right" slots={rightSlots} ratio={layout.split.right} paint={paintSlot} pin={pin} />
-    </div>,
-    strip: (open, expanded) => <DeskStrip task={desk} entries={rightTabs} words={words} expanded={expanded} open={open} />,
-  } || null;
 
   return <>
-    {(!desk || center || !rightVisible || !right) && <ColumnSlot className={deskColumnClass}>
-      {mainSlots.length
-        ? <DeskColumn column={mainColumn} slots={mainSlots} ratio={layout.split[mainColumn]} paint={paintSlot} />
-        : <section data-inbox-center-pane data-empty={empty || undefined} className={cn(deskColumnClass, "pane-read")}>{fallback}</section>}
-    </ColumnSlot>}
-    {side && (dock ? dock(side) : <RightDock desk={side} placement={placement} />)}
+    {desk && columns.length
+      ? columns.map((column, index) => <ColumnSlot key={column} className={deskColumnClass}>
+        {index > 0 && <ColumnEdge column="right" desk={desk} />}
+        <DeskColumn column={column} slots={visible.filter(at => columnOf(at) === column)} ratio={layout.split[column]} paint={paintSlot} />
+      </ColumnSlot>)
+      : <ColumnSlot className={deskColumnClass}>
+        <section data-inbox-center-pane data-empty={empty || undefined} className={cn(deskColumnClass, "pane-read")}>{fallback}</section>
+      </ColumnSlot>}
     {controls.popup}
   </>;
 }
@@ -262,9 +259,9 @@ export function useDeskTabFit(ref: RefObject<HTMLDivElement | null>, desk: strin
 }
 
 const DeskSlot = memo(function DeskSlot({
-  at, entries, active, maximized, desk, words, pin, historyHasNew, tabBar, body, reading, badge,
+  at, entries, active, maximized, desk, words, historyHasNew, tabBar, body, reading, badge,
 }: SlotContent & {
-  at: Slot; entries: Entry[]; active: Entry; maximized: boolean; pin?: ReactNode;
+  at: Slot; entries: Entry[]; active: Entry; maximized: boolean;
   desk: string; words: TabWords; historyHasNew: boolean;
   tabBar: ReturnType<typeof useDeskTabControls>["tabBar"];
 }) {
@@ -291,30 +288,9 @@ const DeskSlot = memo(function DeskSlot({
           onClick={() => toggleDeskMaximize(at)} {...inboxTip(maxLabel)}>
           <Icon name={maximized ? "minimize" : "maximize"} className="size-4" />
         </Button>
-        {pin}
       </div>
       {reading}
     </div>
     <div data-desk-body className={deskColumnClass}>{body}</div>
   </section>;
 });
-
-function DeskStrip({ task, entries, words, open, expanded }: {
-  task: string; entries: Entry[]; words: TabWords; expanded: boolean;
-  open: (event: React.MouseEvent<HTMLButtonElement>) => void;
-}) {
-  const describe = useTabPresentation(task, words.checklist, words.deliverables, words.deliverableEntities);
-  return entries.map(entry => <DeskStripTab key={entry.id} task={task} entry={entry} describe={describe} open={open} expanded={expanded} />);
-}
-
-function DeskStripTab({ task, entry, describe, open, expanded }: {
-  task: string; entry: Entry; describe: ReturnType<typeof useTabPresentation>; expanded: boolean;
-  open: (event: React.MouseEvent<HTMLButtonElement>) => void;
-}) {
-  const { name, accessibleName, icon, tip } = usePresentedTab(entry.ref, describe);
-  return <Button type="button" variant="quiet" size="icon" data-desk-strip-tab={entry.id}
-    aria-label={accessibleName ?? name} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
-    {...inboxTip(tip, "left")} onClick={event => { activateDeskTab(task, entry); open(event); }}>
-    <Icon name={icon} />
-  </Button>;
-}

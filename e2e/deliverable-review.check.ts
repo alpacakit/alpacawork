@@ -10,7 +10,7 @@ import { cliSync } from '../tests/helpers/http-cli.ts';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { seedReview } from './fixture/task-state.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
-import { expect, open, settleMotion, test } from './fixtures.ts';
+import { expect, open, openOtherOnPhone, settleMotion, test } from './fixtures.ts';
 import type { Runtime } from './server.ts';
 
 const image = fileURLToPath(new URL('./fixture/wide-report.png', import.meta.url));
@@ -87,7 +87,10 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       if (!await entry.isVisible()) await page.getByRole('button', { name: new RegExp(report) }).click();
       await entry.click();
       const stage = page.locator(`[data-deliverable-stage="${id}"]:not([data-deliverable-embedded]):visible`);
-      const itemTab = page.locator('[data-inbox-tab="deliverable"]:visible').getByRole('tab', { name });
+      // On a phone the task under the panel carries the same row.
+      const row = phone ? '[data-viewer-dock-sheet][data-open]' : '[data-desk-slot]';
+      const itemTab = page.locator(`${row} [data-inbox-tab="deliverable"]:visible`).getByRole('tab', { name });
+      const showItem = () => phone ? openOtherOnPhone(page, 'deliverable', name) : itemTab.click();
       await expect(itemTab).toHaveAttribute('aria-selected', 'true');
       await stage.getByRole('button', { name: '比較', exact: true }).click();
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
@@ -121,20 +124,20 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await expect(stage.getByRole('heading', { name: 'PR', exact: true })).toBeVisible();
       await expect(stage.getByRole('heading', { name: 'コミット', exact: true })).toBeVisible();
       await pr.click();
-      const diffTab = (pattern: RegExp) => page.locator('[data-inbox-tab="deliverable-diff"]:visible').filter({ has: page.getByRole('tab', { name: pattern }) });
+      const diffTab = (pattern: RegExp) => page.locator(`${row} [data-inbox-tab="deliverable-diff"]:visible`).filter({ has: page.getByRole('tab', { name: pattern }) });
       const prTab = diffTab(/PR.*42/);
       await expect(prTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('[data-deliverable-git-diff="pr"]').getByText('Reviewed catalog headings', { exact: true })).toBeVisible();
 
-      await itemTab.click();
+      await showItem();
       await expect(versionImage(last)).toBeVisible();
       await commit.click();
       const commitTab = diffTab(/コミット/);
       await expect(commitTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('[data-deliverable-git-diff="commit"]').getByText('Revised leaf shapes', { exact: true })).toBeVisible();
-      await prTab.getByRole('tab').click();
+      await (phone ? openOtherOnPhone(page, 'deliverable-diff', /PR.*42/) : prTab.getByRole('tab').click());
       await expect(page.locator('[data-deliverable-git-diff="pr"]')).toBeVisible();
-      await itemTab.click();
+      await showItem();
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
       await expect(versionImage(last)).toBeVisible();
 

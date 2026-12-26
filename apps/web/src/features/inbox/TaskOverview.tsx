@@ -16,8 +16,8 @@ export function useTaskOverview(task: Task, open = true) {
   const data: OpenTaskData = { ...side, task };
   const read = useWidgets(data);
   const cards = useShownOverview(read);
-  const { arrived } = useArrivals(cards.shown?.task, cards.held?.widgets ?? NO_CARDS, open);
-  return { data, read, overview: { ...cards, arrived, loading: read.loading } };
+  const arrivals = useArrivals(cards.shown?.task, cards.held?.widgets ?? NO_CARDS, open);
+  return { data, read, overview: { ...cards, ...arrivals, loading: read.loading } };
 }
 
 /**
