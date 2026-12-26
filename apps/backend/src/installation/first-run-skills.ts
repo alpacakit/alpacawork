@@ -139,7 +139,7 @@ export class FirstRunSkills {
             try { await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 }); }
             catch (error) {
               // What a failed first install left would pass for a person's own files and be kept by the next one.
-              if (!placed && this.placed(name)) rmSync(join(this.root, name), { recursive: true, force: true });
+              if (!placed && !replaces) rmSync(join(this.root, name), { recursive: true, force: true });
               throw error;
             }
             installedAt = [repository.name, revision?.date ?? null];

@@ -270,7 +270,7 @@ test('installing or reconnecting a GitHub skill keeps the files already there; a
     calls.push(command);
     if (command === 'npm') { writeFileSync(join(tools, args.at(-1)!), '#!/bin/sh\n', { mode: 0o700 }); return ''; }
     const name = args[args.indexOf('--skill') + 1]!;
-    mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'SKILL.md'), 'half');
+    mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'reference.md'), 'half');
     throw new FirstRunCommandFailure('exit');
   } });
   t.after(() => service.close());
