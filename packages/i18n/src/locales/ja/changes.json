@@ -75,6 +75,12 @@
     "coordinator": "コーディネーターの権限"
   },
   "maker": {
+    "unknown": "不明な担当",
+    "user": "あなた",
+    "coordinator": "コーディネーター",
+    "run": "担当 AI",
+    "automation": "自動化",
+    "deploy": "alpacawork のアップデート",
     "more": "ほか{{others}}名"
   },
   "actor": {
@@ -142,7 +148,6 @@
   },
   "detail": {
     "failed": "変更の詳細を読み込めませんでした",
-    "actor": "変更元",
     "id": "ID",
     "project": "プロジェクト",
     "liveVersion": "稼働版: {{version}}",
@@ -306,6 +311,12 @@
     "policyOf": "{{name}} の方針",
     "modelOf": "{{name}}のモデル",
     "unread": "未読",
+    "from": {
+      "created": "作成元",
+      "updated": "更新元",
+      "removed": "削除元",
+      "changed": "変更元"
+    },
     "globalPolicy": "グローバル",
     "thing": {
       "check": "チェック",

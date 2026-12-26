@@ -265,7 +265,7 @@ export function ChangeHistoryRowDetail({
     facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
   }
   // What stands under the title says who made it, but not who made which.
-  if (whole && severalMakers(shown)) facts.push({ name: t("detail.actor"), value: <ChangeTimes entries={shown} times={shown} /> });
+  if (whole && severalMakers(shown)) facts.push({ name: t("line.from.changed"), value: <ChangeTimes entries={shown} times={shown} /> });
   if (entry.target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),

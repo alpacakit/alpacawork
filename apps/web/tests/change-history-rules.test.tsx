@@ -100,36 +100,36 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
   const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
     const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
-      .map((row) => [...row.querySelectorAll("[data-change-effect], [data-change-live], [data-change-maker], [data-change-others]")].map((part) => part.textContent).join(" · "));
+      .map((row) => [...row.querySelectorAll("[data-change-effect], [data-change-live], [data-change-from], [data-change-maker], [data-change-others]")].map((part) => part.textContent).join(" · "));
     cleanup();
     return words;
   };
   const byTask = makeEntry({ seq: 1, at, ...tidy }), byAutomation = makeEntry({ seq: 2, at, ...tidy, madeBy });
   expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null })]))
-    .toEqual(["Check updated · T1Tidy up", "Check updated · Nightly review", "Check updated · You", "Check updated · Unknown source"]);
+    .toEqual(["Check updated · Updated by · T1Tidy up", "Check updated · Updated by · Nightly review", "Check updated · Updated by · you", "Check updated · Updated by · an unknown source"]);
   expect(said([byTask], { inTask: "T1" })).toEqual(["Check updated"]);
-  expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Check updated · T1Tidy up"]);
+  expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Check updated · Updated by · T1Tidy up"]);
   // Whoever is named did what the line says; the others are counted beside it, and an automation among them shows.
   const other = { actor: "run", task: "T2", taskTitle: "Sweep" }, sweep = { ...other, madeBy }, file = { kind: "file" as const, id: "/a/AGENTS.md" };
   const told = (made: Partial<HistoryEntry>[], props?: Parameters<typeof renderList>[1], when = at) =>
     said(made.map((entry, index) => makeEntry({ seq: 20 - index, at: when, target: check, ...entry })), { group: 1, ...props })[0];
   const added = { ...tidy, action: "created" as const }, writer = (made: object) => ({ task: null, taskTitle: null, actor: null, madeBy: null, ...made });
-  expect(told([{ actor: "system" }, added])).toBe("Check created · T1Tidy up · +1 more");
-  expect(told([sweep, added])).toBe("Check created · T1Tidy up · +1 more");
+  expect(told([{ actor: "system" }, added])).toBe("Check created · Created by · T1Tidy up · +1 more");
+  expect(told([sweep, added])).toBe("Check created · Created by · T1Tidy up · +1 more");
   expect(told([sweep, added], { inTask: "T1" })).toBe("Check created · +1 more");
-  expect(told([{ ...tidy, action: "removed" }, sweep])).toBe("Check removed · T1Tidy up · +1 more");
+  expect(told([{ ...tidy, action: "removed" }, sweep])).toBe("Check removed · Removed by · T1Tidy up · +1 more");
   // Of several who changed it, the automation is the one named, whoever came after it.
-  expect(told([{ actor: null }, tidy, sweep])).toBe("Check updated · Nightly review · +2 more");
+  expect(told([{ actor: null }, tidy, sweep])).toBe("Check updated · Updated by · Nightly review · +2 more");
   // A file's one entry stands for all who changed it that day: the first of them added it, the last removed it.
   const both = { target: file, writers: [writer(tidy), writer(sweep)] };
-  expect(told([{ ...both, ...sweep, action: "created" }])).toBe("File created · T1Tidy up · +1 more");
-  expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("File removed · Nightly review · +1 more");
-  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("File updated · Nightly review · +1 more");
-  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("File changing · T1Tidy up · +1 more");
+  expect(told([{ ...both, ...sweep, action: "created" }])).toBe("File created · Created by · T1Tidy up · +1 more");
+  expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("File removed · Removed by · Nightly review · +1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("File updated · Updated by · Nightly review · +1 more");
+  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("File changing · Updated by · T1Tidy up · +1 more");
   // It is the user's own only where nobody else changed it.
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
-  expect(told([{ ...human, writers: [writer(tidy), writer({ actor: "human" })] }])).toBe("File updated · You · +1 more");
+  expect(told([{ ...human, writers: [writer(tidy), writer({ actor: "human" })] }])).toBe("File updated · Updated by · you · +1 more");
 });
 
 test("a task that made several lines in a row is named in full on the first alone", () => {

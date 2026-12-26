@@ -23,7 +23,7 @@ const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordina
 export function Maker({ maker, linked = false, brief = false }: { maker: LineMaker; linked?: boolean; brief?: boolean }) {
   const { t } = useTranslation("changes");
   const icon = maker.by === "automation" ? "play" : maker.by === "actor" ? ACTOR_ICON[maker.id ?? ""] : undefined;
-  const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title : formatActor(maker.id, t);
+  const name = maker.by === "automation" ? maker.name : maker.by === "task" ? maker.title : formatActor(maker.id, t, "maker");
   const said = <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
     {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
@@ -57,7 +57,13 @@ export function Deed({ line, changing, className }: { line: HistoryLine; changin
   return <span data-change-effect title={git ? did : undefined} className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
 }
 
-/** Who made a line's changes: the one who did what it says, and how many more. */
+/** What the makers named after it did, wherever a change says who made it. */
+export function FromLabel({ did }: { did: LineEffect["from"] }) {
+  const { t } = useTranslation("changes");
+  return <span data-change-from className="flex-none text-soft">{t(`line.from.${did}`)}</span>;
+}
+
+/** Who made a line's changes: the one who did what it says, after a label that says so, and how many more. */
 export function Makers({ line, changing, linked = false, brief = false, listedFor }: {
   line: HistoryLine;
   changing: boolean;
@@ -69,7 +75,7 @@ export function Makers({ line, changing, linked = false, brief = false, listedFo
 }) {
   const { t } = useTranslation("changes");
   const { doer, others } = madeBy(t, line, changing, listedFor);
-  return <>{doer && <Maker maker={doer} linked={linked} brief={brief} />}{others.length > 0 && <OtherMakers makers={others} />}</>;
+  return <>{doer && <><FromLabel did={changing ? "updated" : lineEffect(t, line).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}{others.length > 0 && <OtherMakers makers={others} />}</>;
 }
 
 /** The newest change is the one that may be going on. */

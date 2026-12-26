@@ -12,7 +12,7 @@ import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { offerBack } from "@/lib/notify";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
 import { formatEntryClock, makerAt, makerOf, sameMaker, severalMakers } from "./format";
-import { Maker } from "./LineRow";
+import { FromLabel, Maker } from "./LineRow";
 
 type ChangedFile = HistoryFiles["files"][number];
 
@@ -37,7 +37,10 @@ export function EntryFiles({ entry, group, times = false }: {
   if (!times && files.length === 0 && more === 0 && excluded === 0) return null;
   return (
     <div data-change-files={entry.seq} className="flex min-w-0 flex-col gap-2">
-      {times && <ChangeTimes entries={[entry]} times={query.data.times} />}
+      {times && <div className="flex min-w-0 items-baseline gap-4 text-xs">
+        {severalMakers([entry]) && <FromLabel did="changed" />}
+        <ChangeTimes entries={[entry]} times={query.data.times} />
+      </div>}
       {files.length > 0 && <ul className="m-0 list-none p-0">
         {files.map((file) => <li key={file.path}>
           <FileChange file={file} open={chosen[file.path] ?? files.length === 1}
@@ -77,7 +80,7 @@ export function ChangeTimes({ entries, times }: { entries: readonly HistoryEntry
     const last = turns.at(-1);
     if (last && sameMaker(last[0]!, time)) last.push(time); else turns.push([time]);
   }
-  return <ul data-change-times className="m-0 list-none p-0 text-xs text-muted">
+  return <ul data-change-times className="m-0 min-w-0 flex-1 list-none p-0 text-xs text-muted">
     {all.length > TIMES && <li><MoreLine data-change-earlier-times label={t("detail.earlierTimes", { count: all.length - TIMES })} open={whole} onClick={() => setWhole(!whole)} /></li>}
     {turns.map((turn, index) => <li key={`${turn[0]!.at}-${index}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
       {turn.map(({ at }, each) => <span key={`${at}-${each}`} className="flex-none tabular-nums">{formatEntryClock(at)}</span>)}

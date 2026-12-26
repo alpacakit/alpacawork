@@ -120,6 +120,8 @@ export type LineEffect = {
   tone: "added" | "removed" | "changed" | "plain";
   /** Of several who did it, an automation, as its changes come unasked. */
   by: HistoryMaker;
+  /** What `by` is said to have done, on the label its name follows. */
+  from: "created" | "updated" | "removed" | "changed";
 };
 
 /** How many files a line is about; null where its references may repeat one. */
@@ -135,7 +137,7 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
     const files = lineFiles(line), done = line.refs.length === 1 && gitForm(entry) === "pull" && entry.action !== "referenced" && actionLabel(t, entry.action);
     const beside = gitRefsLabel(t, refsBesideTitle(line));
     const text = [beside && !entry.taskTitle ? t("git.besides", { refs: beside }) : beside, done, files !== null && t("live.files", { count: files })].filter(Boolean).join(" · ");
-    return { did: text || kindLabel(t, "git"), tone: "plain", by: entry };
+    return { did: text || kindLabel(t, "git"), tone: "plain", by: entry, from: "changed" };
   }
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
@@ -143,9 +145,12 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   // A deed of one is not said of the others: what several did to it apart comes to a change.
   const apart = action !== "removed" && action !== "created" && deeds.some((deed) => deed.action !== action && !sameMaker(deed.maker, entry));
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
-  const said = (did: string, tone: LineEffect["tone"]): LineEffect => ({ did, tone, by });
   const deed = apart ? "updated" : action;
-  return said(t(`line.what.${deed}`, { thing: thingName(t, entry) }), deed === "removed" ? "removed" : deed === "created" ? "added" : "changed");
+  return {
+    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), by,
+    tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
+    from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
+  };
 }
 
 /** What kind of thing an entry is about, as a line's words name it. */
@@ -361,13 +366,13 @@ export function lineMakers({ entry, entries }: Pick<HistoryLine, "entry" | "entr
   return { doer, others: [...others.values()] };
 }
 
-/** A person, an AI or alpacawork itself. */
-export function formatActor(actor: string | null, t: TFunction<"changes">): string {
+/** A person, an AI or alpacawork itself. `as`: named alone, or as the `maker` a label leads to ("Updated by you"). */
+export function formatActor(actor: string | null, t: TFunction<"changes">, as: "actor" | "maker" = "actor"): string {
   switch (actor) {
-    case null: return t("actor.unknown");
-    case "human": return t("actor.user");
+    case null: return t(`${as}.unknown`);
+    case "human": return t(`${as}.user`);
     case "system": return "alpacawork";
-    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`actor.${actor}`);
+    case "user": case "run": case "coordinator": case "automation": case "deploy": return t(`${as}.${actor}`);
     default: return actor;
   }
 }

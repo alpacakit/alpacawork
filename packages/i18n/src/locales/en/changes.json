@@ -75,6 +75,12 @@
     "coordinator": "Coordinator access"
   },
   "maker": {
+    "unknown": "an unknown source",
+    "user": "you",
+    "coordinator": "the coordinator",
+    "run": "an agent",
+    "automation": "an automation",
+    "deploy": "an alpacawork update",
     "more": "+{{others}} more"
   },
   "actor": {
@@ -147,7 +153,6 @@
   },
   "detail": {
     "failed": "Could not load change details",
-    "actor": "Changed by",
     "id": "ID",
     "project": "Project",
     "liveVersion": "Running: {{version}}",
@@ -327,6 +332,12 @@
     "policyOf": "Policy of {{name}}",
     "modelOf": "Models: {{name}}",
     "unread": "Unread",
+    "from": {
+      "created": "Created by",
+      "updated": "Updated by",
+      "removed": "Removed by",
+      "changed": "Changed by"
+    },
     "globalPolicy": "Global",
     "thing": {
       "check": "Check",

@@ -75,6 +75,12 @@
     "coordinator": "Acceso como coordinador"
   },
   "maker": {
+    "unknown": "un origen desconocido",
+    "user": "ti",
+    "coordinator": "el coordinador",
+    "run": "un agente",
+    "automation": "una automatización",
+    "deploy": "una actualización de alpacawork",
     "more": "+{{others}} más"
   },
   "actor": {
@@ -152,7 +158,6 @@
   },
   "detail": {
     "failed": "No se pudieron cargar los detalles del cambio",
-    "actor": "Origen",
     "id": "ID",
     "project": "Proyecto",
     "liveVersion": "Versión activa: {{version}}",
@@ -348,6 +353,12 @@
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
     "unread": "Sin leer",
+    "from": {
+      "created": "Creado por",
+      "updated": "Actualizado por",
+      "removed": "Eliminado por",
+      "changed": "Cambiado por"
+    },
     "globalPolicy": "Global",
     "thing": {
       "check": "comprobación",

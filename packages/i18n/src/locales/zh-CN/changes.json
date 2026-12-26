@@ -75,6 +75,12 @@
     "coordinator": "协调员权限"
   },
   "maker": {
+    "unknown": "未知来源",
+    "user": "你",
+    "coordinator": "协调员",
+    "run": "负责的 AI",
+    "automation": "自动化",
+    "deploy": "alpacawork 更新",
     "more": "另有 {{others}} 方"
   },
   "actor": {
@@ -142,7 +148,6 @@
   },
   "detail": {
     "failed": "无法加载变更详情",
-    "actor": "来源",
     "id": "ID",
     "project": "项目",
     "liveVersion": "运行版本：{{version}}",
@@ -306,6 +311,12 @@
     "policyOf": "{{name}} 的准则",
     "modelOf": "模型：{{name}}",
     "unread": "未读",
+    "from": {
+      "created": "创建来源",
+      "updated": "更新来源",
+      "removed": "删除来源",
+      "changed": "变更来源"
+    },
     "globalPolicy": "全局",
     "thing": {
       "check": "检查",
