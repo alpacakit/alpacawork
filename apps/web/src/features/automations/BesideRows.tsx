@@ -16,7 +16,7 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
 }) {
   const { t } = useTranslation("automations");
   const about = useId();
-  return <li data-automation-row={automation.id} data-motion-key={automation.id} aria-current={active || undefined}
+  return <li data-automation-row={automation.id} data-motion-key={automation.id} data-motion-row="" aria-current={active || undefined}
     className={cn(LIST_ROW, "flex items-center gap-2 py-1.5 before:hidden hover:bg-hover aria-[current=true]:bg-tint")}>
     <div className="min-w-0 flex-1">
       <button type="button" aria-describedby={about} onClick={onOpen} title={automation.name}

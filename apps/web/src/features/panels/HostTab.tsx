@@ -20,6 +20,7 @@ import { useMoveToTask } from "./use-move-to-task";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { NewsList } from "@/components/ui/news-list";
 import { TextMark } from "@/components/ui/text-mark";
 import { modelLabel } from "@/domain/agent-label";
 
@@ -329,8 +330,11 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
     <div className="mt-8">
       <SettingSection id="host-episodes" title={t("host.episodes")} note={t("host.episodesNote")}>
         {!episodes.length && <div className="row-inset py-3"><Message tone="empty" size="line" icon="history" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} /></div>}
-        {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
-          models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
+        {/* The wrapper draws the lines between the rows the list itself would draw. */}
+        {episodes.length > 0 && <NewsList deps={[episodes]} className="row-lines flex flex-col">
+          {episodes.map((episode) => <Episode key={episode.id} episode={episode} now={now} limits={limits}
+            models={models} open={open === episode.id} onToggle={() => setOpen(open === episode.id ? null : episode.id)} />)}
+        </NewsList>}
       </SettingSection>
     </div>
   );
@@ -346,7 +350,7 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
   const who = [t("host.runCount", { count: episode.runs.length }),
     ...episode.runs.slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
-    <div data-host-episode={episode.id} className={cn(open && "pb-3")}>
+    <div data-host-episode={episode.id} data-motion-key={episode.id} data-motion-row="" className={cn(open && "pb-3")}>
       <button type="button" aria-expanded={open} onClick={onToggle}
         className={cn(SETTING_ROW_SIZE, PRESSED, "grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-2")}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
