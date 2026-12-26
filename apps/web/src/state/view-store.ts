@@ -9,7 +9,7 @@ import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
-import { changeHistoryHome, changeHistoryMoved, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryHome, changeHistoryMoved, changeHistoryValues, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
 /**
  * What the reader is looking at: the list's project, the search,
@@ -331,6 +331,9 @@ const NO_FACE: Face = { automations: null, analysis: null, changes: null, beside
 /** Two analysis places name the same span and layers when their addresses match. */
 const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a === b || !!a && !!b
   && String(analysisValues(a)) === String(analysisValues(b));
+/** The place the URL names, or the one shown where that is the same: coming back to it redraws nothing. */
+const keptChanges = (shown: ChangeHistoryPlace | null, named: ChangeHistoryPlace | null) =>
+  String(changeHistoryValues(shown)) === String(changeHistoryValues(named)) ? shown : named;
 /**
  * The one move of the face (the automations, analysis, or change history shown at a place, or the list of tasks):
  * what moves under a task open over it closes that task, as moving under any surface does, and so does what is opened
@@ -496,7 +499,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        project, list, query, automations, automation: shown ? null : automation, analysis, changes, beside, navigationReady: true, queryEditedBeforeNavigation: false,
+        project, list, query, automations, automation: shown ? null : automation, analysis, changes: keptChanges(state.changes, changes), beside, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
           summary: !!shown && summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,

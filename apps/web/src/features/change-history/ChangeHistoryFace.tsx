@@ -1,10 +1,12 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { openViewBeside } from "@/features/inbox/state";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
 import { updateChangeHistory } from "./open";
 import type { ChangeHistoryPlace } from "./place";
 
-export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
+/** Drawn again when its place moves, not each time the desk around it is laid out. */
+export const ChangeHistoryFace = memo(function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t } = useTranslation("changes");
   return (
     <section
@@ -15,4 +17,4 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
       <ChangeHistoryTimeline place={place} update={updateChangeHistory} onOpenView={openViewBeside} />
     </section>
   );
-}
+});
