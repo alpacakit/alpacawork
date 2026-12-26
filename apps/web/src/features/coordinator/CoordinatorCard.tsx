@@ -160,8 +160,9 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
     <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
       {active && <TaskActionSlot />}
-      {active && phone && <KeyboardClose />}
     </div>
+    {/* Beside the tools, whose width useRowWords remembers: counted among them, it kept their words away once it had gone. */}
+    {active && phone && <KeyboardClose />}
   </div>;
 }
 

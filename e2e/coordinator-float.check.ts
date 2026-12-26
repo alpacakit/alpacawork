@@ -1,6 +1,8 @@
 
 import { test, expect, open, openCoordinator, writeCoordinator, settleMotion as settled } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator } from './coordinator-fixture.ts';
+import { patchTask, seedQuestion } from './fixture/task-state.ts';
+import { decideValues } from '../tests/helpers/task-values.ts';
 
 // On a computer the coordinator floats at the foot with no ground of its own round it (what scrolls shows round it,
 // and a press there reaches it); on a phone it stands on the foot's ground from its top down; reading the list under it leaves the input up; sending with the keys from the input does
@@ -135,6 +137,23 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard-up'));
   await fold.click();
   await expect(phone).toHaveCount(0);
+});
+
+// Done keeps its words while a question waits. It gives them up to what closes the keyboard where the row cannot hold
+// both, and has them back once the keyboard has gone.
+test('Done has its words back on a phone once the keyboard has gone', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  patchTask(runtime.root, 'T112', { state: 'doing', values: decideValues(['Approach', ['Proceed', 'Now'], ['Wait', 'Later']]) });
+  seedQuestion(runtime.root, 'T112', { to: 'user' });
+  await page.setViewportSize({ width: 412, height: 844 });
+  await open(page, runtime, '?agent=1&task=T112');
+  await openCoordinator(page); await settled(page);
+  const words = page.locator('[data-coordinator-end] [data-task-done] span');
+  await expect(words).toBeVisible();
+  await page.evaluate(() => document.documentElement.setAttribute('data-keyboard-up', ''));
+  await expect(words).toHaveCount(0);
+  await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard-up'));
+  await expect(words).toBeVisible();
 });
 
 // The folded row's pill and the open conversation's fold button take each other's place: the focus on the one pressed
