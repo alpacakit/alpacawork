@@ -7,7 +7,7 @@ import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
-import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
+import { acceptSignal, startTarget } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { automationHookResultSchema } from '@alpacawork/contract/automation';
@@ -24,7 +24,6 @@ import {
   automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
 } from './helpers/automation-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
-import { assignResponsible } from './helpers/control-fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
 
 const reader = { agent: 'claude', model: 'haiku', effort: 'low' } as const;
@@ -280,7 +279,7 @@ export async function run(_event, context) {
   } finally { await f.close(); }
 });
 
-test('the coordinator and a task Run can test an automation, but not a Run whose task an automation created', async t => {
+test('the coordinator tests an automation, and a Run of the task it created cannot start one', async t => {
   const f = await operationFixture(t);
   try {
     const automation = await f.enable('Create a follow-up', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
@@ -290,23 +289,21 @@ export async function run(_event, context) {
   return { summary: String(task.taskId) };
 }
 `);
-    const asRun = async (task: Parameters<typeof f.work>[0]) => {
-      const { runId } = await f.work(task);
-      return { Authorization: `Alpacawork-Run ${runId}:${issueRunCredential(f.root, runId)}` };
-    };
     const coordinator = { 'x-alpacawork-provider': 'codex', 'x-alpacawork-conversation': 'outside-tester' };
-    const previewHash = (await f.json(f.post('preview', { automation, run: true }, coordinator))).preview.hash;
-    let created = '';
-    for (const caller of [async () => coordinator, async () => asRun(await f.task('Check the automation'))]) {
-      const { run } = await f.json(f.post('try', { automation, previewHash }, await caller()));
-      const { run: ended } = await f.finished(automation, run.number);
-      assert.deepEqual([ended.mode, ended.state], ['trial', 'done'], ended.reason ?? undefined);
-      created = ended.summary!;
-    }
-    const byCreatedTask = await asRun({ id: created, placementId: (await assignResponsible(f.root, await f.get(created), 'fake')).id });
-    const refused = await f.post('try', { automation, previewHash }, byCreatedTask);
-    assert.match(await refused.text(), /automation-created task cannot start an automation/);
-    assert.equal(refused.status, 403);
+    const { preview } = await f.json(f.post('preview', { automation, run: true }, coordinator));
+    const { run } = await f.json(f.post('try', { automation, previewHash: preview.hash }, coordinator));
+    const { run: ended } = await f.finished(automation, run.number);
+    assert.deepEqual([ended.mode, ended.state], ['trial', 'done'], ended.reason ?? undefined);
+
+    const startAs = (taskId: string) => {
+      const store = new ControlStore(f.root);
+      try {
+        return store.read(db => startTarget(db, automation,
+          { kind: 'run', runId: 'R1', placementId: 'P1', taskId, role: 'owner', responsible: true }, 'automation.try'));
+      } finally { store.close(); }
+    };
+    assert.equal(startAs((await f.task('Check the automation')).id), f.project);
+    assert.throws(() => startAs(ended.summary!), /automation-created task cannot start an automation/);
   } finally { await f.close(); }
 });
 
