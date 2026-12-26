@@ -283,11 +283,11 @@
       "merged": "{{thing}} merged",
       "referenced": "{{thing}} referenced",
       "committed": "{{thing}} added",
-      "uncommitted": "Uncommitted changes"
+      "uncommitted": "Uncommitted changes",
+      "changing": "Uncommitted changes underway"
     }
   },
   "live": {
-    "changing": "Changing",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files"
   },

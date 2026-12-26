@@ -126,6 +126,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("File removed · Removed by · Nightly review · +1 more");
   expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("File updated · Updated by · Nightly review · +1 more");
   expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("File changing · Updated by · T1Tidy up · +1 more");
+  expect(told([{ target: { kind: "git", id: "/work/shop" }, title: "shop", action: "uncommitted", task: null, taskTitle: null }], undefined, Date.now())).toBe("Uncommitted changes underway · Changed by · you");
   // It is the user's own only where nobody else changed it.
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();

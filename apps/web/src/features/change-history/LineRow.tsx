@@ -9,7 +9,7 @@ import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { useProjectNames } from "./data";
-import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, thingName, type LineEffect, type LineMaker, type ListedFor } from "./format";
+import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitForm, isUnread, type HistoryLine } from "./grouping";
 
 const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered", plain: "text-muted" };
@@ -52,8 +52,8 @@ function OtherMakers({ makers }: { makers: readonly LineMaker[] }) {
  */
 export function Deed({ line, changing, className }: { line: HistoryLine; changing: boolean; className?: string }) {
   const { t } = useTranslation("changes");
-  const { entry } = line, git = entry.target.kind === "git", { did, tone } = lineEffect(t, line);
-  if (changing) return <ChangingMark>{git ? undefined : t("line.what.changing", { thing: thingName(t, entry) })}</ChangingMark>;
+  const { did, tone } = lineEffect(t, line, changing);
+  if (changing) return <ChangingMark>{did}</ChangingMark>;
   return <span data-change-effect className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
 }
 
@@ -75,12 +75,11 @@ export function Makers({ line, changing, linked = false, brief = false, listedFo
 }) {
   const { t } = useTranslation("changes");
   const { doer, others } = madeBy(t, line, changing, listedFor);
-  return <>{doer && <><FromLabel did={changing ? "updated" : lineEffect(t, line).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}{others.length > 0 && <OtherMakers makers={others} />}</>;
+  return <>{doer && <><FromLabel did={lineEffect(t, line, changing).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}{others.length > 0 && <OtherMakers makers={others} />}</>;
 }
 
-/** The newest change is the one that may be going on. */
 const madeBy = (t: TFunction<"changes">, line: HistoryLine, changing: boolean, listedFor: ListedFor) =>
-  lineMakers(line, changing ? line.entry : lineEffect(t, line).by, listedFor);
+  lineMakers(line, lineEffect(t, line, changing).by, listedFor);
 
 /**
  * One line of the changes, wherever it is listed: the thing that changed and what became of it, and under it who made it
@@ -155,9 +154,8 @@ export function GitRefName({ entry }: { entry: HistoryEntry }) {
 }
 
 /** Says that what it stands beside was changed moments ago, and may be changing still. */
-export function ChangingMark({ children }: { children?: ReactNode }) {
-  const { t } = useTranslation("changes");
+export function ChangingMark({ children }: { children: ReactNode }) {
   return <span data-change-live className="inline-flex flex-none items-center gap-1.5 font-semibold whitespace-nowrap text-turn">
-    <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-turn" />{children ?? t("live.changing")}
+    <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-turn" />{children}
   </span>;
 }

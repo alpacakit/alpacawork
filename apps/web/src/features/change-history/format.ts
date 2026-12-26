@@ -151,15 +151,17 @@ function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): nu
   return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
 }
 
-export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): LineEffect {
+/** `changing`: its newest change may still be going on, which is told in place of what the line came to. */
+export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">, changing = false): LineEffect {
   const { entry, entries } = line;
   if (entry.target.kind === "git") {
     const { beside, ...deed } = gitDeed(t, line), files = lineFiles(line);
     return {
-      ...deed, tone: "plain", by: entry,
+      ...deed, ...changing && { did: t("git.did.changing") }, tone: "plain", by: entry,
       beside: [beside, files !== null && t("live.files", { count: files })].filter(Boolean).join(" · "),
     };
   }
+  if (changing) return { did: t("line.what.changing", { thing: thingName(t, entry) }), by: entry, tone: "changed", from: "updated" };
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
   const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;

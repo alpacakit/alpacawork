@@ -266,11 +266,11 @@
       "merged": "{{thing}}のマージ",
       "referenced": "{{thing}}の参照",
       "committed": "{{thing}}の追加",
-      "uncommitted": "コミット前の変更"
+      "uncommitted": "コミット前の変更",
+      "changing": "コミット前の変更中"
     }
   },
   "live": {
-    "changing": "変更中",
     "files_other": "{{count}}ファイル"
   },
   "group": {

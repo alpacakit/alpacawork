@@ -300,11 +300,11 @@
       "merged": "Fusión de {{thing}}",
       "referenced": "Referencia a {{thing}}",
       "committed": "Adición de {{thing}}",
-      "uncommitted": "Cambios sin commit"
+      "uncommitted": "Cambios sin commit",
+      "changing": "Cambios sin commit en curso"
     }
   },
   "live": {
-    "changing": "Cambiando",
     "files_one": "{{count}} archivo",
     "files_many": "{{count}} archivos",
     "files_other": "{{count}} archivos"

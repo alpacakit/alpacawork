@@ -265,12 +265,12 @@
       "created": "{{thing}} 创建",
       "merged": "{{thing}} 合并",
       "referenced": "{{thing}} 引用",
-      "committed": "{{thing}}已添加",
-      "uncommitted": "未提交的变更"
+      "committed": "{{thing}}添加",
+      "uncommitted": "未提交的变更",
+      "changing": "未提交的变更进行中"
     }
   },
   "live": {
-    "changing": "变更中",
     "files_other": "{{count}} 个文件"
   },
   "group": {
