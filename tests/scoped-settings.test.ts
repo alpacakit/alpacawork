@@ -96,7 +96,7 @@ test('a Run reads the settings that decide its own work, for its own project; th
   assert.deepEqual(scopedSettingsWriteAction({ 'push.done': true, 'automations.edit_approval': 'auto' }), { name: 'scoped-settings.set.person' });
 });
 
-test('the approval decisions saved before the settings table keep deciding for the workspace, a project and a project below it', () => {
+test('the approval decisions saved before the settings table keep deciding wherever they differ from the default of that time', () => {
   const approvalOf = (workspace: 'manual' | 'auto') => {
     const db = prepareControlConnection(new DatabaseSync(':memory:'));
     const at = '2026-01-01T00:00:00Z';
@@ -118,8 +118,9 @@ test('the approval decisions saved before the settings table keep deciding for t
     } finally { db.close(); }
   };
   assert.deepEqual(approvalOf('auto'), [['manual', 'manual'], ['auto', 'auto'], [null, 'auto'], ['auto', 'auto']]);
-  // The workspace's row keeps only what differs from the product default; the projects' own decisions stay explicit.
-  assert.deepEqual(approvalOf('manual'), [['manual', 'manual'], ['auto', 'auto'], [null, 'manual'], [null, 'manual']]);
+  // The old table could not tell a workspace's own 'manual' from its default of the time, so it follows the product
+  // default; the projects' own decisions stay explicit.
+  assert.deepEqual(approvalOf('manual'), [['manual', 'manual'], ['auto', 'auto'], [null, 'auto'], [null, 'auto']]);
 });
 
 test('the fixtures\' switch for automatic requests writes only a workspace marked as a copy when it was made', async t => {
