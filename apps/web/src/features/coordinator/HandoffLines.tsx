@@ -122,7 +122,7 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
   }
   const say = <>{mark}<span className="relative min-w-0 flex-1 overflow-x-clip">
     <span ref={measure} className={cn("block w-max cap-box", compact && "invisible absolute")}>{text}</span>
-    {compact && <span className="block cap-box tracking-tight text-pretty wrap-anywhere">{short}</span>}
+    {compact && <span className="block cap-box text-micro tracking-tight text-pretty">{short}</span>}
   </span></>;
   return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
