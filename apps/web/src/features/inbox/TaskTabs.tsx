@@ -145,7 +145,7 @@ export function useTabPresentation(
     const ownerTask = "owner" in shown ? shown.owner : undefined;
     const otherTask = shown.kind === "task-overview"
       ? shown.owner
-      : ownerTask && ownerTask !== task && !ofProject({ owner: ownerTask }) ? ownerTask : undefined;
+      : ownerTask && ownerTask !== task && !ofProject(ownerTask) ? ownerTask : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";

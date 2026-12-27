@@ -22,7 +22,7 @@ export function isReaderFile(name: string): boolean {
 }
 
 /** Newest first by the time a file was written; files written at the same time keep their order (the sort is stable). */
-export const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
+const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
 
 /**
  * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which are everything outside

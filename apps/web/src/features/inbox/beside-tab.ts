@@ -9,13 +9,13 @@ type ProjectTab = Extract<InboxTab, { kind: "check-catalog" | "file" }>;
 export function besideTab(address: string | null | undefined): BesideTab | null {
   // Only what belongs to no task reads the same whichever task it is addressed for.
   const tab = tabFromView("beside", "task", address ?? null, undefined, "beside");
-  if (tab?.kind === "check-catalog" || tab?.kind === "file") return ofProject(tab) ? { ...tab, owner: tab.owner! } : null;
+  if (tab?.kind === "check-catalog" || tab?.kind === "file") return ofProject(tab.owner) ? { ...tab, owner: tab.owner } : null;
   return tab?.kind === "automation" || tab?.kind === "deliverable" || tab?.kind === "change-list" ? tab : null;
 }
 
 /** The address of a tab that stands beside a face's own content; null for any other tab. */
 export function besideAddress(tab: TabRef): string | null {
-  if ("owner" in tab && tab.owner && !((tab.kind === "check-catalog" || tab.kind === "file") && ofProject(tab))) return null;
+  if ("owner" in tab && tab.owner && !((tab.kind === "check-catalog" || tab.kind === "file") && ofProject(tab.owner))) return null;
   const { view } = tabAddress("beside", tab);
   return besideTab(view) && view;
 }

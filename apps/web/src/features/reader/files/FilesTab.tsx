@@ -10,11 +10,10 @@ import { OtherFiles } from "./OtherFiles";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
-import { Seg } from "@/components/ui/tabs";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
 import type { TaskDetail } from "@/data/types";
 import {
-  WORK_FOLDER, baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
+  baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
   type MediaSet, type TaskFile,
 } from "@/domain/task-files";
 import { textClip, writeClip } from "@/lib/clipboard";
@@ -24,6 +23,7 @@ import { fileOpeningInReader, useViewStore } from "@/state/view-store";
 import { UrlImageSlider, useOpenUrlImage } from "../ImageSlider";
 import { AudioTile, VideoPoster } from "../TaskMedia";
 import { DocumentList, FileMeta, WrittenAt, useTabRow } from "./DocumentList";
+import { FolderFilter } from "./FolderFilter";
 import { fileMediaSlide, taskMediaSource } from "./file-media";
 import { useFileShelves, useShelfSheet } from "./file-shelves";
 
@@ -54,11 +54,7 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
   const unfolded = useFilesFold(state => state[task.id]) ?? !!folder;
   const openImage = useOpenUrlImage();
   const shelves = useFileShelves(task)!;
-  const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
-  const folders: [string, string, number][] = [];
-  if (shelves.folder.length > 0) folders.push(["", t("files.all"), shelves.folder.length]);
-  for (const { path, count } of top) folders.push([path, baseName(path), count]);
-  if (shelves.work.length > 0) folders.push([WORK_FOLDER, t("files.work"), shelves.work.length]);
+  const sheet = useShelfSheet(shelves, folder), { chip, inView, activeFolder } = sheet;
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
   const sets = useMemo(() => visibleFileMedia(inView), [inView]);
   const slides = useMemo(() => {
@@ -76,7 +72,7 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
       {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
       <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-2">
         <div data-files-folders="" className="flex min-w-0 flex-1 items-start">
-          <Seg label={t("files.path")} items={folders} value={chip} onChange={showFolder} onAgain={() => showFolder(chip)} />
+          <FolderFilter shelves={shelves} sheet={sheet} all={t("files.all")} onChange={showFolder} />
         </div>
         <Button variant="quiet" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} onClick={() => copyLink(task.id, activeFolder)}>
           <Icon name="copy" className="size-3.5" />

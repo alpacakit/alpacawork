@@ -197,7 +197,7 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, { sourcePane, maximize }: { sourcePane?: ReaderPane; maximize?: boolean } = {}) {
   // A project's file belongs to no task to open it in.
-  if (ofProject({ owner: taskId })) return openViewBeside(viewerAddress(taskId, path));
+  if (ofProject(taskId)) return openViewBeside(viewerAddress(taskId, path));
   const reader = useViewStore.getState();
   const onTaskFace = faceOf(reader) === "use";
   if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {

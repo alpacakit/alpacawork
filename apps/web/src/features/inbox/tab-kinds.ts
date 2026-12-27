@@ -53,8 +53,8 @@ export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 /** The task a tab draws its content from: another task's item when the tab names an owner, else the reader's task. */
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
-/** Whether what a tab or an address names is a project's own (its files, its checks), which belongs to no task. */
-export const ofProject = (named: { owner?: string }) => !!named.owner?.startsWith("P");
+/** Whether what a tab or an address names is owned by a project (its files, its checks), which belongs to no task. */
+export const ofProject = (owner: string | undefined): owner is string => !!owner?.startsWith("P");
 type Target = ReturnType<typeof viewerTarget>;
 type Address = { pane: ReaderPane; view: string | null; path?: string; summary?: boolean };
 /** `analysis`: a face's tab of a task's own content. `beside`: a face's tab of what belongs to no task (`beside-tab.ts`). */
@@ -100,7 +100,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     fromView: (task, _, target, destination) => {
       if (target?.kind !== "file") return null;
       if (destination !== "analysis" && target.owner === task && target.reads === "file" && target.where === "task") return { kind: "file", path: target.path };
-      return (destination === "phone" || destination === "analysis" || ofProject(target)) ? { kind: "file", owner: target.owner, path: target.path } : null;
+      return (destination === "phone" || destination === "analysis" || ofProject(target.owner)) ? { kind: "file", owner: target.owner, path: target.path } : null;
     },
     address: (task, tab) => itemAddress(viewerAddress(tabOwner(task, tab), tab.path)),
   },
