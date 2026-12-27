@@ -12,7 +12,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { ballFactsOf, type BallCode, type BallSource } from './ball.js';
 import { questionSnapshot } from './question-rules.js';
 import { ReturnLifecycleRead, type ReturnLifecycleReadRuns } from './return-lifecycle.js';
-import { arrivingRequests, endedOwnWork, requesterSeat } from './return-rules.js';
+import { endedOwnWork } from './return-rules.js';
 import { BOUNDARY_LOG, boundarySettled, logFacts } from './task-reports.js';
 import { TaskRepository } from './task-store.js';
 import { ownerRunEndBoundary } from './task-transition.js';
@@ -81,10 +81,9 @@ export function waitingForOf(source: WaitingForSource, taskId: string): WaitingF
       return ballCache ??= evaluate(TASK_POLICY.ball, ballFactsOf(source, taskId)).code;
     },
     get hasPendingReturn(): boolean {
-      return pendingCache ??= (
-        seatFactsOf(source, taskId).pending.length > 0 ||
-        arrivingRequests(source.requests, source.facts).some(request => requesterSeat(request, source.facts) === taskId)
-      );
+      if (pendingCache !== undefined) return pendingCache;
+      const seat = seatFactsOf(source, taskId);
+      return pendingCache = seat.pending.length > 0 || seat.arriving > 0;
     },
     get ownerEndPendingError(): boolean {
       return endErrorCache ??= source.ownerEndPendingError(taskId);

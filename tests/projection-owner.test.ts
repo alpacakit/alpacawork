@@ -537,6 +537,34 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   }
 });
 
+test('home keeps work listed between a Run ending and the return that continues it being written', async t => {
+  const flow = await taskFlow(t);
+  const parent = await flow.work(await flow.task('Parent waiting for its child', { userRequested: true }));
+  const child = await flow.work(await flow.task('Child that finishes', { parentId: parent.id }), parent);
+  flow.end(parent);
+  await flow.report(child, 'done');
+  flow.end(child);
+
+  const closeWriter = openServerWriter(flow.root);
+  const journal = keepControlChanges(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'home-arriving-return', log: journal.log, personal,
+    locations: () => ({}), published: () => {} });
+  try {
+    const home = () => (JSON.parse(owner.index()) as ProjectedIndexDTO).home.find(row => row.taskId === parent.id)?.section;
+    await owner.start();
+    assert.deepEqual(readBundle(owner.current!, parent.id)!.returns, [], 'the router has not written the return');
+    assert.equal(home(), 'doing');
+
+    setScopedSettings(flow.root, { 'limits.automatic_per_placement': 0 });
+    await owner.read(journal.log.latest);
+    assert.equal(home(), 'awaited', 'a continuation that cannot start is not work');
+  } finally {
+    await owner.close();
+    journal.close();
+    closeWriter();
+  }
+});
+
 test('a queued child below a parent in review gets its own home row when its dependencies finish', async t => {
   const h = workspace(t, 'projection-queued-child');
   const at = '2026-11-16T00:00:00.000Z';

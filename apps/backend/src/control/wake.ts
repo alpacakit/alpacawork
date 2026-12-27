@@ -20,7 +20,7 @@ import type { AgentsSettingsResult } from '../agents-settings.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { takesInput } from '../runs/execution-control.js';
 import { activeDelivery, returnDisposition, type ReturnLifecycle } from './return-lifecycle.js';
-import { openRequestsBySeat, returnFacts, taskFactsOf, type ReturnFacts, type RunFacts } from './return-rules.js';
+import { arrivingRequestsBySeat, openRequestsBySeat, returnFacts, taskFactsOf, type ReturnFacts, type RunFacts } from './return-rules.js';
 
 /** A return waiting for the seat: the one that closes a Request it sent, or a notice. */
 export type SeatRow = { id: string; outcome: ReturnOutcome; holdReason: string | null; holdProblemReason?: ProblemReason | null; createdAt: string };
@@ -46,6 +46,8 @@ export type SeatFacts = {
   uncertain: readonly SeatRow[];
   /** How many Requests the seat sent are open (return-rules openRequests); a stored wait cycle is not read. */
   openRequests: number;
+  /** How many Requests the seat sent closed without their return written yet (return-rules arrivingRequests). */
+  arriving: number;
   /** The returns waiting to be delivered to the seat, oldest first. */
   pending: readonly SeatRow[];
 };
@@ -84,6 +86,8 @@ export interface SeatSource {
   readonly facts: ReturnFacts;
   /** The open Requests a seat sent (return-rules openRequestsBySeat), every seat's judged once when first asked. */
   openSent(taskId: string): readonly StoredRequestFacts[];
+  /** The closed Requests a seat sent whose return is still to be written (return-rules arrivingRequests). */
+  arrivingSent(taskId: string): readonly StoredRequestFacts[];
   /** The agent profiles the workspace configures, and how many automatic wakes a placement takes. */
   readonly profiles: ReadonlySet<string>;
   readonly automaticLimits: AutomaticLimits;
@@ -219,6 +223,7 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
   const facts = Symbol.iterator in factRuns
     ? returnFacts(tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))), factRuns, returns) : factRuns;
   let sent: ReadonlyMap<string, readonly StoredRequest[]> | undefined;
+  let arriving: ReadonlyMap<string, readonly StoredRequest[]> | undefined;
   return {
     ...runReads,
     task: id => byTask.get(id),
@@ -227,6 +232,7 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
     returnsTo: id => returnsTo.get(id) ?? [],
     requests, automatic: automaticIndex(requests), facts,
     openSent: taskId => (sent ??= openRequestsBySeat(requests, facts)).get(taskId) ?? [],
+    arrivingSent: taskId => (arriving ??= arrivingRequestsBySeat(requests, facts)).get(taskId) ?? [],
     profiles: settings.profiles, automaticLimits: settings.automaticLimits,
   };
 }
@@ -269,6 +275,7 @@ export function seatFactsOf(source: SeatSource, taskId: string): SeatFacts {
       source.automatic.reached(placement.id, source.ancestry(taskId), automaticLimitFor(source.automaticLimits, source.ancestry(taskId))),
     uncertain: rows.filter(row => returnDisposition(row) === 'in_flight' && unknown(row)),
     openRequests: source.openSent(taskId).length,
+    arriving: source.arrivingSent(taskId).length,
     pending: rows.filter(row => returnDisposition(row) === 'pending'),
   };
 }
@@ -308,8 +315,15 @@ export function seatFailed(task: { baseState: TaskBaseState }, priorRun: SeatRun
 export const failedDeliveryBlocked = (failed: boolean, rows: readonly Pick<SeatRow, 'outcome'>[]): boolean =>
   evaluate(TASK_POLICY.deliveryFailure, { failed, serverRequest: isServerRequest(rows), workChanged: rows.some(row => row.outcome === 'work_changed') }).code === 'failure';
 
-/** Why the seat is not woken with its pending returns now; null when it is. */
-export const wakeBlock = (seat: SeatFacts): WakeBlock | null => deliverable(seat, seat.pending).block;
+/**
+ * Why the seat is not woken now; null when it is, or when it will be: a return still being written wakes it as a saved
+ * one does, unless something would stop that wake. The router delivers only saved returns (deliverable).
+ */
+export function wakeBlock(seat: SeatFacts): WakeBlock | null {
+  const { block } = deliverable(seat, seat.pending);
+  const coming = !seat.pending.length && seat.arriving > 0 && wakeRule(seat, [], true) === 'deliver';
+  return coming ? null : block;
+}
 
 /**
  * The returns that wake the seat now, out of its pending ones as the caller holds them, and what stops them. Requests
@@ -323,6 +337,16 @@ export function deliverable<Row extends SeatRow>(seat: SeatFacts,
   return { rows, block: blockOf(seat, rows) };
 }
 
+/** The wake table's answer for delivering `rows`; `hasRows`: there is, or will be, something to deliver. */
+function wakeRule(seat: SeatFacts, rows: readonly SeatRow[], hasRows: boolean) {
+  const headState = seat.head && workState(seat.head);
+  return evaluate(TASK_POLICY.wake, { baseState: seat.baseState, hold: seat.hold, active: seat.lifecycle === 'active',
+    failed: seatFailed(seat, seat.head), serverRequest: isServerRequest(rows), workChanged: rows.some(row => row.outcome === 'work_changed'),
+    hasRows, profile: seat.profileAvailable, limit: seat.automaticLimitReached, uncertain: !!seat.uncertain[0],
+    refused: rows.some(row => row.holdReason !== null), needsReview: headState === 'needs_review',
+    busy: headState === 'queued' || headState === 'running' && !seat.head?.inputOpen }).code;
+}
+
 /** The first rule that stops delivering `rows`, in order. The user is asked only when something is to go. */
 function blockOf(seat: SeatFacts, rows: readonly SeatRow[]): WakeBlock | null {
   const wait = (code: SeatWait): WakeBlock => ({ code, human: false, key: null, at: null, count: null });
@@ -330,13 +354,9 @@ function blockOf(seat: SeatFacts, rows: readonly SeatRow[]): WakeBlock | null {
     ({ code, human: true, key: `${code}:${row.id}`, at: row.createdAt, count: null,
       ...(problemReason ? { problemReason } : {}) });
   const first = rows[0], unknown = seat.uncertain[0], refused = rows.find(row => row.holdReason !== null);
-  const headState = seat.head && workState(seat.head);
-  const result = evaluate(TASK_POLICY.wake, { baseState: seat.baseState, hold: seat.hold, active: seat.lifecycle === 'active',
-    failed: seatFailed(seat, seat.head), serverRequest: isServerRequest(rows), workChanged: rows.some(row => row.outcome === 'work_changed'),
-    hasRows: !!first, profile: seat.profileAvailable, limit: seat.automaticLimitReached, uncertain: !!unknown,
-    refused: !!refused, needsReview: headState === 'needs_review', busy: headState === 'queued' || headState === 'running' && !seat.head?.inputOpen });
-  switch (result.code) {
-    case 'finished': case 'held': return wait(result.code);
+  const rule = wakeRule(seat, rows, !!first);
+  switch (rule) {
+    case 'finished': case 'held': return wait(rule);
     case 'failure': return wait('failed');
     case 'no_profile': return ask('no_profile', first!);
     case 'automatic_limit': return { code: 'automatic_limit', human: true, key: `limit:${first!.id}`, at: first!.createdAt, count: rows.length };

@@ -91,7 +91,7 @@ const publicUsage = ({ knownGroups: _, ...usage }: Usage): UsageTotal => ({ ...u
 interface ParentValue {
   readonly own?: Pick<AggregateContribution, 'lifecycle' | 'state'>;
   readonly active: number; readonly running: number; readonly working: number; readonly live: number;
-  readonly homeWork: boolean; readonly usage: Usage; readonly moved: number; readonly runs: ReturnType<typeof runIndex>;
+  readonly homeWork: boolean; readonly usage: Usage; readonly moved: number; readonly userWords: number; readonly runs: ReturnType<typeof runIndex>;
 }
 interface Node extends ParentValue {
   readonly own?: AggregateContribution;
@@ -99,12 +99,12 @@ interface Node extends ParentValue {
   readonly direct: { readonly live: number; readonly finished: number; readonly states: ChildCounts['states'] };
   readonly belowActive: number; readonly belowRunning: number; readonly belowWorking: number;
   readonly childLive: number; readonly childHome: number;
-  readonly belowUsage: Usage; readonly childMoved: AggregateIndex<Order, string>;
+  readonly belowUsage: Usage; readonly childMoved: AggregateIndex<Order, string>; readonly childUserWords: AggregateIndex<Order, string>;
 }
 function emptyNode(): Node {
   return { children: keyedIndex<ParentValue>(), direct: { live: 0, finished: 0, states: states() }, belowActive: 0, belowRunning: 0, belowWorking: 0,
-    childLive: 0, childHome: 0, belowUsage: emptyUsage(), childMoved: orderIndex(), runs: runIndex(), active: 0, running: 0, working: 0,
-    live: 0, homeWork: false, usage: emptyUsage(), moved: 0 };
+    childLive: 0, childHome: 0, belowUsage: emptyUsage(), childMoved: orderIndex(), childUserWords: orderIndex(), runs: runIndex(), active: 0, running: 0, working: 0,
+    live: 0, homeWork: false, usage: emptyUsage(), moved: 0, userWords: 0 };
 }
 const moveKey = (id: string, at: number): Order => ({ id, at, section: 0 });
 function recalculate(node: Node): Node {
@@ -114,7 +114,8 @@ function recalculate(node: Node): Node {
     working: active ? Number(own.working) + node.belowWorking : 0,
     live: Number(active && !isFinished(own.state)) + node.childLive,
     homeWork: !!own && active && own.kind === 'task' && (own.homeWorking || node.childHome > 0),
-    usage: addUsage(node.belowUsage, ownUsage(own), 1), moved: Math.max(own?.movedAt ?? 0, node.childMoved.first()?.[0].at ?? -Infinity) };
+    usage: addUsage(node.belowUsage, ownUsage(own), 1), moved: Math.max(own?.movedAt ?? 0, node.childMoved.first()?.[0].at ?? -Infinity),
+    userWords: Math.max(own?.userWordsAt ?? 0, node.childUserWords.first()?.[0].at ?? -Infinity) };
 }
 function replaceOwn(node: Node, own: AggregateContribution | undefined): Node {
   let runs = node.runs;
@@ -143,24 +144,32 @@ function addChildShare(sums: ChildSums, value: ParentValue, sign: number): void 
 function replaceChild(node: Node, id: string, child: Node | undefined): Node {
   const before = node.children.get(id);
   if (before === child) return node;
-  let { childMoved, runs } = node;
+  let { childMoved, childUserWords, runs } = node;
   const sums: ChildSums = {
     direct: { ...node.direct, states: { ...node.direct.states } },
     belowActive: node.belowActive, belowRunning: node.belowRunning, belowWorking: node.belowWorking,
     childLive: node.childLive, childHome: node.childHome, belowUsage: cloneUsage(node.belowUsage),
   };
-  if (before) { addChildShare(sums, before, -1); childMoved = childMoved.delete(moveKey(id, before.moved)); }
-  if (child) { addChildShare(sums, child, 1); childMoved = childMoved.set(moveKey(id, child.moved), id); }
+  if (before) {
+    addChildShare(sums, before, -1);
+    childMoved = childMoved.delete(moveKey(id, before.moved));
+    childUserWords = childUserWords.delete(moveKey(id, before.userWords));
+  }
+  if (child) {
+    addChildShare(sums, child, 1);
+    childMoved = childMoved.set(moveKey(id, child.moved), id);
+    childUserWords = childUserWords.set(moveKey(id, child.userWords), id);
+  }
   (before?.runs ?? runIndex()).changes(child?.runs ?? runIndex(), (key, before, after) => { runs = addRun(runs, key, (after ?? 0) - (before ?? 0)); });
   return { ...node, children: child ? node.children.set(id, {
     own: child.own && { lifecycle: child.own.lifecycle, state: child.own.state }, active: child.active, running: child.running, working: child.working,
-    live: child.live, homeWork: child.homeWork, usage: child.usage, moved: child.moved, runs: child.runs,
-  }) : node.children.delete(id), ...sums, childMoved, runs };
+    live: child.live, homeWork: child.homeWork, usage: child.usage, moved: child.moved, userWords: child.userWords, runs: child.runs,
+  }) : node.children.delete(id), ...sums, childMoved, childUserWords, runs };
 }
 /** Only fields a parent consumes; changed descendant caches alone do not propagate. */
 function sameParentValue(a: ParentValue, b: ParentValue): boolean {
   return a.own?.lifecycle === b.own?.lifecycle && a.own?.state === b.own?.state && a.active === b.active && a.running === b.running
-    && a.working === b.working && a.live === b.live && a.homeWork === b.homeWork && a.moved === b.moved
+    && a.working === b.working && a.live === b.live && a.homeWork === b.homeWork && a.moved === b.moved && a.userWords === b.userWords
     && sameUsage(a.usage, b.usage) && sameRuns(a.runs, b.runs);
 }
 function sameRuns(a: Node['runs'], b: Node['runs']): boolean {
@@ -301,7 +310,7 @@ function membership(frame: Frame, id: string, facts: AggregateFacts | undefined)
   const closed = closedKindOf(own, scopes);
   const pages = closedPagesOf(own, home?.section, scopes);
   const ordered = home && home.section !== 'done' && (facts?.listed ?? true);
-  return { home, position, order: ordered ? { id, at: homeRowAt(home.section, own.ball, node.moved), section: HOME_SECTIONS.indexOf(home.section) } : undefined,
+  return { home, position, order: ordered ? { id, at: homeRowAt(home.section, own.ball, node.moved, node.userWords || own.createdAt), section: HOME_SECTIONS.indexOf(home.section) } : undefined,
     pages, pageOrder: moveKey(id, node.moved), scopes, task: own.kind === 'task' && own.lifecycle !== 'deleted', running: facts?.menuRunning ?? own.openRuns.length > 0,
     closed, listsWork };
 }
@@ -400,7 +409,7 @@ export function verifyScreenAggregate(
       belowActive: 0, belowRunning: 0, belowWorking: 0,
       childLive: 0, childHome: 0, belowUsage: emptyUsage(),
     };
-    let maxChildMoved = -Infinity;
+    let maxChildMoved = -Infinity, maxChildUserWords = -Infinity;
     let childrenOk = true;
     node.children.forEach(childId => {
       if (!childrenOk) return;
@@ -408,6 +417,7 @@ export function verifyScreenAggregate(
       if (current?.own?.parentId !== id) { childrenOk = false; return; }
       addChildShare(sums, current, 1);
       if (current.moved > maxChildMoved) maxChildMoved = current.moved;
+      if (current.userWords > maxChildUserWords) maxChildUserWords = current.userWords;
     });
     if (!childrenOk) return false;
     if (sums.direct.live !== node.direct.live || sums.direct.finished !== node.direct.finished
@@ -418,11 +428,13 @@ export function verifyScreenAggregate(
       || sums.belowActive !== node.belowActive || sums.belowRunning !== node.belowRunning
       || sums.belowWorking !== node.belowWorking || sums.childLive !== node.childLive
       || sums.childHome !== node.childHome || !sameUsage(sums.belowUsage, node.belowUsage)) return false;
-    if ((node.childMoved.first()?.[0].at ?? -Infinity) !== maxChildMoved) return false;
+    if ((node.childMoved.first()?.[0].at ?? -Infinity) !== maxChildMoved
+      || (node.childUserWords.first()?.[0].at ?? -Infinity) !== maxChildUserWords) return false;
     // 2. Own recalculated fields
     const recalc = recalculate(node);
     if (recalc.active !== node.active || recalc.running !== node.running || recalc.working !== node.working
       || recalc.live !== node.live || recalc.homeWork !== node.homeWork || recalc.moved !== node.moved
+      || recalc.userWords !== node.userWords
       || !sameUsage(recalc.usage, node.usage)) return false;
     // 3. Open run counts equality: every stored count equals own + children, and every own/child key is stored
     const ownRuns = node.own?.openRuns;

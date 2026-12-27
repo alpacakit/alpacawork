@@ -32,6 +32,20 @@ film, stall and slow are kept separate from timing. `--counts` adds per-componen
 reader-switch's `--profile` gives per-function CPU samples. Render counts/CPU profiles are also kept separate from normal timing.
 The scripts have a 20-minute limit, and finally/keeper stops serve and the browser. Timing fluctuations are not used for test pass/fail.
 
+## The In progress list while work changes hands
+
+`list-handoff.ts` records every frame of the In progress list while Runs are replaced, on a workspace of its own with the real services
+and serve. For each part (rows, the card's bottom edge, what is below) it gives the farthest move (`away`), how far past its start and end
+it went (`over`), the turns back and the one-frame jumps (`blips`). `handoff` ends the third row's worker, routes the return `gap` seconds
+later and starts the continuation `gap` seconds after that: nothing should move. `send`, `arrive`, `arrive-start` and `finish` change the
+list for real. An update landing while rows are still moving shows with a slowed CPU (`--dpr 2 --throttle 4 --hover 2 --gaps 0.4:0.1`).
+`--film` also saves the screen's frames, timed from the change.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/list-handoff.ts /abs/out [--rows 5] [--rest closed] [--gaps 0.05,0.2,0.4,1]
+  [--widths 1440,390] [--scenes handoff,send,arrive,arrive-start,finish] [--film]
+```
+
 ## Phone operation measurement results
 
 `node scripts/perf/phone-survey-summary.ts <results-directory>` creates `latency-summary.json` and `latency-table.md` from the measurement results of `phone-survey.ts`.

@@ -335,6 +335,9 @@ export interface AggregateContribution {
   readonly openRuns: readonly (readonly [RunId, number])[];
   /** Its own latest move: its newest log entry or Run start or end (movedAt before its descendants). */
   readonly movedAt: number;
+  /** The user's latest words to it (an instruction, an answer or a send-back); 0 when the user sent none. */
+  readonly userWordsAt: number;
+  readonly createdAt: number;
 }
 /** The aggregates as of a frame, read by Task and by scope. */
 export interface ScreenAggregate {

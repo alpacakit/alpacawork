@@ -15,14 +15,14 @@ import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution
 import { FACETS } from './projection-contract.js';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, type ControlTask } from '@alpacawork/raw';
+import { openQuestions, speaksForUser, type ControlTask, type TaskLog } from '@alpacawork/raw';
 import { automaticIndex, sameResetPosition, type AutomaticIndex, type ResetLookup, type ResetPosition, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
 import { ballFactsOf, ballOf, type BallFacts, type BallSource } from '../control/ball.js';
 import { startOrderOf } from '../control/dependencies.js';
 import { questionReturnApplicableBy, type QuestionNode } from '../control/question-rules.js';
-import { openRequests, endedOwnWork, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
+import { arrivingRequests, openRequests, endedOwnWork, requesterSeat, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
 import { projectPlacementRuntimes } from '../control/runtime.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { ownerHeadsOf, taskAncestry } from '../control/wake.js';
@@ -156,6 +156,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
+    arrivingSent: id => arrivingRequests(records.sentRequests(id), facts).filter(request => requesterSeat(request, facts) === id),
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get profiles() { return records.seatSettings().profiles; },
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
@@ -222,6 +223,10 @@ export function taskRunPresentation(records: RecordsReader,
   return { placements, runs };
 }
 
+/** Words the user sent to a Task; what its agents do there is not. */
+const isUserWords = (entry: TaskLog) =>
+  (entry.kind === 'request_accepted' || entry.kind === 'answered' || entry.kind === 'review_sent_back') && speaksForUser(entry.actor);
+
 /**
  * Everything one Task's records decide, without what its descendants add: its row, ball, placements and Runs, the live
  * index's choice of them, its part of the aggregates and its push keys.
@@ -255,6 +260,8 @@ export const deriveTask: DeriveTask = (records, id) => {
     }),
     movedAt: bundle.runs.reduce((at, run) => Math.max(at, Date.parse(run.ended_at ?? '') || 0, Date.parse(run.started_at ?? '') || 0),
       Date.parse(view.log.at(-1)?.at ?? '') || 0),
+    userWordsAt: view.log.reduce((at, entry) => isUserWords(entry) ? Math.max(at, Date.parse(entry.at)) : at, 0),
+    createdAt: Date.parse(view.log.find(entry => entry.kind === 'created')?.at ?? '') || 0,
   };
   // The live index carries its active placements and its latest ended one, and of its Runs the current heads, every
   // running one, its latest and its latest unresolved failure (index-rows update's choice, of this Task alone).

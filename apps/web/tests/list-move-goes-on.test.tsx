@@ -81,6 +81,52 @@ test("a move the page has no clock for yet runs on when a change takes its row f
   expect(moves.filter(({ key }) => key === "c").map(({ from }) => from)).toEqual(["translateY(30px)"]);
 });
 
+test("a move left running is taken off a place read as the page reads it, though it is drawn further on by now", () => {
+  const { at } = stubMotion();
+  // The page reads every move as of its last frame, while the compositor has drawn each on to `performance.now`.
+  let frame = 2000;
+  type Move = { from: number; startTime: number | null; currentTime: number; running: boolean; target: Element };
+  const made: Move[] = [];
+  const progress = (move: Move) => Math.min(1, move.currentTime / 200);
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+    // Each row is 30px; what a gone row leaves behind to fade takes no room.
+    const rows = this.parentElement!.querySelectorAll(":scope > [data-motion-key]");
+    const top = made.filter(move => move.running && move.target === this)
+      .reduce((sum, move) => sum + move.from * (1 - progress(move)), Math.max(0, [...rows].indexOf(this)) * 30);
+    return { top, bottom: top + 30, height: 30, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    const from = Number(/translateY\((-?[\d.]+)px\)/.exec(String(frames[0]!.transform ?? frames[0]!.translate ?? ""))?.[1] ?? 0);
+    if (!from) return animate.call(this, frames, timing);
+    let startTime: number | null = null;
+    const move = { from, currentTime: 0, running: true, target: this as Element,
+      get startTime() { return startTime; }, set startTime(time: number | null) { startTime = time; move.currentTime = time === null ? 0 : frame - time; },
+      get playState() { return move.running ? "running" : "idle"; }, cancel() { move.running = false; },
+      finished: new Promise(() => {}), ready: new Promise(() => {}),
+      effect: { target: this, getTiming: () => timing, getComputedTiming: () => ({ progress: progress(move) }) } };
+    made.push(move);
+    return move as unknown as Animation;
+  } as Element["animate"];
+  vi.stubGlobal("KeyframeEffect", class {});
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (this: Element) {
+    return made.filter(move => move.running && this.contains(move.target)) as unknown as Animation[];
+  });
+  const { rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  // Two changes before the page is told a clock: the first move runs on under the second.
+  rerender(<List rows={["b", "c"]} />);
+  frame = 2050; at(2050);
+  rerender(<List rows={["c"]} />);
+  for (const move of made.filter(move => move.running)) move.startTime = frame;
+  at(2100);
+  const before = made.length;
+  // A row arrives under "c", which stays where it is: it is given no way to go but what was left of its own.
+  rerender(<List rows={["c", "d"]} />);
+  const added = made.slice(before).filter(move => (move.target as HTMLElement).dataset.motionKey === "c");
+  expect(added.map(move => move.from)).toEqual([30]);
+});
+
 test("changes drawn before a frame is painted move the rows from where the painted frame showed them", () => {
   vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
     return 800 + Number((this as HTMLElement).dataset.wide ?? 0);
