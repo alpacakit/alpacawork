@@ -1,8 +1,13 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
+import { HowItWorksPopup } from "@/features/chrome/HowItWorks";
+import { FIRST_GUIDE } from "@/features/guide/guides";
+import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
+import { useNarrow } from "@/state/view-store";
 
 /**
  * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or archived): a welcome,
@@ -10,22 +15,32 @@ import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
  * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
- * guide is not shown (useGuideScreen), one line under the picture says where it is.
+ * guide is not shown (useGuideScreen), words under the picture say where it is, with How to use to try the others. A
+ * phone has no column beside the list, so the next steps after a walkthrough that made no Task stand here too.
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
-  const going = !!useGoingGuide("computer"), shown = useGuideScreen() === "computer";
+  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer";
   const elsewhere = going && !shown;
+  const next = useNextSteps(), narrow = useNarrow();
+  const [how, setHow] = useState(false);
+  const howButton = useRef<HTMLButtonElement>(null);
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
     <div className="w-[min(100%,52rem)] pt-[clamp(24px,calc(40dvh-190px),160px)] text-ink @max-[40rem]/welcome:pt-[clamp(8px,calc(100dvh-836px),96px)]">
-      <h2 className="m-0 animate-welcome text-center text-balance text-display font-semibold [word-break:auto-phrase]">{t("welcome.title")}</h2>
-      <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center text-balance text-md text-muted [word-break:auto-phrase] [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]">{t("welcome.lead")}</p>
+      <h2 className="m-0 animate-welcome text-center text-display font-semibold"><Sentences words={t("welcome.title")} /></h2>
+      <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center text-md text-muted [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]"><Sentences words={t("welcome.lead")} /></p>
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
         <WorkPicture />
       </div>
-      {elsewhere && <p data-guide-elsewhere className="mx-auto mt-6 mb-0 max-w-md text-center text-balance text-sm text-muted [word-break:auto-phrase]">{t("welcome.guideOnComputer")}</p>}
+      {elsewhere && <div className="mt-6 flex flex-col items-center gap-3">
+        <p data-guide-elsewhere className="m-0 max-w-md text-center text-sm text-muted"><Sentences words={t("welcome.guideOnComputer")} /></p>
+        {/* The other walkthroughs can be tried here; where the next steps stand below, they list the same ones. */}
+        {!(next && narrow) && <Button ref={howButton} variant="outline" data-welcome-how onClick={() => setHow(true)}>{t("chrome:howItWorks.button")}</Button>}
+      </div>}
+      {how && <HowItWorksPopup anchorRef={howButton} align="center" onClose={() => setHow(false)} />}
+      {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>
   </section>;
 }

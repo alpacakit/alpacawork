@@ -227,7 +227,12 @@ export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[
 
 /** Description for a built-in automation, explaining what it does when known. */
 export function builtinAbout(t: T, builtin: string): string {
-  return builtin === "instruction-lessons" ? t("builtin.instructionLessonsAbout") : t("builtin.about");
+  // Each written out, so the extractor reads the keys.
+  if (builtin === "instruction-lessons") return t("builtin.instructionLessonsAbout");
+  if (builtin === "send-back-check") return t("builtin.sendBackCheckAbout");
+  if (builtin === "weekly-snippet") return t("builtin.weeklySnippetAbout");
+  if (builtin === "weekly-skill") return t("builtin.weeklySkillAbout");
+  return t("builtin.about");
 }
 
 /** A sum in US dollars, as short as it reads: $0.0002, $0.12, $3. */

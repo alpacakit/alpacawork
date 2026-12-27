@@ -1,4 +1,5 @@
 import { Icon } from "@/components/ui/icon";
+import { Sentences } from "@/components/ui/sentences";
 
 export type Example = { name: string; label: string; shows?: string; words: string };
 
@@ -12,8 +13,8 @@ export function ExampleList({ examples, onPick }: { examples: Example[]; onPick:
     {examples.map(({ name, label, shows, words }) => <li key={name}>
       <button type="button" data-warm-example={name} onClick={() => onPick(words)}
         className="stack-row flex min-h-10 w-full items-center justify-between gap-3 bg-transparent px-3 py-2 text-left text-base text-ink hover:bg-hover active:bg-press pointer-coarse:min-h-11">
-        <span className="flex min-w-0 flex-col gap-0.5 [word-break:auto-phrase]">
-          <span className="text-balance">{label}</span>{shows && <span className="text-sm text-pretty text-soft">{shows}</span>}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span><Sentences words={label} /></span>{shows && <span className="text-sm text-soft"><Sentences words={shows} /></span>}
         </span>
         <Icon name="enter" className="size-4 flex-none text-soft" />
       </button>

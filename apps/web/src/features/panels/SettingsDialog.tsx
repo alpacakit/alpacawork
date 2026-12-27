@@ -13,6 +13,7 @@ import { AppGuideTab } from "./AppGuideTab";
 import { PolicySettingsTab } from "./PolicySettingsTab";
 import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab, useSnippetEditing } from "@/features/snippets/SnippetsTab";
+import { ChecksSettingsTab } from "@/features/checks/ChecksSettingsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
@@ -60,6 +61,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     ai: t("settings.server.aiNote"),
     models: t("models.lead"),
     snippets: t("settings.snippets.lead", { mark: SNIPPET_MARK }),
+    checks: t("settings.checks.lead"),
     skills: t("settings.skills.lead"),
     notifications: t("settings.personal.pushScope"),
     general: t("settings.scope.server"),
@@ -86,6 +88,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const pages = useMemo<Partial<Record<SettingsTab, ReactNode>>>(() => ({
     models: <ModelSettings actions={modelActions} focus={focusStack} request={request} />,
     snippets: <SnippetsTab actions={snippetActions} />,
+    checks: <ChecksSettingsTab />,
     skills: <SkillsSettingsTab />,
     notifications: <NotificationSettingsTab focus={focus === "notifications"} request={request} />,
     policy: <PolicySettingsTab actions={policyActions} />,

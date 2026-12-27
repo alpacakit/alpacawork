@@ -1,6 +1,6 @@
 import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
@@ -95,7 +95,9 @@ console.log('2.1.330');
   assert.equal(beforeUpgrade.enabled, true);
 
   install();
-  assert.equal(list().length, 1, 'Upgrades the existing global built-in without duplicating it');
+  assert.equal(list().length, 4, 'Upgrades the existing global built-in without duplicating it');
+  assert.deepEqual(list().filter(each => each.builtin !== 'instruction-lessons').map(each => each.enabled), [false, false, false],
+    'The ready-made automations come turned off');
   const active = findGlobal();
   assert.equal(active.id, beforeUpgrade.id);
   assert.notEqual(active.latest, beforeUpgrade.latest);
@@ -127,8 +129,6 @@ console.log('2.1.330');
   await person.save({ 'ai.language': 'ja-JP' }, person.get().revision);
   install();
   assert.equal(findGlobal().name, instructionLessonsWords.en.name, 'Changing ai.language does not change built-in display language');
-  const enLocaleJson = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/src/locales/en/automations.json'), 'utf8'));
-  assert.ok(enLocaleJson.builtin.notice.includes(instructionLessonsWords.en.name), 'builtin.notice in en should include built-in name');
 
   let previousLatest = active.latest;
   for (const locale of uiLocales.filter(item => item !== 'en')) {
@@ -138,8 +138,6 @@ console.log('2.1.330');
     assert.notEqual(updated.latest, previousLatest);
     assert.equal(updated.live, updated.latest);
     assert.equal(updated.name, instructionLessonsWords[locale].name);
-    const localeJson = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/src/locales', locale, 'automations.json'), 'utf8'));
-    assert.ok(localeJson.builtin.notice.includes(updated.name), `builtin.notice in ${locale} should include built-in name`);
     previousLatest = updated.latest;
   }
   await person.save({ language: 'ja' }, person.get().revision);
@@ -249,7 +247,7 @@ console.log('2.1.330');
       body: JSON.stringify({ kind: 'project', parent: flow.project, title: 'New project' }),
     });
     assert.equal(response.status, 200, await response.clone().text());
-    assert.equal(list().length, 1, 'Creating a new project does not duplicate the global built-in');
+    assert.equal(list().length, 4, 'Creating a new project does not duplicate the global built-ins');
   } finally { await server.close(); }
 });
 
@@ -388,6 +386,28 @@ async function a1Fixture(t: TestContext) {
 
   return { flow: f, server: f.server, a1, setWorkerEnabled, post: f.postAuto, runInstruction, readRules, proposalTasks };
 }
+
+test('each standard automation asks for its task when its own trigger fires', async t => {
+  const { flow, post } = await a1Fixture(t);
+  const task = await flow.plan('Work of the past week');
+  const at = new Date().toISOString();
+  const weekly = { kind: 'schedule', scheduledAt: at };
+  const triggers = {
+    'send-back-check': { kind: 'report', action: 'sent_back',
+      task: { id: task, title: 'Sample task', state: 'waiting', userRequested: true, origin: null, projectId: 'P1', parentId: null },
+      title: 'Sent back', description: 'Not what I asked for', descriptionTruncated: false, by: { kind: 'user' } },
+    'weekly-snippet': weekly,
+    'weekly-skill': weekly,
+  };
+  for (const [builtin, event] of Object.entries(triggers)) {
+    const automation = flow.store(store => listBundleAutomations(store.connection, null)).find(each => each.builtin === builtin)!;
+    const { preview } = automationProgramPreviewResultSchema.parse(await post('preview', {
+      automation: automation.id, run: true, syntheticEvent: { ref: 'fired', at, manual: true, ...event },
+    }));
+    assert.equal(preview?.outcome.state, 'done', `${builtin}: ${JSON.stringify(preview?.outcome)}`);
+    assert.deepEqual(preview.operations.filter(op => op.name === 'tasks.createAndRequest').map(op => op.outcome), ['done'], builtin);
+  }
+});
 
 test('instruction-lessons tallies rules in rules.json, keeps preview read-only, marks askedIn after task creation, and creates one review task at 3 counts', async t => {
   const { flow, a1, setWorkerEnabled, post, runInstruction, readRules, proposalTasks } = await a1Fixture(t);

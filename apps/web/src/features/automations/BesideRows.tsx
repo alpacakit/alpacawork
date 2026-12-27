@@ -36,7 +36,7 @@ export function AutomationLine({ automation, switched, active, onOpen }: {
       second={<Said failure={failure && t(failure.label)}>
         {automation.enabled && next && `${t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}${t("join")}`}{describeAutomation(t, automation).label}
       </Said>}
-      end={<AutomationMark automation={automation} attention={failure && !automation.enabled ? attention : null} listed={switched} />} />
+      end={<AutomationMark automation={automation} attention={failure && !automation.enabled ? attention : null} switched={switched} />} />
     {switched && <div className="flex w-10 flex-none justify-end"><AutomationToggle automation={automation} variant="row"
       onNeedSetup={() => { onOpen(); useFocusBeforeOn.setState(automation.id, true); }} /></div>}
   </li>;

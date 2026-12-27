@@ -8,7 +8,8 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { afterFirstFrame, untilShown } from "./departure";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
+import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure, type ReaderCard } from "./next-question";
 
@@ -143,6 +144,7 @@ const ROUND = 2 * Math.PI * RING.r;
 
 function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[] }) {
   const { t } = useTranslation("reader");
+  const next = useNextSteps(), narrow = useNarrow();
   const shelf = useSitting(state => state.shelf);
   const pieces = answers.length <= PIECES ? answers.length : 1;
   const gap = pieces > 1 ? 7 : 0, piece = ROUND / pieces - gap;
@@ -166,22 +168,27 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
   for (const answer of answers) totals[answer.answer]++;
   const counts = (Object.keys(said) as Answer[]).map(kind => [kind, totals[kind]] as const).filter(([, n]) => n > 0);
   return (
-    <div data-empty-deck className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-surface px-6 pb-[10%] text-center">
-      <svg ref={ring} data-answered-ring={pieces} viewBox="0 0 120 120" className="size-28 flex-none" aria-hidden="true">
-        <circle cx="60" cy="60" r={RING.r} fill="none" stroke="var(--line)" strokeWidth={RING.width} />
-        <g transform="rotate(-90 60 60)">
-          {Array.from({ length: pieces }, (_, at) => <circle key={at} data-ring-piece cx="60" cy="60" r={RING.r} fill="none" stroke="var(--done)"
-            strokeWidth={RING.width} strokeDasharray={`${piece} ${ROUND - piece}`} strokeDashoffset={-(at * ROUND / pieces + gap / 2)} />)}
-        </g>
-        <path ref={tick} d="M42 61 l12 12 l25 -27" pathLength={1} fill="none" stroke="var(--done)" strokeWidth={RING.width}
-          strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" />
-      </svg>
-      <div>
-        <p className="m-0 text-xl font-semibold text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
-        <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
-          {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
+    <div data-empty-deck className="absolute inset-0 z-40 overflow-y-auto bg-surface px-6 text-center">
+      {/* Centred while it fits, and scrolled where the next steps under it do not. */}
+      <div className="flex min-h-full flex-col items-center justify-center gap-6 py-6 pb-[10%]">
+        <svg ref={ring} data-answered-ring={pieces} viewBox="0 0 120 120" className="size-28 flex-none" aria-hidden="true">
+          <circle cx="60" cy="60" r={RING.r} fill="none" stroke="var(--line)" strokeWidth={RING.width} />
+          <g transform="rotate(-90 60 60)">
+            {Array.from({ length: pieces }, (_, at) => <circle key={at} data-ring-piece cx="60" cy="60" r={RING.r} fill="none" stroke="var(--done)"
+              strokeWidth={RING.width} strokeDasharray={`${piece} ${ROUND - piece}`} strokeDashoffset={-(at * ROUND / pieces + gap / 2)} />)}
+          </g>
+          <path ref={tick} d="M42 61 l12 12 l25 -27" pathLength={1} fill="none" stroke="var(--done)" strokeWidth={RING.width}
+            strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" />
+        </svg>
+        <div>
+          <p className="m-0 text-xl font-semibold text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
+          <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
+            {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
+        </div>
+        {/* One button leads at a time: the next steps' own, while they are offered. */}
+        <Button autoFocus variant={next && !narrow ? "outline" : "primary"} className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
+        {next && !narrow && <NextSteps className="mt-4" />}
       </div>
-      <Button autoFocus className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
     </div>
   );
 }

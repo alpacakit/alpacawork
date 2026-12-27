@@ -21,10 +21,7 @@ import { useReadState, useWriteDisabled } from '@/data/queries';
 import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
-import { useDialogStore } from '@/state/dialog-store';
-import { restartGuide } from '@/features/guide/guide-state';
-import { howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
-import { useGuideScreen } from '@/features/guide/use-guide';
+import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
 import { desktopShell } from '@/lib/desktop-shell';
 
 /**
@@ -127,17 +124,17 @@ function QuietHoursRow() {
   </SettingRow>;
 }
 
-/**
- * The getting-started guide, kept on this browser: shown again from its first screen (restartGuide), settings closed.
- * Offered on a computer's screen alone, where that guide is shown (useGuideScreen).
- */
+/** How to use, opened from here: its rows start the walkthroughs or open a feature's screen. */
 function GuideRow() {
   const { t } = useTranslation('panels');
-  if (useGuideScreen() !== "computer") return null;
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return <SettingRow id="setting-guide" group label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
-    {/* Named by its own words ("Show again"), the row's name said after it: the row's label names the setting, not the press. */}
-    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => useDialogStore.getState().close(restartGuide)}>
+    {/* Named by its own words, the row's name said after it: the row's label names the setting, not the press. */}
+    <Button ref={button} variant="outline" aria-describedby="setting-guide-label" onClick={() => setOpen(true)}>
       {t('settings.personal.guideShow')}</Button>
+    {/* Beside the button, where the list has the whole height of the window: under or over it, its end is cut off. */}
+    {open && <HowItWorksPopup anchorRef={button} side="left" align="center" onClose={() => setOpen(false)} />}
   </SettingRow>;
 }
 

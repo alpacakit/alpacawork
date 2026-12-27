@@ -13,7 +13,7 @@ import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-pl
 import { LabelEditor, typeTrigger } from '../src/features/coordinator/editor/LabelEditor';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
-import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
+import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, inputSetAside, intendInDraft, observeInputDraft, replyInDraft, requestInDraft, returnSetAside, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
@@ -117,6 +117,35 @@ test('undoing a typed task in the middle of a paragraph keeps the following word
   expect(current().getText()).toBe('T1の続きの文');
   await new Promise(resolve => setTimeout(resolve, 90));
   expect(document.querySelector('[data-label=task]')).toBeNull();
+});
+
+test('undo goes back no further than a request put in, nor than the writing given back after it', () => {
+  onTestFinished(() => { inputSetAside.remove(); });
+  mount();
+  const write = (words: string) => act(() => { current().chain().focus('end').insertContent(words).run(); });
+  const undo = () => act(() => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'z', ctrlKey: true }); });
+  write('My own words');
+  act(() => { requestInDraft('A whole request', 'policy'); });
+  undo();
+  expect(current().getText()).toBe('A whole request');
+  write(' and more');
+  undo(); undo();
+  expect(current().getText()).toBe('A whole request');
+  // Sent and taken back, it is put in once more.
+  const { requestId } = input.entry.values;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: 'A whole request', attachments: [] }, input.entry.values, { from: input.key }); });
+  // Taken back a moment later, so that the two are not one step of the history.
+  vi.setSystemTime(Date.now() + 1000);
+  act(() => { expect(cancelUnsent('/fixture', requestId!)).toBe('cancelled'); });
+  undo();
+  expect(current().getText()).toBe('A whole request');
+  act(() => { current().chain().focus().selectAll().deleteSelection().run(); });
+  act(() => returnSetAside(input.key));
+  undo();
+  expect(current().getText()).toBe('My own words');
+  expect(inputSetAside.get()).toBeNull();
 });
 
 test('choices made during conversation loading transfer to the real draft with their request identity', () => {

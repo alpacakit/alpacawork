@@ -59,6 +59,7 @@
     "earlierLimitNote": "Apenas as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser exibidas.",
     "earlierMore": "Carregar anteriores",
     "earlierReading": "Carregando…",
+    "filesSending": "Toque de novo quando seus arquivos terminarem de ser enviados.",
     "error": {
       "attachment": "Não foi possível carregar o anexo",
       "attachmentSave": "Não foi possível salvar os anexos da resposta",
@@ -375,7 +376,9 @@
     "tasks": "Inserir uma tarefa ou um projeto",
     "touchEnterHint": "Enter para nova linha · Use o botão para enviar (⌘/Ctrl+Enter também envia)",
     "transcribing": "Transcrevendo…",
-    "viewing": "Em exibição"
+    "viewing": "Em exibição",
+    "skillsEmpty": "Skills são guias de procedimentos que a IA lê.",
+    "skillsAdd": "Adicionar skills recomendadas"
   },
   "loading": "Carregando",
   "resume": {

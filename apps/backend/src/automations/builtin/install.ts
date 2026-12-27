@@ -7,28 +7,41 @@ import { AUTOMATION_SYSTEM_REASONS, automationBundleDigest, bundleLifecycle, bun
   bundleMaybeAutoApplyEdit, createBundleAutomation, readBuiltinAutomation, prepareAutomationVersion, saveBundleAutomation,
   type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
+import { sendBackCheck, weeklySkill, weeklySnippet } from './samples.js';
 
-const key = 'instruction-lessons';
 const system = { kind: 'system' } as const;
 
-/** The version this release ships, in the display language, and its digests in every language. */
-function shippedVersion(root: string) {
+/** Every automation that comes with alpacawork; `enabled` is how a new one is installed. */
+const builtins = [
+  { key: 'instruction-lessons', source: instructionLessons, enabled: true },
+  { key: 'send-back-check', source: sendBackCheck, enabled: false },
+  { key: 'weekly-snippet', source: weeklySnippet, enabled: false },
+  { key: 'weekly-skill', source: weeklySkill, enabled: false },
+] as const;
+type Builtin = typeof builtins[number];
+
+/** The version of a built-in this release ships, in the display language, and its digests in every language. */
+function shippedVersion(root: string, source: Builtin['source']) {
   const locale = savedLanguage(root) ?? defaultUiLocale;
-  const digests = uiLocales.map(each => automationBundleDigest(instructionLessons(each).files));
-  return { ...instructionLessons(locale), digest: digests[uiLocales.indexOf(locale)]!, digests };
+  const digests = uiLocales.map(each => automationBundleDigest(source(each).files));
+  return { ...source(locale), digest: digests[uiLocales.indexOf(locale)]!, digests };
 }
 
 /**
- * Install or update the global built-in automation once for the whole workspace. A release that is new to it becomes its
- * latest version, also over a person's own edit, which stays among its versions. After that it leaves the version a person
- * chose alone; while the release is the latest version, it follows the display language, and one that waits for review
- * starts running once the review setting no longer asks for it.
+ * Install or update the global built-in automations once for the whole workspace. A release that is new to one becomes
+ * its latest version, also over a person's own edit, which stays among its versions. After that it leaves the version a
+ * person chose alone; while the release is the latest version, it follows the display language, and one that waits for
+ * review starts running once the review setting no longer asks for it.
  */
 export function installBuiltins(root: string, now = new Date()) {
+  for (const builtin of builtins) installBuiltin(root, builtin, now);
+}
+
+function installBuiltin(root: string, { key, source, enabled }: Builtin, now: Date) {
   try {
     const control = new ControlStore(root);
     try {
-      const shipped = shippedVersion(root);
+      const shipped = shippedVersion(root, source);
       const { files } = shipped;
       type Installed = NonNullable<ReturnType<typeof readBuiltinAutomation>>;
       const nameFor = (current: Installed) => current.renamed ? current.name : shipped.name;
@@ -50,6 +63,7 @@ export function installBuiltins(root: string, now = new Date()) {
           const bundle = prepareAutomationVersion(root, files, now, false);
           const { automation } = createBundleAutomation(db, null, shipped.name, bundle, system, at,
             systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinInstall), undefined, key);
+          if (!enabled) return;
           try {
             bundleLifecycle(db, root, automation, { kind: 'enabled' },
               systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinEnable), system, now);

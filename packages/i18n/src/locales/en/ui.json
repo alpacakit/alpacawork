@@ -58,6 +58,7 @@
     "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages cannot be viewed.",
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
+    "filesSending": "Press it again once your files have been sent.",
     "error": {
       "attachment": "Could not load the attachment",
       "attachmentSave": "Could not save the reply attachments",
@@ -363,7 +364,9 @@
     "tasks": "Insert a task or project",
     "touchEnterHint": "Enter for a new line · Use the button to send (⌘/Ctrl+Enter also sends)",
     "transcribing": "Transcribing…",
-    "viewing": "Viewing"
+    "viewing": "Viewing",
+    "skillsEmpty": "Skills are procedures the AI reads.",
+    "skillsAdd": "Add recommended skills"
   },
   "loading": "Loading",
   "resume": {

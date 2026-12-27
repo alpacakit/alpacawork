@@ -57,6 +57,7 @@
     "earlierLimitNote": "协调员的消息只保留最新的 {{limit}} 条，更早的消息无法查看。",
     "earlierMore": "加载更早的内容",
     "earlierReading": "加载中…",
+    "filesSending": "请等文件发送完毕后再按一次。",
     "error": {
       "attachment": "无法加载附件",
       "attachmentSave": "无法保存回复中的附件",
@@ -351,7 +352,9 @@
     "tasks": "插入任务或项目",
     "touchEnterHint": "Enter 换行 · 用按钮发送（⌘/Ctrl+Enter 也可发送）",
     "transcribing": "正在转写…",
-    "viewing": "正在查看"
+    "viewing": "正在查看",
+    "skillsEmpty": "技能是给 AI 读的操作手册。",
+    "skillsAdd": "添加推荐技能"
   },
   "loading": "正在加载",
   "resume": {

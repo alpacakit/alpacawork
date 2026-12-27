@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { startGuide } from "@/features/guide/guide-state";
 import { Button } from "@/components/ui/button";
 import { FilterMenu, type FilterChoice } from "@/components/ui/filter-menu";
 import { Icon } from "@/components/ui/icon";
@@ -38,7 +39,7 @@ export function ResultFilter({ current, runs, onChange }: { current: Result; run
     }))} onChange={value => onChange(value === "ran" ? undefined : value)} />;
 }
 
-function AutomationHelpMenu({ onStartGuide }: { onStartGuide: () => void }) {
+function AutomationHelpMenu() {
   const { t, i18n } = useTranslation("automations");
   const [open, setOpen] = useState(false);
   const japanese = isJapaneseLocale(i18n.language);
@@ -53,9 +54,9 @@ function AutomationHelpMenu({ onStartGuide }: { onStartGuide: () => void }) {
       data-automation-help-menu pad="menu" className="w-auto min-w-60 max-w-[min(20rem,calc(100vw-16px))]">
       <button type="button" role="menuitem" data-automation-guide-start
         className={cn(menuRow(false), "text-sm")}
-        onClick={() => { setOpen(false); onStartGuide(); }}>
-        <Icon name="automation" className="size-3.5 text-muted" />
-        <span className="min-w-0 flex-1 whitespace-nowrap">{t("guide.start")}</span>
+        onClick={() => { setOpen(false); startGuide("automation"); }}>
+        <Icon name="play" className="size-3.5 text-muted" />
+        <span className="min-w-0 flex-1 whitespace-nowrap">{t("help.tour")}</span>
       </button>
       <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer"
         data-automation-docs-entry
@@ -82,8 +83,8 @@ export function isFiltering(place: AutomationsPlace, query: string) {
   return !!(place.trigger || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
-export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false, onStartGuide }: {
-  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean; onStartGuide: () => void;
+export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false }: {
+  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean;
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
@@ -157,7 +158,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       <div className="ms-auto flex min-w-0 items-center gap-2">
         {!narrow && search}
         {summary}
-        <AutomationHelpMenu onStartGuide={onStartGuide} />
+        <AutomationHelpMenu />
       </div>
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[--touch-shift:--spacing(-1)]">

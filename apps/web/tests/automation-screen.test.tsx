@@ -1,4 +1,7 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { guideStage } from "../src/features/guide/guide-state";
+import { GUIDES } from "../src/features/guide/guides";
+import { nameMarks } from "../src/domain/automations";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
@@ -42,6 +45,8 @@ test("the table puts those asking for a look first, shows the run that failed, a
   expect(document.querySelector('[data-automation-row="A7"] [data-automation-last] [data-automation-attention="runs.state.failed"]')?.textContent)
     .toContain(formatLogTime("2026-11-27T00:33:00.000Z", "en"));
   expect(document.querySelector('[data-automation-row="A9"] [data-automation-mark="draft"]')).not.toBeNull();
+  // A standard one never turned on is off, not a draft of the person's.
+  expect([nameMarks(draft), nameMarks({ ...draft, builtin: "weekly-skill" })]).toEqual([["draft"], ["off"]]);
   // Its switch and group heading already say a row is off.
   expect(document.querySelector('[data-automation-row="A10"] [data-automation-mark]')).toBeNull();
   const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;
@@ -1127,14 +1132,13 @@ test("a paused automation says when its new version came and what it changes; ea
   await waitFor(() => expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
 });
 
-test("top-bar help menu starts the opt-in guide (switching from history to list) and links to overview and tutorial docs", () => {
+test("top-bar help menu starts the walkthrough (switching from history to list) and links to overview and tutorial docs", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine]));
   vi.spyOn(api, "request").mockResolvedValue({ runs: [] });
   useViewStore.setState({ automations: { tab: "runs" } });
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "runs" }} /></TestWorkspace>);
 
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
   fireEvent.click(document.querySelector("[data-automation-help]")!);
   expect(document.querySelector<HTMLAnchorElement>("[data-automation-help-menu] [data-automation-docs-entry]")?.href)
     .toContain("/docs/ja/automation/README.md");
@@ -1144,17 +1148,9 @@ test("top-bar help menu starts the opt-in guide (switching from history to list)
 
   fireEvent.click(document.querySelector("[data-automation-help-menu] [data-automation-guide-start]")!);
   expect(useViewStore.getState().automations?.tab).toBe("list");
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
-
-  // While a modal dialog covers the view, Escape closes only the dialog, not the paused guide underneath.
-  act(() => useDialogStore.getState().open("settings"));
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
-  fireEvent.keyDown(window, { key: "Escape" });
-  act(() => useDialogStore.getState().close());
-  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
-
-  fireEvent.keyDown(window, { key: "Escape" });
-  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+  const guide = guideStage(GUIDES.find(each => each.id === "automation")!);
+  expect(guide.get()?.stage).toBe("started");
+  guide.set(null);
 });
 
 test("deleting an automation can be confirmed with a blank reason", async () => {

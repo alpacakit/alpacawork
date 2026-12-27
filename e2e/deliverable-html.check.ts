@@ -75,7 +75,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
 
     await page.addInitScript(() => {
       if (window !== window.top) return;
-      localStorage.setItem("alpacawork.guide", '{"stage":"done"}');
+      localStorage.setItem("alpacawork.guide.computer", '{"stage":"done"}');
       localStorage.setItem("alpacawork.guide.phone", '{"stage":"done"}');
     });
     await open(page, runtime, "?agent=1&task=T112");

@@ -137,11 +137,14 @@ export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.
 export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "live" | "latest">, project: string | null) =>
   startsOnTasks((automation.live ?? automation.latest).when) && (automation.project === null || automation.project === project);
 
-/** The marks beside an automation's name, when it is not simply on: never turned on (a draft) or off, and a new version waiting to be turned on. */
+/**
+ * The marks beside an automation's name, when it is not simply on: off, or a draft (one the person made and never turned
+ * on; a standard one is just off), and a new version waiting to be turned on.
+ */
 export type NameMark = "draft" | "off" | "awaiting";
-export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "disabledReason">>): NameMark[] {
+export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "builtin" | "disabledReason">>): NameMark[] {
   const marks: NameMark[] = [];
-  if (!automation.enabled) marks.push(automation.everEnabled || automation.disabledReason ? "off" : "draft");
+  if (!automation.enabled) marks.push(automation.everEnabled || automation.disabledReason || automation.builtin ? "off" : "draft");
   if (automation.awaitingEnable) marks.push("awaiting");
   return marks;
 }

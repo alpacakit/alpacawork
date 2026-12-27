@@ -107,6 +107,7 @@
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
     "versionsFailed": "Could not load versions",
+    "lead": "This is the automation itself, shown for those who want to see inside. To change it, ask in the input.",
     "change": "What changed: {{text}}",
     "switch": "Switch",
     "switchTitle": "Switch to version {{number}}?",
@@ -153,14 +154,23 @@
   },
   "empty": {
     "title": "No automations yet",
-    "lead": "Describe what you want to automate in the input box. Automations can run on a schedule, on task events, or from external calls.",
-    "examplesTitle": "Examples",
+    "lead": "Ask in the input and AI writes the code that makes the automation.",
+    "examplesTitle": "Other things to ask",
     "examples": {
-      "schedule": "Create an automation to summarize tasks in progress every Monday at 9:00",
-      "task": "Create an automation to post results to Slack when a task is done",
-      "signal": "Create an automation to investigate the cause when a CI failure arrives"
+      "schedule": "Create an automation that tells me the tasks in progress every Monday at 9:00",
+      "task": "Create an automation that sums up a finished task in a line and tells me",
+      "signal": "Create an automation that makes a task to look into it when called from outside"
     },
-    "customTitle": "No custom automations yet"
+    "example": "Example",
+    "request": "What you ask",
+    "try": "Try",
+    "made": "The automation AI makes",
+    "madeWhen": "When",
+    "madeWhenValue": "Every day at 9:00",
+    "madeDoes": "Does",
+    "madeDoesValue": "Lists the tasks waiting for review and tells you",
+    "madeCode": "Code",
+    "madeCodeValue": "For those who want to see inside"
   },
   "field": {
     "by": "By",
@@ -604,12 +614,15 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "Added the built-in automation \"Propose rules from repeated instructions\".",
+    "notice": "Automations marked “{{badge}}” come with alpacawork. Turn each one on or off with its switch.",
     "dismiss": "Dismiss",
     "changed": "This automation's code has been edited. New versions from alpacawork updates do not include your edits. The edited version stays under Code, where you can switch back to it.",
     "edited": "Edited",
     "configureAi": "Enable an agent in AI settings, then turn on this automation.",
-    "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
+    "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist.",
+    "sendBackCheckAbout": "A built-in automation where AI registers a check from why you sent a result back.",
+    "weeklySnippetAbout": "A built-in automation where AI registers instructions you often send as snippets.",
+    "weeklySkillAbout": "A built-in automation where AI turns repeated procedures into skills."
   },
   "home": {
     "failedCount_one": "{{count}} failed",
@@ -733,29 +746,14 @@
     "stepRun": "Run"
   },
   "help": {
-    "label": "Automation help"
+    "label": "Automation help",
+    "tour": "Try it out"
   },
   "docs": {
     "overview": "How it works & settings",
     "tutorial": "Tutorial",
     "japaneseLabel": "{{label}} (Japanese)",
     "japaneseNote": "Documentation is currently available in Japanese."
-  },
-  "guide": {
-    "start": "Start guide",
-    "progress": "Guide {{current}} / {{total}}",
-    "close": "Close guide",
-    "back": "Back",
-    "next": "Next",
-    "done": "Done",
-    "tryExample": "Insert example",
-    "steps": {
-      "create": "<b>Create automations in plain language from the input box.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
-      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input box so you can adjust the wording and send it.",
-      "filters": "<b>Switch between List and History, and narrow down with filters.</b> Filter by trigger, condition, or action, and check results in History.",
-      "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
-      "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."
-    }
   },
   "results": {
     "choice": {

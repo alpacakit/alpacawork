@@ -8,15 +8,18 @@ import type { ReaderCard } from "@/features/reader/next-question";
  * phone, then this PC and updates. The settings open on the first one until another has been picked.
  * Resources can be opened from its banner and its push, Projects from the archive notices.
  */
-export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "policy", "projects", "notifications", "apps", "host", "update"] as const;
+export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "checks", "policy", "projects", "notifications", "apps", "host", "update"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 /** The tabs of one project's settings. Basic, Notifications and Behavior are one draft; Models saves on its own. */
 export const PROJECT_TABS = ["basic", "models", "notifications", "behavior"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 /** A tab of the dialog that is open, as a draft names the tabs it spans. */
 export type DraftTab = SettingsTab | ProjectTab;
-/** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
-export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
+/**
+ * A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI),
+ * or one check of a project's list (Checks).
+ */
+export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi" | { project: string; check?: string };
 
 /** A missing project creates one. `focus` names the part of its settings the opening brings into view. */
 export type ProjectDialogTarget = { kind: "project"; project?: string; tab?: ProjectTab; focus?: "policy"; request: number };

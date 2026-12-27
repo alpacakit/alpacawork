@@ -57,6 +57,7 @@
     "earlierLimitNote": "コーディネーターのメッセージは最新の{{limit}}件だけ残ります。それより前のメッセージは確認できません。",
     "earlierMore": "さらに前を読む",
     "earlierReading": "読み込み中…",
+    "filesSending": "ファイルの送信が終わってから、もう一度押してください。",
     "error": {
       "attachment": "添付を読み込めませんでした",
       "attachmentSave": "返答の添付を保存できませんでした",
@@ -351,7 +352,9 @@
     "tasks": "タスクかプロジェクトを入れる",
     "touchEnterHint": "Enter で改行 · ボタンで送信（⌘/Ctrl+Enter でも送信）",
     "transcribing": "文字起こし中…",
-    "viewing": "表示中"
+    "viewing": "表示中",
+    "skillsEmpty": "スキルは AI が読む手順書です。",
+    "skillsAdd": "推奨スキルを入れる"
   },
   "loading": "読み込み中",
   "resume": {

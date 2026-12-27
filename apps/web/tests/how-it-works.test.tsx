@@ -19,8 +19,10 @@ test('the card hides its own menu row, which stays hidden until settings shows i
   const row = () => document.querySelector('[data-bar-menu-how-it-works]');
   fireEvent.click(menu);
   fireEvent.click(row()!);
-  const card = await screen.findByRole('dialog', { name: t('chrome:howItWorks.title') });
+  const card = await screen.findByRole('dialog', { name: t('chrome:howItWorks.button') });
+  fireEvent.click(card.querySelector('[data-how-to-row="roles"] button')!);
   expect(card.textContent).toContain(t('chrome:howItWorks.owner'));
+  fireEvent.click(screen.getByRole('button', { name: t('chrome:howItWorks.back') }));
   fireEvent.click(screen.getByRole('button', { name: t('chrome:howItWorks.hide') }));
   fireEvent.click(menu);
   expect(row()).toBeNull();

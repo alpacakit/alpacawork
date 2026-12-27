@@ -110,6 +110,7 @@
     "versionNumber": "Versão {{number}}",
     "versions": "Trocar versão",
     "versionsFailed": "Não foi possível carregar as versões",
+    "lead": "Esta é a automação em si, para quem quiser ver por dentro. Para mudá-la, peça no campo de mensagem.",
     "change": "O que mudou: {{text}}",
     "switch": "Trocar",
     "switchTitle": "Trocar para a versão {{number}}?",
@@ -158,14 +159,23 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Descreva o que deseja automatizar no campo de mensagem. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
-    "examplesTitle": "Exemplos",
+    "lead": "Peça no campo de mensagem e a IA escreve o código que cria a automação.",
+    "examplesTitle": "Outras coisas para pedir",
     "examples": {
-      "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
-      "task": "Crie uma automação para enviar o resultado ao Slack quando uma tarefa for concluída",
-      "signal": "Crie uma automação para investigar a causa quando chegar uma falha de CI"
+      "schedule": "Crie uma automação que me avise das tarefas em andamento toda segunda às 9h",
+      "task": "Crie uma automação que resuma em uma linha cada tarefa concluída e me avise",
+      "signal": "Crie uma automação que, ao ser chamada de fora, abra uma tarefa para conferir o que chegou"
     },
-    "customTitle": "Ainda não há automações personalizadas"
+    "example": "Exemplo",
+    "request": "O que você pede",
+    "try": "Testar",
+    "made": "A automação que a IA cria",
+    "madeWhen": "Quando",
+    "madeWhenValue": "Todo dia às 9h",
+    "madeDoes": "O que faz",
+    "madeDoesValue": "Reúne as tarefas aguardando revisão e avisa você",
+    "madeCode": "Código",
+    "madeCodeValue": "Para quem quiser ver como foi feita"
   },
   "field": {
     "by": "Por",
@@ -632,12 +642,15 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Integrada",
     "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”.",
+    "notice": "As automações marcadas como “{{badge}}” já vêm incluídas. Use o interruptor para ativar ou desativar.",
     "dismiss": "Fechar",
     "changed": "O código desta automação foi editado. As novas versões das atualizações do alpacawork não incluem suas alterações. A versão editada continua em “Código”, onde você pode voltar a ela.",
     "edited": "Editada",
     "configureAi": "Ative um agente nas configurações de IA e depois ative esta automação.",
-    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificação."
+    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificação.",
+    "sendBackCheckAbout": "Automação integrada em que a IA registra uma verificação a partir do motivo pelo qual você devolveu um resultado.",
+    "weeklySnippetAbout": "Automação integrada em que a IA salva como trechos as instruções que você envia com frequência.",
+    "weeklySkillAbout": "Automação integrada em que a IA transforma em skills os procedimentos que se repetem."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",
@@ -769,29 +782,14 @@
     "stepRun": "Execução"
   },
   "help": {
-    "label": "Ajuda de automações"
+    "label": "Ajuda de automações",
+    "tour": "Experimentar"
   },
   "docs": {
     "overview": "Como funciona e configurações",
     "tutorial": "Tutorial",
     "japaneseLabel": "{{label}} (em japonês)",
     "japaneseNote": "A documentação está disponível atualmente em japonês."
-  },
-  "guide": {
-    "start": "Iniciar guia",
-    "progress": "Guia {{current}} / {{total}}",
-    "close": "Fechar guia",
-    "back": "Voltar",
-    "next": "Avançar",
-    "done": "Concluir",
-    "tryExample": "Inserir exemplo",
-    "steps": {
-      "create": "<b>Crie automações em linguagem natural pelo campo de mensagem.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
-      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo de mensagem para você ajustar e enviar.",
-      "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
-      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
-      "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
-    }
   },
   "results": {
     "choice": {

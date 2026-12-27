@@ -4,6 +4,7 @@ import type { SentIntent } from '../reader-send';
 import { readerTurn } from '@/features/reader/submission';
 import type { Task } from '@/data/types';
 import { clearedEditableIntent, editableIntentValues } from './editable-intent';
+import { i18n } from '@alpacawork/i18n';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useLayoutEffect } from 'react';
@@ -11,8 +12,10 @@ import { draftKey, useDraftStore, writeDrafts, type DraftEntry } from '@/feature
 import { useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { NARROW_QUERY } from '@/state/view-store';
-import { draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
-import { badged, closed, edited, observed, offered, unbadged, withLine } from './lifecycle';
+import { documentSchema, draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
+import { deviceValue, jsonCodec } from '@/lib/device-storage';
+import { notify } from '@/lib/notify';
+import { badged, closed, edited, givenBack, observed, offered, replaced, unbadged, withLine } from './lifecycle';
 import { EMPTY_DOC_JSON, EMPTY_INPUT_VALUES, openCoordinatorDraft } from './coordinator-draft';
 import { projectInput, editProjectedInput, type InputEdit } from './input-ownership';
 
@@ -278,17 +281,18 @@ export function automationLeftDraft(kept: string | null) {
   mutateInput(draftKey(root, 'coordinator', conversation?.id ?? 'loading'), values => unbadged(values, kept));
 }
 
+const wordsLine = (words: string): Document['content'][number] => ({ type: 'paragraph', content: words.split('\n').flatMap((text, at) =>
+  [...at ? [{ type: 'hardBreak' as const }] : [], ...text ? [{ type: 'text' as const, text }] : []]) });
 /**
- * An example (the empty conversation's, or the guide's) put in the input, for the person to send or change; its lines
- * kept as lines. It goes after what the person wrote and the examples they picked before, which are never discarded
+ * An example (the empty conversation's, or a guide's addition) put in the input, for the person to send or change; its
+ * lines kept as lines. It goes after what the person wrote and the examples they picked before, which are never discarded
  * (`offered` in lifecycle.ts).
  */
 export function exampleInDraft(words: string) {
   const { root, conversation } = useConversation.getState();
   const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading'), entry = writableEntry(key);
   if (!entry) return;
-  const line: Document['content'][number] = { type: 'paragraph', content: words.split('\n').flatMap((text, at) =>
-    [...at ? [{ type: 'hardBreak' as const }] : [], ...text ? [{ type: 'text' as const, text }] : []]) };
+  const line = wordsLine(words);
   let unchanged = false;
   const changed = mutateInput(key, visible => {
     const values = offered(visible, line);
@@ -296,6 +300,46 @@ export function exampleInDraft(words: string) {
     return values;
   });
   if (unchanged || changed) focusCoordinator();
+}
+
+/**
+ * The person's writing that a whole request took the place of, kept on this device (a reload included) until it can go
+ * back into the input (returnSetAside).
+ */
+export const inputSetAside = deviceValue<Record<string, string> | null>('alpacawork.setAsideInput', jsonCodec<Record<string, string> | null>(value => {
+  const values = value as Record<string, string> | null;
+  return values && typeof values === 'object' && Object.values(values).every(each => typeof each === 'string')
+    && documentSchema.safeParse(JSON.parse(values.doc ?? 'null')).success ? values : null;
+}), null);
+
+/** Whether a whole request can be put in now: not while a file of theirs is on its way, which would land in it; said why. */
+export function requestFits(): boolean {
+  const { root, conversation } = useConversation.getState();
+  if (!currentInputDraftValues(draftKey(root, 'coordinator', conversation?.id ?? 'loading')).uploadOps) return true;
+  notify.info(i18n.t('ui:coordinatorCard.filesSending'), { from: 'coordinator' });
+  return false;
+}
+/**
+ * A whole request (`guide`'s, or one a screen offers to ask) put in the input by itself: an example or an earlier
+ * request there is replaced, and the person's own writing is set aside first. False when it was not put in.
+ */
+export function requestInDraft(words: string, guide = ''): boolean {
+  const { root, conversation } = useConversation.getState();
+  const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
+  if (!writableEntry(key) || !requestFits()) return false;
+  const { values, aside } = replaced(currentInputDraftValues(key), wordsLine(words), guide, inputSetAside.get());
+  if (aside) inputSetAside.set(aside);
+  mutateInput(key, () => values);
+  focusCoordinator();
+  return true;
+}
+
+/** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */
+export function returnSetAside(key: string) {
+  const aside = inputSetAside.get();
+  if (!aside || !writableEntry(key) || !givenBack(currentInputDraftValues(key), aside)) return;
+  mutateInput(key, values => givenBack(values, aside));
+  inputSetAside.remove();
 }
 
 /**

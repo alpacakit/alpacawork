@@ -42,7 +42,7 @@ import {
   resolveEnterAction,
 } from './editor-surface';
 import { projectInput } from './input-ownership';
-import { documentUpdate } from './document-update';
+import { documentUpdate, historyStartedOver } from './document-update';
 import { contentPieces, keepCopy, keptAnswer, piecesContent } from './clip';
 import { piecesClip, putClip, readPieces } from '@/lib/clipboard';
 import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
@@ -487,6 +487,8 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   useLayoutEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
   // Toggling editability is not a document edit; suppress Tiptap's default update emission.
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false); }, [editor, disabled]);
+  // The latest swap of the whole input the editor has taken in.
+  const swapSeen = useRef<string>(undefined);
   const commitDraft = useCallback(() => {
     if (!editor || editor.isDestroyed) return;
     const { entries } = useDraftStore.getState(), current = entries[draftKey];
@@ -497,6 +499,11 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     const doc = editor.state.schema.nodeFromJSON(draftDocument(values));
     const update = documentUpdate(editor.state, doc);
     if (update) editor.view.dispatch(update.setMeta('preventUpdate', true));
+    // Undo goes no further back than the latest swap of the whole input (lifecycle.ts).
+    if (values.swapped && values.swapped !== swapSeen.current) {
+      swapSeen.current = values.swapped;
+      editor.view.dispatch(historyStartedOver(editor.state).setMeta('preventUpdate', true));
+    }
   }, [editor, draftKey]);
   const commitDraftRef = useRef(commitDraft);
   commitDraftRef.current = commitDraft;
@@ -514,8 +521,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       if (editor.isDestroyed) return;
       const needsKeySync = !syncedToKey();
       if (!editor.view.dom.isConnected && !needsKeySync) return;
-      const next = readInputDraftValues(state.entries, draftKey).doc ?? '';
-      if (needsKeySync || next !== lastSyncedDoc.current) commitDraft();
+      const { doc: next = '', swapped } = readInputDraftValues(state.entries, draftKey);
+      // A swap can leave the words as they were (the same request put in again), and still counts.
+      if (needsKeySync || next !== lastSyncedDoc.current || swapped && swapped !== swapSeen.current) commitDraft();
     });
   }, [editor, commitDraft, draftKey, open, at]);
   const labelLayer = useRef<HTMLDivElement>(null);
@@ -547,14 +555,14 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   }, [editor, initialHandoff, onHandoffConsumed]);
   // Ten lines, or most of the screen made tall; never more than the room the screen's foot gives it (placeFoot).
   useEffect(() => { if (editor && !editor.isDestroyed) { editor.view.dispatch(editor.state.tr); } }, [editor, tall, placeholder, partial?.text, partial?.at]);
-  // The list's way to the snippets themselves: the ; that called it, and what was typed after it, go with it.
-  const manageSnippets = (menu: Menu) => {
+  // The list's way to the settings it lists from: the mark that called it, and what was typed after it, go with it.
+  const toSettings = (menu: Menu, tab: 'snippets' | 'skills') => {
     // The new ones stay new for Settings, where they can be changed or removed.
-    marks.unsee();
+    if (tab === 'snippets') marks.unsee();
     closeMenu();
     const to = editor?.state.selection.from;
     if (editor && to !== undefined && menu.called) editor.chain().deleteRange({ from: Math.max(1, to - menu.query.length - 1), to }).run();
-    openSettings('snippets');
+    openSettings(tab);
   };
   // Written by finger, the on-screen keyboard leaves the input and its list little to share: an open list takes it, and
   // the input keeps the lines being written.
@@ -625,7 +633,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
 
   // The gear that opens the snippets in Settings, as the gear in other heads opens theirs.
   const manage = menu?.kind === 'snippet' && <Button variant="quiet" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-    onClick={() => manageSnippets(menu)} className={cn('rounded-inner', byFinger ? 'ml-auto' : '-mr-2')}><Icon name="settings" className="size-3.5" /></Button>;
+    onClick={() => toSettings(menu, 'snippets')} className={cn('rounded-inner', byFinger ? 'ml-auto' : '-mr-2')}><Icon name="settings" className="size-3.5" /></Button>;
 
   return <div ref={frame} className={EDITOR_FRAME_CLASS}>
     <div data-label-editor className={EDITOR_SCROLL_CLASS} style={{ maxHeight: editorMaxHeight(tall, yielding) }}>
@@ -636,7 +644,12 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
           the first row below, its name centred on it. By finger the rows take the head's room: the gear stands at the foot. */}
       {!byFinger && <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}{manage}</div>}
-      {!menu.items.length && (menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
+      {!menu.items.length && (menu.kind === 'skill' && !menu.query && catalog.status === 'ready' && !catalog.skills.length
+        ? <div data-no-skills className="flex flex-col items-start gap-2 px-3 py-2">
+          <p className="m-0 [word-break:auto-phrase]">{t('input.skillsEmpty')}</p>
+          <Button variant="outline" onClick={() => toSettings(menu, 'skills')}>{t('input.skillsAdd')}</Button>
+        </div>
+        : menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={menu.skillLimitReached ? t('input.skillLimitReached') : skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
         : menu.kind === 'snippet' && !saved ? <Message tone="caution" size="line" live className="px-3 py-2" title={t('input.snippetsUnread')} />

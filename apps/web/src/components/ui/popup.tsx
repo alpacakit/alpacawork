@@ -27,6 +27,7 @@ export function Popup({
   surfaceRef,
   label,
   heading,
+  side,
   align = "start",
   className,
   pad,
@@ -44,6 +45,8 @@ export function Popup({
   /** The label as drawn over the content, popover or sheet alike (the same words, with their parts marked); it then
    * names the surface. */
   heading?: React.ReactNode;
+  /** The side of its trigger the popover opens on; below it, or above where there is no room, when unsaid. */
+  side?: "left";
   align?: "start" | "center" | "end";
   /** The popover's box (its width); the sheet always spans the screen. */
   className?: string;
@@ -152,7 +155,7 @@ export function Popup({
           <PopoverAnchor virtualRef={anchorRef} />
           {anchor}
           {open && (
-            <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} align={align} className={className} pad={pad}
+            <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} side={side} align={align} className={className} pad={pad}
               onInteractOutside={keepHostInteraction}
               onOpenAutoFocus={(event) => {
                 if (takeFocus(event)) return;
