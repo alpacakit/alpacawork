@@ -395,12 +395,12 @@
   [data-reply-flash] { border-radius: var(--radius-control); outline: 2px solid var(--muted); outline-offset: 4px; }
 
   /* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey.
-   * You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
-   * told apart by its shape (a member's green mark stood out on nearly every row). No ground or frame of its own:
-   * on every row they stood before the words a row is read for. */
+   * You (an automation with you) and the Coordinator take a colour of their own; a member and a Task take the words'
+   * grey, their mark too, told apart by its shape (a member's green mark stood out on nearly every row). No ground or
+   * frame of its own: on every row they stood before the words a row is read for. */
   .party-tag { --party: currentColor; }
   .party-tag .party-mark { color: var(--party); }
-  .party-tag:is([data-row-end="you"], [data-row-toward="you"]) { --party: var(--party-you); }
+  .party-tag:is([data-row-end="you"], [data-row-toward="you"], [data-row-end="automation"]) { --party: var(--party-you); }
   .party-tag:is([data-row-end="coordinator"], [data-row-toward="coordinator"]) { --party: var(--party-coordinator); }
 }
 

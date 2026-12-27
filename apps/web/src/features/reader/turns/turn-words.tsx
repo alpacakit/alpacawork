@@ -13,7 +13,7 @@ import type { ResultKind } from "@/domain/work-rows";
 import { useClockValue } from "@/state/clock";
 
 const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinator: "chat", automation: "automation", parent: "parentTask", owner: "thisTask", member: "member", child: "childTask" };
-const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", automation: "var(--muted)", parent: "var(--muted)", owner: "var(--muted)", member: "var(--muted)", child: "var(--muted)" };
+const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", automation: "var(--party-you)", parent: "var(--muted)", owner: "var(--muted)", member: "var(--muted)", child: "var(--muted)" };
 /** The same marks History's tags use for who is who. */
 export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
 /** A participant's mark, or the lane's running number when several members share a turn. */

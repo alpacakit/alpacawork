@@ -199,14 +199,15 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
 }
 
 /**
- * What ground a row stands on: yours (where you spoke), a framed turn outcome that still waits on you (waiting review
- * or open user question), a framed past turn outcome (owner report/review or answered user question), or plain. A row
- * keeps its ground open and closed, so opening one moves nothing but what it shows. A question that closed without an
- * answer (withdrawn, expired, replaced) or an intermediate `doing` report stays plain.
+ * What ground a row stands on: yours (where you spoke, or an automation did in the words you set for it), a framed turn
+ * outcome that still waits on you (waiting review or open user question), a framed past turn outcome (owner
+ * report/review or answered user question), or plain. A row keeps its ground open and closed, so opening one moves
+ * nothing but what it shows. A question that closed without an answer (withdrawn, expired, replaced) or an intermediate
+ * `doing` report stays plain.
  */
 export type RowGround = 'plain' | 'yours' | 'turn-past' | 'turn-waiting';
 export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>): RowGround {
-  if (flow.from.party === 'you') return 'yours';
+  if (flow.from.party === 'you' || flow.from.party === 'automation') return 'yours';
   if (report.kind === 'question') {
     if (report.userQuestion) return 'turn-waiting';
     if (report.askedTo !== 'user') return 'plain';
