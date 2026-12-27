@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useViewStore } from "@/state/view-store";
 import { useMemo } from "react";
@@ -69,3 +70,7 @@ export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
 
 /** Whether calls from outside start it. Those that arrive together are one run, so what is counted of it is the calls. */
 export const takesCalls = ({ on }: Pick<AutomationFacts, "on">) => on.some(({ event }) => event === "signal");
+
+/** How often it has been started, in the unit it is counted in: calls received, or runs. */
+export const startsText = (t: TFunction<"automations">, item: Pick<AutomationFacts, "on">, count: number): string =>
+  t(takesCalls(item) ? "runs.received" : "list.runs", { count });

@@ -30,11 +30,10 @@ import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import type { AutomationFacts } from "./filters";
-import { toggleAutomationGroup, useAutomationListLayout, takesCalls } from "./list";
+import { toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
 import { RunResults, resultView } from "./RunResults";
-import type { ListedAutomation } from "./shape";
 import { nextText, statsDurationText } from "./words";
 import { SECTION_MARK } from "@/components/ui/section-mark";
 import { Sentences } from "@/components/ui/sentences";
@@ -45,6 +44,8 @@ const isCompact = (width: number) => width < 544;
 type Layout = ReturnType<typeof useAutomationListLayout>;
 /** The mark column every row and heading starts with, and the room between it and the words. */
 const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
+/** The room over what the face shows. Each view holds its own, so that the calendar's heading keeps it while it stands still. */
+const FACE_TOP = "pt-3 narrow:pt-2";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
 
 // The group asking for a look is the person's turn; its rows say which of them failed.
@@ -62,7 +63,7 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   // Headings and rows stand on two left edges: their marks on the controls' edge, their words one mark column further.
   return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
     className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pb-(--list-foot)">
-    <div className="max-w-[1180px] pt-3 pb-8 narrow:pt-2">
+    <div className="max-w-[1180px] pb-8">
       <AiLimitNotice />
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
@@ -81,7 +82,7 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   // A row switched on or off changes groups: it moves there, and the rows and headings around it make room.
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [groups]);
-  return <div ref={list} data-automation-table className="relative">
+  return <div ref={list} data-automation-table className={cn("relative", FACE_TOP)}>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
@@ -100,11 +101,10 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
 function Calendar({ place, layout, empty }: { place: AutomationsPlace; layout: Layout; empty: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, facts, query, failed, retry } = layout;
-  if (empty) return <AutomationsEmpty />;
-  return <>
-    <AutomationFilters place={place} facts={facts} query={query} count={undefined} />
-    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} /> : <AutomationCalendar onOpen={openAutomation} />}
-  </>;
+  if (empty) return <div className={FACE_TOP}><AutomationsEmpty /></div>;
+  const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} />;
+  if (failed && !automations) return <div className={FACE_TOP}>{views}<ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>;
+  return <AutomationCalendar onOpen={openAutomation} views={<div className={FACE_TOP}>{views}</div>} />;
 }
 
 function AutomationGroups({ groups, trigger, compact, onOpen }: {
@@ -170,7 +170,7 @@ function AutomationsEmpty() {
 function AiLimitNotice() {
   const { t } = useTranslation("automations");
   const limit = useAiLimit(), time = useLimitUntil(limit);
-  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="mb-3 rounded-box"
+  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="mt-3 rounded-box narrow:mt-2"
     title={t("aiLimit.title", { count: limit.calls })}
     description={t("aiLimit.body", { time })} />;
 }
@@ -217,7 +217,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const labeledSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
     : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
   const stats = automation.stats;
-  const total = stats && t(takesCalls(item) ? "runs.received" : "list.runs", { count: stats.calls });
+  const total = stats && startsText(t, item, stats.calls);
   const statsParts = stats && (stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0)
     ? [total, stats.durationMs > 0 ? statsDurationText(stats.durationMs, t, treeT) : null, stats.tokens > 0 ? tokenText(stats.tokens) : null].filter(Boolean) as string[]
     : [];
@@ -231,7 +231,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
     : undefined;
   const factsLine = [first, labeledSecond, compact && statsText].filter(Boolean).join(t("join"));
   const attention = trigger === "signal" ? null : automationAttention(automation);
-  const recent = recentRuns(automation, attention, trigger === "signal", t);
+  const recent = recentRuns(item, attention, trigger === "signal", t);
   const hasRowToggle = canToggleInRow(automation);
   const marked = automation.builtin || shownMarks(automation, attention, hasRowToggle).length > 0;
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched={hasRowToggle} /></>;
@@ -264,12 +264,12 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
 }
 
 /** What a row says of lately: what asks for a look, then the day's counts (left out where a failure or a stop is said). */
-function recentRuns(automation: ListedAutomation, attention: ReturnType<typeof automationAttention>, signal: boolean,
+function recentRuns(item: AutomationFacts, attention: ReturnType<typeof automationAttention>, signal: boolean,
   t: ReturnType<typeof useTranslation<"automations">>["t"]) {
-  const day = attention?.band ? null : automation.day;
+  const day = attention?.band ? null : item.automation.day;
   const dayParts: { text: string; failed?: boolean }[] = [];
   if (day) {
-    if (signal && day.arrivals) dayParts.push({ text: t("list.runs", { count: day.arrivals }) });
+    if (signal && day.arrivals) dayParts.push({ text: startsText(t, item, day.arrivals) });
     if (!signal && day.done) dayParts.push({ text: t("list.dayDone", { count: day.done }) });
     if (day.failed) dayParts.push({ text: t("runs.dayFailed", { count: day.failed }), failed: true });
     if (day.tasks) dayParts.push({ text: t("list.dayTasks", { count: day.tasks }) });
@@ -294,7 +294,7 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
   const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null : [...names.keys()], [automations, names, project, shown.length]);
   const read = useAllResults(project, ids, place.result ?? "all", !!automations);
   const filtering = isFiltering(place, query);
-  return <div data-automation-runs-all>
+  return <div data-automation-runs-all className={FACE_TOP}>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />

@@ -1039,6 +1039,17 @@ test("the results of every automation are named by theirs, under one heading a d
   expect([row.textContent?.includes("Morning"), row.textContent?.includes("Completed morning digest")]).toEqual([true, true]);
 });
 
+test("what calls from outside start is counted in calls, on its row and in its window alike", () => {
+  const data = screenData();
+  const called = version({ facts: { ...version().facts, when: { on: [{ event: "signal", where: {} }], filter: null } } });
+  const hook = automation({ id: "A4", latest: called, live: called, stats: { calls: 1428, durationMs: 55_000, tokens: 0 } });
+  seedAutomations(data, listOf([hook]));
+  seedOne(data, hook);
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /><AutomationWindow id="A4" mode="embedded" /></TestWorkspace>);
+  const counted = i18n.t("automations:runs.received", { count: 1428 });
+  expect([text("[data-automation-row-stats]") ?? text('[data-automation-row="A4"]'), text("[data-automation-stats]")]).toEqual([expect.stringContaining(counted), expect.stringContaining(counted)]);
+});
+
 test("a paused automation says when its new version came and what it changes; each press on the switch leads to turning it on", async () => {
   const says = (digit: string, summary: string) => version({ digest: "sha256:" + digit.repeat(64),
     docs: { run: { summary, body: "", params: [], returns: null, throws: [] }, condition: null } });

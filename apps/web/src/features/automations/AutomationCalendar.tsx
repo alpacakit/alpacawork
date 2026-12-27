@@ -44,8 +44,9 @@ function slotsOf(entries: readonly Entry[]) {
   return slots;
 }
 
-/** The runs ahead and what the past ones came to, a day at a time. `onOpen` opens an automation, or one of its runs, where this stands. */
-export function AutomationCalendar({ onOpen }: { onOpen: (id: string, view: AutomationView) => void }) {
+/** The runs ahead and what the past ones came to, a day at a time. `onOpen` opens an automation, or one of its runs, where this stands.
+ *  `views` leads elsewhere from here: it stays with the days, which so never move under a finger going from one to the next. */
+export function AutomationCalendar({ onOpen, views }: { onOpen: (id: string, view: AutomationView) => void; views?: ReactNode }) {
   const { t, i18n } = useTranslation("automations");
   const place = usePlace(), { automations } = useAutomationsInView();
   const today = localDay(useToday()), day = place.day ?? today;
@@ -61,8 +62,9 @@ export function AutomationCalendar({ onOpen }: { onOpen: (id: string, view: Auto
   const step = (icon: "left" | "right", by: number, label: string) => <Button variant="quiet" size="icon" aria-label={label} title={label}
     data-calendar-step={icon} onClick={() => go(moved(day, by))}><Icon name={icon} className="size-4" /></Button>;
   return <div data-automation-calendar>
-    <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2 pt-2">
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
+      {views}
+      <div className="flex flex-wrap items-center gap-1 pt-2">
         <Button variant="outline" data-calendar-today onClick={() => go(today)}>{t("calendar.today")}</Button>
         {step("left", -7, t("calendar.previous"))}{step("right", 7, t("calendar.next"))}
         <h2 aria-live="polite" className="m-0 ms-1 me-auto text-sm font-semibold tabular-nums">

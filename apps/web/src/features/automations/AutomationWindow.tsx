@@ -32,7 +32,7 @@ import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { FrameButtons, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
-import { revealAutomationGroup, useAutomationListLayout } from "./list";
+import { revealAutomationGroup, startsText, useAutomationListLayout } from "./list";
 import { useListNavigation } from "@/features/tree/list-navigation";
 import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
@@ -772,7 +772,7 @@ function LogPane({ automation, filter, onFilter, onOpen, onTurnOn }: {
       <ResultFilters counts={counts} value={filter} onChange={onFilter} />
       {cost && <p data-automation-stats className="m-0 ms-auto flex flex-wrap gap-x-3 text-xs text-muted tabular-nums">
         <span>{t("stats.total")}</span>
-        <span>{t("list.runs", { count: stats.calls })}</span>
+        <span>{startsText(t, (automation.live ?? automation.latest).facts.when, stats.calls)}</span>
         <span>{statsDurationText(stats.durationMs, t, treeT)}</span>
         {stats.tokens > 0 && <span>{t("stats.tokenCount", { tokens: tokenText(stats.tokens) })}</span>}
       </p>}
