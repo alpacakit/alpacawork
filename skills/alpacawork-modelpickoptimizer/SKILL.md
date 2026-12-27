@@ -7,9 +7,15 @@ description: An alpacawork add-on that optimizes the choice of model and effort 
 
 These rules are added on top of the alpacawork skill. A model rule is a work row and its order: which agent, model and effort do that kind of work ("Model rules" in the alpacawork skill's `references/config.md`). This skill is how those rules get cheaper, in model and in effort, without growing. It does not change the alpacawork skill's guardrails, and the scope of approval follows "Approval defaults" in its `SKILL.md`.
 
-When the order that applies has `state: trial` in `model rules list`, follow [Work under a rule on trial](references/trial-rule.md). Use any other order as it stands.
+Sections 1 and 2 apply while placing ordinary work. Section 3 is a run the user asks for. Section 4 applies to both. Read these when their moment comes:
 
-Sections 1 and 2 apply while placing ordinary work. Section 3 is a run the user asks for. Section 4 applies to both.
+| When | Read |
+|---|---|
+| The order that applies has `state: trial` in `model rules list`, or the user agreed to a lighter order | [references/trial-rule.md](references/trial-rule.md) |
+| You try a lighter setting and neither the user nor the policy names its reviewer | [references/trial-reviewers.md](references/trial-reviewers.md) |
+| The user asks for an optimization run | [references/run.md](references/run.md) |
+| You replay a past turn in that run | [references/replay.md](references/replay.md) |
+| You keep that run's results for comparison | [references/comparison.md](references/comparison.md) |
 
 ## 1. Start point
 
