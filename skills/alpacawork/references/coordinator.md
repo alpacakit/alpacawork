@@ -20,7 +20,7 @@
 ## Working from an outside conversation
 
 - How to connect from an outside conversation (where to send, and use from another PC) is in ["Connect" in Setup](setup.md#connect).
-- Attach the user's words to an action as a record with `--quote`. For what to ask before acting, follow this skill and the project policy.
+- Where the command accepts `--quote`, use it to record the user's words. For what to ask before acting, follow this skill and the project policy.
 - The full text of what is said in an outside conversation, and its final answer, are not saved automatically. The record of an action carrying a quote stays in the task's History. The agent leaves any result that is needed in the task's values, reports and result files.
 
 ### Using MCP
@@ -121,7 +121,7 @@ The screen records the acceptance of a result awaiting review directly with `tas
 
 ### What arrives from the screen
 
-- The `Request ID of this input: <ID>` attached to each input is the ID the server assigned for recording where a write came from. Add `--source-request <ID>` to every write made on the basis of this input, and keep using the original ID even when further inputs arrive while you are working on it. Do not gather the actions for a different input under the same ID. The ID does not indicate permission or the user's approval. Do not specify it in an outside conversation.
+- The `Request ID of this input: <ID>` attached to each input is the ID the server assigned for recording where a write came from. Add `--source-request <ID>` to each write that accepts it and is based on this input, and keep using the original ID even when further inputs arrive while you are working on it. Do not gather the actions for a different input under the same ID. The ID does not indicate permission or the user's approval. Do not specify it in an outside conversation.
 - The screen has one input box, and it goes to the coordinator. A draft that was sent is the user's own words. In the text, `T3（title） 1-choice1 2-choice2` is the answer to questions 1 and 2 of T3. `n-other` is the answer that none of that question's choices applies, and the words that follow are the instruction to use instead. `n-stop` is the choice to stop the task that the question offered. The title in a mark is a copy from the time of selection.
 - A task mark is a hint about what the user had open, not the destination: it can stay in the box from an earlier message. Decide the task from the words, the conversation so far and the tasks' state, and take the marked task when nothing points elsewhere. Answers after a mark and a `Screen action` keep their task. If the text covers several tasks, split the words and pass each part to its own task. When you send words to a task other than the marked one, say which in your reply.
 - When an input is about one or more tasks, link its exchange to all of them before you end the reply: `alpacawork coordinator message set --message <Request ID> --tasks T3,T5`. The user then reads the input and your reply in those tasks' History, and the analysis counts the input there.

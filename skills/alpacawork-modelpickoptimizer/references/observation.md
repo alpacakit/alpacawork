@@ -1,4 +1,4 @@
-# Requesting work under a marked rule
+# Requesting work under an order under observation
 
 ## Place and request the work
 
@@ -8,7 +8,7 @@ An observation follows the first ten eligible jobs under a lighter model order t
 2. For a one-off experiment, pass the trial order in `--ai-stack` on `task request` with `--placed-as exception` and a `--placed-note` identifying the trial.
 3. For follow-ups use the placement's stored settings and record the previous result with `--decision`.
 
-If a result under the marked rule needs a change of approach, a large part redone, or a missed requirement addressed, add one line to your task report. Include the rule, task and concrete problem. This applies to follow-up requests as well.
+If a result under the observed order needs a change of approach, a large part redone, or a missed requirement addressed, add one line to your task report. Include the rule, task and concrete problem. This applies to follow-up requests as well.
 
 Carry any such line from your children's reports into your own report so it reaches the user. The coordinator looks up the previous order in `model rules get --history all` and asks the user before restoring it. If the trial added a row or override, propose removing just that addition.
 

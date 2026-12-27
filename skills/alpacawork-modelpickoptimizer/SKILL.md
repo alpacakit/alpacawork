@@ -1,6 +1,6 @@
 ---
 name: alpacawork-modelpickoptimizer
-description: An alpacawork add-on that optimizes the choice of model and effort over time. Owners and coordinators use it when placing work that may run lighter before a review, when requesting work under a rule with a trial mark, when the user asks to survey past turns for settings that cost more than they need and to check a hypothesis by replaying them, and when proposing a model rule. Skip it when the user named the model or effort for this work.
+description: An alpacawork add-on that optimizes the choice of model and effort over time. Owners and coordinators use it when placing work that may run lighter before a review, when requesting work under a model order being observed, when the user asks to survey past turns for settings that cost more than they need and to check a hypothesis by replaying them, and when proposing a model rule. Skip it when the user named the model or effort for this work.
 ---
 
 # alpacawork-modelpickoptimizer (optimize the choice of model and effort)
@@ -9,7 +9,7 @@ Use model rules to lower the cost of reviewed work. This add-on preserves the al
 
 | When | Read |
 |---|---|
-| Placing work under observation, reviewing its first ten jobs or recording an agreed change | [Marked rules](references/marked-rule.md) |
+| Placing work under observation, reviewing its first ten jobs or recording an agreed change | [Orders under observation](references/observation.md) |
 | Choosing a reviewer when none was specified | [Trial reviewers](references/trial-reviewers.md), if present |
 | Surveying past work at the user's request | [Optimization run](references/run.md) |
 | Replaying a case | [Replay](references/replay.md) |
@@ -51,5 +51,6 @@ When the user asks to survey past work for settings that cost more than they nee
 After a passing daily trial, the owner proposes the change in one line of the task report. After an optimization run, show the current and proposed settings and ask the user. A failed trial leaves the rules unchanged.
 
 - Name the scope, work row and model order. Reuse a matching row. Describe new work by its scope, the judgment it needs and how much it reads so the next request can be classified before it starts.
-- Keep within the limits the user set. For policy text that remains, the default limit is 15 bullets and 1,500 characters. Check what the change would affect, including work that inherits the order.
-- Only after the user agrees does the coordinator [record the change](references/marked-rule.md#record-an-agreed-change). Keep the evidence in the report and trial records.
+- Keep within the limits the user set. Check what the change would affect, including work that inherits the order.
+- For a lighter order, include the review of its first ten eligible jobs in the proposal.
+- Only after the user agrees does the coordinator [record the change](references/observation.md#record-an-agreed-change). Keep the evidence in the report and trial records.
