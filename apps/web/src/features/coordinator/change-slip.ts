@@ -8,55 +8,50 @@ import type { SlipChange } from "./handoff";
 const projectsById = new Map<string, string>();
 
 /** Scope stays on the face of a receipt. Names belong to the link and its expanded details. */
-export type ChangeLine = { change: SlipChange; icon: IconName; text: string; short: string; subject?: string; warning?: string };
+export type ChangeLine = { change: SlipChange; icon: IconName; text: string; subject?: string; warning?: string };
 
 export function changeSlip(change: SlipChange, t: TFunction<"ui">, history: TFunction<"changes">): ChangeLine {
   const project = change.kind === "automation" ? null : change.project;
   const scoped = change.kind === "history" && change.target.kind === "policy"
     || change.kind === "setting" && (change.area === "behavior" || change.area === "notifications");
   const scope = project ?? (scoped ? history("scope.global") : null);
-  const words = (label: (context?: "short") => string) => {
-    const prefix = scope ? `${scope}·` : "";
-    return { text: prefix + label(), short: prefix + label("short") };
-  };
-  const setting = (area: Extract<SlipChange, { kind: "setting" }>["area"] | "models") =>
-    words(context => t(`coordinatorCard.settingResult.${area}`, { context }));
+  const scopedText = (text: string) => scope ? `${scope} · ${text}` : text;
 
   if (change.kind === "automation") {
     const { id, name, action, mismatch } = change;
     return {
       change, icon: "automation", subject: name,
-      ...words(context => t(`coordinatorCard.automationResult.${action}`, { id, context })),
+      text: t(`coordinatorCard.automationResult.${action}`, { id }),
       warning: mismatch && t("coordinatorCard.automationResult.notBadge", { id: mismatch }),
     };
   }
   if (change.kind === "setting") {
-    return { change, icon: change.area === "exclusions" ? "changeHistory" : "settings", ...setting(change.area) };
+    return { change, icon: change.area === "exclusions" ? "changeHistory" : "settings",
+      text: scopedText(t(`coordinatorCard.settingResult.${change.area}`)) };
   }
 
   const { action, target, title } = change;
   const icon = KIND_ICON[target.kind];
-  const operation = (thing: string, short = thing) => words(context => {
+  const operation = (thing: string) => {
     if (action === "referenced" || action === "merged" || action === "committed" || action === "uncommitted")
       return history(`git.did.${action}`, { thing });
     if (action === "activated" || action === "deactivated") return history(`line.what.${action}`, { thing });
-    return t(`coordinatorCard.historyResult.${action}`, { thing: context ? short : thing, context });
-  });
+    return t(`coordinatorCard.historyResult.${action}`, { thing });
+  };
   if (target.kind === "model-rule") {
     const key = modelRuleKeySchema.parse(JSON.parse(target.id));
     const subject = modelRuleTargetLabel(history, key, projectsById, title ?? key.work ?? "");
-    const label = key.kind === "row" ? operation(history("field.modelRow"), t("coordinatorCard.historyResult.row")) : setting("models");
-    return { change, icon, subject, ...label };
+    const text = key.kind === "row" ? operation(history("field.modelRow")) : t("coordinatorCard.settingResult.models");
+    return { change, icon, subject, text: scopedText(text) };
   }
   if (target.kind === "automation-approval") {
-    const name = t("automations:approval.projectLabel");
-    return { change, icon, ...words(context => t("coordinatorCard.settingResult.approval", { setting: name, context })) };
+    const setting = t("automations:approval.projectLabel");
+    return { change, icon, text: scopedText(t("coordinatorCard.settingResult.approval", { setting })) };
   }
 
   const kind = target.kind === "git" ? history("kind.git") : capitalized(thingName(history, change));
-  if (isCheckFolder(target)) {
-    return { change, icon, subject: target.id, ...operation(kind, t("coordinatorCard.historyResult.folder")) };
-  }
-  if (target.kind === "check") return { change, icon, subject: title, ...operation(t("coordinatorCard.historyResult.check", { kind, id: target.id })) };
-  return { change, icon, ...operation(kind) };
+  const folder = isCheckFolder(target);
+  const check = target.kind === "check" && !folder;
+  const thing = check ? t("coordinatorCard.historyResult.check", { kind, id: target.id }) : kind;
+  return { change, icon, subject: folder ? target.id : check ? title : undefined, text: scopedText(operation(thing)) };
 }

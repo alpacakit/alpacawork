@@ -31,8 +31,7 @@
       "hook_created": "已创建自动化 {{id}} 的接收 URL",
       "notBadge": "（与当前选中的 {{id}} 不同）",
       "renamed": "已重命名自动化 {{id}}",
-      "restored": "已恢复自动化 {{id}}",
-      "hook_created_short": "已为自动化 {{id}} 创建接收 URL"
+      "restored": "已恢复自动化 {{id}}"
     },
     "checkingSetup": "正在检查…",
     "clear": "清空对话",
@@ -185,15 +184,12 @@
     "settingResult": {
       "ai": "已更改 AI 设置",
       "behavior": "已更改行为设置",
-      "exclusions": "已更新历史排除规则",
+      "exclusions": "已更新变更历史中的文件排除规则",
       "general": "已更改通用设置",
       "notifications": "已更改通知设置",
       "snippets": "已更新快捷短语",
       "models": "已更改模型设置",
-      "approval": "已更改“{{setting}}”",
-      "behavior_short": "已更改行为设置",
-      "notifications_short": "已更改通知设置",
-      "approval_short": "已更改自动化版本切换方式"
+      "approval": "已更改“{{setting}}”设置"
     },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",
     "soon": "即将发送",
@@ -250,10 +246,7 @@
       "updated": "已更新{{thing}}",
       "removed": "已删除{{thing}}",
       "restored": "已撤销对{{thing}}的更改",
-      "check": "{{kind}} {{id}}",
-      "restored_short": "已撤销对{{thing}}的更改",
-      "row": "模型行",
-      "folder": "检查文件夹"
+      "check": "{{kind}} {{id}}"
     }
   },
   "copied": "已复制",

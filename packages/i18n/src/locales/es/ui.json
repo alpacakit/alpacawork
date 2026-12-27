@@ -31,8 +31,7 @@
       "hook_created": "URL de recepción de la automatización {{id}} creada",
       "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
       "renamed": "Automatización {{id}} renombrada",
-      "restored": "Automatización {{id}} restaurada",
-      "hook_created_short": "Automatización {{id}} · URL de recepción creada"
+      "restored": "Automatización {{id}} restaurada"
     },
     "checkingSetup": "Comprobando…",
     "clear": "Borrar conversación",
@@ -202,15 +201,12 @@
     "settingResult": {
       "ai": "Configuración de IA modificada",
       "behavior": "Configuración de comportamiento modificada",
-      "exclusions": "Exclusiones del historial actualizadas",
+      "exclusions": "Se actualizó la lista de archivos ocultos en el historial de cambios",
       "general": "Configuración general modificada",
       "notifications": "Configuración de notificaciones modificada",
       "snippets": "Fragmentos actualizados",
-      "models": "Ajustes de modelos modificados",
-      "approval": "Ajuste «{{setting}}» modificado",
-      "behavior_short": "Comportamiento · Ajustes editados",
-      "notifications_short": "Notificaciones · Ajustes editados",
-      "approval_short": "Automatizaciones · Cambio de versión ajustado"
+      "models": "Configuración de modelos modificada",
+      "approval": "Se modificó la opción «{{setting}}»"
     },
     "sheetHint": "Arrastra para cambiar el tamaño\nDesliza hacia arriba para pantalla completa, hacia abajo para cerrar",
     "soon": "Se enviará pronto",
@@ -268,11 +264,8 @@
       "created": "{{thing}} creada",
       "updated": "{{thing}} actualizada",
       "removed": "{{thing}} eliminada",
-      "restored": "{{thing}} · Cambio revertido",
-      "check": "{{kind}} {{id}}",
-      "restored_short": "{{thing}} · Cambio revertido",
-      "row": "Fila de modelos",
-      "folder": "Carpeta de comprobaciones"
+      "restored": "Se deshizo el cambio en «{{thing}}»",
+      "check": "{{kind}} {{id}}"
     }
   },
   "copied": "Copiado",

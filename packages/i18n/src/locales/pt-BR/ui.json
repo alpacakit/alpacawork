@@ -31,8 +31,7 @@
       "hook_created": "URL de recebimento da automação {{id}} criada",
       "notBadge": " (diferente da {{id}} selecionada)",
       "renamed": "Automação {{id}} renomeada",
-      "restored": "Automação {{id}} restaurada",
-      "hook_created_short": "Automação {{id}} · URL de recebimento criada"
+      "restored": "Automação {{id}} restaurada"
     },
     "checkingSetup": "Verificando…",
     "clear": "Limpar conversa",
@@ -202,15 +201,12 @@
     "settingResult": {
       "ai": "Configurações de IA alteradas",
       "behavior": "Configurações de comportamento alteradas",
-      "exclusions": "Exclusões do histórico atualizadas",
+      "exclusions": "Lista de arquivos ocultos no histórico de alterações atualizada",
       "general": "Configurações gerais alteradas",
       "notifications": "Configurações de notificações alteradas",
       "snippets": "Trechos atualizados",
-      "models": "Ajustes de modelos alterados",
-      "approval": "Configuração “{{setting}}” alterada",
-      "behavior_short": "Comportamento · Ajustes alterados",
-      "notifications_short": "Notificações · Ajustes alterados",
-      "approval_short": "Automações · Troca de versão ajustada"
+      "models": "Configurações de modelos alteradas",
+      "approval": "A configuração “{{setting}}” foi alterada"
     },
     "sheetHint": "Arraste para redimensionar\nDeslize para cima para tela cheia, para baixo para fechar",
     "soon": "Envio em breve",
@@ -268,11 +264,8 @@
       "created": "{{thing}} criada",
       "updated": "{{thing}} atualizada",
       "removed": "{{thing}} removida",
-      "restored": "{{thing}} · Alteração desfeita",
-      "check": "{{kind}} {{id}}",
-      "restored_short": "{{thing}} · Alteração desfeita",
-      "row": "Linha de modelos",
-      "folder": "Pasta de verificações"
+      "restored": "Alteração em “{{thing}}” desfeita",
+      "check": "{{kind}} {{id}}"
     }
   },
   "copied": "Copiado",

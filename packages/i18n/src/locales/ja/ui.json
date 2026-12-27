@@ -31,8 +31,7 @@
       "hook_created": "自動化 {{id}} の受信 URL を作成しました",
       "notBadge": "（選択中の {{id}} とは別の自動化です）",
       "renamed": "自動化 {{id}} を改名しました",
-      "restored": "自動化 {{id}} を復元しました",
-      "hook_created_short": "自動化 {{id}} の受信 URL を作成しました"
+      "restored": "自動化 {{id}} を復元しました"
     },
     "checkingSetup": "確認中",
     "clear": "会話を消去",
@@ -185,15 +184,12 @@
     "settingResult": {
       "ai": "AI の設定を変更しました",
       "behavior": "動作設定を変更しました",
-      "exclusions": "履歴の除外を変更しました",
+      "exclusions": "履歴の除外設定を変更しました",
       "general": "一般設定を変更しました",
       "notifications": "通知設定を変更しました",
       "snippets": "スニペットを更新しました",
       "models": "モデルの設定を変更しました",
-      "approval": "「{{setting}}」を変更しました",
-      "behavior_short": "動作設定を変更しました",
-      "notifications_short": "通知設定を変更しました",
-      "approval_short": "自動化の新しい版への切り替えを変更しました"
+      "approval": "「{{setting}}」の設定を変更しました"
     },
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",
     "soon": "まもなく送信",
@@ -250,10 +246,7 @@
       "updated": "{{thing}}を更新しました",
       "removed": "{{thing}}を削除しました",
       "restored": "{{thing}}の変更を戻しました",
-      "check": "{{kind}} {{id}} ",
-      "restored_short": "{{thing}}の変更を戻しました",
-      "row": "モデル行",
-      "folder": "チェックフォルダ"
+      "check": "{{kind}}{{id}}"
     }
   },
   "copied": "コピーしました",

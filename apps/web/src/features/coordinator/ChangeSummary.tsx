@@ -25,9 +25,9 @@ function modelValues(summary: ModelChange) {
 type Row = [label: string, value: ReactNode];
 
 function Fields({ rows }: { rows: Row[] }) {
-  return <SummaryGrid className="my-0 items-center gap-x-3 gap-y-1.5">
+  return <SummaryGrid className="my-0 items-center gap-x-3 gap-y-1.5 grid-cols-[fit-content(40%)_minmax(0,1fr)] narrow:grid-cols-[fit-content(40%)_minmax(0,1fr)]">
     {rows.map(([label, value], index) => <Fragment key={index}>
-      <dt>{label}</dt>
+      <dt className="min-w-15 [overflow-wrap:normal]">{label}</dt>
       <dd className="flex min-h-5 min-w-0 flex-col items-start justify-center gap-1.5 whitespace-pre-wrap">{value}</dd>
     </Fragment>)}
   </SummaryGrid>;
@@ -45,7 +45,7 @@ function Summary({ line: { change, subject } }: { line: ChangeLine }) {
     const { name, schedule } = change;
     if (name) rows.push([history("field.name"), name]);
     if (schedule) rows.push([t("coordinatorCard.handoff.schedule"), scheduleText(automation, schedule.cron, schedule.timezone)]);
-    return <Fields rows={rows} />;
+    return rows.length ? <Fields rows={rows} /> : null;
   }
 
   const { summary, project } = change;
@@ -81,10 +81,14 @@ function Summary({ line: { change, subject } }: { line: ChangeLine }) {
 }
 
 /** Only mounted by DisclosureBody. Do not look up current values to fill gaps in a receipt. */
-export function ChangeSummary({ lines, compact }: { lines: ChangeLine[]; compact: boolean }) {
-  return <div className="grid gap-3">{lines.map((line, index) =>
-    <div key={index} className="grid min-w-0 gap-1.5">
-      {(compact || lines.length > 1) && <div className="font-medium">{line.text}{lines.length > 1 && line.warning}</div>}
-      <Summary line={line} />
-    </div>)}</div>;
+export function ChangeSummary({ lines }: { lines: ChangeLine[] }) {
+  // The face already names the latest action. Read back from there, keeping each comparison with its action.
+  return <div className="grid gap-3">
+    <Summary line={lines.at(-1)!} />
+    {lines.slice(0, -1).reverse().map((line, index) =>
+      <div key={index} className="grid min-w-0 gap-1.5">
+        <div className="font-medium">{line.text}{line.warning}</div>
+        <Summary line={line} />
+      </div>)}
+  </div>;
 }

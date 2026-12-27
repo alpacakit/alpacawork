@@ -31,8 +31,7 @@
       "hook_created": "Receiving URL created for Automation {{id}}",
       "notBadge": " (different from the selected {{id}})",
       "renamed": "Automation {{id}} renamed",
-      "restored": "Automation {{id}} restored",
-      "hook_created_short": "Automation {{id}} receiving URL created"
+      "restored": "Automation {{id}} restored"
     },
     "checkingSetup": "Checking…",
     "clear": "Clear conversation",
@@ -194,15 +193,12 @@
     "settingResult": {
       "ai": "AI settings changed",
       "behavior": "Behavior settings changed",
-      "exclusions": "History exclusions updated",
+      "exclusions": "Hidden file list for change history updated",
       "general": "General settings changed",
       "notifications": "Notification settings changed",
       "snippets": "Snippets updated",
       "models": "Model settings changed",
-      "approval": "“{{setting}}” setting changed",
-      "behavior_short": "Behavior settings changed",
-      "notifications_short": "Notification settings changed",
-      "approval_short": "Automation version switch setting changed"
+      "approval": "“{{setting}}” setting changed"
     },
     "sheetHint": "Drag to resize\nSwipe up for full screen, down to close",
     "soon": "Sending soon",
@@ -260,10 +256,7 @@
       "updated": "{{thing}} updated",
       "removed": "{{thing}} removed",
       "restored": "Change to {{thing}} undone",
-      "check": "{{kind}} {{id}}",
-      "restored_short": "{{thing}} change undone",
-      "row": "Model row",
-      "folder": "Check folder"
+      "check": "{{kind}} {{id}}"
     }
   },
   "copied": "Copied",

@@ -190,3 +190,17 @@ test("closed receipts distinguish the same operation across scopes", () => {
   expect(labels).toEqual([i18n.t("changes:scope.global"), "P1", "P1", "P2"].map(scope => expect.stringContaining(scope)));
   expect(new Set(labels).size).toBe(4);
 });
+
+test("expanding repeated actions adds the earlier action without repeating the latest one", () => {
+  const automation = { automationId: "A3", deleted: false, badgeMatch: "match" } as const;
+  const slips = showReceipts([turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
+    writes: [], refused: [], automations: [
+      { ...automation, revision: 1, kind: "enabled" }, { ...automation, revision: 2, kind: "disabled" },
+    ],
+  } })]);
+  fireEvent.click(within(slips).getByRole("button", { expanded: false }));
+  for (const action of ["enabled", "disabled"] as const) {
+    const label = i18n.t(`ui:coordinatorCard.automationResult.${action}`, { id: automation.automationId });
+    expect(slips.textContent!.split(label)).toHaveLength(2);
+  }
+});
