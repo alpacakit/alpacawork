@@ -52,9 +52,16 @@ type ListPage = { before?: string; nowMs?: number };
 /** A page with the version it was read for and the filters it answers. */
 type ListAnswer = HistoryList & { of?: string; asked: ChangeHistoryQueryFilters };
 
-/** Whether two reads are of the same project's, task's or item's changes, whatever narrows them. */
-const sameChanges = (one: ChangeHistoryQueryFilters, other: ChangeHistoryQueryFilters) =>
-  (["project", ...CHANGE_HISTORY_SCOPE_KEYS] as const).every((key) => key === "kind" || (one[key] ?? null) === (other[key] ?? null));
+type FilterKey = keyof ChangeHistoryQueryFilters;
+const FILTER_KEYS: readonly FilterKey[] = ["project", "group", "q", "day", ...CHANGE_HISTORY_SCOPE_KEYS];
+/** What narrows a list of the same changes. */
+export const NARROWING: readonly FilterKey[] = ["kind", "group", "q", "day"];
+/** Whose changes are listed. */
+export const WHOSE: readonly FilterKey[] = ["project", "taskTree"];
+
+/** What is held stays while the next answer is read, where the two reads differ in nothing but `keys`. */
+const staysOver = (keys: readonly FilterKey[], held: ChangeHistoryQueryFilters, next: ChangeHistoryQueryFilters) =>
+  FILTER_KEYS.every((key) => keys.includes(key) || (held[key] ?? null) === (next[key] ?? null));
 
 function scopeParams(scope: ChangeHistoryScope & { project?: string | null; group?: number }): URLSearchParams {
   const params = new URLSearchParams();
@@ -87,10 +94,10 @@ export function changeHistoryListPath(
 /**
  * Fetches descending pages of change history entries using cursor pagination (`before`),
  * deduplicating by `seq` across pages so live updates cannot duplicate rows. When `version` moves, the pages read so
- * far are read again, so the list keeps up with a count read for the same version. `narrowable`: while the same changes
- * are read through other filters the last answer stays; `asked` says which filters what is held answers.
+ * far are read again, so the list keeps up with a count read for the same version. `over`: the filters
+ * whose change leaves the last answer standing until the next is read; `asked` says which filters what is held answers.
  */
-export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string, narrowable = false) {
+export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string, over: readonly FilterKey[] = []) {
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
@@ -106,7 +113,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,
-    placeholderData: (last: InfiniteData<ListAnswer, string | undefined> | undefined) => narrowable && last && sameChanges(last.pages[0]!.asked, filters) ? last : undefined,
+    placeholderData: (last: InfiniteData<ListAnswer, string | undefined> | undefined) => last && staysOver(over, last.pages[0]!.asked, filters) ? last : undefined,
     // Being read again draws nothing by itself; a list that keeps up with a version waits for that read to end.
     notifyOnChangeProps: ["data", "error", "isError", "isPending", "isPlaceholderData", "hasNextPage", "isFetchingNextPage", "isFetchNextPageError",
       ...(version === undefined ? [] : ["isFetching" as const])],
@@ -145,12 +152,13 @@ export function useReadToEnd({ data, waiting, hasNextPage, isFetchingNextPage, i
 export function useUnreadBefore(scope: Parameters<typeof scopeParams>[0], to: number) {
   const root = useWorkspaceInfo((info) => info.root);
   const params = scopeParams(scope);
-  params.set("to", String(to));
-  const path = `change-history/unread?${params}`;
+  const path = `change-history/unread?${params}&to=${to}`;
   return useQuery({
-    queryKey: [...changeHistoryKey, root, "unread", path] as const,
+    queryKey: [...changeHistoryKey, root, "unread", path, to] as const,
     enabled: Boolean(root),
     staleTime: 0,
+    // Of the same day it stays, as the day's list does, until another scope's is read.
+    placeholderData: (last: { unread: boolean } | undefined, held) => held?.queryKey.at(-1) === to ? last : undefined,
     queryFn: ({ signal }) => api.request(path, historyUnreadSchema, signal),
   });
 }
@@ -196,6 +204,7 @@ const subscribeVisibility = (listener: () => void) => {
 };
 
 type SummaryScope = ChangeHistoryScope & { project?: string | null };
+type SummaryAnswer = HistorySummary & { of: string; asked: SummaryScope };
 
 /** The read behind a scope's summary: its path, and the key it is cached under. */
 export function changeHistorySummaryRead(root: string, scope: SummaryScope) {
@@ -208,19 +217,21 @@ export function changeHistorySummaryRead(root: string, scope: SummaryScope) {
 
 /**
  * How many lines a scope's list has and the latest of its changes, for a way into it. `version` moves when the scope may
- * hold something new; what was read for it stays shown while it is read again.
+ * hold something new; what was read for it stays shown while it is read again, and so does another task's or project's
+ * until this one's is read. `asked` says whose what is held is.
  */
 export function useChangeHistorySummary(scope: SummaryScope, version: string | undefined, enabled = true) {
   const root = useWorkspaceInfo((info) => info.root);
   const { path, queryKey } = changeHistorySummaryRead(root, scope);
   const active = Boolean(root) && enabled && version !== undefined;
-  const query = useQuery({
+  const query = useQuery<SummaryAnswer>({
     queryKey,
     enabled: active,
     // Read again on opening too, as the list is: not every change an agent records moves the version.
     staleTime: 0,
-    queryFn: async ({ signal }): Promise<HistorySummary & { of: string }> =>
-      ({ ...await api.request(path, historySummarySchema, signal), of: version! }),
+    placeholderData: (last) => last && staysOver(WHOSE, last.asked, scope) ? last : undefined,
+    queryFn: async ({ signal }): Promise<SummaryAnswer> =>
+      ({ ...await api.request(path, historySummarySchema, signal), of: version!, asked: scope }),
   });
   useKeptUp(query, query.data?.of, version, active);
   return query;

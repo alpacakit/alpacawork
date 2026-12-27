@@ -232,9 +232,9 @@
     },
     "requesting": "Solicitando",
     "running": "En curso",
-    "runningRuns_one": "{{count}} agente en ejecución (incluidas las subtareas)",
-    "runningRuns_many": "{{count}} agentes en ejecución (incluidas las subtareas)",
-    "runningRuns_other": "{{count}} agentes en ejecución (incluidas las subtareas)",
+    "runningRuns_one": "{{count}} agente en ejecución (con las subtareas)",
+    "runningRuns_many": "{{count}} agentes en ejecución (con las subtareas)",
+    "runningRuns_other": "{{count}} agentes en ejecución (con las subtareas)",
     "tip": {
       "elapsed": "Transcurrido",
       "report": "Informe previsto"

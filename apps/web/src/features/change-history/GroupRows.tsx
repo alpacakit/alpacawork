@@ -3,15 +3,15 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
 import { CardGuide } from "@/features/inbox/CardGuide";
-import { useOnlyThisTask } from "@/features/inbox/only-this-task";
+import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { DayWords } from "@/features/reader/DayHead";
+import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
-import { useViewStore } from "@/state/view-store";
-import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore } from "./data";
+import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore, WHOSE } from "./data";
 import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
 import { LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
@@ -23,17 +23,17 @@ const ROWS = 3;
 /** One group's changes of the day `back` days ago, read to that day's end. `count` and `unread` take in the changes of one's own instructions, which the card folds; `more` while others may follow; `before`: whether an earlier day has unread ones. */
 export function useGroupDay(task: string, group: number, back = 0) {
   const now = useNow();
-  const project = useViewStore((state) => state.project), only = useOnlyThisTask(groupTabPlace(group));
+  const { taskTree, project } = useBesideScope(task, groupTabPlace(group));
   const version = useTaskChangeVersion(task);
-  const scope = only ? { group, taskTree: task } : { group, project };
+  const scope = { group, taskTree, project };
   const date = new Date(now), at = new Date(date.getFullYear(), date.getMonth(), date.getDate() - back, 12).getTime(), day = localDayKey(at);
-  const list = useChangeHistoryList({ ...scope, day }, only ? version : undefined);
+  const list = useChangeHistoryList({ ...scope, day }, taskTree ? version : undefined, WHOSE);
   useReadToEnd(list, true);
   const { data, entries, hasNextPage } = list;
   const { lines, ownLines } = useMemo(() => data ? groupEntriesByDay(entries, now, true)[0] ?? { lines: [], ownLines: [] } : { lines: undefined, ownLines: [] }, [data, entries, now]);
   const count = (lines?.length ?? 0) + ownLines.length, unread = [...lines ?? [], ...ownLines].filter(isUnread).length;
   const before = useUnreadBefore(scope, dayFilterBounds(day).from!);
-  return { now, only, at, day, list, lines, ownLines, count, unread, more: hasNextPage, before };
+  return { now, taskTree: list.asked.taskTree, at, day, list, lines, ownLines, count, unread, more: hasNextPage, before };
 }
 
 /** One group's changes of one day, today's until another is gone to, each opening the group's tab on it. */
@@ -42,17 +42,17 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const [back, setBack] = useState(0);
   const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
   const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
-  const { now, only, at, day, list, lines, ownLines, count, unread, before } = useGroupDay(task, group, back);
+  const { now, taskTree, at, day, list, lines, ownLines, count, unread, before } = useGroupDay(task, group, back);
   const opened = useOpenedBeside(task, groupTabPlace(group)), groups = useChangeGroups();
-  const { data, error, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list;
+  const { data, error, waiting, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list, dim = useDimmed(waiting);
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line, index) => <li key={line.id} data-motion-key={line.id}>
-      <LineRow line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={only ? task : undefined} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
-  return <div data-group-day={day} className="@container/changes">
+  return <div data-group-day={day} className={cn("@container/changes", dim)}>
     <div className="flex min-h-7 items-center gap-2 text-xs tabular-nums">
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
       {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
@@ -81,7 +81,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       <DisclosureBody open={ownOpen} release>{rows(ownLines, true)}</DisclosureBody>
-      {count === 0 && <CardGuide say={only || back ? t(only ? "empty.task" : "card.empty")
+      {count === 0 && <CardGuide say={taskTree || back ? t(taskTree ? "empty.task" : "card.empty")
         : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}
   </div>;

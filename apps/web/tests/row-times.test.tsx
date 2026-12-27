@@ -135,9 +135,9 @@ test("a running row says how long agents worked on it and under it, and its pres
     fireEvent.click(time);
     const tip = document.querySelector("[data-time-tip]")!;
     expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
-    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下を含む3時間10分");
+    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含む3時間10分");
     expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ1時間40分");
-    expect(time.getAttribute("aria-label")).toBe("エージェント総稼働時間: 配下を含む 3時間10分、このタスクのみ 1時間40分");
+    expect(time.getAttribute("aria-label")).toBe("エージェント総稼働時間: 配下のタスクも含む 3時間10分、このタスクのみ 1時間40分");
     fireEvent.keyDown(tip, { key: "Escape" });
     // The running Run's time follows the clock.
     act(() => { vi.advanceTimersByTime(60 * minute); });
@@ -145,7 +145,7 @@ test("a running row says how long agents worked on it and under it, and its pres
     // Past an hour the minutes take two digits, so the two lines' figures stand under each other.
     act(() => { vi.advanceTimersByTime(53 * minute); });
     fireEvent.click(time);
-    expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下を含む5時間03分");
+    expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含む5時間03分");
     expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクのみ3時間33分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }
 });
@@ -197,7 +197,7 @@ test("an Awaiting review row shows only its work time with the child count and b
     fireEvent.click(reviewed);
     const tip = document.querySelector("[data-time-tip]")!;
     expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
-    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下を含む1時間05分");
+    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含む1時間05分");
     expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ25分");
     expect(useViewStore.getState().selected).toBeNull();
     fireEvent.keyDown(tip, { key: "Escape" });
@@ -322,7 +322,7 @@ test('a Working row says how many agents run, in grey beside its time, and in wo
     // The working colour is the time's alone on the row.
     expect(mark.querySelector('.text-working')).toBeNull();
     expect(mark.querySelector('[aria-hidden="true"]')?.textContent).toBe('2');
-    expect(mark.querySelector('.sr-only')?.textContent).toBe('稼働中のエージェント 2（配下を含む）: ? 2');
+    expect(mark.querySelector('.sr-only')?.textContent).toBe('稼働中のエージェント 2（配下のタスクも含む）: ? 2');
     expect(row("T1").querySelector('[data-row-status]')).toBeTruthy();
   } finally {phone.restore();}
 });

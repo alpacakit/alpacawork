@@ -906,7 +906,7 @@
       "runsTimesLive_other": "{{count}} ejecuciones ({{live}} en curso)",
       "runsWithScope": "{{scope}}: {{runs}}",
       "self": "Solo esta tarea",
-      "subtree": "Incluye las subtareas",
+      "subtree": "Con las subtareas",
       "times_one": "{{count}} uso",
       "times_many": "{{count}} usos",
       "times_other": "{{count}} usos",

@@ -2,12 +2,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatNoticeTime } from "@/domain/time";
 import { CardGuide } from "@/features/inbox/CardGuide";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
-import { useOnlyThisTask } from "@/features/inbox/only-this-task";
 import { openInboxAutomationRun } from "@/features/inbox/state";
 import { AutomationLine, groupRuns, RunLine, useRunWords } from "./BesideRows";
 import { isFailing } from "./attention";
@@ -21,17 +20,17 @@ const SHOWN = 3;
 export function AutomationsCardBody({ task }: { task: string }) {
   const { t, i18n } = useTranslation("automations");
   const words = useRunWords();
-  const only = useOnlyThisTask("automations"), names = useAutomationNames();
+  const names = useAutomationNames();
   const [whole, setWhole] = useState(false);
-  const { automations, latestRuns, error, retry } = useAutomationsBeside(task, only);
+  const { automations, latestRuns, scope, waiting, error, retry } = useAutomationsBeside(task), dim = useDimmed(waiting);
   const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? `${ref.automationId}:${ref.runNumber ?? ""}` : undefined);
   if (!automations || !latestRuns) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={6} />;
-  if (!automations.length) return only ? <CardGuide say={t("taskTab.empty")} />
+  if (!automations.length) return scope === "task" ? <CardGuide say={t("taskTab.empty")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: typeof automations) => <ul className="m-0 list-none p-0">{shown.map(automation =>
     <AutomationLine key={automation.id} automation={automation} active={open === `${automation.id}:`} onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>;
   const hidden = automations.slice(SHOWN), n = hidden.length, failed = hidden.filter(isFailing).length;
-  return <>
+  return <div className={dim}>
     {rows(automations.slice(0, SHOWN))}
     {n > 0 && <>
       <DisclosureBody open={whole} release>{rows(hidden)}</DisclosureBody>
@@ -42,8 +41,8 @@ export function AutomationsCardBody({ task }: { task: string }) {
     {latestRuns.length ? <ul className="m-0 list-none p-0">{groupRuns(latestRuns, words).slice(0, SHOWN).map(({ key, runs }) => { const run = runs[0]!; return (
       <RunLine key={key} runs={runs} time={formatNoticeTime(run.at, i18n.language)} name={names.get(run.automationId) ?? run.automationId} active={runs.some(each => open === `${each.automationId}:${each.number}`)}
         onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />); })}</ul>
-      : <p data-widget-meta data-card-words className="mt-0 pt-1">{t(only ? "taskTab.noRuns" : "runs.empty")}</p>}
-  </>;
+      : <p data-widget-meta data-card-words className="mt-0 pt-1">{t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")}</p>}
+  </div>;
 }
 
 export function AutomationsCardGear() {

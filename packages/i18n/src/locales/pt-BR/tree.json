@@ -232,9 +232,9 @@
     },
     "requesting": "Solicitando",
     "running": "Em andamento",
-    "runningRuns_one": "{{count}} agente em execução (incluindo as tarefas abaixo)",
-    "runningRuns_many": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
-    "runningRuns_other": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
+    "runningRuns_one": "{{count}} agente em execução (com as tarefas abaixo)",
+    "runningRuns_many": "{{count}} agentes em execução (com as tarefas abaixo)",
+    "runningRuns_other": "{{count}} agentes em execução (com as tarefas abaixo)",
     "tip": {
       "elapsed": "Decorrido",
       "report": "Previsão do relatório"

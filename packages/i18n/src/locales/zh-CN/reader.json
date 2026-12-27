@@ -819,7 +819,7 @@
       "runsTimesLive_other": "运行 {{count}} 次（进行中 {{live}}）",
       "runsWithScope": "{{scope}}：{{runs}}",
       "self": "仅此任务",
-      "subtree": "包含子任务",
+      "subtree": "含子任务",
       "times_other": "{{count}} 次",
       "title": "统计",
       "tokens": "{{tokens}} 令牌",

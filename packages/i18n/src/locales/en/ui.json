@@ -542,7 +542,7 @@
       "count_one": "{{count}} item",
       "count_other": "{{count}} items",
       "scope": {
-        "task": "This task"
+        "task": "Task"
       },
       "wholeApp": "Whole app",
       "opened": "Open tabs"
@@ -608,10 +608,11 @@
     "unread": "Unread",
     "none": "None",
     "emptyTitle": "Select a task to view its history",
-    "onlyThisTask": {
-      "label": "This task",
-      "automations": "Show only automations this task can start, or that ran on it or the tasks below it",
-      "changes": "Show only changes made in this task and the tasks below it"
+    "scope": {
+      "title": "Show",
+      "task": "Task",
+      "project": "Project",
+      "all": "All"
     },
     "strip": {
       "failed": "Failed {{n}}",

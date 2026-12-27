@@ -122,8 +122,12 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
     where.push(`(${files === 'git_ref_files' ? "kind<>'git' OR action='uncommitted' OR " : ''}NOT ${some('1')} OR ${some(left.test)})`);
     params.push(...left.params);
   }
-  // A group is the workspace's, so what belongs to no project shows in it whichever project is chosen.
-  if (scope.project !== undefined) { where.push(scope.group === undefined ? 'project=?' : '(project=? OR project IS NULL)'); params.push(scope.project); }
+  // A skill or a file belongs to no project, so its change is of the project whose task made it.
+  if (scope.project !== undefined) {
+    where.push(`(project=? OR project IS NULL AND task IN (
+      SELECT t.external_id FROM tasks t JOIN tasks p ON p.id=coalesce(t.project_task_id,t.id) WHERE p.external_id=?))`);
+    params.push(scope.project, scope.project);
+  }
   if (scope.kind !== undefined) { where.push('kind=?'); params.push(scope.kind); }
   if (scope.target !== undefined) { where.push('target_id=?'); params.push(scope.target); }
   const taskSets = [

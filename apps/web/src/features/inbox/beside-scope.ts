@@ -1,0 +1,13 @@
+import { create } from "zustand";
+
+/** Whose of an app-wide content is shown beside a task: the task's and those below it, its project's, or every project's. */
+export const BESIDE_SCOPES = ["task", "project", "all"] as const;
+export type BesideScope = typeof BESIDE_SCOPES[number];
+export type AppWideContent = "changes" | "automations" | `group-${number}`;
+
+/** What was chosen for each content: a card and the tab it opens go together, from task to task. */
+export const useChosenScope = create<Record<string, BesideScope | undefined>>(() => ({}));
+
+export const chooseBesideScope = (content: AppWideContent, scope: BesideScope | undefined) => useChosenScope.setState({ [content]: scope });
+/** Whether the content was narrowed to what the open task or its project did, so that the next task's may be another list. */
+export const followsTask = (content: AppWideContent) => (useChosenScope.getState()[content] ?? "all") !== "all";

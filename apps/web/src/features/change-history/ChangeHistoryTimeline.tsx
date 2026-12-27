@@ -23,13 +23,16 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeDayFilter, ChangeViewFilter } from "./ChangeFilters";
 import { ChangeHistoryList } from "./ChangeHistoryList";
 import { ChangeSteps } from "./ChangeSteps";
-import { useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges } from "./data";
+import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges, WHOSE } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
 import { openChangeHistory } from "./open";
 import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
+
+/** Beside one task the last list stays too while another scope's is read. */
+const BESIDE_TASK = [...NARROWING, ...WHOSE];
 
 /**
  * The changes by day, newest first, with what narrows them, or in their place the one that was opened. The Change History
@@ -44,20 +47,19 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   onOpenView: (view: string) => void;
   beside?: {
     /**
-     * The task it follows. `only`: shows only what the task and the tasks below it changed. `version` moves when the
-     * task may have changed something new.
+     * The task it follows. `taskTree`: shows only what the task and the tasks below it changed; `project`: only the
+     * project's. `version` moves when the task may have changed something new.
      */
-    task?: { id: string; only: boolean; version: string | undefined };
-    /** The control that chooses `only`. */
+    task?: { taskTree?: string; project?: string; version: string | undefined };
+    /** The control that chooses whose changes are shown. */
     choice?: ReactNode;
   };
 }) {
   const { t } = useTranslation("changes");
   const task = beside?.task;
-  const taskTree = task?.only ? task.id : undefined;
   const inView = useViewStore((state) => state.project);
   // One item's changes are its own, whichever project is in view.
-  const projectId = taskTree || place.target ? null : inView;
+  const projectId = place.target ? null : task ? task.project ?? null : inView;
   const projects = useProjects();
   const projectNames = useProjectNames();
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -71,16 +73,16 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const narrow = useNarrow();
   const listQuery = useChangeHistoryList({
     project: projectId,
-    taskTree,
+    taskTree: task?.taskTree,
     group: place.group,
     kind: place.kind,
     target: place.target,
     q: place.q,
     day: place.day,
-  }, taskTree && task?.version, true);
+  }, task?.taskTree && task.version, task ? BESIDE_TASK : NARROWING);
 
   // The list is drawn by the filters it answers, so that a choice changes it once: when its answer is here.
-  const { entries, asked } = listQuery;
+  const { entries, asked } = listQuery, { taskTree } = asked;
   const inGroup = place.group !== undefined, listedByGroup = asked.group !== undefined;
   // Only a group's lines stand by whether they are still changing.
   const now = useNow(), at = listedByGroup ? now : 0;
@@ -95,10 +97,11 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const readAllButton = <BlockedButton type="button" variant="quiet" data-change-read-all className="flex-none" blocked={nothingToRead}
     disabled={writeDisabled || reading || !through}
     onClick={() => through && readAll({
-      list: { project: projectId ?? undefined, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
+      list: { project: asked.project ?? undefined, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} />;
+  const ofProject = !!task && !!asked.project;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree;
   const attachScroll = useViewerScroll(useViewerReading());
@@ -106,7 +109,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const timelineRef = useComposedRefs<HTMLDivElement>(scrollRef, attachScroll, measureScrollGutter);
   useStickyHeads(scrollRef);
   // Another answer is read from its top.
-  const answer = [asked.group, asked.kind, asked.q, asked.day].join("\n"), shownAnswer = useRef(answer);
+  const answer = [asked.project, taskTree, asked.group, asked.kind, asked.q, asked.day].join("\n"), shownAnswer = useRef(answer);
   useLayoutEffect(() => {
     if (shownAnswer.current === answer) return;
     shownAnswer.current = answer;
@@ -222,8 +225,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           oneDay={isOneDay(asked.day)}
           empty={isFiltered
             ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }
-            : group ? { title: taskTree ? t("empty.taskGroup", { name: groupName(t, group) }) : t("group.empty"), description: !taskTree && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
-            : taskTree ? { title: t("empty.task") } : { title: t("empty.title"), description: t("empty.body") }}
+            : group ? { title: taskTree ? t("empty.taskGroup", { name: groupName(t, group) }) : ofProject ? t("empty.projectGroup", { name: groupName(t, group) }) : t("group.empty"), description: !taskTree && !ofProject && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
+            : taskTree ? { title: t("empty.task") } : ofProject ? { title: t("empty.project") } : { title: t("empty.title"), description: t("empty.body") }}
         />
       </div>
     </>

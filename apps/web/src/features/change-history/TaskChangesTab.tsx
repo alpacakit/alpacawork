@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from "react";
 import { PendingRegion } from "@/components/ui/loadable";
-import { OnlyThisTask } from "@/features/inbox/OnlyThisTask";
-import { useOnlyThisTask } from "@/features/inbox/only-this-task";
+import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
+import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { openInboxView, openViewBeside } from "@/features/inbox/state";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
 import { useChangeGroups, useTaskChangeVersion } from "./data";
@@ -66,10 +66,9 @@ export function ChangeListTab({ place, onChange, current }: { place: ChangeHisto
 function TabTimeline({ task, content, current, place, update }: {
   task: string; content: ChangesContent; current: boolean; place: ChangeHistoryPlace; update: (patch: Partial<ChangeHistoryPlace>) => void;
 }) {
-  const only = useOnlyThisTask(content);
+  const { taskTree, project } = useBesideScope(task, content);
   const version = useTaskChangeVersion(task);
   const open = useCallback((view: string) => openInboxView(task, view), [task]);
-  // Each of the two lists is read from its own top.
-  return <ChangeHistoryTimeline key={only ? task : "all"} beside={{ task: { id: task, only, version }, choice: <OnlyThisTask content={content} /> }}
+  return <ChangeHistoryTimeline beside={{ task: { taskTree, project, version }, choice: <BesideScopeSwitch task={task} content={content} /> }}
     current={current} place={place} update={update} onOpenView={open} />;
 }

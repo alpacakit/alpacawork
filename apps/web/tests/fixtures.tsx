@@ -363,7 +363,7 @@ export function seedHistory(value: Served) {
     if (!value.history?.[task.id] && !queryClient.getQueryData(figures)) queryClient.setQueryData(figures, noFigures(`history:${version}`));
     // Its changes, none, as of the History version the index names.
     const changes = changeHistorySummaryRead(value.root, { taskTree: task.id }).queryKey;
-    if (!queryClient.getQueryData(changes)) queryClient.setQueryData(changes, { lines: 0, git: 0, latest: [], of: version });
+    if (!queryClient.getQueryData(changes)) queryClient.setQueryData(changes, { lines: 0, git: 0, latest: [], of: version, asked: { taskTree: task.id } });
   }
 }
 /** The read marks of `tasks` and of the fixture's project, which is never news. */

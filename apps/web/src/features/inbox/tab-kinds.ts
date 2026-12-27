@@ -3,7 +3,7 @@ import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { automationRunAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
-import { onlyThisTask } from "./only-this-task";
+import { followsTask } from "./beside-scope";
 
 export type InboxPage = "stats" | "context";
 export type Column = "center" | "right";
@@ -71,8 +71,8 @@ interface TabKind<K extends Kind> {
   address: (task: string, tab: TabRef<K>) => Address;
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
-/** An opened change goes on to the next task with the list it stands in, not where that list is of one task alone. */
-const openedChange = (content: Parameters<typeof onlyThisTask>[0], seq: number | undefined) => ({ seq: onlyThisTask(content) ? undefined : seq });
+/** An opened change goes on to the next task with the list it stands in, not where that list is of the task or its project. */
+const openedChange = (content: Parameters<typeof followsTask>[0], seq: number | undefined) => ({ seq: followsTask(content) ? undefined : seq });
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {

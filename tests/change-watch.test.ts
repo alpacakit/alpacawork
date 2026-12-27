@@ -20,6 +20,8 @@ import { recordGitReference } from '@alpacawork/backend/test-dist/control/change
 import { readWatchedState, recordFileChanges, unresolvedReferences } from '@alpacawork/backend/test-dist/control/file-changes.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { NO_AGENT_CONFIG } from './coordinator-caller.fixture.ts';
+import { initialControlDocument } from '@alpacawork/raw';
+import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 
 function folders(t: TestContext) {
@@ -149,6 +151,24 @@ test('a file several changed in a day names each of them, in the order they firs
   }
   const [row] = rows(notes);
   assert.deepEqual([row!.action, row!.task, row!.writers.map(({ task }) => task)], ['created', 'T1', ['T1', 'T2']]);
+});
+
+test('a file changed by a task of a project is in the changes of that project alone', async t => {
+  const { look, project, root, store, write, writer, rows, base, addGroup } = watched(t);
+  const [here, elsewhere] = store.write(db => {
+    const tasks = new TaskRepository(root, db);
+    const made = (parentId: string | null, kind: 'project' | 'task') => tasks.create(kind, id => ({ values: {}, ...kind === 'project' && { settings: { color: '#39659b' } },
+      meta: initialControlDocument(id, parentId, id, { kind, userRequested: false, actor: { kind: 'human' } }) }));
+    return [made(project, 'task'), made(made(null, 'project'), 'task')];
+  });
+  const notes = ['a', 'b', 'c'].map(name => join(base, `${name}.md`)), group = addGroup(notes);
+  await look();
+  for (const name of ['a', 'b', 'c']) write(`${name}.md`, 'one\n');
+  await look();
+  for (const entry of rows(group)) if (entry.title !== 'c.md') writer(entry, entry.title === 'a.md' ? here! : elsewhere!);
+  const of = (scope: { project?: string; group?: number }) => store.read(db => listChangeHistory(db, scope, () => notes)).entries.map(entry => entry.title);
+  assert.deepEqual([of({ project, group }), of({ project })], [['a.md'], ['a.md']]);
+  assert.equal(of({ group }).length, 3);
 });
 
 test('a place that may not be read leaves the other places watched', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {

@@ -216,8 +216,8 @@
     },
     "requesting": "依頼中",
     "running": "作業中",
-    "runningRuns_one": "稼働中のエージェント {{count}}（配下を含む）",
-    "runningRuns_other": "稼働中のエージェント {{count}}（配下を含む）",
+    "runningRuns_one": "稼働中のエージェント {{count}}（配下のタスクも含む）",
+    "runningRuns_other": "稼働中のエージェント {{count}}（配下のタスクも含む）",
     "tip": {
       "elapsed": "経過時間",
       "report": "報告の見込み"
@@ -226,7 +226,7 @@
       "cache": "キャッシュ（会話の続きで再利用した分）",
       "cacheRead": "読み取り",
       "cacheWrite": "書き込み",
-      "heading": "消費トークン（配下を含む）",
+      "heading": "消費トークン（配下のタスクも含む）",
       "input": "入力",
       "output": "出力",
       "scope": "終了した実行の合計です。",
@@ -253,7 +253,7 @@
       "minutes_other": "{{count}}分",
       "own": "このタスクのみ",
       "separator": "、",
-      "subtree": "配下を含む"
+      "subtree": "配下のタスクも含む"
     }
   },
   "welcome": {

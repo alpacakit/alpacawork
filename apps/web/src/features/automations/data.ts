@@ -14,8 +14,10 @@ import { workspaceWriteBasis } from "@/data/connection";
 import { INPUT_EVENTS } from "@/data/presence";
 import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
 import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
-import { startsOnTasksOf } from "@/domain/automations";
-import { useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { inProject, startsOnTasksOf } from "@/domain/automations";
+import type { BesideScope } from "@/features/inbox/beside-scope";
+import { useBesideScope } from "@/features/inbox/use-beside-scope";
+import { useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { isAgentView } from "@/lib/agent-view";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
@@ -111,33 +113,39 @@ export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope
 }
 
 /** What the server answers for several automations: their runs, newest first, and with `latest` the automations by when they last ran. */
-export type RunsAnswer = { runs: Run[]; ranLast?: string[] };
-const runsOf = (answer: RunsAnswer) => answer.runs, wholeAnswer = (answer: RunsAnswer) => answer;
+export type RunsAnswer = { runs: Run[]; ranLast?: string[]; asked: Record<string, string> };
 
-/** Runs by what the server is asked for; what was read for the same ask stays shown while it is read again. */
-function useRuns<T>(ask: Record<string, string>, enabled: boolean, select: (answer: RunsAnswer) => T) {
+/** Runs by what the server is asked for; what was read for the same ask, or with `kept` for the last one, stays shown until the answer is here. */
+function useRuns(ask: Record<string, string>, enabled: boolean, kept = false) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);
   const params = new URLSearchParams(ask).toString();
   return useQuery({
     queryKey: ["automation-runs", root, "all", params, version, made], enabled: !!root && enabled, staleTime: Infinity,
-    placeholderData: (previous: RunsAnswer | undefined, query) => query?.queryKey[3] === params ? previous : undefined,
+    placeholderData: (previous: RunsAnswer | undefined, query) => kept || query?.queryKey[3] === params ? previous : undefined,
     queryFn: ({ signal }): Promise<RunsAnswer> => api.request(`${commandRoute("automation/run/list")}?${params}`, automationProgramRunsViewSchema, signal)
-      .then(({ runs, ranLast }) => ({ runs: runs.map(run => toRunSummary(run.automationId, run)), ranLast })),
-    select,
+      .then(({ runs, ranLast }) => ({ runs: runs.map(run => toRunSummary(run.automationId, run)), ranLast, asked: ask })),
   });
 }
 
 /** The latest runs of the automations named, or of every one of the project. The server merges them into one ordered page. */
 export function useAllRuns(project: string | null, ids: readonly string[] | null, ready: boolean) {
   const none = ids?.length === 0;
-  const { data, error, refetch } = useRuns({ limit: String(RUNS_SHOWN), ...project && { under: project }, ...ids?.length && { ids: ids.join(",") } }, ready && !none, runsOf);
-  return { data: none ? [] : data, error, refetch };
+  const { data, error, refetch } = useRuns({ limit: String(RUNS_SHOWN), ...project && { under: project }, ...ids?.length && { ids: ids.join(",") } }, ready && !none);
+  return { data: none ? [] : data?.runs, error, refetch };
 }
 
-/** Which runs stand beside a task: those of the project in view, or with `only` those on it and the tasks below it. */
-const besideTask = (task: string, only: boolean, project: string | null): Record<string, string> =>
-  only ? { taskTree: task } : project ? { under: project } : {};
+/** Which runs a scope beside a task takes in. */
+const runsOfScope = ({ taskTree, project }: ReturnType<typeof useBesideScope>): Record<string, string> =>
+  taskTree ? { taskTree } : project ? { under: project } : {};
+
+/** The runs of the scope beside a task. The last scope's stay until they are read (`waiting`); `scope` and `project` say whose those shown are. */
+function useBesideRuns(task: string, ask: Record<string, string>) {
+  const beside = useBesideScope(task, "automations");
+  const runs = useRuns({ ...ask, ...runsOfScope(beside) }, true, true), asked = runs.data?.asked;
+  const scope: BesideScope = !asked ? beside.scope : asked.taskTree ? "task" : asked.under ? "project" : "all";
+  return { ...runs, scope, project: asked?.under ?? null, waiting: scope !== beside.scope };
+}
 
 /** The names of the automations by ID, for saying whose run stands in a list of several automations' runs. */
 export function useAutomationNames(): ReadonlyMap<string, string> {
@@ -146,30 +154,29 @@ export function useAutomationNames(): ReadonlyMap<string, string> {
 }
 
 /** The latest runs beside a task, newest first. */
-export function useRunsBeside(task: string, only: boolean) {
-  const project = useViewStore(state => state.project);
-  return useRuns({ limit: String(RUNS_SHOWN), ...besideTask(task, only, project) }, true, runsOf);
+export function useRunsBeside(task: string) {
+  return useBesideRuns(task, { limit: String(RUNS_SHOWN) });
 }
 
 /**
- * The automations beside a task and the last things they did: those of the project in view; or, with `only`, those that
- * what happens on the task's project starts or that ran on it or a task below it. Those that failed come first, then the
- * one that ran last; with `only`, those that are off stand after those that are on.
+ * The automations beside a task and the last things they did: every project's, those of the task's project, or those
+ * that what happens on the task's project starts or that ran on it or a task below it. Those that failed come first,
+ * then the one that ran last; of a task's own, those that are off stand after those that are on.
  * The server says the order they last ran in, as a page of their runs can end before one that ran long ago.
  */
-export function useAutomationsBeside(task: string, only: boolean) {
-  const project = useViewStore(state => state.project), taskProject = useTask(task)?.projectId ?? null;
-  const list = useAutomationList(), inView = useAutomationsInView().automations;
-  const runs = useRuns({ latest: String(RUNS_SHOWN), ...besideTask(task, only, project) }, true, wholeAnswer);
+export function useAutomationsBeside(task: string) {
+  const taskProject = useTask(task)?.projectId ?? null, projects = useProjects();
+  const list = useAutomationList();
+  const runs = useBesideRuns(task, { latest: String(RUNS_SHOWN) }), { scope, project } = runs, ofTask = scope === "task";
   const reads = [list, runs];
   const automations = useMemo(() => {
-    if (!runs.data || !list.data || !inView) return undefined;
+    if (!runs.data || !list.data) return undefined;
     const order = new Map(runs.data.ranLast?.map((id, index) => [id, index]));
-    const shown = only ? list.data.automations.filter(item => order.has(item.id) || startsOnTasksOf(item, taskProject)) : [...inView];
+    const shown = list.data.automations.filter(item => ofTask ? order.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects));
     const last = (item: ListedAutomation) => order.get(item.id) ?? order.size, on = (a: ListedAutomation, b: ListedAutomation) => Number(b.enabled) - Number(a.enabled);
-    return shown.sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || (only ? on(a, b) : 0) || last(a) - last(b) || on(a, b));
-  }, [list.data, inView, runs.data, only, taskProject]);
-  return { automations, latestRuns: runs.data?.runs, error: reads.find(read => read.error)?.error ?? null,
+    return shown.sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || (ofTask ? on(a, b) : 0) || last(a) - last(b) || on(a, b));
+  }, [list.data, runs.data, ofTask, project, projects, taskProject]);
+  return { automations, latestRuns: runs.data?.runs, scope, waiting: runs.waiting, error: reads.find(read => read.error)?.error ?? null,
     retry: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };
 }
 
