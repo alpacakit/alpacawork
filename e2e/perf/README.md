@@ -55,7 +55,8 @@ it was missing, its faintest drawing, its farthest move and the turns back. `han
 place; its height changes once when the person on it has different lines. `one-of-two`, `review`, `question`, `failed`, `send` and
 `limit` are the neighboring cases. `child-silent`, `child-fail` and `child-queued` have the owner wait on a child task: its
 Run ends without a report or fails, or waits in the queue and starts; the card stays and the child's line keeps its height
-as it starts. `--throttle 4` slows the CPU and `--dark` draws the dark colours. `--reading` scrolls into the earlier turns first: what is read should not move.
+as it starts. `child-handoff`, `child-handoff-two`, `grandchild-handoff` and `own-with-child` hand work over in a child or its child,
+or the owner's own worker beside a running child; the card and each line stay the same element. `--throttle 4` slows the CPU and `--dark` draws the dark colours. `--reading` scrolls into the earlier turns first: what is read should not move.
 
 ```sh
 node --import ./e2e/guard-loader.mjs e2e/perf/history-handoff.ts /abs/out [--widths 1440,390] [--gaps 0.05,0.4,1]

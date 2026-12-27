@@ -11,6 +11,9 @@
  * person sends words, which wait `gap` seconds before their Run starts. `limit`: the worker ends when no further
  * automatic wake is allowed. `child-silent` and `child-fail`: the owner waits on a child task instead of a worker, whose
  * Run ends without a report or fails. `child-queued`: that child's Run waits in the queue, then starts.
+ * `child-handoff`, `child-handoff-two` and `grandchild-handoff`: the same hand-over as `handoff`, in the child the owner
+ * waits on (alone, or beside a second one) or in that child's child. `own-with-child`: the owner's worker hands over
+ * while a child runs.
  *
  * `--reading` scrolls down into the earlier turns first, so the text being read should not move.
  */
@@ -85,10 +88,20 @@ async function world(scene: string): Promise<void> {
   const owner = await turn('まだ動くので、原因を調べて直してください');
   await driver.report(owner, { state: 'doing', title: '原因を調べています', description: '作業者に再現を頼みました', estimateMinutes: 90 });
   addChecks(root, task.id);
-  const delegated = scene.startsWith('child-');
-  const child = delegated ? await driver.task('子のタスク', owner, scene !== 'child-queued') : null;
-  const worker = child ? '' : await driver.member(owner);
+  const nested = scene.endsWith('-handoff') || scene === 'child-handoff-two';
+  const delegated = scene.startsWith('child-') || nested;
+  const child = delegated || scene === 'own-with-child' ? await driver.task('子のタスク', owner, scene !== 'child-queued') : null;
+  if (scene === 'child-handoff-two') await driver.task('もう1つの子のタスク', owner);
+  const worker = delegated ? '' : await driver.member(owner);
   const second = scene === 'one-of-two' ? await driver.member(owner) : null;
+  // The Task whose work changes hands, below the measured one, and the worker it asked.
+  let below = { task: '', worker: '' };
+  if (nested) {
+    const at = scene === 'grandchild-handoff' ? await driver.task('孫のタスク', child!) : child!;
+    below = { task: at.id, worker: await driver.member(at) };
+    await driver.end(at.runId);
+    if (at !== child) await driver.end(child!.runId);
+  }
   await driver.end(owner.runId);
   let next = '';
   // The scenes that begin with the owner back at work, or with the review it asked for.
@@ -103,7 +116,8 @@ async function world(scene: string): Promise<void> {
   };
   const act = async (name: string, gap: string) => {
     const [first] = gap.split(':').map(Number) as [number];
-    if (name === 'handoff') await handOver(workspace, task.id, worker, gap);
+    if (name === 'handoff' || name === 'own-with-child') await handOver(workspace, task.id, worker, gap);
+    else if (nested) await handOver(workspace, below.task, below.worker, gap);
     else if (name === 'one-of-two' && second) await driver.end(worker);
     else if (name === 'limit') await driver.end(worker);
     else if (name === 'review') {
@@ -134,8 +148,8 @@ async function world(scene: string): Promise<void> {
 /** A part as drawn: which element it is (numbered as each is first seen), its top and height, and how opaque. */
 type Part = [element: number, top: number, height: number, opacity: number];
 type Frame = { at: number; parts: Record<string, Part>; says: string };
-async function record(page: Page) {
-  await page.evaluate(() => {
+async function record(page: Page, id: string) {
+  await page.evaluate(task => {
     const frames: Frame[] = [];
     let on = true, seen = 0;
     const ids = new WeakMap<Element, number>();
@@ -165,11 +179,17 @@ async function record(page: Page) {
       // The card at work, or the plain work row drawn in its place.
       const card = now.querySelector('[data-working-row]') ?? now.querySelector('[data-work-row]');
       put('card', card);
-      put('person', card?.querySelector('[data-working-person]'));
-      put('child', card?.querySelector('[data-child-work]'));
+      card?.querySelectorAll('[data-working-person]').forEach((line, at) => put(at ? `person ${at + 1}` : 'person', line));
+      card?.querySelectorAll('[data-child-work]').forEach((line, at) => put(at ? `child ${at + 1}` : 'child', line));
+      // The measured Task's own row under In progress in the list.
+      put('list row', document.querySelector(`[data-inbox-doing-body] [data-row="${task}"]`));
       put('checks', now.querySelector('[data-working-turn-checks]'));
       put('details', card?.querySelector('[data-turn-everyone]'));
-      turns.slice(0, 2).forEach((key, at) => put(`below ${at + 1}`, now.querySelector(`li[data-turn="${key}"]`)));
+      // A turn's first row, not the turn's box: a move glides the rows, and the box stands at its new place at once.
+      turns.slice(0, 2).forEach((key, at) => {
+        const turn = now.querySelector(`li[data-turn="${key}"]`);
+        put(`below ${at + 1}`, turn?.querySelector('[data-motion-key]') ?? turn);
+      });
       if (reading?.isConnected) put('reading', reading);
       const says = card ? (card as HTMLElement).innerText.replace(/\s+/g, ' ').slice(0, 90) : '';
       frames.push({ at: performance.now(), parts, says: `${card?.hasAttribute('data-working-row') ? '[card]' : card ? '[row]' : '[none]'} ${says}` });
@@ -178,7 +198,7 @@ async function record(page: Page) {
     const tick = () => { if (!on) return; channel.port2.postMessage(0); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
     (window as unknown as { handoff: unknown }).handoff = { frames, stop: () => { on = false; } };
-  });
+  }, id);
   return () => page.evaluate(() => {
     const each = (window as unknown as { handoff: { frames: Frame[]; stop(): void } }).handoff;
     each.stop();
@@ -188,7 +208,7 @@ async function record(page: Page) {
 
 /** What each part did over the frames: elements it was, frames without it, faintest drawing, travel and turns back. */
 function judge(frames: Frame[]) {
-  const names = ['card', 'person', 'child', 'checks', 'details', 'below 1', 'below 2', 'reading'];
+  const names = ['card', 'person', 'person 2', 'child', 'child 2', 'checks', 'details', 'below 1', 'below 2', 'reading', 'list row'];
   const parts = Object.fromEntries(names.flatMap(name => {
     const seen = frames.flatMap(frame => frame.parts[name] ? [frame.parts[name]] : []);
     if (!seen.length) return [];
@@ -256,7 +276,7 @@ try {
           await page.waitForTimeout(200);
         }
         if (args.throttle !== '1') await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(args.throttle) });
-        const stop = await record(page);
+        const stop = await record(page, made.id);
         await page.waitForTimeout(400);
         const began = Date.now() / 1000;
         await made.act(name, gap);

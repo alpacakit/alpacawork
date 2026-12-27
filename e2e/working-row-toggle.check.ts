@@ -41,13 +41,16 @@ runningRunsTest('the turn exchanges stay visible as work starts and progresses a
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
   const row = page.locator('li[data-working-row]'), exchanges = row.locator('[data-turn-everyone]');
   const lead = row.locator('[data-working-here]'), note = lead.locator('[data-working-note]');
-  const child = row.locator('[data-child-work]').first();
+  // Folded, the card shows its newest child; the one at work is an older one.
+  const child = row.locator('[data-child-work]').filter({ hasText: 'A child at work' });
   // The sheet at full height: at half, the exchanges start against its foot and any new row takes them below the screen.
   await page.locator('aside[data-reader-mode] [data-reader-grow]').click();
   const memberRun = await scene.queueBusyMember();
   const member = row.locator(`[data-working-run="${memberRun}"]`);
   await expect(exchanges).toHaveAttribute('aria-expanded', 'false');
   await expect(note).toHaveCount(0);
+  await row.getByRole('button', { name: /more subtask/ }).click();
+  await expect(child).toBeVisible();
   await exchanges.scrollIntoViewIfNeeded();
   await settleMotion(page, row, true);
   // Past the list's initial settling period, so an abrupt resize would clip the card's foot.
@@ -194,11 +197,11 @@ runningRunsTest('the Working card does not vanish at once when its Run ends afte
 
 runningRunsTest('the rows under one that leaves the Working card move up into its place, uncut, as a question arrives', async ({ page, runtime, scene }) => {
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
-  const member = page.locator(`li[data-working-row] [data-working-run="${scene.busyMember}"]`);
-  await expect(member).toBeVisible();
+  const under = page.locator('li[data-working-row] [data-child-work]').first();
+  await expect(under).toBeVisible();
   // Past the list's initial settling period, in which a change is drawn without moving.
   await page.waitForTimeout(1200);
-  const probe = await member.evaluateHandle(row => {
+  const probe = await under.evaluateHandle(row => {
     const sample = () => {
       const { y, bottom } = row.getBoundingClientRect();
       return { y: y - row.closest('li[data-working-row]')!.getBoundingClientRect().y,
@@ -208,14 +211,14 @@ runningRunsTest('the rows under one that leaves the Working card move up into it
     let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
     return { stop: () => { cancelAnimationFrame(next); return frames; } };
   });
-  // The question's History row arrives as the owner's row, the first of the card, leaves.
+  // The question's History row arrives as the member's row, above the child's, leaves.
   await scene.askBusy();
-  await scene.end(scene.busyRun);
-  await expect(page.locator(`[data-working-run="${scene.busyRun}"]`)).toHaveCount(0);
-  await settleMotion(page, member, true);
+  await scene.end(scene.busyMember);
+  await expect(page.locator(`[data-working-run="${scene.busyMember}"]`)).toHaveCount(0);
+  await settleMotion(page, under, true);
   const frames = await probe.evaluate(seen => seen.stop());
   const from = frames[0]!.y, to = frames.at(-1)!.y;
-  expect(from - to, 'the member\'s row moves up into the owner\'s place').toBeGreaterThan(40);
+  expect(from - to, 'the child\'s row moves up into the member\'s place').toBeGreaterThan(40);
   expect(frames.filter(({ y }) => y < from - 5 && y > to + 5).length, 'it is drawn on the way there').toBeGreaterThan(0);
   expect(Math.max(...frames.map(({ cut }) => cut)), 'the card never cuts it off').toBeLessThanOrEqual(1);
 });
