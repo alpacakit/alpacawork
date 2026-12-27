@@ -71,11 +71,12 @@ In **Settings → Models**, edit **Default**, the work rows under **Model rules*
 ### Changing a standing preference
 
 1. Identify the projects, roles and work the user means from their words and context. If the scope is unclear, ask before writing.
-2. Check which selections would change.
-   - What could override the change? Preview the matching work and check orders in each affected project. Account for [choices passed with a request or stored on a placement](request.md#sending-requests), including policy choices.
-   - What else inherits the order? For example, preview **Coordinator AI** before changing the global **Default**, even for a request about task agents alone.
-3. Choose the narrowest change that covers the request. Preserve unrelated selections, including how they inherit future changes and which fallbacks they use. If that is impossible or an existing exception is ambiguous, show the conflict and ask before writing.
-4. Preview the affected selections again and report any remaining exceptions.
+2. Read the relevant orders with [the commands below](#reading-and-writing-model-rules).
+   - Check for project, work and check overrides and [choices passed with a request or stored on a placement](request.md#sending-requests), including policy choices.
+   - Check what else inherits the order. For example, preview **Coordinator AI** before changing the global **Default**.
+   - For future work, preview the project default or work row. Read check orders with `model rules get --work <row>` and `--check <K>` or `--folder <path>`. Preview a check only when a matching task item exists.
+3. Keep existing exceptions unless the request covers them. If it is unclear whether to replace one, or the change would affect unrelated selections, fallbacks or future inheritance, show the conflict and ask before writing.
+4. Save the narrowest change that covers the request with `model rules set`. Repeat the reads and previews to verify the result and report any exceptions that still apply.
 
 ### Reading and writing model rules
 
