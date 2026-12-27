@@ -117,14 +117,14 @@
     border-radius: 0 0 var(--corner-doing-inner) var(--corner-doing-inner);
     pointer-events: none;
   }
-  [data-inbox-doing-card] > [data-surface-lining] > div {
+  [data-inbox-doing-card] > [data-surface-lining] > [data-fold-stuck] {
     position: relative;
     height: var(--layout-doing-head-h);
     border-radius: var(--corner-doing-inner) var(--corner-doing-inner) 0 0;
     background: var(--doing-ground);
   }
   /* The hover and press tints are see-through: they lie on their own layer over the ground. */
-  [data-inbox-doing-card] > [data-surface-lining] > div::before {
+  [data-inbox-doing-card] > [data-surface-lining] > [data-fold-stuck]::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -132,7 +132,7 @@
     @apply transition-hover;
   }
   /* The rule is its own box under the ground: as a border of it, the ground's rounded corners would be smoothed differently. */
-  [data-inbox-doing-card] > [data-surface-lining] > div::after {
+  [data-inbox-doing-card] > [data-surface-lining] > [data-fold-stuck]::after {
     content: "";
     position: absolute;
     inset: 100% 0 auto;
@@ -140,7 +140,7 @@
     background: var(--line);
   }
   /* While its rows are drawn, folding included, the head and its ground stay in view over them. */
-  [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+  [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > [data-fold-stuck]) {
     position: sticky;
     /* The scroller's own top room counts in the sticky line; the 1px covers the card's border. */
     top: calc(var(--bar-h, 0px) - var(--layout-list-top) - 1px);
@@ -148,17 +148,17 @@
        transform would move it at rest too, and CSS cannot tell that it is stuck. */
     transition: top var(--motion-base) var(--ease-out);
   }
-  [data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > div) {
+  [data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > [data-fold-stuck]) {
     top: calc(var(--screen-top, 0px) - var(--layout-list-top) - 1px);
     transition-timing-function: var(--ease-in-out);
   }
   /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
   @media (hover: hover) {
-    [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > div::before {
+    [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:hover) > [data-surface-lining] > [data-fold-stuck]::before {
       background-color: var(--hover);
     }
   }
-  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > div::before {
+  [data-inbox-task-list] [data-inbox-doing-card]:has([data-inbox-doing-toggle]:active) > [data-surface-lining] > [data-fold-stuck]::before {
     background-color: var(--press);
   }
   [data-inbox-doing-card] [data-inbox-doing-toggle] {
@@ -281,7 +281,7 @@
   /* The folded heading's line for a task the conversation has just created, and its agent's start. */
   [data-heading-arrival="shown"] { animation: motion-fade var(--motion-slow) var(--ease-out); }
   [data-heading-arrival="leaving"] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
-  [data-inbox-doing-toggle]:has([data-heading-arrival]) > :first-child { flex: none; }
+  [data-inbox-doing-toggle]:has([data-heading-arrival]) > [data-disclosure-title] { flex: none; }
   @media (prefers-reduced-motion: no-preference) {
     [data-heading-arrival] > svg { animation: agent-start var(--motion-slow) var(--ease-pop); }
   }
