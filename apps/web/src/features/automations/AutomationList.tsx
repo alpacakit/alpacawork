@@ -65,8 +65,8 @@ export function AutomationList({ groups, order, failed, retry }: Omit<ReturnType
   useListMotion(list, [groups]);
   if (!groups) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
     : <RegionSkeleton shape="rows" />;
-  return <section ref={list} data-inbox-section="automations" className="relative flex flex-col gap-6">
-    <div className="-mb-4 flex items-center justify-between gap-2 px-pane">
+  return <section ref={list} data-inbox-section="automations" className="relative flex flex-col gap-2">
+    <div className="flex items-center justify-between gap-2 px-pane">
       <Button variant="quiet" data-automation-calendar-open className="-ms-3" onClick={openAutomationCalendar}>
         <Icon name="calendar" className="size-4" />{t("calendar.title")}
       </Button>
@@ -74,14 +74,16 @@ export function AutomationList({ groups, order, failed, retry }: Omit<ReturnType
         choices={orders.map(value => ({ value, name: t(`list.order.${value}`), whole: true }))} onChange={value => orderKept.set(value)} />}
     </div>
     {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
-    {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>
-      <SectionHead id={group} variant="quiet" name={t(`group.${group}`)} count={rows.length} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
-      <DisclosureBody open={open} release>
-        <ul data-inbox-rows="automations" className="flex list-none flex-col gap-0.5 p-0 pt-0.5">
-          {rows.map(item => <AutomationColumnRow key={item.automation.id} item={item} />)}
-        </ul>
-      </DisclosureBody>
-    </section>)}
+    <div className="flex flex-col gap-6">
+      {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>
+        <SectionHead id={group} variant="quiet" name={t(`group.${group}`)} count={rows.length} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
+        <DisclosureBody open={open} release>
+          <ul data-inbox-rows="automations" className="flex list-none flex-col gap-0.5 p-0 pt-0.5">
+            {rows.map(item => <AutomationColumnRow key={item.automation.id} item={item} />)}
+          </ul>
+        </DisclosureBody>
+      </section>)}
+    </div>
   </section>;
 }
 
