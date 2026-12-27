@@ -111,6 +111,6 @@ function OpenState({ task, look, ref }: { task: Task; look: ActionLook; ref?: Re
     title={t('reportForm.statePickHint', { id: task.id })} disabled={disabled} className={cn(tool, look === 'mark' && markTool)}
     onClick={(event) => { event.stopPropagation(); if (open) closeInput(); else openInput({ form: 'report', taskId: task.id, answerCard: card }); }}>
     <Icon name={look === 'mark' ? 'swap' : 'state'} className="size-4 flex-none" />
-    {look !== 'mark' && <span className="cap-box">{t('reportForm.statePick')}</span>}
+    {look !== 'mark' && <><span aria-hidden className="cap-box">{task.id}</span><span className="cap-box">{t('reportForm.statePick')}</span></>}
   </button>;
 }

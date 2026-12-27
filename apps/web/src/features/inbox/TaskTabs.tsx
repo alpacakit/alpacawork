@@ -10,7 +10,7 @@ import { GearButton } from "@/components/ui/gear-button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
-import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
+import { openCheckKey, TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys } from "./desk-tabs";
+import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -568,6 +568,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   const { turns, checklist, hasOlderTurns, checksLoading, turnsLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId, focusedTurn);
   const asked = useInboxStore(state => state.turnsAsked?.taskId === taskId ? state.turnsAsked : null);
   const onShown = useInboxStore(state => state.finishTurnsAsked);
+  const { value: openCheck } = useVisibleTaskTab(taskId, ref => ref.kind === "checklist" ? openCheckKey(ref.itemId, ref.seq) : undefined);
   const { initial, note } = useViewerReading();
   // Asked for, the list goes to that turn instead of where it was last read.
   const [place] = useState(() => asked ? { ...initial, scroll: undefined } : initial);
@@ -581,7 +582,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
       <div data-reading-column="" className={COLUMN.body}>
         {hasTurns ? <TurnWordsScope><NewsList deps={[turns, checklist]}>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="tab"
-            focusedTurn={focusedTurn} opening={{ asked, onShown, kept: place?.unfolded, onFolds }} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
+            focusedTurn={focusedTurn} openCheck={openCheck} opening={{ asked, onShown, kept: place?.unfolded, onFolds }} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
         </NewsList></TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />

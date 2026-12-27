@@ -42,6 +42,12 @@ type OpenCheck = (itemId: string, seq?: number) => void;
 type Unread = (itemId: string) => boolean;
 /** Whether a turn's row ends where the check stands now: an older turn's row is not what is unread. */
 const standsNow = (entry: TurnCheckEntry) => entry.latestSeq === standingAt(entry.item)?.seq;
+/** Why the result a check stands on sent it back. */
+const reasonOf = (event: ReturnType<typeof standingAt>) => event?.kind === "ng" ? event.detail.note : undefined;
+/** A check open beside the list, as of the result it is read at; without one, as it stands now. */
+export const openCheckKey = (itemId: string, seq?: number) => `${itemId}:${seq ?? ""}`;
+const entryOpen = (entry: TurnCheckEntry, open: string | undefined) => open !== undefined
+  && (open === openCheckKey(entry.item.id, entry.latestSeq) || (standsNow(entry) && open === openCheckKey(entry.item.id)));
 const entryUnread = (entry: TurnCheckEntry, unread: Unread | undefined) => !!unread?.(entry.item.id) && standsNow(entry);
 const turnUnread = ({ checks }: IndexedTurn, unread: Unread | undefined) => [...checks.target, ...checks.added].some(entry => entryUnread(entry, unread));
 type Counts = { ok: number; ng: number; unchecked: number };
@@ -56,8 +62,8 @@ const countsOf = (checks: TurnChecks): Counts => ({ ok: checks.ok.length, ng: ch
 function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) {
   const parts: string[] = [];
   if (checks.targetCount > 0) {
-    const allOk = checks.target.every(entry => entry.status === "ok");
-    parts.push(t(allOk ? "turns.checklist.turnView.resolved" : "turns.checklist.turnView.toResolve", { n: checks.targetCount }));
+    const open = checks.target.filter(entry => entry.status !== "ok").length;
+    parts.push(open ? t("turns.checklist.turnView.toResolve", { n: open, total: checks.targetCount }) : t("turns.checklist.turnView.resolved", { n: checks.targetCount }));
   }
   if (checks.addedCount > 0) parts.push(t("turns.checklist.turnView.newCount", { n: checks.addedCount }));
   return parts.join(" · ");
@@ -183,6 +189,8 @@ function CheckItemRow({
   freshSeq,
   unread,
   lined,
+  reason,
+  current,
   onSelect,
 }: {
   id: string;
@@ -199,6 +207,10 @@ function CheckItemRow({
   unread?: boolean;
   /** It stands in a list with lines between its rows. */
   lined?: boolean;
+  /** What failed, where the list says it. */
+  reason?: string;
+  /** Its details are open beside the list. */
+  current?: boolean;
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
@@ -216,9 +228,11 @@ function CheckItemRow({
         data-turn-check-row={id}
         data-turn-check-fresh={fresh || undefined}
         data-turn-check-fresh-seq={freshSeq}
+        aria-current={current || undefined}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-2 text-left", lined ? "row-lit" : "focus-inset rounded-inner hover:bg-(--hover)")}
+        className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-2 text-left",
+          lined ? "row-lit aria-[current=true]:[--row-ground:var(--tint)]" : "focus-inset rounded-inner hover:bg-(--hover) aria-[current=true]:bg-tint")}
       >
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
@@ -251,9 +265,10 @@ function CheckItemRow({
           )}
         </span>
         <span className="col-start-2 flex min-w-0 items-baseline gap-x-2">
-          <span className={`min-w-0 flex-1 break-words text-sm ${unread === undefined ? "text-ink" : readInk(unread)}`}>{unread && <UnreadWord />}{text}</span>
+          <span className={`min-w-0 flex-1 break-words text-sm text-pretty ${unread === undefined ? "text-ink" : readInk(unread)}`}>{unread && <UnreadWord />}{text}</span>
           {tookMs !== undefined && <CheckTook ms={tookMs} className="text-soft" />}
         </span>
+        {reason && <span data-turn-check-reason className="col-start-2 line-clamp-2 min-w-0 border-l-2 border-(--sent-back) ps-2 text-xs break-words text-pretty text-ink">{reason}</span>}
       </button>
     </li>
   );
@@ -262,12 +277,16 @@ function CheckItemRow({
 function TurnEntryRow({
   entry,
   showTook = false,
+  showReason = false,
+  openCheck,
   freshSeq,
   unread,
   onSelectItem,
 }: {
   entry: TurnCheckEntry;
   showTook?: boolean;
+  showReason?: boolean;
+  openCheck?: string;
   freshSeq?: number;
   unread?: Unread;
   onSelectItem: OpenCheck;
@@ -285,6 +304,8 @@ function TurnEntryRow({
       tookMs={showTook ? entry.tookMs : undefined}
       freshSeq={freshSeq}
       unread={unread && entryUnread(entry, unread)}
+      reason={showReason ? reasonOf(entry.result?.event ?? null) : undefined}
+      current={entryOpen(entry, openCheck)}
       onSelect={() => onSelectItem(entry.item.id, standsNow(entry) ? undefined : entry.latestSeq)}
     />
   );
@@ -307,11 +328,17 @@ export function TurnCheckList({
   fresh,
   unread,
   showTook = false,
+  showReasons = false,
+  openCheck,
 }: {
   checks: TurnChecks;
   cap: number;
   /** Say on each check how long it took. */
   showTook?: boolean;
+  /** Say under each check sent back what failed. */
+  showReasons?: boolean;
+  /** The check open beside the list (`openCheckKey`). */
+  openCheck?: string;
   onSelectItem: OpenCheck;
   fresh?: ReadonlyMap<string, number>;
   unread?: Unread;
@@ -334,6 +361,8 @@ export function TurnCheckList({
           key={entry.item.id}
           entry={entry}
           showTook={showTook}
+          showReason={showReasons}
+          openCheck={openCheck}
           freshSeq={fresh?.get(entry.item.id)}
           unread={unread}
           onSelectItem={onSelectItem}
@@ -733,17 +762,27 @@ export function PastTurnCheckFooter({
 
 const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press narrow:min-h-11";
 // Positioned, so that the rows' words for a screen reader are cut off with them and a folded turn leaves no room to scroll.
-const TURN_INDEX_DETAILS = "relative px-0.5 pb-2";
+const TURN_INDEX_DETAILS = "relative pb-2";
+
+/** Folded while its head stays over its rows, a turn is brought to where the head stands, so the head is not lost above. */
+function foldFromHead(head: HTMLElement) {
+  const turn = head.closest("[data-turn-index-row]"), area = head.closest("[data-widget-page]");
+  if (turn && area) area.scrollTop += Math.min(0, turn.getBoundingClientRect().top - area.getBoundingClientRect().top);
+}
 
 function EarlierChecks({
   items,
   senders,
   unread,
+  showReasons,
+  openCheck,
   onSelectItem,
 }: {
   items: readonly Item[];
   senders?: TaskChecklistView["senders"];
   unread?: Unread;
+  showReasons: boolean;
+  openCheck?: string;
   onSelectItem: OpenCheck;
 }) {
   const { t } = useTurnWords();
@@ -762,6 +801,8 @@ function EarlierChecks({
               path={item.path}
               sender={senderForEvent(standingAt(item), senders)}
               unread={unread?.(item.id)}
+              reason={showReasons ? reasonOf(standingAt(item)) : undefined}
+              current={openCheck === openCheckKey(item.id)}
               lined
               onSelect={() => onSelectItem(item.id)}
             />
@@ -832,7 +873,7 @@ function TurnJump({ onClick }: { onClick: () => void }) {
   const label = t("turns.checklist.turnView.showInHistory");
   return (
     <Button type="button" variant="quiet" size="icon" data-turn-jump aria-label={label} title={label} onClick={onClick}
-      className="focus-inset absolute end-0 top-1.5 narrow:-end-1 narrow:top-1">
+      className="focus-inset absolute end-0 top-0.5 narrow:-end-1 narrow:top-0">
       <Icon name="history" className="size-4" />
     </Button>
   );
@@ -867,6 +908,7 @@ export function TurnCheckIndexList({
   onSelectItem,
   onJumpTurn,
   focusedTurn,
+  openCheck,
   opening,
 }: {
   checklist: TaskChecklistView | null | undefined;
@@ -881,6 +923,8 @@ export function TurnCheckIndexList({
   onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
   focusedTurn?: string;
+  /** The check open beside the list (`openCheckKey`). */
+  openCheck?: string;
   opening?: TurnOpening;
 }) {
   const { t } = useTurnWords();
@@ -918,6 +962,7 @@ export function TurnCheckIndexList({
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
+    if (next.open?.has(key)) foldFromHead(event.currentTarget);
     setFolds(current => {
       const turned = new Set(current.open);
       if (!turned.delete(key)) turned.add(key);
@@ -929,15 +974,18 @@ export function TurnCheckIndexList({
   const renderRow = (row: IndexedTurn) => {
     const open = !!next.open?.has(row.key);
     return (
-      <li key={row.key} data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="" className="relative py-1">
-        <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
-          fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
-        {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}
+      <li key={row.key} data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="" className="py-1">
+        <div data-turn-row-head className={mode === "tab" && open ? "sticky -top-(--page-top,0px) z-1 bg-surface" : "relative"}>
+          <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
+            fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
+          {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}
+        </div>
         {row.checks.total > 0 && (
           <DisclosureBody open={open}>
-            <div className={TURN_INDEX_DETAILS}>
+            {/* A row focused from under the head that stays comes out below it. */}
+            <div className={cn(TURN_INDEX_DETAILS, mode === "tab" && "[&_[data-turn-check-row]]:scroll-mt-24")}>
               <TurnCheckList checks={row.checks} cap={mode === "tab" ? Infinity : 6} onSelectItem={onSelectItem} unread={unread}
-                showTook={mode === "overview" && row.checks.tookMs !== null} />
+                showTook={mode === "overview" && row.checks.tookMs !== null} showReasons={mode === "tab"} openCheck={openCheck} />
             </div>
           </DisclosureBody>
         )}
@@ -964,7 +1012,7 @@ export function TurnCheckIndexList({
           </button>
         </div>
       )}
-      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} unread={unread} onSelectItem={onSelectItem} />}
+      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} unread={unread} showReasons={mode === "tab"} openCheck={openCheck} onSelectItem={onSelectItem} />}
     </div>
   );
   return (

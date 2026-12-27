@@ -117,7 +117,7 @@ export function CheckOrigin({ source }: { source: Item["source"] }) {
   const { t } = useTurnWords();
   const catalog = source.kind === "catalog";
   return <span data-check-origin={catalog ? "catalog" : "task"}
-    className={cn("whitespace-nowrap", catalog ? "font-mono text-working tabular-nums" : "text-soft")}>
+    className={cn("whitespace-nowrap text-soft", catalog && "font-mono tabular-nums")}>
     <span aria-hidden>{catalog ? source.check : t("turns.checklist.taskOnly")}</span>
     <span className="sr-only">{catalog ? t("turns.checklist.source.catalog", { check: source.check }) : t("turns.checklist.made")}</span>
   </span>;
