@@ -47,7 +47,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[minmax(0,1fr)_auto] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3 narrow:gap-x-1 narrow:-me-2")}>
+    "grid grid-cols-[minmax(0,1fr)_auto] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3 narrow:gap-x-1")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -109,9 +109,9 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {body
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1.5", REACH, "group/row hover:text-ink")}>
+        className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1", REACH, "group/row hover:text-ink")}>
         {say}<span className="ms-auto flex-none"><DisclosureChevron open={open} /></span></button>
-      : <span className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1.5")}>{say}</span>}
+      : <span className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1")}>{say}</span>}
     {link}
     {warning && <span className="col-span-full mt-1 text-xs text-warn">{warning}</span>}
     {body && <DisclosureBody open={open} className="col-span-full min-w-0">
