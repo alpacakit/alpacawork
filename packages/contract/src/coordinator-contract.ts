@@ -9,7 +9,8 @@ import { launchArgumentValuesSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { recordedProblemSchema } from './problem.js';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
-import { digestSchema, logIdSchema, runIdSchema, taskIdSchema } from './fields.js';
+import { digestSchema, logIdSchema, projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
+import { historyEntrySchema } from './change-history.js';
 import { answerFileSchema } from './coordinator-files.js';
 import { automationBadgeRunSchema, automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
 import { jsonRecord } from './json-value.js';
@@ -139,6 +140,14 @@ export type CoordinatorReadAck = z.infer<typeof coordinatorReadAckSchema>;
 export const coordinatorErrorSchema = z.enum(['interrupted', 'timeout', 'exit', 'output', 'too_large',
   'unreadable', 'conversation_busy', 'config', 'launch', 'attachment', 'attachment_save', 'server', 'internal']);
 export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
+/** A committed change without a task or automation receipt. Only stable identities travel with the conversation. */
+export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('history'), ...historyEntrySchema.pick({ seq: true, target: true, action: true, project: true }).shape }),
+  z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
+    area: z.enum(['general', 'ai', 'notifications', 'snippets', 'host', 'behavior', 'exclusions']) }),
+]);
+export type CoordinatorChange = z.infer<typeof coordinatorChangeSchema>;
+
 /**
  * What the server did with a message once the turn it opened has ended: the records its writes left on Tasks (those
  * quoting its words), in order, each with the state it led to (null when it kept the state); an answer names the
@@ -152,6 +161,7 @@ export const coordinatorResultSchema = z.object({
     words: z.string().min(1).optional() }).strict()),
   refused: z.array(recordedProblemSchema.extend({ task: taskIdSchema })),
   automations: z.array(automationMessageChangeSchema),
+  changes: z.array(coordinatorChangeSchema).min(1).optional(),
 }).strict();
 export type CoordinatorResult = z.infer<typeof coordinatorResultSchema>;
 const coordinatorLaunchRowSchema = aiRowSchema.extend({ adapter: z.string().min(1).optional() });
