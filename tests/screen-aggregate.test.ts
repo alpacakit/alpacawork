@@ -16,7 +16,7 @@ import type { ProjectionVersion } from '@alpacawork/contract/control';
 const zeroUsage = (): UsageTotal => ({ runs: 0, runMs: 0, tokens: null, tokensUnknown: 0 });
 const task = (id: string, parentId: string | null, extra: Partial<Contribution> = {}): Contribution => ({ id, parentId, projectId: 'P1',
   kind: 'task', lifecycle: 'active', state: 'doing', baseState: 'doing', hold: false, ball: null, running: false, working: false,
-  homeWorking: false, usage: zeroUsage(), openRuns: [], movedAt: 0, ...extra });
+  homeWorking: false, resumes: false, usage: zeroUsage(), openRuns: [], movedAt: 0, userWordsAt: 0, createdAt: 0, ...extra });
 const stateCounts = () => ({ todo: 0, doing: 0, error: 0, waiting: 0, held: 0, done: 0, stopped: 0 });
 const homeCounts = () => ({ doing: 0, error: 0, review: 0, awaited: 0, held: 0, todo: 0 });
 const closedCounts = () => ({ finished: 0, shelved: 0 });
@@ -43,7 +43,8 @@ function full(input: ReadonlyMap<string, Contribution>, facts: ReadonlyMap<strin
     Object.fromEntries(all.filter(t => t.ball).map(t => [t.id, t.ball!])), new Set(all.filter(t => t.homeWorking).map(t => t.id)));
   const home = placed.flatMap(each => each.row ? [each.row] : []);
   const byMoved = (a: string, b: string) => moved.get(b)! - moved.get(a)! || byTaskNumber({ id: a }, { id: b });
-  const rowAt = (h: typeof home[number]) => homeRowAt(h.section, input.get(h.taskId)!.ball, moved.get(h.taskId)!);
+  const asked = (t: Contribution) => Math.max(t.userWordsAt, ...below(t.id).map(c => c.userWordsAt)) || t.createdAt;
+  const rowAt = (h: typeof home[number]) => homeRowAt(h.section, input.get(h.taskId)!.ball, moved.get(h.taskId)!, asked(input.get(h.taskId)!));
   const order = home.filter(h => h.section !== 'done' && facts.get(h.taskId)?.listed !== false).sort((a, b) => HOME_SECTIONS.indexOf(a.section) - HOME_SECTIONS.indexOf(b.section) || rowAt(b) - rowAt(a) || byTaskNumber({ id: a.taskId }, { id: b.taskId })).map(h => h.taskId);
   const scopes = (t: Contribution) => facts.get(t.id)?.scopes ?? (() => {
     let node = input.get(t.kind === 'project' && t.lifecycle !== 'active' ? t.parentId ?? '' : t.projectId); const out: string[] = [];
@@ -126,6 +127,20 @@ test('active nesting stops at an inactive parent while logical usage, open runs,
   assert.deepEqual(frame.usageBelow('P1').tokens, { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
 });
 
+test('doing rows stay in the order the user last spoke to them, whatever moves below them', () => {
+  const work = (id: string, parentId: string, extra: Partial<Contribution>) => task(id, parentId, { homeWorking: true, ...extra });
+  const values = [task('P1', null, { kind: 'project' }), work('T1', 'P1', { userWordsAt: 30, createdAt: 1 }),
+    work('T2', 'P1', { userWordsAt: 20, createdAt: 2 }), work('T3', 'P1', { createdAt: 25 })];
+  const rows = (frame: AggregateSnapshot) => [...frame.homeIds()];
+  let frame: AggregateSnapshot = createScreenAggregate(values);
+  assert.deepEqual(rows(frame), ['T1', 'T3', 'T2'], 'a Task the user sent nothing stands where it was made');
+  frame = replace(frame, values[2]!, { ...values[2]!, movedAt: 90 });
+  assert.deepEqual(rows(frame), ['T1', 'T3', 'T2'], 'a Run starting or ending does not move its row');
+  const child = work('T4', 'T2', { userWordsAt: 40, createdAt: 3 });
+  frame = aggregate(frame, new Map([[child.id, { before: undefined, after: child }]])).next as AggregateSnapshot;
+  assert.equal(rows(frame).filter(id => id !== 'T4')[0], 'T2', "the user's words to a child bring the row above it forward");
+});
+
 function random(seed: number) { return (max: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % max; }; }
 test('random batches match a full calculation after each update, including reparenting, personal facts and deleted leaves', () => {
   for (const seed of [7, 39, 812]) {
@@ -149,6 +164,7 @@ test('random batches match a full calculation after each update, including repar
           ...before, parentId: index > 1 && rand(2) ? `T${1 + rand(index - 1)}` : 'P2', projectId: 'P2',
           lifecycle: rand(5) ? 'active' : 'archived', state, baseState: state === 'held' ? 'doing' : state, hold: state === 'held',
           running, working: running || rand(3) === 0, homeWorking: rand(3) === 0, movedAt: rand(100),
+          userWordsAt: rand(3) ? 0 : rand(100), createdAt: rand(100),
           // A user's turn above working Tasks moves their rows, so balls change with the rest.
           ball: rand(4) === 0 ? { holder: 'user', reason: 'question', at: `2026-11-17T00:00:${10 + rand(50)}Z`, key: `L${step}`, questionId: `L${step}`,
             aboutRunId: null, count: null, code: null, failure: null } : null,

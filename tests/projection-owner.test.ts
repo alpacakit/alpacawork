@@ -537,6 +537,75 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   }
 });
 
+test('home and History keep work going between a Run ending and the return that continues it being written', async t => {
+  const flow = await taskFlow(t);
+  const parent = await flow.work(await flow.task('Parent waiting for its child', { userRequested: true }));
+  const child = await flow.work(await flow.task('Child that finishes', { parentId: parent.id }), parent);
+  flow.end(parent);
+  await flow.report(child, 'done');
+  flow.end(child);
+
+  const closeWriter = openServerWriter(flow.root);
+  const journal = keepControlChanges(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'home-arriving-return', log: journal.log, personal,
+    locations: () => ({}), published: () => {} });
+  try {
+    const home = () => (JSON.parse(owner.index()) as ProjectedIndexDTO).home.find(row => row.taskId === parent.id)?.section;
+    await owner.start();
+    assert.deepEqual(readBundle(owner.current!, parent.id)!.returns, [], 'the router has not written the return');
+    assert.equal(home(), 'doing');
+    const history = new ProjectedHistory();
+    const atWork = async () => [(await readHistory(history, owner.current!, parent.id)).live?.head.live ?? false,
+      parent.id in (JSON.parse(owner.index()) as ProjectedIndexDTO).liveTurnStarts];
+    assert.deepEqual(await atWork(), [true, true], 'History holds the turn the return will reach at work');
+
+    setScopedSettings(flow.root, { 'limits.automatic_per_placement': 0 });
+    await owner.read(journal.log.latest);
+    assert.equal(home(), 'awaited', 'a continuation that cannot start is not work');
+    assert.deepEqual(await atWork(), [false, false]);
+  } finally {
+    await owner.close();
+    journal.close();
+    closeWriter();
+  }
+});
+
+test("History keeps a turn going while the work below its child changes hands, as long as the child's work goes on", async t => {
+  const flow = await taskFlow(t);
+  const parent = await flow.work(await flow.task('Parent waiting for its child', { userRequested: true }));
+  const child = await flow.work(await flow.task('Child with work below', { parentId: parent.id }), parent);
+  flow.end(parent);
+  const grandchild = await flow.work(await flow.task('Grandchild that finishes', { parentId: child.id }), child);
+  flow.end(child);
+  await flow.report(grandchild, 'done');
+  flow.end(grandchild);
+
+  const closeWriter = openServerWriter(flow.root);
+  const journal = keepControlChanges(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'history-child-handover', log: journal.log, personal,
+    locations: () => ({}), published: () => {} });
+  try {
+    await owner.start();
+    const history = new ProjectedHistory();
+    // No Run is moving anywhere: the child's responsible person is still to be woken by the grandchild's return.
+    const atWork = async () => {
+      const index = JSON.parse(owner.index()) as ProjectedIndexDTO;
+      const facts = index.tasks.find(row => row.id === child.id)!.rowFacts;
+      return [facts.goesOn, facts.resumes, (await readHistory(history, owner.current!, parent.id)).live?.head.live ?? false,
+        parent.id in index.liveTurnStarts];
+    };
+    assert.deepEqual(await atWork(), [true, true, true, true]);
+
+    setScopedSettings(flow.root, { 'limits.automatic_per_placement': 0 });
+    await owner.read(journal.log.latest);
+    assert.deepEqual(await atWork(), [false, false, false, false], 'a child that will not be woken carries no work');
+  } finally {
+    await owner.close();
+    journal.close();
+    closeWriter();
+  }
+});
+
 test('a queued child below a parent in review gets its own home row when its dependencies finish', async t => {
   const h = workspace(t, 'projection-queued-child');
   const at = '2026-11-16T00:00:00.000Z';
@@ -560,12 +629,14 @@ test('a queued child below a parent in review gets its own home row when its dep
   assert.equal(section('T3'), undefined, 'a dependency-blocked child has no separate home row');
   assert.equal(owner.current!.aggregate.position('T3'), 'todo');
 
+  const parentHistory = owner.current!.requiredPv.history.T2!;
   h.productWrite([{ kind: 'task', id: 'T4' }], db => {
     db.prepare("UPDATE tasks SET base_state='done' WHERE external_id='T4'").run();
   });
   await owner.read(h.log.latest);
   assert.equal(section('T2'), 'review');
   assert.equal(section('T3'), 'doing', 'the queued child becomes visible when its dependency is satisfied');
+  assert.ok(owner.current!.requiredPv.history.T2! > parentHistory, "the parent's History is read again, its child's work now going on");
 
   h.productWrite([{ kind: 'task', id: 'T4' }, { kind: 'task', id: 'T3' }, { kind: 'run', id: 'R2' }], db => {
     db.prepare("UPDATE tasks SET base_state='doing' WHERE external_id='T3'").run();

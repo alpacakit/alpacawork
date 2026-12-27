@@ -16,5 +16,6 @@ export function seatSourceIn(runs: RunTransaction, work: RoutingTasks, tasks: re
     responsible: id => work.tasks.has(id) ? source.responsible(id) : null,
     returnsTo: id => work.tasks.has(id) ? source.returnsTo(id) : [],
     openSent: id => work.tasks.has(id) ? source.openSent(id) : [],
+    arrivingSent: id => work.tasks.has(id) ? source.arrivingSent(id) : [],
   };
 }

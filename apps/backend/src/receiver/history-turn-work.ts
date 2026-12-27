@@ -10,7 +10,7 @@ import { runErrorCause } from '../runs/error-cause.js';
 import { resultHeadOf } from './workspace-records.js';
 import { excerpt, historyRequestLength, reportWords, runReportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';
-import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
+import { childOf, type HistoryTurnRecords, type TurnJobRecords, type TurnRun } from './history-turn-records.js';
 import { sameInstant } from './history-turn-causes.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import type { RunId } from '@alpacawork/contract';
@@ -190,11 +190,6 @@ function seatKey(role: Lane, task: string | null, run?: TurnRun, profile?: strin
   return JSON.stringify(role === 'child' ? [role, task] : [role, task, run?.agent ?? profile ?? null, model.modelId, model.effort]);
 }
 
-/** The direct child of `home` that `task` is or is under; null when it is not below `home`. */
-function childOf(index: HistoryTurnRecords, home: string, task: string): string | null {
-  for (let at = task, up = index.records.parent(at); up; at = up, up = index.records.parent(at)) if (up === home) return at;
-  return null;
-}
 /**
  * Whose line a Task's work stands on: the Task's own owner and members each have theirs, and each direct child is one
  * line, the work of its members and of the Tasks below it counted on it ('inside'): who did that is the child's History.
@@ -202,7 +197,7 @@ function childOf(index: HistoryTurnRecords, home: string, task: string): string 
 type Lane = TurnSeatRole | 'inside';
 const workerRole = (index: HistoryTurnRecords, home: string, task: string, member: boolean): Lane => {
   if (task === home) return member ? 'member' : 'owner';
-  const child = childOf(index, home, task);
+  const child = childOf(index.records, home, task);
   return child === null || child === task && !member ? 'child' : 'inside';
 };
 const placementOf = (index: HistoryTurnRecords, job: TurnJobRecords) =>
@@ -341,7 +336,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   const seats = new Map<string, { role: TurnSeatRole; task: string; placements: Set<string> }>();
   const mark = (value: unknown) => versionInputs.push(value);
   const addSeat = (role: Lane, task: string, run?: TurnRun, placement = run && run.task !== null ? run.placementId : undefined, profile?: string): void => {
-    if (role === 'inside') { const child = childOf(index, id, task)!; if (!seated('child', child).length) addSeat('child', child); return; }
+    if (role === 'inside') { const child = childOf(index.records, id, task)!; if (!seated('child', child).length) addSeat('child', child); return; }
     const key = seatKey(role, task, run, profile);
     if (!seats.has(key)) {
       seats.set(key, { role, task, placements: new Set() });
@@ -350,7 +345,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     if (placement) seats.get(key)!.placements.add(placement);
   };
   const seated = (role: Lane, task: string) => [...seats.values()].filter(seat => seat.role === role && seat.task === task);
-  let live = false;
+  let live = index.coming.has(key);
   const observe = (run: TurnRun) => {
     mark(runMark(run));
     if (!isRunEnded(run.state) && !endedByPlacementAt(index, run)) live = true;
@@ -463,7 +458,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const bodies = index.records.requestBodies(turn.jobs.flatMap(job => job.requests.map(request => request.id)));
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.summary(task)?.title ?? null;
   const seat = (role: Lane, task: string | null, run?: TurnRun, profile?: string): Seat => {
-    if (role === 'inside') { const child = childOf(index, id, task!)!; return laneAt('child', child) ?? seat('child', child); }
+    if (role === 'inside') { const child = childOf(index.records, id, task!)!; return laneAt('child', child) ?? seat('child', child); }
     const model = role === 'child' || !run ? noLaunchModel : launchModelAndEffort(run.launch);
     const key = seatKey(role, task, run, profile, model);
     let value = seats.get(key);

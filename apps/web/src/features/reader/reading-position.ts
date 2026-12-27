@@ -604,6 +604,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         syncHandoffAnchors(0);
       });
     };
+    // A row drawn on a ground of its own (the card at work) changes part by part. Reaching over the top of the view, it
+    // is held by the first part still in view, so what an earlier part takes or gives back does not move what is read.
+    const partInView = (row: HTMLElement, over: number) =>
+      [...row.querySelector(":scope > [data-motion-ground]")?.children ?? []].find((part): part is HTMLElement =>
+        part instanceof HTMLElement && part.offsetHeight > 0 && layoutTop(part) - layoutTop(row) + part.offsetHeight > over) ?? null;
     const remember = (scrollTop: number) => {
       cancelDeferredReads();
       clearPressArrival(col);
@@ -659,7 +664,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const top = rowTop(row);
         if (top + row.offsetHeight <= scrollTop) continue;
         if (rows && top > viewBottom) break;
-        anchors.push(anchorAt(row, top - scrollTop));
+        const part = top < scrollTop ? partInView(row, scrollTop - top) : null;
+        anchors.push(part ? anchorAt(part, rowTop(row) + layoutTop(part) - layoutTop(row) - scrollTop) : anchorAt(row, top - scrollTop));
         if (++rows === HELD_ROWS) break;
       }
       // Ordinary scrolling can only shrink an existing floor; a held row or an explicit jump can lend room.
@@ -768,8 +774,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const anchor = holding();
       if (!anchor) return null;
       const shift = topIn(anchor.row) - area.scrollTop - anchor.offset;
-      const want = Math.max(0, area.scrollTop + shift);
-      return { row: anchor.row, shift, key: anchor.keys[0], scrollDelta: want - col.top };
+      // Where the column is to stand, not how far it still has to go: it may have been scrolled there already.
+      return { row: anchor.row, shift, key: anchor.keys[0], scrollTop: Math.max(0, area.scrollTop + shift) };
     });
     restoredIn.set(area, {
       active: () => !placing.current && explicitMoves === 0 && (col.top > 0 || dropped !== null),

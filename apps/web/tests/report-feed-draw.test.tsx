@@ -6,7 +6,8 @@ import { useInboxStore } from "../src/features/inbox/state";
 import { queryClient } from "../src/data/query-client";
 import { readQuery } from "../src/data/read-model";
 import { requestOlder } from "../src/data/read-demand";
-import { indexKey, resources } from "../src/data/resources";
+import { indexKey, receivePatch, resources } from "../src/data/resources";
+import { serverPatch } from "./receipt-fixture";
 import { turnResources } from "../src/data/turns";
 import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
 import * as historyRows from "../src/domain/history-rows";
@@ -746,4 +747,61 @@ test("WorkRow and rail-only turns share live, past, and loading check bands cons
   expect(document.querySelector('li[data-turn-checks-row="turn-live-rail"] [data-working-turn-checks] [data-turn-check-static="working"]')).not.toBeNull();
   expect(document.querySelector('li[data-work-row="turn-live-work"] [data-turn-footer-tray] [data-working-turn-checks] [data-turn-check-static="working"]')).not.toBeNull();
   expect(document.querySelector('li[data-work-row="turn-past-work"] [data-turn-footer-tray] [data-turn-check-footer] [data-turn-check-static="past"]')).not.toBeNull();
+});
+
+test("the card at work stays the same element while the work passes from a member to the responsible person", async () => {
+  const placement = (id: string, responsible: boolean) => ({
+    id, taskId: "T1", agentId: `A${id}`, profileKey: "codex", responsible, active: true, revision: 1,
+    startedAt: "2026-09-25T10:00:00.000Z", endedAt: null, headRunId: null,
+    runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: "2026-09-25T10:00:00.000Z" },
+  });
+  const atWork = (id: string, placementId: string) =>
+    run(id, { placementId, state: "running", startedAt: "2026-09-25T10:00:00.000Z", endedAt: null });
+  const ended = (id: string, placementId: string) => ({ ...atWork(id, placementId), state: "succeeded" as const, endedAt: "2026-09-25T10:05:00.000Z" });
+  const work = (runs: ReturnType<typeof run>[]) => tree({
+    tasks: [taskFixture({ id: "T1" })], placements: [placement("P1", true), placement("P2", false)], runs,
+    liveTurnStarts: { T1: { key: "turn-live", from: "2026-09-25T10:00:00.000Z" } },
+  });
+  const value = work([atWork("R2", "P2")]);
+  const data = screenData(value);
+  const events = historyFixture([{ id: "E1", kind: "report", at: "2026-09-25T10:00:00.000Z", title: "Asked a member", summary: "Asked a member",
+    turn: { key: "turn-live", part: "work" } }]);
+  const head = { number: 1, from: "2026-09-25T10:00:00.000Z", to: null, seats: 2, tokens: null, version: "v-live", live: true, reasons: [] };
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
+    pages: [{ events, nextBefore: null, turns: { "turn-live": head }, checklist: "1:", live: { key: "turn-live", head,
+      work: { version: "v-live", ms: 5000, toResult: false, tokens: null, seats: [], jobs: [], notes: [], working: [], verdicts: [] } } }],
+    pageParams: [null],
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  function LiveFeed() {
+    return <LiveReaderPeopleContext value={useLiveReaderPeople("T1")}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></LiveReaderPeopleContext>;
+  }
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><LiveFeed /></TestWorkspace>);
+  const card = () => document.querySelector("[data-working-row]");
+  const people = () => [...document.querySelectorAll<HTMLElement>("[data-working-person]")];
+  // As the live feed sends it: the Runs and rows that changed, with whether a return will wake the responsible person.
+  const receive = async (runs: ReturnType<typeof run>[], resumes = false) => {
+    const index = queryClient.getQueryData<ReturnType<typeof indexOf>>(indexKey)!, next = indexOf(work(runs));
+    await act(async () => {
+      receivePatch(queryClient, { ...serverPatch(index, []), runs: { upsert: next.runs, remove: [] },
+        tasks: { upsert: next.tasks.map(task => ({ ...task, rowFacts: { ...task.rowFacts, resumes } })), remove: [] } });
+      await new Promise(done => setTimeout(done));
+    });
+  };
+  const first = card();
+  expect(people().map(row => row.dataset.workingPerson)).toEqual(["P2"]);
+  // The member's Run has ended and the responsible person's is not made yet.
+  await receive([ended("R2", "P2")], true);
+  await waitFor(() => expect(people().at(-1)?.dataset.workingPerson).toBe("P1"));
+  const waiting = document.querySelector('[data-working-person="P1"]');
+  expect(waiting!.textContent).toContain("Queued");
+  expect(card()).toBe(first);
+  await receive([atWork("R3", "P1")]);
+  await waitFor(() => expect(waiting!.textContent).not.toContain("Queued"));
+  expect(document.querySelector('[data-working-person="P1"]')).toBe(waiting);
+  expect(card()).toBe(first);
+  await receive([ended("R3", "P1")]);
+  await waitFor(() => expect(document.querySelector("[data-working-person]")).toBeNull());
 });

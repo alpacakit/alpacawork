@@ -50,7 +50,7 @@ import { endAgents, type EndAgent, type EndAgentName } from "@/domain/end-agent"
 import { firstReportLine, previewWords, recordHeading } from "@/domain/report-labels";
 import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowGround, rowTargets, sameRow, sameValue, type HistoryRow, type NameEnd, type RowOutcome, type RowGround } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
-import { childWork, working, type ChildWork } from "@/domain/working";
+import { atWork, isWorking, type AtWork, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
 import { useToday } from "@/state/clock";
@@ -307,8 +307,8 @@ type FeedFacts = {
   /** The people the rows ask who is at work (TaskPeople), the Tasks under this one with them. */
   status: PeopleIndex;
   turnStart: ReturnType<typeof useLiveTurnStart>;
-  /** The work going on: this Task's running Runs and the Tasks under it at work. */
-  runs: LiveRunDTO[]; work: ChildWork[];
+  /** The work going on: this Task's people in the card (atWork) and the Tasks under it at work. */
+  rows: AtWork[]; work: ChildWork[];
   pages: HistoryWindow[] | undefined;
   reveal: ReturnType<typeof useSurfaceReveal>; historyQuery: ReturnType<typeof readQuery>;
 };
@@ -317,7 +317,7 @@ type FeedFacts = {
  * arrived is shown then), and how long after the person's own write it still waits for nothing.
  */
 const HISTORY_HOLD_MS = 3000;
-const placementOf = (run: LiveRunDTO) => run.placementId;
+const placementOf = (row: AtWork) => row.placementId;
 const childOf = (work: ChildWork) => work.id;
 /** The rows as drawn, each as it is now: none comes or goes, and its latest words and times go on. */
 function drawnRows<T>(shown: T[], now: T[], key: (row: T) => string): T[] {
@@ -350,8 +350,8 @@ function useDrawnTogether(current: FeedFacts, waiting: boolean, sending: boolean
   let next = current;
   if (waiting && !sending && !wrote && !overdue && shown.pages && shown.reveal === current.reveal && shown.historyQuery === current.historyQuery
     && shown.task.id === current.task.id) {
-    const runs = drawnRows(shown.runs, current.runs, placementOf), work = drawnRows(shown.work, current.work, childOf);
-    next = runs === shown.runs && work === shown.work ? shown : { ...shown, runs, work };
+    const rows = drawnRows(shown.rows, current.rows, placementOf), work = drawnRows(shown.work, current.work, childOf);
+    next = rows === shown.rows && work === shown.work ? shown : { ...shown, rows, work };
   }
   if (next !== shown) setShown(next);
   return next;
@@ -368,7 +368,7 @@ function Feed({ task, people, waiting, ...rest }: FeedSourceProps) {
   const taskId = task.id;
   const reveal = useSurfaceReveal();
   const everyone = usePeopleFor(taskId, true), status = usePeopleStatusFor(taskId), turnStart = useLiveTurnStart(taskId);
-  const current = useMemo((): FeedFacts => ({ task, people, status, turnStart, runs: working(taskId, everyone), work: childWork(taskId, everyone),
+  const current = useMemo((): FeedFacts => ({ task, people, status, turnStart, ...atWork(taskId, everyone),
     pages: heldPages, reveal, historyQuery }), [task, people, status, turnStart, taskId, everyone, heldPages, reveal, historyQuery]);
   const sending = useWriteIntentStore(state => sendingOnTask(state.entries, root, taskId));
   const together = useDrawnTogether(current, waiting, sending);
@@ -386,9 +386,9 @@ function Feed({ task, people, waiting, ...rest }: FeedSourceProps) {
     if (next) unfoldedBelow.add(scope); else unfoldedBelow.delete(scope);
     setUnfolded(next);
   }, [scope]);
-  const view = useMemo(() => ({ runs: drawn.runs, work: drawn.work, unfolded, unfold }), [drawn.runs, drawn.work, unfolded, unfold]);
+  const view = useMemo(() => ({ rows: drawn.rows, work: drawn.work, unfolded, unfold }), [drawn.rows, drawn.work, unfolded, unfold]);
   return <LastLiveTurn.Provider value={lastLive}>
-    <HasWorkingRows.Provider value={drawn.runs.length > 0 || drawn.work.length > 0}>
+    <HasWorkingRows.Provider value={drawn.rows.length > 0 || drawn.work.length > 0}>
       <TaskPeople.Provider value={drawn.status}><WorkingView.Provider value={view}>
         <FeedBody {...rest} history={history} historyRead={historyRead} heldPages={heldPages} offline={offline}
           task={drawn.task} people={drawn.people} liveTurnStart={drawn.turnStart} pages={drawn.pages} />
@@ -2007,11 +2007,19 @@ function useLastLiveTurn(scope: string, live: LiveWorkingTurnDTO | null | undefi
 /** Parents whose work below was unfolded, so coming Back from a child finds the row as it was left. */
 const unfoldedBelow = new Set<string>();
 
+/** The agent and model a person in the card stands for: their Run's, or before it is made those of their last one. */
+function rowAgent({ placementId, run }: AtWork, people: PeopleIndex | null) {
+  if (run) return { agent: run.agent, label: runAgentLabel(run) };
+  const placement = people?.placements.get(placementId);
+  const agent = placement?.profileKey ?? "";
+  return { agent, label: placement && people ? placementAgentLabel(placement, people) : agent };
+}
+
 function FeedAgentNames({ historyNames, children }: { historyNames: readonly ModelName[]; children: ReactNode }) {
-  const { runs, work, unfolded } = useContext(WorkingView)!;
+  const { rows, work, unfolded } = useContext(WorkingView)!;
   const shownWork = unfolded ? work : work.slice(0, 1);
-  const names = [...historyNames, ...runs.map(run => agentModelName(run.modelId, run.effort, run.agent)),
-    ...shownWork.flatMap(item => { const run = item.runs[0]!; return item.own ? [agentModelName(run.modelId, run.effort, run.agent)] : []; })];
+  const names = [...historyNames, ...[...rows, ...shownWork.flatMap(item => item.person ?? [])]
+    .flatMap(({ run }) => run ? [agentModelName(run.modelId, run.effort, run.agent)] : [])];
   // Runtime activity updates do not change the set, so memoized History tags only redraw when their names change.
   const namesKey = JSON.stringify(names);
   const agentNames = useMemo(() => names, [namesKey]);
@@ -2023,8 +2031,8 @@ function FeedAgentNames({ historyNames, children }: { historyNames: readonly Mod
  * or review waiting on you that the work asked (askedNow, turnRail). Every person in it is a row
  * of one shape (WorkingLead): state and time worked, who, model; what they were asked; their latest words; their latest
  * step (RunSteps). The responsible person (whom the input sends to; otherwise the first member) leads. A row is pressable
- * only where it has more to open (words cut short, steps); each Task below with someone at work in it is a line that
- * leads to it (childWork); and at its foot the way to the turn's exchanges and finished reports (LiveFlow). Each working line ends with how full its agent's conversation is (ContextMeter).
+ * only where it has more to open (words cut short, steps); each child whose work goes on is a line that leads to it
+ * (atWork); and at its foot the way to the turn's exchanges and finished reports (LiveFlow). Each working line ends with how full its agent's conversation is (ContextMeter).
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedWorkingRows reads the subtree and shares exactly the rows drawn here with the name scope.
  */
@@ -2056,7 +2064,7 @@ const firstTurnAsk = (asks: readonly HistoryRow[]) =>
  */
 const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn, named, rowTask, onFollow, inTurn = false, ownTurn = false, showChecks = true }: WorkingCardProps) {
   const { t } = useTranslation("reader");
-  const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
+  const { rows, work, unfolded, unfold } = useContext(WorkingView)!;
   const key = liveWorkingTurn?.key ?? liveTurn?.key ?? null;
   const head = liveWorkingTurn?.head ?? liveTurn?.head ?? null;
   const workChosen = useTurnWorkChosen(key);
@@ -2072,9 +2080,10 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
   }, [key, head, liveTurn, workChosen.open, workChosen.rowStates, workChosen.setFlowRowOpen, workChosen.openWork, named, rowTask, onFollow]);
   const liveWork = liveWorkingTurn && (!liveTurn || liveWorkingTurn.key === liveTurn.key) ? liveWorkingTurn.work : null;
   const asks = liveTurn?.asks ?? NO_ROWS;
+  const runs = useMemo(() => rows.flatMap(row => row.run ?? []), [rows]);
   const live = useLiveTurn(turn, liveWork, runs, disclosure);
   const hidden = unfolded ? 0 : work.length - 1;
-  const [first, ...more] = work, lead = runs[0];
+  const [first, ...more] = work, lead = rows[0];
   // The turn's first words of yours, or else whatever asked for it.
   const said = firstTurnAsk(asks);
   const ask = said ? { at: said.report.at, words: recordHeading(said.report) || said.report.text } : null;
@@ -2088,15 +2097,20 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
     {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li.
         Its frame is an outline, drawn over its rows and taking no room, so the mark keeps its line. */}
     <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground data-fold-surface="" onClickCapture={held} className={`relative overflow-clip rounded-control bg-history-turn-wait [--card-ground:var(--history-turn-wait)] outline-1 -outline-offset-1 outline-work-line [--line-over:1px] ${GROUND_ROOM} ${GUTTER}`}>
-    <WorkingSection rows={runs.map(run => run.id).join()}>{runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}</WorkingSection>
-    <WorkingSection rows={[...work.map(item => item.id), more.length > 0 ? "more" : ""].join()}>{first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-line" : ""}`}>
-      <li key={first.id} data-moving-row={first.id}><ChildWorkLine item={first} onFollow={onFollow} /></li>
-      {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
-        {more.map(item => <li key={item.id} data-moving-row={item.id} className="border-t border-line"><ChildWorkLine item={item} onFollow={onFollow} /></li>)}
-      </ul></DisclosureBody></li>}
-      {more.length > 0 && <li data-moving-row="more" className="border-t border-line"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
-        {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
-    </ul>}</WorkingSection>
+    {/* The people and the Tasks below are one section: work passing from a row of one to a row of the other changes its
+        height by what the two differ, once, not by one growing while the other is still folding. */}
+    <WorkingSection rows={[...rows.map(placementOf), ...work.map(item => item.id), more.length > 0 ? "more" : ""].join()}>
+      {rows.map((row, at) => <WorkingLead key={row.placementId} {...row} part={row.run ? live.now.get(row.run.id) : undefined} open={live.people.has(personKey(row.placementId))}
+        waiting={live.waiting} toggle={live.toggle} task={task} onFollow={onFollow} mark={at === 0} />)}
+      {first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-line" : ""}`}>
+        <li key={first.id} data-moving-row={first.id}><ChildWorkLine item={first} onFollow={onFollow} /></li>
+        {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
+          {more.map(item => <li key={item.id} data-moving-row={item.id} className="border-t border-line"><ChildWorkLine item={item} onFollow={onFollow} /></li>)}
+        </ul></DisclosureBody></li>}
+        {more.length > 0 && <li data-moving-row="more" className="border-t border-line"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
+          {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
+      </ul>}
+    </WorkingSection>
     <WorkingSection rows={showChecks ? "checks" : ""}>{showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} />}</WorkingSection>
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
@@ -2116,6 +2130,8 @@ function TookOver({ run }: { run: LiveRunDTO }) {
     reason: carriedOnReason(before.availability?.cause, t, ui) })}</span> : null;
 }
 
+const WORK_LINE_ROOM = "mt-1 min-h-5 text-xs";
+
 /**
  * A person's work line (the moving mark and the latest step, or what it is at before any), and under it, pressed, every
  * step: the line then counts them. They are read then and not before, and come at once: they change every few seconds,
@@ -2131,7 +2147,7 @@ function PersonSteps({ run, open }: { run: LiveRunDTO; /** The row it stands in 
   // Before it has run anything, the line says so in the words a Run's last sign of life has.
   const idle = latest ? undefined : <IdleWorkWords activity={run.activity} />;
   return <>
-    <WorkLine data-working-steps={worked || undefined} step={latest} idle={idle} label={reading && count !== undefined ? say("now.step.count", { count }) : undefined} className="mt-1 min-h-5 text-xs" />
+    <WorkLine data-working-steps={worked || undefined} step={latest} idle={idle} label={reading && count !== undefined ? say("now.step.count", { count }) : undefined} className={WORK_LINE_ROOM} />
     {listed && <StepList steps={full} open={reading} className="mt-1" />}</>;
 }
 
@@ -2151,33 +2167,38 @@ function IdleWorkWords({ activity }: { activity: LiveRunActivityDTO | null }) {
  * a pointer's press, never at the keys', so the links in the words stay their own. What went to and from them is in
  * the turn's exchanges at the card's foot (LiveFlow).
  */
-function WorkingLead({ run, live, task, onFollow, mark }: { run: LiveRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void;
-  /** The first person in the card: the lead the page finds it by. */ mark: boolean }) {
+const WorkingLead = memo(function WorkingLead({ placementId, run, part, open, waiting, toggle: press, task, onFollow, mark }: AtWork & {
+  /** What the person was asked and sent back in this turn, whether their row stands open, and how it is pressed. */
+  part: ReturnType<LiveTurn["now"]["get"]>; open: boolean; waiting: boolean; toggle: LiveTurn["toggle"];
+  task: TaskDetail; onFollow: (id: string) => void; /** The first person in the card: the lead the page finds it by. */ mark: boolean }) {
   const { t } = useTranslation("reader");
-  const key = personKey(run.placementId), open = live.people.has(key);
+  const key = personKey(placementId);
   const people = useTaskPeople();
-  const model = modelLabel(runAgentLabel(run), useContext(AgentNames));
-  const words = run.activity?.note?.text ?? "";
-  const member = people?.placements.get(run.placementId)?.responsible === false;
-  const part = live.now.get(run.id);
+  const names = useContext(AgentNames);
+  const placement = people?.placements.get(placementId);
+  const { agent, label } = rowAgent({ placementId, run }, people);
+  const model = modelLabel(label, names);
+  const started = run && isWorking(run) ? run : null;
+  const words = run?.activity?.note?.text ?? "";
+  const member = placement?.responsible === false;
   const aim = partAim(part), asked = useRef<HTMLDivElement>(null);
-  useFadeIn(asked, live.waiting);
+  useFadeIn(asked, waiting);
   // What the row hides folded, each measured where it is drawn: the words (LeadNote) and what they were asked (watchCut).
   const [wordsCut, setWordsCut] = useState(false), [aimCut, setAimCut] = useState(false);
   const aimBox = useCallback((box: HTMLSpanElement | null) => {
     if (!open && box) return watchCut(box, setAimCut);
   }, [open, aim?.words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
-  const hides = !!words && wordsCut || !!aim && aimCut || stepsListed(run.activity) || !!part?.outcome?.back;
+  const hides = !!words && wordsCut || !!aim && aimCut || stepsListed(run?.activity) || !!part?.outcome?.back;
   const opens = hides || open;
-  const toggle = (from: Element) => live.toggle(key, from.closest<HTMLElement>("[data-live-person]")!);
+  const toggle = (from: Element) => press(key, from.closest<HTMLElement>("[data-live-person]")!);
   const who = <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
-    <WorkTime since={run.startedAt} />
-    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-xs text-soft">
+    <WorkTime since={started?.startedAt ?? null} />
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
       <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
-      <AgentLabel data-working-model label={model} agent={run.agent} />
+      <AgentLabel data-working-model label={model} agent={agent} />
     </span>
   </div>;
-  return <div data-live-person data-moving-row={run.id} data-turn-seat={key} data-working-here={mark || undefined} data-working-person={run.placementId} data-working-run={run.id}
+  return <div data-live-person data-moving-row={placementId} data-turn-seat={key} data-working-here={mark || undefined} data-working-person={placementId} data-working-run={run?.id}
     onClick={opens ? event => {
       // A pointer's press anywhere on the row opens it, but not on a press or link of its own, nor when it ends a selection.
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);
@@ -2186,19 +2207,20 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: LiveRunDTO; liv
     <div className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       {opens ? <button type="button" data-working-head aria-expanded={open} onClick={event => toggle(event.currentTarget)}
         className="flex min-w-0 flex-1 items-baseline rounded-control text-left">{who}</button> : who}
-      <CapCentred className="text-xs"><ContextMeter context={run.activity?.context ?? null} press conversations={task.conversations ?? undefined} /></CapCentred>
+      <CapCentred className="text-xs"><ContextMeter context={run?.activity?.context ?? null} press conversations={task.conversations ?? undefined} /></CapCentred>
       <CardEnd open={opens ? open : undefined} />
     </div>
-    <TookOver run={run} />
+    {run && <TookOver run={run} />}
     <div ref={asked}>{aim ? <span ref={aimBox} data-turn-aim className={`mt-1 text-xs text-soft ${open ? "block" : "line-clamp-1"}`}>
       {/* Named, so what they were asked does not read as what they said under it. */}
       <span className="font-medium text-muted">{t(aim.again ? "turns.live.askedAgain" : "turns.live.asked")}</span>{" "}{aim.words}</span>
-      : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs"><Bar className="h-3 w-2/5" /></span>}</div>
+      : !part && member && waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs"><Bar className="h-3 w-2/5" /></span>}</div>
     {part && <LiveOutcome part={part} open={open} />}
     <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
-    <PersonSteps run={run} open={open} />
+    {/* A person still waiting keeps the work line's room, so their row does not grow as they start. */}
+    {started ? <PersonSteps run={started} open={open} /> : <div className={WORK_LINE_ROOM} />}
   </div>;
-}
+});
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
 
@@ -2244,42 +2266,48 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   </DisclosureBody>;
 }
 
-/** How long one has been at work, first on a working row's head. Its time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */
+/**
+ * How long one has been at work, or that they wait for their turn, first on a working row's head. Its time is boxed to
+ * its capitals: the strut keeps its line whole where the rest wraps under it. A waiting one takes on a phone the width
+ * its time takes as it starts, so what wraps under it then wraps already and the row does not grow.
+ */
 function WorkTime({ since }: { since: string | null }) {
-  const { t: ui } = useTranslation("ui");
+  const { t: ui } = useTranslation("ui"), { t: tree } = useTranslation("tree"), { t: people } = useTranslation("people");
   return <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime>
-    <span className="text-sm font-semibold text-ink">{ui("state.doing")} · <PersonTime since={since} /></span></RailTime></span>;
+    <span className="text-sm font-semibold text-ink">{since ? <>{ui("state.doing")} · <PersonTime since={since} /></>
+      : <span className="inline-grid"><span className="col-start-1 row-start-1">{tree("status.queued")}</span>
+        <span aria-hidden className="invisible col-start-1 row-start-1 hidden narrow:block">{ui("state.doing")} · {people("duration.underMinute")}</span></span>}</span></RailTime></span>;
 }
 
 /**
- * One child at work, in it or below it, in the shape every row of the card has: how long, then which child and the model
- * its own people work on (none when only the work below it goes on: who that is is the child's to show), then what it
- * is. A Task has nothing to open in the card: the whole row leads to it, its one press. What went to and from it is in
- * the turn's exchanges.
+ * One child whose work goes on, in it or below it, in the shape every row of the card has: how long (or that it waits),
+ * then which child and the model its own person works on (none when only the work below it goes on: who that is is the
+ * child's to show), then what it is. A Task has nothing to open in the card: the whole row leads to it, its one press. What went to and from it is in
+ * the turn's exchanges. Compared by value: the card reads its children anew with every move of its work, and a line
+ * that says what it said is left as drawn.
  */
-function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: string) => void }) {
+const ChildWorkLine = memo(function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
-  const run = item.runs[0]!, names = useContext(AgentNames);
-  const model = item.own ? modelLabel(runAgentLabel(run), names) : null;
-  const others = item.runs.length - 1;
+  const { run, person, others } = item, names = useContext(AgentNames), people = useTaskPeople();
+  const own = person && rowAgent(person, people);
   return <div data-live-person data-child-work={item.id}><button type="button" data-open-task={item.id} data-task-reference={item.id}
     onClick={event => followReference(event.currentTarget, item.id, () => onFollow(item.id))} className={`${CARD_ROW} ${CARD_PRESS}`}>
     <span className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
-        <WorkTime since={run.startedAt} />
+        <WorkTime since={run && isWorking(run) ? run.startedAt : null} />
         <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
           <span data-row-end="child" className="inline-flex items-baseline gap-1 font-medium text-muted">
             <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
-          {model && <AgentLabel data-child-work-model label={model} agent={run.agent} />}
+          {own && <AgentLabel data-child-work-model label={modelLabel(own.label, names)} agent={own.agent} />}
           {others > 0 && <span data-child-work-others className="whitespace-nowrap">·&nbsp;{t("reportFeed.working.others", { count: others })}</span>}
         </span>
       </span>
-      <CapCentred className="text-xs"><ContextMeter context={run.activity?.context ?? null} press={false} /></CapCentred>
+      <CapCentred className="text-xs"><ContextMeter context={run?.activity?.context ?? null} press={false} /></CapCentred>
       <CardEnd task={item.id} />
     </span>
     <span data-child-work-title className={`mt-1 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink`}>{item.title}</span>
   </button></div>;
-}
+}, sameValue);
 
 /**
  * Context, the task's own page: its context as its launches carry it, with a copy of that

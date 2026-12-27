@@ -329,12 +329,17 @@ export interface AggregateContribution {
   readonly working: boolean;
   /** Work running or ready to proceed (home placement and its propagation to ancestors). */
   readonly homeWorking: boolean;
+  /** A return to it will wake its responsible person, whose next Run is on its way (rowFacts.resumes). */
+  readonly resumes: boolean;
   /** Its ended Runs' usage, known and unknown Runs counted. */
   readonly usage: UsageTotal;
   /** Its running, open Runs with their start, by Run number. */
   readonly openRuns: readonly (readonly [RunId, number])[];
   /** Its own latest move: its newest log entry or Run start or end (movedAt before its descendants). */
   readonly movedAt: number;
+  /** The user's latest words to it (an instruction, an answer or a send-back); 0 when the user sent none. */
+  readonly userWordsAt: number;
+  readonly createdAt: number;
 }
 /** The aggregates as of a frame, read by Task and by scope. */
 export interface ScreenAggregate {
@@ -345,6 +350,8 @@ export interface ScreenAggregate {
   /** Running Runs on the Task and on every logical descendant. */
   runningRuns(task: TaskId): number;
   workingBelow(task: TaskId): number;
+  /** Whether work on the Task or below it goes on, as the home list says it (hasRunnableWork). */
+  homeWork(task: TaskId): boolean;
   live(task: TaskId): boolean;
   /** The active Task's position (home's taskPosition); null for any other. */
   position(task: TaskId): ControlIndexDTO['home'][number]['section'] | null;
@@ -385,8 +392,6 @@ export interface ProjectedTaskSummary {
   readonly row: TaskViewRowDTO;
   readonly rowPresentation: RowPresentation;
   readonly contribution: AggregateContribution;
-  /** Whether the live turn marker needs this Task's own Runs. */
-  readonly movingRun: boolean;
 }
 
 export interface ProjectedSummaryReader {

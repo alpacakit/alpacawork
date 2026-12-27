@@ -165,9 +165,11 @@ function asDrawnNow<T>(animations: readonly Animation[], read: () => T): T {
   for (const [animation, startTime] of running) animation.startTime = startTime;
   return found;
 }
-/** How far through its curve `animation` is drawn now. */
-const drawnProgress = (animation: Animation) => asDrawnNow([animation], () =>
-  animation.playState === "finished" ? 1 : animation.effect?.getComputedTiming().progress ?? 0);
+/** How far through its curve a place read from the page finds `animation`: what to take off such a place. */
+const readProgress = (animation: Animation) =>
+  animation.playState === "finished" ? 1 : animation.effect?.getComputedTiming().progress ?? 0;
+/** How far through its curve `animation` is drawn now: where an item stopped there is seen. */
+const drawnProgress = (animation: Animation) => asDrawnNow([animation], () => readProgress(animation));
 
 /**
  * Single compositor-FLIP primitive for 1D vertical glides (shared by list motion, folds, framed boxes, and content
@@ -2040,7 +2042,7 @@ const flowsIn = (root: HTMLElement, since = glidesMade) => {
   for (const animation of root.getAnimations?.({ subtree: true }) ?? []) {
     const glide = flowGlides.get(animation), at = (animation.effect as KeyframeEffect | null)?.target;
     if (!glide || !at) continue;
-    const now = lerp(glide.from, glide.to, drawnProgress(animation));
+    const now = lerp(glide.from, glide.to, readProgress(animation));
     const { by, begun, glides } = flows.get(at) ?? { by: 0, begun: 0, glides: [] };
     flows.set(at, { by: by + now, begun: begun + (glide.made === frame || glide.order > since && animation.pending ? now : 0), glides: [...glides, animation] });
   }
@@ -2069,19 +2071,20 @@ const unread = (animation: Animation) => animation.startTime === null && animati
 /** A move left running counts as a glide on its item's way (`flowsIn`): read with the places, and added to. */
 const runOn = (animation: Animation, from: number) => flowGlides.set(animation, { from, to: 0, made: -1, order: 0 });
 /**
- * How far each key's item is drawn from its place now, read from its move's eased progress (0 while it waits, drawn as
- * it starts; none once it is over). Read for every key before anything ends, so a row parting into two, or two joining,
- * each keep what was drawn under their own keys; `stop` then ends every move, so the list is measured where it stands.
+ * How far each key's item is drawn from its place, read from its move's eased progress (0 while it waits, drawn as
+ * it starts; none once it is over): now when `stop` ends the move there, else as the places about to be read find it.
+ * Read for every key before anything ends, so a row parting into two, or two joining, each keep what was drawn under
+ * their own keys; `stop` then ends every move, so the list is measured where it stands.
  * `underWay` is what each was, for the items whose place the change leaves as it was: their move goes on. One that
  * cannot be read (`unread`) is not ended: it runs on, and the change is laid on top of it.
  */
 const drawnOffs = (moves: Moves, stop: boolean) => {
   const offs = new Map<string, number>(), underWay = new Map<string, UnderWay>();
-  const left = new Set<Animation>();
+  const left = new Set<Animation>(), progress = stop ? drawnProgress : readProgress;
   for (const [key, { animation, by, level }] of moves) {
     if (stop && unread(animation)) { left.add(animation); runOn(animation, by); continue; }
     const over = animation.playState === "finished" || animation.playState === "idle";
-    offs.set(key, over ? 0 : by * (1 - drawnProgress(animation)));
+    offs.set(key, over ? 0 : by * (1 - progress(animation)));
     if (!over && animation.effect) underWay.set(key, { by, started: animation.startTime, timing: animation.effect.getTiming() as KeyframeAnimationOptions, level });
   }
   if (stop) {
@@ -2598,11 +2601,12 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
 }
 
 /**
- * The item a column keeps where it stands on the screen, and by how much it has still to move the list to keep it.
+ * The item a column keeps where it stands on the screen, by how much it has still to move the list to keep it (`shift`)
+ * and where the column is to stand for that (`scrollTop`, for an item held inside one of the list's).
  * `key` names the row it was held as, where that row has since been taken into another (a reply taking in the request
  * it passed on): the item taking it in stands where that row stood.
  */
-export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
+export type Held = { row: Element; shift: number; key?: string; scrollTop?: number };
 /** A column that holds nothing for this change and has just been put `scrolled` px further on to show it: the items are
  * drawn from where they were seen before that. */
 export type Put = { scrolled: number };
@@ -2999,7 +3003,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (move && before && before.width === after.width) {
         const own = ownHeightChange(body, before.moving, after.moving);
         const change = after.height - before.height - own;
-        if (Math.abs(change) >= 0.5 && room.parentElement) {
+        // What changes wholly above what is read is not seen moving: whoever holds the column's position takes it up.
+        // By the shorter of the two heights, it is told alike before and after the column is scrolled for it.
+        const unseen = () => room.getBoundingClientRect().top + Math.min(before.height, after.height) <= flowView(room).top;
+        if (Math.abs(change) >= 0.5 && room.parentElement && !unseen()) {
           const list = byParent.get(room.parentElement) ?? [];
           list.push({ room, body, change, after });
           byParent.set(room.parentElement, list);
@@ -3380,8 +3387,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         return painting;
       }
       screen = base - (columnDoes().holding?.shift ?? 0);
-      const off = internalHold && holding?.scrollDelta !== undefined
-        ? holding.scrollDelta
+      const off = internalHold && holding?.scrollTop !== undefined
+        ? holding.scrollTop - before
         : seenAt(now.get(keysOf(still!)[0]!)!) - painting.get(stillKey)!.top;
       return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
     };
@@ -3823,8 +3830,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const onEnd = (event: TransitionEvent) => {
       if (event.propertyName === "height" && dirty.height) settle(root);
     };
+    // A height the list moved itself has arrived, so it is read at the next frame rather than after the quiet wait: a
+    // change right after is a move of its own, not part of that height.
     const onOwnSettled = (target: Element) => {
-      if (spots.current && root.contains(target)) markDirty(root, "height");
+      if (!spots.current || !root.contains(target)) return;
+      dirty.height = true;
+      scheduleSettle(root, 0);
     };
     scrollHost.addEventListener("scroll", onScroll, { passive: true });
     // A part of the list that scrolls by itself (a tree in a card) moves its items too.

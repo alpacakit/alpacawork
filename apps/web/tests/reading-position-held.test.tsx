@@ -888,3 +888,27 @@ test("mid-body outer-scroll handoff anchors to the visible paragraph across live
   expect(scroll.top).toBe(820);
   view.unmount();
 });
+
+/** A card on a ground of its own, its people above its checks. */
+function CardColumn() {
+  const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+  useReaderReportPosition(content, "T1", placing, rebase);
+  return <div ref={content} data-reader-content><ul data-report-feed>
+    <li data-working-row data-motion-key="working" data-top="100" data-height="200"><div data-motion-ground>
+      <div data-top="100" data-height="40" /><div data-top="140" data-height="160" />
+    </div></li></ul></div>;
+}
+
+test("a card reaching over the top is held by its part in view, so one above that shrinks moves nothing read", () => {
+  stubLayout();
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) { return Number(this.dataset.top ?? 0); });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return Number(this.dataset.height ?? 0); });
+  const { container } = render(<CardColumn />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const [people, checks] = area.querySelector("[data-motion-ground]")!.children as unknown as HTMLElement[];
+  // Read from 150px: the people are above the view and give up 20px of their height.
+  expect(heldReport(area)?.row).toBe(checks);
+  people!.dataset.height = "20";
+  checks!.dataset.top = "120";
+  expect(heldReport(area)).toMatchObject({ shift: -20, scrollTop: 130 });
+});
