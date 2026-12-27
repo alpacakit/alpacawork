@@ -110,27 +110,26 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
     const names = new Set(lines.flatMap(line => [line.text, line.subject]).filter(Boolean));
     const name = [history(destination.label), ...names].join(" · ");
     link = <OpenTarget label={label} name={name} onOpen={() => { makeRoomForTarget(); destination.open(); }} />;
-    if ((compact && short !== text) || lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} compact={compact && short !== text} />;
+    const abbreviated = compact && short !== text;
+    if (abbreviated || lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} compact={abbreviated} />;
   } else {
     mark = toldSlip(slip) ? <Plane live={live} /> : <Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} />;
     text = t(`coordinatorCard.handoff.${slip.did}`, { task: slip.task });
     short = text;
     link = <OpenTask task={slip.task} label={label} onOpen={() => followTask(slip.task)} />;
-    if (slip.words) body = <div className="grid gap-1.5">
-      {slip.words && <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />}
-    </div>;
+    if (slip.words) body = <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />;
   }
   const say = <>{mark}<span className="relative min-w-0 flex-1 overflow-x-clip">
     <span ref={measure} className={cn("block w-max cap-box", compact && "invisible absolute")}>{text}</span>
-    {compact && <span className="block cap-box text-micro tracking-tight text-pretty">{short}</span>}
+    {compact && <span className="block cap-box text-micro text-pretty">{short}</span>}
   </span></>;
   return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {body
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1", REACH, "group/row hover:text-ink")}>
+        className={cn(SLIP, "min-w-0 text-muted narrow:gap-0.5 narrow:px-1", REACH, "group/row hover:text-ink")}>
         {say}<span className="ms-auto flex-none"><DisclosureChevron open={open} /></span></button>
-      : <span className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1")}>{say}</span>}
+      : <span className={cn(SLIP, "min-w-0 text-muted narrow:gap-0.5 narrow:px-1")}>{say}</span>}
     {link}
     {warning && <span className="col-span-full mt-1 text-xs text-warn">{warning}</span>}
     {body && <DisclosureBody open={open} className="col-span-full min-w-0">
