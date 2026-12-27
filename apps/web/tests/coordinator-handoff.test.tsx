@@ -77,10 +77,10 @@ test("joined edits retain each recorded summary in revision order beside a singl
   const setting = (added: number) => ({ kind: "setting", area: "exclusions", project: null,
     summary: { kind: "exclusions", added, removed: 0 } } as const);
   const schedule = { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" };
-  const head = turn("head", { writes: [], refused: [], automations: [{ ...edit, revision: 2, request: "Review" }], changes: [setting(1)] });
+  const head = turn("head", { writes: [], refused: [], automations: [{ ...edit, revision: 2, schedule: { ...schedule, cron: "0 10 * * 1-5" } }], changes: [setting(1)] });
   const joined = turn("joined", { writes: [], refused: [], automations: [{ ...edit, revision: 1, schedule }], changes: [setting(2)] }, "joined");
   expect(handoffs([head, joined], new Map([["head", [joined]]])).get("head")?.slips).toMatchObject([
-    { changes: [{ schedule }, { request: "Review" }] },
+    { changes: [{ schedule }, { schedule: { ...schedule, cron: "0 10 * * 1-5" } }] },
     { changes: [setting(1), setting(2)] },
   ]);
 });

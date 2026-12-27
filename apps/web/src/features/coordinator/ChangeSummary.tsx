@@ -41,10 +41,9 @@ function Summary({ line: { change, subject } }: { line: ChangeLine }) {
   const compare = (before: ReactNode, after: ReactNode) =>
     rows.push([automation("field.from"), before], [automation("field.to"), after]);
   if (change.kind === "automation") {
-    const { name, schedule, request } = change;
+    const { name, schedule } = change;
     if (name) rows.push([history("field.name"), name]);
     if (schedule) rows.push([t("coordinatorCard.handoff.schedule"), scheduleText(automation, schedule.cron, schedule.timezone)]);
-    if (request) rows.push([t("reader:reportFeed.row.kind.request"), request]);
     return <Fields rows={rows} />;
   }
 

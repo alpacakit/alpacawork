@@ -102,7 +102,7 @@ function showReceipts(turns: CoordinatorTurn[]) {
 test("only a change with details unfolds and a mismatched selection stays visible", () => {
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
     writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, kind: "created", badgeMatch: "mismatch",
-      request: "Summarize yesterday.", schedule: { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" } }],
+      schedule: { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" } }],
     changes: [{ kind: "setting", project: null, area: "notifications" }],
   } })];
   try {
@@ -114,7 +114,6 @@ test("only a change with details unfolds and a mismatched selection stays visibl
     fireEvent.click(expand);
     expect(slips.textContent).toContain("Signal");
     expect(slips.textContent).toContain("9:00");
-    expect(slips.textContent).toContain("Summarize yesterday.");
     fireEvent.click(within(slips).getByRole("button", { name: new RegExp(i18n.t("ui:coordinatorCard.handoff.openSettings")) }));
     expect(openSettingsAddress()).toBe("notifications");
   } finally {

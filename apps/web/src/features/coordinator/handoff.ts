@@ -12,7 +12,7 @@ type TaskSlip = { task: string; handed: true; did: "request" | "answer" | "creat
 /** Whether the Task was told something, rather than only created or changed. */
 export const toldSlip = (slip: TaskSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
 type Automation = CoordinatorResult["automations"][number];
-export type SlipChange = CoordinatorChange | (Pick<Automation, "name" | "deleted" | "revision" | "schedule" | "request"> & {
+export type SlipChange = CoordinatorChange | (Pick<Automation, "name" | "deleted" | "revision" | "schedule"> & {
   kind: "automation"; id: string; action: Automation["kind"]; mismatch?: string;
 });
 type ChangeGroup = { handed: true; changes: [SlipChange, ...SlipChange[]] };
@@ -103,7 +103,7 @@ function summarize(changes: ChangeGroup["changes"]): ChangeGroup["changes"] {
 }
 
 export function hasSnapshot(change: SlipChange): boolean {
-  return change.kind === "automation" ? !!(change.schedule || change.request) : !!change.summary;
+  return change.kind === "automation" ? !!change.schedule : !!change.summary;
 }
 
 function sameOperation(a: SlipChange, b: SlipChange): boolean {
