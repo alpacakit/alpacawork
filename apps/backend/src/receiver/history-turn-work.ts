@@ -117,9 +117,7 @@ type Stopped = Extract<TurnInterruption, { kind: 'stopped' }>;
 
 function stoppingParty(index: HistoryTurnRecords, actor: TaskActor | undefined): Stopped['by'] {
   if (!actor) return null;
-  if (actor.kind === 'human') return 'you';
-  if (actor.kind === 'main') return 'coordinator';
-  if (actor.kind === 'automation') return 'other';
+  if (actor.kind !== 'placement') return OUTSIDE_SEAT[actor.kind];
   const placement = index.placements.get(actor.placementId);
   if (!placement) return index.records.placementOwner(actor.placementId) ? 'other' : null;
   if (placement.taskId === index.home) return placement.responsible ? 'self' : 'member';

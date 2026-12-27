@@ -81,7 +81,7 @@ export function flowProjection(told: TurnWork, records: readonly HistoryRow[] = 
         const request = latest.get(seat.key);
         return request ? { ...seat, aim: request.words } : seat;
       })
-      .sort((a, b) => seatOrder(a, b)) };
+      .sort(seatOrder) };
   const endings = new Set(projected.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
   const visible = records.filter(({ report }) => report.kind !== "run_end" || report.author?.kind !== "member" || !endings.has(report.key));
   const rows = workRows(workItems(projected, visible), projected);

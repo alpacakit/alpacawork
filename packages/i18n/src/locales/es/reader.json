@@ -856,6 +856,7 @@
       "launch": "No se pudo iniciar el agente",
       "replaced": "se cambió al responsable",
       "stopped": {
+        "automation": "Lo detuvo una automatización",
         "child": "Lo detuvo el responsable de la subtarea",
         "coordinator": "Lo detuvo el coordinador",
         "member": "Lo detuvo un miembro",
@@ -863,7 +864,7 @@
         "parent": "Lo detuvo el responsable de la tarea superior",
         "self": "Lo detuvo el responsable de esta tarea",
         "unknown": "Se detuvo a mitad",
-        "you": "Lo detuviste tú"
+        "user": "Lo detuviste tú"
       },
       "stoppedBeforeStart": "Se detuvo antes de empezar",
       "timeout": "Se detuvo al alcanzar el límite de tiempo de ejecución",
