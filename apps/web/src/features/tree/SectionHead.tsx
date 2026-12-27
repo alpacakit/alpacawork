@@ -25,7 +25,7 @@ export function DisclosureLabel({
   truncate?: boolean;
 }) {
   return (
-    <span className={cn("flex max-w-full min-w-0 items-baseline", quiet ? "gap-1" : "gap-1.5")}>
+    <span data-disclosure-title className={cn("flex max-w-full min-w-0 items-baseline", quiet ? "gap-1" : "gap-1.5")}>
       {/* The square hangs in the lead column in front of the name, which starts where the rows' words do. */}
       {mark && (
         <TextMark className="-me-1.5 w-0">

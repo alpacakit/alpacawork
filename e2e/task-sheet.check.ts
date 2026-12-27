@@ -1,6 +1,7 @@
 import { projectRows } from './fixture/list-rows.ts';
-import type { Locator, Page } from "@playwright/test";
-import { expect, open, settleMotion, test, touch, openAbout, openReference } from "./fixtures.ts";
+import { runningRunsTest } from './fixture/running-runs.ts';
+import type { Browser, Locator, Page } from "@playwright/test";
+import { expect, open, settleMotion, test, touch, openAbout, openReference, writeCoordinator } from "./fixtures.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => projectRows(root, ['T111', 'T113', 'T114'])); } });
@@ -156,12 +157,36 @@ test("a line added to History in the sheet restyles what is near it, not the who
   const feed = reader(page).locator("[data-report-feed]");
   await expect(feed).toBeVisible(); await settleMotion(page);
   const elements = await page.evaluate(() => document.querySelectorAll("*").length);
-  await browser.startTracing(page, { categories: ["devtools.timeline"] });
-  await feed.evaluate((element) => {
+  const restyled = await restyledBy(browser, page, () => feed.evaluate((element) => {
     const line = document.createElement("p"); line.textContent = "A line that just arrived.";
     element.append(line); getComputedStyle(line).color;
-  });
-  const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
-  const restyled = events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
+  }));
   expect(restyled).toBeLessThan(elements / 4);
 });
+
+// The same for the first letter of a message, as a phone meets it: its keyboard up, and work going in the list behind.
+runningRunsTest("the first letter typed over an open task restyles the input, not the whole page", async ({ page, runtime, scene, browser }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
+  await expect(page.locator("[data-inbox-doing-toggle]")).toBeAttached();
+  await expect(page.locator("li[data-working-row]")).toBeVisible();
+  await writeCoordinator(page);
+  await page.setViewportSize({ width: 390, height: 466 });
+  await expect(page.locator(":root")).toHaveAttribute("data-keyboard-up");
+  await settleMotion(page, page.locator("body"), true);
+  const elements = await page.evaluate(() => document.querySelectorAll("*").length);
+  const restyled = await restyledBy(browser, page, async () => {
+    await page.keyboard.type("a");
+    await expect(page.locator("[data-one-input]")).toHaveText("a"); await settleMotion(page, page.locator("body"), true);
+  });
+  // Summed over the letter's several updates, well under the page once.
+  expect(restyled).toBeLessThan(elements * 3 / 4);
+});
+
+/** How many elements the page works the styles of out again for `change`, summed over every time it does. */
+async function restyledBy(browser: Browser, page: Page, change: () => Promise<void>) {
+  await browser.startTracing(page, { categories: ["devtools.timeline"] });
+  await change();
+  const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+  return events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
+}
