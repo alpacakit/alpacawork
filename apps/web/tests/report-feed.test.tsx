@@ -1831,3 +1831,31 @@ test("a request carrying reference data folds its input command for both externa
   expect(quotedRow.querySelector("[data-handed-input]")).toBeNull();
   expect(quotedRow.textContent).toContain("alpacawork automation input --task T1");
 });
+
+test("a History is first drawn as tight as the one measured last, so its rows are not styled again once it has a width", () => {
+  let measured = (_width: number) => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly changed: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (target.hasAttribute("data-report-feed")) measured = width => this.changed([{ target, contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  });
+  const tight = () => document.querySelector("[data-report-feed]")!.hasAttribute("data-feed-tight");
+  const data = screenData(tree({ tasks: [dto()] }));
+  const open = () => render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const wide = open();
+  measured(900);
+  expect(tight()).toBe(false);
+  // Its reader hidden: no width to learn from.
+  measured(0);
+  wide.unmount();
+  const next = open();
+  expect(tight()).toBe(false);
+  measured(400);
+  expect(tight()).toBe(true);
+  next.unmount();
+  open();
+  expect(tight()).toBe(true);
+});

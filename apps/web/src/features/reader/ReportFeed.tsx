@@ -570,10 +570,19 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const arriving = useRef<HTMLDivElement>(null);
   // Whether the column is too narrow for a row to say two ends' agents (PartyTag) is said once, on the feed
   // (data-feed-tight), from its one width: a query of the column's width by each row made every scroll's style slower.
+  // It is first drawn as the last feed measured: corrected after the first layout, every row's style is worked out twice.
+  // Only the observer changes it from there, so the attribute keeps the value it was mounted with in React's eyes.
+  const [tightAtMount] = useState(() => lastFeedTight);
   useLayoutEffect(() => {
     const feed = arriving.current;
     if (!feed) return;
-    const resized = new ResizeObserver(([entry]) => feed.toggleAttribute("data-feed-tight", entry!.contentRect.width < TIGHT_FEED));
+    const resized = new ResizeObserver(([entry]) => {
+      const { width } = entry!.contentRect;
+      const tight = width < TIGHT_FEED;
+      feed.toggleAttribute("data-feed-tight", tight);
+      // A feed with no box (its reader hidden) says nothing of the width the next one opens at.
+      if (width > 0) lastFeedTight = tight;
+    });
     resized.observe(feed);
     return () => resized.disconnect();
   }, []);
@@ -935,7 +944,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
-  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={pages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
@@ -1890,6 +1899,8 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
 
 /** The feed's width (px) under which a row that names two ends says neither's agent: both at their longest need this much. */
 const TIGHT_FEED = 640;
+/** Whether the feed measured last was tight: what the next one is first drawn as, before it has a width of its own. */
+let lastFeedTight = true;
 /** Each kind of party's one look (styles/reader.css gives its colour): people round, a member a ring, Tasks square, each with its own mark. */
 const PARTY_MARK = { you: "human", coordinator: "chat", automation: "automation", member: "member", self: "thisTask", parent: "parentTask", child: "childTask", other: "otherTask" } as const satisfies Record<NameEnd["party"], IconName>;
 const PERSON = new Set<NameEnd["party"]>(["you", "coordinator", "automation", "member"]);
