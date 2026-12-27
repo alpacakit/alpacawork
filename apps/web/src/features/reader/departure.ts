@@ -54,15 +54,17 @@ function poseOf(card: HTMLElement) {
 }
 
 /**
- * How a card let go by a finger leaves, from the moment it is let go: on off the screen the way it was carried where it
- * spans it (`away`), else fading where it was let go, beside other panes and with reduced motion.
+ * How an answered card leaves. Where it spans the screen it goes off it (`away`), however it was answered: on the way a
+ * finger carried it, else the way a swipe with the same answer goes (Hold to the left, the others to the right). Let go
+ * (`thrown`), it keeps the finger's pace; pressed, it starts from rest. Beside other panes and with reduced motion it
+ * fades where it is.
  */
-function goingOff(answer: Answer, { carried, width, box }: ReturnType<typeof poseOf>) {
+function goingOff(answer: Answer, { carried, width, box }: ReturnType<typeof poseOf>, thrown: boolean) {
   const reduced = reducedMotion(), left = (carried || (answer === "hold" ? -1 : 1)) < 0;
   if (reduced || width < innerWidth - 1)
     return { away: false, frames: [{ opacity: 0 }], time: duration(reduced ? "fast" : "fling"), curve: easing("in-out") };
   const to = left ? -(box.left + width + AWAY_PAST) : innerWidth - box.left + AWAY_PAST;
-  return { away: true, frames: [{ transform: `translateX(${carried}px)` }, { transform: `translateX(${to}px)` }], time: duration("fling"), curve: "linear" };
+  return { away: true, frames: [{ transform: `translateX(${carried}px)` }, { transform: `translateX(${to}px)` }], time: duration(thrown ? "fling" : "slow"), curve: thrown ? "linear" : easing("in-out") };
 }
 
 /** The card a finger has let go of, on its way while what answers it waits for that to be drawn. */
@@ -94,7 +96,7 @@ function timeFromNextFrame(animations: Animation[], wanted: () => boolean) {
  * was not answered after all, saying how far it has gone (null: its departure has taken it over).
  */
 export function setOff(card: HTMLElement, answer: Answer, veil: HTMLElement | null, sheet: HTMLElement | null) {
-  const pose = poseOf(card), off = goingOff(answer, pose);
+  const pose = poseOf(card), off = goingOff(answer, pose, true);
   const timing: KeyframeAnimationOptions = { duration: off.time, easing: off.curve, fill: "forwards" };
   const running = [card, veil].flatMap(each => each ? [each.animate(off.frames, timing)] : []);
   if (sheet) running.push(sheet.animate([{ transform: behindTransform(Math.min(1, Math.abs(pose.carried) / pose.width)) },
@@ -115,11 +117,11 @@ export function setOff(card: HTMLElement, answer: Answer, veil: HTMLElement | nu
  * the middle, over a card out of focus (next-card.tsx); then it goes, and only then the next card rises from behind, so
  * its coming is what there is to look at. The real reader draws the next card unseen (`conceal`) once the first frame is
  * up (afterFirstFrame), so nothing waits on delivery, and the card does not wait on the next one to leave.
- * A card let go by a finger (`letGo`: departureRelease) that spans the screen goes on off it itself, and the reader turns to
- * the next card once it is gone: nothing the size of the screen is made at that moment. A phone whose graphics memory
+ * A card that spans the screen goes off it itself (goingOff), pressed or let go by a finger (`letGo`: departureRelease)
+ * alike, and the reader turns to the next card once it is gone: nothing the size of the screen is made at that moment. A phone whose graphics memory
  * runs out shows a frame without what is new, so the answered card is never put back in the middle under something that
- * has yet to be drawn. Any other card leaves as a copy: a pressed answer's stays under its stamp and fades with it, one
- * let go beside panes fades where it was let go. With reduced motion the stamp is whole at once, held to be read, and goes,
+ * has yet to be drawn. Beside other panes it leaves as a copy: a pressed answer's stays under its stamp and fades with it, one
+ * let go fades where it was let go. With reduced motion the stamp is whole at once, held to be read, and goes,
  * and nothing moves. `more`: another card comes after this one.
  * All of it runs on one time line, so cutting the hold short is only moving that line on.
  * The copy and the stamp are decoration: they take no input and remove themselves. Until the next card can be seen,
@@ -136,14 +138,17 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // starting the departure.
   const pose = poseOf(card), { style, transform, carried, width, height, box } = pose;
   const reduced = reducedMotion(), paper = paperOf(card);
-  const off = letGo ? goingOff(answer, pose) : null, away = off?.away;
+  const going = goingOff(answer, pose, !!letGo), away = going.away;
+  // Pressed beside other panes, it stays under its stamp and goes with it.
+  const off = letGo || away ? going : null;
+  const standing = { opacity: style.opacity || 1, translate: style.translate || "none", scale: style.scale || "none" };
   // The overview beside it tells of the same card, so it goes over to the next one with it, not under the stamp.
   const beside = reduced ? null : [...document.querySelectorAll<HTMLElement>("[data-widget-right]")].find(each => !card.contains(each) && each.offsetWidth) ?? null;
   const besideBox = beside?.getBoundingClientRect(), besidePaper = beside && paperOf(beside);
   const fast = duration("fast"), base = duration("base"), read = duration("read"), slow = duration("slow");
   const draw = duration("stamp"), fling = duration("fling"), rise = duration("rise");
   const outCurve = easing("out"), turnCurve = easing("in-out"), landCurve = easing("pop"), riseCurve = easing("rise");
-  // A card still coming in (opened, or risen from behind, a moment ago) goes on coming in as its copy.
+  // A card still coming in (opened, or risen from behind, a moment ago) goes on coming in as it leaves.
   const coming = Math.max(0, ...(card.getAnimations?.() ?? []).map(each => Number(each.effect?.getComputedTiming().endTime ?? 0) - Number(each.currentTime ?? 0))
     .filter(Number.isFinite));
 
@@ -157,7 +162,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   // Until then the stamp's strokes are being drawn (none are left of one the finger drew whole), and a card going off the
   // screen, on its way since it was let go (`since`), is the reader itself. Only the page's own work draws the strokes, so
   // the next card waits for both.
-  const goneIn = away ? off!.time - (since === null ? 0 : performance.now() - Number(since)) : 0;
+  const goneIn = away ? going.time - (since === null ? 0 : performance.now() - Number(since)) : 0;
   const drawnBy = letGo ? Math.max(closing, goneIn) : reduced ? 0 : fast * 0.75 + draw;
   // From when what the reader shows next can be seen.
   const seen = reduced ? go + fling / 2 : up + rise / 3;
@@ -215,8 +220,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   /** What setOff has begun goes on from where it has got to, not from the start again. */
   const goOn = (animation: Animation) => { if (since !== null) animation.startTime = since; };
   const part = (name: string) => mark.querySelector(`[data-stamp-${name}]`)!;
-  if (coming > 0 && still) play(leaving, [{ opacity: leaving.style.opacity || 1, translate: leaving.style.translate || "none", scale: style.scale || "none" },
-    { opacity: 1, translate: "none", scale: "none" }], 0, coming, outCurve);
+  if (coming > 0) play(leaving, [standing, { opacity: 1, translate: "none", scale: "none" }], 0, coming, outCurve);
   // The stamp's first part is the clock of the whole: it lasts to the end.
   const clock = play(mark, [{ opacity: letGo ? 1 : 0 }, { opacity: 1 }], 0, fast, outCurve, true, end - fast);
   if (from && !reduced) {
@@ -239,7 +243,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const waits = reduced ? { translate: "none", scale: "none" } : behindPose(1), home = { translate: "0px 0px", scale: "1" };
   if (next) {
     if (!reduced) {
-      goOn(play(next.sheet, [{ transform: behindTransform(letGo ? Math.min(1, Math.abs(carried) / width) : 1) }, { transform: behindTransform(1) }], 0, fling, "linear"));
+      goOn(play(next.sheet, [{ transform: behindTransform(off ? Math.min(1, Math.abs(carried) / width) : 1) }, { transform: behindTransform(1) }], 0, going.time, "linear"));
       // The ground goes only as the card has all but covered it: sooner, what lies under the reader would show round the card.
       play(next.behind, [{ opacity: 1 }, { opacity: 0 }], up + rise * 0.6, rise * 0.4, turnCurve, false);
     }

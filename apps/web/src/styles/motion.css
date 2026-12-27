@@ -25,9 +25,10 @@
            read as another card coming and not as the same one clearing. Nothing goes across the panes beside it. Reduced motion: the stamp fades in whole over
            the card, is held for --motion-read, and fades with it. Until the next card can be seen, nothing answers it.
            Under a finger the ring closes and the glyph is drawn with the way to the line, whole exactly there, always in the
-           middle of the screen; whole, it fills. Let go, the card goes on off the screen the way it was carried over fling (with
-           panes beside it, or with reduced motion, it fades where it is); the stamp stays, now over the stand-in for the next
-           card, draws what was left, rests for fast and goes, and the next card rises over the stand-in.
+           middle of the screen; whole, it fills. Let go, it draws what was left and rests for fast.
+           A card that spans the screen goes off it, on the way a finger carried it over fling, or pressed, from rest over slow
+           ease-in-out (Hold to the left, the others to the right); the stamp stays, now over the stand-in for the next card,
+           which rises from there. With panes beside it, or with reduced motion, the card fades where it is.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.

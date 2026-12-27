@@ -215,19 +215,28 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
   card.remove();
 });
 
-test.each([['goes off a phone\'s screen itself, with no copy of it made', 390, true], ['fades as a copy where it is beside other panes', 1440, false]])('a card let go by a finger %s', (_, screen, crosses) => {
+const letGo = { drawn: 1, whole: 0 };
+test.each([
+  ['let go by a finger goes off a phone\'s screen itself, with no copy of it made', 'done', letGo, 390, 398],
+  ['pressed leaves a phone\'s screen the way a swipe takes it', 'send', undefined, 390, 398],
+  ['put on hold by a press leaves to the left, as its swipe does', 'hold', undefined, 390, -398],
+  ['let go beside other panes fades as a copy where it is', 'done', letGo, 1440, null],
+  ['pressed beside other panes fades as a copy where it is', 'done', undefined, 1440, null],
+] as const)('a card %s', (_, answer, release, screen, to) => {
   vi.stubGlobal('innerWidth', screen);
   const card = document.createElement('aside'); card.dataset.readerMode = 'pane'; card.style.width = '390px';
+  card.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 0 }) as DOMRect;
   document.body.append(card);
   onTestFinished(() => { card.remove(); vi.unstubAllGlobals(); });
-  const crossing: Element[] = [];
+  const crossing: [Element, unknown][] = [];
   vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
-    if ((frames as Keyframe[]).some(frame => String(frame.transform).startsWith('translateX'))) crossing.push(this);
+    const last = (frames as Keyframe[]).at(-1)!.transform;
+    if (String(last).startsWith('translateX')) crossing.push([this, last]);
     return { startTime: null, finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} } as unknown as Animation;
   });
-  flyAway('done', 'Done', true, { drawn: 1, whole: 0 });
-  expect(!document.querySelector('[data-flying-card]')).toBe(crosses);
-  expect(crossing).toEqual(crosses ? [card] : []);
+  flyAway(answer, 'Answered', true, release);
+  expect(!document.querySelector('[data-flying-card]')).toBe(to !== null);
+  expect(crossing).toEqual(to === null ? [] : [[card, `translateX(${to}px)`]]);
 });
 
 test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card come only once its stamp has rested and that card is drawn', async (_, letGo) => {

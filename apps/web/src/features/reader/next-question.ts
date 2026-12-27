@@ -20,7 +20,7 @@ import { cancelWorkAfterSend } from "./work-after-send";
 
 /**
  * The one way the reader moves on after a question. When the reader answers the task it shows and the
- * operation is saved locally (a send from the input, or Done or Stop from the state report), that card is stamped and flies off,
+ * operation is saved locally (a send from the input, or Done, Hold or Stop from the state report), that card is stamped and leaves,
  * and the reader goes on to the next question waiting on it (a list row's R on the task the reader shows opens its form on
  * that card). An answer given anywhere else (another tab, a list row's keys on another task, a list card) leaves the reader where it is, and a task that stops waiting by itself does not move it either.
  */
@@ -36,8 +36,8 @@ export const ReaderCardContext = createContext<ReaderCard | null>(null);
 export const useReaderCard = () => useContext(ReaderCardContext);
 
 /**
- * What the operation intends: it names the stamp (Send, Done, Stop) and the way the card leaves (a send and
- * Done to the right, Stop down). A send is one kind whether it answers a question or instructs on a review.
+ * What the operation intends: it names the stamp (Send, Done, Hold, Stop) and the way the card leaves
+ * (departure.ts, goingOff). A send is one kind whether it answers a question or instructs on a review.
  */
 export type Answer = NonNullable<ReaderSubmission['answer']>;
 /** Local admission, separate from whether a server has confirmed the operation. */
