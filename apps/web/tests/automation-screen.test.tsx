@@ -1174,6 +1174,18 @@ test("deleting an automation can be confirmed with a blank reason", async () => 
   }));
 });
 
+test("the delete button of a built-in automation says why it cannot be deleted instead of asking", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([automation({ id: "A31", name: "Comes along", builtin: "weekly-skill" })]));
+  opened("A31");
+  windowOn(data, "A31");
+  const button = document.querySelector<HTMLElement>("[data-automation-delete]")!;
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(button);
+  expect(document.querySelector("[data-automation-delete-confirm]")).toBeNull();
+  expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toBe(button.getAttribute("aria-description"));
+});
+
 test("a result listed in the automations tab opens itself: its run over the history, the report in full first, and reads it", async () => {
   const data = screenData();
   const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", unread: 2,

@@ -31,7 +31,7 @@
     "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the current version keeps running until you review the new one.",
     "globalLabel": "Review new versions of automations before switching",
     "help": {
-      "auto": "Switches as soon as a new version is created. A version that cannot run yet (its destination is not set, for example) or is already waiting for your review waits until you switch.",
+      "auto": "Switches as soon as a new version is created. A version that cannot run yet (for example, its destination is not set) or is already waiting for your review stays on hold until you switch.",
       "inherit": "Follows the project or global setting.",
       "label": "About \"Switching to new versions\"",
       "lead": "What happens when an AI edit or an alpacawork update creates a new version.",

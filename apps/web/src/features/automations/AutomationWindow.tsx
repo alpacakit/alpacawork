@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
+import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
@@ -299,8 +300,9 @@ function DeleteSection({ automation, onDeleted }: { automation: Automation; onDe
     else closeReaderStep();
   } });
   return <section data-automation-delete-section className={SECTION}>
-    <Button type="button" variant="outline" className="text-error" data-automation-delete disabled={writeDisabled}
-      onClick={() => { remove.reset(); setAsking(true); }}>{t("deleteDialog.section")}</Button>
+    <BlockedButton type="button" variant="outline" className="text-error" data-automation-delete disabled={writeDisabled}
+      align="start" blocked={automation.builtin ? t("translation:problem.reason.automation_builtin_delete") : undefined}
+      onClick={() => { remove.reset(); setAsking(true); }}>{t("deleteDialog.section")}</BlockedButton>
     {asking && <DeleteAutomationDialog automation={automation} onOpenChange={setAsking} onDelete={confirm} pending={remove.isPending} failure={remove.error} />}
   </section>;
 }
@@ -612,7 +614,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
     </Section>
     <EditApprovalSection automation={automation} />
     <ProgramSpecs docs={docs} />
-    {!automation.builtin && <DeleteSection automation={automation} onDeleted={onDeleted} />}
+    <DeleteSection automation={automation} onDeleted={onDeleted} />
   </div>;
 }
 
