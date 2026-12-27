@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema, settlesResult } from '@alpacawork/raw/reasons';
+import type { TaskActor } from '@alpacawork/raw/task-log-schema';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
 import { runErrorCauseSchema } from './run-failure.js';
@@ -65,8 +66,12 @@ export const taskTurnIndexSchema = z.strictObject({
 export type TaskTurnIndex = z.infer<typeof taskTurnIndexSchema>;
 
 const seatKey = z.string().min(1);
-/** A turn's lines: who asked, the Task's own owner and members, and each direct child as one (its members' work counted on it). */
-export const turnSeatRoleSchema = z.enum(['user', 'coordinator', 'parent', 'owner', 'member', 'child']);
+/** A turn's lines, in the order they stand: who asked, the Task's own owner and members, and each direct child as one (its members' work counted on it). */
+export const turnSeatRoleSchema = z.enum(['user', 'coordinator', 'automation', 'parent', 'owner', 'member', 'child']);
+/** Whoever acts from outside every Task's agents, by the kind its records name, and the line it stands on. What it asks of a Task is an ask. */
+export const OUTSIDE_SEAT = { human: 'user', main: 'coordinator', automation: 'automation' } as const satisfies
+  Record<Exclude<TaskActor['kind'], 'placement'>, TurnSeatRole>;
+export const isOutside = (kind: string | undefined): kind is keyof typeof OUTSIDE_SEAT => kind !== undefined && Object.hasOwn(OUTSIDE_SEAT, kind);
 const uses = { skills: z.array(z.string()), mcp: z.array(z.object({ name: z.string(), calls: count }).strict()) };
 /** One line of the work: the agents of one role, Task, model and effort; or who asked (no model, no Runs). */
 export const turnSeatSchema = z.object({

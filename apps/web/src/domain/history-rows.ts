@@ -6,7 +6,7 @@ import { firstReportLine } from './report-labels';
 import { readAnswerLabels } from './questions';
 
 /** Who a row names, in the words of the open Task: one of its six parties, or a member of the open Task by its agent. */
-export type NameEnd = { party: Party | 'member'; taskId?: string; title?: string; agent?: string; /** The configured agent that ran `agent`, whose mark it wears. */ by?: string };
+export type NameEnd = { party: Party | 'member'; automationId?: string; taskId?: string; title?: string; agent?: string; /** The configured agent that ran `agent`, whose mark it wears. */ by?: string };
 /**
  * `own`: a record of that end alone. Otherwise the two ends a record was between, as every row draws them: the one it
  * came from on the left, the one it went to on the right, with the arrow between them pointing right.
@@ -38,7 +38,7 @@ const sameEnd = (a: FlowEnd, b: FlowEnd) => a.party === b.party && a.taskId === 
 const nameEnd = (end: FlowEnd, agent = recordedAgent(end)): NameEnd => {
   const said = agent ? { agent: agent.label, by: agent.agent } : {};
   return end.party === 'self' ? end.role === 'member' ? { party: 'member', ...said } : { party: 'self', ...said }
-    : { party: end.party, ...(end.taskId === undefined ? {} : { taskId: end.taskId }), ...(end.title === undefined ? {} : { title: end.title }), ...said };
+    : { party: end.party, ...(end.automationId === undefined ? {} : { automationId: end.automationId }), ...(end.taskId === undefined ? {} : { taskId: end.taskId }), ...(end.title === undefined ? {} : { title: end.title }), ...said };
 };
 
 /**
@@ -75,7 +75,7 @@ export function namesUnmetRecipient({ flow: { to }, report }: Pick<HistoryRow, '
 /** Who a record is from and to, as a row says it: the party, its Task, and a member or the responsible by its agent. */
 function sameWordEnd(a: FlowEnd | null, b: FlowEnd | null): boolean {
   if (!a || !b) return !a && !b;
-  return a.party === b.party && (a.taskId ?? '') === (b.taskId ?? '') && (a.role ?? '') === (b.role ?? '')
+  return a.party === b.party && a.automationId === b.automationId && (a.taskId ?? '') === (b.taskId ?? '') && (a.role ?? '') === (b.role ?? '')
     && (a.profileKey ?? '') === (b.profileKey ?? '') && (a.modelId ?? null) === (b.modelId ?? null) && (a.effort ?? null) === (b.effort ?? null);
 }
 /** Two rows say the same words: the same kind from and to the same people, about the same Task, in the same words. */

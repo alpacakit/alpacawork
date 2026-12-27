@@ -994,7 +994,7 @@ function collectChosenKept(plan: FeedLayout, chosen: ReadonlyMap<string, boolean
  * light as those two colours in either theme, so the three read as one family and none is heavier than the others (the
  * ink was near black on a light ground); the record that finished the Task its check's green.
  */
-const TINT = { you: "[--party:var(--party-you)]", coordinator: "[--party:var(--party-coordinator)]", self: "[--party:var(--muted)]", member: "[--party:var(--muted)]",
+const TINT = { you: "[--party:var(--party-you)]", coordinator: "[--party:var(--party-coordinator)]", automation: "[--party:var(--muted)]", self: "[--party:var(--muted)]", member: "[--party:var(--muted)]",
   child: "[--party:var(--muted)]", parent: "[--party:var(--muted)]", other: "[--party:var(--muted)]", done: "[--party:var(--done)]", live: "[--party:var(--working)]" } as const;
 type Tint = keyof typeof TINT;
 const tintOf = (row: HistoryRow): Tint => row.report.finish ? "done" : row.flow.from.role === "member" ? "member" : row.flow.from.party;
@@ -1864,7 +1864,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   after?: ReactNode;
 }) {
   const { reader: t } = useFeedWords(), names = useContext(AgentNames);
-  const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.taskId, end.agent && modelLabel(end.agent, names).full, end.title].filter(Boolean).join(" ");
+  const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.automationId ?? end.taskId, end.agent && modelLabel(end.agent, names).full, end.title].filter(Boolean).join(" ");
   const said = "own" in name ? t("reportFeed.row.own", { who: words(name.own) })
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
@@ -1891,8 +1891,8 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
 /** The feed's width (px) under which a row that names two ends says neither's agent: both at their longest need this much. */
 const TIGHT_FEED = 640;
 /** Each kind of party's one look (styles/reader.css gives its colour): people round, a member a ring, Tasks square, each with its own mark. */
-const PARTY_MARK = { you: "human", coordinator: "chat", member: "member", self: "thisTask", parent: "parentTask", child: "childTask", other: "otherTask" } as const satisfies Record<NameEnd["party"], IconName>;
-const PERSON = new Set<NameEnd["party"]>(["you", "coordinator", "member"]);
+const PARTY_MARK = { you: "human", coordinator: "chat", automation: "automation", member: "member", self: "thisTask", parent: "parentTask", child: "childTask", other: "otherTask" } as const satisfies Record<NameEnd["party"], IconName>;
+const PERSON = new Set<NameEnd["party"]>(["you", "coordinator", "automation", "member"]);
 
 /** A party's mark before its words, centred on their capitals (TextMark): every tag of who, and a working child's line. */
 function PartyMark({ party }: { party: NameEnd["party"] }) {
@@ -1902,7 +1902,7 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
 /**
  * One end of a row as a tag, the same on a closed row and an open one: its kind's mark, who it is, then the agent its
  * Run ran (opus(high)) wherever its record or its Task's people say one (you have none). The parent is its one word
- * (there is one), a child or any other Task its ID (a Task has many children, and rows from several stand together), a
+ * (there is one), an automation its word and ID, a child or any other Task its ID (a Task has many children, and rows from several stand together), a
  * person their word, and the Coordinator and the open Task their role, as the work details name them. Where the line
  * is too short for all of it, only the agent's words give way, its name and effort cut together at their end
  * (AgentLabel). Who it is is cut at the line's end only where the agent has nothing left to give (RowName). In a tight
@@ -1915,7 +1915,7 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
   const agent = end.agent && modelLabel(end.agent, agentNames);
   const kin = end.party === "parent";
   const task = !PERSON.has(end.party) && end.party !== "self";
-  const id = task && !kin ? end.taskId : null;
+  const id = task && !kin ? end.taskId : end.automationId;
   // The Coordinator and the owner are their role; a member with an agent is that agent (its mark says it is a member).
   const role = end.party === "coordinator" || end.party === "self";
   const word = kin ? t(`reportFeed.row.party.${end.party}`) : role || (!end.agent && PERSON.has(end.party)) ? t(`reportFeed.row.tag.${end.party}`) : null;

@@ -478,6 +478,7 @@
       "openTask": "Open \"{{task}}\"",
       "own": "{{who}}:",
       "party": {
+        "automation": "Automation",
         "child": "Subtask",
         "coordinator": "Coordinator",
         "member": "Member",
@@ -488,6 +489,7 @@
       },
       "sameTitle": "Same title as above, different content",
       "tag": {
+        "automation": "Automation",
         "child": "Subtask",
         "coordinator": "Coordinator",
         "member": "Member",

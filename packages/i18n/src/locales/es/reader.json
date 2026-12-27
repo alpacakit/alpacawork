@@ -498,6 +498,7 @@
       "openTask": "Abrir «{{task}}»",
       "own": "{{who}}:",
       "party": {
+        "automation": "Automatización",
         "child": "Subtarea",
         "coordinator": "Coordinador",
         "member": "Miembro",
@@ -508,6 +509,7 @@
       },
       "sameTitle": "Mismo título que arriba, contenido distinto",
       "tag": {
+        "automation": "Automatización",
         "child": "Subtarea",
         "coordinator": "Coordinador",
         "member": "Miembro",

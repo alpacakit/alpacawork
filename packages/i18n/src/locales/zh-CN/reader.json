@@ -459,6 +459,7 @@
       "openTask": "打开“{{task}}”",
       "own": "{{who}}：",
       "party": {
+        "automation": "自动化",
         "child": "子任务",
         "coordinator": "协调员",
         "member": "成员",
@@ -469,6 +470,7 @@
       },
       "sameTitle": "标题与上一条相同，内容不同",
       "tag": {
+        "automation": "自动化",
         "child": "子任务",
         "coordinator": "协调员",
         "member": "成员",

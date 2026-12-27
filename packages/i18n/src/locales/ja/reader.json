@@ -459,6 +459,7 @@
       "openTask": "「{{task}}」を開く",
       "own": "{{who}}の",
       "party": {
+        "automation": "自動化",
         "child": "子タスク",
         "coordinator": "コーディネーター",
         "member": "作業者",
@@ -469,6 +470,7 @@
       },
       "sameTitle": "上と同じタイトルですが、内容は異なります",
       "tag": {
+        "automation": "自動化",
         "child": "子タスク",
         "coordinator": "コーディネーター",
         "member": "作業者",

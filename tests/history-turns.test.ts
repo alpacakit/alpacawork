@@ -68,7 +68,10 @@ test('History groups linked instructions, keeps actionable records in view and o
     parent: { key: 'answer', part: 'ask' }, 'child-job': { key: 'answer', part: 'told' }, note: { key: 'answer', part: 'work' },
   });
   assert.equal(turns.boundaries.at(-1)?.result, null);
-  assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
+  for (const author of [{ kind: 'parent', taskId: 'T1', profileKey: 'fake' }, { kind: 'automation', automationId: 'A1', revision: 1, runNumber: 1 }] as const) {
+    const asked = event('asked', 1, 'request', { author, recipient: { role: 'owner', profileKey: 'fake' } });
+    assert.deepEqual(historyTurnBoundaries([asked]).parts.get(asked), { key: 'asked', part: 'ask' }, author.kind);
+  }
 });
 
 test('the turn index pages by turn rather than by History records and addresses an unloaded report', async () => {
