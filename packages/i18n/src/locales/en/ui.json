@@ -23,9 +23,15 @@
       "tookOver": "{{agent}} took over"
     },
     "automationResult": {
-      "created": "Created <open>{{id}}</open>",
-      "edited": "Updated <open>{{id}}</open>",
-      "notBadge": " (different from the selected {{id}})"
+      "created": "Automation {{id}} created",
+      "deleted": "Automation {{id}} deleted",
+      "disabled": "Automation {{id}} disabled",
+      "edited": "Automation {{id}} updated",
+      "enabled": "Automation {{id}} enabled",
+      "hook_created": "Receiving URL created for Automation {{id}}",
+      "notBadge": " (different from the selected {{id}})",
+      "renamed": "Automation {{id}} renamed",
+      "restored": "Automation {{id}} restored"
     },
     "checkingSetup": "Checking…",
     "clear": "Clear conversation",
@@ -92,10 +98,19 @@
       "changed": "{{task}} updated",
       "created": "{{task}} created",
       "none": "No instruction to a task",
+      "openHistory": "Open history",
+      "openSettings": "Open settings",
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
       "refused": "{{task}} did not accept the instruction",
-      "resend": "send it again"
+      "resend": "send it again",
+      "open": "Open",
+      "request": "Request sent to {{task}}",
+      "answer": "Answer sent to {{task}}",
+      "target": "Target",
+      "schedule": "Schedule",
+      "count_other": "{{count}} rules",
+      "count_one": "{{count}} rule"
     },
     "height": "Card height",
     "heightHint": "Drag up or down to resize (flick up for full screen, down to close)",
@@ -175,6 +190,16 @@
     "sendTo": "Message the coordinator",
     "sentDuringWork": "Sent during work",
     "serverRefused": "the server refused it",
+    "settingResult": {
+      "ai": "AI settings changed",
+      "behavior": "Behavior settings changed",
+      "exclusions": "Change history settings changed",
+      "general": "General settings changed",
+      "notifications": "Notification settings changed",
+      "snippets": "Snippets updated",
+      "models": "Model settings changed",
+      "approval": "“{{setting}}” setting changed"
+    },
     "sheetHint": "Drag to resize\nSwipe up for full screen, down to close",
     "soon": "Sending soon",
     "speak": "Ask the coordinator by voice",
@@ -225,7 +250,14 @@
     "withdrawStarted": "It had already started, so it could not be cancelled.",
     "withdrawUnknown": "Could not confirm whether it was cancelled.",
     "workSeconds": "{{seconds}}s",
-    "you": "You"
+    "you": "You",
+    "historyResult": {
+      "created": "{{thing}} created",
+      "updated": "{{thing}} updated",
+      "removed": "{{thing}} removed",
+      "restored": "Change to {{thing}} undone",
+      "check": "{{kind}} {{id}}"
+    }
   },
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",

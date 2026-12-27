@@ -23,9 +23,15 @@
       "tookOver": "{{agent}} tomó el relevo"
     },
     "automationResult": {
-      "created": "Se creó <open>{{id}}</open>",
-      "edited": "Se actualizó <open>{{id}}</open>",
-      "notBadge": " (distinta de {{id}}, que estaba seleccionada)"
+      "created": "Automatización {{id}} creada",
+      "deleted": "Automatización {{id}} eliminada",
+      "disabled": "Automatización {{id}} desactivada",
+      "edited": "Automatización {{id}} actualizada",
+      "enabled": "Automatización {{id}} activada",
+      "hook_created": "URL de recepción de la automatización {{id}} creada",
+      "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
+      "renamed": "Automatización {{id}} renombrada",
+      "restored": "Automatización {{id}} restaurada"
     },
     "checkingSetup": "Comprobando…",
     "clear": "Borrar conversación",
@@ -95,10 +101,19 @@
       "changed": "{{task}} actualizada",
       "created": "{{task}} creada",
       "none": "Sin instrucción a una tarea",
+      "openHistory": "Abrir historial",
+      "openSettings": "Abrir configuración",
       "openTask": "Abrir tarea",
       "openTaskNamed": "Abrir tarea {{task}}",
       "refused": "{{task}} no aceptó la instrucción",
-      "resend": "envíala de nuevo"
+      "resend": "envíala de nuevo",
+      "open": "Abrir",
+      "request": "Solicitud enviada a {{task}}",
+      "answer": "Respuesta enviada a {{task}}",
+      "target": "Destino",
+      "schedule": "Horario",
+      "count_other": "{{count}} reglas",
+      "count_one": "{{count}} regla"
     },
     "height": "Altura de la tarjeta",
     "heightHint": "Arrastra hacia arriba o hacia abajo para cambiar el tamaño (desliza rápido hacia arriba para pantalla completa, hacia abajo para cerrar)",
@@ -183,6 +198,16 @@
     "sendTo": "Escribir al coordinador",
     "sentDuringWork": "Enviado durante el trabajo",
     "serverRefused": "el servidor lo rechazó",
+    "settingResult": {
+      "ai": "Configuración de IA modificada",
+      "behavior": "Configuración de comportamiento modificada",
+      "exclusions": "Configuración del historial de cambios modificada",
+      "general": "Configuración general modificada",
+      "notifications": "Configuración de notificaciones modificada",
+      "snippets": "Fragmentos actualizados",
+      "models": "Configuración de modelos modificada",
+      "approval": "Se modificó la opción «{{setting}}»"
+    },
     "sheetHint": "Arrastra para cambiar el tamaño\nDesliza hacia arriba para pantalla completa, hacia abajo para cerrar",
     "soon": "Se enviará pronto",
     "speak": "Hablar con el coordinador por voz",
@@ -234,7 +259,14 @@
     "withdrawStarted": "Ya había empezado, así que no se pudo cancelar.",
     "withdrawUnknown": "No se pudo confirmar si se canceló.",
     "workSeconds": "{{seconds}} s",
-    "you": "Tú"
+    "you": "Tú",
+    "historyResult": {
+      "created": "{{thing}} creada",
+      "updated": "{{thing}} actualizada",
+      "removed": "{{thing}} eliminada",
+      "restored": "Se deshizo el cambio en «{{thing}}»",
+      "check": "{{kind}} {{id}}"
+    }
   },
   "copied": "Copiado",
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",

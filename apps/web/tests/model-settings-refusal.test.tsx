@@ -6,6 +6,7 @@ import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
+import { scopedAnswer } from "./scoped-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, PROJECT_TASK } from "./fixtures";
 import { answer, setupForms } from "./forms-fixture";
@@ -113,6 +114,7 @@ function mockModelsApi(options: {
     const href = String(url);
     if (href.includes("/api/commands/config/get") || href.includes("/api/commands/config/inspect")) return answer(serverSettings());
     if (href.includes("/api/update/status")) return answer({ kind: "unmanaged" });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(null));
     if (href.includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", id: "00000000-0000-4000-8000-000000000000", digest: null });
     if (href.includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
     if (href.includes("/api/commands/model/rules/get")) return answer({ rows: [], history: [] });
@@ -221,6 +223,23 @@ async function openModelsTab() {
   render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit \"Default\"" })).toBeTruthy());
 }
+
+test("opening Models defers General and AI reads until their first visit and shares the environment file", async () => {
+  const fetcher = mockModelsApi({ onSet: vi.fn() });
+  const reads = () => fetcher.mock.calls.map(([url]) => new URL(String(url), location.href).pathname)
+    .filter(path => ["/api/commands/config/inspect", "/api/commands/scoped-settings/get", "/api/telemetry/status", "/api/environment-file"].includes(path));
+  await openModelsTab();
+  expect(reads()).toEqual([]);
+  const visit = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+  visit("AI");
+  await waitFor(() => expect(reads().sort()).toEqual(["/api/commands/config/inspect", "/api/environment-file"]));
+  visit("General");
+  await waitFor(() => expect(reads().sort()).toEqual([
+    "/api/commands/config/inspect", "/api/commands/scoped-settings/get", "/api/environment-file", "/api/telemetry/status",
+  ]));
+  visit("AI");
+  expect(reads()).toHaveLength(4);
+});
 
 test("work_in_use refusal keeps the deletion and its dependent edits so the user can retry", async () => {
   const bodies: Array<{ changes: Array<{ key: ModelRuleKey; content?: unknown }> }> = [];

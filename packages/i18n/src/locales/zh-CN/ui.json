@@ -23,9 +23,15 @@
       "tookOver": "{{agent}} 接手了"
     },
     "automationResult": {
-      "created": "已创建 <open>{{id}}</open>",
-      "edited": "已更新 <open>{{id}}</open>",
-      "notBadge": "（与当前选中的 {{id}} 不同）"
+      "created": "已创建自动化 {{id}}",
+      "deleted": "已删除自动化 {{id}}",
+      "disabled": "已停用自动化 {{id}}",
+      "edited": "已更新自动化 {{id}}",
+      "enabled": "已启用自动化 {{id}}",
+      "hook_created": "已创建自动化 {{id}} 的接收 URL",
+      "notBadge": "（与当前选中的 {{id}} 不同）",
+      "renamed": "已重命名自动化 {{id}}",
+      "restored": "已恢复自动化 {{id}}"
     },
     "checkingSetup": "正在检查…",
     "clear": "清空对话",
@@ -89,10 +95,18 @@
       "changed": "已更新 {{task}}",
       "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
+      "openHistory": "打开变更历史",
+      "openSettings": "打开设置",
       "openTask": "打开任务",
       "openTaskNamed": "打开任务 {{task}}",
       "refused": "{{task}} 未接受这条指示",
-      "resend": "请重新发送"
+      "resend": "请重新发送",
+      "open": "打开",
+      "request": "已向 {{task}} 发送请求",
+      "answer": "已向 {{task}} 发送回答",
+      "target": "对象",
+      "schedule": "执行时间",
+      "count_other": "{{count}} 条"
     },
     "height": "卡片高度",
     "heightHint": "上下拖动可调整高度（向上快速滑动为全屏，向下为关闭）",
@@ -167,6 +181,16 @@
     "sendTo": "给协调员发消息",
     "sentDuringWork": "工作期间发送",
     "serverRefused": "被服务器拒绝",
+    "settingResult": {
+      "ai": "已更改 AI 设置",
+      "behavior": "已更改行为设置",
+      "exclusions": "已更改变更历史设置",
+      "general": "已更改通用设置",
+      "notifications": "已更改通知设置",
+      "snippets": "已更新快捷短语",
+      "models": "已更改模型设置",
+      "approval": "已更改“{{setting}}”设置"
+    },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",
     "soon": "即将发送",
     "speak": "用语音告诉协调员",
@@ -216,7 +240,14 @@
     "withdrawStarted": "已经开始处理，无法撤回。",
     "withdrawUnknown": "无法确认是否已撤回。",
     "workSeconds": "{{seconds}} 秒",
-    "you": "你"
+    "you": "你",
+    "historyResult": {
+      "created": "已创建{{thing}}",
+      "updated": "已更新{{thing}}",
+      "removed": "已删除{{thing}}",
+      "restored": "已撤销对{{thing}}的更改",
+      "check": "{{kind}} {{id}}"
+    }
   },
   "copied": "已复制",
   "copyFailed": "无法复制。请选中显示的文本后手动复制。",

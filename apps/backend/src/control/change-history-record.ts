@@ -3,6 +3,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { changeReasonInputSchema, changeReasonSchema, policyKey, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { recordHistoryChange } from '../coordinator/changes.js';
 import { commitTitle, pullRequestReference } from '../git-references.js';
 import { isReplaced, replaceCommit, saveGitRef } from './git-refs.js';
 import { checkFieldsReader, type Scope, type CheckFields } from './check-catalog-state.js';
@@ -185,7 +186,9 @@ export function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number 
     input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null,
     input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null,
     deliverableVersion, part, run, branch, input.workCopy ?? null);
-  return Number(result.lastInsertRowid);
+  const seq = Number(result.lastInsertRowid);
+  recordHistoryChange(db, input.actor, input.kind, seq);
+  return seq;
 }
 
 export function recordPolicyHistory(db: DatabaseSync, input: {

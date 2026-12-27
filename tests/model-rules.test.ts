@@ -471,6 +471,7 @@ test('row names release on delete and restoration validates parent and live refe
   const row = { kind: 'row', project: null, work: 'W5' } as const;
   const child = { ...row, work: 'W6' };
   add([edit(child, definition('Detail', 'W5'))]);
+  assert.equal(store.connection.prepare("SELECT title FROM change_history WHERE kind='model-rule' ORDER BY seq DESC LIMIT 1").get()?.title, "Build/Detail");
   const remove = (work: string, expectedVersion: number) =>
     store.write(() => rules.delete({ work, expectedVersion, reason: 'Retire fixture row' }, humanWrite));
   assert.throws(() => remove('W5', 1), (error: any) => error.detail.children[0].work === 'W6');

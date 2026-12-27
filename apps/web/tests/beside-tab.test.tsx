@@ -1,5 +1,8 @@
+import { startI18n } from "@alpacawork/i18n";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { changeLink } from "@/features/coordinator/open-change";
+import { useDialogStore } from "@/state/dialog-store";
 import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open";
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
@@ -10,7 +13,7 @@ import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { rememberNavigation } from "@/state/resume";
 import { faceOf, screenNavigation, useViewStore, type FaceName } from "@/state/view-store";
-import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, narrowScreen, PROJECT_TASK, screenData, TestWorkspace, tree } from "./fixtures";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
 
 afterEach(() => {
@@ -23,6 +26,7 @@ afterEach(() => {
     store.setState(store.getInitialState(), true);
     preferences.remove();
   }
+  useDialogStore.setState(useDialogStore.getInitialState());
   usePhoneTabs.setState(usePhoneTabs.getInitialState(), true);
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
@@ -128,15 +132,68 @@ test.each([
   await waitFor(() => expect(onScreen("analysis")).toEqual(["analysis", "check-catalog:P1/K2"]));
 });
 
-test("on a phone it is a sheet over the analysis, kept for coming back to", async () => {
-  narrowScreen(true);
+test("on a phone it is a sheet over the analysis, kept for coming back to", async ({ onTestFinished }) => {
+  await startI18n();
+  onTestFinished(narrowScreen(true).restore);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    if (String(input).includes("/exclusions")) return Response.json({ revision: 1, rules: "" });
+    if (String(input).includes("change-groups")) return Response.json({ groups: [] });
+    return Response.json({ entries: [], nextBefore: null, through: null });
+  });
   stand(over("analysis"), "analysis");
   render(<TestWorkspace data={screenData()}><PhoneBesideSheet face="analysis" /></TestWorkspace>);
-  act(() => openHarnessChanges("2026-12-22"));
+  act(() => openChangesBeside({ day: "2026-12-22" }));
   expect(face()).toBe("analysis");
   await waitFor(() => expect(document.querySelector('[data-phone-panel="change-list"]')).toBeTruthy());
+  const before = screenNavigation().beside;
+  act(() => changeLink({ kind: "setting", area: "exclusions", project: null }).open());
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ changes: { day: "2026-12-22", settings: "exclusions" } });
+  await waitFor(() => expect(document.querySelector("[data-change-group-dialog]")).toBeTruthy());
+  act(() => history.back());
+  await waitFor(() => expect(screenNavigation().beside).toBe(before));
+  expect(document.querySelector("[data-change-group-dialog]")).toBeNull();
   act(() => document.querySelector<HTMLElement>("[data-phone-panel-close]")!.click());
   await waitFor(() => expect(screenNavigation().beside).toBeNull());
   expect(face()).toBe("analysis");
   expect(usePhoneTabs.getState().tasks.analysis?.tabs.map(tab => tab.id)).toEqual(["change-list"]);
+});
+
+test("reply links open the recorded settings page, including after Back", async () => {
+  stand(task, "T1");
+  const open = () => changeLink({ kind: "setting", area: "notifications", project: PROJECT_TASK }).open();
+  act(open);
+  expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.notifications`);
+  act(() => history.back());
+  await waitFor(() => expect(screenNavigation().settings).toBeNull());
+  act(open);
+  expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.notifications`);
+  act(() => changeLink({ kind: "setting", area: "notifications", project: null }).open());
+  expect(screenNavigation().settings).toBe("notifications");
+  act(() => changeLink({ kind: "history", target: { kind: "automation-approval", id: PROJECT_TASK }, project: PROJECT_TASK, seq: 7, action: "updated" }).open());
+  expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.behavior`);
+});
+
+test("a check in a reply keeps its registration scope, and a removed one opens its recorded change", () => {
+  stand(over("analysis"), "analysis");
+  const change = { kind: "history", target: { kind: "check", id: "K12" }, project: null, seq: 7, action: "updated" } as const;
+  act(() => changeLink(change).open());
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", check: "K12", scope: "global" });
+  act(() => changeLink({ ...change, project: PROJECT_TASK, target: { kind: "check", id: "/review" } }).open());
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", owner: PROJECT_TASK, path: "review", scope: "project" });
+  act(() => changeLink({ ...change, gone: true }).open());
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { target: "K12", seq: 7 } });
+});
+
+test("opening exclusion rules from a reply retains the history tab's filters across Back and reopening", async () => {
+  stand(over("analysis"), "analysis");
+  act(() => openHarnessChanges("2026-12-22"));
+  const before = screenNavigation().beside;
+  const open = () => changeLink({ kind: "setting", area: "exclusions", project: null }).open();
+  act(open);
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { day: "2026-12-22", settings: "exclusions" } });
+  act(() => history.back());
+  await waitFor(() => expect(screenNavigation().beside).toBe(before));
+  act(open);
+  expect(onScreen("analysis")).toEqual(["analysis", "change-list"]);
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ changes: { settings: "exclusions" } });
 });

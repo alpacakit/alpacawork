@@ -4,7 +4,7 @@ import { changeHistoryHome, changeHistoryPlace, type ChangeHistoryPlace } from "
 /** Where the change history face was last left: returning finds it with its filters intact. */
 let left: ChangeHistoryPlace = changeHistoryHome;
 useViewStore.subscribe((state) => {
-  if (state.changes) left = state.changes;
+  if (state.changes && !state.changes.settings) left = state.changes;
 });
 
 /** Opens the change history face, at `place` or where it was last left. */

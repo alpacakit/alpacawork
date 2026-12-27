@@ -23,9 +23,10 @@ const HEADING = "m-0 text-sm font-medium text-muted";
 const CHECK = "flex min-h-8 cursor-pointer items-center gap-2 text-sm narrow:min-h-11";
 
 /** The groups of the change history, each changed as it is pressed. Closing hands on a group made here, to be shown. */
-export function ChangeGroupSettings({ groups, first, onClose }: {
+export function ChangeGroupSettings({ groups, first, focusExclusions, onClose }: {
   groups: readonly ChangeGroup[];
   first: number | undefined;
+  focusExclusions?: boolean;
   onClose: (made?: number) => void;
 }) {
   const { t } = useTranslation("changes");
@@ -42,8 +43,14 @@ export function ChangeGroupSettings({ groups, first, onClose }: {
     if (added) { setPicked(added.id); setMade(added.id); }
   };
   return (
-    <Dialog open onOpenChange={() => onClose(groups.some(({ id }) => id === made) ? made : undefined)}>
-      <DialogContent aria-describedby={undefined} data-change-group-dialog>
+    <Dialog addressed open onOpenChange={() => onClose(groups.some(({ id }) => id === made) ? made : undefined)}>
+      <DialogContent aria-describedby={undefined} data-change-group-dialog onOpenAutoFocus={event => {
+        if (!focusExclusions) return;
+        event.preventDefault();
+        const heading = document.getElementById("change-exclusions");
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView?.({ block: "start" });
+      }}>
         <DialogHeading title={t("group.settings")} help={<HelpTip label={t("group.about")} trigger={{ "data-change-group-about": true }} className="w-72">
           <p className="m-0">{t("group.use")}</p>
           <p className="mt-2 mb-0">{t("group.useBuiltin", { name: t("group.builtin") })}</p>
@@ -80,7 +87,7 @@ function ExcludedFiles() {
   useEffect(() => () => leaving.current(), []);
   return <section className="flex flex-col gap-2 border-t border-line pt-5">
     <div className="flex items-center gap-1.5">
-      <h3 id="change-exclusions" className={HEADING}>{t("exclusions.title")}</h3>
+      <h3 id="change-exclusions" tabIndex={-1} className={HEADING}>{t("exclusions.title")}</h3>
       <HelpTip label={t("exclusions.examples")} heading={t("exclusions.examples")} trigger={{ "data-change-exclusions-examples": true }} className="w-72">
         <dl className="m-0 mt-1 flex flex-col gap-2">
           {EXAMPLES.map(([rule, means]) => <div key={rule}>

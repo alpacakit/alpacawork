@@ -15,7 +15,7 @@ import { readScopedSettings, scopedSettingsWriteAction, writeScopedSettings } fr
 import { validateChangeReason } from '../control/change-history-record.js';
 import { withControlWrite } from '../control/task-transition.js';
 import type { Action } from '../control/authorize.js';
-import { isScopedSettingKey, scopedSettings, type ScopedSettingChanges } from '@alpacawork/contract';
+import { isScopedSettingKey, personalSettings, SCOPED_PUSH_KEYS, scopedSettings, type ScopedSettingChanges, type SnippetsResponse } from '@alpacawork/contract';
 import { addedByAi } from '../control/added-by-ai.js';
 import { SCREEN, authorizeRead, foldersNode, initNode, readControl, requireActor, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
@@ -41,8 +41,13 @@ function saveScopedSettings(root: string, context: TaskContext,
     if (!recorded && input.reason !== undefined)
       throw new Problem(PROBLEM_CODE.invalidInput, 'No reason is kept for these settings. Leave the reason out.',
         { reasonKeptFor: scopedSettings.filter(definition => definition.history).map(definition => definition.key) });
-    writeScopedSettings(db, { project: input.project ?? null, expectedRevision: input.expectedRevision, changes: input.values,
+    const changed = writeScopedSettings(db, { project: input.project ?? null, expectedRevision: input.expectedRevision, changes: input.values,
       reason: recorded ? validateChangeReason(caller, input.reason) : null, actor, at: new Date().toISOString() });
+    if (context.recordSetting) {
+      const areas = new Set(changed.map(key => SCOPED_PUSH_KEYS.some(push => push === key)
+        ? 'notifications' : input.project ? 'behavior' : 'general'));
+      for (const area of areas) context.recordSetting({ area, project: input.project ?? null });
+    }
     return readScopedSettings(db, caller, input.project);
   });
 }
@@ -402,6 +407,12 @@ export const screenTree = defineEntryTree(
   }),
 );
 
+function savedSnippets(context: Context, expectedRevision: string, result: SnippetsResponse) {
+  if (result.revision !== expectedRevision) context.recordSetting?.({ area: 'snippets', project: null });
+  context.personChanged?.('snippets', result.revision);
+  return result;
+}
+
 const implementations = {
   'help': { run: (_root, input) => mcpCommandHelp(input.commands) },
   'guide': { run: (_root, input) => mcpSkill(input.name) },
@@ -503,7 +514,16 @@ const implementations = {
         scoped: saveScopedSettings(root, context, { project: values.project, expectedRevision: Number(values.expectedRevision),
           values: { [values.key]: values.value }, reason: values.reason }),
       };
-      return context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
+      const { previous, ...result } = await context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
+      if (previous && context.recordSetting) {
+        const { key, group } = personalSettings.find(item => item.key === values.key)!;
+        const before = previous[key], after = result.values[key];
+        context.recordSetting({ area: group === 'display' ? 'general' : group, project: null,
+          summary: (key === 'language' || key === 'timezone' || key === 'theme') &&
+            typeof before === 'string' && typeof after === 'string' && before !== after
+            ? { kind: 'general', fields: [{ key, before, after }] } : undefined });
+      }
+      return result;
     },
   },
   'scoped-settings/get': {
@@ -540,16 +560,14 @@ const implementations = {
       // What an AI adds is new to the person; what the person adds, on the screen or in a terminal, is not.
       const caller = requireCaller(context);
       const result = await context.snippets!.set(change, expectedRevision, { unseen: caller.kind !== 'human', auto: caller.kind === 'run' || addedByAi(caller, source) });
-      context.personChanged?.('snippets', result.revision);
-      return result;
+      return savedSnippets(context, expectedRevision, result);
     },
   },
   'snippet/delete': {
     act: () => ({ action: { name: 'snippet.set' }, task: null }),
-    run: async (_root, input, context) => {
-      const result = await context.snippets!.delete(input.snippet, input.expectedRevision);
-      context.personChanged?.('snippets', result.revision);
-      return result;
+    run: async (_root, { snippet, expectedRevision }, context) => {
+      const result = await context.snippets!.delete(snippet, expectedRevision);
+      return savedSnippets(context, expectedRevision, result);
     },
   },
   'operation/get': {

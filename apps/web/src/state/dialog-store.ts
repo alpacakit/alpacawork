@@ -67,8 +67,8 @@ type DialogState = {
   showSettingsAt: (address: string | null) => void;
   openRun: (target: RunFormTarget) => void;
   open: (kind: "settings" | "diagnostics", options?: { tab?: SettingsTab; focus?: SettingsFocus }) => void;
-  /** Create project with no `project`; a project's settings with its ID, at its policy when `focus` says so. */
-  openProject: (project?: string, focus?: ProjectDialogTarget["focus"]) => void;
+  /** Create project with no `project`; a project's settings with its ID, on the requested tab or at its policy. */
+  openProject: (project?: string, at?: ProjectTab | ProjectDialogTarget["focus"]) => void;
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the settings a modal dialog was opened from; with none behind, closes it. */
   back: () => void;
@@ -159,7 +159,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
     open: (kind, options) => kind === "settings"
       ? openPage({ kind, ...options, tab: options?.tab ?? get().settingsTab })
       : openModal({ kind }),
-    openProject: (project, focus) => openPage({ kind: "project", project, ...(focus && { focus }), request: 0 }),
+    openProject: (project, at) => openPage({ kind: "project", project, ...(at === "policy" ? { focus: at } : { tab: at }), request: 0 }),
     openInput: (input) => leaveDialog(() => navigate(() => set({ dialog: { kind: "input", ...input }, behind: null }))),
     back: () => leaveDialog(() => set(({ behind }) => ({ dialog: behind, behind: null }))),
     close: (afterClose) => leaveDialog(() => {

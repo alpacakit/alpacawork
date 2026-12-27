@@ -16,7 +16,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { activateDeskTab, changeDeskTab, showDeskHistoryFrom, useDeskTabs } from "./desk-tabs";
+import { activateDeskTab, changeDeskTab, deskModel, showDeskHistoryFrom } from "./desk-tabs";
 import { activatePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { besideTab } from "./beside-tab";
 import { openBeside } from "./desk-reader-address";
@@ -301,7 +301,7 @@ export function addInboxTab(taskId: string, kind: AddedTab, at?: Slot) {
 }
 
 /** Where a task's tab stands open, with what it shows; it can stand covered by another. */
-const openedDeskTab = (taskId: string, id: string) => useDeskTabs.getState().tasks[taskId]?.open.find(entry => entry.id === id);
+const openedDeskTab = (taskId: string, id: string) => deskModel(taskId).store.getState().tasks[taskId]?.open.find(entry => entry.id === id);
 const openedPhoneTab = (taskId: string, id: string) => usePhoneTabs.getState().tasks[taskId]?.tabs.find(kept => kept.id === id);
 
 /** Brings a tab forward as it was left where it already shows what is asked for, else opens it there. */
@@ -359,8 +359,15 @@ export function openViewBeside(view: string) {
 /** Opens the change history at a place beside what is on screen; on its own face it is that face, brought forward. */
 export function openChangesBeside(place: ChangeHistoryPlace) {
   leaveSettingsFace(() => {
-    if (!hostTask() && useViewStore.getState().changes) openChangeHistory(place);
-    else openViewBeside(changeListAddress(place));
+    const task = hostTask(), state = useViewStore.getState();
+    if (!task && state.changes) return openChangeHistory(place.settings ? { ...state.changes, ...place } : place);
+    // Settings sit over the existing list, including a tab covered by another one.
+    if (place.settings) {
+      const desk = task ?? faceOf(state);
+      const tab = isNarrow() ? openedPhoneTab(desk, "change-list") : openedDeskTab(desk, "change-list")?.ref;
+      if (tab?.kind === "change-list") place = { ...tab.changes, ...place };
+    }
+    openViewBeside(changeListAddress(place));
   });
 }
 

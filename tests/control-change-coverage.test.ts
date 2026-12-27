@@ -35,7 +35,8 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { setCoordinatorMemo } from '@alpacawork/backend/test-dist/coordinator/memo.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
-import { refuse } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { recordSettingChange } from '@alpacawork/backend/test-dist/coordinator/changes.js';
+import { refuse, resultsOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { reserveAttempt, resolveUncertainInputs, planInputs } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { managerScript, settleTransaction, launch } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { recordEnd } from '@alpacawork/backend/test-dist/runs/ending.js';
@@ -370,6 +371,24 @@ export async function run(event, context) {
   await step('coordinator message', () => coordinator.ask({ id: messageId, conversationId: conversation.id,
     text: 'Inspect the synthetic task', attachments: [] }));
   const messageRun = coordinatorRunFor(runs, messageId);
+  await step('link committed changes to the message that made them', () => {
+    const actor = { kind: 'main', provider: 'screen', conversationId: conversation.id, message: messageId };
+    const opId = randomUUID();
+    const setting = { kind: 'setting', area: 'notifications', project: null } as const;
+    const { body: seq } = control.writeOperation({ opId, operation: 'settings/set', fingerprint: 'fixture' }, db => {
+      const entry = writePolicyText(db, 'P1', 'Updated policy', { actor });
+      writePolicyText(db, 'P1', 'Updated policy', { actor });
+      recordSettingChange(db, messageId, setting);
+      recordSettingChange(db, messageId, setting);
+      return { status: 200, body: entry };
+    });
+    const receipts = resultsOf(control.connection, [messageId, archivedMessage]);
+    assert.deepEqual(receipts.get(messageId)?.changes, [
+      { kind: 'history', seq, target: { kind: 'policy', id: 'P1' }, project: 'P1', action: 'updated' }, setting,
+    ]);
+    assert.equal(receipts.get(archivedMessage)?.changes, undefined);
+    assert.equal(resultsOf(control.connection, [messageId], []).get(messageId)?.changes, undefined);
+  });
   await step('write a record for the message', async () => new ControlTaskCommands(root, { kind: 'main', provider: 'claude',
     conversationId: conversation.id, message: messageId }).update({ id: second.id, title: 'Written for the message',
     expectedTaskHash: (await tasks.get(second.id)).hash }));

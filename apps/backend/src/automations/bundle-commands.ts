@@ -31,7 +31,7 @@ import {
   automationLocalDay, bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
   bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, latestAwaitsPerson, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
-  resolveAutomationEditApproval, runnableConfig, saveBundleAutomation,
+  resolveAutomationEditApproval, runnableConfig, saveBundleAutomation, scheduleTimezone,
   setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import { savedTimeZone } from '../receiver/person-state.js';
@@ -95,18 +95,13 @@ function bundleTriggerWrite<T>(root: string, id: string, context: Context,
   });
 }
 
-function messageFor(db: DatabaseSync, context: Context, request: string | undefined, expected: string | null) {
+function messageFor(db: DatabaseSync, context: Context, request: string | undefined) {
   const source = caller(context);
   if (source.kind !== 'coordinator' || source.source !== 'screen') {
     if (request !== undefined) throw new Problem(PROBLEM_CODE.invalidInput, 'Only the screen coordinator can use a source Request');
     return undefined;
   }
-  const id = sourceMessage(db, source.runId, request);
-  if (!id) return undefined;
-  const record = db.prepare(`SELECT json_extract(record,'$.message.automation') AS badge FROM runs
-    WHERE request_id=? AND attempt=0 AND task_id IS NULL`).get(id);
-  const badge = record?.badge;
-  return { id, badge: typeof badge !== 'string' ? 'no_badge' as const : expected !== null && badge === expected ? 'match' as const : 'mismatch' as const };
+  return sourceMessage(db, source.runId, request);
 }
 
 function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
@@ -122,11 +117,12 @@ function saved(root: string, input: CommandInput<'automation/new'> | CommandInpu
       const now = new Date(), at = now.toISOString();
       const reason = validateChangeReason(caller(context), input.reason);
       const bundle = prepareAutomationVersion(root, input.files, now);
+      const message = messageFor(db, context, input.sourceRequest);
+      const source = message ? { message, scheduleTimezone: scheduleTimezone(root, bundle.config) } : undefined;
       const { automation } = isNew
-        ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason,
-          messageFor(db, context, input.sourceRequest, null))
+        ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason, source)
         : saveBundleAutomation(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, now,
-          reason, messageFor(db, context, input.sourceRequest, input.automation));
+          reason, source);
       const include = includeSource(context);
       return { status: 200, body: { automation: bundleAutomationView(db, root, automation, now, include),
         saved: bundleVersionView(db, root, automation, bundle.digest, now, include) } };
