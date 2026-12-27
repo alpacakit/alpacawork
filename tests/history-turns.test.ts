@@ -68,7 +68,10 @@ test('History groups linked instructions, keeps actionable records in view and o
     parent: { key: 'answer', part: 'ask' }, 'child-job': { key: 'answer', part: 'told' }, note: { key: 'answer', part: 'work' },
   });
   assert.equal(turns.boundaries.at(-1)?.result, null);
-  assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
+  for (const author of [{ kind: 'parent', taskId: 'T1', profileKey: 'fake' }, { kind: 'automation', automationId: 'A1', revision: 1, runNumber: 1 }] as const) {
+    const asked = event('asked', 1, 'request', { author, recipient: { role: 'owner', profileKey: 'fake' } });
+    assert.deepEqual(historyTurnBoundaries([asked]).parts.get(asked), { key: 'asked', part: 'ask' }, author.kind);
+  }
 });
 
 test('the turn index pages by turn rather than by History records and addresses an unloaded report', async () => {
@@ -739,7 +742,7 @@ const placementChange = (id: string, n: number, placementId: string) =>
 test('stops and execution interruptions retain their recorded endings without being counted as failed results', async () => {
   const outcomes: [Partial<RunRecord>, TaskActor | null, unknown][] = [
     [{ state: 'cancelled', reason: 'stopped' }, owner, { kind: 'stopped', by: 'self', started: true, replaced: true }],
-    [{ state: 'cancelled', reason: 'stopped', started_at: null }, human, { kind: 'stopped', by: 'you', started: false, replaced: false }],
+    [{ state: 'cancelled', reason: 'stopped', started_at: null }, human, { kind: 'stopped', by: 'user', started: false, replaced: false }],
     [{ state: 'cancelled', reason: 'stopped' }, coordinator, { kind: 'stopped', by: 'coordinator', started: true, replaced: false }],
     [{ state: 'cancelled', reason: 'stopped' }, childActor, { kind: 'stopped', by: 'child', started: true, replaced: false }],
     [{ state: 'cancelled', reason: 'stopped' }, null, { kind: 'stopped', by: null, started: true, replaced: false }],
@@ -792,6 +795,7 @@ test('a Task stop or handover identifies who stopped the work from the open Task
   for (const [log, by, replaced] of [
     [entry('task-stop', 6, { kind: 'linked', toState: 'stopped', causeAt: at(5), actor: parentActor }), 'parent', false],
     [entry('task-stop', 6, { toState: 'stopped', actor: member }), 'member', false],
+    [entry('task-stop', 6, { toState: 'stopped', actor: { kind: 'automation', automationId: 'A1', revision: 1, runNumber: 1 } }), 'automation', false],
     [{ ...placementChange('handover', 8, 'replacement'), actor: parentActor }, 'parent', true],
   ] as const) {
     const child = { ...bundle('T3', 'T2', [placementChange('assigned', 2, 'child'), log]),

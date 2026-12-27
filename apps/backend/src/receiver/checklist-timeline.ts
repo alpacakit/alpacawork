@@ -2,6 +2,7 @@ import {
   checklistId,
   countedRunTokens,
   isSeatContinuation,
+  OUTSIDE_SEAT,
   type ChecklistRunContext,
   type ChecklistTimelineActor,
   type ChecklistTimelineEntry,
@@ -184,7 +185,7 @@ export async function checklistTimeline(
     return sources;
   })());
   const actorOf = (author: TaskActor, sender?: string): ChecklistTimelineActor | null => {
-    if (author.kind !== 'placement') return { role: author.kind === 'human' ? 'user' : 'coordinator' };
+    if (author.kind !== 'placement') return { role: OUTSIDE_SEAT[author.kind] };
     const owner = frame.records.placementOwner(author.placementId);
     const source = owner ? listedRecords(frame, owner, authorParts) : undefined;
     const place = source?.placements.find(each => each.id === author.placementId);

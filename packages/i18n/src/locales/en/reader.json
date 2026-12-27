@@ -478,6 +478,7 @@
       "openTask": "Open \"{{task}}\"",
       "own": "{{who}}:",
       "party": {
+        "automation": "Automation",
         "child": "Subtask",
         "coordinator": "Coordinator",
         "member": "Member",
@@ -488,6 +489,7 @@
       },
       "sameTitle": "Same title as above, different content",
       "tag": {
+        "automation": "Automation",
         "child": "Subtask",
         "coordinator": "Coordinator",
         "member": "Member",
@@ -815,6 +817,7 @@
       "launch": "The agent could not start",
       "replaced": "the owner was changed",
       "stopped": {
+        "automation": "An automation stopped it",
         "child": "The subtask's owner stopped it",
         "coordinator": "The coordinator stopped it",
         "member": "A member stopped it",
@@ -822,7 +825,7 @@
         "parent": "The parent task's owner stopped it",
         "self": "This task's owner stopped it",
         "unknown": "Stopped before completion",
-        "you": "You stopped it"
+        "user": "You stopped it"
       },
       "stoppedBeforeStart": "Stopped before it began",
       "timeout": "Stopped at the time limit",

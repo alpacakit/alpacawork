@@ -263,6 +263,7 @@ test('turn cards share a two-tier ground: waiting reviews and user questions sta
   expect(rowGround(withdrawn)).toBe('plain');
   expect(rowGround(asked({ askedTo: 'user' }))).toBe('plain');
   expect(rowGround(rows(row({ kind: 'request', author: { kind: 'human' }, by: 'human' }))[0]!)).toBe('yours');
+  expect(rowGround(rows(row({ kind: 'request', author: { kind: 'automation', automationId: 'A4', revision: 1, runNumber: 1 } }))[0]!)).toBe('yours');
   // Owner reviews and final reports share the same two-tier card framing; doing progress and member reports stay plain.
   expect(rowGround(rows(row({ kind: 'review', author: owner, currentWait: true }))[0]!)).toBe('turn-waiting');
   expect(rowGround(rows(row({ kind: 'review', author: owner }))[0]!)).toBe('turn-past');

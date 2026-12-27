@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CHECK_MARK } from "@/components/ui/check-look";
 import { Icon } from "@/components/ui/icon";
+import { NewDot } from "@/components/ui/new-mark";
 import { workTimeWords } from "@/domain/work-time-words";
 import { isFailing } from "@/features/automations/attention";
 import { useAutomationsBeside } from "@/features/automations/data";
@@ -77,7 +78,7 @@ export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
 }) {
   return <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
     {task && widgets.map((card) => <StripCard key={`${task} ${card.key}`} task={task} card={card}
-      fresh={busy ? 0 : fresh(card.key)} peek={peek} busy={busy} onOpen={onOpen} />)}
+      fresh={!busy && card.key === "artifacts" ? fresh(card.key) : 0} peek={peek} busy={busy} onOpen={onOpen} />)}
   </div>;
 }
 
@@ -98,6 +99,6 @@ function StripButton({ card, figure, fresh, peek, busy, onOpen }: StripButtonPro
     aria-label={label} aria-expanded={peek} aria-controls="inbox-right-panel" tabIndex={peek ? -1 : undefined} {...inboxTip(label, "left")}>
     <Icon name={card.key === "checklist" && tone === "ng" ? CHECK_MARK.ng : card.icon} className={colour} />
     {figure && <span aria-hidden="true" data-strip-figure className={cn("text-center text-micro font-medium whitespace-nowrap tabular-nums", colour ?? "text-muted")}>{shown?.value}</span>}
-    {arrived && <span aria-hidden="true" data-strip-fresh className="absolute end-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-medium text-on-accent tabular-nums">{arrived}</span>}
+    {arrived && <NewDot aria-hidden="true" className="absolute end-1 top-1.25 size-1.25" />}
   </Button>;
 }

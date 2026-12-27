@@ -1,10 +1,10 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { DayHead } from '../src/features/reader/DayHead';
-import { useReaderHeaderAway } from '../src/features/reader/reader-header-away';
+import { openingHeaderRoom, useReaderHeaderAway } from '../src/features/reader/reader-header-away';
 import { useStickyHeads } from '../src/features/reader/sticky-heads';
 import { subscribeScroll } from '../src/lib/scroll-hub';
 
@@ -45,6 +45,36 @@ test('scrolling uses the same measured fractional header room as the content, in
   scroll(100.75); expect(head.dataset.readerHeader).toBe('shown');
   expect(area.parentElement!.style.getPropertyValue('--reader-header-h')).toBe('100.75px');
   expect(offset).not.toHaveBeenCalled();
+});
+
+test('a phone reader is drawn with the room the last header opened with, and writes it only for a header of another height', () => {
+  const ROOM = '--reader-header-h', grow = new Map<Element, ResizeObserverCallback>();
+  vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(function(callback) {
+    return { observe: (element: Element) => grow.set(element, callback), unobserve() {}, disconnect() {} } as ResizeObserver;
+  });
+  let written: string[] = [];
+  function Opening() {
+    const header = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    const [room] = useState(openingHeaderRoom);
+    // Runs before the header is measured: from here on, every write restyles what is laid out.
+    useLayoutEffect(() => {
+      const style = content.current!.parentElement!.style, set = style.setProperty.bind(style);
+      written = [style.getPropertyValue(ROOM)];
+      style.setProperty = (name, value) => { if (name === ROOM) written.push(value!); set(name, value); };
+    }, []);
+    useReaderHeaderAway(header, content, true, 'fixture', placing);
+    return <div style={room}><div ref={header} data-head /><div ref={content} /></div>;
+  }
+  const open = (height: number, grown: number) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, height));
+    const view = render(<Opening />), head = view.container.querySelector('[data-head]')!;
+    act(() => grow.get(head)!([{ target: head, borderBoxSize: [{ blockSize: grown }] }] as unknown as ResizeObserverEntry[], {} as ResizeObserver));
+    view.unmount();
+    return written;
+  };
+  open(60.5, 100.75);
+  expect(open(60.5, 100.75)).toEqual(['60.5px', '100.75px']);
+  expect(open(80, 80)).toEqual(['60.5px', '80px']);
 });
 
 test('phone History keeps the day heading stuck under a shown header while scrolling back through the header band, and coalesces scrollTop reads', () => {
