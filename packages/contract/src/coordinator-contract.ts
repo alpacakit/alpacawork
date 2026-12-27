@@ -140,12 +140,26 @@ export type CoordinatorReadAck = z.infer<typeof coordinatorReadAckSchema>;
 export const coordinatorErrorSchema = z.enum(['interrupted', 'timeout', 'exit', 'output', 'too_large',
   'unreadable', 'conversation_busy', 'config', 'launch', 'attachment', 'attachment_save', 'server', 'internal']);
 export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
+const modelChoice = z.strictObject({
+  agent: aiRowSchema.shape.agent, model: z.string().nullable(), effort: z.string().nullable(),
+});
+const historySummary = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('model'), before: z.array(modelChoice), after: z.array(modelChoice) }),
+  z.strictObject({ kind: z.literal('check'), path: z.string(), pass: z.string() }),
+]);
+const settingSummary = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('general'), fields: z.array(z.strictObject({
+    key: z.enum(['language', 'timezone', 'theme']), before: z.string(), after: z.string(),
+  })).min(1) }),
+  z.strictObject({ kind: z.literal('exclusions'), added: z.number().int().nonnegative(), removed: z.number().int().nonnegative() }),
+]);
+
 /** A committed change without a task or automation receipt. Titles identify check and model rows. A missing destination opens its recorded change. */
 export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape,
-    title: z.string().optional(), gone: z.literal(true).optional() }),
+    summary: historySummary.optional(), title: z.string().optional(), gone: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
-    area: z.enum(['general', 'ai', 'notifications', 'snippets', 'behavior', 'exclusions']) }),
+    summary: settingSummary.optional(), area: z.enum(['general', 'ai', 'notifications', 'snippets', 'behavior', 'exclusions']) }),
 ]);
 export type CoordinatorChange = z.infer<typeof coordinatorChangeSchema>;
 
