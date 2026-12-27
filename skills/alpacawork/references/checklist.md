@@ -25,16 +25,18 @@ When a check applies to specific deliverables, link them with `task checklist li
 
 ## Register a check to reuse
 
-Owners and members can register, edit and delete checks in their own project, update folders with `checklist folder set` and manage how the project follows global checks. For deletion, follow [Approval defaults](../SKILL.md#approval-defaults) and use `checklist delete K12 --expected-revision <your project's revision> --reason "<why>"`.
+In their own project, owners and members can manage reusable checks, folders and how the project follows global checks. For `--expected-revision`, read the project's current `revision` under `projects` in `checklist list` before each write. The row with `project: null` gives the global revision.
+
+- To create a folder or change its description, use `checklist folder set <path> --when "<when it applies>" --expected-revision <your project's revision> --reason "<why>"`. This sets the description in your project only, even when the path comes from an ancestor or the global checks.
+- To delete a project check, follow [Approval defaults](../SKILL.md#approval-defaults) and use the local check ID in `checklist delete K12 --expected-revision <your project's revision> --reason "<why>"`.
 
 Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --source instruction --expected-revision <your project's revision> --reason "<why>"`.
-  - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one with `checklist folder set --reason "<why>"` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
+  - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one only when none fits. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
   - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
   - `--source instruction`: always pass it, to record that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
-  - `--expected-revision`: your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`.
 
 ### Global checks
 
@@ -46,7 +48,9 @@ The global checks act as the topmost parent of every project: `checklist list` r
   - Write the text, "when" and pass condition so that they hold for every source, without losing what one required or widening "when". Each `--fit` gives the source's `revision` you read and one line on how that project verifies it. If a source changed, the error's `detail.check` shows it: compare again and rewrite that `--fit`.
   - `--how` and `--path` are needed when the sources differ; the path must be a folder of the global checks or of a source project.
 - **Follow** an existing global check with the same meaning: `checklist follow K77 --to K50 --how-text "<how your project verifies it>" --expected-revision <your project's revision> --reason "<why>"`. Until K77 follows it, put only your project's check on tasks. A project has at most one check following each global check.
-- **Following checks.** A following check and its global check are one row: either ID works, with your project's way to verify and command, and the text is fixed in the global check. In a project with no check of its own, `checklist follow --to K50 --how-text "<one line>" [--command …] --expected-revision <your project's revision> --reason "<why>"` creates the following check; a global `test` check needs this command before `task checklist add` accepts it. Use `checklist follow K77 …` without `--to` to change your project's verification (`--how`, `--how-text` or `--command`), or `checklist unfollow K77 …` to stop following.
+- **Follow without an existing project check.** Use `checklist follow --to K50 --how-text "<one line>" [--command …] --expected-revision <your project's revision> --reason "<why>"`. A global `test` check needs a project command before `task checklist add` accepts it.
+- **Use a following check.** In `task checklist add`, either ID gives the global wording with your project's verification and command.
+- **Change or stop following.** Use the local check ID. `checklist follow K77 …` without `--to` changes `--how`, `--how-text` or `--command`. `checklist unfollow K77 …` restores the original project check if there was one. `checklist delete K77 …` removes the local check entirely. Neither operation changes K50.
 
 ## When to check
 
