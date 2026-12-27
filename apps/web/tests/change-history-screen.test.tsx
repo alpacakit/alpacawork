@@ -21,6 +21,7 @@ import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
+import { openChange as followChange } from "@/features/coordinator/open-change";
 import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
@@ -481,6 +482,22 @@ describe("ChangeHistoryFace screen behavior", () => {
     });
     render(<TestWorkspace data={makeWorkspace()}><EntryFiles entry={{ ...sampleEntries[0]!, unread: 9 }} group={undefined} /></TestWorkspace>);
     await waitFor(() => expect(read).toEqual([{ marks: [7] }]));
+  });
+
+  test("a reply brings the exclusion rules into focus and closes back to the filtered list", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      if (String(input).includes("/exclusions")) return jsonResponse({ revision: 3, rules: "*.log" });
+      if (String(input).includes("change-groups")) return jsonResponse({ groups: [] });
+      return jsonResponse({ entries: [], nextBefore: null, through: null });
+    });
+    const filters = { day: "today", q: "notes" };
+    useViewStore.setState({ changes: filters });
+    render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
+    act(() => followChange({ kind: "setting", area: "exclusions", project: null }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("change-exclusions"));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(useViewStore.getState().changes).toEqual(filters);
+    expect(document.querySelector("[data-change-group-dialog]")).toBeNull();
   });
 
   test("a file left out from its own change is taken back by the rule alone, and rules typed are saved when the dialog closes", async () => {
@@ -1445,7 +1462,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models" });
+    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P1", tab: "models" });
 
     // A folder (target ID starting with /) opens in the check list and says why it is not undone here.
     openChange(206);

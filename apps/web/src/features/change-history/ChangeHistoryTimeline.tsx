@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { screenLink } from "@/state/screen-settings";
 import { useNarrow, useViewStore } from "@/state/view-store";
+import { ChangeGroupSettings } from "./ChangeGroupSettings";
 import { ChangeDayFilter, ChangeViewFilter } from "./ChangeFilters";
 import { ChangeHistoryList } from "./ChangeHistoryList";
 import { ChangeSteps } from "./ChangeSteps";
@@ -148,7 +149,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
     {readAllButton}
   </div>;
   const back = () => navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });
-  useDetailEscape(current && place.seq !== undefined, back);
+  useDetailEscape(current && !place.settings && place.seq !== undefined, back);
   // One step back still leads to the list, however many were read on from it.
   const step = (seq: number) => navigate(() => update({ seq }), { write: "over" });
   /** The address of the opened change alone, without what stands around it here. */
@@ -156,6 +157,10 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
 
   return (
     <>
+      {place.settings && groups && (!beside || current) && <ChangeGroupSettings groups={groups} first={place.group}
+        focusExclusions={place.settings === "exclusions"} onClose={(made) => navigate(() => update({
+          settings: undefined, ...(made !== undefined && { group: made, seq: undefined }),
+        }), { write: { closes: "chSettings" } })} />}
       {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. A field's
           frame stands where a row's ground does: --hang outside the words' line. */}
       <PaneBar>

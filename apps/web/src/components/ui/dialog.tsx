@@ -32,10 +32,13 @@ import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } fr
  *     </DialogContent>
  *   </Dialog>
  */
-function Dialog({ ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal">) {
+function Dialog({ addressed, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & {
+  /** When the URL controls the dialog, Back already restores its open state. */
+  addressed?: boolean;
+}) {
   useEscapeLayer(!!props.open, ESCAPE_LAYER.dialog, () => props.onOpenChange?.(false));
   // Open for a moment only: on a phone Back closes it along with the page's step.
-  useCloseOnPhoneBack(!!props.open, () => props.onOpenChange?.(false));
+  useCloseOnPhoneBack(!!props.open && !addressed, () => props.onOpenChange?.(false));
   return <DialogPrimitive.Root data-slot="dialog" {...props} modal />;
 }
 

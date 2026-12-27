@@ -8,7 +8,7 @@ export const isOneDay = (day: string | undefined): boolean => day !== undefined 
 
 /**
  * Where the change history stands: its filters and the row expanded (`chGroup`, `chKind`, `chTarget`, `chQ`, `chDay`,
- * `chSeq`), as the URL says them on its face (`face=changes`) and as the address of its tab beside another content does.
+ * `chSeq`) and settings dialog (`chSettings`), both on its face (`face=changes`) and in the address of a tab beside it.
  */
 export type ChangeHistoryPlace = {
   /** The group it is seen through, in place of a kind or a target. */
@@ -18,6 +18,7 @@ export type ChangeHistoryPlace = {
   q?: string;
   day?: string;
   seq?: number;
+  settings?: "groups" | "exclusions";
 };
 
 export const changeHistoryHome: ChangeHistoryPlace = {};
@@ -58,11 +59,13 @@ export function changeHistoryPlace(place: ChangeHistoryPlace): ChangeHistoryPlac
     ...(q ? { q } : {}),
     ...(day ? { day } : {}),
     ...(seq ? { seq } : {}),
+    ...(place.settings && { settings: place.settings }),
   };
 }
 
 /** The filters among `url`'s values, wherever they stand (the page's URL, a tab's address). */
 export function readChangeFilters(url: Values): ChangeHistoryPlace {
+  const settings = url.get("chSettings");
   const parsedKind = changeHistoryKindSchema.safeParse(url.get("chKind"));
   return changeHistoryPlace({
     group: validSeq(url.get("chGroup")),
@@ -71,6 +74,7 @@ export function readChangeFilters(url: Values): ChangeHistoryPlace {
     q: url.get("chQ") ?? undefined,
     day: url.get("chDay") ?? undefined,
     seq: validSeq(url.get("chSeq")),
+    settings: settings === "groups" || settings === "exclusions" ? settings : undefined,
   });
 }
 
@@ -78,7 +82,7 @@ export function readChangeFilters(url: Values): ChangeHistoryPlace {
 export const readChangeHistory = (url: Values): ChangeHistoryPlace | null =>
   url.get("face") === "changes" ? readChangeFilters(url) : null;
 
-const CHANGE_HISTORY_FILTER_KEYS = ["chGroup", "chKind", "chTarget", "chQ", "chDay", "chSeq"] as const;
+const CHANGE_HISTORY_FILTER_KEYS = ["chGroup", "chKind", "chTarget", "chQ", "chDay", "chSeq", "chSettings"] as const;
 export const CHANGE_HISTORY_KEYS = ["face", ...CHANGE_HISTORY_FILTER_KEYS] as const;
 
 export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HISTORY_FILTER_KEYS[number], string][] {
@@ -90,6 +94,7 @@ export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HI
   if (clean.q) values.push(["chQ", clean.q]);
   if (clean.day) values.push(["chDay", clean.day]);
   if (clean.seq) values.push(["chSeq", String(clean.seq)]);
+  if (clean.settings) values.push(["chSettings", clean.settings]);
   return values;
 }
 
@@ -109,11 +114,11 @@ export function changeScopeMoved(before: ChangeHistoryPlace | null, after: Chang
 }
 
 /**
- * Whether a move is a step the browser goes back over: to another scope, or into a change. Searching and choosing a kind
- * or a day narrow the list where it stands.
+ * Back returns from another scope, an opened change or the settings. Searching and choosing a kind or a day
+ * narrow the list where it stands.
  */
 export const changeHistoryMoved = (before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean =>
-  changeScopeMoved(before, after) || !!after?.seq && before?.seq !== after.seq;
+  changeScopeMoved(before, after) || !!after?.seq && before?.seq !== after.seq || !!after?.settings && before?.settings !== after.settings;
 
 export function localDayKey(timestampMs: number): string {
   const date = new Date(timestampMs);
