@@ -79,34 +79,23 @@ const SlipWords = ({ task, answer, own = false }: { task: string; answer?: boole
 export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
-// Both versions need to respond to changes in the font, translation and available space.
-// offsetWidth measures the original text even after a transform.
-function measureLabel(label: HTMLSpanElement, apply: (available: number, intrinsic: number) => void) {
-  const box = label.parentElement!;
-  const fit = () => apply(box.getBoundingClientRect().width, label.offsetWidth);
-  fit();
-  const observer = new ResizeObserver(fit);
-  observer.observe(box);
-  observer.observe(label);
-  return () => observer.disconnect();
-}
-
-// Keep the complete action and ID visible even when the concise translation is too wide.
-function fitShortLabel(label: HTMLSpanElement) {
-  return measureLabel(label, (available, intrinsic) => {
-    const ratio = available / (intrinsic + 0.5);
-    label.style.transform = ratio < 1 ? `scaleX(${ratio})` : "";
-  });
-}
-
 /** One disclosure and one link per destination, even when several messages changed it. */
 const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
   const [compact, setCompact] = useState(false);
-  const measure = useCallback((full: HTMLSpanElement) =>
-    measureLabel(full, (available) => setCompact(full.getBoundingClientRect().width > available)), []);
+  // The full sentence keeps its intrinsic width even when the shorter one is on display.
+  // Observe both so a new font, language or panel width can restore the full sentence.
+  const measure = useCallback((full: HTMLSpanElement) => {
+    const box = full.parentElement!;
+    const fit = () => setCompact(full.getBoundingClientRect().width > box.getBoundingClientRect().width);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    observer.observe(full);
+    return () => observer.disconnect();
+  }, []);
   let mark: ReactNode, text: string, short: string, link: ReactNode, body: ReactNode, warning: string | undefined;
   const label = <span className="cap-box">{t("coordinatorCard.handoff.open")}</span>;
   if ("changes" in slip) {
@@ -121,22 +110,19 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
     const names = new Set(lines.flatMap(line => [line.text, line.subject]).filter(Boolean));
     const name = [history(destination.label), ...names].join(" · ");
     link = <OpenTarget label={label} name={name} onOpen={() => { makeRoomForTarget(); destination.open(); }} />;
-    if (compact || lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} compact={compact} />;
+    if ((compact && short !== text) || lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} compact={compact && short !== text} />;
   } else {
     mark = toldSlip(slip) ? <Plane live={live} /> : <Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} />;
     text = t(`coordinatorCard.handoff.${slip.did}`, { task: slip.task });
     short = text;
     link = <OpenTask task={slip.task} label={label} onOpen={() => followTask(slip.task)} />;
-    if (compact || slip.words) body = <div className="grid gap-1.5">
-      {compact && <div className="font-medium">{text}</div>}
+    if (slip.words) body = <div className="grid gap-1.5">
       {slip.words && <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />}
     </div>;
   }
   const say = <>{mark}<span className="relative min-w-0 flex-1 overflow-x-clip">
     <span ref={measure} className={cn("block w-max cap-box", compact && "invisible absolute")}>{text}</span>
-    {compact && <span className="flex justify-end">
-      <span ref={fitShortLabel} className="me-auto flex-none origin-right cap-box whitespace-nowrap tracking-tight">{short}</span>
-    </span>}
+    {compact && <span className="block cap-box tracking-tight text-pretty wrap-anywhere">{short}</span>}
   </span></>;
   return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
