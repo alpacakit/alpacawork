@@ -23,12 +23,17 @@ When a check applies to specific deliverables, link them with `task checklist li
 - For a result people use or read, write the check by the kind of trouble the user would meet, not by the screen or part where it happened, and its pass condition by what the user can tell or do in that situation. Give an AI that checks it what the user wants to do, in the words of the request, not words taken from the result.
 - Exclude an item only when it no longer applies or the user has answered to finish without it, never to make the result pass. An item from the user's own words is excluded only after the user approves. When the user's answer is the reason, cite it with `--because`.
 
+## Edit or delete reusable checks and update folders
+
+Owners and members can manage their own project's checks, folders and links to global checks. Changes to reusable checks leave items already added to tasks intact. For `--expected-revision`, use the current `revision` under `projects` in `checklist list` for the project you are changing.
+
+- **Edit a check.** Use `checklist set --check K12` with the fields to change, `--expected-revision` and `--reason`. For a check that follows a global one, see [Global checks](#global-checks).
+- **Delete a check.** Deletion needs the user's approval by default ([Approval defaults](../SKILL.md#approval-defaults)). Once approved, use your project's check ID in `checklist delete K12 --expected-revision <revision> --reason "<why>"`.
+- **Create a folder or change its description.** Use `checklist folder set <path> --when "<when it applies>" --expected-revision <revision> --reason "<why>"`. Child projects inherit the description unless they have their own for that path. The ancestor's description stays unchanged. No caller can edit a global folder with this command.
+
+If a change is outside your authority, report the target and the change needed to the requester. Members return it to their owner.
+
 ## Register a check to reuse
-
-In their own project, owners and members can manage reusable checks, folders and how the project follows global checks. For `--expected-revision`, read the project's current `revision` under `projects` in `checklist list`. The row with `project: null` gives the global revision.
-
-- To create a folder or change its description, use `checklist folder set <path> --when "<when it applies>" --expected-revision <your project's revision> --reason "<why>"`. This saves the description in your project. Child projects inherit it unless they have their own description for that path. Ancestor and global descriptions stay unchanged.
-- To delete a project check, follow [Approval defaults](../SKILL.md#approval-defaults) and use your project’s check ID in `checklist delete K12 --expected-revision <your project's revision> --reason "<why>"`.
 
 Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
@@ -40,7 +45,7 @@ Register a check only when the user asks you to register one or to keep a rule f
 
 ### Global checks
 
-The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Only a person, the coordinator or an owner can promote checks, and only when the user asks for a global check. Only a person or the coordinator can edit or delete a global check.
+The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Only a person, the coordinator or an owner can promote checks, and only when the user asks for a global check. Only a person or the coordinator can edit or delete a global check. The global revision is the `revision` for `project: null` in `checklist list`.
 
 - **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and delete your duplicate once approved. `promotionCandidates` lists matches in other projects.
 - **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] --source instruction --expected-revision <global revision> --reason "<why>"`.
