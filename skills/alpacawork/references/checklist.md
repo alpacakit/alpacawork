@@ -40,7 +40,7 @@ Register a check only when the user asks you to register one or to keep a rule f
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --source instruction --expected-revision <your project's revision> --reason "<why>"`.
   - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one only when none fits. The check is stored in your project (the coordinator names it with `--project`), also when the folder exists only in an ancestor or among the global checks.
-  - `--source-tasks`: at least one task. When the user stated the rule outside a task, give one it applies to.
+  - `--source-tasks`: at least one task of the project the check is stored in. When the user stated the rule outside a task, give one it applies to.
   - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
   - `--source instruction`: always pass it, to record that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
 
@@ -48,7 +48,7 @@ Register a check only when the user asks you to register one or to keep a rule f
 
 The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Only a person, the coordinator or an owner can promote checks, and only when the user asks for a global check. Only a person or the coordinator can edit or delete a global check. The global revision is the `revision` for `project: null` in `checklist list`.
 
-- **When the user wants a check for every project** and no global check says the same, the coordinator registers it in each project it fits, then promotes those checks as below. When only one project has such work, or you are an owner, register it in your project and tell the user that other projects do not have it yet.
+- **When the user wants a check for every project** and no global check says the same, register it in each project it fits where you may and that has a task to give as its source, then promote those checks as below. A child project already gets its parent's check. While the checks cannot be promoted yet, tell the user which projects have the check and what is missing.
 - **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and delete your duplicate once approved. `promotionCandidates` lists matches in other projects.
 - **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] --source instruction --expected-revision <global revision> --reason "<why>"`.
   - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID).

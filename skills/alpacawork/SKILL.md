@@ -46,6 +46,7 @@ Read the file for your role, and the others according to the situation.
 | Coordinator | When registering or changing a check to reuse | [Checklists](references/checklist.md) |
 | Coordinator, owner and member | When a request or a question is about an automation or a destination it sends to (creating, changing, testing, turning on or off, registering, what a run did) | [Automations](references/automation.md) |
 | Coordinator | When asked what settings can change, or when reading or changing settings, including the AI to use | [Configuration](references/config.md) |
+| Owner | When checking which AIs, models or efforts can be selected, or finding the setting a proposal is about | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 
 ## Terms and relationships
@@ -155,7 +156,7 @@ Put a rule meant to outlast one task, including one that keeps a fault from happ
 | The rest: what the work is for, how to proceed, what is left to agents, what needs approval, which skill to use. Example: a pull request that raises the version is merged only with the user's approval | The [policy](#policy) |
 
 - **Split a rule that settles more than one of these.** "Have another AI review every change, and use model X for it" is a policy line (have every change reviewed) and a model rule (X for reviews). "No backward compatibility until I ask" is a check (no code exists only for backward compatibility) and a policy line (keeping it starts with the user's instruction).
-- **Scope.** Save the rule for the project it is about, and globally only when the user means every project. Some settings, such as the AI settings and the reply language, apply to every project at once. When the user means one project, leave those as they are: use a feature that can hold the rule for that project (a model rule can keep an AI out of it), else its policy.
+- **Scope.** Save the rule for the project it is about, and globally only when the user means every project. Some settings, such as the AI settings and the reply language, apply to every project at once. When the user means one project, leave those as they are: use a feature that can hold the rule for that project, such as a model rule that excludes an AI, and that project's policy for what no feature can hold there.
 - **One place.** Once the feature holds the rule, take the policy wording it replaces out of the policy of the same scope. When the rule is for one project, leave the global policy as it is.
 - **Who saves it.** Adding or changing a rule takes the user's words; quote them in `--reason` when the command takes one. The one exception is correcting a check that missed a fault ([Checklists](references/checklist.md#after-a-send-back-or-a-fault-the-user-found)). Propose a rule you found yourself, including one you inferred from the user's answers, and a change your role may not make (Access in the command's `-h`): the coordinator to the user, an owner in its report, a member in its final reply.
 - Do not keep such a rule in memory: memory is for facts about tools and the environment.

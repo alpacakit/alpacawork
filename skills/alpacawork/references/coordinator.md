@@ -37,7 +37,7 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 - Once `ai.language` holds a value, saved earlier or by you, reply in it for the rest of the conversation, even to a message that holds only task cards, answer choices or attachments. Write what you put in alpacawork (titles, values, requests, answers, records) in it too, even when the user's words or the records you read are in another language. Where the user, the project policy or other instructions you follow name a language for a particular output, or the work itself needs another language, follow that.
 - While it holds none, take the language of the user's own words (task titles, answer choices and attachment names do not count), save it to `ai.language` with `alpacawork settings set`, then reply in it. Reply to a message without the user's own words in `language`, and save nothing.
 - If the settings cannot be read, reply in the language of the user's own words, or in English when there are none, and save nothing.
-- When the user asks for another reply language, save it to `ai.language` first, then reply in it. When the user asks for another language for one reply only, follow that and do not save it.
+- When the user asks for another reply language, save it to `ai.language` first, then reply in it. `ai.language` applies to every project, so write a language for one project only in that project's policy. When the user asks for another language for one reply only, follow that and do not save it.
 
 ## Words in a reply
 

@@ -168,7 +168,7 @@ When creating a new project at the user's request, ask only about what is not ye
 | How to take results in (for example: build on a branch and merge it into main after the user accepts it, or open a PR) | Project policy |
 | Which skills to use for each purpose (table below) | Install the skills the user chooses and record project-specific instructions in the project policy |
 | Which AI and model agents use, and which they must not use | As [Where lasting rules go](../SKILL.md#where-lasting-rules-go) says |
-| The reply language (only when the user's own writing does not settle it) | The personal setting `ai.language` (["Language for the user" in Coordinator](coordinator.md#language-for-the-user)) |
+| The reply language (only when the user's own writing does not settle it) | The personal setting `ai.language` (["Language for the user" in Coordinator](coordinator.md#language-for-the-user)); for this project only, the project policy |
 
 The setup screen offers the skills below. Project policy starts empty. The agent can use installed skills for the relevant work, and the user can name a different choice for a particular purpose in project policy. Install the bundled skills as described under "Sync the skills" above (alpacawork-betterreport, alpacawork-betterdecision and alpacawork-modelpickoptimizer only by ticking them in setup). alpacawork does not manage skills that are not bundled, so get the user's approval and install each one by the method of its distributor (for agent-browser and agent-desktop, also their commands, as in [Let the AI use a browser and desktop apps](https://github.com/alpacakit/alpacawork/blob/main/docs/browser-and-desktop.md)).
 
