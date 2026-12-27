@@ -453,12 +453,11 @@ function readCatalogCommand<T>(root: string, input: { project?: string }, contex
 
 type CatalogCommandName = 'checklist/folder/set' | 'checklist/set' | 'checklist/delete' | 'checklist/promote' | 'checklist/follow' | 'checklist/unfollow';
 type CatalogInput<Name extends CatalogCommandName> = Omit<CommandInput<Name>, 'project' | 'expectedRevision'>;
-/** `registers`: whether the input adds to the project or edits its own checks, which its responsible Run may do; the rest is for a person or the coordinator. */
-function catalogCommand<Name extends CatalogCommandName>(_name: Name, registers: (input: CatalogInput<Name>) => boolean,
+function catalogCommand<Name extends CatalogCommandName>(name: Name,
   change: (input: CatalogInput<Name>) => CatalogWrite): ServerCommand<CommandInput<Name>> {
   return {
-    act: ({ project, expectedRevision: _revision, ...input }, { root, db, caller, cwd }) => ({
-      action: { name: registers(input as CatalogInput<Name>) ? 'check.register' : 'check.manage' },
+    act: ({ project }, { root, db, caller, cwd }) => ({
+      action: { name: name === 'checklist/promote' ? 'check.promote' : 'check.project' },
       task: checkProject(root, db, project, caller, cwd),
     }),
     run: (root, { project, expectedRevision, ...input }, context) => {
@@ -509,17 +508,17 @@ export const checklistCommands = {
       return readControl(root, db => getReferencedCheck(db, caller, input.check));
     return readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check));
   } },
-  'checklist/folder/set': catalogCommand('checklist/folder/set', () => true, input => ({ kind: 'folder', ...input })),
-  'checklist/set': catalogCommand('checklist/set', () => true, ({ check, sourceTasks, source, reason, ...definition }) => {
+  'checklist/folder/set': catalogCommand('checklist/folder/set', input => ({ kind: 'folder', ...input })),
+  'checklist/set': catalogCommand('checklist/set', ({ check, sourceTasks, source, reason, ...definition }) => {
     const sources = sourceTasks === undefined ? {} : { from: sourceTasks };
     return check === undefined ? { kind: 'added', reason, definition: { ...definition as Required<typeof definition>, ...sources as { from: string[] } }, source }
       : { kind: 'changed', reason, check, definition: { ...definition, ...sources } };
   }),
-  'checklist/delete': catalogCommand('checklist/delete', () => false, input => ({ kind: 'deleted', ...input })),
-  'checklist/promote': catalogCommand('checklist/promote', () => true, input => ({ kind: 'promoted', input, reason: input.reason })),
-  'checklist/follow': catalogCommand('checklist/follow', () => true,
+  'checklist/delete': catalogCommand('checklist/delete', input => ({ kind: 'deleted', ...input })),
+  'checklist/promote': catalogCommand('checklist/promote', input => ({ kind: 'promoted', input, reason: input.reason })),
+  'checklist/follow': catalogCommand('checklist/follow',
     ({ check, to, reason, ...method }) => ({ kind: 'followed', reason, ...(check !== undefined && { check }), ...(to !== undefined && { to }), method })),
-  'checklist/unfollow': catalogCommand('checklist/unfollow', () => false, input => ({ kind: 'unfollowed', ...input })),
+  'checklist/unfollow': catalogCommand('checklist/unfollow', input => ({ kind: 'unfollowed', ...input })),
   'task/checklist/get': { run: (root, input, context) => {
     const caller = requireCaller(context);
     const task = reportedTask(input, caller);

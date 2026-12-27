@@ -137,7 +137,7 @@ export type Action =
   | { name: 'snippet.list' | 'snippet.read' | 'snippet.add' | 'snippet.set' }
   /** host measurements: numbers this machine and the open screens recorded, which name no task. */
   | { name: 'host.measurements' }
-  | { name: 'check.register' | 'check.manage' | 'checklist.manage' | 'checklist.result' }
+  | { name: 'check.project' | 'check.promote' | 'check.global' | 'checklist.manage' | 'checklist.result' }
   /** policy set: the global policy and each project's own. */
   | { name: 'policy.set' }
   /** change-history exclusions set and add: what every view of the change history leaves out. */
@@ -293,8 +293,9 @@ export const ACTIONS = {
   'scoped-settings.set': { grants: [['user']] },
   /** Whether saved automation edits need a person is decided only by a person, never by an edit's author or the coordinator. */
   'scoped-settings.set.person': { grants: [['human']] },
-  'check.register': { grants: [['user'], ['responsible', 'same_project']] },
-  'check.manage': { grants: [['user']] },
+  'check.project': { grants: [['user'], ['run', 'same_project']] },
+  'check.promote': { grants: [['user'], ['responsible', 'same_project']] },
+  'check.global': { grants: [['user']] },
   'checklist.manage': { grants: [['own']] },
   'checklist.result': { grants: [['placement']] },
   'host.measurements': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },

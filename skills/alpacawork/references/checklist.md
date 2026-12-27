@@ -25,6 +25,8 @@ When a check applies to specific deliverables, link them with `task checklist li
 
 ## Register a check to reuse
 
+Owners and members can register, edit and delete checks in their own project, update folders with `checklist folder set` and manage how the project follows global checks. For deletion, follow [Approval defaults](../SKILL.md#approval-defaults) and use `checklist delete K12 --expected-revision <your project's revision> --reason "<why>"`.
+
 Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
@@ -36,15 +38,15 @@ Register a check only when the user asks you to register one or to keep a rule f
 
 ### Global checks
 
-The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Promote only when the user asks for a global check.
+The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Only a person, the coordinator or an owner can promote checks, and only when the user asks for a global check. Only a person or the coordinator can edit or delete a global check.
 
-- **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and ask a person or the coordinator to delete yours. `promotionCandidates` lists matches in other projects.
+- **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and delete your duplicate once approved. `promotionCandidates` lists matches in other projects.
 - **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] --source instruction --expected-revision <global revision> --reason "<why>"`.
   - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID).
   - Write the text, "when" and pass condition so that they hold for every source, without losing what one required or widening "when". Each `--fit` gives the source's `revision` you read and one line on how that project verifies it. If a source changed, the error's `detail.check` shows it: compare again and rewrite that `--fit`.
   - `--how` and `--path` are needed when the sources differ; the path must be a folder of the global checks or of a source project.
 - **Follow** an existing global check with the same meaning: `checklist follow K77 --to K50 --how-text "<how your project verifies it>" --expected-revision <your project's revision> --reason "<why>"`. Until K77 follows it, put only your project's check on tasks. A project has at most one check following each global check.
-- **Following checks.** A following check and its global check are one row: either ID works, with your project's way to verify and command, and the text is fixed in the global check. In a project with no check of its own, `checklist follow --to K50 --how-text "<one line>" [--command …] --expected-revision <your project's revision> --reason "<why>"` creates the following check; a global `test` check needs this command before `task checklist add` accepts it. Changing `--how`, changing how an existing following check verifies (`checklist follow K77 …` without `--to`), `checklist unfollow` and deleting are for a person or the coordinator.
+- **Following checks.** A following check and its global check are one row: either ID works, with your project's way to verify and command, and the text is fixed in the global check. In a project with no check of its own, `checklist follow --to K50 --how-text "<one line>" [--command …] --expected-revision <your project's revision> --reason "<why>"` creates the following check; a global `test` check needs this command before `task checklist add` accepts it. Use `checklist follow K77 …` without `--to` to change your project's verification (`--how`, `--how-text` or `--command`), or `checklist unfollow K77 …` to stop following.
 
 ## When to check
 

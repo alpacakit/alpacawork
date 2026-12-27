@@ -177,6 +177,28 @@ const get = (path: string): Call => ({ method: 'GET', path, allowed: [200] });
 const post = (path: string, body: Record<string, unknown>, quotes = false): Call =>
   ({ method: 'POST', path, body: { ...body }, quotes });
 
+function catalogFixture(h: Awaited<ReturnType<typeof actors>>) {
+  const project = h.f.project;
+  const send = async (who: Who, path: string, body: Record<string, unknown>) => {
+    const result = await h.call(who, post(path, body));
+    assert.equal(result.status, 200, result.text);
+    return JSON.parse(result.text);
+  };
+  const revisions = async (scope: string) => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}`))).text).projects;
+  const promote = async () => {
+    await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+    const sources: { entry: string; revision: number }[] = [];
+    for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
+      project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],
+      source: 'instruction', reason: 'Add shared check', expectedRevision: (await revisions(scope)).at(-1).revision }));
+    const global = await send('coordinator', '/api/commands/checklist/promote', { project, checks: sources.map(each => each.entry),
+      fit: sources.map(each => `${each.entry}@${each.revision}=Same here`), text: 'Shared', when: 'Code changes', pass: 'Holds', reason: 'Promote shared check',
+      expectedRevision: (await revisions(project))[0].revision });
+    return { sources, global };
+  };
+  return { send, revisions, promote };
+}
+
 test('every HTTP act of the table lets exactly its callers through the public entries, and names itself when it refuses', async t => {
   const h = await actors(t);
   const { A, C, H, R, R2, E, E2, E3, worker, f } = h;
@@ -207,7 +229,10 @@ export function run() { return { summary: 'Reviewed' }; }
   const scoped = await h.call('F', automationList);
   assert.equal(scoped.status, 200, scoped.text);
   assert.deepEqual(automationProgramListResultSchema.parse(JSON.parse(scoped.text)).automations.map(item => item.id), [foreignAutomation]);
-  const rows: { act: string; call: Call; allow: readonly Who[]; notFound?: Who; note?: string; proxyAct?: string; runAct?: string }[] = [
+  const catalog = catalogFixture(h);
+  await catalog.send('human', '/api/commands/checklist/folder/set', { project: f.project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const { global } = await catalog.promote();
+  const rows: { act: string; refusals?: Partial<Record<Who, keyof typeof ACTIONS>>; call: Call; allow: readonly Who[]; notFound?: Who; note?: string; proxyAct?: string; runAct?: string }[] = [
     { act: 'automation.signal', call: post('/api/commands/automation/signal', { automation }), allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
     { act: 'automation.input', call: { ...get(`/api/commands/automation/input?task=${C.id}`), allowed: [404] },
       allow: everyone.filter(who => who !== 'F') },
@@ -265,10 +290,12 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['A', 'C', 'S', 'R', ...proxies], note: 'its own project\'s, by a responsible Run not held' },
     { act: 'field.use', call: post('/api/commands/field/use', { task: h.other, inherit: true, expectedTaskHash: STALE }, true),
       allow: ['F', ...proxies], note: 'another project\'s' },
-    { act: 'check.register', call: post('/api/commands/checklist/folder/set', { project: f.project, path: 'ui', when: 'UI changes', reason: 'Add folder for test', expectedRevision: 999 }),
-      allow: ['A', 'C', 'S', 'R', ...proxies] },
-    { act: 'check.manage', call: post('/api/commands/checklist/delete', { project: f.project, check: 'K1', reason: 'Delete check for test', expectedRevision: 999 }),
-      allow: proxies },
+    { act: 'check.project', call: post('/api/commands/checklist/folder/set', { project: f.project, path: 'Code', when: 'Code edits', reason: 'Edit folder for test', expectedRevision: 999 }),
+      allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
+    { act: 'check.promote', call: post('/api/commands/checklist/promote', { project: f.project, checks: ['K1', 'K2'], fit: ['K1@1=A', 'K2@2=B'],
+      text: 'Shared', when: 'Code changes', pass: 'Holds', reason: 'Promote checks', expectedRevision: 999 }), allow: ['A', 'C', 'S', 'R', ...proxies] },
+    { act: 'check.global', call: post('/api/commands/checklist/delete', { project: f.project, check: global.entry, reason: 'Delete global check', expectedRevision: 999 }),
+      allow: proxies, refusals: { H: 'check.project', F: 'check.project', AG: 'check.project' } },
     { act: 'checklist.manage', call: { ...post('/api/commands/task/checklist/add', { task: C.id, checks: ['K1'] }), allowed: [404] },
       allow: ['C'] },
     { act: 'checklist.result', call: { ...post('/api/commands/task/checklist/ok', { task: C.id, item: 'C1', version: 1, generation: 0, note: 'Checked' }), allowed: [404] },
@@ -447,7 +474,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'admin', call: { ...post('/api/commands/workspace/returns', {}), allowed: [200] }, allow: ['human'] },
     { act: 'runtime', call: { ...post('/api/runtime/quiesce', {}), allowed: [200] }, allow: ['human'] },
   ];
-  for (const { act, call, allow, notFound, note, proxyAct, runAct } of rows) {
+  for (const { act, call, allow, notFound, note, proxyAct, runAct, refusals } of rows) {
     // The allowed go last, so that a stop or the quiesce does not change what the refused are tried on.
     for (const who of [...everyone.filter(who => !allow.includes(who)), ...allow]) {
       const label = `${act}${note ? ` (${note})` : ''} as ${who}`;
@@ -455,7 +482,7 @@ export function run() { return { summary: 'Reviewed' }; }
       if (who === notFound) assert.equal(result.status, 404, `${label}: ${result.text}`);
       else if (allow.includes(who)) assert.ok((call.allowed ?? [409]).includes(result.status), `${label}: ${result.status} ${result.text}`);
       else {
-        const expectedAct = (RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act) as keyof typeof ACTIONS;
+        const expectedAct = refusals?.[who] ?? (RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act) as keyof typeof ACTIONS;
         const heldRefusal = who === 'H' && expectedAct !== 'automation.operate' && !('whileHeld' in ACTIONS[expectedAct]);
         assert.deepEqual([result.status, result.refused?.code, result.refused?.detail], [403, 'forbidden',
           { action: expectedAct, ...(heldRefusal ? { task: H.id } : {}) }],
@@ -533,11 +560,7 @@ test('what a Run, the coordinator and a person write, and what a Run reads', asy
 
 test('a snippet or check an AI adds on its own judgment is marked for good; one the user asked for, or a person adds, is not', async t => {
   const h = await actors(t);
-  const send = async (who: Who, path: string, body: Record<string, unknown>) => {
-    const result = await h.call(who, post(path, body));
-    assert.equal(result.status, 200, result.text);
-    return JSON.parse(result.text);
-  };
+  const { send, revisions, promote } = catalogFixture(h);
   const snippet = (body: Record<string, unknown>) => async (who: Who) => {
     const { revision } = JSON.parse((await h.call('human', get('/api/commands/snippet/get'))).text);
     return send(who, '/api/commands/snippet/set', { ...body, expectedRevision: revision });
@@ -560,6 +583,8 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   assert.equal(noReasonFolder.status, 400);
   assert.equal((await listed()).projects.at(-1).revision, 0);
   await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  await send('W', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code edits',
+    reason: 'Clarify scope', expectedRevision: (await listed()).projects.at(-1).revision });
   const noReasonCheck = await h.call('C', post('/api/commands/checklist/set', {
     project, path: 'Code', text: 'No reason check', pass: 'Holds', how: 'self', when: 'Code changes',
     sourceTasks: [h.C.id], expectedRevision: (await listed()).projects.at(-1).revision,
@@ -581,27 +606,17 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
     [['Run on its own, edited', true], ['Run asked', undefined], ['Person', undefined]]);
 
   // A global check an AI makes on its own from checks the user asked for is the AI's, as every project sees it.
-  const revisions = async (scope: string) => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}`))).text).projects;
-  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', expectedRevision: 0 });
-  const sources: { entry: string; revision: number }[] = [];
-  for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
-    project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],
-    source: 'instruction', reason: 'Add shared check', expectedRevision: (await revisions(scope)).at(-1).revision }));
-  const global = await send('coordinator', '/api/commands/checklist/promote', { project, checks: sources.map(each => each.entry),
-    fit: sources.map(each => `${each.entry}@${each.revision}=Same here`), text: 'Shared', when: 'Code changes', pass: 'Holds', reason: 'Promote shared check',
-    expectedRevision: (await revisions(project))[0].revision });
+  const { sources, global } = await promote();
   for (const scope of [project, h.other]) {
     const { checks } = JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}&under=Code`))).text);
     assert.equal(checks.find((each: { global?: { check: string } }) => each.global?.check === global.entry)?.auto, true, scope);
   }
 
-  // The owner's Run fixes a check of its own project, and History shows what it replaced so that a person can put it back.
-  // A member's Run, and a global check, stay out of its reach.
+  // A member can fix a project check. History keeps what it replaced.
   const fix = async (who: Who, check: string, scope: number) => h.call(who, post('/api/commands/checklist/set',
     { project, check, pass: 'Holds everywhere', how: 'review', reason: 'Fix check wording', expectedRevision: (await revisions(project)).at(scope).revision }));
-  assert.equal((await fix('W', auto.entry, -1)).status, 403);
   assert.equal((await fix('C', global.entry, 0)).status, 403);
-  assert.equal((await fix('C', auto.entry, -1)).status, 200);
+  assert.equal((await fix('W', auto.entry, -1)).status, 200);
   assert.match((await h.f.get(h.C.id)).meta.log.at(-1)!.description ?? '',
     /^[^\n]+: Holds → Holds everywhere\n[^\n]+: Self-check by working AI → Review by another AI$/);
   // Long wording is cut to fit the record, and the check keeps the full wording it replaced.
@@ -612,6 +627,10 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   assert.ok(cut.length <= 1000 && cut.includes('xaaa') && cut.includes('xbbb'), cut);
   const { history } = JSON.parse((await h.call('human', get(`/api/commands/checklist/get?project=${project}&check=${auto.entry}`))).text);
   assert.equal(history.at(-1).previous.pass, long('a'));
+
+  await send('W', '/api/commands/checklist/delete', { project, check: auto.entry, reason: 'Remove duplicate',
+    expectedRevision: (await revisions(project)).at(-1).revision });
+  assert.ok(!(await listed()).checks.some((item: { id: string }) => item.id === auto.entry));
 
   await t.test('a bare check number finds its registration for a person or coordinator and keeps Run scope', async () => {
     const read = (who: Who, id: string, scope?: string) => h.call(who, get('/api/commands/checklist/get?' +
@@ -630,7 +649,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
       assert.equal(missing.status, 404);
       assert.equal(JSON.parse(missing.text).error.code, 'not_found');
     }
-    assert.equal((await read('C', auto.entry)).status, 200);
+    assert.equal((await read('C', auto.entry)).status, 404);
     assert.equal((await read('C', global.entry)).status, 200);
     assert.equal((await read('C', localId)).status, 404);
     assert.equal((await read('C', localId, h.other)).status, 403);
