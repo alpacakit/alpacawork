@@ -66,9 +66,9 @@ export function ChangeListTab({ place, onChange, current }: { place: ChangeHisto
 function TabTimeline({ task, content, current, place, update }: {
   task: string; content: ChangesContent; current: boolean; place: ChangeHistoryPlace; update: (patch: Partial<ChangeHistoryPlace>) => void;
 }) {
-  const { taskTree, project } = useBesideScope(task, content);
+  const { taskTree, project: taskProject } = useBesideScope(task, content);
   const version = useTaskChangeVersion(task);
   const open = useCallback((view: string) => openInboxView(task, view), [task]);
-  return <ChangeHistoryTimeline beside={{ task: { taskTree, project, version }, choice: <BesideScopeSwitch task={task} content={content} /> }}
+  return <ChangeHistoryTimeline beside={{ task: { taskTree, taskProject, version }, choice: <BesideScopeSwitch task={task} content={content} /> }}
     current={current} place={place} update={update} onOpenView={open} />;
 }

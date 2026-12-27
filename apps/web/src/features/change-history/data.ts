@@ -57,7 +57,7 @@ const FILTER_KEYS: readonly FilterKey[] = ["project", "group", "q", "day", ...CH
 /** What narrows a list of the same changes. */
 export const NARROWING: readonly FilterKey[] = ["kind", "group", "q", "day"];
 /** Whose changes are listed. */
-export const WHOSE: readonly FilterKey[] = ["project", "taskTree"];
+export const WHOSE: readonly FilterKey[] = ["taskProject", "taskTree"];
 
 /** What is held stays while the next answer is read, where the two reads differ in nothing but `keys`. */
 const staysOver = (keys: readonly FilterKey[], held: ChangeHistoryQueryFilters, next: ChangeHistoryQueryFilters) =>

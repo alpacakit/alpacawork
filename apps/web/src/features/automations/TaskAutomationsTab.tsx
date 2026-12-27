@@ -42,10 +42,12 @@ export function TaskAutomationsTab({ task }: { task: string }) {
   const List = list === "runs" ? Runs : Automations;
   return <div data-app-content="automations" className="flex min-h-0 flex-1 flex-col">
     <PaneBar>
-      <div className={`mx-auto flex items-center gap-2 ${DETAIL_WIDTH.band}`}>
-        <Seg label={t("list.views")} value={list} onChange={value => show({ list: value })}
-          items={[["automations", t("list.tabList")], ["runs", t("runs.title")]]} />
-        <BesideScopeSwitch task={task} content="automations" />
+      <div className={`mx-auto flex items-start gap-2 ${DETAIL_WIDTH.band}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <Seg label={t("list.views")} value={list} onChange={value => show({ list: value })}
+            items={[["automations", t("list.tabList")], ["runs", t("runs.title")]]} />
+          <BesideScopeSwitch task={task} content="automations" />
+        </div>
         <GearButton data-automations-open-screen className="ms-auto flex-none" label={t("openScreen")} onClick={openAutomations} />
       </div>
     </PaneBar>

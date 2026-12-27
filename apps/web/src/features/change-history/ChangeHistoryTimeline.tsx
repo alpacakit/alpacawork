@@ -47,10 +47,10 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   onOpenView: (view: string) => void;
   beside?: {
     /**
-     * The task it follows. `taskTree`: shows only what the task and the tasks below it changed; `project`: only the
+     * The task it follows. `taskTree`: shows only what the task and the tasks below it changed; `taskProject`: only the
      * project's. `version` moves when the task may have changed something new.
      */
-    task?: { taskTree?: string; project?: string; version: string | undefined };
+    task?: { taskTree?: string; taskProject?: string; version: string | undefined };
     /** The control that chooses whose changes are shown. */
     choice?: ReactNode;
   };
@@ -59,7 +59,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const task = beside?.task;
   const inView = useViewStore((state) => state.project);
   // One item's changes are its own, whichever project is in view.
-  const projectId = place.target ? null : task ? task.project ?? null : inView;
+  const projectId = task || place.target ? null : inView;
   const projects = useProjects();
   const projectNames = useProjectNames();
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -73,6 +73,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const narrow = useNarrow();
   const listQuery = useChangeHistoryList({
     project: projectId,
+    taskProject: task?.taskProject,
     taskTree: task?.taskTree,
     group: place.group,
     kind: place.kind,
@@ -97,19 +98,19 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const readAllButton = <BlockedButton type="button" variant="quiet" data-change-read-all className="flex-none" blocked={nothingToRead}
     disabled={writeDisabled || reading || !through}
     onClick={() => through && readAll({
-      list: { project: asked.project ?? undefined, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
+      list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} />;
-  const ofProject = !!task && !!asked.project;
+  const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
-  const narrowed = isFiltered || !!taskTree;
+  const narrowed = isFiltered || !!taskTree || ofProject;
   const attachScroll = useViewerScroll(useViewerReading());
   const scrollRef = useRef<HTMLDivElement>(null);
   const timelineRef = useComposedRefs<HTMLDivElement>(scrollRef, attachScroll, measureScrollGutter);
   useStickyHeads(scrollRef);
   // Another answer is read from its top.
-  const answer = [asked.project, taskTree, asked.group, asked.kind, asked.q, asked.day].join("\n"), shownAnswer = useRef(answer);
+  const answer = [asked.project, asked.taskProject, taskTree, asked.group, asked.kind, asked.q, asked.day].join("\n"), shownAnswer = useRef(answer);
   useLayoutEffect(() => {
     if (shownAnswer.current === answer) return;
     shownAnswer.current = answer;

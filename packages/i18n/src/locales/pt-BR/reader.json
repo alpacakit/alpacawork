@@ -905,7 +905,7 @@
       "runsTimesLive_many": "{{count}} execuções ({{live}} em andamento)",
       "runsTimesLive_other": "{{count}} execuções ({{live}} em andamento)",
       "runsWithScope": "{{scope}}: {{runs}}",
-      "self": "Apenas esta tarefa",
+      "self": "Apenas a tarefa",
       "subtree": "Com as tarefas abaixo",
       "times_one": "{{count}} uso",
       "times_many": "{{count}} usos",

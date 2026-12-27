@@ -818,7 +818,7 @@
       "runsTimes_other": "运行 {{count}} 次",
       "runsTimesLive_other": "运行 {{count}} 次（进行中 {{live}}）",
       "runsWithScope": "{{scope}}：{{runs}}",
-      "self": "仅此任务",
+      "self": "仅当前任务",
       "subtree": "含子任务",
       "times_other": "{{count}} 次",
       "title": "统计",

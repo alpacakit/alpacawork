@@ -244,18 +244,18 @@ describe("ChangeHistoryFace screen behavior", () => {
     });
     updateTabFilters("changes", { kind: "check", q: "phone" });
     render(<TestWorkspace data={makeWorkspace()}><OpenTab /></TestWorkspace>);
-    const last = () => Object.fromEntries(["kind", "q", "taskTree", "project"].map((key) => [key, asked.at(-1)?.get(key)]));
+    const last = () => Object.fromEntries(["kind", "q", "taskTree", "taskProject"].map((key) => [key, asked.at(-1)?.get(key)]));
     const chosen = { kind: "check", q: "phone" };
-    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, project: null }));
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: null }));
     fireEvent.click(document.querySelector('[data-seg="project"]')!);
-    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, project: "P100" }));
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: "P100" }));
     fireEvent.click(document.querySelector('[data-seg="task"]')!);
-    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", project: null }));
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", taskProject: null }));
     // A card that leads to the rest of its list is not answered by what the tab was narrowed to.
     act(() => { updateTabFilters("changes", { group: 1 }); });
     await waitFor(() => expect(asked.at(-1)?.get("group")).toBe("1"));
     act(() => openInboxChanges("T1", undefined, "git"));
-    await waitFor(() => expect([asked.at(-1)?.get("group"), last()]).toEqual([null, { kind: "git", q: null, taskTree: "T1", project: null }]));
+    await waitFor(() => expect([asked.at(-1)?.get("group"), last()]).toEqual([null, { kind: "git", q: null, taskTree: "T1", taskProject: null }]));
     act(() => { updateTabFilters("changes", { kind: undefined }); });
   });
 
@@ -263,7 +263,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     let answer = () => {};
     const line = (id: string, task: string): HistoryEntry => ({ ...sampleEntries[0]!, seq: task === "T1" ? 1 : 2, at: nowOffset(0, 1), task, target: { kind: "check", id }, title: `Rule ${id}` });
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost"), ofProject = url.searchParams.has("project");
+      const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost"), ofProject = url.searchParams.has("taskProject");
       if (ofProject) await new Promise<void>((resolve) => { const before = answer; answer = () => { before(); resolve(); }; });
       const entries = [ofProject ? line("K2", "T2") : line("K1", "T1")];
       return jsonResponse(url.pathname.endsWith("/summary") ? { lines: 1, settings: 1, git: 0, latest: entries } : { entries, nextBefore: null, through: null });

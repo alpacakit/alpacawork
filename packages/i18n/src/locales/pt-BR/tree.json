@@ -274,7 +274,7 @@
       "minutes_one": "{{count}} min",
       "minutes_many": "{{count}} min",
       "minutes_other": "{{count}} min",
-      "own": "Apenas esta tarefa",
+      "own": "Apenas a tarefa",
       "separator": ", ",
       "subtree": "Com as tarefas abaixo"
     }

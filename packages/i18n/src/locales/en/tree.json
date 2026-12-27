@@ -262,7 +262,7 @@
       "includesRunning": "Includes active runs.",
       "minutes_one": "{{count}} min",
       "minutes_other": "{{count}} min",
-      "own": "This task only",
+      "own": "Task only",
       "separator": ", ",
       "subtree": "With tasks below"
     }

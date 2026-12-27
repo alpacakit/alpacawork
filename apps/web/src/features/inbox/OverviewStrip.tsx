@@ -53,8 +53,8 @@ function AutomationsButton(props: StripButtonProps) {
 
 function ChangesButton(props: StripButtonProps) {
   const { task } = props;
-  const { taskTree, project } = useBesideScope(task, CHANGES_TAB);
-  const { data } = useChangeHistorySummary({ taskTree, project }, useTaskChangeVersion(task));
+  const { taskTree, project: taskProject } = useBesideScope(task, CHANGES_TAB);
+  const { data } = useChangeHistorySummary({ taskTree, taskProject }, useTaskChangeVersion(task));
   const lines = useMemo(() => historyLines(data?.latest ?? []), [data]), unread = lines.filter(isUnread).length;
   return <StripButton {...props} figure={data && unreadFigure(unread, unread === lines.length && data.settings > lines.length)} />;
 }

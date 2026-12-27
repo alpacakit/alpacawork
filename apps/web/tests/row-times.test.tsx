@@ -136,8 +136,8 @@ test("a running row says how long agents worked on it and under it, and its pres
     const tip = document.querySelector("[data-time-tip]")!;
     expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
     expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含む3時間10分");
-    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ1時間40分");
-    expect(time.getAttribute("aria-label")).toBe("エージェント総稼働時間: 配下のタスクも含む 3時間10分、このタスクのみ 1時間40分");
+    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("タスクのみ1時間40分");
+    expect(time.getAttribute("aria-label")).toBe("エージェント総稼働時間: 配下のタスクも含む 3時間10分、タスクのみ 1時間40分");
     fireEvent.keyDown(tip, { key: "Escape" });
     // The running Run's time follows the clock.
     act(() => { vi.advanceTimersByTime(60 * minute); });
@@ -146,7 +146,7 @@ test("a running row says how long agents worked on it and under it, and its pres
     act(() => { vi.advanceTimersByTime(53 * minute); });
     fireEvent.click(time);
     expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含む5時間03分");
-    expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクのみ3時間33分");
+    expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("タスクのみ3時間33分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }
 });
 
@@ -198,7 +198,7 @@ test("an Awaiting review row shows only its work time with the child count and b
     const tip = document.querySelector("[data-time-tip]")!;
     expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
     expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含む1時間05分");
-    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ25分");
+    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("タスクのみ25分");
     expect(useViewStore.getState().selected).toBeNull();
     fireEvent.keyDown(tip, { key: "Escape" });
     // A question waiting for its answer shows its work time the same way.

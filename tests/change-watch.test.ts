@@ -166,9 +166,12 @@ test('a file changed by a task of a project is in the changes of that project al
   for (const name of ['a', 'b', 'c']) write(`${name}.md`, 'one\n');
   await look();
   for (const entry of rows(group)) if (entry.title !== 'c.md') writer(entry, entry.title === 'a.md' ? here! : elsewhere!);
-  const of = (scope: { project?: string; group?: number }) => store.read(db => listChangeHistory(db, scope, () => notes)).entries.map(entry => entry.title);
-  assert.deepEqual([of({ project, group }), of({ project })], [['a.md'], ['a.md']]);
+  const of = (scope: { taskProject?: string; project?: string; group?: number }) => store.read(db => listChangeHistory(db, scope, () => notes)).entries.map(entry => entry.title);
+  assert.deepEqual([of({ taskProject: project, group }), of({ taskProject: project })], [['a.md'], ['a.md']]);
   assert.equal(of({ group }).length, 3);
+  // The workspace group still includes unassigned files when the global project picker is used.
+  assert.equal(of({ project, group }).length, 3);
+  assert.deepEqual(of({ project }), []);
 });
 
 test('a place that may not be read leaves the other places watched', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {

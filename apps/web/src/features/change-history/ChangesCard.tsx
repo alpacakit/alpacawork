@@ -24,12 +24,12 @@ const UNFOLDED = 10;
 /** What an Overview card says of the change history: the latest settings changed, or where there are none the latest Git work, and the others unfolding below. */
 export function ChangesCardBody({ task }: { task: string }) {
   const { t } = useTranslation("changes");
-  const { taskTree, project } = useBesideScope(task, CHANGES_TAB);
+  const { taskTree, project: taskProject } = useBesideScope(task, CHANGES_TAB);
   const version = useTaskChangeVersion(task);
-  const { data, error, refetch, isPlaceholderData } = useChangeHistorySummary({ taskTree, project }, version), dim = useDimmed(isPlaceholderData);
+  const { data, error, refetch, isPlaceholderData } = useChangeHistorySummary({ taskTree, taskProject }, version), dim = useDimmed(isPlaceholderData);
   const latest = useMemo(() => historyLines(data?.latest ?? []), [data]);
   if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : <RegionSkeleton shape="rows" rows={5} />;
-  if (data.lines === 0) return <CardGuide say={data.asked.taskTree ? t("empty.task") : t("inbox.widgets.guide.changes", { ns: "ui" })} />;
+  if (data.lines === 0) return <CardGuide say={data.asked.taskTree ? t("empty.task") : data.asked.taskProject ? t("empty.project") : t("inbox.widgets.guide.changes", { ns: "ui" })} />;
   const more = (left: number) => t("card.more", { count: left }), gitLines = data.lines - data.settings;
   return <div className={cn("@container/changes", dim)}>
     {data.settings > 0 ? <CardRows task={task} taskTree={data.asked.taskTree} lines={latest} /> : <ReadRows task={task} git from={0} count={ROWS} />}
@@ -49,9 +49,9 @@ function CardRows({ task, taskTree, lines }: { task: string; taskTree?: string; 
 /** Lines of the settings or of the Git work, read from the tab's own list. `onward`: past them it leads to the tab. */
 function ReadRows({ task, git = false, from, count, onward = false }: { task: string; git?: boolean; from: number; count: number; onward?: boolean }) {
   const { t } = useTranslation("changes");
-  const { taskTree, project } = useBesideScope(task, CHANGES_TAB), version = useTaskChangeVersion(task);
+  const { taskTree, project: taskProject } = useBesideScope(task, CHANGES_TAB), version = useTaskChangeVersion(task);
   const kind = git ? "git" : undefined;
-  const list = useChangeHistoryList({ taskTree, project, kind }, taskTree ? version : undefined, WHOSE);
+  const list = useChangeHistoryList({ taskTree, taskProject, kind }, taskTree ? version : undefined, WHOSE);
   const { data, asked, entries, error, hasNextPage, refetch } = list;
   const lines = useMemo(() => linesAcrossDays(listedForTask(entries.filter((entry) => (entry.target.kind === "git") === git), asked.taskTree)), [entries, git, asked.taskTree]);
   const short = lines.length < from + count && hasNextPage;

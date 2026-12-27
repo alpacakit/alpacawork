@@ -861,7 +861,7 @@
       "runsTimesLive_one": "{{count}} Run ({{live}} active)",
       "runsTimesLive_other": "{{count}} Runs ({{live}} active)",
       "runsWithScope": "{{scope}}: {{runs}}",
-      "self": "This task only",
+      "self": "Task only",
       "subtree": "With tasks below",
       "times_one": "{{count}} use",
       "times_other": "{{count}} uses",

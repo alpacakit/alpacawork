@@ -251,7 +251,7 @@
       "hours": "{{hours}}時間{{minutes}}分",
       "includesRunning": "実行中の経過時間を含みます。",
       "minutes_other": "{{count}}分",
-      "own": "このタスクのみ",
+      "own": "タスクのみ",
       "separator": "、",
       "subtree": "配下のタスクも含む"
     }

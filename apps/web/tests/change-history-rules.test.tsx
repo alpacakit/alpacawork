@@ -11,6 +11,7 @@ import type { useChangeHistoryList } from "../src/features/change-history/data";
 import { ChangeTimes } from "../src/features/change-history/EntryFiles";
 import { Makers } from "../src/features/change-history/LineRow";
 import { viewerTarget } from "../src/domain/viewer-target";
+import { useViewStore } from "@/state/view-store";
 import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { kinds } from "../src/features/inbox/tab-kinds";
 import {
@@ -450,6 +451,10 @@ test("a tab's address holds the change open in it, which goes on to the next tas
   expect(reread(kinds["app-changes"].address("T1", change).view)).toEqual(change);
   expect(reread(kinds["app-group"].address("T1", inGroup).view)).toEqual(inGroup);
   expect(kinds["app-changes"].carries!(change)).toEqual({ seq: 41 });
+  const previous = useViewStore.getState().project;
+  useViewStore.setState({ project: "P1" });
+  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: undefined });
+  useViewStore.setState({ project: previous });
   for (const scope of ["task", "project"] as const) {
     chooseBesideScope("changes", scope);
     expect(kinds["app-changes"].carries!(change)).toEqual({ seq: undefined });

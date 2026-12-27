@@ -144,7 +144,7 @@ function useBesideRuns(task: string, ask: Record<string, string>) {
   const beside = useBesideScope(task, "automations");
   const runs = useRuns({ ...ask, ...runsOfScope(beside) }, true, true), asked = runs.data?.asked;
   const scope: BesideScope = !asked ? beside.scope : asked.taskTree ? "task" : asked.under ? "project" : "all";
-  return { ...runs, scope, project: asked?.under ?? null, waiting: scope !== beside.scope };
+  return { ...runs, scope, project: asked?.under ?? null, waiting: !!asked && (asked.taskTree !== beside.taskTree || asked.under !== beside.project) };
 }
 
 /** The names of the automations by ID, for saying whose run stands in a list of several automations' runs. */

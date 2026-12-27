@@ -25,7 +25,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
   const { automations, latestRuns, scope, waiting, error, retry } = useAutomationsBeside(task), dim = useDimmed(waiting);
   const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? `${ref.automationId}:${ref.runNumber ?? ""}` : undefined);
   if (!automations || !latestRuns) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={6} />;
-  if (!automations.length) return scope === "task" ? <CardGuide say={t("taskTab.empty")} />
+  if (!automations.length) return scope !== "all" ? <CardGuide say={t(scope === "task" ? "taskTab.empty" : "taskTab.emptyProject")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: typeof automations) => <ul className="m-0 list-none p-0">{shown.map(automation =>
     <AutomationLine key={automation.id} automation={automation} active={open === `${automation.id}:`} onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>;

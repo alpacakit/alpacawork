@@ -23,9 +23,9 @@ const ROWS = 3;
 /** One group's changes of the day `back` days ago, read to that day's end. `count` and `unread` take in the changes of one's own instructions, which the card folds; `more` while others may follow; `before`: whether an earlier day has unread ones. */
 export function useGroupDay(task: string, group: number, back = 0) {
   const now = useNow();
-  const { taskTree, project } = useBesideScope(task, groupTabPlace(group));
+  const { taskTree, project: taskProject } = useBesideScope(task, groupTabPlace(group));
   const version = useTaskChangeVersion(task);
-  const scope = { group, taskTree, project };
+  const scope = { group, taskTree, taskProject };
   const date = new Date(now), at = new Date(date.getFullYear(), date.getMonth(), date.getDate() - back, 12).getTime(), day = localDayKey(at);
   const list = useChangeHistoryList({ ...scope, day }, taskTree ? version : undefined, WHOSE);
   useReadToEnd(list, true);
@@ -81,7 +81,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       {ownLines.length > 0 && <MoreLine data-motion-key="own" data-group-own label={t("group.own", { count: ownLines.length })} open={ownOpen}
         fresh={!ownOpen && ownLines.some(isUnread)} onClick={() => setOwnOpen(!ownOpen)} />}
       <DisclosureBody open={ownOpen} release>{rows(ownLines, true)}</DisclosureBody>
-      {count === 0 && <CardGuide say={taskTree || back ? t(taskTree ? "empty.task" : "card.empty")
+      {count === 0 && <CardGuide say={taskTree ? t("empty.task") : list.asked.taskProject ? t("empty.project") : back ? t("card.empty")
         : t(groups?.find(({ id }) => id === group)?.name ? "inbox.widgets.guide.group" : "inbox.widgets.guide.builtinGroup", { ns: "ui" })} />}
     </>}
   </div>;
