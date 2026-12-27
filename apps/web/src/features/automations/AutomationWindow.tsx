@@ -72,6 +72,7 @@ import { RunDays } from "./RunDays";
 import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { ChangesPane } from "./ChangesPane";
+import { FilesPane } from "./FilesPane";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { ringAsked } from "@/lib/asked-ring";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
@@ -221,6 +222,7 @@ function Opened({ automation, pane, setPane, inTab, onDeleted }: {
     <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
       {pane === "log" ? <LogPane automation={automation} onShowChanges={showRunChanges} />
         : pane === "code" ? <CodePane key={automation.id} automation={automation} />
+        : pane === "files" ? <FilesPane automation={automation} />
         : pane === "changes" ? <ChangesPane id={automation.id} run={changesRun} onAllRuns={() => setChangesRun(null)} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
         {automation.disabledReason === "ai_unavailable" && <BandFrame data-automation-builtin-off="" tone="quiet" title={t("reason.builtinAiUnavailable")}
@@ -277,7 +279,7 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
   </div>;
 }
 
-const PANES = ["about", "log", "code", "changes"] as const satisfies readonly AutomationPane[];
+const PANES = ["about", "log", "code", "files", "changes"] as const satisfies readonly AutomationPane[];
 function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: AutomationPane) => void }) {
   const { t } = useTranslation("automations");
   return <div role="group" data-reader-entries aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW)}>

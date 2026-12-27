@@ -756,6 +756,14 @@ export function heldTaskFiles(client: QueryClient, root: string, id: string): Ta
   const data = readQuery(client, key)?.state.data as TaskProjectedFilesDTO | undefined;
   return data && readState(client, key).assessment.display ? data.files : undefined;
 }
+/** A Task's or a project's folder's files alone (heldTaskFiles), where nothing else of it is shown. */
+export function useFolderFiles(id: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  const client = useQueryClient();
+  const { error, refetch } = useQuery({ ...resources.taskFiles(root, id), notifyOnChangeProps: ["error"] });
+  const files = useCacheSnapshot(() => heldTaskFiles(client, root, id), Object.is, [root, id]);
+  return { files, error, refetch };
+}
 /** What a Task's files read says of one of its files: there, not there, not known yet, or not readable now. */
 export type ListedFile = { state: "found"; file: TaskDetail["files"][number] } | { state: "missing" } | { state: "pending" }
   | { state: "failed"; error: unknown; retry: () => void };

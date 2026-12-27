@@ -344,6 +344,7 @@
     "about": "Detalhes",
     "code": "Código",
     "log": "Histórico",
+    "files": "Arquivos",
     "changes": "Alterações"
   },
   "reason": {
@@ -843,5 +844,10 @@
     "moreFailed": "mais {{n}}, {{failed}} com falha"
   },
   "openScreen": "Abrir a tela de automações",
-  "openInScreen": "Abrir esta automação em tela cheia"
+  "openInScreen": "Abrir esta automação em tela cheia",
+  "files": {
+    "all": "Todos",
+    "failed": "Não foi possível carregar os arquivos",
+    "none": "Esta automação não criou nenhum arquivo"
+  }
 }

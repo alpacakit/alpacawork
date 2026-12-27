@@ -9,7 +9,7 @@ import { addAutomationStats, touch } from '@alpacawork/db';
 import { systemChangeReason } from '../control/change-history-record.js';
 import { readFilePublication } from '../control/file-journal.js';
 import { taskTreeIds } from '../control/task-store.js';
-import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
+import { automationFolderProjects, folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
   AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleEditApplication,
@@ -802,6 +802,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
     failureDetails: failedRun ? { digest: String(failedRun.digest), error: json(failedRun.error, null),
       httpStatus: failure?.httpStatus ?? null, destinationFailed: failure?.destinationFailed ?? false, aiAlias: failure?.aiAlias ?? null } : null,
     week: recentBundleWeek(db, a, limits.timezone, now, read),
+    folderProjects: automationFolderProjects(db, root, a.id, readScope),
   };
 }
 

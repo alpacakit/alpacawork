@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
@@ -22,7 +22,7 @@ import { besideTab } from "./beside-tab";
 import { openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
-import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
+import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
@@ -196,6 +196,8 @@ export function openInboxFile(taskId: string, path: string) {
 }
 
 export function openReaderFile(taskId: string, path: string, { sourcePane, maximize }: { sourcePane?: ReaderPane; maximize?: boolean } = {}) {
+  // A project's file belongs to no task to open it in.
+  if (ofProject(taskId)) return openViewBeside(viewerAddress(taskId, path));
   const reader = useViewStore.getState();
   const onTaskFace = faceOf(reader) === "use";
   if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {

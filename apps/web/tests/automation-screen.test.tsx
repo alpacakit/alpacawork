@@ -1268,3 +1268,20 @@ test("when it runs is said from the events, actions and actors the configuration
   expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
     .toBe("タスクが完了になったとき（Hallmark を使用したタスク）");
 });
+
+test("an automation's files tab lists its own files of the project's folder, narrows to a folder and opens one", () => {
+  const file = (name: string, day: number) => ({ name, at: `2026-11-0${day}T00:00:00.000Z`, size: 10, revision: "r" });
+  const data = screenData(tree({ tasks: [dto({ id: "P1", kind: "project", files: [
+    file("plan.md", 1), file("automations/A1/memo.md", 2), file("automations/A1/days/0103.json", 3), file("automations/A10/memo.md", 4)] })] }));
+  const one = automation({ id: "A1", folderProjects: ["P1"] });
+  seedAutomations(data, listOf([one]));
+  opened(one.id);
+  windowOn(data, one.id);
+  fireEvent.click(document.querySelector('[data-automation-pane="files"]')!);
+  const listed = () => [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
+  expect(listed()).toEqual(["automations/A1/days/0103.json", "automations/A1/memo.md"]);
+  fireEvent.click([...document.querySelectorAll("[data-automation-files] button")].find(button => button.textContent?.startsWith("days"))!);
+  expect(listed()).toEqual(["automations/A1/days/0103.json"]);
+  fireEvent.click(document.querySelector("[data-file-row]")!);
+  expect(useViewStore.getState().beside).toBe("P1/automations/A1/days/0103.json");
+});

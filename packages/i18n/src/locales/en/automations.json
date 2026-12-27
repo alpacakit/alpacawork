@@ -333,6 +333,7 @@
     "about": "Details",
     "code": "Code",
     "log": "History",
+    "files": "Files",
     "changes": "Changes"
   },
   "reason": {
@@ -804,5 +805,10 @@
     "moreFailed": "{{n}} more, {{failed}} failed"
   },
   "openScreen": "Open the automations screen",
-  "openInScreen": "Open this automation on the full screen"
+  "openInScreen": "Open this automation on the full screen",
+  "files": {
+    "all": "All",
+    "failed": "Could not load the files",
+    "none": "This automation has not created any files"
+  }
 }

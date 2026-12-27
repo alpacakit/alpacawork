@@ -1674,6 +1674,8 @@ export const automationProgramViewSchema = z.strictObject({
     .describe('Latest run summary, or null if the automation has not run.'),
   attention: automationAttentionSchema,
   results: automationResultsSchema,
+  folderProjects: z.array(taskIdSchema)
+    .describe('IDs of the projects whose folder holds this automation’s files, at automations/<automation ID>/ in each.'),
   failureDetails: z.strictObject({
     digest: digestSchema.describe('Digest of the failed version.'),
     error: automationProgramErrorSchema.nullable().describe('Failure details, or null when unavailable.'),

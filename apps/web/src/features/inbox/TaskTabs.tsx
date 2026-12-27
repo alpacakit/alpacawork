@@ -21,7 +21,7 @@ import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
 import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
-import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
+import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
@@ -145,7 +145,7 @@ export function useTabPresentation(
     const ownerTask = "owner" in shown ? shown.owner : undefined;
     const otherTask = shown.kind === "task-overview"
       ? shown.owner
-      : ownerTask && ownerTask !== task && !ownerTask.startsWith("P") ? ownerTask : undefined;
+      : ownerTask && ownerTask !== task && !ofProject(ownerTask) ? ownerTask : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";

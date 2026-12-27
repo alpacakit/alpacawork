@@ -3,12 +3,13 @@ import { startTime } from '@/features/telemetry/count';
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
+import { viewerTarget } from "@/domain/viewer-target";
 import { ownDeskHistory } from "@/features/inbox/desk-tabs";
 import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
-import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
+import { automationsHome, automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { changeHistoryHome, changeHistoryMoved, changeHistoryValues, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
@@ -366,6 +367,9 @@ const filePathTransition = (state: ViewState, taskId: string, path: string) => (
   filePath: { taskId, path },
 });
 
+/** The face that comes under what an address opens beside one, where only the tasks stand: an automation's file goes over the automations. */
+const faceUnder = (beside: string): Partial<Face> => viewerTarget(beside)?.kind === "file" ? { automations: automationsHome } : { changes: changeHistoryHome };
+
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
   setProject: faceIntent((project) => set({ project })),
@@ -488,7 +492,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   beside: null,
   showBeside: faceIntent((beside) => set((state) => showFace(state, faceOf(state) !== "use"
     ? { automations: state.automations, analysis: state.analysis, changes: state.changes, beside }
-    : { ...NO_FACE, ...beside ? { changes: changeHistoryHome, beside } : {} }, beside !== null))),
+    : { ...NO_FACE, ...beside ? { ...faceUnder(beside), beside } : {} }, beside !== null))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
   applyNavigation: (navigation, whole) => {
     const { list, summary, project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis, changes, beside } = navigation;

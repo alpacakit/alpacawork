@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
@@ -50,6 +52,26 @@ function admit(db: DatabaseSync, root: string, automation: BundleAutomation, ref
   const event: ProgramAutomationEvent = { kind: 'signal', ref, at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
   return enqueueBundleRun(db, root, automation, automation.latest, event, mode, when(date), null, null, { kind: 'user' });
 }
+
+test('an automation names the projects that keep its files, only those its reader can open', async t => {
+  const { root, project, write, create } = await fixture(t);
+  const [one, other] = await write(db => [create(db, 'Keeps notes'), create(db, 'Keeps none')]);
+  const kept = (automation: string, caller: Parameters<typeof bundleCommands['automation/get']['run']>[2] = { actor: human, caller: () => human }) =>
+    automationProgramViewResultSchema.parse(bundleCommands['automation/get'].run(root, { automation }, caller)).automation.folderProjects;
+  assert.deepEqual(kept(one.id), []);
+  const elsewhere = (await new ControlTaskCommands(root, human).create({ kind: 'project', color: '#39659b', parentId: null, userRequested: null, tasks: [{ title: 'Other project' }] })).tasks[0]!;
+  for (const each of [project, elsewhere.id]) {
+    const folder = join(root, 'tasks', each, 'automations', one.id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'memo.md'), 'Synthetic note');
+  }
+  assert.deepEqual(kept(one.id).sort(), [project, elsewhere.id].sort());
+  assert.deepEqual(kept(other.id), []);
+  const task = (await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: true, tasks: [{ title: 'Reader' }] })).tasks[0]!;
+  const placement = await assignResponsible(root, task, 'fake');
+  assert.deepEqual(kept(one.id, { actor: { kind: 'placement', placementId: placement.id },
+    caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: task.id, placementId: placement.id }) }), [project]);
+});
 
 test('enabling names the same missing destinations shown before enabling', async t => {
   const { root, write, create } = await fixture(t, { destinations: ['alerts', 'updates'] });

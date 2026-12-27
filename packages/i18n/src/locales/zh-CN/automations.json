@@ -322,6 +322,7 @@
     "about": "内容",
     "code": "代码",
     "log": "运行历史",
+    "files": "文件",
     "changes": "变更历史"
   },
   "reason": {
@@ -765,5 +766,10 @@
     "moreFailed": "另外 {{n}} 项，其中 {{failed}} 项失败"
   },
   "openScreen": "打开自动化页面",
-  "openInScreen": "在整页中打开此自动化"
+  "openInScreen": "在整页中打开此自动化",
+  "files": {
+    "all": "全部",
+    "failed": "无法加载文件列表",
+    "none": "此自动化尚未创建任何文件"
+  }
 }
