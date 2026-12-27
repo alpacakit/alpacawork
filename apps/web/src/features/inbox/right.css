@@ -60,8 +60,12 @@
   [data-inbox] :is([data-widget-body], [data-widget-gist], button[data-inbox-widget]) {
     --words: calc(var(--lead) + --spacing(2));
   }
-  [data-inbox] [data-widget-body] :is([data-card-words], [data-read-failure]) {
+  [data-inbox] [data-widget-body] :is([data-card-words], [data-read-failure][data-message-size="line"]) {
     padding-inline-start: var(--words);
+  }
+  /* A failed read has a mark: it hangs back into the marks' column, and a retry that wraps starts under the words. */
+  [data-inbox] [data-widget-body] [data-read-failure][data-message-size="line"] > :first-child {
+    margin-inline-start: calc(-1 * var(--words));
   }
   [data-inbox] :is([data-widget-body], [data-widget-gist]) [data-widget-share] {
     margin-inline-start: var(--words);
