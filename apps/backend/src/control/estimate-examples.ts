@@ -2,7 +2,7 @@
 import { invalidatesEstimate, isReviewMark, taskStateIntervals, taskStateMinutes } from '@alpacawork/contract';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, runNumberSql } from '@alpacawork/runs';
 import { TaskRepository, controlSnapshotView } from './task-store.js';
 import type { ControlSource } from './task-views.js';
 
@@ -84,7 +84,7 @@ export function databaseEstimateExamples(root: string, db: DatabaseSync, conditi
       ${project === undefined ? '' : 'AND t.project_task_id=(SELECT id FROM tasks WHERE external_id=?)'} ORDER BY julianday(l.at) DESC`);
     const estimateLaunches = db.prepare(`SELECT DISTINCT json_extract(r.record,'$.agent') AS agent,
         json_extract(r.record,'$.launch.values') AS launch
-      FROM task_log l JOIN runs r ON r.id=CAST(substr(json_extract(l.entry,'$.runId'),2) AS INTEGER) AND r.task_id=?
+      FROM task_log l JOIN runs r ON r.id=${runNumberSql("json_extract(l.entry,'$.runId')")} AND r.task_id=?
       WHERE l.task_id=? AND json_extract(l.entry,'$.estimateMinutes') IS NOT NULL`);
     const boundaryTime = db.prepare('SELECT julianday(?) AS at');
     for (const row of candidates.iterate(...(project === undefined ? [] : [project]))) {
