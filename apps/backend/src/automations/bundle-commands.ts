@@ -31,7 +31,7 @@ import {
   automationLocalDay, bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
   bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, latestAwaitsPerson, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
-  resolveAutomationEditApproval, runnableConfig, saveBundleAutomation,
+  resolveAutomationEditApproval, runnableConfig, saveBundleAutomation, scheduleTimezone,
   setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import { savedTimeZone } from '../receiver/person-state.js';
@@ -118,10 +118,11 @@ function saved(root: string, input: CommandInput<'automation/new'> | CommandInpu
       const reason = validateChangeReason(caller(context), input.reason);
       const bundle = prepareAutomationVersion(root, input.files, now);
       const message = messageFor(db, context, input.sourceRequest);
+      const source = message ? { message, scheduleTimezone: scheduleTimezone(root, bundle.config) } : undefined;
       const { automation } = isNew
-        ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason, message)
+        ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason, source)
         : saveBundleAutomation(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, now,
-          reason, message);
+          reason, source);
       const include = includeSource(context);
       return { status: 200, body: { automation: bundleAutomationView(db, root, automation, now, include),
         saved: bundleVersionView(db, root, automation, bundle.digest, now, include) } };

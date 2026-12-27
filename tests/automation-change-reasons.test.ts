@@ -7,14 +7,15 @@ import {
   automationProgramSaveResultSchema, automationProgramViewResultSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
 import { automationMessageChangeSchema } from '@alpacawork/contract/automation';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { callerWorkspace, conversationHeaders, post } from './coordinator-caller.fixture.ts';
 import { listChangeHistory, planChangeRestore, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { automationServerFixture } from './helpers/automation-fixture.ts';
 
 const config: AutomationConfig = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
-const files = (summary: string) => [{ path: 'main.ts', source: `
-export const config = ${JSON.stringify(config)};
+const files = (summary: string, settings: AutomationConfig = config) => [{ path: 'main.ts', source: `
+export const config = ${JSON.stringify(settings)};
 /** ${summary} */
 export function run() { return { summary: ${JSON.stringify(summary)} }; }
 ` }];
@@ -290,8 +291,15 @@ test('screen automation changes follow the message, including badge mismatches b
   const edit = async (command: string, input = {}) => {
     current = await write(command, { automation, expectedHash: current.hash, ...input });
   };
-  await edit('save', { files: files('v2'), reason });
-  await edit('save', { files: files('v2'), reason });
+  const schedule = { cron: '0 9 * * 1-5', timezone: 'Asia/Tokyo' };
+  const settings = createPersonSettings(w.root);
+  await settings.save({ timezone: schedule.timezone }, null);
+  const scheduled = files('Private implementation', {
+    limits: config.limits, on: { event: 'schedule', where: { cron: schedule.cron } },
+  });
+  await edit('save', { files: scheduled, reason });
+  await edit('save', { files: scheduled, reason });
+  await settings.save({ timezone: 'UTC' }, null);
   await edit('restore', { version: created.latest.digest, reason });
   await edit('rename', { name: 'Updated signal', reason });
   await edit('hook/new');
@@ -305,5 +313,9 @@ test('screen automation changes follow the message, including badge mismatches b
   const changes = automationMessageChangeSchema.array().parse(turn.result!.automations);
   assert.deepEqual(changes.map(change => change.kind),
     ['created', 'edited', 'restored', 'renamed', 'hook_created', 'enabled', 'disabled', 'deleted']);
-  assert.ok(changes.every(change => change.automationId === automation && change.name === 'Updated signal' && change.deleted && change.badgeMatch === 'mismatch'));
+  assert.deepEqual(changes.map(change => change.name),
+    ['Signal', 'Signal', 'Signal', ...Array(5).fill('Updated signal')]);
+  assert.deepEqual(changes.filter(change => change.schedule).map(change => [change.kind, change.schedule]), [['edited', schedule]]);
+  assert.ok(changes.every(change => change.request === undefined));
+  assert.ok(changes.every(change => change.automationId === automation && change.deleted && change.badgeMatch === 'mismatch'));
 });

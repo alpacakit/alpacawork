@@ -547,9 +547,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at) VALUES (?,?,?,?,?,?,?,?,?)",
+    "sql": "INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at, state_version_id,schedule_timezone) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
     "table": "automation_changes",
-    "line": 241,
+    "line": 281,
     "status": "touch"
   },
   {
