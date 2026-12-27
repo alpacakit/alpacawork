@@ -3,8 +3,7 @@ import { useTaskDeliverables } from "../deliverable-data";
 import { deliverableTypeBadge } from "../DeliverablePartView";
 import { VerdictSquare } from "../VerdictSquare";
 import { openInboxDeliverable, openReaderFile } from "../../inbox/state";
-import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { OtherFiles } from "./OtherFiles";
@@ -18,16 +17,13 @@ import {
   WORK_FOLDER, baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
   type MediaSet, type TaskFile,
 } from "@/domain/task-files";
-import { formatLogTime } from "@/domain/time";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { foldFiles, useFilesFold } from "@/state/files-fold";
-import { closeView } from "@/state/history-step";
 import { fileOpeningInReader, useViewStore } from "@/state/view-store";
-import { SummaryCounts, useDiffNaming } from "../diff/DiffPages";
-import { DiffTitle } from "../diff/commits";
 import { UrlImageSlider, useOpenUrlImage } from "../ImageSlider";
 import { AudioTile, VideoPoster } from "../TaskMedia";
+import { DocumentList, FileMeta, WrittenAt, useTabRow } from "./DocumentList";
 import { fileMediaSlide, taskMediaSource } from "./file-media";
 import { useFileShelves, useShelfSheet } from "./file-shelves";
 
@@ -56,7 +52,6 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
   const hasDeliverables = task.deliverableCount > 0;
   const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
   const unfolded = useFilesFold(state => state[task.id]) ?? !!folder;
-  const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const shelves = useFileShelves(task)!;
   const { top, chip, inView, activeFolder } = useShelfSheet(shelves, folder);
@@ -92,14 +87,7 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
       {!inView.length && <Message tone="empty" icon="folder" title={t("files.empty")} />}
       {documents.length > 0 && <div className="flex flex-col gap-1">
         <h4 className="m-0 text-sm font-normal text-muted">{t("files.documents")}</h4>
-        <ul className="m-0 flex list-none flex-col border-t border-line p-0">
-          {documents.slice(0, shown).map(file => <li key={file.name} className="border-b border-line">
-            <DocumentRow taskId={task.id} file={file} name={<><span className="text-muted">{folderOf(relative(file.name))}</span>{baseName(file.name)}</>} />
-          </li>)}
-        </ul>
-        {documents.length > shown && <Button variant="quiet" className="self-start" onClick={() => setShown(count => count + 100)}>
-          {t("ruleTab.more", { shown, total: documents.length })}
-        </Button>}
+        <DocumentList owner={task.id} files={documents} under={activeFolder} />
       </div>}
       {sets.length > 0 && <div className="flex flex-col gap-2">
         <h4 className="m-0 text-sm font-normal text-muted">{t(HEADINGS[[...new Set(sets.flatMap(set => set.items.map(item => mediaKind(item.file.name))))].join()] ?? "files.media")}</h4>
@@ -166,12 +154,6 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
   return version || (item.file.name.split(".").at(-1)?.toUpperCase() ?? "");
 };
 
-/** What a list's rows have open in a tab of its own now, and the way to close it, for a row pressed again. */
-function useTabRow<T>(taskId: string, select: Parameters<typeof useVisibleTaskTab<T>>[1]) {
-  const { value, entry, desk } = useVisibleTaskTab(taskId, select);
-  return { value, close: () => entry && desk ? closeDeskTab(desk, entry) : closeView() };
-}
-
 /** A deliverable's row; pressed again while its deliverable is in sight it closes it, as a document's row does. */
 function DeliverableRow({ taskId, item }: { taskId: string; item: NonNullable<ReturnType<typeof useTaskDeliverables>["data"]>[number] }) {
   const { t } = useTranslation("reader");
@@ -196,43 +178,6 @@ function DeliverableRow({ taskId, item }: { taskId: string; item: NonNullable<Re
       <strong className="block truncate text-base font-semibold">{item.name}</strong>
       {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
   </button>;
-}
-
-/**
- * A document's row; it opens the document in the viewer. A report diff's leads with its commits' title, by which it is
- * told from the others (its file is named by a hash), or how much it changes where its file names no commit; its file's
- * name under it. The row of the document read now stands on the tint, and pressed again closes it, as a report's diff row does.
- */
-function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; name: ReactNode }) {
-  const naming = useDiffNaming(taskId, file);
-  const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
-  const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "file" && ref.path === file.name ? true : undefined);
-  const toggle = () => shown ? close() : openReaderFile(taskId, file.name, { sourcePane: "files" });
-  return <button type="button" aria-current={shown || undefined} data-file-row={file.name}
-    className="row-press flex min-h-11 min-w-0 touch-manipulation items-center gap-2 py-1 text-left text-base [--row-inset:--spacing(1)] active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]"
-    onClick={toggle}>
-    <Icon name="file" className="size-4 text-muted" />
-    {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
-    <span className="text-sm text-muted"><FileMeta file={file} /></span>
-  </button>;
-}
-
-/** A row's name over its file's path in small letters. */
-const TwoLines = ({ heading, name }: { heading: ReactNode; name: ReactNode }) => <span className="flex min-w-0 flex-1 flex-col py-1">
-  {heading}
-  <span className="min-w-0 truncate text-xs text-muted">{name}</span>
-</span>;
-
-/** The time a file was written, or why it cannot be read. */
-function FileMeta({ file }: { file: TaskFile }) {
-  const { t } = useTranslation("reader");
-  return file.readable === false ? <span className="text-warn">{t("ruleTab.readFailed")}</span> : <WrittenAt at={file.at} />;
-}
-
-/** A time a file was written, as the rows show it. */
-function WrittenAt({ at }: { at: string }) {
-  const { i18n } = useTranslation("reader");
-  return <time dateTime={at}>{formatLogTime(at, i18n.language)}</time>;
 }
 
 /** A picture of a file, or a quiet placeholder when it cannot be shown here. */

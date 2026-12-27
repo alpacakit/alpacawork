@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { projectIdSchema } from '@alpacawork/contract/fields';
@@ -6,6 +8,8 @@ import {
   type AutomationOperationInput,
 } from '@alpacawork/contract/automation-program';
 import { FileJournal, checkAutomationFolderSize, fileDigest } from '../control/file-journal.js';
+import { projectShelfIn } from '../control/project-shelf.js';
+import { taskFolder } from '../control/task-store.js';
 import { AlpacaworkError, FolderSnapshotConflict } from './bundle-ipc.js';
 import { bundleProject, resolveAutomationProject, type BundleProjectRef } from './bundle-run-scope.js';
 
@@ -18,6 +22,13 @@ type FolderFile = z.output<typeof automationOperations['folder.list']['output']>
 type FolderRead = z.output<typeof automationOperations['folder.get']['output']>;
 type Project = BundleProjectRef;
 type Automation = { id: string };
+
+/** The projects a reader can open that hold files of an automation, also those left where its scope has since changed. */
+export function automationFolderProjects(db: DatabaseSync, root: string, automation: string, readScope: string | null): string[] {
+  const { listed } = projectShelfIn(db);
+  return [...listed].filter(project => (readScope === null || project === readScope)
+    && existsSync(join(root, taskFolder(project), automationFolderPath(automation))));
+}
 
 export const projectFolderSnapshotSchema = z.strictObject({
   project: projectIdSchema,

@@ -4,7 +4,7 @@ import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open"
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
-import { openAutomationBeside, openChangesBeside, openViewBeside } from "@/features/inbox/state";
+import { openAutomationBeside, openChangesBeside, openReaderFile, openViewBeside } from "@/features/inbox/state";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { rememberNavigation } from "@/state/resume";
@@ -52,6 +52,8 @@ test.each([
   ["what an automation's change points at", over("automations"), "automations", () => openViewBeside("check-catalog:P1/K12"), "check-catalog:P1/K12"],
   ["a check's history over the automations", over("automations"), "automations", () => openChangesBeside({ kind: "check", target: "K12" }), "change-list"],
   ["a check's history beside a task", task, "T1", () => openChangesBeside({ kind: "check", target: "K12" }), "change-list"],
+  ["a file an automation keeps, over the automations", over("automations"), "automations", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
+  ["a file an automation keeps, beside a task", task, "T1", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["an automation the coordinator saved, beside a task", task, "T1", () => openAutomationBeside("A1"), "automation:A1"],
 ] as const)("%s opens in a tab beside what is read, which stays", (_, address, desk, open, tab) => {
   stand(address, desk);

@@ -149,6 +149,8 @@ export const automationSchema = z.object({
   everEnabled: z.boolean(),
   /** Whether turning the latest version on requires the before-on band (unenabled version, missing destinations, or added access). */
   needsBeforeEnable: z.boolean(),
+  /** The projects whose folder holds files of its own. */
+  folderProjects: z.array(z.string()),
   hook: z.object({ exists: z.boolean() }),
   pendingSignal: z.object({ count: z.number(), firstAt: at, lastAt: at }).nullable(),
   lastRun: runSchema.pick({ number: true, state: true, at: true, lastAt: true, event: true, httpStatus: true })

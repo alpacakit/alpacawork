@@ -74,8 +74,8 @@ export function automationsMoved(before: AutomationsPlace | null, after: Automat
   return before.tab !== "calendar" || after.tab !== "list" || after.trigger === "schedule";
 }
 
-/** What of the automation open is shown: what it does (`about`), its runs (`log`), its files (`code`), the changes behind it (`changes`). */
-export type AutomationPane = "about" | "log" | "code" | "changes";
+/** What of the automation open is shown: what it does (`about`), its runs (`log`), its program (`code`), the files it keeps (`files`), the changes behind it (`changes`). */
+export type AutomationPane = "about" | "log" | "code" | "files" | "changes";
 /** The automation open in the reader's window (`automation=A12`, its pane as `automationTab`), on any face. */
 export type OpenAutomation = { id: string; pane: AutomationPane };
 
@@ -85,7 +85,7 @@ export function readOpenAutomation(url: Values): OpenAutomation | null {
   const id = url.get("automation");
   if (id === null || !automationIdSchema.safeParse(id).success) return null;
   const tab = url.get("automationTab");
-  return { id, pane: tab === "log" || tab === "code" || tab === "changes" ? tab : "about" };
+  return { id, pane: tab === "log" || tab === "code" || tab === "files" || tab === "changes" ? tab : "about" };
 }
 /** The run a notification's URL opens in the automation's history, read once as the window opens. */
 export const OPENED_RUN_KEY = "automationRun";

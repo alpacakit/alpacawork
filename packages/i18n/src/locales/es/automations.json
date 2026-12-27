@@ -337,6 +337,7 @@
     "about": "Detalles",
     "code": "Código",
     "log": "Historial",
+    "files": "Archivos",
     "changes": "Cambios"
   },
   "reason": {
@@ -836,5 +837,10 @@
     "moreFailed": "{{n}} más, {{failed}} con fallos"
   },
   "openScreen": "Abrir la pantalla de automatizaciones",
-  "openInScreen": "Abrir esta automatización en pantalla completa"
+  "openInScreen": "Abrir esta automatización en pantalla completa",
+  "files": {
+    "all": "Todos",
+    "failed": "No se pudieron cargar los archivos",
+    "none": "Esta automatización no ha creado archivos"
+  }
 }

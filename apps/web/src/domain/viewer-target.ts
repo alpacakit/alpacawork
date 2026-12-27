@@ -2,7 +2,7 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
 
 /**
  * What the viewer reads, as the URL's `view` names it:
- * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
+ * - `<Task or Project ID>/<path>`: a file of that Task's or project's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
  * - `turns:<Task ID>[?turn=<key>]`: the turn list, optionally focused on a turn.
  * - `changes:<Task ID>[?group=<number>&chSeq=<number>]`: the change history beside a task, or one group of it, on the change
@@ -44,6 +44,7 @@ export type AppContentKind = "changes" | "automations";
 export type AppContentViewerTarget = { kind: AppContentKind; task: string; group?: number; seq?: number };
 type ChangeListViewerTarget = { kind: "change-list"; query: string };
 export type ViewerTarget = ChangeListViewerTarget | AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
+const filePattern = new RegExp('^(' + TASK_ID_PATTERN + ')/(.+)$');
 const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')(?:/(K\\d+))?(?:\\?(\\S+))?$');
 
 export function viewerTarget(value: string): ViewerTarget | null {
@@ -111,7 +112,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
   }
   const app = /^(changes|automations):(T\d+)$/.exec(value);
   if (app) return { kind: app[1] as AppContentKind, task: app[2]! };
-  const at = /^(T\d+)\/(.+)$/.exec(value);
+  const at = filePattern.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
   if (where === "task" && path.split("/").some(part => part === ".." || part === "")) return null;
