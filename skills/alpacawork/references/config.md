@@ -70,9 +70,11 @@ In **Settings → Models**, edit **Default**, the work rows under **Model rules*
 
 ### Changing a standing preference
 
-1. Identify the projects and work the user means from their words and context. If the scope is unclear, ask before writing.
-2. Preview what would start for that work. Check the matching work rows and project overrides with `model rules list --project <P>` for each affected project. Changing **Default** alone may leave the selection unchanged.
-3. Change only the orders needed to cover the request. Preserve unrelated settings and fallbacks. If an existing exception conflicts with the request and you cannot tell whether to replace it, show the conflict and ask before writing.
+1. Identify the projects, roles and work the user means from their words and context. If the scope is unclear, ask before writing.
+2. Check the current selection in both directions.
+   - What could override the change? Preview the matching work and check orders in each affected project. Account for [choices passed with a request or stored on a placement](request.md#sending-requests), including policy choices.
+   - What else inherits the order? For example, preview **Coordinator AI** before changing the global **Default**, even for a request about task agents alone.
+3. Choose the narrowest change that covers the request. Preserve unrelated selections and fallbacks. If that is impossible or an existing exception is ambiguous, show the conflict and ask before writing.
 4. Preview the affected selections again and report any remaining exceptions.
 
 ### Reading and writing model rules
