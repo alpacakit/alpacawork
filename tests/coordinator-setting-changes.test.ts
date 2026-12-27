@@ -191,4 +191,10 @@ test('a linked check receipt keeps the local folder and the global pass conditio
   assert.deepEqual(local?.summary, { kind: 'check', path: 'Signup', pass: 'Form submits' });
   const folder = receipts.find(change => change.kind === 'history' && change.target.id === '/Accounts');
   assert.ok(folder && !folder.summary);
+
+  const check = sources[0]!.entry;
+  const revision = readControlDatabase(w.root, db => getCheck(db, w.project, check).check.catalogRevision);
+  await writeCatalog(w.root, w.project, revision, { kind: 'deleted', check }, actor, human, randomUUID());
+  const removed = changes(w.root, head.requestId).slice(receipts.length);
+  assert.deepEqual(removed.map(change => change.summary), [{ kind: 'check', path: 'Signup', pass: 'A new condition' }]);
 });

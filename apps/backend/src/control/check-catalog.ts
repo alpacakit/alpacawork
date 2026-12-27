@@ -331,7 +331,8 @@ function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scop
 function remove(db: DatabaseSync, change: CatalogChange, entry: Entry, kind: 'deleted' | 'unfollowed') {
   if (kind === 'unfollowed' && !entry.link)
     throw new Problem(PROBLEM_CODE.invalidInput, 'The check is not following a global check', { check: entry.id });
-  if (entry.link)
+  // Deletion clears the link and definition together. A separate detach would expose the dormant local definition.
+  if (kind === 'unfollowed' && entry.link)
     change.append(entry.scope, { kind: 'unfollowed', detail: { global: entry.link.global } }, entry.id);
   if (kind === 'deleted') change.append(entry.scope, { kind, detail: null }, entry.id);
   if (entry.scope.id === null) {

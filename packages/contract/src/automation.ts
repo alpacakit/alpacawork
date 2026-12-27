@@ -33,7 +33,7 @@ export const automationMessageChangeSchema = z.strictObject({
   automationId: automationIdSchema, kind: z.enum(['created', 'edited', 'enabled', 'disabled', 'restored', 'deleted', 'renamed',
     'hook_created']),
   schedule: z.strictObject({ cron: z.string(), timezone: z.string() }).optional(),
-  name: z.string(), deleted: z.boolean(), revision, badgeMatch: automationBadgeMatchSchema,
+  name: z.string().optional(), deleted: z.boolean(), revision, badgeMatch: automationBadgeMatchSchema,
 });
 export type AutomationMessageChange = z.infer<typeof automationMessageChangeSchema>;
 

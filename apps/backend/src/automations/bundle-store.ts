@@ -791,7 +791,8 @@ export function automationMessageChanges(db: DatabaseSync, messageIdsJson: strin
     WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(messageIdsJson);
   for (const row of rows) {
     const id = String(row.message_id), list = changes.get(id) ?? [];
-    list.push({ automationId: String(row.external_id), name: redactSecrets(String(row.name ?? row.external_id)), deleted: Boolean(row.deleted),
+    list.push({ automationId: String(row.external_id), deleted: Boolean(row.deleted),
+      ...(typeof row.name === 'string' ? { name: redactSecrets(row.name) } : {}),
       ...(typeof row.cron === 'string' && typeof row.schedule_timezone === 'string'
         ? { schedule: { cron: row.cron, timezone: row.schedule_timezone } } : {}),
       kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
