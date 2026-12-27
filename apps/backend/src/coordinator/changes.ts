@@ -12,18 +12,43 @@ export function recordHistoryChange(db: DatabaseSync, actor: unknown, kind: Chan
 }
 
 export function recordSettingChange(db: DatabaseSync, message: string,
-  change: Extract<CoordinatorChange, { kind: 'setting' }>): void {
-  const saved = db.prepare(`INSERT INTO coordinator_changes(request_id,area,project)
-    VALUES (?,?,?) ON CONFLICT DO NOTHING`).run(message, change.area, change.project);
+  change: SettingChange): void {
+  const saved = db.prepare(`INSERT INTO coordinator_changes(request_id,area,project,summary)
+    VALUES (?,?,?,?) ON CONFLICT DO NOTHING`).run(message, change.area, change.project,
+      change.summary ? JSON.stringify(change.summary) : null);
   if (saved.changes) touch(db, { kind: 'request', id: message });
 }
 
-/** Only check and model names identify rows. Never return settings, reasons or other history titles. */
+type SettingChange = Extract<CoordinatorChange, { kind: 'setting' }>;
+
+/** Fold immutable receipts in commit order, keeping the first position even for a bare link. */
+function mergeSetting(previous: SettingChange, next: SettingChange): void {
+  const first = previous.summary, delta = next.summary;
+  if (!delta) return;
+  if (!first) previous.summary = delta;
+  else if (first.kind === 'exclusions' && delta.kind === 'exclusions') {
+    first.added += delta.added;
+    first.removed += delta.removed;
+  } else if (first.kind === 'general' && delta.kind === 'general') {
+    for (const field of delta.fields) {
+      const index = first.fields.findIndex(item => item.key === field.key);
+      const earlier = first.fields[index];
+      if (!earlier) first.fields.push(field);
+      else if (earlier.before !== field.after) earlier.after = field.after;
+      else first.fields.splice(index, 1);
+    }
+    // A full reversal still reached this tab, but has no net value change to display.
+    if (!first.fields.length) delete previous.summary;
+  }
+}
+
+/** Only check and model names identify rows. Never return raw settings, reasons or other history titles. */
 export function messageChanges(db: DatabaseSync, requestIdsJson: string): Map<string, CoordinatorChange[]> {
   const changes = new Map<string, CoordinatorChange[]>();
+  const settings = new Map<string, SettingChange>();
   // The latest history action already distinguishes unfollowing from removal. Only a restore
   // needs its snapshot to tell whether a definition or a link remains.
-  const rows = db.prepare(`SELECT c.request_id,c.area,c.project,c.history_seq,h.kind,h.target_id,h.action,h.project AS history_project,
+  const rows = db.prepare(`SELECT c.request_id,c.area,c.project,c.summary,c.history_seq,h.kind,h.target_id,h.action,h.project AS history_project,
       CASE WHEN h.kind='model-rule' OR (h.kind='check' AND h.target_id NOT LIKE '/%') THEN h.title END AS title,
       CASE WHEN h.kind='check' AND h.target_id NOT LIKE '/%' THEN (
         SELECT CASE latest.action
@@ -40,12 +65,22 @@ export function messageChanges(db: DatabaseSync, requestIdsJson: string): Map<st
     WHERE c.request_id IN (SELECT value FROM json_each(?)) ORDER BY c.request_id,c.id`).all(requestIdsJson);
   for (const row of rows) {
     const change = coordinatorChangeSchema.parse(row.history_seq === null
-      ? { kind: 'setting', area: row.area, project: row.project }
+      ? { kind: 'setting', area: row.area, project: row.project,
+          ...(row.summary === null ? {} : { summary: JSON.parse(String(row.summary)) }) }
       : { kind: 'history', seq: row.history_seq, target: { kind: row.kind, id: row.target_id },
           action: row.action, project: row.history_project,
           ...(row.title === null ? {} : { title: row.title }),
           ...(row.gone || row.removed ? { gone: true } : {}) });
     const message = String(row.request_id);
+    if (change.kind === 'setting') {
+      const key = JSON.stringify([message, change.area, change.project]);
+      const previous = settings.get(key);
+      if (previous) {
+        mergeSetting(previous, change);
+        continue;
+      }
+      settings.set(key, change);
+    }
     const list = changes.get(message);
     if (list) list.push(change);
     else changes.set(message, [change]);

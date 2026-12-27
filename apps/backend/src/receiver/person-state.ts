@@ -118,7 +118,7 @@ export function createPersonSettings(root: string, definitions: readonly Setting
   /** Saves choices together; `expectedRevision` null changes them whatever else was saved since they were read. */
   const save = async (input: Record<string, unknown>, expectedRevision: string | null) => {
     const choices = checked(input);
-    let changed = false;
+    let previous: SettingValues | undefined;
     const state = await transaction(root, 'personal-settings.json', parse, (current, put) => {
       if (expectedRevision !== null && (current?.revision ?? UNSAVED_SETTINGS) !== expectedRevision)
         throw new Problem(PROBLEM_CODE.conflict, 'Settings changed in another view', undefined, { reason: { kind: 'settings_changed_another_view' } });
@@ -130,10 +130,10 @@ export function createPersonSettings(root: string, definitions: readonly Setting
         next['push.quietResumedUntil'] = null;
       const stored = parse(next);
       // An explicit choice can match the effective default and still need to be persisted.
-      changed = !isDeepStrictEqual(before, view(stored));
+      if (!isDeepStrictEqual(before, view(stored))) previous = before;
       return isDeepStrictEqual(current?.value ?? {}, stored) ? current : put(stored);
     });
-    return { changed, ...(state ? result(state) : { values: view(undefined), revision: UNSAVED_SETTINGS }) };
+    return { previous, ...(state ? result(state) : { values: view(undefined), revision: UNSAVED_SETTINGS }) };
   };
   const changePause = async (duration: PauseChoice | null) => {
     const state = await transaction(root, 'personal-settings.json', parse, (current, put) => {

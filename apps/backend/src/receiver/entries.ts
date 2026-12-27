@@ -46,7 +46,7 @@ function saveScopedSettings(root: string, context: TaskContext,
     if (context.recordSetting) {
       const areas = new Set(changed.map(key => SCOPED_PUSH_KEYS.some(push => push === key)
         ? 'notifications' : input.project ? 'behavior' : 'general'));
-      for (const area of areas) context.recordSetting(area, input.project);
+      for (const area of areas) context.recordSetting({ area, project: input.project ?? null });
     }
     return readScopedSettings(db, caller, input.project);
   });
@@ -408,7 +408,7 @@ export const screenTree = defineEntryTree(
 );
 
 function savedSnippets(context: Context, expectedRevision: string, result: SnippetsResponse) {
-  if (result.revision !== expectedRevision) context.recordSetting?.('snippets');
+  if (result.revision !== expectedRevision) context.recordSetting?.({ area: 'snippets', project: null });
   context.personChanged?.('snippets', result.revision);
   return result;
 }
@@ -514,10 +514,14 @@ const implementations = {
         scoped: saveScopedSettings(root, context, { project: values.project, expectedRevision: Number(values.expectedRevision),
           values: { [values.key]: values.value }, reason: values.reason }),
       };
-      const { changed, ...result } = await context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
-      if (changed) {
-        const { group } = personalSettings.find(item => item.key === values.key)!;
-        context.recordSetting?.(group === 'display' ? 'general' : group);
+      const { previous, ...result } = await context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
+      if (previous && context.recordSetting) {
+        const { key, group } = personalSettings.find(item => item.key === values.key)!;
+        const before = previous[key], after = result.values[key];
+        context.recordSetting({ area: group === 'display' ? 'general' : group, project: null,
+          summary: (key === 'language' || key === 'timezone' || key === 'theme') &&
+            typeof before === 'string' && typeof after === 'string' && before !== after
+            ? { kind: 'general', fields: [{ key, before, after }] } : undefined });
       }
       return result;
     },

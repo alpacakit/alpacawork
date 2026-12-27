@@ -29,7 +29,19 @@ test('a screen reply links only the settings tabs and scopes actually changed by
   assert.deepEqual(changes(w.root, head.requestId), []);
   const personal = await save('settings/set', { ...theme, expectedRevision: initial.revision });
   await save('settings/set', { ...theme, expectedRevision: personal.revision });
-  await save('settings/set', { ...theme, value: 'light', expectedRevision: personal.revision });
+  const light = await save('settings/set', { ...theme, value: 'light', expectedRevision: personal.revision });
+  const language = await save('settings/set', { key: 'language', value: 'ja', expectedRevision: light.revision });
+  const zone = language.values.timezone === 'Asia/Tokyo' ? 'Europe/Paris' : 'Asia/Tokyo';
+  const local = await save('settings/set', { key: 'timezone', value: zone.toLowerCase(), expectedRevision: language.revision });
+  assert.deepEqual(changes(w.root, head.requestId)[0]?.summary, { kind: 'general', fields: [
+    { key: 'theme', before: 'system', after: 'light' },
+    { key: 'language', before: 'en', after: 'ja' },
+    { key: 'timezone', before: language.values.timezone, after: zone },
+  ] });
+  await save('settings/set', { key: 'timezone', value: language.values.timezone, expectedRevision: local.revision });
+  const stale = await post(url, '/api/commands/settings/set', { ...theme, expectedRevision: light.revision },
+    { ...head.headers, 'X-Alpacawork-Op-Id': randomUUID() });
+  assert.equal(stale.status, 409);
   const scoped = { project: w.project, expectedRevision: 0, values: { 'push.done': true, 'push.review': false, 'limits.run_minutes': 10 } };
   const op = randomUUID();
   await save('scoped-settings/set', scoped, op);
@@ -37,16 +49,28 @@ test('a screen reply links only the settings tabs and scopes actually changed by
   await save('scoped-settings/set', { ...scoped, expectedRevision: 1 });
   const snippet = await save('snippet/set', { text: 'Private example', expectedRevision: 'unsaved' });
   await save('snippet/set', { snippet: snippet.snippets[0].id, text: 'Private example', expectedRevision: snippet.revision });
-  await save('change-history/exclusions/add', { rule: '*.example' });
-  await save('change-history/exclusions/add', { rule: '*.example' });
+  const add = 'change-history/exclusions/add', rule = '*.example', addId = randomUUID();
+  const added = await save(add, { rule }, addId);
+  await save(add, { rule });
+  const replaced = await save('change-history/exclusions/set', {
+    rules: added.rules + '\n# comment\n\n!keep.example', expectedRevision: added.revision,
+  });
+  const repeated = await save(add, { rule });
+  await save(add, { rule }, addId);
+  await save('change-history/exclusions/set', { rules: replaced.rules, expectedRevision: repeated.revision });
   const before = await readServerSettings(w.root);
   const config = JSON.stringify({ limits: before.limits });
   const formatted = await save('config/set', { config, agents: '# profiles\n' + before.agentsText, expectedConfigHash: before.hash });
   const agents = { ...before.agents, codex: { ...before.agents.codex, enabled: false } };
-  await save('config/set', { config, agents: stringify({ agents }), expectedConfigHash: formatted.hash });
+  const limits = { ...before.limits, parallel: before.limits.parallel + 1 };
+  await save('config/set', { config: JSON.stringify({ limits }), agents: stringify({ agents }), expectedConfigHash: formatted.hash });
   assert.deepEqual(changes(w.root, head.requestId), [
-    setting('general'), setting('notifications', w.project), setting('behavior', w.project),
-    setting('snippets'), setting('exclusions'), setting('ai'),
+    { ...setting('general'), summary: { kind: 'general', fields: [
+      { key: 'theme', before: 'system', after: 'light' },
+      { key: 'language', before: 'en', after: 'ja' },
+    ] } },
+    setting('notifications', w.project), setting('behavior', w.project), setting('snippets'),
+    { ...setting('exclusions'), summary: { kind: 'exclusions', added: 3, removed: 1 } }, setting('ai'),
   ]);
 });
 

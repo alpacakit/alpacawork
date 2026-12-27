@@ -1415,7 +1415,7 @@
   },
   {
     "file": "apps/backend/src/coordinator/changes.ts",
-    "sql": "INSERT INTO coordinator_changes(request_id,area,project) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+    "sql": "INSERT INTO coordinator_changes(request_id,area,project,summary) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
     "table": "coordinator_changes",
     "line": 16,
     "status": "touch"

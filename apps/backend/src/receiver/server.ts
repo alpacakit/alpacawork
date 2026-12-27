@@ -1199,8 +1199,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 if (preparationFault) throw preparationFault.error;
                 try {
                   const message = actor?.kind === 'main' ? actor.message : undefined;
-                  const recordSetting: Context['recordSetting'] = message ? (area, project = null) =>
-                    recordSettingChange(control.connection, message, { kind: 'setting', area, project }) : undefined;
+                  const recordSetting: Context['recordSetting'] = message ? change =>
+                    recordSettingChange(control.connection, message, { kind: 'setting', ...change }) : undefined;
                   const body = await route.handler(values as never,
                     { ...requestContext, caller: () => current, actor, opId: receiptId, recordSetting,
                       afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);

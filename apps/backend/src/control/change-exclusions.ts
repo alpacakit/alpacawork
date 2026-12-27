@@ -10,19 +10,39 @@ export function readExclusions(db: DatabaseSync): ChangeExclusions {
   return { revision: Number(row.revision), rules: String(row.rules) };
 }
 
-export function setExclusions(db: DatabaseSync, { rules, expectedRevision }: { rules: string; expectedRevision: number }, changed?: () => void): ChangeExclusions {
+type RulesChanged = (counts: { added: number; removed: number }) => void;
+
+/** Repeating a rule after a negation can change its effect. Count occurrences, ignoring comments and blank lines. */
+function ruleChanges(before: string, after: string) {
+  const differences = new Map<string, number>();
+  function count(text: string, step: number) {
+    for (const line of text.split('\n')) {
+      if (line.trim() && !line.startsWith('#')) differences.set(line, (differences.get(line) ?? 0) + step);
+    }
+  }
+  count(before, -1);
+  count(after, 1);
+  let added = 0, removed = 0;
+  for (const difference of differences.values()) {
+    if (difference > 0) added += difference;
+    else removed -= difference;
+  }
+  return { added, removed };
+}
+
+export function setExclusions(db: DatabaseSync, { rules, expectedRevision }: { rules: string; expectedRevision: number }, changed?: RulesChanged): ChangeExclusions {
   const before = readExclusions(db);
   if (expectedRevision !== before.revision)
     throw new Problem(PROBLEM_CODE.conflict, 'These rules changed. Read them with change-history exclusions get.',
       { expectedRevision, revision: before.revision }, { reason: { kind: 'settings_changed' } });
   if (rules === before.rules) return before;
   db.prepare('UPDATE change_exclusions SET revision=?,rules=?').run(before.revision + 1, rules);
-  changed?.();
+  changed?.(ruleChanges(before.rules, rules));
   return { revision: before.revision + 1, rules };
 }
 
 /** Adds a rule at the end, where it wins over those before it, unless it already holds. */
-export function addExclusion(db: DatabaseSync, rule: string, changed?: () => void): ChangeExclusions {
+export function addExclusion(db: DatabaseSync, rule: string, changed?: RulesChanged): ChangeExclusions {
   const { revision, rules } = readExclusions(db), lines = rules ? rules.split('\n') : [], held = lines.lastIndexOf(rule);
   if (held >= 0 && !lines.slice(held).some(line => line.startsWith('!'))) return { revision, rules };
   const next = [...lines, rule].join('\n');

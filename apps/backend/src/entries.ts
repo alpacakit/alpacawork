@@ -13,7 +13,7 @@ import { bundleCommands, operateProblem } from './automations/bundle-commands.js
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
-import type { DeliverableOverviewTurn, PersonalSettingsResponse } from '@alpacawork/contract';
+import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
@@ -86,7 +86,7 @@ export interface Context {
   automationLanguage?: () => UiLocale;
   installBuiltins?: () => void;
   /** Every change to the person's settings: saves them, then lets what depends on them follow. */
-  saveSettings?: (choices: Record<string, unknown>, expectedRevision: string | null) => Promise<PersonalSettingsResponse & { changed: boolean }>;
+  saveSettings?: ReturnType<typeof createPersonSettings>['save'];
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
   hookOrigin?: string;
@@ -114,7 +114,7 @@ export interface Context {
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
   /** Records a changed setting in this screen message's write transaction. */
-  recordSetting?: (area: Extract<CoordinatorChange, { kind: 'setting' }>['area'], project?: string | null) => void;
+  recordSetting?: (change: Omit<Extract<CoordinatorChange, { kind: 'setting' }>, 'kind'>) => void;
   serve?: (root: string, port: number, options: { publicHost?: string; timing?: boolean; mcp?: boolean }) => Promise<void>;
   /**
    * The request's idempotency key: `config set` keeps its own operation record under it, a comment's record takes it,
@@ -276,8 +276,9 @@ const flag = (name: string, description: string) => defineParameter({
 /** The act of a write on the Task it names, with the words it records. */
 const taskAct = (command: AccessCommand, input: { task: string; quote?: string } & Record<string, unknown>, facts?: CommandFacts): WriteAct =>
   ({ action: commandAction(command, input, facts), task: input.task, quote: input.quote });
-function exclusionsChanged(context: Context) {
-  context.recordSetting?.('exclusions');
+function exclusionsChanged(context: Context, counts: { added: number; removed: number }) {
+  context.recordSetting?.({ area: 'exclusions', project: null,
+    summary: counts.added || counts.removed ? { kind: 'exclusions', ...counts } : undefined });
   if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
 }
 
@@ -1067,13 +1068,13 @@ export const taskCommands = {
   'change-history/exclusions/set': {
     act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) =>
-      setExclusions(db, input, () => exclusionsChanged(context))),
+      setExclusions(db, input, counts => exclusionsChanged(context, counts))),
     limit: DOCUMENT_REQUEST_LIMIT,
   },
   'change-history/exclusions/add': {
     act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) =>
-      addExclusion(db, input.rule, () => exclusionsChanged(context))),
+      addExclusion(db, input.rule, counts => exclusionsChanged(context, counts))),
   },
   'policy/list': {
     run: (root, input, context) => readControl(root, db => {
