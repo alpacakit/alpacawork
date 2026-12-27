@@ -7,7 +7,7 @@ import { ControlStore } from '@alpacawork/db';
 import { databaseEstimateExamples } from '@alpacawork/backend/test-dist/control/estimate-examples.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 
-test('estimate reads settle time ties by Task number and leave older broken history unread', t => {
+test('estimate reads settle time ties by Task number and read only the History of Tasks that ran under the condition', t => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-estimate-reads-')));
   const original = createOriginal({ tasks: 8, logs: 8, runs: 28, seed: 'estimate-reads' }, join(directory, 'cache'));
   const root = join(directory, 'workspace');
@@ -50,6 +50,12 @@ test('estimate reads settle time ties by Task number and leave older broken hist
   });
   const result = control.read(db => databaseEstimateExamples(root, db, { agent: 'fixture', values: {} }));
   assert.deepEqual(result.examples.map(example => example.taskId), selected.slice(0, 3));
-  assert.throws(() => control.read(db => databaseEstimateExamples(root, db, { agent: 'missing-agent', values: {} })),
+  // The broken Task has no Run of this agent, so its History is not read.
+  assert.deepEqual(control.read(db => databaseEstimateExamples(root, db, { agent: 'missing-agent', values: {} })).examples, []);
+  control.write(db => {
+    const move = db.prepare("UPDATE runs SET record=json_set(record,'$.agent','other-agent') WHERE task_id=?");
+    for (const task of selected.slice(0, 3)) move.run(task);
+  });
+  assert.throws(() => control.read(db => databaseEstimateExamples(root, db, { agent: 'fixture', values: {} })),
     /invalid|decode|stored|kind/i, 'without three matches the older broken candidate is still observed');
 });

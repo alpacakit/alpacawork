@@ -11,8 +11,8 @@ type Report = Task['log'][number];
 export type EstimateCondition = { agent: string; values: Record<string, string | null> };
 
 /** A Run's agent and every launch choice are the complete estimate conditions. */
-function sameEstimateCondition(run: ControlSource['runRecords'][number], condition: EstimateCondition): boolean {
-  return run.agent === condition.agent && isDeepStrictEqual(run.launch.values, condition.values);
+function sameEstimateCondition(run: EstimateCondition, condition: EstimateCondition): boolean {
+  return run.agent === condition.agent && isDeepStrictEqual(run.values, condition.values);
 }
 
 type EstimateExample = {
@@ -49,7 +49,7 @@ export function estimateExamples(source: Pick<ControlSource, 'tasks' | 'runRecor
         const run = runs.get(estimate.runId);
         const from = Date.parse(estimate.at), to = Date.parse(entry.at);
         if (run?.task === task.id && run.placementId === estimate.actor.placementId &&
-          sameEstimateCondition(run, condition) && Number.isFinite(from) && Number.isFinite(to) && to > from)
+          sameEstimateCondition({ agent: run.agent, values: run.launch.values }, condition) && Number.isFinite(from) && Number.isFinite(to) && to > from)
           examples.push({ taskId: task.id, estimateMinutes: estimate.estimateMinutes,
             actualMinutes: Math.round(taskStateMinutes(intervals, from, to, 'doing')),
             reportedAt: entry.at });
@@ -82,6 +82,8 @@ export function databaseEstimateExamples(root: string, db: DatabaseSync, conditi
       CROSS JOIN tasks t ON t.id=l.task_id
       WHERE json_extract(l.entry,'$.toState') IN ('done','waiting')
       ${project === undefined ? '' : 'AND t.project_task_id=(SELECT id FROM tasks WHERE external_id=?)'} ORDER BY julianday(l.at) DESC`);
+    const taskLaunches = db.prepare(`SELECT DISTINCT json_extract(record,'$.launch.values') AS launch FROM runs
+      WHERE task_id=? AND json_extract(record,'$.agent')=?`);
     const boundaryTime = db.prepare('SELECT julianday(?) AS at');
     for (const row of candidates.iterate(...(project === undefined ? [] : [project]))) {
       // SQLite rounds fractional timestamps to milliseconds. Exhaust its whole
@@ -90,6 +92,10 @@ export function databaseEstimateExamples(root: string, db: DatabaseSync, conditi
       const taskId = String(row.external_id);
       if (seen.has(taskId)) continue;
       seen.add(taskId);
+      // An example needs a Run of the condition on its own Task. Decoding the History of every
+      // Task without one is what makes a rarely used condition slow.
+      if (!taskLaunches.all(taskId, condition.agent).some(row =>
+        sameEstimateCondition({ agent: condition.agent, values: JSON.parse(String(row.launch)) }, condition))) continue;
       const task = repository.metadataWithHistory(taskId);
       const runIds = new Set(task.meta.log.filter(isEstimate).flatMap(entry => entry.runId ? [entry.runId] : []));
       // Keep the candidate boundary lazy: an older Task outside the top three
