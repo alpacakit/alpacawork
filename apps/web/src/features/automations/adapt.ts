@@ -122,7 +122,7 @@ export function toRunSummary(automationId: string, run: AutomationRunSummary): R
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
     reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
-    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus,
+    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus, triggerTask: run.triggerTask, recoveredAt: run.recoveredAt,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
 

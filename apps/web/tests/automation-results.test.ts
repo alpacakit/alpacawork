@@ -1,23 +1,16 @@
 import { expect, test } from "vitest";
 import { result, run } from "./automation-fixture";
-import { DAY_ROWS, joinDays, offeredFilters, resultKey, shownOfDay } from "../src/features/automations/results";
+import { DAY_ROWS, offeredFilters, shownMarks, shownOfDay } from "../src/features/automations/results";
 import type { Run } from "../src/features/automations/shape";
 
 const came = (number: number, summary: string, extra: Partial<Run> = {}) => result(run(number, { summary, ...extra }));
 
-test("days in a row that came to the same one thing read as one, except today and what left something to open", () => {
-  const days = [
-    { day: "2026-11-27", results: [came(9, "Checked 3")] },
-    { day: "2026-11-26", results: [came(8, "Checked 12")] }, { day: "2026-11-25", results: [came(7, "Checked 1,204")] },
-    { day: "2026-11-23", results: [came(6, "Checked 5")] },
-    { day: "2026-11-22", results: [came(5, "Checked 5", { notify: true })] },
-    { day: "2026-11-21", results: [came(4, "Checked 5"), came(3, "Nothing new")] },
-  ];
-  const joined = joinDays(days, "2026-11-27");
-  expect(joined.map(({ day, from, results }) => [day, from, results.map(each => each.count)])).toEqual([
-    ["2026-11-27", null, [1]], ["2026-11-26", "2026-11-25", [2]], ["2026-11-23", null, [1]], ["2026-11-22", null, [1]], ["2026-11-21", null, [1, 1]]]);
-  // The newest of them is the one read, and the row stays the same as later days join it.
-  expect([joined[1]!.results[0]!.run.number, resultKey(joined[1]!.results[0]!)]).toEqual([8, "A2:7"]);
+test("work under way turns where it stands, and never covers a failure", () => {
+  // The last run went through; the task it handed the work to is still at it.
+  expect(shownMarks({ marks: ["failed", "done"], running: false }, true)).toEqual(["failed", "active"]);
+  expect(shownMarks({ marks: ["done", "failed"], running: false }, true)).toEqual(["done", "failed", "active"]);
+  expect(shownMarks({ marks: ["done", "done"], running: true }, true)).toEqual(["done", "done", "active"]);
+  expect(shownMarks({ marks: ["done"], running: false }, false)).toEqual(["done"]);
 });
 
 test("a day with many results is cut, but not a failure nothing has worked since", () => {

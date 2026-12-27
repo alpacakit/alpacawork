@@ -298,7 +298,7 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />
-      : <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, { pane: "log", ...resultView(result) })}
+      : <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, resultView(result))}
         empty={<Message tone="empty" size="region" title={t(filtering ? "runs.emptyFiltered" : "runs.empty")}
           secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />} /></div>}
   </div>;

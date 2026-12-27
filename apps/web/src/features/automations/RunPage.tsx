@@ -6,7 +6,6 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TONE, useTaskLook } from "@/components/ui/tone";
-import { ApiError } from "@/data/client";
 import { dayClockLabel } from "@/domain/day-clock";
 import { formatCalendarDate, formatClock, formatWeekday, sameCalendarDay } from "@/domain/time";
 import { followTask } from "@/features/coordinator/follow-task";
@@ -16,10 +15,10 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { failureRecovery } from "./attention";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
-import { useAutomationRunResults, useMadeTaskLook, useRunDetail, useRunStop } from "./data";
+import { useMadeTaskLook, useRunDetail, useRunRow, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
 import type { AutomationView } from "./place";
-import { joinDays, localDay, type Result } from "./results";
+import { localDay, type Result } from "./results";
 import { RunChanges, RunFacts, RunReport } from "./RunParts";
 import { ResultMark, resultTitle, useResultLook, useWorkingTime } from "./RunResults";
 import type { Automation, Run, RunDetail } from "./shape";
@@ -50,7 +49,7 @@ function useDayWords() {
   return (at: number) => t("day.date", { date: formatCalendarDate(at, now, i18n.language), weekday: formatWeekday(at, i18n.language) });
 }
 
-function StateWords({ result }: { result: Pick<Result, "outcome" | "run" | "recoveredAt" | "usualMs"> }) {
+function StateWords({ result }: { result: Pick<Result, "outcome" | "run" | "followed" | "usualMs"> }) {
   const { t } = useTranslation("automations");
   const look = useResultLook(result), working = useWorkingTime(result, look.working);
   return <>
@@ -60,12 +59,13 @@ function StateWords({ result }: { result: Pick<Result, "outcome" | "run" | "reco
 }
 
 /** What to do about a failure nothing has worked since, or that it has been put right, or why it was left out. */
-function RunNote({ automation, run, recoveredAt, onSettings }: { automation: Automation; run: Run; recoveredAt: string | null; onSettings: () => void }) {
+function RunNote({ automation, run, onSettings }: { automation: Automation; run: Run; onSettings: () => void }) {
   const { t, i18n } = useTranslation("automations"), { t: peopleT } = useTranslation("people");
   const now = useNow();
   const settings = <Button variant="ref" data-run-settings onClick={onSettings}>{t("runs.openSettings")}</Button>;
   if (run.state === "skipped") return <p className="m-0 mb-4 text-sm">{reasonText(t, run)} {settings}</p>;
   if (run.state !== "failed") return null;
+  const { recoveredAt } = run;
   if (recoveredAt) return <p data-run-recovered className="m-0 mb-4 text-sm">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p>;
   const [next] = automation.enabled ? automation.next : [];
   return <div data-run-failed className="mb-4 rounded-control border border-error/50 bg-error-wash px-3 py-2 text-sm">
@@ -90,44 +90,28 @@ function MadeTask({ task, files }: { task: Run["tasks"][number]; files: readonly
   </li>;
 }
 
-type PageProps = { automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** The way back to what it was opened over; none where a tab holds it alone. */ onBack?: () => void };
+type PageProps = { automation: Automation; /** The row the run stands in. */ row: Result; view: AutomationView; show: (view: AutomationView) => void; /** The way back to what it was opened over; none where a tab holds it alone. */ onBack?: () => void };
+
+const WAITING = <div className={COLUMN.body}><RegionSkeleton shape="text" /></div>;
 
 /** One run whole: what came of it first, then what is kept of how it went. */
-export function RunPage({ automation, number, view, show, onBack }: PageProps & { number: number }) {
+function RunPage({ automation, row, number, view, show, onBack }: PageProps & { number: number }) {
   const { t } = useTranslation("automations");
   const day = useDayWords(), stop = useRunStop();
-  const { days } = useAutomationRunResults(automation.id);
-  const { result, newer, older } = useMemo(() => {
-    const results = days?.flatMap(each => each.results) ?? [];
-    const holds = (each: Result, run: number | undefined) => each.runs.some(([own]) => own === run);
-    // Among the runs of the row it was opened from, or else of all of them.
-    const beside = (view.runs === undefined ? results : results.filter(each => holds(each, view.runs))).flatMap(each => each.runs).sort((a, b) => b[0] - a[0]);
-    const index = beside.findIndex(([own]) => own === number);
-    return { result: results.find(each => holds(each, number)), newer: index > 0 ? beside[index - 1]![0] : null, older: index < 0 ? null : beside[index + 1]?.[0] ?? null };
-  }, [days, number, view.runs]);
   const read = useRunDetail(automation.id, number);
-  const run: Run | RunDetail | undefined = read.data ?? (result?.run.number === number ? result.run : undefined);
-  const at = run?.at;
+  // A row says of its newest run what came of it since; the runs under it came to the same without any of that.
+  const newest = row.run.number === number;
+  const run: Run | RunDetail | undefined = read.data ?? (newest ? row.run : undefined), at = run?.at;
   useEffect(() => at === undefined ? undefined : noteOpenedRun(automation.id, number, at), [automation.id, number, at]);
-  const back = onBack && { label: t(view.runs === undefined ? "pane.log" : "runs.times"), run: onBack };
-  if (!run) {
-    const missing = read.error instanceof ApiError && read.error.code === "not_found";
-    return <div data-run-page={number} className={COLUMN.body}>
-      {back && <Button variant="quiet" data-run-back className="-ms-2 mt-1 mb-3 text-muted" onClick={back.run}><Icon name="left" className="size-4" />{back.label}</Button>}
-      {missing ? <Message data-run-missing tone="empty" size="region" title={t("runTab.runMissing")} />
-        : read.error ? <ReadFailure what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /> : <RegionSkeleton shape="text" />}
-    </div>;
-  }
-  // A failure the results read so far do not hold: nothing asks for a look any more once a later run worked.
-  const recoveredAt = result ? result.recoveredAt : run.state === "failed" && !automation.attention.some(item => item.kind === "failed") ? automation.lastRun?.at ?? null : null;
-  const own = { run, recoveredAt, usualMs: result?.usualMs ?? null, received: result?.received ?? null, reported: result?.run.number === number ? result.reported : null,
-    outcome: result?.outcome ?? (run.state === "waiting" || run.state === "running" ? "active" as const : run.state === "done" ? "result" as const : run.state) };
+  if (!run) return read.error ? <div className={COLUMN.body}><ReadFailure what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></div> : WAITING;
+  const own: Result = newest && row.runs.length === 1 ? { ...row, run } : { ...row, run, received: null, ...!newest && { followed: [], reported: null, deliverables: [], usualMs: null } };
+  const beside = view.runs === undefined ? [] : row.runs.map(([each]) => each), index = beside.indexOf(number);
   const facts = (automation.live ?? automation.latest).facts;
-  const step = (to: number | null, icon: "up" | "down", label: string) => <Button variant="quiet" size="icon" disabled={to === null} aria-label={label} title={label}
-    data-run-step={icon} onClick={() => { if (to !== null) show({ ...view, run: to }); }}><Icon name={icon} className="size-4" /></Button>;
+  const step = (to: number | undefined, icon: "up" | "down", label: string) => <Button variant="quiet" size="icon" disabled={to === undefined} aria-label={label} title={label}
+    data-run-step={icon} onClick={() => { if (to !== undefined) show({ ...view, run: to }); }}><Icon name={icon} className="size-4" /></Button>;
   return <div data-run-page={number}>
-    <PageHead automation={automation} back={back} title={resultTitle(t, own)} state={<StateWords result={own} />}
-      pager={<span className="flex flex-none">{step(newer, "up", t("runs.newer"))}{step(older, "down", t("runs.older"))}</span>}>
+    <PageHead automation={automation} back={onBack && { label: t(view.runs === undefined ? "pane.log" : "runs.times"), run: onBack }} title={resultTitle(t, own)} state={<StateWords result={own} />}
+      pager={beside.length > 1 && <span className="flex flex-none">{step(beside[index - 1], "up", t("runs.newer"))}{step(beside[index + 1], "down", t("runs.older"))}</span>}>
       <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
       {run.kind === "trial" && <span data-automation-trial>{t("origin.trial")}</span>}
       {run.folded && <span>{t("list.runs", { count: run.folded + 1 })}</span>}
@@ -136,11 +120,11 @@ export function RunPage({ automation, number, view, show, onBack }: PageProps & 
         onClick={() => stop.mutate({ automation: automation.id, run })}>{t("runs.stop")}</Button>}
     </PageHead>
     <div className={COLUMN.body}>
-      <RunNote automation={automation} run={run} recoveredAt={recoveredAt} onSettings={() => show({ pane: "about" })} />
+      <RunNote automation={automation} run={run} onSettings={() => show({ pane: "about" })} />
       {read.data?.report && <div className="text-base"><RunReport text={read.data.report} onFollow={followTask} /></div>}
       {run.tasks.length > 0 && <section>
         <h3 className={cn(SECTION_HEAD, "first:mt-0")}>{t("runs.tasks")}</h3>
-        <ul className="isolate m-0 list-none p-0">{run.tasks.map((task, index) => <MadeTask key={task.id} task={task} files={index === 0 && result?.run.number === number ? result.deliverables : []} />)}</ul>
+        <ul className="isolate m-0 list-none p-0">{run.tasks.map((task, index) => <MadeTask key={task.id} task={task} files={index === 0 ? own.deliverables : []} />)}</ul>
         <RunChanges automation={automation.id} run={number} onShow={() => show({ pane: "changes", run: number })} />
       </section>}
       <h3 className={cn(SECTION_HEAD, "mb-3")}>{t("runs.record")}</h3>
@@ -151,10 +135,10 @@ export function RunPage({ automation, number, view, show, onBack }: PageProps & 
 }
 
 /** The runs behind one row, as a timetable: a line an hour, each run by its minute; over several days, a line a day. */
-function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automation: Automation; result: Result; onBack: () => void; onSettings: () => void; onOpen: (run: number) => void }) {
+function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automation: Automation; result: Result; onBack?: () => void; onSettings: () => void; onOpen: (run: number) => void }) {
   const { t } = useTranslation("automations");
   const day = useDayWords();
-  const { run, runs, count, recoveredAt } = result;
+  const { run, runs, count } = result;
   const newest = Date.parse(runs[0]![1]), oldest = Date.parse(runs.at(-1)![1]), several = !sameCalendarDay(newest, oldest);
   const lines = useMemo(() => {
     const groups = new Map<string, { at: number; runs: [number, string][] }>();
@@ -166,12 +150,12 @@ function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automati
     return [...groups.values()];
   }, [runs]);
   return <div data-run-times={run.number}>
-    <PageHead automation={automation} back={{ label: t("pane.log"), run: onBack }} title={resultTitle(t, result)} state={<StateWords result={result} />}>
+    <PageHead automation={automation} back={onBack && { label: t("pane.log"), run: onBack }} title={resultTitle(t, result)} state={<StateWords result={result} />}>
       <span>{several ? t("runs.range", { from: day(oldest), to: day(newest) }) : `${day(newest)} ${t("runs.range", { from: formatClock(runs.at(-1)![1]), to: formatClock(runs[0]![1]) })}`}</span>
       <span>{t("list.runs", { count })}</span>
     </PageHead>
     <div className={COLUMN.body}>
-      <RunNote automation={automation} run={run} recoveredAt={recoveredAt} onSettings={onSettings} />
+      <RunNote automation={automation} run={run} onSettings={onSettings} />
       <div role="group" aria-label={t("runs.times")} className="tabular-nums">
         {lines.map(({ at, runs: own }, index) => {
           const first = several && (index === 0 || !sameCalendarDay(lines[index - 1]!.at, at));
@@ -191,13 +175,14 @@ function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automati
 }
 
 /** The page over the results: the runs that share a row, by their times, or one run. */
-export function RunPages({ automation, view, show, onBack }: { automation: Automation; view: AutomationView; show: (view: AutomationView) => void; onBack: () => void }) {
-  const { days, error } = useAutomationRunResults(automation.id);
-  const { runs, run } = view;
-  if (run !== undefined || runs === undefined) return <RunPage key={`${view.runs}`} automation={automation} number={run!} view={view} show={show} onBack={onBack} />;
-  const result = days && joinDays(days, localDay(Date.now())).flatMap(day => day.results).find(each => each.runs.some(([number]) => number === runs));
-  if (!result && !days && !error) return <div className={COLUMN.body}><RegionSkeleton shape="text" /></div>;
-  // The runs of a row further back than what is read: the run it is named by still opens.
-  if (!result || result.runs.length === 1) return <RunPage automation={automation} number={runs} view={{ pane: "log" }} show={show} onBack={onBack} />;
-  return <RunTimes automation={automation} result={result} onBack={onBack} onSettings={() => show({ pane: "about" })} onOpen={number => show({ pane: "log", runs, run: number })} />;
+export function RunPages({ automation, view, show, onBack }: Omit<PageProps, "row">) {
+  const { t } = useTranslation("automations");
+  const { runs, run } = view, { data: row, error, refetch } = useRunRow(automation.id, runs ?? run!);
+  if (!row) return row === undefined && !error ? WAITING : <div className={COLUMN.body}>
+    {onBack && <Button variant="quiet" data-run-back className="-ms-2 mt-1 mb-3 text-muted" onClick={onBack}><Icon name="left" className="size-4" />{t("pane.log")}</Button>}
+    {error ? <ReadFailure what={t("runs.detailFailed")} error={error} retry={() => refetch()} />
+      : <Message data-run-missing tone="empty" size="region" title={t("runTab.runMissing")} />}
+  </div>;
+  if (run === undefined && row.runs.length > 1) return <RunTimes automation={automation} result={row} onBack={onBack} onSettings={() => show({ pane: "about" })} onOpen={number => show({ pane: "log", runs, run: number })} />;
+  return <RunPage automation={automation} row={row} number={run ?? runs!} view={run === undefined ? { pane: "log" } : view} show={show} onBack={onBack} />;
 }

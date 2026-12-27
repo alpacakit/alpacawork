@@ -12,10 +12,11 @@ import { formatCalendarDate, formatClock, formatNoticeTime, formatWeekday } from
 import { DayWords } from "@/features/reader/DayHead";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { useNow, useToday } from "@/state/clock";
+import { useNow } from "@/state/clock";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
-import { useMadeTaskLook, type ResultsRead } from "./data";
-import { dayTime, isQuiet, joinDays, localDay, offeredFilters, resultFilters, resultKey, shownOfDay, type Result, type ResultDay, type ResultFilter } from "./results";
+import { useLeadingTask, type ResultsRead } from "./data";
+import { runsView, type AutomationView } from "./place";
+import { dayTime, isQuiet, offeredFilters, resultFilters, resultKey, shownOfDay, type Result, type ResultDay, type ResultFilter } from "./results";
 import { outcomeWord, runWords, statsDurationText } from "./words";
 
 /** What the row is read as: what its work last asked or reported, else the task it handed the work to, else what the run said of itself. */
@@ -32,21 +33,20 @@ export type ResultLook = { icon: IconName; tone: Tone; word: string; /** Its wor
 export const NO_TASK: LookTask = { state: "done", ball: null, rowFacts: null };
 
 /**
- * One state a row, whatever started it: that of the task its run handed the work to, while the run itself went through.
- * So a row turns until the work it started is over, and asks for the person where the task does.
+ * One state a row, whatever started it: that of the tasks its run handed the work to, while the run itself went
+ * through. So a row turns until the work it started is over, and asks for the person where a task does. A task a later
+ * run asked again says how that run stands, not this one.
  */
-export function useResultLook(result: Pick<Result, "outcome" | "recoveredAt"> & { run: Pick<Result["run"], "state" | "tasks"> }): ResultLook {
+export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome" | "followed"> & { run: Pick<Result["run"], "state" | "tasks" | "recoveredAt"> }): ResultLook {
   const { t } = useTranslation("automations");
-  const { outcome, run } = result;
-  const [task] = run.tasks;
-  const own = useMadeTaskLook(task ?? { id: "", title: "", state: null });
+  const own = useLeadingTask(run.tasks.filter(task => followed.includes(task.id)));
   const look = useTaskLook(own ?? NO_TASK);
   if (outcome === "active") return run.state === "waiting" ? { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working: false, said: true }
     : { icon: "pending", tone: "working", word: t("ui:state.doing"), working: true, said: true };
-  if (outcome === "failed") return { icon: "error", tone: result.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true };
+  if (outcome === "failed") return { icon: "error", tone: run.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true };
   if (outcome === "stopped") return { icon: "stopped", tone: "quiet", word: outcomeWord(t, run), working: false, said: true };
   if (outcome === "skipped") return { icon: "setAside", tone: "quiet", word: outcomeWord(t, run), working: false, said: false };
-  if (run.tasks.length === 1 && own) {
+  if (own) {
     const working = look.tone === "working";
     return { icon: working ? "pending" : look.icon, tone: look.tone, word: look.word, working, said: look.icon !== "done" };
   }
@@ -73,7 +73,7 @@ function ResultLine({ result, time, name, active, onOpen }: {
   result: Result; time: string | null; name?: string; active?: boolean; onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation("automations"), { t: peopleT } = useTranslation("people");
-  const { run, count, received, recoveredAt, deliverables } = result;
+  const { run, count, received, deliverables } = result, { recoveredAt } = run;
   const look = useResultLook(result), working = useWorkingTime(result, look.working), quiet = isQuiet(result);
   const title = resultTitle(t, result), at = Date.parse(run.at);
   const facts: ReactNode[] = [
@@ -85,6 +85,7 @@ function ResultLine({ result, time, name, active, onOpen }: {
     run.event.manual && run.kind === "real" && <span key="manual" className="flex-none">{t("runs.manual")}</span>,
     received !== null && received > 1 && run.state !== "waiting" && <span key="received" className="flex-none">{t("runs.received", { count: received })}</span>,
     count === 1 && run.tasks.length > 0 && <span key="task" className="flex-none">{run.tasks[0]!.id}{run.tasks.length > 1 && ` +${run.tasks.length - 1}`}</span>,
+    count === 1 && !run.tasks.length && run.triggerTask && <span key="trigger" className="flex-none">{t("runs.from", { task: run.triggerTask })}</span>,
     deliverables[0] && <span key="deliverable" className="flex min-w-0 items-center gap-1"><Icon name="file" className="size-3 flex-none" /><span dir="auto" className="truncate">{deliverables[0]}</span></span>,
   ].filter(Boolean);
   return <li data-automation-run={`${run.automationId}:${run.number}`} data-result={result.outcome} data-motion-key={resultKey(result)} data-active={active || undefined}
@@ -103,22 +104,22 @@ function ResultLine({ result, time, name, active, onOpen }: {
   </li>;
 }
 
-function DayHeading({ day, from }: ResultDay) {
+function DayHeading({ day, from }: Pick<ResultDay, "day" | "from">) {
   const { t, i18n } = useTranslation("automations"), { t: peopleT } = useTranslation("people");
   const now = useNow();
   const date = (each: string) => peopleT("day.date", { date: formatCalendarDate(dayTime(each), now, i18n.language), weekday: formatWeekday(dayTime(each), i18n.language) });
   return <h3 data-automation-run-day={day} data-motion-key={`day:${day}`} className="m-0 border-b border-line pb-1.5 text-xs tabular-nums">
-    {from ? <span className="font-semibold text-ink">{t("runs.range", { from: date(from), to: date(day) })}</span> : <DayWords at={dayTime(day)} today={now} />}
+    {from !== day ? <span className="font-semibold text-ink">{t("runs.range", { from: date(from), to: date(day) })}</span> : <DayWords at={dayTime(day)} today={now} />}
   </h3>;
 }
 
 function DaySection({ section, row }: { section: ResultDay; row: (result: Result, days: boolean) => ReactNode }) {
   const { t } = useTranslation("automations");
   const [whole, setWhole] = useState(false);
-  const shown = shownOfDay(section.results, whole), rest = section.results.length - shown.length;
+  const shown = shownOfDay(section.rows, whole), rest = section.rows.length - shown.length;
   return <section className="mt-4 first:mt-0">
-    <DayHeading {...section} />
-    <ul className="isolate m-0 list-none p-0">{shown.map(result => row(result, section.from !== null))}</ul>
+    <DayHeading day={section.day} from={section.from} />
+    <ul className="isolate m-0 list-none p-0">{shown.map(result => row(result, section.from !== section.day))}</ul>
     {(rest > 0 || whole) && <MoreLine data-results-rest open={whole} onClick={() => setWhole(!whole)}
       label={whole ? t("runs.fewer") : t("runs.moreOfDay", { count: rest })} />}
   </section>;
@@ -133,13 +134,12 @@ export function RunResults({ read, names, empty, isActive, onOpen }: {
   isActive?: (result: Result) => boolean; onOpen: (result: Result) => void;
 }) {
   const { t } = useTranslation("automations");
-  const today = localDay(useToday());
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [read.days], undefined, undefined, { keepsReading: true });
   if (!read.days) return read.error ? <ReadFailure what={t("runs.failed")} error={read.error} retry={() => void read.refetch()} /> : <PendingRegion pending shape="rows" />;
   if (!read.days.length) return empty;
   return <div ref={list} data-automation-results className="relative">
-    {joinDays(read.days, today).map(section => <DaySection key={section.from ?? section.day} section={section} row={(result, days) =>
+    {read.days.map(section => <DaySection key={section.from} section={section} row={(result, days) =>
       <ResultLine key={resultKey(result)} result={result} time={days ? null : formatClock(result.run.at)} name={names && (names.get(result.automationId) ?? result.automationId)}
         active={isActive?.(result)} onOpen={() => onOpen(result)} />} />)}
     {read.more && <Button variant="outline" data-results-earlier disabled={read.readingMore} className="mt-4 w-full" onClick={read.readMore}>{t("runs.earlier")}</Button>}
@@ -166,5 +166,4 @@ export function ResultFilters({ counts, value, onChange }: { counts?: Record<Res
   </div>;
 }
 
-/** Where a result opens: the one run it stands for, or its runs by their times. */
-export const resultView = ({ runs }: Result): { runs: number } | { run: number } => runs.length > 1 ? { runs: runs[0]![0] } : { run: runs[0]![0] };
+export const resultView = ({ runs }: Result): AutomationView => runsView(runs[0]![0], runs.length);

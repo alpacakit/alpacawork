@@ -84,6 +84,8 @@ export type AutomationView = { pane: AutomationPane; runs?: number; run?: number
 /** The automation open in the reader's window (`automation=A12` and its view), on any face. */
 export type OpenAutomation = { id: string } & AutomationView;
 export const automationResults: AutomationView = { pane: "log" };
+/** Where a result opens: the one run it stands for, or its runs by their times. */
+export const runsView = (newest: number, count: number): AutomationView => count > 1 ? { pane: "log", runs: newest } : { pane: "log", run: newest };
 /** What stands under the page on top: the runs under one run, the results under the runs. */
 export const underPage = ({ pane, runs, run }: AutomationView): AutomationView => run !== undefined && runs !== undefined ? { pane, runs } : { pane };
 export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run;

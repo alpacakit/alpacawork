@@ -11,14 +11,14 @@ import { useNow, useToday } from "@/state/clock";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useAutomationCalendar, useAutomationsInView } from "./data";
 import { describeAutomation } from "./filters";
-import { automationResults, type AutomationView } from "./place";
+import { automationResults, runsView, type AutomationView } from "./place";
 import { dayTime, localDay } from "./results";
 import { ResultMark, useResultLook, type ResultLook } from "./RunResults";
 import type { Run } from "./shape";
 
 type CalendarView = NonNullable<ReturnType<typeof useAutomationCalendar>["data"]>;
 type Entry = CalendarView["entries"][number];
-type Often = CalendarView["often"][number];
+type BusyDay = CalendarView["busyDays"][number];
 
 /** The day read, and whose: one calendar, found as it was left wherever it is opened. No day is today, also tomorrow. */
 const usePlace = create<{ day: string | null; automation: string | null }>(() => ({ day: null, automation: null }));
@@ -31,7 +31,7 @@ const moved = (day: string, by: number) => {
   return localDay(at.getTime());
 };
 const startOf = (day: string) => new Date(`${day}T00:00:00`).toISOString();
-const unresolved = ({ outcome, recoveredAt }: Entry) => outcome === "failed" && recoveredAt === null;
+const unresolved = ({ outcome, run }: Entry) => outcome === "failed" && run?.recoveredAt === null;
 
 /** What stands at one minute. */
 function slotsOf(entries: readonly Entry[]) {
@@ -56,7 +56,7 @@ export function AutomationCalendar({ onOpen }: { onOpen: (id: string, view: Auto
   const read = useAutomationCalendar(startOf(first), startOf(moved(first, 7)), only?.id ?? null);
   const { data } = read, dim = useDimmed(read.isPlaceholderData);
   const words = useMemo(() => new Map(automations?.map(automation => [automation.id, describeAutomation(t, automation).label])), [automations, t]);
-  const failing = new Set([...data?.entries.filter(unresolved).map(entry => localDay(Date.parse(entry.at))) ?? [], ...data?.often.filter(row => row.unresolved).map(row => row.day) ?? []]);
+  const failing = new Set([...data?.entries.filter(unresolved).map(entry => localDay(Date.parse(entry.at))) ?? [], ...data?.busyDays.filter(row => row.unresolved).map(row => row.day) ?? []]);
   const go = (to: string) => show({ day: to === today ? null : to });
   const step = (icon: "left" | "right", by: number, label: string) => <Button variant="quiet" size="icon" aria-label={label} title={label}
     data-calendar-step={icon} onClick={() => go(moved(day, by))}><Icon name={icon} className="size-4" /></Button>;
@@ -78,10 +78,10 @@ export function AutomationCalendar({ onOpen }: { onOpen: (id: string, view: Auto
     </div>
     {!data ? read.error ? <ReadFailure what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} /> : <PendingRegion pending shape="rows" />
       : <div className={dim}>
-        <OftenRows rows={data.often.filter(row => row.day === day)} words={words} onOpen={id => onOpen(id, automationResults)} />
+        <BusyRows rows={data.busyDays.filter(row => row.day === day)} words={words} onOpen={id => onOpen(id, automationResults)} />
         <DayPlan key={day} entries={data.entries.filter(entry => localDay(Date.parse(entry.at)) === day)} today={day === today} onOpen={onOpen}
           empty={t(only && !only.enabled && day >= today ? "calendar.emptyOff" : day < today ? "calendar.emptyPast" : "calendar.empty")}
-          alone={!data.often.some(row => row.day === day)} />
+          alone={!data.busyDays.some(row => row.day === day)} />
       </div>}
   </div>;
 }
@@ -99,7 +99,7 @@ function DayButton({ day, today, shown, failing, onPick }: { day: string; today:
 }
 
 /** The automations that ran, or will, too many times that day to stand at their times: a row each, over the day. */
-function OftenRows({ rows, words, onOpen }: { rows: readonly Often[]; words: ReadonlyMap<string, string>; onOpen: (id: string) => void }) {
+function BusyRows({ rows, words, onOpen }: { rows: readonly BusyDay[]; words: ReadonlyMap<string, string>; onOpen: (id: string) => void }) {
   const { t } = useTranslation("automations");
   if (!rows.length) return null;
   return <section data-calendar-often className="mb-3 border-b border-line pb-2">
@@ -109,7 +109,7 @@ function OftenRows({ rows, words, onOpen }: { rows: readonly Often[]; words: Rea
         <div className="grid grid-cols-[var(--lead)_minmax(0,1fr)_auto] gap-x-2 text-sm">
           <span className="flex h-[1lh] items-center"><Icon name="automation" className="size-4 text-muted" /></span>
           <button type="button" onClick={() => onOpen(id)} className={cn("min-w-0 cursor-pointer truncate text-start", ROW_COVER)}><span dir="auto">{name}</span></button>
-          <span className="flex h-[1lh] items-center"><span className="text-xs text-muted tabular-nums">{t("list.runs", { count })}</span></span>
+          {count > 0 ? <span className="flex h-[1lh] items-center text-xs text-muted tabular-nums">{t("list.runs", { count })}</span> : <span />}
           <span className="col-span-2 col-start-2 flex min-w-0 gap-3 text-xs text-muted tabular-nums">
             <span className="flex-none">{id}</span>
             {words.get(id) && <span className="min-w-0 truncate">{words.get(id)}</span>}
@@ -145,17 +145,17 @@ function DayPlan({ entries, today, empty, alone, onOpen }: {
   </div>;
 }
 
-const NOT_RUN: Pick<Run, "state" | "tasks"> = { state: "done", tasks: [] };
+const NOT_RUN: Pick<Run, "state" | "tasks" | "recoveredAt"> = { state: "done", tasks: [], recoveredAt: null };
 const AHEAD: ResultLook = { icon: "todo", tone: "quiet", word: "", working: false, said: false };
 
 /** One run at its time, or runs that failed the same way from then on. */
 function Block({ entry, onOpen }: { entry: Entry; onOpen: (id: string, view: AutomationView) => void }) {
   const { t } = useTranslation("automations");
-  const { automationId: id, name, outcome, until, count, run, recoveredAt } = entry;
-  const own = useResultLook({ outcome: outcome === "scheduled" ? "active" : outcome, run: run ?? NOT_RUN, recoveredAt });
+  const { automationId: id, name, outcome, until, count, run, followed } = entry;
+  const own = useResultLook({ outcome: outcome === "scheduled" ? "active" : outcome, run: run ?? NOT_RUN, followed });
   const text = entry.text ?? (run && own.said ? own.word : null);
   const look = run ? own : { ...AHEAD, word: t("calendar.scheduled") };
-  const view: AutomationView = run === null ? { pane: "about" } : count > 1 ? { pane: "log", runs: run.number } : { pane: "log", run: run.number };
+  const view: AutomationView = run === null ? { pane: "about" } : runsView(run.number, count);
   return <button type="button" data-calendar-entry={outcome} data-automation={id} onClick={() => onOpen(id, view)}
     className={cn("grid min-w-0 cursor-pointer grid-cols-[1rem_minmax(0,1fr)] gap-x-2 rounded-control border border-transparent bg-well px-2 py-1.5 text-start hover:bg-hover",
       look.working && "bg-working/13 hover:bg-working/20", unresolved(entry) && "bg-error-wash hover:bg-error/15", outcome === "scheduled" && "border-line bg-transparent")}>

@@ -258,15 +258,14 @@
     "usually": "平均{{time}}",
     "recent": {
       "run_other": "直近{{count}}回の結果。右端が最新",
-      "day_other": "直近{{count}}日の結果。印1つが1日で、右端が今日"
+      "day_other": "直近{{count}}日の結果。印1つが1日で、右端が最新"
     },
     "mark": {
       "done": "完了",
       "failed": "失敗",
       "recovered": "失敗（復旧済み）",
       "stopped": "停止",
-      "active": "作業中",
-      "none": "実行なし"
+      "active": "作業中"
     },
     "waiting": "{{calls}}件 待機中"
   },
@@ -446,7 +445,8 @@
     "received_other": "{{count}}件を受信",
     "fewer": "少なく表示",
     "moreOfDay_other": "ほか {{count}}件",
-    "earlier": "さらに前を表示"
+    "earlier": "さらに前を表示",
+    "from": "きっかけ {{task}}"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",

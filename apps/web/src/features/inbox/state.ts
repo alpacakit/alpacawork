@@ -5,6 +5,7 @@ import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
+import { automationResults, type AutomationView } from "@/features/automations/place";
 import { openAutomation, openAutomations, showAutomationsTab } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
@@ -233,13 +234,14 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
   openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId }, undefined, options);
 }
 
-export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
+/** Opens an automation, one of its runs or the runs that share a row, beside the task, or in the window over a face. */
+export function openInboxAutomationRun(taskId: string, automationId: string, { pane, runs, run }: AutomationView = automationResults) {
   const { automations, changes } = useViewStore.getState();
   if (!isNarrow() && (automations !== null || changes !== null)) {
-    openAutomation(automationId, runNumber === undefined ? undefined : { pane: "log", run: runNumber });
+    openAutomation(automationId, { pane, ...runs !== undefined && { runs }, ...run !== undefined && { run } });
     return;
   }
-  openItem(taskId, itemTab({ kind: "automation", automationId, runNumber }));
+  openItem(taskId, itemTab({ kind: "automation", automationId, runs, run }));
 }
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {

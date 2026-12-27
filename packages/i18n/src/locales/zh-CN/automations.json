@@ -258,15 +258,14 @@
     "usually": "平均 {{time}}",
     "recent": {
       "run_other": "最近 {{count}} 次的结果，最右为最新",
-      "day_other": "最近 {{count}} 天的结果，每个标记代表一天，最右为今天"
+      "day_other": "最近 {{count}} 个运行日的结果，每个标记代表一天，最右为最新"
     },
     "mark": {
       "done": "完成",
       "failed": "失败",
       "recovered": "失败（已恢复）",
       "stopped": "停止",
-      "active": "进行中",
-      "none": "未运行"
+      "active": "进行中"
     },
     "waiting": "{{calls}} 次等待中"
   },
@@ -446,7 +445,8 @@
     "received_other": "收到 {{count}} 次调用",
     "fewer": "收起",
     "moreOfDay_other": "另有 {{count}} 项",
-    "earlier": "显示更早的"
+    "earlier": "显示更早的",
+    "from": "来自 {{task}}"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",

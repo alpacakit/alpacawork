@@ -1512,6 +1512,8 @@ export const automationProgramRunSchema = z.strictObject({
   count: positive.describe('Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it.'),
   reasonKind: z.string().nullable().describe('Machine-readable reason code for a skipped, stopped, or failed run, or null if none.'),
   reason: z.string().nullable().describe('Human-readable reason recorded for the run outcome, or null if none.'),
+  triggerTask: taskIdSchema.nullable().describe('Task whose event started this run, or null when no task did.'),
+  recoveredAt: date.nullable().describe('When a later run succeeded after this one failed, or null.'),
   condition: automationConditionResultSchema.omit({ data: true }).nullable()
     .describe('Condition decision recorded for this run, or null when no decision was recorded.'),
   summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
@@ -1556,7 +1558,7 @@ export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
  */
 export const automationRunOutcomeSchema = z.enum(['active', 'result', 'quiet', 'skipped', 'failed', 'stopped']);
 export type AutomationRunOutcome = z.infer<typeof automationRunOutcomeSchema>;
-/** One row of an automation's results: the runs of a day that came to the same thing. */
+/** One row of an automation's results: the runs that came to the same thing on a day, or on days in a row. */
 export const automationResultRowSchema = z.strictObject({
   automationId: automationIdSchema.describe('ID of the automation that owns the runs.'),
   outcome: automationRunOutcomeSchema,
@@ -1564,17 +1566,19 @@ export const automationResultRowSchema = z.strictObject({
   runs: z.array(z.tuple([positive, date])).min(1).describe('Number and time of each run in the row, newest first.'),
   count: positive.describe('Number of times the row stands for, folded skips included.'),
   received: positive.nullable().describe('Number of signals the runs took in, or null when no signal started them.'),
-  recoveredAt: date.nullable().describe('When a later run succeeded after these failures, or null.'),
-  reported: z.string().nullable().describe('Title of what the run’s only task last asked or reported at its end, or null.'),
-  deliverables: z.array(name).describe('Names of the newest deliverables of the run’s tasks.'),
+  followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result: no later run asked them for work.'),
+  reported: z.string().nullable().describe('Title of what the only task followed last asked or reported at its end, or null.'),
+  deliverables: z.array(name).describe('Names of the newest deliverables of the tasks followed.'),
   usualMs: z.number().nonnegative().nullable().describe('How long this automation’s work usually takes, on a row still at work, or null.'),
-}).describe('Runs of one day that came to the same result.');
+}).describe('Runs that came to the same result.');
 export type AutomationResultRow = z.infer<typeof automationResultRowSchema>;
-/** The marks beside an automation's name: its last runs, or its last days when it runs many times a day. */
+/** The marks beside an automation's name: how its last runs ended, or its last days with runs when it runs many times a day. */
 export const automationRecentSchema = z.strictObject({
   by: z.enum(['run', 'day']).describe('What one mark stands for.'),
-  marks: z.array(z.enum(['done', 'failed', 'recovered', 'stopped', 'active', 'none'])).max(7).describe('Up to 7 marks, oldest first.'),
-}).describe('How the latest live runs went.');
+  marks: z.array(z.enum(['done', 'failed', 'recovered', 'stopped'])).max(7).describe('Up to 7 marks, oldest first.'),
+  running: z.boolean().describe('Whether a live run is going.'),
+  asked: z.array(taskIdSchema).describe('Tasks not over yet that this automation last asked for work.'),
+}).describe('How the latest live runs ended, and what is under way.');
 export type AutomationRecent = z.infer<typeof automationRecentSchema>;
 const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: true, at: true, lastAt: true, httpStatus: true })
   .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true }).describe('Task involved in the run.')).describe('Tasks involved in the last run.') })
@@ -1782,13 +1786,14 @@ export const automationCalendarSchema = z.strictObject({
   entries: z.array(z.strictObject({
     automationId: automationIdSchema, name, at: date,
     until: date.nullable().describe('Time of the last of several runs the entry stands for, or null for one.'), count: positive,
-    outcome: z.enum(['scheduled', ...automationRunOutcomeSchema.exclude(['skipped']).options]), recoveredAt: date.nullable(),
-    run: automationRunSummarySchema.pick({ number: true, state: true, tasks: true }).nullable().describe('The newest run the entry stands for, or null for a time ahead.'),
+    outcome: z.enum(['scheduled', ...automationRunOutcomeSchema.exclude(['skipped']).options]),
+    followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result.'),
+    run: automationRunSummarySchema.pick({ number: true, state: true, tasks: true, recoveredAt: true }).nullable().describe('The newest run the entry stands for, or null for a time ahead.'),
     text: z.string().nullable(),
   })).describe('Times ahead and runs so far, in time order.'),
-  often: z.array(z.strictObject({
+  busyDays: z.array(z.strictObject({
     automationId: automationIdSchema, name, day: localDay, count: count.describe('Runs so far that day.'),
-    results: count, failed: count, unresolved: count,
+    failed: count, unresolved: count.describe('Failures no later run has recovered.'),
   })).describe('Automations that run many times on a day: one row a day, with only what came of it among the entries.'),
 });
 export const automationProgramInputs = {
@@ -1797,12 +1802,13 @@ export const automationProgramInputs = {
     // A week, with a possible daylight-saving transition.
     return duration > 0 && duration <= 8 * 86_400_000;
   }, 'Choose a calendar range of up to 8 days'),
-  results: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
+  results: z.strictObject({ automation: automationIdSchema.optional(), under: project.optional(),
     taskTree: taskIdSchema.optional(), ids: runIds.optional(), timezone: timezone.optional(), show: z.enum(['all', 'result', 'failed']).optional(),
-    days: z.coerce.number().int().min(1).max(14).optional(), until: date.optional() }),
+    days: z.coerce.number().int().min(1).max(14).optional(), cursor: date.optional(),
+    run: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional() })
+    .refine(input => input.run === undefined || input.automation !== undefined && input.cursor === undefined && input.show === undefined, 'Use run with one automation and nothing else'),
   runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
     taskTree: taskIdSchema.optional(),
-    ids: runIds.optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(), latest: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
@@ -1860,9 +1866,10 @@ export const automationProgramRunsViewSchema = z.strictObject({
 export const automationRunResultsViewSchema = z.strictObject({
   days: z.array(z.strictObject({
     day: localDay.describe('Day in the requested timezone.'),
-    results: z.array(automationResultRowSchema).describe('What the day’s runs came to, the latest first.'),
+    from: localDay.describe('The first of the days in a row that share the one row, or the day itself.'),
+    rows: z.array(automationResultRowSchema).describe('What the runs came to, the latest first.'),
   })).describe('Days with runs, newest first.'),
-  next: date.nullable().describe('Pass as until to read the days before these, or null when there are none.'),
+  nextCursor: date.nullable().describe('Pass as cursor to read the days before these, or null when there are none.'),
   counts: z.strictObject({ all: count, result: count, failed: count }).nullable().describe('Retained runs of one automation by outcome, or null across automations.'),
 }).describe('Result returned by automation/run/results.');
 export const automationProgramRunReceiptSchema = z.strictObject({

@@ -11,7 +11,7 @@ import { AutomationLine } from "./BesideRows";
 import { isFailing } from "./attention";
 import { useAutomationNames, useAutomationsBeside, useResultsBeside } from "./data";
 import { openAutomations } from "./open";
-import { LatestResults } from "./RunResults";
+import { LatestResults, resultView } from "./RunResults";
 
 /** How many automations the card lists until it is unfolded, and how many of the latest results. */
 const SHOWN = 3;
@@ -22,14 +22,14 @@ export function AutomationsCardBody({ task }: { task: string }) {
   const names = useAutomationNames();
   const [whole, setWhole] = useState(false);
   const { automations, scope, waiting, error, retry } = useAutomationsBeside(task), results = useResultsBeside(task), dim = useDimmed(waiting);
-  const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? `${ref.automationId}:${ref.runNumber ?? ""}` : undefined);
+  const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? `${ref.automationId}:${ref.runs ?? ref.run ?? ""}` : undefined);
   if (!automations || !results.days) return error ?? results.error ? <ReadFailure what={t("list.failed")} error={error ?? results.error} retry={() => Promise.all([retry(), results.refetch()])} /> : <RegionSkeleton shape="rows" rows={6} />;
   if (!automations.length) return scope !== "all" ? <CardGuide say={t(scope === "task" ? "taskTab.empty" : "taskTab.emptyProject")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: typeof automations) => <ul className="m-0 list-none p-0">{shown.map(automation =>
     <AutomationLine key={automation.id} automation={automation} active={open === `${automation.id}:`} onOpen={() => openInboxAutomationRun(task, automation.id)} />)}</ul>;
   const hidden = automations.slice(SHOWN), n = hidden.length, failed = hidden.filter(isFailing).length;
-  const latest = results.days.flatMap(day => day.results).slice(0, SHOWN);
+  const latest = results.days.flatMap(day => day.rows).slice(0, SHOWN);
   return <div className={dim}>
     {rows(automations.slice(0, SHOWN))}
     {n > 0 && <>
@@ -39,7 +39,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
     </>}
     <h4 data-motion-key="runs" className="on-words mt-4 mb-1 text-sm font-medium text-ink">{t("taskTab.latestRuns")}</h4>
     {latest.length ? <LatestResults results={latest} names={names} isActive={each => each.runs.some(([number]) => open === `${each.automationId}:${number}`)}
-      onOpen={({ automationId, run }) => openInboxAutomationRun(task, automationId, run.number)} />
+      onOpen={each => openInboxAutomationRun(task, each.automationId, resultView(each))} />
       : <p data-widget-meta data-card-words>{t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")}</p>}
   </div>;
 }

@@ -10,6 +10,6 @@ import { AutomationCalendar } from "./AutomationCalendar";
 export function TaskCalendarTab({ task }: { task: string }) {
   const area = useComposedRefs<HTMLDivElement>(useViewerScroll(useViewerReading()), measureScrollGutter);
   return <div data-app-content="automation-calendar" ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-1 pb-8 scroll-gutter">
-    <div className={cn("mx-auto", DETAIL_WIDTH.column)}><AutomationCalendar onOpen={(id, { run }) => openInboxAutomationRun(task, id, run)} /></div>
+    <div className={cn("mx-auto", DETAIL_WIDTH.column)}><AutomationCalendar onOpen={(id, view) => openInboxAutomationRun(task, id, view)} /></div>
   </div>;
 }

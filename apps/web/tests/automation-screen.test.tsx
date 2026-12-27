@@ -1137,7 +1137,7 @@ test("the task list's column says when an automation moves next, turns while wha
     log: [logEntry({ actor: { kind: "automation", ...byDigest }, origin: { ...byDigest, name: "Digest" } })] })], runs: [taskRun("R1", { state: "running" })] }));
   const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", unread: 2,
     latest: { run: 5, at: "2026-11-27T00:00:00.000Z", summary: "3 new items", tasks: [] } } });
-  const recent = { A2: { by: "run" as const, marks: ["failed" as const, "done" as const] }, A3: { by: "run" as const, marks: ["done" as const, "done" as const] } };
+  const recent = { A2: { by: "run" as const, marks: ["failed" as const, "done" as const], running: false, asked: [] }, A3: { by: "run" as const, marks: ["done" as const, "done" as const], running: false, asked: [] } };
   const waiting = automation({ id: "A4", name: "Orders", pendingSignal: { count: 37, firstAt: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z" } });
   const listed = (...automations: ReturnType<typeof automation>[]) => listOf([...automations, automation({ id: "A3", name: "Digest" }), waiting]);
   seedAutomations(data, listed(news), { A2: [run(5, { summary: "3 new items" })] }, recent);

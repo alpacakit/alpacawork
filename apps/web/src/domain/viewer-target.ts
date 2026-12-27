@@ -13,7 +13,7 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `deliverable-html:<D#>@<ver>?part=<label>`: one version’s interactive HTML part.
  * - `deliverable-diff:<D#>@<ver>?kind=pr|commit&part=<label>`: one version’s Git diff.
- * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
+ * - `automation:<A#>[/runs/<run>][/<run>]`: one automation run, the runs that share a row with `runs`, or both; an automation's overview when none is named.
  * - `change-list[?<filters>]`: the change history, narrowed as the filters say (`change-history/place.ts` reads them).
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
@@ -36,7 +36,8 @@ export type ChecklistViewerTarget = {
 export type AutomationViewerTarget = {
   kind: "automation";
   automationId: string;
-  runNumber?: number;
+  runs?: number;
+  run?: number;
 };
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
@@ -51,10 +52,11 @@ const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')
 export function viewerTarget(value: string): ViewerTarget | null {
   const changes = /^change-list(?:\?(\S*))?$/.exec(value);
   if (changes) return { kind: "change-list", query: changes[1] ?? "" };
-  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/([1-9]\d*))?$/.exec(value);
+  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/runs\/([1-9]\d*))?(?:\/([1-9]\d*))?$/.exec(value);
   if (automation) {
     const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
-    if (automation[2]) target.runNumber = Number(automation[2]);
+    if (automation[2]) target.runs = Number(automation[2]);
+    if (automation[3]) target.run = Number(automation[3]);
     return target;
   }
   const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
@@ -122,8 +124,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
 
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
 
-export function automationRunAddress(automationId: string, runNumber?: number): string {
-  return runNumber === undefined ? `automation:${automationId}` : `automation:${automationId}/${runNumber}`;
+export function automationRunAddress(automationId: string, { runs, run }: { runs?: number; run?: number } = {}): string {
+  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}`;
 }
 
 export function checklistAddress(task: string, item?: string, seq?: number): string {

@@ -11,7 +11,7 @@ import { errorBody } from '@alpacawork/core';
 import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
 import { bundleCalendar } from '@alpacawork/backend/test-dist/automations/bundle-calendar.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
-import { recentMarks } from '@alpacawork/backend/test-dist/automations/bundle-run-results.js';
+import { recentMarks } from '@alpacawork/backend/test-dist/automations/recent-marks.js';
 import { bundleRunScope } from '@alpacawork/backend/test-dist/automations/bundle-run-scope.js';
 import {
   appendBundleSignal, bundleAutomationView, bundleLimit, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
@@ -285,7 +285,7 @@ test('the all-automation runs command pages by time with stable ties', async t =
     admit(db, root, first, 'newest', '2026-01-08T03:00:00Z');
     return [first, second];
   });
-  const page = (cursor?: string, filters: { automation?: string; ids?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
+  const page = (cursor?: string, filters: { automation?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
     bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, ...filters }, { actor: human, caller: () => human }));
   const firstPage = page();
   assert.ok(firstPage.nextCursor);
@@ -300,10 +300,10 @@ test('the all-automation runs command pages by time with stable ties', async t =
   assert.deepEqual(ownPage.runs.map(run => [run.automationId, run.number]), [[first.id, 3], [first.id, 2]]);
   assert.ok(ownPage.nextCursor);
   assert.deepEqual(page(ownPage.nextCursor, { automation: first.id }).runs.map(run => run.number), [1]);
-  const filtered = page(undefined, { under: project, ids: second.id });
+  const filtered = page(undefined, { under: project, automation: second.id });
   assert.deepEqual(filtered.runs.map(run => [run.automationId, run.number]), [[second.id, 3], [second.id, 2]]);
   assert.ok(filtered.nextCursor);
-  assert.deepEqual(page(filtered.nextCursor, { under: project, ids: second.id }).runs.map(run => run.number), [1]);
+  assert.deepEqual(page(filtered.nextCursor, { under: project, automation: second.id }).runs.map(run => run.number), [1]);
 });
 
 test('the runs of a task are those its events started and those that made or asked it, the tasks below it included', async t => {
@@ -680,22 +680,55 @@ test('a day of many runs is a row for each thing they came to, and what came of 
     return a;
   });
   const context = { actor: human, caller: () => human };
-  const read = (input: { show?: 'all' | 'result' | 'failed'; days?: number; until?: string } = {}) => automationRunResultsViewSchema.parse(
+  const read = (input: { show?: 'all' | 'result' | 'failed'; days?: number; cursor?: string } = {}) => automationRunResultsViewSchema.parse(
     bundleCommands['automation/run/results'].run(root, { automation: automation.id, timezone: 'UTC', ...input }, context));
   const first = read({ days: 1 });
-  assert.deepEqual(first.days.map(({ day, results }) => [day, results.map(row => [row.outcome, row.run.mode, row.count, row.recoveredAt !== null])]), [['2026-01-08', [
+  assert.deepEqual(first.days.map(({ day, rows }) => [day, rows.map(row => [row.outcome, row.run.mode, row.count, row.run.recoveredAt !== null])]), [['2026-01-08', [
     ['quiet', 'trial', 1, false], ['skipped', 'live', 3, false], ['failed', 'live', 1, false], ['quiet', 'live', 11, false],
     ['failed', 'live', 1, true], ['result', 'live', 1, false], ['result', 'live', 1, false]]]]);
   assert.deepEqual(first.counts, { all: 29, result: 2, failed: 2 });
-  assert.deepEqual(read({ until: first.next! }).days.map(({ day, results }) => [day, results.map(row => row.runs.length)]), [['2026-01-07', [10]]]);
-  assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.results.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
+  assert.deepEqual(read({ cursor: first.nextCursor! }).days.map(({ day, rows }) => [day, rows.map(row => row.runs.length)]), [['2026-01-07', [10]]]);
+  assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.rows.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
 
   const calendar = await write(db => bundleCalendar(db, root, { automation, scope: null, timezone: 'UTC', now: when('2026-01-08T11:00:00Z'),
     start: '2026-01-07T00:00:00Z', end: '2026-01-10T00:00:00Z' }));
-  assert.deepEqual(calendar.often.map(row => [row.day, row.count, row.results, row.failed, row.unresolved]),
-    [['2026-01-08', 15, 2, 2, 1], ['2026-01-07', 10, 0, 0, 0], ['2026-01-09', 0, 0, 0, 0]]);
-  assert.deepEqual(calendar.entries.map(entry => [entry.at.slice(11, 16), entry.outcome, entry.recoveredAt !== null]),
+  assert.deepEqual(calendar.busyDays.map(row => [row.day, row.count, row.failed, row.unresolved]),
+    [['2026-01-08', 15, 2, 1], ['2026-01-07', 10, 0, 0], ['2026-01-09', 0, 0, 0]]);
+  assert.deepEqual(calendar.entries.map(entry => [entry.at.slice(11, 16), entry.outcome, entry.run?.recoveredAt != null]),
     [['10:00', 'result', false], ['10:10', 'result', false], ['10:20', 'failed', true], ['10:40', 'failed', false]]);
-  const recent = await write(db => recentMarks(db, automation.uuid, 'UTC', when('2026-01-08T11:00:00Z'), bundleRunScope(null)));
-  assert.deepEqual(recent, { by: 'day', marks: ['none', 'none', 'none', 'none', 'none', 'done', 'failed'] });
+  const recent = await write(db => recentMarks(db, bundleRunScope(null))(automation, 'UTC'));
+  assert.deepEqual(recent, { by: 'day', marks: ['done', 'failed'], running: false, asked: [] });
+});
+
+test('days in a row that came to the same one thing share a row, which any of its runs leads back to', async t => {
+  const { root, project, write } = await fixture(t);
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 20 } };
+    /** Check a synthetic service once a day. */
+    export function run() {}
+  ` }]);
+  const automation = await write(db => {
+    const draft = createBundleAutomation(db, project, 'Daily check', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2026-01-01T00:00:00Z'));
+    const run = (date: string, hour: string, summary: string, byHand = false) => {
+      const at = `${date}T${hour}:00:00.000Z`;
+      const { number } = enqueueBundleRun(db, root, a, a.latest, { kind: 'schedule', ref: at, at, manual: byHand, scheduledAt: at }, 'live', when(at), undefined, null, byHand ? { kind: 'user' } : null);
+      settleBundleRun(db, root, a, number, when(at), { state: 'done', summary });
+    };
+    // Saturday and Sunday, Monday to Wednesday, and after a day without a run Friday, once more by hand.
+    for (const [date, count] of [['2026-01-03', 4], ['2026-01-04', 12], ['2026-01-05', 3], ['2026-01-06', 1204], ['2026-01-07', 5], ['2026-01-09', 5]] as const) {
+      run(date, '09', `Checked ${count}`);
+    }
+    run('2026-01-09', '10', 'Checked 5', true);
+    return a;
+  });
+  const context = { actor: human, caller: () => human };
+  const read = (input: { days?: number; cursor?: string; run?: number } = {}) => automationRunResultsViewSchema.parse(
+    bundleCommands['automation/run/results'].run(root, { automation: automation.id, timezone: 'UTC', ...input }, context));
+  const sections = ({ days }: ReturnType<typeof read>) => days.map(({ day, from, rows }) => [day, from, rows.map(row => row.runs.map(([number]) => number))]);
+  const all = [['2026-01-09', '2026-01-09', [[7], [6]]], ['2026-01-07', '2026-01-05', [[5, 4, 3]]], ['2026-01-04', '2026-01-03', [[2, 1]]]];
+  assert.deepEqual(sections(read()), all);
+  const first = read({ days: 1 });
+  assert.deepEqual([sections(first), sections(read({ cursor: first.nextCursor! }))], [all.slice(0, 1), all.slice(1)]);
+  for (const number of [3, 4, 5]) assert.deepEqual(sections(read({ run: number })), [all[1]]);
 });

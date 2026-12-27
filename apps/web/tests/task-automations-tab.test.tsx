@@ -70,6 +70,6 @@ test("the card lists three things that happened, each with every time it did", (
   expect(rows.map(row => row.getAttribute("data-automation-run"))).toEqual(["A1:5", "A2:1", "A3:1"]);
   expect(rows[0]!.textContent).toContain("4 runs");
   // The run a person opened keeps its row marked after later ones have joined it.
-  act(() => { useViewStore.setState({ selected: "T1" }); openInboxAutomationRun("T1", "A1", 4); });
+  act(() => { useViewStore.setState({ selected: "T1" }); openInboxAutomationRun("T1", "A1", { pane: "log", runs: 5, run: 4 }); });
   expect(rows.map(row => !!row.querySelector("[aria-current]"))).toEqual([true, false, false]);
 });

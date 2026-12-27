@@ -18,7 +18,7 @@ export function OriginLine({ task, detail }: { task: Task; detail: TaskDetail | 
   const deleted = automation?.deleted === true;
   return <button type="button" data-task-origin={origin.automationId} disabled={deleted} aria-label={deleted ? undefined : t("origin.open", { id: origin.automationId })}
     title={t(origin.trial ? "origin.trialTip" : "origin.tip", { id: origin.automationId, name: origin.name })}
-    onClick={() => openInboxAutomationRun(task.id, origin.automationId, origin.runNumber)}
+    onClick={() => openInboxAutomationRun(task.id, origin.automationId, { pane: "log", run: origin.runNumber })}
     className="touch-target-y mb-1 flex max-w-full items-center gap-1.5 rounded-control text-start text-sm whitespace-nowrap text-muted enabled:hover:text-ink disabled:cursor-default">
     <AutoTag trial={origin.trial === true} />
     <span className="min-w-0 cap-truncate"><span className="tabular-nums">{origin.automationId}</span> {origin.name}</span>

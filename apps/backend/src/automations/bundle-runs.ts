@@ -29,7 +29,7 @@ import {
   automationRunsOnTasks,
   runListTaskState,
 } from './automation-task-records.js';
-import { recentMarks } from './bundle-run-results.js';
+import { recentMarks } from './recent-marks.js';
 import { automationResults, runDelivery } from './results.js';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -458,6 +458,7 @@ function runFields(row: DbRow) {
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
     reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
     notify: Boolean(row.notify), delivery: row.delivery, error: json(row.error, null),
+    triggerTask: row.task_id, recoveredAt: row.resolved_at,
   };
 }
 
@@ -523,7 +524,7 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
 const runKey = (id: SQLOutputValue | undefined, number: SQLOutputValue | undefined) => JSON.stringify([id, number]);
 
 /** Which runs a list is of. */
-export type RunsOf = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; ids?: string[] };
+export type RunsOf = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; /** Only of these automations. */ ids?: string[] };
 type RunsPage = RunsOf & { limit: number; latest?: number; before?: number; cursor?: string };
 type Filter = [sql: string, ...values: (string | number)[]];
 
@@ -549,7 +550,7 @@ export function runFilters(db: DatabaseSync, { automation, task, taskTree, scope
 /** What a list row reads of a run `r` of the automation `a`. */
 export const RUN_SUMMARY_COLUMNS = `r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.started_by,${runStarterSQL} AS starter,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
-    r.condition_result,r.summary,r.notify,r.delivery,r.error,a.external_id AS automation_external_id,a.number AS automation_number`;
+    r.condition_result,r.summary,r.notify,r.delivery,r.error,r.task_id,r.resolved_at,a.external_id AS automation_external_id,a.number AS automation_number`;
 
 /** The rows' runs as a list shows them, in the same order. */
 export function runSummaries(db: DatabaseSync, rows: readonly DbRow[], read: RunScope): (AutomationRunSummary & { automationId: string })[] {
@@ -837,6 +838,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
     FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(JSON.stringify(keys));
   const details = runListDetails(db, keys, 'list', read);
   const results = automationResults(db, ids, read);
+  const recentOf = recentMarks(db, read);
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
@@ -854,7 +856,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
       day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? lastRunSummary(run, details) : null,
-      recent: recentMarks(db, a.uuid, timezone, now, read),
+      recent: recentOf(a, timezone),
     };
   });
 }

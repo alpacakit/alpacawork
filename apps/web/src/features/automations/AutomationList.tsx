@@ -26,6 +26,7 @@ import { automationWindowSurface } from "./lazy";
 import { toggleAutomationGroup, useAutomationGroups, takesCalls } from "./list";
 import { openAutomation } from "./open";
 import type { ListedAutomation } from "./shape";
+import { shownMarks, type RecentMark } from "./results";
 import { NO_TASK } from "./RunResults";
 import { statsDurationText } from "./words";
 
@@ -36,20 +37,24 @@ const orderKept = deviceValue<Order>("alpacawork.automationOrder", { read: raw =
 
 /** An automation is at work while its run goes, and on until the task that run handed the work to is over. */
 type ColumnRow = AutomationFacts & { working: boolean };
-const makersAtWork = (tasks: readonly Task[]) => [...new Set(tasks.flatMap(task => task.madeBy && taskLook(task).tone === "working" ? [task.madeBy.automationId] : []))].sort().join();
+/** The tasks at work, and the automations that made them. */
+const atWork = (tasks: readonly Task[]) => [...new Set(tasks.flatMap(task => taskLook(task).tone === "working" ? [task.id, ...task.madeBy ? [task.madeBy.automationId] : []] : []))].sort().join();
 
 /** Every automation in view in its groups, as the task list's own column shows them, and what the list says of them together. */
 export function useAutomationColumn() {
   const { groups, automations, failed, retry } = useAutomationGroups();
   const order = useDeviceValue(orderKept);
-  const makers = useWorkspaceSelector(data => makersAtWork(data.tasks));
+  const working = useWorkspaceSelector(data => atWork(data.tasks));
   const ordered = useMemo(() => {
-    const making = new Set(makers.split(","));
+    const going = new Set(working.split(","));
     return groups.map(group => {
-      const rows = group.rows.map((item): ColumnRow => ({ ...item, working: item.automation.recent?.marks.at(-1) === "active" || making.has(item.automation.id) }));
+      const rows = group.rows.map((item): ColumnRow => {
+        const { id, recent } = item.automation;
+        return { ...item, working: going.has(id) || !!recent && (recent.running || recent.asked.some(task => going.has(task))) };
+      });
       return { ...group, rows: order === "id" ? rows : rows.sort((a, b) => Number(b.working) - Number(a.working)) };
     });
-  }, [groups, makers, order]);
+  }, [groups, working, order]);
   return { groups: automations && ordered, order, unread: !!automations?.some(automation => automation.results.unread > 0), failed, retry };
 }
 
@@ -109,7 +114,7 @@ function AutomationColumnRow({ item }: { item: ColumnRow }) {
       <span className="flex-none">{automation.id}</span>
       {label && <span className="min-w-0 truncate">{label}</span>}
       {usual && <span className="min-w-0 shrink-3 truncate" title={usual}>{usual}</span>}
-      {recent && recent.marks.length > 0 && <RecentMarks by={recent.by} marks={working ? [...recent.marks.slice(0, -1), "active"] : recent.marks} />}
+      {recent && <RecentMarks by={recent.by} marks={shownMarks(recent, working)} />}
     </div>
   </li>;
 }
@@ -125,20 +130,21 @@ function StateWord({ automation }: { automation: ListedAutomation }) {
 
 type Recent = NonNullable<ListedAutomation["recent"]>;
 /** How the last runs went, a mark each, the newest at the end; a mark stands for a day where a day holds many runs. */
-function RecentMarks({ by, marks }: Recent) {
+function RecentMarks({ by, marks }: { by: Recent["by"]; marks: readonly RecentMark[] }) {
   const { t } = useTranslation("automations");
+  if (!marks.length) return null;
   const said = t(`list.recent.${by}`, { count: marks.length });
   return <span role="img" data-automation-recent={by} title={said} aria-label={`${said}${t("colon")}${marks.map(mark => t(`list.mark.${mark}`)).join(t("listJoin"))}`}
     className="ms-auto flex flex-none items-center gap-1 ps-1">
-    {marks.map((mark, index) => <RecentMark key={index} mark={mark} age={marks.length - 1 - index} />)}
+    {marks.map((mark, index) => <Mark key={index} mark={mark} age={marks.length - 1 - index} />)}
   </span>;
 }
 
-function RecentMark({ mark, age }: { mark: Recent["marks"][number]; age: number }) {
+function Mark({ mark, age }: { mark: RecentMark; age: number }) {
   if (mark === "active") return <Icon name="pending" aria-hidden="true" className="size-3 text-working motion-safe:animate-spin-slow" strokeWidth={3} />;
   if (mark === "failed" || mark === "recovered")
     return <Icon name="close" aria-hidden="true" className={cn("size-2.5", mark === "failed" ? "text-error" : "text-soft")} strokeWidth={4} />;
   return <span aria-hidden="true" style={{ opacity: 1 - age * .1 }}
-    className={cn("size-1.5 rounded-full", mark === "done" ? "bg-done" : mark === "stopped" ? "bg-stopped" : "border border-soft")} />;
+    className={cn("size-1.5 rounded-full", mark === "done" ? "bg-done" : "bg-stopped")} />;
 }
 

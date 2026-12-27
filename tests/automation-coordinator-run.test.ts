@@ -281,6 +281,10 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   );
   const listedSeedRun = listedRuns.runs.find(r => r.number === seedRunNumber);
   assert.deepEqual(listedSeedRun?.tasks.map(task => task.id), [out.preExistingTaskId]);
+  // What that task goes on to do is the later run's result, not the earlier one's.
+  const { days } = await f.get('automation/run/results', { automation: automationId }) as { days: { rows: { run: { number: number }; followed: string[] }[] }[] };
+  const followed = new Map(days.flatMap(day => day.rows.map(row => [row.run.number, row.followed])));
+  assert.deepEqual([followed.get(runNumber)?.includes(out.preExistingTaskId), followed.get(seedRunNumber)], [true, []]);
 
   // Verify other-project coordinator.run and agent.run Runs return not_found via runs.get.
   const scopeErrorFile = join(f.root, 'runs-get-scope.json');

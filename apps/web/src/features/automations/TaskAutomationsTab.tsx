@@ -23,7 +23,7 @@ import { describeAutomation, matchesAutomation } from "./filters";
 import { openAutomations } from "./open";
 import type { AutomationsPlace } from "./place";
 import type { ResultFilter } from "./results";
-import { ResultFilters, RunResults } from "./RunResults";
+import { ResultFilters, resultView, RunResults } from "./RunResults";
 
 /** What the tab shows and how each of its two lists is narrowed: the same beside every task, and found so on coming back from one opened. */
 type Place = Pick<AutomationsPlace, "trigger"> & { list: "automations" | "runs"; state?: "on" | "off"; result: ResultFilter };
@@ -98,7 +98,7 @@ function Runs({ task, area }: ListProps) {
   const read = useResultsBeside(task, result), { scope, waiting } = read;
   return <ListArea scope={scope} waiting={waiting} area={area}>
     <div className={FILTERS}><ResultFilters value={result} onChange={value => show({ result: value })} /></div>
-    <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, each.run.number)}
+    <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, resultView(each))}
       empty={result === "all" ? <Message tone="empty" size="region" title={t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")} />
         : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show({ result: "all" }) }} />} />
   </ListArea>;

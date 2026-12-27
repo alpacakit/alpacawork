@@ -21,11 +21,13 @@ afterEach(() => {
 });
 
 test("automation addresses parse and round-trip", () => {
-  expect(viewerTarget("automation:A1/42")).toEqual({ kind: "automation", automationId: "A1", runNumber: 42 });
+  expect(viewerTarget("automation:A1/42")).toEqual({ kind: "automation", automationId: "A1", run: 42 });
+  expect(viewerTarget("automation:A1/runs/44/42")).toEqual({ kind: "automation", automationId: "A1", runs: 44, run: 42 });
   expect(viewerTarget("automation:A12")).toEqual({ kind: "automation", automationId: "A12" });
   expect(viewerTarget("automation:A0")).toBeNull();
   expect(viewerTarget("automation:bad")).toBeNull();
-  expect(automationRunAddress("A1", 42)).toBe("automation:A1/42");
+  expect(automationRunAddress("A1", { run: 42 })).toBe("automation:A1/42");
+  expect(automationRunAddress("A1", { runs: 44, run: 42 })).toBe("automation:A1/runs/44/42");
   expect(automationRunAddress("A1")).toBe("automation:A1");
 });
 
@@ -60,7 +62,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
 }
 
 const runTab = (data: ReturnType<typeof screenData>, task: string) =>
-  render(<TestWorkspace data={data}><AutomationRunStage taskId={task} automationId="A1" runNumber={42} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><AutomationRunStage taskId={task} automationId="A1" view={{ pane: "log", run: 42 }} /></TestWorkspace>);
 
 test("the run tab says what the run left, what started it and why it went on, and leads to its automation", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
@@ -84,7 +86,7 @@ test("a task named in the run's report opens when pressed", () => {
 
 test("on wide screens in the automations or analysis face, openInboxAutomationRun opens the automation window", () => {
   act(() => openAutomations());
-  act(() => openInboxAutomationRun("T2", "A7", 1));
+  act(() => openInboxAutomationRun("T2", "A7", { pane: "log", run: 1 }));
   expect(useViewStore.getState().automation).toEqual({ id: "A7", pane: "log", run: 1 });
   expect(useViewStore.getState().view).toBeNull();
 });

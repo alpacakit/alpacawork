@@ -280,17 +280,16 @@
       "run_one": "Última ejecución",
       "run_many": "Últimas {{count}} ejecuciones; la más reciente, al final",
       "run_other": "Últimas {{count}} ejecuciones; la más reciente, al final",
-      "day_one": "Una marca por día",
-      "day_many": "Últimos {{count}} días, una marca por día; hoy, al final",
-      "day_other": "Últimos {{count}} días, una marca por día; hoy, al final"
+      "day_one": "Último día con ejecuciones",
+      "day_many": "Últimos {{count}} días con ejecuciones, una marca por día; el más reciente, al final",
+      "day_other": "Últimos {{count}} días con ejecuciones, una marca por día; el más reciente, al final"
     },
     "mark": {
       "done": "Terminada",
       "failed": "Fallida",
       "recovered": "Fallida, ya recuperada",
       "stopped": "Detenida",
-      "active": "En curso",
-      "none": "Sin ejecuciones"
+      "active": "En curso"
     },
     "waiting": "{{calls}} en espera"
   },
@@ -480,7 +479,8 @@
     "moreOfDay_one": "{{count}} más",
     "moreOfDay_many": "{{count}} más",
     "moreOfDay_other": "{{count}} más",
-    "earlier": "Mostrar anteriores"
+    "earlier": "Mostrar anteriores",
+    "from": "Por {{task}}"
   },
   "schedule": {
     "betweenHours_many": "Cada {{count}} horas de {{from}} a {{to}}",

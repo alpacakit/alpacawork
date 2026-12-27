@@ -25,7 +25,7 @@ type TabFields = {
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
   "deliverable-diff": DeliverableDiffView & { owner?: string };
   "deliverable-html": DeliverablePartAddress & { owner?: string };
-  automation: { automationId: string; runNumber?: number; owner?: string };
+  automation: { automationId: string; runs?: number; run?: number; owner?: string };
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
   turns: { turnKey?: string; owner?: string };
@@ -128,8 +128,8 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   automation: {
     scope: "item",
     idOf: (tab) => `automation:${tab.automationId}`,
-    fromView: (task, _, target, destination) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, runNumber: target.runNumber, ...(destination === "analysis" && { owner: task }) } : null,
-    address: (_, tab) => itemAddress(automationRunAddress(tab.automationId, tab.runNumber)),
+    fromView: (task, _, target, destination) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, runs: target.runs, run: target.run, ...(destination === "analysis" && { owner: task }) } : null,
+    address: (_, tab) => itemAddress(automationRunAddress(tab.automationId, tab)),
   },
   "check-catalog": {
     scope: "task",

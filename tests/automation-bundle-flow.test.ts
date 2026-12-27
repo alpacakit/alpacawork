@@ -202,15 +202,15 @@ test('the calendar shows the active schedule and what past runs came to, and onl
   assert.deepEqual(listed.latest.when, draft.latest.facts.when);
   assert.equal(listed.day.done, 1);
 
-  const entry = { automationId: clock.id, name: clock.name, count: 1, until: null, recoveredAt: null };
-  const past = { ...entry, at: runs[0]!.at, outcome: 'quiet', text: 'Checked', run: { number: 1, state: 'done', tasks: [] } };
+  const entry = { automationId: clock.id, name: clock.name, count: 1, until: null, followed: [] };
+  const past = { ...entry, at: runs[0]!.at, outcome: 'quiet', text: 'Checked', run: { number: 1, state: 'done', tasks: [], recoveredAt: null } };
   assert.deepEqual(await calendar(), { entries: [
     past,
     { ...entry, at: next.toISOString(), outcome: 'scheduled', text: null, run: null },
-  ], often: [] });
+  ], busyDays: [] });
 
   await f.edit('disable', { automation: clock.id, reason: 'Synthetic disable' });
-  assert.deepEqual(await calendar(), { entries: [past], often: [] });
+  assert.deepEqual(await calendar(), { entries: [past], busyDays: [] });
 });
 
 test('an automation that names no time zone follows the setting, which an automation can read and change', async t => {
@@ -313,7 +313,7 @@ test('a state-change event is dispatched once across save, off and on, and resta
   const scoped = automationProgramRunsViewSchema.parse(await f.request('run/list', undefined, { task: completedTask }));
   assert.deepEqual(scoped.runs, beforeSave);
   const byProject = automationProgramRunsViewSchema.parse(await f.request('run/list', undefined,
-    { under: f.project, ids: initial.id }));
+    { under: f.project, automation: initial.id }));
   assert.deepEqual(byProject.runs, beforeSave);
 
   const draft = await f.save(initial, summaryBundle(completed, 'Second version'));

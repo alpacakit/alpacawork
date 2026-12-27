@@ -297,7 +297,7 @@ export const bundleCommands = {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
       return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor,
-        under: input.under, ids: input.ids?.split(','), taskTree: input.taskTree, latest: input.latest });
+        under: input.under, taskTree: input.taskTree, latest: input.latest });
     }),
   },
   'automation/run/results': {
@@ -305,7 +305,7 @@ export const bundleCommands = {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const { automation, ids, timezone = savedTimeZone(root), show = 'all', days = 7, ...of } = input;
       return bundleRunResults(db, { ...of, automation: automation === undefined ? undefined : readBundleAutomation(db, automation, readScope),
-        ids: ids?.split(','), scope: readScope, timezone, show, days });
+        ids: ids?.split(','), scope: readScope, timezone, now: new Date(), show, days });
     }),
   },
   'automation/run/get': {

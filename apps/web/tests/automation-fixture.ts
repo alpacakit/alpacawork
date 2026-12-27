@@ -39,7 +39,7 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   automationId: "A2", number, version: 1, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z",
   kind: "real", state: "done", phase: null,
   event: { kind: "signal", action: null, ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false,
-  reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, ...extra,
+  reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, triggerTask: null, recoveredAt: null, ...extra,
 });
 
 export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLimit"] = null) => ({ automations, aiLimit });
@@ -47,24 +47,24 @@ export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLim
 /** Puts the directory and each automation window's separate reads in the cache. */
 export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}, recent: Record<string, NonNullable<ListedAutomation["recent"]>> = {}) {
   queryClient.setQueryData(["automations", data.info.root, data.info.automationsVersion],
-    { ...list, automations: list.automations.map(one => listRowFromAutomation(one, { recent: recent[one.id] ?? { by: "run", marks: [] } })) });
+    { ...list, automations: list.automations.map(one => listRowFromAutomation(one, { recent: recent[one.id] ?? { by: "run", marks: [], running: false, asked: [] } })) });
   for (const one of list.automations) seedOne(data, one);
   for (const [id, each] of Object.entries(runs)) seedResults(data, { automation: id }, each.map(one => result(one)), id);
 }
 
 /** What one run came to, standing for itself alone unless told otherwise. */
 export const result = (one: Run, extra: Partial<Result> = {}): Result => ({
-  automationId: one.automationId, run: one, runs: [[one.number, one.at]], count: 1, received: null, recoveredAt: null, reported: null, deliverables: [], usualMs: null,
+  automationId: one.automationId, run: one, runs: [[one.number, one.at]], count: 1, received: null, followed: one.tasks.map(task => task.id), reported: null, deliverables: [], usualMs: null,
   outcome: one.state === "waiting" || one.state === "running" ? "active" : one.state === "done" ? one.tasks.length || one.notify ? "result" : "quiet" : one.state, ...extra,
 });
 
 /** Puts what runs came to, newest first, where the reads that ask the server for `ask` find it: of one automation, or of all. */
-export function seedResults(data: ReturnType<typeof screenData>, ask: Record<string, string>, results: Result[], automation: string | null = null, next: string | null = null) {
+export function seedResults(data: ReturnType<typeof screenData>, ask: Record<string, string>, rows: Result[], automation: string | null = null, nextCursor: string | null = null) {
   const params = new URLSearchParams({ ...ask, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).toString();
   const dayOf = (each: Result) => localDay(Date.parse(each.run.at));
-  const days = [...new Set(results.map(dayOf))].map(day => ({ day, results: results.filter(each => dayOf(each) === day) }));
-  const count = (outcome?: string) => results.filter(each => !outcome || each.outcome === outcome).reduce((sum, each) => sum + each.count, 0);
-  queryClient.setQueryData(["automation-runs", data.info.root, "results", params], { pageParams: [null], pages: [{ days, next, asked: ask,
+  const days = [...new Set(rows.map(dayOf))].map(day => ({ day, from: day, rows: rows.filter(each => dayOf(each) === day) }));
+  const count = (outcome?: string) => rows.filter(each => !outcome || each.outcome === outcome).reduce((sum, each) => sum + each.count, 0);
+  queryClient.setQueryData(["automation-runs", data.info.root, "results", params], { pageParams: [null], pages: [{ days, nextCursor, asked: ask,
     counts: { all: count(), result: count("result"), failed: count("failed") }, moved: `${data.info.automationsVersion} ${madeTasksKey(data.tasks, automation)}` }] });
 }
 

@@ -269,16 +269,15 @@
     "recent": {
       "run_one": "Last run",
       "run_other": "Last {{count}} runs, newest at the end",
-      "day_one": "One mark for the day",
-      "day_other": "Last {{count}} days, one mark a day, today at the end"
+      "day_one": "Last day with runs",
+      "day_other": "Last {{count}} days with runs, one mark a day, newest at the end"
     },
     "mark": {
       "done": "Done",
       "failed": "Failed",
       "recovered": "Failed, since recovered",
       "stopped": "Stopped",
-      "active": "In progress",
-      "none": "No runs"
+      "active": "In progress"
     },
     "waiting": "{{calls}} waiting"
   },
@@ -463,7 +462,8 @@
     "fewer": "Show fewer",
     "moreOfDay_one": "{{count}} more",
     "moreOfDay_other": "{{count}} more",
-    "earlier": "Show earlier"
+    "earlier": "Show earlier",
+    "from": "From {{task}}"
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",

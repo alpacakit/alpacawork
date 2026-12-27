@@ -37,6 +37,26 @@ export function automationMadeTaskIds(db: DatabaseSync, automationId: string, ru
   return rows.map(row => String(row.task_id));
 }
 
+/** The last of an automation's runs that asked each of these tasks for work, by the automation and the task. */
+export function lastRunAsking(db: DatabaseSync, tasks: ReadonlySet<string>): (automationId: string, task: string) => number {
+  const rows = db.prepare(`SELECT q.task_id AS task,json_extract(q.author,'$.automationId') AS automation,max(json_extract(q.author,'$.runNumber')) AS number
+    FROM json_each(?) j JOIN requests q ON q.task_id=j.value WHERE json_extract(q.author,'$.kind')='automation' GROUP BY 1,2`).all(JSON.stringify([...tasks]));
+  const last = new Map(rows.map(row => [`${row.automation} ${row.task}`, Number(row.number)]));
+  return (automationId, task) => last.get(`${automationId} ${task}`) ?? 0;
+}
+
+/** The tasks not over yet that an automation, rather than anyone else, last asked for work, by automation. */
+export function automationOpenTasksAsked(db: DatabaseSync, read: RunScope): Map<string, string[]> {
+  const rows = db.prepare(`SELECT t.external_id AS task,json_extract(q.author,'$.automationId') AS automation
+    FROM tasks t JOIN requests q ON q.id=(SELECT own.id FROM requests own WHERE own.task_id=t.external_id AND own.purpose<>'return_continuation'
+      ORDER BY own.submitted_at DESC,own.id DESC LIMIT 1)
+    WHERE t.lifecycle='active' AND t.kind<>'project' AND t.base_state NOT IN ('done','stopped') AND json_extract(q.author,'$.kind')='automation' AND ${read.owned('t')}
+    ORDER BY t.number`).all(read.params);
+  const asked = new Map<string, string[]>();
+  for (const row of rows) asked.set(String(row.automation), [...asked.get(String(row.automation)) ?? [], String(row.task)]);
+  return asked;
+}
+
 /** For each of the tasks, the automation that made it, or else the nearest task above it that one made. */
 export function automationsBehind(db: DatabaseSync, tasks: ReadonlySet<string>): Map<string, AutomationOrigin> {
   const rows = db.prepare(`WITH RECURSIVE up(task,id,parent_id,height) AS (

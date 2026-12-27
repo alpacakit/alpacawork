@@ -1,19 +1,17 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { z } from 'zod';
-import type { AutomationRecent, AutomationRunOutcome, AutomationResultRow, automationRunResultsViewSchema } from '@alpacawork/contract/automation-program';
-import { automationRunsWithTasks, taskOriginForRun } from './automation-task-records.js';
+import type { AutomationRunOutcome, AutomationResultRow, automationRunResultsViewSchema } from '@alpacawork/contract/automation-program';
+import { automationRunsWithTasks, lastRunAsking, taskOriginForRun, taskRequestForRun } from './automation-task-records.js';
 import { bundleRunScope, sqlOperationList, type RunScope } from './bundle-run-scope.js';
-import { RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
+import { resolveBundleRunNumber, RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
+import { dayIn } from './recent-marks.js';
 
 /**
- * What the runs came to. Every list of runs, the calendar and the marks beside an automation's name read it from here,
+ * What the runs came to. Every list of runs and the calendar read it from here,
  * so that an automation that runs every minute and one that runs once a month are read the same way: a row is a result,
  * not a run, and the runs of a day that came to the same thing share one.
  */
 
-/** More live runs than this in a day, and a list or a calendar speaks of the day rather than of each run. */
-const MANY_A_DAY = 7;
-const MARKS = 7;
 /** A page ends with the day in which it reached this many rows. */
 const PAGE_ROWS = 200;
 const DAY_MS = 86_400_000;
@@ -22,12 +20,6 @@ const USUAL_OF = 9;
 
 /** What a run did that a person can go and look at, besides the tasks it made or asked and the result it handed over. */
 const SHOWN_OPERATIONS_SQL = sqlOperationList(['destinations.send', 'tasks.comment', 'tasks.stop']);
-
-/** The local day of a time, by one formatter. */
-export function dayIn(timezone: string): (at: string) => string {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  return at => day.format(new Date(at));
-}
 
 /** The runs of an automation that something came of; those that made a task or asked one for work are also in `tasks`. */
 function gains(db: DatabaseSync) {
@@ -49,14 +41,15 @@ function gains(db: DatabaseSync) {
 /** Counts and times differ between runs that came to the same thing. */
 const withoutNumbers = (value: SQLOutputValue | undefined) => typeof value === 'string' ? value.replace(/\d+(?:[.,:]\d+)*/g, '#') : null;
 
-/** Runs of a day that came to the same result, newest first. */
-export type RunGroup = { uuid: SQLOutputValue; automationId: string; day: string; outcome: AutomationRunOutcome; rows: [DbRow, ...DbRow[]] };
+/** Runs that came to the same result, newest first. `alone`: work of its own, or something it left, sets a run's row apart from other days'. */
+export type RunGroup = { uuid: SQLOutputValue; automationId: string; key: string; alone: boolean; outcome: AutomationRunOutcome; rows: [DbRow, ...DbRow[]] };
 
 /**
- * The runs, given newest first, as the results of each day. A run at work and one with a task of its own always stand
- * alone; what a run handed over is told apart by its words, and everything else by its words without their numbers.
+ * The runs, given newest first, as the results of each day. A run at work and one with a task of its own never share a
+ * row; what a run handed over is told apart by its words, and everything else by its words without their numbers. What
+ * started them is part of the result, so that a run by hand stands beside those that signals started.
  */
-export function* resultDays(db: DatabaseSync, runs: Iterable<DbRow>, timezone: string, wanted: 'all' | 'result' | 'failed' = 'all'): Generator<{ day: string; groups: RunGroup[] }> {
+export function* resultDays(db: DatabaseSync, runs: Iterable<DbRow>, timezone: string): Generator<{ day: string; groups: RunGroup[] }> {
   const gained = gains(db), dayOf = dayIn(timezone);
   let day: string | null = null, groups = new Map<string, RunGroup>();
   for (const row of runs) {
@@ -64,21 +57,44 @@ export function* resultDays(db: DatabaseSync, runs: Iterable<DbRow>, timezone: s
     const { tasks, any } = gained(uuid, automationId);
     const outcome: AutomationRunOutcome = row.state === 'waiting' || row.state === 'running' ? 'active'
       : row.state === 'done' ? any.has(number) ? 'result' : 'quiet' : row.state as 'skipped' | 'failed' | 'stopped';
-    if (wanted !== 'all' && outcome !== wanted) continue;
     const at = dayOf(String(row.at));
     if (day !== null && at !== day) {
       yield { day, groups: [...groups.values()] };
       groups = new Map();
     }
     day = at;
-    const alone = outcome === 'active' || outcome !== 'skipped' && tasks.has(number);
-    const key = JSON.stringify([uuid, outcome, row.mode, ...alone ? [number] : [row.reason_kind, row.resolved_at !== null,
+    const own = outcome === 'active' || outcome !== 'skipped' && tasks.has(number);
+    const key = JSON.stringify([uuid, outcome, row.mode, ...own ? [number] : [row.trigger_kind, row.started_by !== null, row.reason_kind, row.resolved_at !== null,
       outcome === 'result' ? row.summary : withoutNumbers(row.summary ?? row.error ?? row.condition_result ?? row.reason)]]);
     const group = groups.get(key);
     if (group) group.rows.push(row);
-    else groups.set(key, { uuid, automationId, day: at, outcome, rows: [row] });
+    else groups.set(key, { uuid, automationId, key, alone: own || outcome === 'result', outcome, rows: [row] });
   }
   if (day !== null) yield { day, groups: [...groups.values()] };
+}
+
+type Section = { day: string; from: string; days: number; groups: RunGroup[] };
+const dayNumber = (day: string) => Date.parse(day) / DAY_MS;
+/** Counted from a Monday, so that a week is Monday to Sunday. */
+const weekOf = (day: string) => Math.floor((dayNumber(day) + 3) / 7);
+
+/**
+ * Days in a row, of one week, on which nothing but the same one thing happened read as one; today is always its own.
+ * Within the week a section is the same wherever reading starts, so a row is found again by any of its runs.
+ */
+function* resultSections(days: Iterable<{ day: string; groups: RunGroup[] }>, today: string): Generator<Section> {
+  let last = null as Section | null;
+  for (const { day, groups } of days) {
+    const [newer, other]: RunGroup[] = last?.groups ?? [], [older, more] = groups;
+    if (last && newer && older && !other && !more && !newer.alone && newer.key === older.key
+      && last.day !== today && dayNumber(last.from) - dayNumber(day) === 1 && weekOf(last.day) === weekOf(day)) {
+      last = { ...last, from: day, days: last.days + 1, groups: [{ ...newer, rows: [...newer.rows, ...older.rows] }] };
+      continue;
+    }
+    if (last) yield last;
+    last = { day, from: day, days: 1, groups };
+  }
+  if (last) yield last;
 }
 
 /** The runs a list is of, newest first, read as they are asked for. */
@@ -86,7 +102,7 @@ export function runRows(db: DatabaseSync, of: RunsOf, also: [string, ...(string 
   const found = runFilters(db, of);
   if (!found) return [];
   const filters = [...found.owners, ...found.runs, ...also], read = bundleRunScope(of.scope);
-  return db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS},r.resolved_at FROM automation_runs r JOIN automations a ON a.id=r.automation_id
+  return db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS} FROM automation_runs r JOIN automations a ON a.id=r.automation_id
     WHERE ${[read.owned('r'), ...filters.map(([sql]) => sql)].join(' AND ')}
     ORDER BY r.at DESC,${of.automation ? '' : 'a.number DESC,'}r.number DESC`).iterate(read.params, ...filters.flatMap(([, ...values]) => values));
 }
@@ -105,53 +121,71 @@ function taskWords(db: DatabaseSync, ids: ReadonlySet<string>) {
   }]));
 }
 
-/** How long the automation's latest finished work took, up to its task's hand-off when it made one: the middle one. */
+/** How long the automation's latest finished work took, up to the hand-off of the tasks it made or asked: the middle one. */
 function usualTime(db: DatabaseSync, uuid: SQLOutputValue, automationId: string): number | null {
-  const times = db.prepare(`SELECT r.at,coalesce((SELECT max((SELECT min(d.at) FROM task_log d WHERE d.task_id=l.task_id
-        AND json_extract(d.entry,'$.toState') IN ('done','waiting'))) FROM task_log l WHERE ${taskOriginForRun('?', '+r.number')}),r.finished_at) AS ended
+  const times = db.prepare(`SELECT r.at,coalesce((SELECT max((SELECT min(d.at) FROM task_log d WHERE d.task_id=handed.id AND d.at>=r.at
+        AND json_extract(d.entry,'$.toState') IN ('done','waiting'))) FROM (SELECT l.task_id AS id FROM task_log l WHERE ${taskOriginForRun('?', '+r.number')}
+          UNION SELECT t.id FROM requests q JOIN tasks t ON t.external_id=q.task_id WHERE ${taskRequestForRun('q', '?', '+r.number')}) handed),r.finished_at) AS ended
     FROM automation_runs r WHERE r.automation_id=? AND r.mode='live' AND r.state='done' ORDER BY r.at DESC,r.number DESC LIMIT ?`)
-    .all(automationId, uuid, USUAL_OF).map(row => Date.parse(String(row.ended)) - Date.parse(String(row.at))).sort((a, b) => a - b);
+    .all(automationId, automationId, uuid, USUAL_OF).map(row => Date.parse(String(row.ended)) - Date.parse(String(row.at))).sort((a, b) => a - b);
   return times.length < 3 ? null : times[times.length >> 1]!;
 }
 
-/** The groups as rows, each with what its newest run and that run's tasks say. */
+/** The groups as rows, each with what its newest run and the tasks that run handed work to say. */
 export function describeResults(db: DatabaseSync, groups: readonly RunGroup[], read: RunScope): AutomationResultRow[] {
   const runs = runSummaries(db, groups.map(group => group.rows[0]), read);
-  const words = taskWords(db, new Set(runs.flatMap(run => run.tasks.map(task => task.id))));
+  const tasks = new Set(runs.flatMap(run => run.tasks.map(task => task.id)));
+  const words = taskWords(db, tasks), lastAsking = lastRunAsking(db, tasks);
   const usual = new Map<string, number | null>();
   return groups.map(({ uuid, automationId, outcome, rows }, index) => {
     const { automationId: _, ...run } = runs[index]!;
-    const atWork = outcome === 'active' || run.tasks.some(task => task.state === 'doing');
+    // What a task does once a later run asked it for work is that run's result.
+    const followed = run.tasks.filter(task => lastAsking(automationId, task.id) <= run.number);
+    const atWork = outcome === 'active' || followed.some(task => task.state === 'doing');
     if (atWork && !usual.has(automationId)) usual.set(automationId, usualTime(db, uuid, automationId));
     const times = rows.reduce((sum, row) => sum + Number(row.count), 0);
     return {
       automationId, outcome, run, runs: rows.map(row => [Number(row.number), String(row.at)] as [number, string]),
       count: outcome === 'skipped' ? times : rows.length,
       received: run.event.kind === 'signal' && !run.event.manual ? times : null,
-      recoveredAt: outcome === 'failed' && rows[0].resolved_at !== null ? String(rows[0].resolved_at) : null,
-      reported: run.tasks.length === 1 ? words.get(run.tasks[0]!.id)?.reported ?? null : null,
-      deliverables: run.tasks.flatMap(task => words.get(task.id)?.deliverables ?? []).slice(0, 2),
+      followed: followed.map(task => task.id),
+      reported: followed.length === 1 ? words.get(followed[0]!.id)?.reported ?? null : null,
+      deliverables: followed.flatMap(task => words.get(task.id)?.deliverables ?? []).slice(0, 2),
       usualMs: atWork ? usual.get(automationId) ?? null : null,
     };
   });
 }
 
 type Results = z.infer<typeof automationRunResultsViewSchema>;
-type ResultsPage = RunsOf & { timezone: string; show: 'all' | 'result' | 'failed'; days: number; until?: string };
+type ResultsPage = RunsOf & { timezone: string; now: Date; show: 'all' | 'result' | 'failed'; days: number; cursor?: string; run?: number };
 
-/** The latest days with runs, each as its results. */
-export function bundleRunResults(db: DatabaseSync, { timezone, show, days: limit, until, ...of }: ResultsPage): Results {
-  const read = bundleRunScope(of.scope);
-  const groups: RunGroup[] = [], days: { day: string; size: number }[] = [];
-  let next: string | null = null;
-  for (const day of resultDays(db, runRows(db, of, until === undefined ? [] : [['r.at<=?', new Date(until).toISOString()]]), timezone, show)) {
-    if (days.length === limit || groups.length >= PAGE_ROWS) { next = String(day.groups[0]!.rows[0].at); break; }
-    days.push({ day: day.day, size: day.groups.length });
-    groups.push(...day.groups);
+/** The latest days with runs, each as its results, or only the row that holds one run. */
+export function bundleRunResults(db: DatabaseSync, { timezone, now, show, days: limit, cursor, run, ...of }: ResultsPage): Results {
+  const read = bundleRunScope(of.scope), dayOf = dayIn(timezone);
+  const sectionsTo = (until: string | undefined) => resultSections(resultDays(db, runRows(db, of, until === undefined ? [] : [['r.at<=?', until]]), timezone), dayOf(now.toISOString()));
+  if (run !== undefined) {
+    const uuid = of.automation!.uuid, number = resolveBundleRunNumber(db, uuid, run);
+    const at = db.prepare(`SELECT r.at FROM automation_runs r WHERE r.automation_id=$uuid AND r.number=$number AND ${read.owned('r')}`).get({ ...read.params, $uuid: uuid, $number: number })?.at;
+    // Its week is over by then, whatever part of the last day is read.
+    if (at !== undefined) for (const { day, from, groups } of sectionsTo(new Date(Date.parse(String(at)) + 7 * DAY_MS).toISOString())) {
+      const group = groups.find(({ rows }) => rows.some(row => row.number === number));
+      if (group) return { days: [{ day, from, rows: describeResults(db, [group], read) }], nextCursor: null, counts: null };
+    }
+    return { days: [], nextCursor: null, counts: null };
+  }
+  const groups: RunGroup[] = [], sections: Section[] = [];
+  let nextCursor: string | null = null, days = 0;
+  for (const section of sectionsTo(cursor && new Date(cursor).toISOString())) {
+    const wanted = show === 'all' ? section.groups : section.groups.filter(group => group.outcome === show);
+    if (!wanted.length) continue;
+    if (days >= limit || groups.length >= PAGE_ROWS) { nextCursor = String(section.groups[0]!.rows[0].at); break; }
+    days += section.days;
+    sections.push({ ...section, groups: wanted });
+    groups.push(...wanted);
   }
   const rows = describeResults(db, groups, read);
-  let from = 0;
-  return { days: days.map(({ day, size }) => ({ day, results: rows.slice(from, from += size) })), next,
+  let index = 0;
+  return { days: sections.map(({ day, from, groups: own }) => ({ day, from, rows: rows.slice(index, index += own.length) })), nextCursor,
     counts: of.automation ? countRuns(db, of.automation, read) : null };
 }
 
@@ -161,33 +195,4 @@ function countRuns(db: DatabaseSync, automation: NonNullable<RunsOf['automation'
     FROM automation_runs r WHERE r.automation_id=? AND ${read.owned('r')}`)
     .get(read.params, JSON.stringify([...gains(db)(automation.uuid, automation.id).any]), automation.uuid)!;
   return { all: Number(row.total), result: Number(row.result), failed: Number(row.failed) };
-}
-
-/** Whether the times, newest first, are more than a list or a calendar shows one by one. */
-export const runsOften = (times: readonly string[]) =>
-  times.length > MANY_A_DAY && Date.parse(times[0]!) - Date.parse(times[MANY_A_DAY]!) < DAY_MS;
-export { MANY_A_DAY };
-
-type Mark = AutomationRecent['marks'][number];
-const markOf = (row: DbRow): Mark => row.state === 'running' ? 'active'
-  : row.state === 'failed' ? row.resolved_at === null ? 'failed' : 'recovered' : row.state as 'done' | 'stopped';
-/** The mark a day takes from its runs: the first of these that any of them has. */
-const DAY_MARKS = ['failed', 'recovered', 'done', 'stopped', 'active'] as const;
-
-/** How an automation's latest live runs went: run by run, or day by day once it runs many times a day. */
-export function recentMarks(db: DatabaseSync, uuid: string, timezone: string, now: Date, read: RunScope): AutomationRecent {
-  const runs = (also: string) => `SELECT r.at,r.state,r.resolved_at FROM automation_runs r
-    WHERE r.automation_id=$uuid AND r.mode='live' AND r.state NOT IN ('skipped','waiting') AND ${read.owned('r')} ${also}`;
-  const latest = db.prepare(runs(`ORDER BY r.at DESC,r.number DESC LIMIT ${MANY_A_DAY + 1}`)).all({ ...read.params, uuid });
-  if (!runsOften(latest.map(row => String(row.at)))) return { by: 'run', marks: latest.slice(0, MARKS).reverse().map(markOf) };
-  const dayOf = dayIn(timezone), seen = new Map<string, Set<Mark>>();
-  for (const row of db.prepare(runs('AND r.at>=$since')).iterate({ ...read.params, uuid, since: new Date(now.getTime() - MARKS * DAY_MS).toISOString() })) {
-    const day = dayOf(String(row.at));
-    seen.set(day, (seen.get(day) ?? new Set()).add(markOf(row)));
-  }
-  const today = Date.parse(dayOf(now.toISOString()));
-  return { by: 'day', marks: Array.from({ length: MARKS }, (_, index) => {
-    const marks = seen.get(new Date(today - (MARKS - 1 - index) * DAY_MS).toISOString().slice(0, 10));
-    return DAY_MARKS.find(mark => marks?.has(mark)) ?? 'none';
-  }) };
 }

@@ -5,8 +5,8 @@ import { automationApprovalSetResultSchema, automationCalendarSchema, automation
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo, useRef } from "react";
-import { keepPreviousData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LookTask } from "@/components/ui/tone";
+import { keepPreviousData, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { taskLook, type LookTask, type Tone } from "@/components/ui/tone";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
 import { ApiError } from "@/data/client";
@@ -17,13 +17,14 @@ import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-
 import { inProject, startsOnTasksOf } from "@/domain/automations";
 import type { BesideScope } from "@/features/inbox/beside-scope";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { taskIndex, useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { useWorkspaceSelector } from "@/data/workspace-store";
 import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { isFailing } from "./attention";
 import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail, toRunSummary } from "./adapt";
-import type { ResultFilter } from "./results";
+import type { ResultDay, ResultFilter } from "./results";
 import { screenZone } from "./words";
 import { missingDestination, type Automation, type AutomationList, type ListedAutomation, type Run } from "./shape";
 import {
@@ -54,10 +55,29 @@ const RUNS_SHOWN = 50;
  * awaits, and error overrides match the task list), or the run's recorded bare state when no longer indexed.
  */
 export function useMadeTaskLook(task: Run["tasks"][number]): LookTask | null {
-  const live = useTask(task.id);
+  return lookOf(useTask(task.id), task);
+}
+const lookOf = (live: LookTask | null | undefined, task: Run["tasks"][number]): LookTask | null => {
   if (live) return live;
   const parsed = taskStateSchema.safeParse(task.state);
   return parsed.success ? { state: parsed.data, ball: null, rowFacts: null } : null;
+};
+
+/** What asks most of the person first: their turn, then a failure, then work going on; an end that is no plain one before a plain one. */
+const FIRST: readonly Tone[] = ["turn", "error", "working"];
+const rankOf = (task: LookTask) => {
+  const { tone, icon } = taskLook(task), at = FIRST.indexOf(tone);
+  return at >= 0 ? at : FIRST.length + Number(icon === "done");
+};
+const NONE: Run["tasks"][number] = { id: "", title: "", state: null };
+/** The one of the tasks a run handed work to that says how the run stands: it is over only once all of them are. */
+export function useLeadingTask(tasks: Run["tasks"]): LookTask | null {
+  const leading = useWorkspaceSelector(data => {
+    const { byId } = taskIndex(data.tasks);
+    const ranks = tasks.map(task => { const look = lookOf(byId.get(task.id), task); return look ? rankOf(look) : Infinity; });
+    return ranks.indexOf(Math.min(...ranks));
+  });
+  return useMadeTaskLook(tasks[leading] ?? NONE);
 }
 
 /** The automation shown in its window, read whole (the list holds only what the table draws). */
@@ -105,10 +125,10 @@ function useResults(ask: ResultsAsk, automation: string | null, enabled: boolean
   const read = useInfiniteQuery({ queryKey: ["automation-runs", root, "results", params], enabled: !!root && enabled, staleTime: Infinity,
     placeholderData: kept ? keepPreviousData : undefined,
     initialPageParam: null as string | null,
-    queryFn: ({ signal, pageParam }) => api.request(`${commandRoute("automation/run/results")}?${params}${pageParam === null ? "" : `&until=${encodeURIComponent(pageParam)}`}`,
+    queryFn: ({ signal, pageParam }) => api.request(`${commandRoute("automation/run/results")}?${params}${pageParam === null ? "" : `&cursor=${encodeURIComponent(pageParam)}`}`,
       automationRunResultsViewSchema, signal).then(({ days, ...page }) => ({ ...page, moved, asked: ask,
-      days: days.map(({ day, results }) => ({ day, results: results.map(toResult) })) })),
-    getNextPageParam: page => page.next ?? undefined });
+      days: days.map(({ rows, ...day }) => ({ ...day, rows: rows.map(toResult) })) })),
+    getNextPageParam: page => page.nextCursor ?? undefined });
   const { refetch, isFetching, isError } = read, behind = !!read.data && read.data.pages[0]?.moved !== moved;
   useEffect(() => { if (behind && enabled && !isFetching && !isError) void refetch(); }, [behind, enabled, isFetching, isError, refetch]);
   const days = useMemo(() => read.data?.pages.flatMap(page => page.days), [read.data]);
@@ -121,6 +141,18 @@ export type ResultsRead = Pick<ReturnType<typeof useResults>, "days" | "more" | 
 /** What the runs of one automation came to; none are read without one. */
 export const useAutomationRunResults = (id: string | null, show: ResultFilter = "all") =>
   useResults({ automation: id ?? "", ...show !== "all" && { show } }, id, id !== null);
+
+/** The row that holds one run, however far back: until the server says it, the one a list has read already. */
+export function useRunRow(automation: string, number: number) {
+  const root = useWorkspaceInfo(info => info.root), version = useAutomationChangeVersion(automation), client = useQueryClient();
+  return useQuery({ queryKey: ["automation-runs", root, "row", automation, number, version], enabled: !!root, staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/results")}?${new URLSearchParams({ automation, run: String(number), timezone: screenZone() })}`,
+      automationRunResultsViewSchema, signal).then(({ days }) => days[0]?.rows[0] ? toResult(days[0].rows[0]) : null),
+    placeholderData: (previous, held) => held?.queryKey[3] === automation && held.queryKey[4] === number ? previous
+      : client.getQueriesData<InfiniteData<{ days: ResultDay[] }>>({ queryKey: ["automation-runs", root, "results"] })
+        .flatMap(([, read]) => read?.pages.flatMap(page => page.days.flatMap(day => day.rows)) ?? [])
+        .find(row => row.automationId === automation && row.runs.some(([own]) => own === number)) });
+}
 
 /**
  * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.

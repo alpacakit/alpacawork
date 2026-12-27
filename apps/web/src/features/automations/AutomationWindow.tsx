@@ -253,9 +253,9 @@ function usePageOverResults(page: boolean, { runs, run }: AutomationView, show: 
   const frame = useRef<HTMLDivElement>(null);
   const left = useRef<{ top: number; run: number } | null>(null);
   const scroller = () => frame.current?.closest<HTMLElement>("[data-sheet-scroll]");
-  const open = (next: { runs: number } | { run: number }) => {
-    left.current = { top: scroller()?.scrollTop ?? 0, run: "runs" in next ? next.runs : next.run };
-    show({ pane: "log", ...next });
+  const open = (next: AutomationView) => {
+    left.current = { top: scroller()?.scrollTop ?? 0, run: (next.runs ?? next.run)! };
+    show(next);
   };
   const place = page ? `${runs}:${run}` : null, before = useRef(place);
   useLayoutEffect(() => {
