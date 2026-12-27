@@ -26,10 +26,10 @@
     "auto": "自动",
     "followGlobal": "与全局相同（{{value}}）",
     "followProject": "与“{{project}}”相同（{{value}}）",
-    "globalHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行旧版本。",
+    "globalHint": "当 AI 修改自动化或 alpacawork 更新带来新版本时，在你确认前仍会继续运行当前版本。",
     "globalLabel": "确认自动化的新版本后再切换",
     "help": {
-      "auto": "立即切换到新版本。如果因未设置发送目标等原因无法运行，则继续运行当前版本。",
+      "auto": "新版本生成后自动切换。尚无法运行的版本（例如未设置发送目标）和已在等待你确认的版本，会等到你手动切换。",
       "inherit": "遵循项目或全局设置。",
       "label": "关于“切换到新版本”",
       "lead": "AI 修改或 alpacawork 更新带来新版本时的处理方式。",
@@ -42,7 +42,7 @@
     "globalDialogTitle": "要更改自动化切换到新版本的方式吗？",
     "dialogTitle": "要更改 {{id}}“{{name}}”切换到新版本的方式吗？",
     "dialogConfirm": "更改",
-    "projectHint": "设置 AI 修改自动化或 alpacawork 更新带来新版本时的处理方式。选择“确认后切换”时，在你确认并切换之前会继续运行旧版本。"
+    "projectHint": "设置 AI 修改自动化或 alpacawork 更新带来新版本时的处理方式。选择“确认后切换”时，在你确认并切换之前会继续运行当前版本。"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",
