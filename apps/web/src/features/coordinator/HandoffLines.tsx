@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { memo, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -78,7 +78,7 @@ export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; an
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
 /** One row for every delivered action. Only the words sent to a Task can unfold. */
-function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
+const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
@@ -108,7 +108,7 @@ function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true 
       </div>
     </DisclosureBody>}
   </div>;
-}
+});
 
 /**
  * History's slip under the Coordinator's reply: what it passed on of your words to one Task, pressed to read under itself
