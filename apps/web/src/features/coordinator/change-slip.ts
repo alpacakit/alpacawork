@@ -16,8 +16,8 @@ export function changeSlip(change: SlipChange, t: TFunction<"ui">, history: TFun
     || change.kind === "setting" && (change.area === "behavior" || change.area === "notifications");
   const scope = project ?? (scoped ? history("scope.global") : null);
   const words = (label: (context?: "short") => string) => {
-    const prefix = scope ? `${scope} · ` : "";
-    return { text: prefix + label(), short: (scope ? `${scope}·` : "") + label("short") };
+    const prefix = scope ? `${scope}·` : "";
+    return { text: prefix + label(), short: prefix + label("short") };
   };
   const setting = (area: Extract<SlipChange, { kind: "setting" }>["area"] | "models") =>
     words(context => t(`coordinatorCard.settingResult.${area}`, { context }));
