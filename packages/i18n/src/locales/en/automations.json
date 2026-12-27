@@ -24,20 +24,27 @@
     "disable": "Turn off"
   },
   "approval": {
-    "alwaysSkip": "Skip review for future versions of this automation",
-    "auto": "No review",
+    "alwaysSkip": "Switch this automation automatically from now on",
+    "auto": "Automatic",
     "followGlobal": "Use global ({{value}})",
     "followProject": "Use \"{{project}}\" ({{value}})",
-    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one.",
+    "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the current version keeps running until you review the new one.",
     "globalLabel": "Review new versions of automations before switching",
-    "inherit": "Same as parent setting",
-    "manual": "Review first",
-    "projectLabel": "New version review for automations",
-    "rowLabel": "New version review",
-    "globalDialogTitle": "Change how new versions of automations are reviewed?",
-    "dialogTitle": "Change new version review for {{id}} \"{{name}}\"?",
+    "help": {
+      "auto": "Switches as soon as a new version is created. A version that cannot run yet (for example, its destination is not set) or is already waiting for your review stays on hold until you switch.",
+      "inherit": "Follows the project or global setting.",
+      "label": "About \"Switching to new versions\"",
+      "lead": "What happens when an AI edit or an alpacawork update creates a new version.",
+      "manual": "The current version keeps running until you review the changes and switch."
+    },
+    "inherit": "Same as the project or global setting",
+    "manual": "After your review",
+    "projectLabel": "Switching automations to new versions",
+    "rowLabel": "Switching to new versions",
+    "globalDialogTitle": "Change how automations switch to new versions?",
+    "dialogTitle": "Change how {{id}} \"{{name}}\" switches to new versions?",
     "dialogConfirm": "Change",
-    "projectHint": "When AI edits an automation or an alpacawork update brings a new version, the previous version keeps running until you review the new one."
+    "projectHint": "What happens when an AI edit or an alpacawork update creates a new version of an automation. With \"After your review\", the current version keeps running until you review the new one and switch."
   },
   "ai": {
     "agent": "Agent run: {{ai}}",

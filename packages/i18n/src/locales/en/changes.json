@@ -14,7 +14,7 @@
     "policy": "Policy",
     "git": "Git",
     "model-rule": "Model rules",
-    "automation-approval": "Automation review policy",
+    "automation-approval": "How automations switch to new versions",
     "skill": "Skill",
     "file": "File"
   },
@@ -70,7 +70,7 @@
     "modelExpiry": "Active until",
     "modelTrial": "Trial reviewer",
     "modelReturnVersion": "Return version",
-    "editApproval": "New version review",
+    "editApproval": "Switching to new versions",
     "ai": "AI",
     "coordinator": "Coordinator access"
   },
@@ -174,7 +174,7 @@
       "builtin_update": "An app update changed the default",
       "builtin_language": "The display language changed",
       "builtin_enable": "It is on by default",
-      "auto_apply_edit": "New versions apply without review"
+      "auto_apply_edit": "It is set to switch to new versions automatically"
     },
     "reasonEmpty": "No reason was given",
     "reasonRestricted": "Change reason hidden due to access restrictions",
@@ -368,7 +368,7 @@
       "automation": "Automation",
       "policy": "Policy",
       "model-rule": "Model rules",
-      "automation-approval": "Automation review policy",
+      "automation-approval": "How automations switch to new versions",
       "skill": "Skill",
       "file": "File"
     },

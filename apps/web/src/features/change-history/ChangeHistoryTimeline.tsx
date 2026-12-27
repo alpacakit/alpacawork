@@ -2,12 +2,12 @@ import { GLOBAL_POLICY } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { SearchInput } from "@/components/ui/search-input";
-import { Tip } from "@/components/ui/tip";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { useCachedAutomationList } from "@/features/automations/home-data";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
@@ -92,14 +92,12 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   // What changed since the list was read stays unread. A search or a day shows a part of what this would read.
   const nothingToRead = place.q || place.day ? t("list.readAllNarrowed")
     : listQuery.data && (!through || !listQuery.hasNextPage && !entries.some((entry) => entry.unread)) ? t("list.readAllNone") : undefined;
-  const readAllPress = <Button type="button" variant="quiet" data-change-read-all className="flex-none aria-disabled:cursor-default aria-disabled:opacity-38"
-    disabled={!nothingToRead && (writeDisabled || reading || !through)} aria-disabled={!!nothingToRead || undefined} aria-description={nothingToRead}
-    onClick={nothingToRead ? undefined : () => through && readAll({
+  const readAllButton = <BlockedButton type="button" variant="quiet" data-change-read-all className="flex-none" blocked={nothingToRead}
+    disabled={writeDisabled || reading || !through}
+    onClick={() => through && readAll({
       list: { project: projectId ?? undefined, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
-    })}>{t("list.readAll")}</Button>;
-  // With nothing for it to do, a press says why.
-  const readAllButton = nothingToRead ? <Tip hover body={nothingToRead}>{readAllPress}</Tip> : readAllPress;
+    })}>{t("list.readAll")}</BlockedButton>;
   const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} />;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree;

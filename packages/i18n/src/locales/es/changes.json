@@ -14,7 +14,7 @@
     "policy": "Política",
     "git": "Git",
     "model-rule": "Reglas de modelos",
-    "automation-approval": "Revisión de automatizaciones",
+    "automation-approval": "Cambio de las automatizaciones a versiones nuevas",
     "skill": "Skill",
     "file": "Archivo"
   },
@@ -70,7 +70,7 @@
     "modelExpiry": "Activa hasta",
     "modelTrial": "Revisor de la prueba",
     "modelReturnVersion": "Versión de retorno",
-    "editApproval": "Revisión de la versión nueva",
+    "editApproval": "Cambio a versiones nuevas",
     "ai": "IA",
     "coordinator": "Acceso como coordinador"
   },
@@ -179,7 +179,7 @@
       "builtin_update": "Se actualizó el valor predeterminado",
       "builtin_language": "Cambió el idioma de la interfaz",
       "builtin_enable": "Está activada de forma predeterminada",
-      "auto_apply_edit": "Las versiones nuevas se aplican sin revisión"
+      "auto_apply_edit": "Está configurado para cambiar automáticamente a las versiones nuevas"
     },
     "reasonEmpty": "No se indicó ningún motivo",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
@@ -388,7 +388,7 @@
       "automation": "automatización",
       "policy": "política",
       "model-rule": "reglas de modelos",
-      "automation-approval": "revisión de automatizaciones",
+      "automation-approval": "cambio de las automatizaciones a versiones nuevas",
       "skill": "skill",
       "file": "archivo"
     },
