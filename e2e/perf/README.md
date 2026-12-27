@@ -53,11 +53,13 @@ node --import ./e2e/guard-loader.mjs e2e/perf/list-handoff.ts /abs/out [--rows 5
 card at work, its checklist, the work details, the turns below and the report being read it gives how many elements each was, the frames
 it was missing, its faintest drawing, its farthest move and the turns back. `handoff` should keep the card one element, unfaded and in
 place; its height changes once when the person on it has different lines. `one-of-two`, `review`, `question`, `failed`, `send` and
-`limit` are the neighboring cases. `--reading` scrolls into the earlier turns first: what is read should not move.
+`limit` are the neighboring cases. `child-silent`, `child-fail` and `child-queued` have the owner wait on a child task: its
+Run ends without a report or fails, or waits in the queue and starts; the card stays and the child's line keeps its height
+as it starts. `--throttle 4` slows the CPU and `--dark` draws the dark colours. `--reading` scrolls into the earlier turns first: what is read should not move.
 
 ```sh
 node --import ./e2e/guard-loader.mjs e2e/perf/history-handoff.ts /abs/out [--widths 1440,390] [--gaps 0.05,0.4,1]
-  [--scenes handoff] [--checks open,closed] [--reading] [--film] [--dpr 2]
+  [--scenes handoff] [--checks open,closed] [--reading] [--film] [--dpr 2] [--throttle 4] [--dark]
 ```
 
 ## Phone operation measurement results

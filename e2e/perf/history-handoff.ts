@@ -2,14 +2,15 @@
  * An open History while work changes hands, measured every frame. Run after build:
  *
  *   node --import ./e2e/guard-loader.mjs e2e/perf/history-handoff.ts /abs/out [--widths 1440,390] [--gaps 0.4]
- *     [--scenes handoff] [--checks open,closed] [--reading] [--film]
+ *     [--scenes handoff] [--checks open,closed] [--reading] [--film] [--throttle 4] [--dark]
  *
  * `handoff`: the worker ends its Run, `gap` seconds later the server routes its return and queues the owner's
  * continuation, `gap` seconds later that Run starts (`0.4:0.1` gives the two waits apart). The work goes on all along,
  * so the card at work should stay the same element, unfaded and in place. `one-of-two`: one of two workers ends.
  * `review`, `question` and `failed`: the owner's continuation ends the work that way. `send`: from the review, the
  * person sends words, which wait `gap` seconds before their Run starts. `limit`: the worker ends when no further
- * automatic wake is allowed.
+ * automatic wake is allowed. `child-silent` and `child-fail`: the owner waits on a child task instead of a worker, whose
+ * Run ends without a report or fails. `child-queued`: that child's Run waits in the queue, then starts.
  *
  * `--reading` scrolls down into the earlier turns first, so the text being read should not move.
  */
@@ -26,7 +27,7 @@ import { handOver, handoffWorkspace, serveScene, sleep, stagedScene } from './ha
 const { values: args, positionals } = parseArgs({ allowPositionals: true, options: {
   widths: { type: 'string', default: '1440,390' }, gaps: { type: 'string', default: '0.4' }, scenes: { type: 'string', default: 'handoff' },
   checks: { type: 'string', default: 'open' }, reading: { type: 'boolean', default: false }, film: { type: 'boolean', default: false },
-  dpr: { type: 'string', default: '1' },
+  dpr: { type: 'string', default: '1' }, throttle: { type: 'string', default: '1' }, dark: { type: 'boolean', default: false },
 } });
 const output = resolve(positionals[0] ?? '/tmp/history-handoff');
 mkdirSync(output, { recursive: true });
@@ -84,7 +85,9 @@ async function world(scene: string): Promise<void> {
   const owner = await turn('まだ動くので、原因を調べて直してください');
   await driver.report(owner, { state: 'doing', title: '原因を調べています', description: '作業者に再現を頼みました', estimateMinutes: 90 });
   addChecks(root, task.id);
-  const worker = await driver.member(owner);
+  const delegated = scene.startsWith('child-');
+  const child = delegated ? await driver.task('子のタスク', owner, scene !== 'child-queued') : null;
+  const worker = child ? '' : await driver.member(owner);
   const second = scene === 'one-of-two' ? await driver.member(owner) : null;
   await driver.end(owner.runId);
   let next = '';
@@ -116,7 +119,14 @@ async function world(scene: string): Promise<void> {
       const runId = await driver.instruct(task, 'こちらも見てください');
       await sleep(first * 1000);
       await driver.start(runId);
-    } else throw new Error(`Unknown scene ${name}`);
+    } else if (name === 'child-silent' || name === 'child-fail') {
+      // Only the end of the Run is written; the router does the rest on its own.
+      driver.release(child!.runId);
+      driver.store.write(tx => tx.finish({ ...tx.get(child!.runId)!, ...(name === 'child-fail' ? { state: 'failed', reason: 'exit' } as const
+        : { state: 'succeeded', reason: null } as const), ended_at: new Date().toISOString() },
+        name === 'child-fail' ? { state: 'missing', text: null } : { state: 'present', text: 'done' }));
+    } else if (name === 'child-queued') await driver.start(child!.runId);
+    else throw new Error(`Unknown scene ${name}`);
   };
   await serveScene(workspace, { id: task.id }, act, prepare);
 }
@@ -155,6 +165,8 @@ async function record(page: Page) {
       // The card at work, or the plain work row drawn in its place.
       const card = now.querySelector('[data-working-row]') ?? now.querySelector('[data-work-row]');
       put('card', card);
+      put('person', card?.querySelector('[data-working-person]'));
+      put('child', card?.querySelector('[data-child-work]'));
       put('checks', now.querySelector('[data-working-turn-checks]'));
       put('details', card?.querySelector('[data-turn-everyone]'));
       turns.slice(0, 2).forEach((key, at) => put(`below ${at + 1}`, now.querySelector(`li[data-turn="${key}"]`)));
@@ -176,7 +188,7 @@ async function record(page: Page) {
 
 /** What each part did over the frames: elements it was, frames without it, faintest drawing, travel and turns back. */
 function judge(frames: Frame[]) {
-  const names = ['card', 'checks', 'details', 'below 1', 'below 2', 'reading'];
+  const names = ['card', 'person', 'child', 'checks', 'details', 'below 1', 'below 2', 'reading'];
   const parts = Object.fromEntries(names.flatMap(name => {
     const seen = frames.flatMap(frame => frame.parts[name] ? [frame.parts[name]] : []);
     if (!seen.length) return [];
@@ -215,7 +227,7 @@ try {
     for (const gap of args.gaps.split(',')) for (const name of args.scenes.split(',')) {
       const made = await stagedScene<{ id: string }>(fileURLToPath(import.meta.url), { ALPACAWORK_HANDOFF_SCENE: name });
       const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width < 700, isMobile: width < 700,
-        deviceScaleFactor: Number(args.dpr), locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
+        deviceScaleFactor: Number(args.dpr), colorScheme: args.dark ? 'dark' : 'light', locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
       try {
         const page = await context.newPage();
         const errors: string[] = [];
@@ -230,7 +242,7 @@ try {
         await page.mouse.move(0, 0);
         if (args.reading) await page.locator('[data-reader-content]:has([data-report-feed])').evaluate(area => { area.scrollTop = 420; });
         await page.waitForTimeout(800);
-        const id = `${width}-checks-${checks}-gap${gap}-${name}${args.reading ? '-reading' : ''}`;
+        const id = `${width}-checks-${checks}-gap${gap}-${name}${args.reading ? '-reading' : ''}${args.throttle === '1' ? '' : `-cpu${args.throttle}`}${args.dark ? '-dark' : ''}`;
         const shots: { at: number; data: string }[] = [];
         const cdp = await context.newCDPSession(page);
         // Where the card stood as the filming began, to cut a video down to it.
@@ -243,12 +255,14 @@ try {
           await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
           await page.waitForTimeout(200);
         }
+        if (args.throttle !== '1') await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(args.throttle) });
         const stop = await record(page);
         await page.waitForTimeout(400);
         const began = Date.now() / 1000;
         await made.act(name, gap);
         await page.waitForTimeout(1500);
         const frames = await stop();
+        if (args.throttle !== '1') await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
         if (args.film) {
           await cdp.send('Page.stopScreencast');
           const dir = join(output, 'film', id);

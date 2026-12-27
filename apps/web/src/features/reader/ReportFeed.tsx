@@ -2246,11 +2246,18 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   </DisclosureBody>;
 }
 
-/** How long one has been at work, or that they wait for their turn, first on a working row's head. Its time is boxed to its capitals: the strut keeps its line whole where the rest wraps under it. */
-function WorkTime({ since }: { since: string | null }) {
-  const { t: ui } = useTranslation("ui"), { t: tree } = useTranslation("tree");
+/**
+ * How long one has been at work, or that they wait for their turn, first on a working row's head. Its time is boxed to
+ * its capitals: the strut keeps its line whole where the rest wraps under it. With `holdsStart`, a waiting one takes on a
+ * phone the width its time takes as it starts, so what wraps under it then wraps already and the row does not grow.
+ */
+function WorkTime({ since, holdsStart = false }: { since: string | null; holdsStart?: boolean }) {
+  const { t: ui } = useTranslation("ui"), { t: tree } = useTranslation("tree"), { t: people } = useTranslation("people");
   return <span className="inline-flex items-baseline text-sm before:content-['\200b']"><RailTime>
-    <span className="text-sm font-semibold text-ink">{since ? <>{ui("state.doing")} · <PersonTime since={since} /></> : tree("status.queued")}</span></RailTime></span>;
+    <span className="text-sm font-semibold text-ink">{since ? <>{ui("state.doing")} · <PersonTime since={since} /></>
+      : !holdsStart ? tree("status.queued")
+      : <span className="inline-grid"><span className="col-start-1 row-start-1">{tree("status.queued")}</span>
+        <span aria-hidden className="invisible col-start-1 row-start-1 hidden narrow:block">{ui("state.doing")} · {people("duration.underMinute")}</span></span>}</span></RailTime></span>;
 }
 
 /**
@@ -2268,7 +2275,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
     onClick={event => followReference(event.currentTarget, item.id, () => onFollow(item.id))} className={`${CARD_ROW} ${CARD_PRESS}`}>
     <span className="flex min-w-0 items-baseline gap-2 narrow:gap-1.5">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
-        <WorkTime since={run.startedAt} />
+        <WorkTime since={run.startedAt} holdsStart />
         <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
           <span data-row-end="child" className="inline-flex items-baseline gap-1 font-medium text-muted">
             <span>{t("reportFeed.row.party.child")}</span><span className="tabular-nums">{item.id}</span></span>
