@@ -25,7 +25,7 @@ import { questionReturnApplicableBy, type QuestionNode } from '../control/questi
 import { arrivingRequests, openRequests, endedOwnWork, requesterSeat, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
 import { projectPlacementRuntimes } from '../control/runtime.js';
 import { controlTaskView } from '../control/task-dto.js';
-import { ownerHeadsOf, taskAncestry } from '../control/wake.js';
+import { ownerHeadsOf, returnsOnTheWay, taskAncestry } from '../control/wake.js';
 import { returnDisposition } from '../control/return-lifecycle.js';
 import { holdingKeys } from './push.js';
 import { projectRowFacts, rowPresentation } from './row-facts.js';
@@ -138,7 +138,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
-  return {
+  const source: BallSource = {
     task,
     ancestry: taskId => taskAncestry(taskId, id => records.summary(id)?.parentId),
     responsible: id => responsibleOf(records.recordParts(id, seatPlacements)),
@@ -157,7 +157,9 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
-    arrivingSent: id => arrivingRequests(records.sentRequests(id), facts).filter(request => requesterSeat(request, facts) === id),
+    arrivingSent: id => returnsOnTheWay(
+      arrivingRequests(records.sentRequests(id), facts).filter(request => requesterSeat(request, facts) === id),
+      source.openSent(id), source),
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get profiles() { return records.seatSettings().profiles; },
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
@@ -169,6 +171,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     working: id => hasMovingRun(records.recordParts(id, seatRuns)?.runs ?? []),
     requestsTo: id => records.recordParts(id, seatRequests)?.requests ?? [],
   };
+  return source;
 }
 
 function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {

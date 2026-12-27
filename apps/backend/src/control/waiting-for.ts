@@ -12,8 +12,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { ballFactsOf, type BallCode, type BallSource } from './ball.js';
 import { questionSnapshot } from './question-rules.js';
 import { ReturnLifecycleRead, type ReturnLifecycleReadRuns } from './return-lifecycle.js';
-import { endedOwnWork } from './return-rules.js';
-import { BOUNDARY_LOG, boundarySettled, logFacts } from './task-reports.js';
+import { boundarySettled, endBoundary, logFacts } from './run-boundaries.js';
 import { TaskRepository } from './task-store.js';
 import { ownerRunEndBoundary } from './task-transition.js';
 import { ownerHead, rowsByTask, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
@@ -161,9 +160,8 @@ export function withWaitingForPoint<T>(
       const task = tasksById.get(taskId);
       if (!task) return false;
       const head = latestOwnerRun(taskId);
-      if (!head || head.ended_at === null || head.supersededBy !== undefined || !endedOwnWork(head.state)) return false;
-      const boundaryId = `${BOUNDARY_LOG.ended}${head.id}`;
-      if (boundarySettled(logFacts(task), { id: boundaryId, at: head.ended_at })) return false;
+      const end = head && endBoundary(head);
+      if (!end || boundarySettled(logFacts(task), end)) return false;
       // Evaluate TASK_POLICY.runEnd through the single ownerRunEndBoundary helper on the same connection.
       const reads = {
         getRun: (id: RunRecord['id']) => byRun.get(id) ?? store.get(id),
@@ -201,9 +199,9 @@ export function withWaitingForPoint<T>(
       const facts = ownerRunEndBoundary(reads, task, {
         id: head.id,
         placementId: head.placementId,
-        state: head.state,
+        state: end.state,
         started_at: head.started_at,
-        ended_at: head.ended_at,
+        ended_at: end.at,
       });
       return evaluate(TASK_POLICY.runEnd, facts).baseState === 'error';
     };

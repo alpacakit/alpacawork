@@ -50,7 +50,7 @@ import { endAgents, type EndAgent, type EndAgentName } from "@/domain/end-agent"
 import { firstReportLine, previewWords, recordHeading } from "@/domain/report-labels";
 import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowGround, rowTargets, sameRow, sameValue, type HistoryRow, type NameEnd, type RowOutcome, type RowGround } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
-import { atWork, childWork, isWorking, type AtWork, type ChildWork } from "@/domain/working";
+import { atWork, isWorking, type AtWork, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
 import { useToday } from "@/state/clock";
@@ -368,10 +368,8 @@ function Feed({ task, people, waiting, ...rest }: FeedSourceProps) {
   const taskId = task.id;
   const reveal = useSurfaceReveal();
   const everyone = usePeopleFor(taskId, true), status = usePeopleStatusFor(taskId), turnStart = useLiveTurnStart(taskId);
-  const current = useMemo((): FeedFacts => {
-    const work = childWork(taskId, everyone);
-    return { task, people, status, turnStart, rows: atWork(taskId, everyone, work, !!turnStart), work, pages: heldPages, reveal, historyQuery };
-  }, [task, people, status, turnStart, taskId, everyone, heldPages, reveal, historyQuery]);
+  const current = useMemo((): FeedFacts => ({ task, people, status, turnStart, ...atWork(taskId, everyone, !!turnStart),
+    pages: heldPages, reveal, historyQuery }), [task, people, status, turnStart, taskId, everyone, heldPages, reveal, historyQuery]);
   const sending = useWriteIntentStore(state => sendingOnTask(state.entries, root, taskId));
   const together = useDrawnTogether(current, waiting, sending);
   const deferred = useDeferredValue(together);
@@ -2014,8 +2012,8 @@ function FeedAgentNames({ historyNames, children }: { historyNames: readonly Mod
  * or review waiting on you that the work asked (askedNow, turnRail). Every person in it is a row
  * of one shape (WorkingLead): state and time worked, who, model; what they were asked; their latest words; their latest
  * step (RunSteps). The responsible person (whom the input sends to; otherwise the first member) leads. A row is pressable
- * only where it has more to open (words cut short, steps); each Task below with someone at work in it is a line that
- * leads to it (childWork); and at its foot the way to the turn's exchanges and finished reports (LiveFlow). Each working line ends with how full its agent's conversation is (ContextMeter).
+ * only where it has more to open (words cut short, steps); each Task below with someone at work in it, or, with nobody
+ * at work, with a Run waiting, is a line that leads to it (atWork); and at its foot the way to the turn's exchanges and finished reports (LiveFlow). Each working line ends with how full its agent's conversation is (ContextMeter).
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedWorkingRows reads the subtree and shares exactly the rows drawn here with the name scope.
  */

@@ -1191,6 +1191,24 @@ test("a step taken after the screen's clock last ticked is still said, and no wo
   expect(document.querySelector("[data-working-note]")).toBeNull();
 });
 
+test("with only a child's Run queued, the card lists that child as queued, on the line it starts on", async () => {
+  await inEnglish();
+  const card = (child: Partial<Parameters<typeof run>[1]>) => screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child two" })],
+    placements: [workingPlacement("P1"), placedOn("P2", "T2")], liveTurnStarts: { T1: { key: "D1", from: at } },
+    runs: [run("R1", { state: "succeeded" }), run("R2", { taskId: "T2", placementId: "P2", endedAt: null, ...child })] }));
+  const draw = (data: ReturnType<typeof card>) => {
+    render(<TestWorkspace data={data}><ReportFeed task={data.tasks.find(task => task.id === "T1")!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+    return document.querySelector<HTMLElement>("[data-working-row]")!;
+  };
+  const queued = draw(card({ state: "queued", startedAt: null }));
+  expect(queued.querySelector("[data-working-person]")).toBeNull();
+  expect(queued.querySelector('[data-child-work="T2"]')?.textContent).toContain("Queued");
+  cleanup();
+  const started = draw(card({ state: "running", startedAt: minutesAgo(1) }));
+  expect(started.querySelector("[data-working-person]")).toBeNull();
+  expect(started.querySelector('[data-child-work="T2"]')?.textContent).not.toContain("Queued");
+});
+
 test("no working row while nothing runs", () => {
   const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "succeeded" }), run("R2", { state: "queued", startedAt: null, endedAt: null })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);

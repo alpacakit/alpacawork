@@ -11,7 +11,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { automaticLimitFor, type AutomaticLimits, type ReturnOutcome } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import type { RunId } from '@alpacawork/contract/fields';
-import { compareRunIds, type ReadRunRecord, type RunState } from '@alpacawork/contract/run';
+import { carrierOf, compareRunIds, type ReadRunRecord, type RunState } from '@alpacawork/contract/run';
 import type { TaskLifecycle, TaskState, TaskBaseState } from '@alpacawork/raw';
 import type { TaskDecisionFacts } from './routing-facts.js';
 import { automaticIndex, compareRequestOrder, type AutomaticIndex, type ReadRunSnapshot, type RunTransaction, type StoredPlacement, type StoredRequest, type StoredRequestFacts,
@@ -21,6 +21,7 @@ import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { takesInput } from '../runs/execution-control.js';
 import { activeDelivery, returnDisposition, type ReturnLifecycle } from './return-lifecycle.js';
 import { arrivingRequestsBySeat, openRequestsBySeat, returnFacts, taskFactsOf, type ReturnFacts, type RunFacts } from './return-rules.js';
+import { endUnwritten } from './run-boundaries.js';
 
 /** A return waiting for the seat: the one that closes a Request it sent, or a notice. */
 export type SeatRow = { id: string; outcome: ReturnOutcome; holdReason: string | null; holdProblemReason?: ProblemReason | null; createdAt: string };
@@ -86,7 +87,7 @@ export interface SeatSource {
   readonly facts: ReturnFacts;
   /** The open Requests a seat sent (return-rules openRequestsBySeat), every seat's judged once when first asked. */
   openSent(taskId: string): readonly StoredRequestFacts[];
-  /** The closed Requests a seat sent whose return is still to be written (return-rules arrivingRequests). */
+  /** The Requests a seat sent whose returns are on their way (returnsOnTheWay). */
   arrivingSent(taskId: string): readonly StoredRequestFacts[];
   /** The agent profiles the workspace configures, and how many automatic wakes a placement takes. */
   readonly profiles: ReadonlySet<string>;
@@ -209,6 +210,20 @@ export function taskAncestry(taskId: string, parentOf: (id: string) => string | 
   return ids;
 }
 
+/**
+ * The returns on their way to a seat that sent Requests: `closed`, those closed with the return still to be written
+ * (return-rules arrivingRequests), and those of its `open` ones whose owner Run has ended while the Task it was sent to
+ * is still to record that end. Recording it is what closes them, so the seat's work goes on over that time too.
+ */
+export function returnsOnTheWay<Request extends StoredRequestFacts>(closed: readonly Request[], open: readonly Request[],
+  source: Pick<SeatSource, 'facts' | 'task'>): Request[] {
+  return [...closed, ...open.filter(request => {
+    const sent = source.facts.runOf.get(request.id);
+    const run = sent && carrierOf(sent, id => source.facts.runs.get(id));
+    return !!run && endUnwritten(run, source.task(run.task));
+  })];
+}
+
 /** What every read point gives a seat source alike: the returns to each Task and the return rules' facts, indexed once. */
 function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMap<string, StoredPlacement>,
   factRuns: Iterable<RunFacts> | ReturnFacts, returns: readonly StoredReturn[], requests: readonly StoredRequest[], settings: SeatSettings,
@@ -224,7 +239,7 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
     ? returnFacts(tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))), factRuns, returns) : factRuns;
   let sent: ReadonlyMap<string, readonly StoredRequest[]> | undefined;
   let arriving: ReadonlyMap<string, readonly StoredRequest[]> | undefined;
-  return {
+  const source: SeatSource = {
     ...runReads,
     task: id => byTask.get(id),
     ancestry: taskId => taskAncestry(taskId, id => byTask.get(id)?.meta.parentId),
@@ -232,9 +247,11 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
     returnsTo: id => returnsTo.get(id) ?? [],
     requests, automatic: automaticIndex(requests), facts,
     openSent: taskId => (sent ??= openRequestsBySeat(requests, facts)).get(taskId) ?? [],
-    arrivingSent: taskId => (arriving ??= arrivingRequestsBySeat(requests, facts)).get(taskId) ?? [],
+    arrivingSent: taskId => returnsOnTheWay((arriving ??= arrivingRequestsBySeat(requests, facts)).get(taskId) ?? [],
+      source.openSent(taskId), source),
     profiles: settings.profiles, automaticLimits: settings.automaticLimits,
   };
+  return source;
 }
 
 /**

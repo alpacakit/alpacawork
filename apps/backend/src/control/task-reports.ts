@@ -13,7 +13,7 @@ import type { RunStore, RunTransaction } from '@alpacawork/runs';
 import { now, type ConversationCheckpoint, type ControlTask, type TaskActor, type TaskLog, type TaskState, type TaskValues } from '@alpacawork/raw';
 import { stopRunsIn } from '../runs/entry.js';
 import { validateReportMedia } from './report-media.js';
-import { endedOwnWork } from './return-rules.js';
+import { BOUNDARY_LOG, boundarySettled, endBoundary, logFacts } from './run-boundaries.js';
 import { TaskTree, assertActive, assertAtHash } from './task-store.js';
 import { TaskTransition, operationFingerprint, operationIdUse, returnsAt, tasksIn, type ControlTx } from './task-transition.js';
 
@@ -38,29 +38,17 @@ function operationTask(tx: ControlTx, taskId: string, opId: string): { task: Con
 
 /** A Run's start or end as TaskTransition takes it, under the ID of the record it writes. */
 type Boundary = { id: string; at: string; run: RunRecord; action: 'run_started' | 'run_ended' };
-/** What a boundary's record is named by, with its Run's ID. */
-export const BOUNDARY_LOG = { started: 'LSTART', ended: 'LEND' } as const;
 /** The boundaries of owner Runs, oldest first, and a start before an end at the same time. */
 function boundariesOf(runs: readonly RunRecord[]): Boundary[] {
-  return runs.flatMap(run => [
-    ...(run.started_at ? [{ id: `${BOUNDARY_LOG.started}${run.id}`, at: run.started_at, run, action: 'run_started' as const }] : []),
-    ...(run.ended_at && run.supersededBy === undefined && endedOwnWork(run.state)
-      ? [{ id: `${BOUNDARY_LOG.ended}${run.id}`, at: run.ended_at, run, action: 'run_ended' as const }] : []),
-  ]).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) ||
+  return runs.flatMap(run => {
+    const end = endBoundary(run);
+    return [
+      ...(run.started_at ? [{ id: `${BOUNDARY_LOG.started}${run.id}`, at: run.started_at, run, action: 'run_started' as const }] : []),
+      ...(end ? [{ id: end.id, at: end.at, run, action: 'run_ended' as const }] : []),
+    ];
+  }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) ||
     (a.action === b.action ? 0 : a.action === 'run_started' ? -1 : 1));
 }
-/** What decides a Task's boundaries, read once per version of its log: the records written, and its latest state change. */
-export const logFacts = (task: { meta: { log: readonly TaskLog[] } }) => {
-  let latestChange = -Infinity;
-  for (const entry of task.meta.log) if (entry.toState !== null) {
-    const at = Date.parse(entry.causeAt ?? entry.at);
-    if (at > latestChange) latestChange = at;
-  }
-  return { ids: new Set(task.meta.log.map(entry => entry.id)), latestChange };
-};
-/** Whether a boundary is written already, or a state change of the Task caused after it decides instead. */
-export const boundarySettled = (facts: ReturnType<typeof logFacts>, boundary: Pick<Boundary, 'id' | 'at'>) =>
-  facts.ids.has(boundary.id) || facts.latestChange > Date.parse(boundary.at);
 /** Hands a boundary of the Task's owner Run to TaskTransition at its own time, unless it is settled; returns whether it was handed over. */
 function applyBoundary(tx: ControlTx, transition: TaskTransition, task: Pick<ControlTask, 'id' | 'meta'>, boundary: Boundary): boolean {
   if (boundarySettled(logFacts(task), boundary)) return false;
@@ -181,9 +169,11 @@ export function* stateLinksSteps(tx: StateLinkReads, work: RoutingTasks | string
   const needed: RunId[] = [];
   for (const row of candidates) {
     const id = `R${row.id}` as RunId, facts = taskFacts.get(String(row.task_id))!;
+    // The query already left a superseded Run's end out; boundariesOf judges the decoded Run again.
+    const end = endBoundary({ id, state: String(row.state) as RunRecord['state'],
+      ended_at: row.ended_at === null ? null : String(row.ended_at), supersededBy: undefined });
     if ((row.started_at !== null && !boundarySettled(facts, { id: `${BOUNDARY_LOG.started}${id}`, at: String(row.started_at) })) ||
-        (row.ended_at !== null && endedOwnWork(String(row.state) as RunRecord['state']) &&
-        !boundarySettled(facts, { id: `${BOUNDARY_LOG.ended}${id}`, at: String(row.ended_at) }))) needed.push(id);
+        (end && !boundarySettled(facts, end))) needed.push(id);
     yield;
   }
   const runsById = tx.runs.decidingMany(needed);
