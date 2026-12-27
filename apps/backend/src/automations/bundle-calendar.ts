@@ -52,6 +52,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
     entries.push({ automationId: result.automationId, name: names.get(result.automationId) ?? result.automationId, at: first,
       until: times.length > 1 ? times[0]![1] : null, count: times.length, outcome: result.outcome as Entry['outcome'],
       followed: result.followed, run: { number: result.run.number, state: result.run.state, tasks: result.run.tasks, recoveredAt: result.run.recoveredAt },
+      received: result.received,
       text: result.reported ?? (result.run.tasks.length === 1 ? result.run.tasks[0]!.title : null) ?? result.run.summary ?? result.run.error?.message ?? result.run.reason });
   }
 
@@ -73,7 +74,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
         if (!busyDays.has(key)) busyDays.set(key, { automationId, name, day, count: before, failed: 0, unresolved: 0 });
         continue;
       }
-      entries.push(...times.map((at): Entry => ({ automationId, name, at, until: null, count: 1, outcome: 'scheduled', followed: [], run: null, text: null })));
+      entries.push(...times.map((at): Entry => ({ automationId, name, at, until: null, count: 1, outcome: 'scheduled', followed: [], run: null, received: null, text: null })));
     }
   }
   return { entries: entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),

@@ -436,6 +436,12 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
     }, when('2026-01-08T02:05:00Z'));
     return live;
   });
+  const waitingIn = (rows: { run: { state: string } | null; received: number | null }[]) => rows.filter(row => row.run?.state === 'waiting').map(row => row.received);
+  const reader = { actor: human, caller: () => human };
+  assert.deepEqual(waitingIn(automationRunResultsViewSchema.parse(
+    bundleCommands['automation/run/results'].run(root, { automation: a.id, timezone: 'UTC' }, reader)).days.flatMap(day => day.rows)), [1]);
+  assert.deepEqual(waitingIn(automationCalendarSchema.parse(bundleCommands['automation/calendar'].run(root,
+    { automation: a.id, timezone: 'UTC', start: '2026-01-08T00:00:00Z', end: '2026-01-09T00:00:00Z' }, reader)).entries), [1], 'the calendar counts what waits as the results do');
 
   // 3. Automation-created live task (run with 10s & 1000 tokens) + trial task (ignored)
   const makeOriginTask = async (title: string, runNumber: number, trial: boolean) => {

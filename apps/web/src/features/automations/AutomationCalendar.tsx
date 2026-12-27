@@ -151,9 +151,9 @@ const AHEAD: ResultLook = { icon: "todo", tone: "quiet", word: "", working: fals
 /** One run at its time, or runs that failed the same way from then on. */
 function Block({ entry, onOpen }: { entry: Entry; onOpen: (id: string, view: AutomationView) => void }) {
   const { t } = useTranslation("automations");
-  const { automationId: id, name, outcome, until, count, run, followed } = entry;
+  const { automationId: id, name, outcome, until, count, run, followed, received } = entry;
   const own = useResultLook({ outcome: outcome === "scheduled" ? "active" : outcome, run: run ?? NOT_RUN, followed });
-  const text = entry.text ?? (run && own.said ? own.word : null);
+  const text = run?.state === "waiting" && received !== null ? t("runs.pending", { count: received }) : entry.text ?? (run && own.said ? own.word : null);
   const look = run ? own : { ...AHEAD, word: t("calendar.scheduled") };
   const view: AutomationView = run === null ? { pane: "about" } : runsView(run.number, count);
   return <button type="button" data-calendar-entry={outcome} data-automation={id} onClick={() => onOpen(id, view)}

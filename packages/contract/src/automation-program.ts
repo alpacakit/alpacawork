@@ -1558,6 +1558,7 @@ export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
  */
 export const automationRunOutcomeSchema = z.enum(['active', 'result', 'quiet', 'skipped', 'failed', 'stopped']);
 export type AutomationRunOutcome = z.infer<typeof automationRunOutcomeSchema>;
+const receivedSignals = positive.nullable().describe('Number of signals taken in by the runs the row speaks of, or null when no signal started them.');
 /** One row of an automation's results: the runs that came to the same thing on a day, or on days in a row. */
 export const automationResultRowSchema = z.strictObject({
   automationId: automationIdSchema.describe('ID of the automation that owns the runs.'),
@@ -1566,7 +1567,7 @@ export const automationResultRowSchema = z.strictObject({
   runs: z.array(z.tuple([positive, date])).min(1).describe('Number and time of each run in the row, newest first.'),
   count: positive.describe('Number of times the row stands for, folded skips included.'),
   alike: z.boolean().describe('Whether every run said the very same; otherwise the row speaks of its newest run.'),
-  received: positive.nullable().describe('Number of signals taken in by the runs the row speaks of, or null when no signal started them.'),
+  received: receivedSignals,
   followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result: no later run asked them for work.'),
   reported: z.string().nullable().describe('Title of what the only task followed last asked or reported at its end, or null.'),
   deliverables: z.array(name).describe('Names of the newest deliverables of the tasks followed.'),
@@ -1790,6 +1791,7 @@ export const automationCalendarSchema = z.strictObject({
     outcome: z.enum(['scheduled', ...automationRunOutcomeSchema.exclude(['skipped']).options]),
     followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result.'),
     run: automationRunSummarySchema.pick({ number: true, state: true, tasks: true, recoveredAt: true }).nullable().describe('The newest run the entry stands for, or null for a time ahead.'),
+    received: receivedSignals,
     text: z.string().nullable(),
   })).describe('Times ahead and runs so far, in time order.'),
   busyDays: z.array(z.strictObject({
