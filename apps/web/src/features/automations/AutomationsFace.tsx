@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -44,7 +44,8 @@ const isCompact = (width: number) => width < 544;
 type Layout = ReturnType<typeof useAutomationListLayout>;
 /** The mark column every row and heading starts with, and the room between it and the words. */
 const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
-/** The room over what the face shows. Each view holds its own, so that the calendar's heading keeps it while it stands still. */
+/** The room over what the face shows. Each view holds its own, so that the calendar's heading keeps it while it stands still.
+ *  The views come first in all of them and any notice under them, so that going from one to the next leaves them in place. */
 const FACE_TOP = "pt-3 narrow:pt-2";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
 
@@ -58,13 +59,14 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const paneRef = useRef<HTMLElement>(null);
   const sectionRef = useComposedRefs<HTMLElement>(paneRef, measureScrollGutter);
   const compact = useWidthBucket(paneRef, isCompact, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
+  // A view opens at its top, whatever the one before was read down to.
+  useLayoutEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [place.tab]);
   const empty = !!layout.automations && !layout.automations.length;
   const noCustom = !!layout.automations && !empty && !layout.automations.some(automation => !automation.builtin);
   // Headings and rows stand on two left edges: their marks on the controls' edge, their words one mark column further.
   return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
     className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pb-(--list-foot)">
     <div className="max-w-[1180px] pb-8">
-      <AiLimitNotice />
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
         : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} />
@@ -83,8 +85,9 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [groups]);
   return <div ref={list} data-automation-table className={cn("relative", FACE_TOP)}>
-    {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
+    <AiLimitNotice />
+    {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="automations" />
       : empty ? <AutomationsEmpty />
@@ -101,10 +104,10 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
 function Calendar({ place, layout, empty }: { place: AutomationsPlace; layout: Layout; empty: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, facts, query, failed, retry } = layout;
-  if (empty) return <div className={FACE_TOP}><AutomationsEmpty /></div>;
+  if (empty) return <div className={FACE_TOP}><AiLimitNotice /><AutomationsEmpty /></div>;
   const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} />;
-  if (failed && !automations) return <div className={FACE_TOP}>{views}<ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>;
-  return <AutomationCalendar onOpen={openAutomation} views={<div className={FACE_TOP}>{views}</div>} />;
+  if (failed && !automations) return <div className={FACE_TOP}>{views}<AiLimitNotice /><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>;
+  return <AutomationCalendar onOpen={openAutomation} views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
 }
 
 function AutomationGroups({ groups, trigger, compact, onOpen }: {
@@ -170,7 +173,7 @@ function AutomationsEmpty() {
 function AiLimitNotice() {
   const { t } = useTranslation("automations");
   const limit = useAiLimit(), time = useLimitUntil(limit);
-  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="mt-3 rounded-box narrow:mt-2"
+  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="my-2 rounded-box"
     title={t("aiLimit.title", { count: limit.calls })}
     description={t("aiLimit.body", { time })} />;
 }
@@ -180,7 +183,7 @@ function BuiltinNotice() {
   const seen = usePersonalSettings(state => state.values["automations.builtinNoticeSeen"]);
   const fresh = usePersonalSettings(state => state.fresh);
   const save = usePersonalSettings(state => state.save);
-  return seen === false && <div data-automation-builtin-notice className="-mx-2 mb-2 flex items-center gap-2 rounded-box bg-hover px-2 py-1 text-sm">
+  return seen === false && <div data-automation-builtin-notice className="-mx-2 my-2 flex items-center gap-2 rounded-box bg-hover px-2 py-1 text-sm">
     <Icon name="info" aria-hidden="true" className="size-4 flex-none text-muted" />
     <p className="m-0 min-w-0 flex-1 wrap-break-word"><Sentences words={t("builtin.notice", { badge: t("builtin.badge") })} /></p>
     <Button type="button" variant="quiet" size="icon" aria-label={t("builtin.dismiss")} title={t("builtin.dismiss")} disabled={!fresh}
@@ -296,6 +299,7 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
   const filtering = isFiltering(place, query);
   return <div data-automation-runs-all className={FACE_TOP}>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
+    <AiLimitNotice />
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />
       : <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, resultView(result))}

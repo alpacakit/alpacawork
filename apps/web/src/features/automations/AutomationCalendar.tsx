@@ -45,8 +45,9 @@ function slotsOf(entries: readonly Entry[]) {
 }
 
 /** The runs ahead and what the past ones came to, a day at a time. `onOpen` opens an automation, or one of its runs, where this stands.
- *  `views` leads elsewhere from here: it stays with the days, which so never move under a finger going from one to the next. */
-export function AutomationCalendar({ onOpen, views }: { onOpen: (id: string, view: AutomationView) => void; views?: ReactNode }) {
+ *  `views` leads elsewhere from here: it stays with the days, which so never move under a finger going from one to the next.
+ *  `notice` holds for all of it and scrolls with the times. */
+export function AutomationCalendar({ onOpen, views, notice }: { onOpen: (id: string, view: AutomationView) => void; views?: ReactNode; notice?: ReactNode }) {
   const { t, i18n } = useTranslation("automations");
   const place = usePlace(), { automations } = useAutomationsInView();
   const today = localDay(useToday()), day = place.day ?? today;
@@ -78,6 +79,7 @@ export function AutomationCalendar({ onOpen, views }: { onOpen: (id: string, vie
         {days.map(each => <DayButton key={each} day={each} today={each === today} shown={each === day} failing={failing.has(each)} onPick={() => go(each)} />)}
       </div>
     </div>
+    {notice}
     {!data ? read.error ? <ReadFailure what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} /> : <PendingRegion pending shape="rows" />
       : <div className={dim}>
         <BusyRows rows={data.busyDays.filter(row => row.day === day)} words={words} onOpen={id => onOpen(id, automationResults)} />

@@ -538,6 +538,21 @@ test("the AI limit holding up every automation is said on the home and explained
   vi.useRealTimers();
 });
 
+test("going from one view to another opens it at its top, its views first and the notice under them", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine], { calls: 200, until: "2999-01-01T00:00:00.000Z" }));
+  const face = (tab: "list" | "runs") => <TestWorkspace data={data}><AutomationsFace place={{ tab }} /></TestWorkspace>;
+  const { rerender } = render(face("list"));
+  const pane = document.querySelector("[data-automations]")!;
+  for (const tab of ["runs", "list"] as const) {
+    pane.scrollTop = 300;
+    rerender(face(tab));
+    expect(pane.scrollTop).toBe(0);
+    const views = document.querySelector("[data-automation-filters]")!, notice = document.querySelector("[data-automation-ai-limit]")!;
+    expect(views.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+});
+
 test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {
   const data = screenData();
   const base = version();
