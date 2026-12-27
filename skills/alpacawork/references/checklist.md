@@ -35,7 +35,7 @@ If a change is outside your authority, report the target and the change needed t
 
 ## Register a check to reuse
 
-Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
+Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Where a rule that is not a check goes is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --source instruction --expected-revision <your project's revision> --reason "<why>"`.
@@ -113,7 +113,7 @@ A send-back is a `fix` or `redo` decision on your result, or an instruction that
    - The check was on the task, but its OK note and evidence show it was not really checked: change its way to verify (`self` to `review` or `test`).
    - The check was checked, but the pass condition missed the fault: fix its pass condition.
 
-   Change a check of your own project with `checklist set --check`, giving the reason with `--reason`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. Put into your report as a proposal a change to an ancestor project's or a global check, to a skill or request text that let a check be skipped, or to the project policy ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
+   Change a check of your own project with `checklist set --check`, giving the reason with `--reason`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. Put into your report as a proposal a change to an ancestor project's or a global check, to a skill or request text that let a check be skipped, or to the project policy or another place for lasting rules ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
 3. **Tie the fault to an item of your task**, also in a new task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`. When no item covers it, add the check (`task checklist add K12`), or a task-only item when no check fits, and send its NG. An item keeps the way to verify it was added with; when you changed the check's way to verify, also check the changed way and say so in the note.
 4. **Fix the result** as [Find and fix everything in one round](#find-and-fix-everything-in-one-round) says, then check the item again.
 

@@ -159,7 +159,7 @@ Keep coordinator registrations scoped to the clients you use for that role. Avoi
 
 ## What to ask first
 
-When creating a new project at the user's request, ask only about what is not yet decided, one item at a time, and write each answer where the table below says; one the user gives for every project goes in the global policy instead of the project policy. First ask which folder to work in, then ask the rest in a way that also lets the user choose "decide later" or "leave it to you". For anything the user leaves to you, go on with the default. Do not ask for the project's summary; write it yourself from the answers (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)).
+When creating a new project at the user's request, ask only about what is not yet decided, one item at a time, and write each answer where the table below says; save one the user gives for every project globally instead of for the project (the global policy, or a global model rule). First ask which folder to work in, then ask the rest in a way that also lets the user choose "decide later" or "leave it to you". For anything the user leaves to you, go on with the default. Do not ask for the project's summary; write it yourself from the answers (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)).
 
 | What to ask | Where to save it |
 |---|---|
@@ -167,7 +167,7 @@ When creating a new project at the user's request, ask only about what is not ye
 | What may go ahead without asking, and what has to be asked first (the scope of delegation, and the scope of approval) | Project policy |
 | How to take results in (for example: build on a branch and merge it into main after the user accepts it, or open a PR) | Project policy |
 | Which skills to use for each purpose (table below) | Install the skills the user chooses and record project-specific instructions in the project policy |
-| Preferences for the AI and model used for agents | Project policy (the selectable values are in [Configuration](config.md#agents-agents)) |
+| Preferences for the AI and model used for agents | The project's [model rules](config.md#model-rules) |
 | The reply language (only when the user's own writing does not settle it) | The personal setting `ai.language` (["Language for the user" in Coordinator](coordinator.md#language-for-the-user)) |
 
 The setup screen offers the skills below. Project policy starts empty. The agent can use installed skills for the relevant work, and the user can name a different choice for a particular purpose in project policy. Install the bundled skills as described under "Sync the skills" above (alpacawork-betterreport, alpacawork-betterdecision and alpacawork-modelpickoptimizer only by ticking them in setup). alpacawork does not manage skills that are not bundled, so get the user's approval and install each one by the method of its distributor (for agent-browser and agent-desktop, also their commands, as in [Let the AI use a browser and desktop apps](https://github.com/alpacakit/alpacawork/blob/main/docs/browser-and-desktop.md)).
