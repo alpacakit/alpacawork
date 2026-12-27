@@ -47,7 +47,7 @@ export function PolicyCardBody({ task }: { task: PolicyTask }) {
     {/* Two lines of room for each, so what is under the card stays where it is while the words fit them. */}
     {shown.text === undefined ? <div data-card-words className="h-[2lh] w-full overflow-hidden text-sm"><RegionSkeleton shape="text" rows={2} /></div>
       : shown.text ? <p dir="auto" data-policy-glance data-card-words className="mt-0 line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{glanceOf(shown.text)}</p>
-        : <CardGuide say={t("ui:inbox.widgets.guide.policy")} inTwoLines onSetUp={() => openPolicy(shown.project?.id)} />}
+        : <CardGuide say={t(shown.project ? "ui:inbox.widgets.guide.policyProject" : "ui:inbox.widgets.guide.policyGlobal")} onSetUp={() => openPolicy(shown.project?.id)} />}
   </div>;
 }
 

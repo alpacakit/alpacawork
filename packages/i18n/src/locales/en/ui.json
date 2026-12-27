@@ -586,7 +586,8 @@
       "open": "Open {{name}}",
       "setUp": "Set up",
       "guide": {
-        "policy": "Rules for the AI.\nOnce written, always followed.",
+        "policyGlobal": "Nothing is set.\nInstructions set here reach every agent.",
+        "policyProject": "Nothing is set.\nInstructions set here reach every agent in this project.",
         "automations": "AI work that starts by itself.\nAdd one to run it at set times or on events.",
         "checklist": "Checks for the results.\nRegister one, and the AI checks it before finishing.",
         "projectContext": "A summary of the project.\nWrite it, and the AIs working here get it.",
