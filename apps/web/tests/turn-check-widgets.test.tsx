@@ -86,6 +86,14 @@ test("the turn list tab says why a check failed and marks the one open beside it
   expect(current()).toEqual([]);
   rerender(view("overview"));
   expect(reasons()).toEqual([]);
+  // Under Earlier checks, which no turn listed here holds, the same: opened at its latest result or as it stands now.
+  const earlier = (openCheck: string) => wrap(<TurnCheckIndexList checklist={list} turns={[boundary("T2", t(60), t(120), 2)]} mode="tab"
+    openCheck={openCheck} onSelectItem={() => {}} />);
+  rerender(earlier(openCheckKey("C1", failed.seq)));
+  for (const fold of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(fold);
+  expect(current()).toEqual(["C1"]);
+  rerender(earlier(openCheckKey("C1")));
+  expect(current()).toEqual(["C1"]);
 });
 
 test("a turn that comes in while the turn list is read stays folded", () => {

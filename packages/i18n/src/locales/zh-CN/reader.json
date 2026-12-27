@@ -585,7 +585,7 @@
         "showMore": "显示其余 {{n}} 项",
         "collapse": "收起",
         "resolved": "已解决 {{n}} 项",
-        "toResolve": "剩余 {{n}}/{{total}} 项待解决",
+        "toResolve": "遗留项剩余 {{n}}/{{total}} 项",
         "newCount": "新增 {{n}} 项",
         "noneInTurn": "没有新增或已解决的检查项",
         "tagNgOk": "未通过→通过",

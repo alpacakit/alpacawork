@@ -1,3 +1,4 @@
+import { sizeObserver } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
@@ -46,8 +47,9 @@ const standsNow = (entry: TurnCheckEntry) => entry.latestSeq === standingAt(entr
 const reasonOf = (event: ReturnType<typeof standingAt>) => event?.kind === "ng" ? event.detail.note : undefined;
 /** A check open beside the list, as of the result it is read at; without one, as it stands now. */
 export const openCheckKey = (itemId: string, seq?: number) => `${itemId}:${seq ?? ""}`;
-const entryOpen = (entry: TurnCheckEntry, open: string | undefined) => open !== undefined
-  && (open === openCheckKey(entry.item.id, entry.latestSeq) || (standsNow(entry) && open === openCheckKey(entry.item.id)));
+/** Whether what is open is this check at the result its row ends on (`seq`): opened without one, it is read as it stands now. */
+const rowOpen = (item: Item, seq: number | undefined, open: string | undefined) => open !== undefined
+  && (open === openCheckKey(item.id, seq) || (open === openCheckKey(item.id) && seq === standingAt(item)?.seq));
 const entryUnread = (entry: TurnCheckEntry, unread: Unread | undefined) => !!unread?.(entry.item.id) && standsNow(entry);
 const turnUnread = ({ checks }: IndexedTurn, unread: Unread | undefined) => [...checks.target, ...checks.added].some(entry => entryUnread(entry, unread));
 type Counts = { ok: number; ng: number; unchecked: number };
@@ -305,7 +307,7 @@ function TurnEntryRow({
       freshSeq={freshSeq}
       unread={unread && entryUnread(entry, unread)}
       reason={showReason ? reasonOf(entry.result?.event ?? null) : undefined}
-      current={entryOpen(entry, openCheck)}
+      current={rowOpen(entry.item, entry.latestSeq, openCheck)}
       onSelect={() => onSelectItem(entry.item.id, standsNow(entry) ? undefined : entry.latestSeq)}
     />
   );
@@ -764,6 +766,15 @@ const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 ro
 // Positioned, so that the rows' words for a screen reader are cut off with them and a folded turn leaves no room to scroll.
 const TURN_INDEX_DETAILS = "relative pb-2";
 
+/** Says a turn's head's height on its row (--turn-head), so that a check focused from under the head comes out below it. */
+function measureTurnHead(head: HTMLElement | null) {
+  const turn = head?.closest<HTMLElement>("[data-turn-index-row]");
+  if (!head || !turn) return;
+  const sizes = sizeObserver(head, () => turn.style.setProperty("--turn-head", `${head.offsetHeight}px`));
+  sizes.observe(head);
+  return () => sizes.disconnect();
+}
+
 /** Folded while its head stays over its rows, a turn is brought to where the head stands, so the head is not lost above. */
 function foldFromHead(head: HTMLElement) {
   const turn = head.closest("[data-turn-index-row]"), area = head.closest("[data-widget-page]");
@@ -802,7 +813,7 @@ function EarlierChecks({
               sender={senderForEvent(standingAt(item), senders)}
               unread={unread?.(item.id)}
               reason={showReasons ? reasonOf(standingAt(item)) : undefined}
-              current={openCheck === openCheckKey(item.id)}
+              current={rowOpen(item, standingAt(item)?.seq, openCheck)}
               lined
               onSelect={() => onSelectItem(item.id)}
             />
@@ -975,15 +986,14 @@ export function TurnCheckIndexList({
     const open = !!next.open?.has(row.key);
     return (
       <li key={row.key} data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="" className="py-1">
-        <div data-turn-row-head className={mode === "tab" && open ? "sticky -top-(--page-top,0px) z-1 bg-surface" : "relative"}>
+        <div ref={mode === "tab" && open ? measureTurnHead : undefined} data-turn-row-head className={mode === "tab" && open ? "sticky -top-(--page-top,0px) z-1 bg-surface" : "relative"}>
           <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
             fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
           {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}
         </div>
         {row.checks.total > 0 && (
           <DisclosureBody open={open}>
-            {/* A row focused from under the head that stays comes out below it. */}
-            <div className={cn(TURN_INDEX_DETAILS, mode === "tab" && "[&_[data-turn-check-row]]:scroll-mt-24")}>
+            <div className={cn(TURN_INDEX_DETAILS, mode === "tab" && "[&_[data-turn-check-row]]:scroll-mt-[calc(var(--turn-head,0px)+--spacing(1))]")}>
               <TurnCheckList checks={row.checks} cap={mode === "tab" ? Infinity : 6} onSelectItem={onSelectItem} unread={unread}
                 showTook={mode === "overview" && row.checks.tookMs !== null} showReasons={mode === "tab"} openCheck={openCheck} />
             </div>

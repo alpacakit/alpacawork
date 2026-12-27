@@ -605,7 +605,7 @@
         "showMore": "Show {{n}} more",
         "collapse": "Show less",
         "resolved": "Resolved {{n}}",
-        "toResolve": "{{n}} of {{total}} left to resolve",
+        "toResolve": "Carried over: {{n}} of {{total}} left",
         "newCount": "New {{n}}",
         "noneInTurn": "None added or resolved",
         "tagNgOk": "Fail→Pass",
