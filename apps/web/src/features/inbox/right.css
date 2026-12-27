@@ -68,7 +68,7 @@
   }
   /* Rows bring the room over and under their own words. What is no row (words, a failed read, a choice, a bar) brings
      the same, so one thing stands as far from the next whatever the two are, and every card begins and ends alike. */
-  [data-inbox="columns"] [data-widget-body] :is([data-card-words], [data-read-failure], [data-widget-share]) {
+  [data-inbox] [data-widget-body] :is([data-card-words], [data-read-failure], [data-widget-share]) {
     margin-block: --spacing(2);
   }
   [data-inbox="columns"] [data-widget-body] [data-card-choice] {

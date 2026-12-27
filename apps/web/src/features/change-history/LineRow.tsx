@@ -27,7 +27,8 @@ export function Maker({ maker, linked = false, brief = false }: { maker: LineMak
     : maker.by === "app" ? reasonText(t, { source: "system", text: maker.why }) : formatActor(maker.id, t, "maker");
   // What is opened to be read says a name whole; a row keeps to its line.
   if (linked && maker.by === "task") return <span data-change-maker className="flex min-w-0"><TaskLink id={maker.id} title={maker.title} /></span>;
-  return <span data-change-maker title={name ?? undefined} className="flex min-w-0 items-baseline gap-1">
+  // In a row it grows from an ID's width into what the counts beside it leave, so a long name never pushes them out.
+  return <span data-change-maker title={name ?? undefined} className={cn("flex min-w-0 items-baseline gap-1", !linked && "max-w-max flex-[1_0_5ch]")}>
     {icon && <Icon name={icon} className="size-3 flex-none self-center" />}
     {maker.by === "task" && <span className="flex-none text-muted tabular-nums">{maker.id}</span>}
     {!(brief && maker.by === "task") && <span dir="auto" className={linked ? "wrap-anywhere" : "truncate"}>{name}</span>}
@@ -67,7 +68,7 @@ export function FromLabel({ did }: { did: LineEffect["from"] | "reason" }) {
 }
 
 /** Who made a line's changes: the one who did what it says, or why alpacawork did, after a label that says so, and how many more. */
-export function Makers({ line, changing, linked = false, brief = false, listedFor }: {
+export function Makers({ line, changing, linked = false, brief = false, listedFor, times }: {
   line: HistoryLine;
   changing: boolean;
   /** Where the one who did it is a task, its name opens it. */
@@ -75,10 +76,15 @@ export function Makers({ line, changing, linked = false, brief = false, listedFo
   /** A task is named by its ID alone. */
   brief?: boolean;
   listedFor: ListedFor;
+  /** How often it changed, said after them. */
+  times?: ReactNode;
 }) {
   const { t } = useTranslation("changes");
   const { doer, others } = madeBy(t, line, changing, listedFor);
-  return <>{doer && <><FromLabel did={doer.by === "app" ? "reason" : lineEffect(t, line, changing).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}{others.length > 0 && <OtherMakers makers={others} afterReason={doer?.by === "app"} />}</>;
+  const more = others.length > 0 && <OtherMakers makers={others} afterReason={doer?.by === "app"} />;
+  return <>{doer && <><FromLabel did={doer.by === "app" ? "reason" : lineEffect(t, line, changing).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}
+    {/* A row keeps to its line and names the task: where that is short, a count without room wraps out of sight. */}
+    {linked ? more : (more || times) && <span className="flex h-lh min-w-0 flex-wrap items-baseline gap-x-2 overflow-clip">{more}{times}</span>}</>;
 }
 
 const madeBy = (t: TFunction<"changes">, line: HistoryLine, changing: boolean, listedFor: ListedFor) =>
@@ -116,6 +122,7 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
   const name = historyEntryName(entry, t, projectNames), times = !git && !partial ? entries.length : 1;
   // A narrow list keeps its first line for what changed. With nothing to say under it, a time without its date stays beside it.
   const second = !!beside || dated || times > 1 || (!own && !!doer);
+  const often = times > 1 && <span data-change-line-times className="flex-none tabular-nums">{t("line.times", { count: times })}</span>;
   return <button
     type="button"
     data-change-line={entry.seq}
@@ -140,8 +147,7 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
     </span>
     <span data-change-made className="col-start-2 row-start-2 flex min-w-0 items-baseline gap-2 text-xs text-soft @2xl/changes:col-start-3 @2xl/changes:row-start-1 @2xl/changes:ps-4">
       {beside && <span data-change-beside title={beside} className="min-w-0 truncate">{beside}</span>}
-      {!own && <Makers line={line} changing={changing} listedFor={listedFor} brief={doer?.by === "task" && over?.by === "task" && doer.id === over.id} />}
-      {times > 1 && <span data-change-line-times className="flex-none tabular-nums">{t("line.times", { count: times })}</span>}
+      {own ? often : <Makers line={line} changing={changing} listedFor={listedFor} brief={doer?.by === "task" && over?.by === "task" && doer.id === over.id} times={often} />}
     </span>
     <span data-change-time className={cn("col-start-3 text-xs text-soft tabular-nums @2xl/changes:col-start-4 @2xl/changes:row-start-1", second ? "row-start-2" : "row-start-1")}>
       {dated ? formatLogTime(new Date(at).toISOString(), i18n.language) : formatEntryClock(at)}

@@ -124,11 +124,6 @@
     padding-block-end: --spacing(1);
   }
 
-  /* Words have no such room of their own: what stands under them equals what stands over the next heading. */
-  [data-phone-details] [data-inbox-widget] :is([data-card-words], [data-read-failure]) {
-    margin-block-end: --spacing(2);
-  }
-
   [data-phone-details] [data-inbox-widget="context"] {
     min-height: var(--header-h);
     height: auto;
@@ -153,8 +148,8 @@
     margin-bottom: 0;
   }
 
-  /* Words, and the choice of what a card shows, bring no room above them as rows do. */
-  [data-phone-details] section:has([data-card-choice], [data-card-guide], [data-read-failure]) > [data-widget-caption] {
+  /* The choice of what a card shows brings no room above it as rows and words do. */
+  [data-phone-details] section:has([data-card-choice]) > [data-widget-caption] {
     margin-bottom: --spacing(2);
   }
 

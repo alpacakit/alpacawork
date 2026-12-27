@@ -190,7 +190,7 @@ export function FamilyTree({ root, current, index, onPick, phone }: {
 
   return <div data-family-panel className={cn("@container/tree -mx-(--hang) min-w-0", phone
     ? "[--family-gap:--spacing(2)] [--family-row:var(--header-h)] [--lead:--spacing(8)]"
-    : "[--family-gap:--spacing(1)] [--family-row:var(--layout-row-h)] [--lead:--spacing(7)]")}>
+    : "[--family-gap:--spacing(2)] [--family-row:var(--layout-row-h)] [--lead:--spacing(7.5)]")}>
     {/* scroll-pt: a row the keyboard's focus comes to stops under the root's row, not behind it. */}
     <ScrollEdgeBox ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
       onScrollTop={(top) => { if (!restoring.current) shape.position.scroll = top; }}

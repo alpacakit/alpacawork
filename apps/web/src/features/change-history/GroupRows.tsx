@@ -55,15 +55,18 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   return <div data-group-day={day} className={cn("@container/changes", dim)}>
     <div className="on-words flex min-h-7 items-center gap-2 text-xs tabular-nums">
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
-      {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
-      {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
-      {/* Each arrow stands under a mark of the heading: the later day's under the chevron, the earlier's under the tab's. */}
-      <span className="-me-2 ms-auto flex flex-none pe-px pointer-coarse:-me-3 narrow:-me-5 narrow:pe-0.5">
-        <Button type="button" variant="quiet" size="icon" className="relative h-7 w-5.5 pointer-coarse:w-7.5 narrow:size-11" data-group-earlier
+      {/* The day is what tells which changes these are: where the line is short, a count without room wraps out of sight. */}
+      <span className="flex h-lh min-w-0 flex-[1_1_0%] flex-wrap gap-x-2 overflow-clip">
+        {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+        {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
+      </span>
+      {/* Each arrow stands under a mark of the heading: the later day's under the last, the earlier's under the one before. */}
+      <span className="-me-2 flex flex-none pointer-coarse:-me-3 narrow:-me-3">
+        <Button type="button" variant="quiet" size="icon" className="relative h-7 w-6 pointer-coarse:w-8 narrow:h-11 narrow:w-8" data-group-earlier
           aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
-          <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1 narrow:end-2.5 narrow:top-2.5" />}
+          <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1 narrow:top-2.5" />}
         </Button>
-        <Button type="button" variant="quiet" size="icon" className="h-7 w-5.5 pointer-coarse:w-7.5 narrow:size-11" data-group-later
+        <Button type="button" variant="quiet" size="icon" className="h-7 w-6 pointer-coarse:w-8 narrow:h-11 narrow:w-8" data-group-later
           aria-label={t("day.later")} title={t("day.later")} disabled={back === 0} onClick={() => go(back - 1)}>
           <Icon name="right" className="size-3.5" />
         </Button>

@@ -1855,7 +1855,7 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
       <div
         data-inbox-scan-row
         onClick={() => openTaskLink(task.id)}
-        className="relative flex min-w-0 cursor-pointer items-center gap-1"
+        className="relative flex min-w-0 cursor-pointer items-center gap-2"
       >
         <TaskLine task={task} end={<span data-widget-meta className="flex-none">{t(`inbox.widgets.role.${role}`)}</span>} />
       </div>
