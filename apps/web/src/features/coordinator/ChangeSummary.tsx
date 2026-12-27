@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { scheduleText } from "@/features/automations/words";
+import { SummaryGrid } from "@/components/ui/summary-grid";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import type { ChangeLine } from "./change-slip";
 
@@ -24,12 +25,12 @@ function modelValues(summary: ModelChange) {
 type Row = [label: string, value: ReactNode];
 
 function Fields({ rows }: { rows: Row[] }) {
-  return <dl className="grid grid-cols-[minmax(4em,auto)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+  return <SummaryGrid className="my-0 items-center gap-x-3 gap-y-1.5">
     {rows.map(([label, value], index) => <Fragment key={index}>
-      <dt className="max-w-[8em] text-muted">{label}</dt>
+      <dt>{label}</dt>
       <dd className="flex min-h-5 min-w-0 flex-col items-start justify-center gap-1.5 whitespace-pre-wrap">{value}</dd>
     </Fragment>)}
-  </dl>;
+  </SummaryGrid>;
 }
 
 function Summary({ line: { change, subject } }: { line: ChangeLine }) {
