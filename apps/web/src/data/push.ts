@@ -4,9 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pushSubscriptionSchema, pushSubscribeResponseSchema, pushUnsubscribeResponseSchema, type NotificationSubscription, type PushDevice } from "@alpacawork/contract";
 import { taskAtAddress } from "@/domain/tasks";
 import { openSettings, settingsAt, useDialogStore } from "@/state/dialog-store";
-import { focusRun, openAutomation } from "@/features/automations/open";
-import { OPENED_RUN_KEY, readOpenAutomation, readOpenedRun } from "@/features/automations/place";
-import { writeUrlValue } from "@/state/screen-settings";
+import { openAutomation } from "@/features/automations/open";
+import { readOpenAutomation } from "@/features/automations/place";
 import { useViewStore } from "@/state/view-store";
 import { api, taskIndex } from "./queries";
 import { useWorkspaceStore } from "./workspace-store";
@@ -41,20 +40,15 @@ const openSettingsPage = (address: unknown) => {
 
 /**
  * A tapped notification asks the open window to move to its task, its automation, or the settings tab it names
- * (sw.js `notificationclick`). A window the tap opened shows its URL as any other, and reads the run it names from it once.
+ * (sw.js `notificationclick`). A window the tap opened shows its URL as any other.
  */
 export function useOpenFromNotification() {
   const store = useWorkspaceStore();
   useEffect(() => {
-    const url = new URLSearchParams(location.search), automation = readOpenAutomation(url), run = readOpenedRun(url);
-    writeUrlValue(OPENED_RUN_KEY, null);
-    if (automation && run !== undefined) focusRun(automation.id, run);
-  }, []);
-  useEffect(() => {
     const open = (taskAddress: unknown, settings: unknown, search: unknown) => {
       const url = new URLSearchParams(typeof search === "string" ? search : ""), automation = readOpenAutomation(url);
       if (automation) {
-        openAutomation(automation.id, automation.pane, readOpenedRun(url));
+        openAutomation(automation.id, automation);
         return;
       }
       openSettingsPage(settings);

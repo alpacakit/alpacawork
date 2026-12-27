@@ -24,8 +24,8 @@ test("on the phone the next task keeps the shared tabs, and in place of an item 
   show("T1", tab({ kind: "stats" }));
   show("T1", tab({ kind: "files" }));
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "files" }));
-  act(() => openInboxAutomationRun("T1", "A1", 5));
-  show("T1", tab({ kind: "automation", automationId: "A1", runNumber: 5 }));
+  act(() => openInboxAutomationRun("T1", "A1", { pane: "log", run: 5 }));
+  show("T1", tab({ kind: "automation", automationId: "A1", run: 5 }));
 
   turnTo("T2");
   const { T2 } = usePhoneTabs.getState().tasks;

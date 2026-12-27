@@ -95,6 +95,10 @@ export const runSchema = z.object({
   tasks: z.array(z.object({ id: z.string(), title: z.string(), state: z.string().nullable() })),
   /** The status a destination answered with when a send or a read did not go through. */
   httpStatus: z.number().nullable(),
+  /** The task whose event started it. */
+  triggerTask: z.string().nullable(),
+  /** When a later run worked after this one failed. */
+  recoveredAt: at.nullable(),
   /** Skipped runs folded into this one (the same reason, one after another). */
   folded: z.number().optional(),
 });

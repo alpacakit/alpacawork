@@ -1,0 +1,52 @@
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import type { AutomationRecent } from '@alpacawork/contract/automation-program';
+import { automationOpenTasksAsked } from './automation-task-records.js';
+import type { RunScope } from './bundle-run-scope.js';
+
+/** More live runs than this in a day, and a list or a calendar speaks of the day rather than of each run. */
+export const MANY_A_DAY = 7;
+const MARKS = 7;
+const DAY_MS = 86_400_000;
+
+/** The local day of a time, by one formatter. */
+export function dayIn(timezone: string): (at: string) => string {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  return at => day.format(new Date(at));
+}
+
+type Mark = AutomationRecent['marks'][number];
+type Row = Record<string, SQLOutputValue>;
+const markOf = (row: Row): Mark => row.state === 'failed' ? row.resolved_at === null ? 'failed' : 'recovered' : row.state as 'done' | 'stopped';
+/** The mark a day takes from its runs: the first of these that any of them has. */
+const DAY_MARKS = ['failed', 'recovered', 'done', 'stopped'] as const;
+
+/**
+ * Reads how an automation's latest live runs ended: run by run, or day by day once it runs many times a day, and what it
+ * still has under way. Many a day is told by the newest runs lying within 24 hours of each other, so that it does not
+ * turn back to runs every midnight.
+ */
+export function recentMarks(db: DatabaseSync, read: RunScope): (automation: { uuid: string; id: string }, timezone: string) => AutomationRecent {
+  const ended = db.prepare(`SELECT r.at,r.state,r.resolved_at FROM automation_runs r
+    WHERE r.automation_id=$uuid AND r.mode='live' AND r.state IN ('done','failed','stopped') AND ${read.owned('r')} ORDER BY r.at DESC,r.number DESC`);
+  const running = db.prepare(`SELECT 1 FROM automation_runs r
+    WHERE r.automation_id=$uuid AND r.mode='live' AND r.state='running' AND ${read.owned('r')} LIMIT 1`);
+  const asked = automationOpenTasksAsked(db, read);
+  return ({ uuid, id }, timezone) => {
+    // More than a day apart, the runs read so far are all there is to say.
+    const latest: Row[] = [], days: { day: string; marks: Set<Mark> }[] = [], dayOf = dayIn(timezone);
+    const often = () => latest.length > MANY_A_DAY && Date.parse(String(latest[0]!.at)) - Date.parse(String(latest[MANY_A_DAY]!.at)) < DAY_MS;
+    for (const row of ended.iterate({ ...read.params, $uuid: uuid })) {
+      latest.push(row);
+      if (latest.length > MANY_A_DAY && !often()) break;
+      const day = dayOf(String(row.at));
+      if (days.at(-1)?.day !== day) {
+        if (days.length === MARKS) break;
+        days.push({ day, marks: new Set() });
+      }
+      days.at(-1)!.marks.add(markOf(row));
+    }
+    const by = often() ? 'day' : 'run';
+    const marks = by === 'day' ? days.map(({ marks }) => DAY_MARKS.find(mark => marks.has(mark))!) : latest.slice(0, MARKS).map(markOf);
+    return { by, marks: marks.reverse(), running: running.get({ ...read.params, $uuid: uuid }) !== undefined, asked: asked.get(id) ?? [] };
+  };
+}

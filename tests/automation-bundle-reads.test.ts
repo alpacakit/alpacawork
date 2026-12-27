@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema,
+  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema, automationRunResultsViewSchema,
   automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
 import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
+import { bundleCalendar } from '@alpacawork/backend/test-dist/automations/bundle-calendar.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
+import { recentMarks } from '@alpacawork/backend/test-dist/automations/recent-marks.js';
+import { bundleRunScope } from '@alpacawork/backend/test-dist/automations/bundle-run-scope.js';
 import {
   appendBundleSignal, bundleAutomationView, bundleLimit, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -221,9 +224,9 @@ test('shared automation reads show only execution evidence from the caller’s p
   const window = { start: at, end: new Date(end.getTime() + 120_000).toISOString() };
   const entries = (context: typeof person | typeof scoped) => automationCalendarSchema.parse(
     bundleCommands['automation/calendar'].run(root, window, context)).entries.filter(entry => entry.automationId === scheduledId);
-  assert.ok(entries(person).some(entry => entry.state === 'done'));
+  assert.ok(entries(person).some(entry => entry.outcome === 'quiet'));
   assert.ok(entries(scoped).length > 0);
-  assert.ok(entries(scoped).every(entry => entry.state === 'scheduled'));
+  assert.ok(entries(scoped).every(entry => entry.outcome === 'scheduled'));
 });
 
 test('weekly counts use local days and count runs independently of trials and folded signals', async t => {
@@ -282,7 +285,7 @@ test('the all-automation runs command pages by time with stable ties', async t =
     admit(db, root, first, 'newest', '2026-01-08T03:00:00Z');
     return [first, second];
   });
-  const page = (cursor?: string, filters: { automation?: string; ids?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
+  const page = (cursor?: string, filters: { automation?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
     bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, ...filters }, { actor: human, caller: () => human }));
   const firstPage = page();
   assert.ok(firstPage.nextCursor);
@@ -297,10 +300,10 @@ test('the all-automation runs command pages by time with stable ties', async t =
   assert.deepEqual(ownPage.runs.map(run => [run.automationId, run.number]), [[first.id, 3], [first.id, 2]]);
   assert.ok(ownPage.nextCursor);
   assert.deepEqual(page(ownPage.nextCursor, { automation: first.id }).runs.map(run => run.number), [1]);
-  const filtered = page(undefined, { under: project, ids: second.id });
+  const filtered = page(undefined, { under: project, automation: second.id });
   assert.deepEqual(filtered.runs.map(run => [run.automationId, run.number]), [[second.id, 3], [second.id, 2]]);
   assert.ok(filtered.nextCursor);
-  assert.deepEqual(page(filtered.nextCursor, { under: project, ids: second.id }).runs.map(run => run.number), [1]);
+  assert.deepEqual(page(filtered.nextCursor, { under: project, automation: second.id }).runs.map(run => run.number), [1]);
 });
 
 test('the runs of a task are those its events started and those that made or asked it, the tasks below it included', async t => {
@@ -433,6 +436,12 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
     }, when('2026-01-08T02:05:00Z'));
     return live;
   });
+  const waitingIn = (rows: { run?: { state: string } | null; received?: number | null }[]) => rows.filter(row => row.run?.state === 'waiting').map(row => row.received);
+  const reader = { actor: human, caller: () => human };
+  assert.deepEqual(waitingIn(automationRunResultsViewSchema.parse(
+    bundleCommands['automation/run/results'].run(root, { automation: a.id, timezone: 'UTC' }, reader)).days.flatMap(day => day.rows)), [1]);
+  assert.deepEqual(waitingIn(automationCalendarSchema.parse(bundleCommands['automation/calendar'].run(root,
+    { automation: a.id, timezone: 'UTC', start: '2026-01-08T00:00:00Z', end: '2026-01-09T00:00:00Z' }, reader)).entries), [1], 'the calendar counts what waits as the results do');
 
   // 3. Automation-created live task (run with 10s & 1000 tokens) + trial task (ignored)
   const makeOriginTask = async (title: string, runNumber: number, trial: boolean) => {
@@ -645,4 +654,92 @@ test('a task created from a follow-up on a result is news of the automation and 
     caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: followed.id, placementId: placement.id } as const) };
   assert.deepEqual(results().at(-1), [asked, [own, { id: elsewhere.id, title: 'Tell the other project', state: 'todo' }]]);
   assert.deepEqual(results(scoped).at(-1), [asked, [own]]);
+});
+
+test('a day of many runs is a row for each thing they came to, and what came of a run is never folded into the rest', async t => {
+  const { root, project, write } = await fixture(t);
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'schedule', where: { cron: '*/10 * * * *' } }, timezone: 'UTC', limits: { perDay: 200 } };
+    /** Watch a synthetic service. */
+    export function run() {}
+  ` }]);
+  const automation = await write(db => {
+    const draft = createBundleAutomation(db, project, 'Watch', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2026-01-07T00:00:00Z'));
+    const run = (at: string, end: Parameters<typeof settleBundleRun>[5], mode: 'live' | 'trial' = 'live') => {
+      const { number } = enqueueBundleRun(db, root, a, a.latest, { kind: 'schedule', ref: at + mode, at, manual: false, scheduledAt: at }, mode, when(at));
+      settleBundleRun(db, root, a, number, when(at), end);
+      return number;
+    };
+    const day = (date: string, hours: number) => {
+      for (let hour = 0; hour < hours; hour++) run(`${date}T${String(hour).padStart(2, '0')}:00:00.000Z`, { state: 'done', summary: `All ${hour} checks passed` });
+    };
+    day('2026-01-07', 10);
+    day('2026-01-08', 10);
+    run('2026-01-08T10:00:00.000Z', { state: 'done', summary: 'Stopped for 3 minutes', report: 'What happened' });
+    run('2026-01-08T10:10:00.000Z', { state: 'done', summary: 'Stopped for 5 minutes', report: 'What happened' });
+    run('2026-01-08T10:20:00.000Z', { state: 'failed', failedPhase: 'run', reason: 'No answer', error: { code: null, message: 'No answer', file: null, line: null } });
+    run('2026-01-08T10:30:00.000Z', { state: 'done', summary: 'All 1 checks passed' });
+    run('2026-01-08T10:40:00.000Z', { state: 'failed', failedPhase: 'run', reason: 'No answer', error: { code: null, message: 'No answer', file: null, line: null } });
+    for (const minute of ['50', '51', '52']) run(`2026-01-08T10:${minute}:00.000Z`, { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' });
+    run('2026-01-08T10:55:00.000Z', { state: 'done', summary: 'All 2 checks passed' }, 'trial');
+    return a;
+  });
+  const context = { actor: human, caller: () => human };
+  const read = (input: { show?: 'all' | 'result' | 'failed'; days?: number; cursor?: string } = {}) => automationRunResultsViewSchema.parse(
+    bundleCommands['automation/run/results'].run(root, { automation: automation.id, timezone: 'UTC', ...input }, context));
+  const first = read({ days: 1 });
+  assert.deepEqual(first.days.map(({ day, rows }) => [day, rows.map(row => [row.outcome, row.run.mode, row.count, row.run.recoveredAt !== null])]), [['2026-01-08', [
+    ['quiet', 'trial', 1, false], ['skipped', 'live', 3, false], ['failed', 'live', 1, false], ['quiet', 'live', 11, false],
+    ['failed', 'live', 1, true], ['result', 'live', 1, false], ['result', 'live', 1, false]]]]);
+  assert.deepEqual(first.counts, { all: 29, result: 2, failed: 2 });
+  assert.deepEqual(read({ cursor: first.nextCursor! }).days.map(({ day, rows }) => [day, rows.map(row => row.runs.length)]), [['2026-01-07', [10]]]);
+  assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.rows.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
+
+  const failed = first.days[0]!.rows.find(row => row.outcome === 'failed' && row.run.recoveredAt === null)!.run.number;
+  withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made before the failure', awaitReview: false,
+    origin: { automationId: automation.id, revision: automation.revision, runNumber: failed, digest: automation.latest, name: automation.name } }));
+  const calendar = await write(db => bundleCalendar(db, root, { automation, scope: null, timezone: 'UTC', now: when('2026-01-08T11:00:00Z'),
+    start: '2026-01-07T00:00:00Z', end: '2026-01-10T00:00:00Z' }));
+  assert.deepEqual(calendar.busyDays.map(row => [row.day, row.count, row.failed, row.unresolved]),
+    [['2026-01-08', 15, 2, 1], ['2026-01-07', 10, 0, 0], ['2026-01-09', 0, 0, 0]]);
+  assert.deepEqual(calendar.entries.map(entry => [entry.at.slice(11, 16), entry.outcome, entry.run?.recoveredAt != null]),
+    [['10:00', 'result', false], ['10:10', 'result', false], ['10:20', 'failed', true], ['10:40', 'failed', false]]);
+  assert.equal(calendar.entries.at(-1)!.text, 'No answer', 'a failure is told by why it failed, not by the task it made first');
+  const recent = await write(db => recentMarks(db, bundleRunScope(null))(automation, 'UTC'));
+  assert.deepEqual(recent, { by: 'day', marks: ['done', 'failed'], running: false, asked: [] });
+});
+
+test('days in a row that came to the same one thing share a row, which any of its runs leads back to', async t => {
+  const { root, project, write } = await fixture(t);
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 20 } };
+    /** Check a synthetic service once a day. */
+    export function run() {}
+  ` }]);
+  const automation = await write(db => {
+    const draft = createBundleAutomation(db, project, 'Daily check', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2026-01-01T00:00:00Z'));
+    const run = (date: string, hour: string, summary: string, byHand = false) => {
+      const at = `${date}T${hour}:00:00.000Z`;
+      const { number } = enqueueBundleRun(db, root, a, a.latest, { kind: 'schedule', ref: at, at, manual: byHand, scheduledAt: at }, 'live', when(at), undefined, null, byHand ? { kind: 'user' } : null);
+      settleBundleRun(db, root, a, number, when(at), { state: 'done', summary });
+    };
+    // Saturday and Sunday, Monday to Wednesday, and after a day without a run Friday, once more by hand.
+    for (const [date, count] of [['2026-01-03', 4], ['2026-01-04', 12], ['2026-01-05', 3], ['2026-01-06', 1204], ['2026-01-07', 5], ['2026-01-09', 5]] as const) {
+      run(date, '09', `Checked ${count}`);
+    }
+    run('2026-01-09', '10', 'Checked 5', true);
+    return a;
+  });
+  const context = { actor: human, caller: () => human };
+  const read = (input: { days?: number; cursor?: string; run?: number } = {}) => automationRunResultsViewSchema.parse(
+    bundleCommands['automation/run/results'].run(root, { automation: automation.id, timezone: 'UTC', ...input }, context));
+  const sections = ({ days }: ReturnType<typeof read>) => days.map(({ day, from, rows }) => [day, from, rows.map(row => row.runs.map(([number]) => number))]);
+  const all = [['2026-01-09', '2026-01-09', [[7], [6]]], ['2026-01-07', '2026-01-05', [[5, 4, 3]]], ['2026-01-04', '2026-01-03', [[2, 1]]]];
+  assert.deepEqual(sections(read()), all);
+  assert.deepEqual(read().days.flatMap(day => day.rows.map(row => [row.alike, row.count])), [[true, 1], [true, 1], [false, 3], [false, 2]]);
+  const first = read({ days: 1 });
+  assert.deepEqual([sections(first), sections(read({ cursor: first.nextCursor! }))], [all.slice(0, 1), all.slice(1)]);
+  for (const number of [3, 4, 5]) assert.deepEqual(sections(read({ run: number })), [all[1]]);
 });

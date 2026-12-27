@@ -147,7 +147,7 @@ PREVIEW_HASH=ここにpreview.hashを入れる
 alpacawork automation try --automation "$AUTOMATION_ID" --preview-hash "$PREVIEW_HASH"
 ```
 
-`try` は実行の終わりを待たずに返ります。出力の `run.number` を控え、`run.finishedAt` に時刻が入るまで `run get` を繰り返して結果を確認します（画面の「実行履歴」タブでも確認できます）。
+`try` は実行の終わりを待たずに返ります。出力の `run.number` を控え、`run.finishedAt` に時刻が入るまで `run get` を繰り返して結果を確認します（画面の「実行結果」タブでも確認できます）。
 
 ```sh
 RUN_NUMBER=ここに出力のrun.numberを入れる
@@ -168,7 +168,7 @@ HASH=ここにautomation.hashを入れる
 alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
-有効にすると、定期実行では次の予定時刻を `automation get` の `automation.nextAt`（UTC）で確認できます（定期実行以外は `null`）。動いた後は、報告か通知のある回の最新の結果がタスク一覧の「自動化」タブに出ます。
+有効にすると、定期実行では次の予定時刻を `automation get` の `automation.nextAt`（UTC）で確認できます（定期実行以外は `null`）。動いた後は、報告か通知のある回が終わると、タスク一覧の「自動化」タブでその自動化が未読になります。
 
 自動化を止めるときは無効にします。もう一度動かすときは、`automation get` で `automation.hash` を取り直し、`enable` で有効にします。
 

@@ -194,7 +194,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     wait: t => t("tree:guide.tour.automationWait"),
     makes: ["automation"],
     open: { part: "madeAutomation", until: "automationWindow", side: "bottom", align: "start", say: t => t("tree:guide.tour.automationOpen"),
-      run: made => openAutomation(made.id) },
+      run: made => openAutomation(made.id, { pane: "about" }) },
     looks: [
       { id: "automation-about", part: "flow", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
       // Turning it on is answered where it was done; the step is put away by its own button.

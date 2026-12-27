@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { automationPlace, type AutomationsPlace } from "./place";
-import type { ListedAutomation, Run } from "./shape";
+import type { ListedAutomation } from "./shape";
 import { whenNotes, whenText } from "./words";
 
 export const valuesOf = (value: unknown): string[] =>
@@ -38,15 +38,5 @@ export function matchesAutomation(facts: AutomationFacts, place: AutomationsPlac
 
 export function filterChoice<K extends keyof AutomationsPlace>(place: AutomationsPlace, key: K, value: AutomationsPlace[K]) {
   const next = { ...place, [key]: value };
-  if (key === "trigger" && value !== "schedule" && next.tab === "calendar") next.tab = "list";
   return automationPlace(next);
-}
-
-export function matchesResult(run: Run, result: AutomationsPlace["result"]) {
-  switch (result) {
-    case "all": return true;
-    case "failed": return run.state === "failed";
-    case "tasks": return run.tasks.length > 0;
-    default: return run.state !== "skipped";
-  }
 }

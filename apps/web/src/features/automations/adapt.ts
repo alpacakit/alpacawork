@@ -1,7 +1,8 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
+import type { automationProgramListResultSchema, automationProgramRunViewSchema, AutomationProgramView, AutomationResultRow, AutomationRunSummary,
   AutomationTrialPreview, AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
+import type { Result } from "./results";
 import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, Run, RunDetail, RunEvent, Version } from "./shape";
 
 /**
@@ -10,7 +11,6 @@ import type { Automation, AutomationList, ListedAutomation, ListedVersion, Opera
  * drawn as unknown, never made up.
  */
 type ListItem = z.infer<typeof automationProgramListResultSchema>["automations"][number];
-type ServerRun = z.infer<typeof automationProgramRunSchema>;
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const plain = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
@@ -103,27 +103,16 @@ export function toEvent(event: ProgramAutomationEvent): RunEvent {
     ...("description" in event && typeof event.description === "string" ? { description: event.description } : {}) };
 }
 
-/** A run, with the tasks it made (from its operations) and the skipped runs folded into it. */
-export function toRun(automationId: string, run: ServerRun): Run {
-  const seen = new Set<string>();
-  const tasks = run.operations.flatMap(operation => {
-    if ((operation.name !== "tasks.create" && operation.name !== "tasks.createAndRequest" && operation.name !== "tasks.request") || operation.replaced) return [];
-    const result = record(operation.result), input = record(operation.input);
-    const id = typeof result.taskId === "string" ? result.taskId : null;
-    if (!id || seen.has(id)) return [];
-    seen.add(id);
-    return [{ id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }];
-  });
-  return toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) });
-}
-
+/** A run as the lists say it, with the skipped runs folded into it. */
 export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
     reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
-    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus,
+    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus, triggerTask: run.triggerTask, recoveredAt: run.recoveredAt,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
+
+export const toResult = ({ run, ...row }: AutomationResultRow): Result => ({ ...row, run: toRunSummary(row.automationId, run) });
 
 /** The status a destination answered with on the last send or read that did not go through (none when none answered). */
 function answeredStatus(operations: readonly { name: string; outcome: string; result: unknown }[]): number | null {
@@ -132,10 +121,10 @@ function answeredStatus(operations: readonly { name: string; outcome: string; re
   return typeof status === "number" ? status : null;
 }
 
-export function toRunDetail(automationId: string, run: ServerRun, event: ProgramAutomationEvent | null): RunDetail {
+export function toRunDetail(automationId: string, { run, tasks, event }: z.infer<typeof automationProgramRunViewSchema>): RunDetail {
   const stdout = run.output.filter(part => part.stream === "stdout").map(part => part.text).join("");
   const stderr = run.output.filter(part => part.stream === "stderr").map(part => part.text).join("");
-  return { ...toRun(automationId, run), ...event ? { event: { ...run.event, ...toEvent(event) } } : {},
+  return { ...toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) }), ...event ? { event: { ...run.event, ...toEvent(event) } } : {},
     operations: run.operations.map(toOperation), report: run.report, output: stdout || stderr ? { stdout, stderr } : null };
 }
 
@@ -170,8 +159,8 @@ function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): L
     next: nextAt ? [nextAt] : [], attention: attentionOf(attention, item.lastRun) };
 }
 
-/** Use the returned detail immediately when a person changes the automation in its window. */
-export function listRowFromAutomation(automation: Automation): ListedAutomation {
+/** Use the returned detail immediately when a person changes the automation in its window; how its last runs went is only on the row. */
+export function listRowFromAutomation(automation: Automation, { recent }: Pick<ListedAutomation, "recent">): ListedAutomation {
   const { latest, live, lastEnabled: _, editApproval: _approval, editStatus: _status, folderProjects: _projects, lastRun, week, day, ...item } = automation;
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
@@ -181,7 +170,7 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
   return { ...item, latest: version(latest), live: live && version(live), lastRun: lastRun ? {
     number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt,
     tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus,
-  } : null, week: { operations: week.operations }, day };
+  } : null, week: { operations: week.operations }, day, recent };
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {

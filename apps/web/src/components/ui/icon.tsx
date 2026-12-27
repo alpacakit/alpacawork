@@ -186,6 +186,7 @@ const paths = {
   moon: <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />,
   /* Task-folder files in the Files tab. */
   file: <path d="M6.5 3.5h7l4 4v13h-11zM13.5 3.5v4h4M9 12.5h6M9 16h4" />,
+  calendar: <path d="M4.5 6h15v13.5h-15zM4.5 10h15M8.5 3.5V6M15.5 3.5V6" />,
   /* Kept in place: a padlock, its shackle over the body. */
   lock: <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />,
   archive: <path d="M3.5 5h17v4h-17zM5 9v10.5h14V9M10 13h4" />,

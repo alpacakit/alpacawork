@@ -1,49 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Disclosure, DisclosureBody, DisclosureChevron, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
-import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
-import { Tag } from "@/components/ui/tag";
-import { stateLook, TONE } from "@/components/ui/tone";
-import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
-import { useTaskCardOn } from "@/features/coordinator/TaskCard";
-import { followTask } from "@/features/coordinator/follow-task";
+import { cn } from "@/lib/utils";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import type { FollowLink } from "@/state/bootstrap";
-import { LIST_BOX, LIST_GROUND, ROW_COVER } from "./AutomationMark";
-import { useAutomationChangeSummary, useMadeTaskLook, useRunDetail, useRunStop } from "./data";
-import { noteOpenedRun } from "./open";
+import { useAutomationChangeSummary } from "./data";
 import { presentRunDetail } from "./run-presentation";
-import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
-import { happeningText, operationText, outcomeWord, reasonText, runLine, taskStateText, usd, whoText } from "./words";
-
-/**
- * The tasks a run made, right after its line: each by its ID (pointed at, its card; pressed, opened over the screen)
- * and its state now, so what came of the run is read where the run is.
- */
-export function RunTasks({ run, inline }: { run: Pick<Run, "tasks">; inline?: boolean }) {
-  if (!run.tasks.length) return null;
-  return <>{run.tasks.map(task => <RunTask key={task.id} task={task} inline={inline} />)}</>;
-}
-
-function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolean }) {
-  const { t } = useTranslation("automations");
-  const look = useMadeTaskLook(task);
-  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 inline-flex items-center gap-x-1 whitespace-nowrap align-middle" : "mt-0.5 flex items-center gap-x-1.5")}>
-    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none tabular-nums" {...trigger}>{task.id}</Button>
-    {!inline && task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
-    {look && <>
-      {!inline && <span aria-hidden="true" className="flex-none text-muted">{t("join").trim()}</span>}
-      <TaskLabel task={look} data-automation-task-state />
-    </>}
-    {card}
-  </span>;
-}
+import type { Automation, Facts, Operation, RunDetail } from "./shape";
+import { happeningText, operationText, reasonText, runLine, statsDurationText, taskStateText, usd, whoText } from "./words";
 
 /** A run's report as Markdown, through the reader's renderer, at the text size of where it stands. */
 export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLink }) {
@@ -52,110 +20,13 @@ export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLi
   </div>;
 }
 
-/** How each run state looks: a task's own state marks where it has one, so a failure reads the same everywhere. */
-const RUN_LOOK: Record<Run["state"], ReturnType<typeof stateLook>> = {
-  done: stateLook("done"), failed: stateLook("error"), running: stateLook("doing"), stopped: stateLook("stopped"),
-  waiting: { tone: "quiet", icon: "pause" }, skipped: { tone: "quiet", icon: "setAside" },
-};
-
-/** A run's outcome as a mark at the start of its row, by shape and colour; its word is the mark's name. */
-export function RunMark({ run }: { run: Pick<Run, "state"> }) {
-  const { t } = useTranslation("automations");
-  const { tone, icon } = RUN_LOOK[run.state];
-  const word = outcomeWord(t, run);
-  return <span role="img" aria-label={word} title={word} data-automation-run-mark={run.state} className="relative z-1 inline-flex flex-none">
-    <Icon name={icon} aria-hidden="true" className={cn("size-4", TONE[tone])} />
-  </span>;
-}
-
-/**
- * One run of the automation open: its outcome mark, its line in one row, and its time on the right. What it made and
- * what it can still be told to do stand under the line.
- */
-export function RunRow({ automation, run, facts, autoOpen = false, onShowChanges }: {
-  automation: string; run: Run; facts: Facts; autoOpen?: boolean; onShowChanges: (run: number) => void;
-}) {
-  const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(autoOpen);
-  const headRef = useRef<HTMLDivElement>(null);
-  useEffect(() => open ? noteOpenedRun(automation, run.number, run.at) : undefined, [open, automation, run.number, run.at]);
-  useEffect(() => {
-    if (!autoOpen) return;
-    setOpen(true);
-    const head = headRef.current;
-    if (!head) return;
-    const scroller = head.closest<HTMLElement>("[data-sheet-scroll]");
-    if (scroller) {
-      const s = scroller.getBoundingClientRect();
-      const h = head.getBoundingClientRect();
-      if (h.top >= s.top && h.bottom <= s.bottom) return;
-    }
-    head.scrollIntoView?.({ block: "nearest" });
-  }, [autoOpen]);
-  const line = runLine(t, run) ?? outcomeWord(t, run);
-  return <li data-automation-run={run.number} data-run-state={run.state}
-    className={LIST_BOX}>
-    <div ref={headRef} className={cn(LIST_GROUND, "grid grid-cols-[var(--lead)_minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 text-sm")}>
-      <RunMark run={run} />
-      <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn("block min-w-0 text-start", ROW_COVER)}>
-        <span dir="auto" className={cn("block", open ? "wrap-anywhere" : "truncate", run.state === "skipped" && "text-muted")}>{line}</span>
-      </button>
-      <span className="flex flex-none items-center gap-2 text-xs text-muted tabular-nums">
-        {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
-        {formatClock(run.at)}
-      </span>
-      <span aria-hidden="true"><DisclosureChevron open={open} /></span>
-    </div>
-    {(run.tasks.length > 0 || (run.phase && run.phase !== "stopping")) && <div className="pb-2 pl-6">
-      <RunTasks run={run} />
-      {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
-    </div>}
-    <DisclosureBody open={open} release>
-      <RunOpened automation={automation} run={run} facts={facts} onShowChanges={onShowChanges} />
-    </DisclosureBody>
-  </li>;
-}
-
-/** Stopping a run where it is: only one in `condition` or `run` (one stopping says so already). */
-function StopRun({ automation, run }: { automation: string; run: Run }) {
-  const { t } = useTranslation("automations");
-  const stop = useRunStop();
-  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1"
-    onClick={() => stop.mutate({ automation, run })}>{t("runs.stop")}</Button>;
-}
-
-/**
- * What is kept of one run, read when it is opened. Its report comes first and whole, with the rest folded under it;
- * without one the rest is all there is to read, and stands open.
- */
-function RunOpened({ automation, run, facts, onShowChanges }: {
-  automation: string; run: Run; facts: Facts; onShowChanges: (run: number) => void;
-}) {
-  const { t } = useTranslation("automations");
-  const detail = useRunDetail(automation, run);
-  return <div data-automation-run-detail className="pt-1 pb-3 pl-6 text-sm">
-    {run.tasks.length > 0 && <RunChanges automation={automation} run={run.number} onShow={onShowChanges} />}
-    {detail.error ? <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />
-      : !detail.data ? <PendingRegion pending shape="rows" />
-      : !detail.data.report ? <RunFacts run={detail.data} facts={facts} />
-      : <>
-        <div className="text-base"><RunReport text={detail.data.report} onFollow={followTask} /></div>
-        <Disclosure data-automation-run-more summary={t("runs.details")} className="mt-2"
-          rowClassName="w-fit min-h-(--control) text-sm text-muted">
-          <RunFacts run={detail.data} facts={facts} />
-        </Disclosure>
-      </>}
-  </div>;
-}
-
 /** The way to what the tasks of this run changed, shown only when they changed something. */
-function RunChanges({ automation, run, onShow }: { automation: string; run: number; onShow: (run: number) => void }) {
+export function RunChanges({ automation, run, onShow }: { automation: string; run: number; onShow: () => void }) {
   const { t } = useTranslation("automations");
   const total = useAutomationChangeSummary(automation, { madeBy: automation, madeByRun: run }).data?.lines;
   if (!total) return null;
-  return <button type="button" data-automation-run-changes onClick={() => onShow(run)}
-    className="hang mb-2 flex min-h-(--control) w-full items-center gap-2 rounded-control text-start text-sm text-ink hover:bg-hover narrow:min-h-11">
+  return <button type="button" data-automation-run-changes onClick={onShow}
+    className="hang mt-1 flex min-h-(--control) w-full items-center gap-2 rounded-control text-start text-sm text-ink hover:bg-hover narrow:min-h-11">
     <Icon name="changeHistory" className="size-3.5 flex-none text-muted" />
     <span className="min-w-0 flex-1">{t("changes.ofRun", { count: total })}</span>
     <Icon name="right" className="size-3 flex-none text-muted" />
@@ -163,28 +34,35 @@ function RunChanges({ automation, run, onShow }: { automation: string; run: numb
 }
 
 /**
- * What arrived (as names and values), whether `condition` let it through, what each short question to an AI answered,
- * what alpacawork did for it, and the end of what it printed (on a press), beside each other (one above the other on a
- * phone).
+ * How the run went: what started it, whether `condition` let it through, what each short question to an AI answered,
+ * what alpacawork did for it, how long it took and what it cost, and the end of what it printed (on a press).
  */
-function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
-  const { t } = useTranslation("automations");
+export function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
+  const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
   const [output, setOutput] = useState(false);
   const { conditionAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run), {
     headline: runLine(t, run),
   });
-  const asks = [...conditionAsks, ...runAsks];
+  const asks = [...conditionAsks, ...runAsks], { event } = run;
+  const took = run.startedAt && run.endedAt ? Date.parse(run.endedAt) - Date.parse(run.startedAt) : null;
+  const cost = run.operations.reduce((sum, { usage }) => sum + (usage?.costUsd ?? 0), 0);
+  const description = event.description?.trim();
   return <SummaryGrid stackOnNarrow className="my-0 text-sm">
-    {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
+    <Fact name={t("filter.stage.trigger")}>
+      <span data-run-trigger>{t(run.kind === "trial" ? "runs.trialRun" : event.manual ? "runs.manual" : `filter.trigger.${event.kind}`)}</span>
+      {!!event.fields?.length && <div className="mt-1 text-muted"><Fields fields={event.fields} kind={event.kind} /></div>}
+      {description && <blockquote data-run-event-body className="m-0 mt-1 border-l-2 border-line ps-3 whitespace-pre-wrap text-muted">{description}</blockquote>}
+    </Fact>
     {run.condition && <Fact name={t("try.passes")}>{t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
     {(runOperations.length > 0 || showDidNothing) && <Fact name={t("runs.didFor")}>
-      {runOperations.length ? runOperations.map((operation, at) => <p key={at} className="m-0">{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}
+      {runOperations.length ? runOperations.map((operation, at) => <p key={at} className={cn("m-0", operation.failed && "text-error")}>{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}
     {errorBanner && <Fact name={t("runs.error")}>
-      {errorBanner.message && <span className="text-error">{errorBanner.message}</span>}
+      {errorBanner.message && <span className="whitespace-pre-wrap text-error">{errorBanner.message}</span>}
       {errorBanner.file && <span className={cn("font-mono text-xs text-muted", errorBanner.message && "ms-1")}>{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}
     </Fact>}
-    {run.output && (run.output.stdout || run.output.stderr) && <Fact name="">
+    {took !== null && took > 0 && <Fact name={t("runs.took")}>{statsDurationText(took, t, treeT)}{cost > 0 && <span className="text-muted">{t("join")}${usd(cost)}</span>}</Fact>}
+    {run.output && (run.output.stdout || run.output.stderr) && <Fact name={t("runs.printed")}>
       <Button variant="ref" className="items-baseline" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>
         {t("runs.output")}<InlineDisclosureMark open={output} /></Button>
       <DisclosureBody open={output} release><pre className="m-0 mt-1 max-h-72 overflow-auto rounded-control bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">

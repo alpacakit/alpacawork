@@ -1,3 +1,4 @@
+import { sameView } from "@/features/automations/place";
 import { navigate } from "@/lib/history";
 import { readerOn, useViewStore, type Navigation } from "@/state/view-store";
 import { besideAddress, besideTab } from "./beside-tab";
@@ -45,8 +46,9 @@ export function addressOpenedTab(tab: TabRef) {
   const state = useViewStore.getState();
   const beside = besideAddress(tab);
   if (tab.kind === "automation-preview") {
-    if (state.automation?.id !== tab.id) state.openAutomation(tab.id, tab.pane);
-    else if (state.automation.pane !== tab.pane) state.setAutomationPane(tab.pane);
+    const { kind: _, id, ...view } = tab;
+    if (state.automation?.id !== id) state.openAutomation(id, view);
+    else if (!sameView(state.automation, view)) state.setAutomationView(view);
   } else if (beside) state.showBeside(beside);
   else addressLinkedReaderTab(tab);
 }

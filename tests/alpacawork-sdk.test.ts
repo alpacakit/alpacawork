@@ -1255,7 +1255,7 @@ test('automations.runs.wait polls until a run finishes and follows the wait rule
     event: { ref: 'r1', manual: false, kind: 'signal', action: null }, mode: 'live', state, phase: null,
     at, lastAt: at, startedAt: state === 'waiting' ? null : at, phaseStartedAt: null,
     runStartedAt: state === 'waiting' ? null : at, finishedAt: state === 'done' ? at : null,
-    count: 1, reasonKind: null, reason: null, condition: null, summary: state === 'done' ? 'Done' : null,
+    triggerTask: null, recoveredAt: null, count: 1, reasonKind: null, reason: null, condition: null, summary: state === 'done' ? 'Done' : null,
     report: null, notify: false, delivery: null, error: null, operations: [], output: [],
   });
   let attempts = 0;
@@ -1266,7 +1266,7 @@ test('automations.runs.wait polls until a run finishes and follows the wait rule
     attempts += 1;
     if (attempts === 1) { response.destroy(); return; }
     if (attempts === 2) { problem(response, 503, 'unavailable', 'later'); return; }
-    json(response, 200, { run: run(attempts === 3 ? 'running' : 'done'), event: null });
+    json(response, 200, { run: run(attempts === 3 ? 'running' : 'done'), event: null, tasks: [] });
   });
   const waited = await new AlpacaworkClient({ server: recovering.url }).automations.runs.wait(
     { automationId: 'A1', runNumber: 3 }, { timeoutMs: 5_000 });
@@ -1275,7 +1275,7 @@ test('automations.runs.wait polls until a run finishes and follows the wait rule
   assert.equal(attempts, 4);
 
   const running = await fakeServer(t, (_request, response) => {
-    json(response, 200, { run: run('running'), event: null });
+    json(response, 200, { run: run('running'), event: null, tasks: [] });
   });
   await assert.rejects(
     new AlpacaworkClient({ server: running.url }).automations.runs.wait({ automationId: 'A1', runNumber: 3 }, { timeoutMs: 40 }),

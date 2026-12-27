@@ -52,9 +52,12 @@ import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
-import { openAutomationInFace } from "@/features/automations/open";
+import type { AutomationView } from "@/features/automations/place";
+import { openAutomationInFace, useOpenedResult } from "@/features/automations/open";
+import { automationInDraft } from "@/features/coordinator/editor/draft";
+import { InsertButton } from "@/features/reader/ReaderHeader";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
-import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
+import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
 import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
@@ -155,6 +158,10 @@ export function useTabPresentation(
       case "app-automations":
         name = t("inbox.view.automations");
         icon = "automation";
+        break;
+      case "app-automation-calendar":
+        name = t("automations:calendar.title");
+        icon = "calendar";
         break;
       case "changes":
       case "app-changes":
@@ -457,17 +464,18 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "automation") {
-    const bar = <AutomationTabBar task={task} automation={activeTab.automationId} run={activeTab.runNumber} />;
-    if (activeTab.runNumber === undefined)
+    const { runs, run } = activeTab, view: AutomationView = { pane: "log", ...runs !== undefined && { runs }, ...run !== undefined && { run } };
+    const bar = <AutomationTabBar task={task} automation={activeTab.automationId} view={view} />;
+    if (runs === undefined && run === undefined)
       return <>{bar}<LazyAutomationWindow key={activeTab.automationId} id={activeTab.automationId} mode="embedded" inTab
         onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} /></>;
     return <>
       {bar}
       <AutomationRunStage
-        key={`${activeTab.automationId}:${activeTab.runNumber}`}
+        key={`${activeTab.automationId}:${runs}:${run}`}
         taskId={task}
         automationId={activeTab.automationId}
-        runNumber={activeTab.runNumber}
+        view={view}
       />
     </>;
   }
@@ -515,6 +523,11 @@ const TabBody = memo(function TabBody({
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} /></DeskTabReading>;
   }
 
+  if (activeTab.kind === "app-automation-calendar") {
+    const { Surface } = taskCalendarSurface;
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} /></DeskTabReading>;
+  }
+
   if (activeTab.kind === "app-changes") {
     const { Surface } = taskChangesSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}>
@@ -544,10 +557,12 @@ const TabBody = memo(function TabBody({
 const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
 
 /** Over one automation, or one of its runs, beside a task: back to the list of them, and on to its own screen. */
-function AutomationTabBar({ task, automation, run }: { task: string; automation: string; run?: number }) {
+function AutomationTabBar({ task, automation, view }: { task: string; automation: string; view: AutomationView }) {
   const { t } = useTranslation("automations");
+  const opened = useOpenedResult(automation), name = useCachedAutomationList().data?.automations.find(each => each.id === automation)?.name;
   return <PaneBar className="pane-side"><DetailBar back={t("taskTab.back")} onBack={() => backToList(task, "app-automations")}>
-    <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, run === undefined ? "about" : "log", run)} />
+    <InsertButton id={automation} disabled={!name} onInsert={() => name ? automationInDraft({ id: automation, name, run: opened }, { pressed: true }) : false} />
+    <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, view)} />
   </DetailBar></PaneBar>;
 }
 

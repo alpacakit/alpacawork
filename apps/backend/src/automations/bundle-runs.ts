@@ -29,12 +29,13 @@ import {
   automationRunsOnTasks,
   runListTaskState,
 } from './automation-task-records.js';
+import { recentMarks } from './recent-marks.js';
 import { automationResults, runDelivery } from './results.js';
 
 const WEEK_MS = 7 * 86_400_000;
 const THIRTY_DAYS_MS = 30 * 86_400_000;
 const STORAGE_BYTES = 200 * 1024 * 1024;
-type DbRow = Record<string, SQLOutputValue>;
+export type DbRow = Record<string, SQLOutputValue>;
 export type BundleMode = 'live' | 'trial';
 export type RunKey = { uuid: string; number: number };
 export type BundleRefusal = { kind: string; reason: string };
@@ -434,6 +435,12 @@ export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, nu
   return bundleRunView(db, key, row);
 }
 
+/** The tasks a run handed work to, as the lists of runs name them. */
+export function bundleRunTasks(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationRunSummary['tasks'] {
+  const key = [automation.uuid, resolveBundleRunNumber(db, automation.uuid, number)] as const;
+  return automationRunSummarySchema.shape.tasks.parse(runListDetails(db, [key], 'history', bundleRunScope(readProject)).get(runKey(...key))?.tasks ?? []);
+}
+
 /** Fresh admissions have no operation or output records. A folded skip refers to an older run. */
 export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomation, admitted: { number: number; folded: boolean }): AutomationProgramRun {
   if (admitted.folded) return readBundleRun(db, automation, admitted.number);
@@ -457,6 +464,7 @@ function runFields(row: DbRow) {
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
     reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
     notify: Boolean(row.notify), delivery: row.delivery, error: json(row.error, null),
+    triggerTask: row.task_id, recoveredAt: row.resolved_at,
   };
 }
 
@@ -521,8 +529,44 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
 
 const runKey = (id: SQLOutputValue | undefined, number: SQLOutputValue | undefined) => JSON.stringify([id, number]);
 
-type RunsPage = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; ids?: string[];
-  limit: number; latest?: number; before?: number; cursor?: string };
+/** Which runs a list is of. */
+export type RunsOf = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; /** Only of these automations. */ ids?: string[] };
+type RunsPage = RunsOf & { limit: number; latest?: number; before?: number; cursor?: string };
+type Filter = [sql: string, ...values: (string | number)[]];
+
+/** The conditions on the automations (`a`) and on the runs (`r`) of a list, or null when its reader can see none of them. */
+export function runFilters(db: DatabaseSync, { automation, task, taskTree, scope, under, ids }: RunsOf): { owners: [string, ...string[]][]; runs: Filter[] } | null {
+  if (scope !== null && under !== undefined && scope !== under) return null;
+  const owners: [string, ...string[]][] = [];
+  if (scope !== null) owners.push(['(a.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR a.project_task_id IS NULL)', scope]);
+  if (scope === null && under !== undefined) owners.push([`(a.project_task_id IS NULL OR a.project_task_id IN (
+    WITH RECURSIVE branch(id) AS (
+      SELECT id FROM tasks WHERE external_id=?
+      UNION SELECT t.id FROM tasks t JOIN branch ON t.parent_id=branch.id WHERE t.kind='project'
+    ) SELECT id FROM branch
+  ))`, under]);
+  if (ids) owners.push(['a.external_id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)]);
+  const runs: Filter[] = [];
+  if (automation) runs.push(['r.automation_id=?', automation.uuid]);
+  if (task) runs.push(["r.mode='live' AND r.task_id=?", task]);
+  if (taskTree) runs.push(automationRunsOnTasks('r', taskTreeIds(db, [taskTree])));
+  return { owners, runs };
+}
+
+/** What a list row reads of a run `r` of the automation `a`. */
+export const RUN_SUMMARY_COLUMNS = `r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.started_by,${runStarterSQL} AS starter,
+    r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
+    r.condition_result,r.summary,r.notify,r.delivery,r.error,r.task_id,r.resolved_at,a.external_id AS automation_external_id,a.number AS automation_number`;
+
+/** The rows' runs as a list shows them, in the same order. */
+export function runSummaries(db: DatabaseSync, rows: readonly DbRow[], read: RunScope): (AutomationRunSummary & { automationId: string })[] {
+  const details = runListDetails(db, rows.map(row => [row.automation_id!, row.number!]), 'history', read);
+  return rows.map(row => {
+    const evidence = details.get(runKey(row.automation_id, row.number));
+    return { ...automationRunSummarySchema.parse({ ...runFields(row), tasks: evidence?.tasks ?? [],
+      httpStatus: evidence?.httpStatus ?? null }), automationId: String(row.automation_external_id) };
+  });
+}
 
 function decodeRunCursor(cursor: string | undefined) {
   if (cursor === undefined) return null;
@@ -534,25 +578,15 @@ function decodeRunCursor(cursor: string | undefined) {
   }
 }
 
-export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, scope, under, ids, limit: page, latest, before, cursor }: RunsPage) {
+export function bundleRunsPage(db: DatabaseSync, { limit: page, latest, before, cursor, ...of }: RunsPage) {
+  const { automation, task, taskTree, scope } = of;
   const limit = latest ?? page;
   const after = decodeRunCursor(cursor);
-  if (scope !== null && under !== undefined && scope !== under) return { runs: [], nextCursor: null };
-  const owners: [string, ...string[]][] = [];
-  if (scope !== null) owners.push(['(a.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR a.project_task_id IS NULL)', scope]);
-  if (scope === null && under !== undefined) owners.push([`(a.project_task_id IS NULL OR a.project_task_id IN (
-    WITH RECURSIVE branch(id) AS (
-      SELECT id FROM tasks WHERE external_id=?
-      UNION SELECT t.id FROM tasks t JOIN branch ON t.parent_id=branch.id WHERE t.kind='project'
-    ) SELECT id FROM branch
-  ))`, under]);
-  if (ids) owners.push(['a.external_id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)]);
+  const found = runFilters(db, of);
+  if (!found) return { runs: [], nextCursor: null };
+  const { owners, runs: filters } = found;
   const ownerConditions = owners.map(([sql]) => sql);
   const ownerArgs = owners.flatMap(([, ...values]) => values);
-  const filters: [string, ...(string | number)[]][] = [];
-  if (automation) filters.push(['r.automation_id=?', automation.uuid]);
-  if (task) filters.push(["r.mode='live' AND r.task_id=?", task]);
-  if (taskTree) filters.push(automationRunsOnTasks('r', taskTreeIds(db, [taskTree])));
   if (before !== undefined) filters.push(['r.number<?', before]);
   if (after) {
     const [at, automationNumber, runNumber] = after;
@@ -582,18 +616,11 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, taskTree, s
     conditions = [];
     args = [...runArgs, limit + 1, ...ownerArgs, limit + 1];
   }
-  const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.started_by,${runStarterSQL} AS starter,
-    r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
-    r.condition_result,r.summary,r.notify,r.delivery,r.error,a.external_id AS automation_external_id,a.number AS automation_number
+  const rows = db.prepare(`${prefix} SELECT ${RUN_SUMMARY_COLUMNS}
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
   const shown = rows.slice(0, limit), last = shown.at(-1);
-  const details = runListDetails(db, shown.map(row => [row.automation_id!, row.number!]), 'history', read);
   return {
-    runs: shown.map(row => {
-      const evidence = details.get(runKey(row.automation_id, row.number));
-      return { ...automationRunSummarySchema.parse({ ...runFields(row), tasks: evidence?.tasks ?? [],
-        httpStatus: evidence?.httpStatus ?? null }), automationId: String(row.automation_external_id) };
-    }),
+    runs: runSummaries(db, shown, read),
     nextCursor: latest === undefined && rows.length > shown.length && last
       ? Buffer.from(JSON.stringify([last.at, last.automation_number, last.number])).toString('base64url') : null,
     ...latest !== undefined && { ranLast: ranLast(db, { conditions: ownerConditions, args: ownerArgs }, { conditions: matching, args: runArgs, params: read.params }) },
@@ -817,6 +844,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
     FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(JSON.stringify(keys));
   const details = runListDetails(db, keys, 'list', read);
   const results = automationResults(db, ids, read);
+  const recentOf = recentMarks(db, read);
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
@@ -834,6 +862,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
       day: { ...day, arrivals: when.on[0]!.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? lastRunSummary(run, details) : null,
+      recent: recentOf(a, timezone),
     };
   });
 }

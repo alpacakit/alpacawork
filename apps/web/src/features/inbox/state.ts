@@ -5,7 +5,8 @@ import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
-import { openAutomation, openAutomations } from "@/features/automations/open";
+import { automationResults, type AutomationView } from "@/features/automations/place";
+import { openAutomation, openAutomations, showAutomationsTab } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
@@ -233,13 +234,14 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
   openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId }, undefined, options);
 }
 
-export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
+/** Opens an automation, one of its runs or the runs that share a row, beside the task, or in the window over a face. */
+export function openInboxAutomationRun(taskId: string, automationId: string, { pane, runs, run }: AutomationView = automationResults) {
   const { automations, changes } = useViewStore.getState();
   if (!isNarrow() && (automations !== null || changes !== null)) {
-    openAutomation(automationId, "log", runNumber);
+    openAutomation(automationId, { pane, ...runs !== undefined && { runs }, ...run !== undefined && { run } });
     return;
   }
-  openItem(taskId, itemTab({ kind: "automation", automationId, runNumber }));
+  openItem(taskId, itemTab({ kind: "automation", automationId, runs, run }));
 }
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
@@ -292,7 +294,7 @@ export function openInboxFiles(taskId: string) {
 }
 
 /** The tabs the add menu offers, in its order: what a task has much of, then the app's own content beside it. */
-export const ADDED_TABS = { task: ["turns", "files", "context", "stats"], app: ["app-changes", "app-automations"] } as const;
+export const ADDED_TABS = { task: ["turns", "files", "context", "stats"], app: ["app-changes", "app-automations", "app-automation-calendar"] } as const;
 export type AddedTab = typeof ADDED_TABS[keyof typeof ADDED_TABS][number];
 
 /** Shows a tab of the add menu: where it already stands, else at the end of the tabs the button is of. */
@@ -376,6 +378,13 @@ export function openAutomationBeside(id: string, options?: OpenItemOptions) {
   const task = hostTask();
   if (task) openItem(task, itemTab({ kind: "automation", automationId: id }), null, undefined, options);
   else openAutomation(id);
+}
+
+/** Opens the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face. */
+export function openAutomationCalendar() {
+  const task = hostTask();
+  if (task) addInboxTab(task, "app-automation-calendar");
+  else showAutomationsTab("calendar");
 }
 
 export function showInboxHistory() {

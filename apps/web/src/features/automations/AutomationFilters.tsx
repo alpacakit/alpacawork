@@ -12,11 +12,11 @@ import { SearchField } from "@/features/chrome/SearchField";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
-import { filterChoice, matchesAutomation, matchesResult, type AutomationFacts } from "./filters";
+import { filterChoice, matchesAutomation, type AutomationFacts } from "./filters";
 import { clearAutomationFilters, showAutomationsTab } from "./open";
-import { actions, actors, conditions, hooks, results, states, triggers, type AutomationsPlace } from "./place";
-import type { Run } from "./shape";
-import { runWeight, taskStateText } from "./words";
+import { actions, actors, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
+import { ResultFilters } from "./RunResults";
+import { taskStateText } from "./words";
 
 type Trigger = AutomationsPlace["trigger"];
 export function TriggerFilter({ current, countFor, onChange }: { current: Trigger; countFor: (value: Trigger) => number; onChange: (value: Trigger) => void }) {
@@ -26,17 +26,6 @@ export function TriggerFilter({ current, countFor, onChange }: { current: Trigge
       const count = countFor(value);
       return count || current === value ? [{ value, name: t(`filter.trigger.${value}`), count, hint: t(`filter.triggerHint.${value}`) }] : [];
     })]} onChange={value => onChange(value || undefined)} />;
-}
-
-type Result = AutomationsPlace["result"];
-export function ResultFilter({ current, runs, onChange }: { current: Result; runs: readonly Run[] | undefined; onChange: (value: Result) => void }) {
-  const { t } = useTranslation("automations");
-  const hints: Partial<Record<NonNullable<Result>, string>> = { ran: t("filter.resultHint.ran"), all: t("filter.resultHint.all") };
-  return <FilterMenu name="result" label={t("filter.stage.result")} current={current ?? "ran"} active={!!current}
-    choices={results.map(value => ({
-      value, name: t(`filter.result.${value}`), hint: hints[value], whole: value in hints,
-      count: runs?.reduce((sum, run) => sum + (matchesResult(run, value) ? runWeight(run) : 0), 0),
-    }))} onChange={value => onChange(value === "ran" ? undefined : value)} />;
 }
 
 function AutomationHelpMenu() {
@@ -83,12 +72,12 @@ export function isFiltering(place: AutomationsPlace, query: string) {
   return !!(place.trigger || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
-export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false }: {
-  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean;
+export function AutomationFilters({ place, facts, query, count, inlineSearch = false }: {
+  place: AutomationsPlace; facts: AutomationFacts[]; query: string; count: number | undefined; inlineSearch?: boolean;
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
-  const isRuns = place.tab === "runs";
+  const isRuns = place.tab === "runs", isCalendar = place.tab === "calendar";
   const filtering = isFiltering(place, query);
   const all = t("filter.all");
   const choose = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
@@ -111,7 +100,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       hint: value in actionHints ? actionHints[value as keyof typeof actionHints] : undefined,
     }];
   }));
-  const result = isRuns && <ResultFilter current={place.result} runs={runs} onChange={value => choose("result", value)} />;
+  const result = isRuns && <ResultFilters value={place.result ?? "all"} onChange={value => choose("result", value === "all" ? undefined : value)} />;
   const stateMenu = (key: "from" | "to") => <FilterMenu name={key} label={t(`filter.${key}`)} title={t(`filter.${key}Menu`)}
     current={place[key] ?? ""} active={!!place[key]} onChange={value => choose(key, value || undefined)}
     choices={[{ value: "", name: t("filter.anyState"), count: countFor(key, undefined) }, ...states.map(value => ({
@@ -133,13 +122,9 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       disabled={choices.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
       onChange={value => choose("by", value || undefined)} />;
   }
-  const schedule = !isRuns && place.trigger === "schedule" && <Seg label={t("filter.scheduleView")}
-    className="ms-auto narrow:ms-0" value={place.tab === "calendar" ? "calendar" : "list"}
-    items={[["list", t("list.viewList")], ["calendar", t("calendar.title")]]}
-    onChange={showAutomationsTab} />;
   const summary = <div className="flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
-    {count !== undefined && place.tab !== "calendar" && <span data-automation-filter-count>{t(isRuns ? "filter.runCount" : "filter.count", { count })}</span>}
-    {filtering && !!count && <Button type="button" variant="quiet" data-automation-clear-filters
+    {count !== undefined && <span data-automation-filter-count>{t("filter.count", { count })}</span>}
+    {filtering && count !== 0 && <Button type="button" variant="quiet" data-automation-clear-filters
       onClick={clearAutomationFilters}>{t("list.clearFilters")}</Button>}
   </div>;
   const search = inlineSearch && (
@@ -153,17 +138,18 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
   // the filters and the views over them each have the space above to themselves.
   return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-2">
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <Seg place className="pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={isRuns ? "runs" : "list"}
-        items={[["list", t("list.tabList")], ["runs", t("runs.title")]]} onChange={showAutomationsTab} />
+      <Seg place className="pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
+        items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")]]} onChange={showAutomationsTab} />
       <div className="ms-auto flex min-w-0 items-center gap-2">
-        {!narrow && search}
-        {summary}
+        {!isCalendar && !narrow && search}
+        {!isCalendar && summary}
         <AutomationHelpMenu />
       </div>
     </div>
-    <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[--touch-shift:--spacing(-1)]">
-      {trigger}{refinement}{condition}{action}{result}{schedule}
-    </div>
-    {narrow && search}
+    {/* The calendar has its own way to narrow it: to one automation. */}
+    {!isCalendar && <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[--touch-shift:--spacing(-1)]">
+      {trigger}{refinement}{condition}{action}{result}
+    </div>}
+    {!isCalendar && narrow && search}
   </div>;
 }

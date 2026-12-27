@@ -5,11 +5,11 @@ import { taskLook } from "@/components/ui/tone";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { rowKind } from "@/domain/lead";
+import { formatCalendarDate, formatClock } from "@/domain/time";
 import { type Listed, waitingAt } from "@/features/tree/waiting";
 import { MadeByMark } from "@/features/tree/MadeByMark";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { ROW_COVER } from "@/features/automations/AutomationMark";
-import { ArrivedTime } from "@/features/automations/ResultRow";
 import { cn } from "@/lib/utils";
 
 const ASKED = ["failed", "question", "review", "other"] as const;
@@ -19,6 +19,14 @@ function asked(task: Task): (typeof ASKED)[number] {
   const kind = rowKind(task)?.kind;
   if (kind === "question" || kind === "review") return kind;
   return kind === "stopped" || taskLook(task).tone === "error" ? "failed" : "other";
+}
+
+/** When the newest of the tasks arrived: the clock under its day's heading, the date (`dated`) where days stand together. */
+function ArrivedTime({ id, at, dated }: { id: string; at: number; dated: boolean }) {
+  const { i18n } = useTranslation(), iso = new Date(at).toISOString();
+  return <time id={id} dateTime={iso} data-inbox-row-time className="flex-none text-xs tabular-nums">
+    {dated ? formatCalendarDate(at, Date.now(), i18n.language) : formatClock(iso)}
+  </time>;
 }
 
 /**

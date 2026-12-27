@@ -21,12 +21,40 @@ const taskOriginForAutomation = (automation: string) =>
   `l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation' ` +
   `AND json_extract(l.entry,'$.origin.automationId')=${automation}`;
 
+/** The numbers of the automation's runs that made a task or asked one for work. */
+export function automationRunsWithTasks(db: DatabaseSync, automationId: string): Set<number> {
+  return new Set(db.prepare(`SELECT json_extract(l.entry,'$.origin.runNumber') AS number FROM task_log l WHERE ${taskOriginForAutomation('?')}
+    UNION SELECT json_extract(q.author,'$.runNumber') FROM requests q WHERE q.task_id IS NOT NULL
+      AND json_extract(q.author,'$.kind')='automation' AND json_extract(q.author,'$.automationId')=?`)
+    .all(automationId, automationId).map(row => Number(row.number)));
+}
+
 /** The tasks an automation created, in one of its runs or in all of them; a task it only asked for work is not one. */
 export function automationMadeTaskIds(db: DatabaseSync, automationId: string, runNumber?: number): string[] {
   const rows = db.prepare(`SELECT t.external_id AS task_id FROM task_log l JOIN tasks t ON t.id = l.task_id
     WHERE ${runNumber === undefined ? taskOriginForAutomation('?') : taskOriginForRun('?', '?')}`)
     .all(...runNumber === undefined ? [automationId] : [automationId, runNumber]);
   return rows.map(row => String(row.task_id));
+}
+
+/** The last of an automation's runs that asked each of these tasks for work, by the automation and the task. */
+export function lastRunAsking(db: DatabaseSync, tasks: ReadonlySet<string>): (automationId: string, task: string) => number {
+  const rows = db.prepare(`SELECT q.task_id AS task,json_extract(q.author,'$.automationId') AS automation,max(json_extract(q.author,'$.runNumber')) AS number
+    FROM json_each(?) j JOIN requests q ON q.task_id=j.value WHERE json_extract(q.author,'$.kind')='automation' GROUP BY 1,2`).all(JSON.stringify([...tasks]));
+  const last = new Map(rows.map(row => [`${row.automation} ${row.task}`, Number(row.number)]));
+  return (automationId, task) => last.get(`${automationId} ${task}`) ?? 0;
+}
+
+/** The tasks not over yet that an automation, rather than anyone else, last asked for work, by automation. */
+export function automationOpenTasksAsked(db: DatabaseSync, read: RunScope): Map<string, string[]> {
+  const rows = db.prepare(`SELECT t.external_id AS task,json_extract(q.author,'$.automationId') AS automation
+    FROM tasks t JOIN requests q ON q.id=(SELECT own.id FROM requests own WHERE own.task_id=t.external_id AND own.purpose<>'return_continuation'
+      ORDER BY own.submitted_at DESC,own.id DESC LIMIT 1)
+    WHERE t.lifecycle='active' AND t.kind<>'project' AND t.base_state NOT IN ('done','stopped') AND json_extract(q.author,'$.kind')='automation' AND ${read.owned('t')}
+    ORDER BY t.number`).all(read.params);
+  const asked = new Map<string, string[]>();
+  for (const row of rows) asked.set(String(row.automation), [...asked.get(String(row.automation)) ?? [], String(row.task)]);
+  return asked;
 }
 
 /** For each of the tasks, the automation that made it, or else the nearest task above it that one made. */

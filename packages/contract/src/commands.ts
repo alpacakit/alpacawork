@@ -55,7 +55,7 @@ import {
   automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
+  automationProgramRunsViewSchema, automationRunResultsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -348,6 +348,7 @@ const automationEventFile = {
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
+const automationTimezone = text('timezone', 'IANA timezone the days are cut in (default: the saved one)');
 const automationReason = text('reason', 'Why this setting is changed (required for AI and program callers)');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
   text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
@@ -677,17 +678,21 @@ const definitions = {
     { output: automationProgramViewResultSchema }),
   'automation/list': command('read', 'List automations, optionally in one project', automationListInput, [automationUnder, { ...text('cursor', 'Automation list checkpoint'), apiOnly: true }],
     { output: automationProgramListResultSchema }),
-  'automation/calendar': command('read', 'Read scheduled times and completed runs in a calendar range', automationProgramInputs.calendar,
-    [automationUnder, text('start', 'Inclusive UTC timestamp'), text('end', 'Exclusive UTC timestamp')], { output: automationCalendarSchema }),
+  'automation/calendar': command('read', 'Read scheduled times and what the runs came to, for up to 8 days', automationProgramInputs.calendar,
+    [automationUnder, automationId, text('start', 'Inclusive UTC timestamp'), text('end', 'Exclusive UTC timestamp'), automationTimezone], { output: automationCalendarSchema }),
   'automation/versions': command('read', 'Read the saved versions', automationTargetInput, [automationId],
     { output: automationVersionsResultSchema }),
   'automation/run/list': command('read', 'Read runs newest first, optionally by project, automation or task', automationProgramInputs.runs,
-    [automationId, taskId, automationUnder, { ...text('ids', 'Comma-separated automation IDs'), apiOnly: true },
-      { ...text('taskTree', 'Runs started by, or that made or asked, this task or a task below it'), apiOnly: true },
+    [automationId, taskId, automationUnder, { ...text('taskTree', 'Runs started by, or that made or asked, this task or a task below it'), apiOnly: true },
       { ...number('latest', 'The latest runs that were not skipped, up to this many, and the order the automations last ran in, instead of a page'), apiOnly: true },
       number('limit', 'Maximum runs (default 50, maximum 200)'), number('before', 'Run numbers below this number in one automation'),
       text('cursor', 'Cursor from the previous page')],
     { output: automationProgramRunsViewSchema }),
+  'automation/run/results': command('read', 'Read what the runs came to, day by day', automationProgramInputs.results,
+    [automationId, automationUnder, text('taskTree', 'Runs started by, or that made or asked, this task or a task below it'),
+      text('ids', 'Comma-separated automation IDs'), automationTimezone, text('show', 'all, result or failed'), number('days', 'Days with runs to read (default 7)'),
+      text('cursor', 'Cursor from the previous page'),
+      number('run', 'Read only the row that holds this run of the automation')], { output: automationRunResultsViewSchema, cli: false }),
   'automation/run/get': command('read', 'Read an automation run and its retained reference data', automationRunInput,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
   'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',

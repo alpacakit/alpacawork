@@ -13,7 +13,7 @@ const allActors = [...actors.request, ...actors.run] as const;
 export const states = ["todo", "doing", "waiting", "held", "done", "stopped"] as const;
 export const conditions = ["with", "without"] as const;
 export const actions = ["tasks", "ai", "send", "local", "report"] as const;
-export const results = ["ran", "failed", "tasks", "all"] as const;
+export const results = ["result", "failed"] as const;
 export const hooks = ["http", "cli"] as const;
 export type AutomationsPlace = {
   tab: AutomationsPane;
@@ -34,9 +34,9 @@ const choice = <T extends string>(values: readonly T[], value: string | null) =>
 
 /** Keep only refinements belonging to the selected trigger. */
 export function automationPlace(place: AutomationsPlace): AutomationsPlace {
-  const trigger = place.tab === "calendar" ? "schedule" : place.trigger;
+  const { trigger } = place;
   return { tab: place.tab, trigger, condition: place.condition, action: place.action,
-    result: place.result === "ran" ? undefined : place.result,
+    result: place.result,
     from: trigger === "task" ? place.from : undefined, to: trigger === "task" ? place.to : undefined,
     by: trigger === "request" || trigger === "run" ? choice<typeof allActors[number]>(actors[trigger], place.by ?? null) : undefined,
     hook: trigger === "signal" ? place.hook : undefined };
@@ -67,33 +67,48 @@ export function automationsValues(place: AutomationsPlace | null): [typeof AUTOM
   return values;
 }
 
-/** Each tab is a step. Changing the trigger from the calendar falls back to the list as part of that filter edit. */
+/** Each tab is a step; a filter is not. */
 export function automationsMoved(before: AutomationsPlace | null, after: AutomationsPlace | null): boolean {
   if (!before || !after) return before !== after;
-  if (before.tab === after.tab) return false;
-  return before.tab !== "calendar" || after.tab !== "list" || after.trigger === "schedule";
+  return before.tab !== after.tab;
 }
 
-/** What of the automation open is shown: what it does (`about`), its runs (`log`), its program (`code`), the files it keeps (`files`), the changes behind it (`changes`). */
-export type AutomationPane = "about" | "log" | "code" | "files" | "changes";
-/** The automation open in the reader's window (`automation=A12`, its pane as `automationTab`), on any face. */
-export type OpenAutomation = { id: string; pane: AutomationPane };
+/** What of the automation open is shown: what its runs came to (`log`), what it does (`about`), the changes behind it (`changes`), its program (`code`), the files it keeps (`files`). */
+export const panes = ["log", "about", "changes", "code", "files"] as const;
+export type AutomationPane = typeof panes[number];
+/**
+ * What of an automation is shown. Over its results (`log`) stand the runs that share the row of run `runs`, by their
+ * times, and over them one run (`run`). The changes (`changes`) are those of every run, or of `run`.
+ */
+export type AutomationView = { pane: AutomationPane; runs?: number; run?: number };
+/** The automation open in the reader's window (`automation=A12` and its view), on any face. */
+export type OpenAutomation = { id: string } & AutomationView;
+export const automationResults: AutomationView = { pane: "log" };
+/** Where a result opens: the one run it stands for, or its runs by their times. */
+export const runsView = (newest: number, count: number): AutomationView => count > 1 ? { pane: "log", runs: newest } : { pane: "log", run: newest };
+/** What stands under the page on top: the runs under one run, the results under the runs. */
+export const underPage = ({ pane, runs, run }: AutomationView): AutomationView => run !== undefined && runs !== undefined ? { pane, runs } : { pane };
+export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run;
 
-export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab"] as const;
+export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun"] as const;
 /** The automation the URL opens, or null. */
 export function readOpenAutomation(url: Values): OpenAutomation | null {
   const id = url.get("automation");
   if (id === null || !automationIdSchema.safeParse(id).success) return null;
-  const tab = url.get("automationTab");
-  return { id, pane: tab === "log" || tab === "code" || tab === "files" || tab === "changes" ? tab : "about" };
+  const pane = choice(panes, url.get("automationTab")) ?? "log";
+  if (pane !== "log" && pane !== "changes") return { id, pane };
+  const runs = pane === "log" ? runNumber(url.get("automationRuns")) : undefined, run = runNumber(url.get("automationRun"));
+  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run } };
 }
-/** The run a notification's URL opens in the automation's history, read once as the window opens. */
-export const OPENED_RUN_KEY = "automationRun";
-export function readOpenedRun(url: Values): number | undefined {
-  const run = Number(url.get(OPENED_RUN_KEY));
-  return Number.isSafeInteger(run) && run > 0 ? run : undefined;
+function runNumber(value: string | null): number | undefined {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined;
 }
 export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_AUTOMATION_KEYS[number], string][] {
   if (!open) return [];
-  return open.pane === "about" ? [["automation", open.id]] : [["automation", open.id], ["automationTab", open.pane]];
+  const values: ReturnType<typeof openAutomationValues> = [["automation", open.id]];
+  if (open.pane !== "log") values.push(["automationTab", open.pane]);
+  if (open.runs !== undefined) values.push(["automationRuns", String(open.runs)]);
+  if (open.run !== undefined) values.push(["automationRun", String(open.run)]);
+  return values;
 }

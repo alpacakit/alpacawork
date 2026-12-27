@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationInputResultSchema } from "@alpacawork/contract/automation";
@@ -12,7 +12,7 @@ import type { Task } from "@/data/types";
 import { useClockValue } from "@/state/clock";
 import { useViewStore } from "@/state/view-store";
 import { formatNoticeTime } from "@/domain/time";
-import { inProject, startsOnTasks } from "@/domain/automations";
+import { inProject } from "@/domain/automations";
 import { automationAttention } from "./attention";
 import { automationRuntimeModule } from "./runtime-lazy";
 import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
@@ -58,32 +58,6 @@ export function useCachedAutomationList() {
       (answer, mod) => mod.toList(answer),
       signal,
     ),
-  });
-}
-
-const taskAutomationRunsOptions = (root: string, taskId: string, version: string) => queryOptions<Run[]>({
-  queryKey: ["automation-task-runs", root, taskId, version],
-  staleTime: Infinity,
-  queryFn: ({ signal }) => fetchAutomation(
-    `${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId)}&limit=10`,
-    mod => mod.automationProgramRunsViewSchema,
-    (answer, mod) => answer.runs.map(run => mod.toRunSummary(run.automationId, run)),
-    signal,
-  ),
-});
-
-/** Only an automation started by a task's events has runs on a task. */
-const anyStartsOnTasks = (list: AutomationList | undefined) =>
-  !!list?.automations.some(item => startsOnTasks((item.live ?? item.latest).when));
-
-/** Live automation runs that were triggered by events on `taskId`, newest first (skipped unless task-event automations exist). */
-export function useTaskAutomationRuns(taskId: string | null) {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const asked = anyStartsOnTasks(useCachedAutomationList().data);
-  return useQuery({
-    ...taskAutomationRunsOptions(root, taskId ?? "", version),
-    enabled: !!root && !!taskId && asked,
-    placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
   });
 }
 

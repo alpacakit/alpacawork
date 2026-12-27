@@ -8,11 +8,12 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `changes:<Task ID>[?group=<number>&chSeq=<number>]`: the change history beside a task, or one group of it, on the change
  *   that is open.
  * - `automations:<Task ID>`: the automations beside a task.
+ * - `automation-calendar:<Task ID>`: the automations' calendar beside a task.
  * - `check-catalog:<Task or Project ID>[/<K#>][?path=<folder>&scope=global|project]`: the registered checks available to the named scope.
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `deliverable-html:<D#>@<ver>?part=<label>`: one version’s interactive HTML part.
  * - `deliverable-diff:<D#>@<ver>?kind=pr|commit&part=<label>`: one version’s Git diff.
- * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
+ * - `automation:<A#>[/runs/<run>][/<run>]`: one automation run, the runs that share a row with `runs`, or both; an automation's overview when none is named.
  * - `change-list[?<filters>]`: the change history, narrowed as the filters say (`change-history/place.ts` reads them).
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
@@ -35,12 +36,13 @@ export type ChecklistViewerTarget = {
 export type AutomationViewerTarget = {
   kind: "automation";
   automationId: string;
-  runNumber?: number;
+  runs?: number;
+  run?: number;
 };
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
 export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
-export type AppContentKind = "changes" | "automations";
+export type AppContentKind = "changes" | "automations" | "automation-calendar";
 export type AppContentViewerTarget = { kind: AppContentKind; task: string; group?: number; seq?: number };
 type ChangeListViewerTarget = { kind: "change-list"; query: string };
 export type ViewerTarget = ChangeListViewerTarget | AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
@@ -50,10 +52,11 @@ const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')
 export function viewerTarget(value: string): ViewerTarget | null {
   const changes = /^change-list(?:\?(\S*))?$/.exec(value);
   if (changes) return { kind: "change-list", query: changes[1] ?? "" };
-  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/([1-9]\d*))?$/.exec(value);
+  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/runs\/([1-9]\d*))?(?:\/([1-9]\d*))?$/.exec(value);
   if (automation) {
     const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
-    if (automation[2]) target.runNumber = Number(automation[2]);
+    if (automation[2]) target.runs = Number(automation[2]);
+    if (automation[3]) target.run = Number(automation[3]);
     return target;
   }
   const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
@@ -110,7 +113,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
     const group = number("group"), seq = number("chSeq");
     return params.has("group") && !group ? null : { kind: "changes", task: history[1]!, ...(group && { group }), ...(seq && { seq }) };
   }
-  const app = /^(changes|automations):(T\d+)$/.exec(value);
+  const app = /^(changes|automations|automation-calendar):(T\d+)$/.exec(value);
   if (app) return { kind: app[1] as AppContentKind, task: app[2]! };
   const at = filePattern.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
@@ -121,8 +124,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
 
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
 
-export function automationRunAddress(automationId: string, runNumber?: number): string {
-  return runNumber === undefined ? `automation:${automationId}` : `automation:${automationId}/${runNumber}`;
+export function automationRunAddress(automationId: string, { runs, run }: { runs?: number; run?: number } = {}): string {
+  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}`;
 }
 
 export function checklistAddress(task: string, item?: string, seq?: number): string {
@@ -136,6 +139,7 @@ export function turnsAddress(task: string, turnKey?: string): string {
 }
 
 export const automationsAddress = (task: string): string => `automations:${task}`;
+export const automationCalendarAddress = (task: string): string => `automation-calendar:${task}`;
 
 /** The change history beside a task, or one group of it, on the change that is open. */
 export function changesAddress(task: string, { group, seq }: { group?: number; seq?: number } = {}): string {
