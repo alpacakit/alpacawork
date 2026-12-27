@@ -156,6 +156,6 @@ test('send response lost (after persistence): same immutable request, one messag
     await expect.poll(async () => (await conversation(page, runtime)).turns.length).toBe(1);
     releaseAI();
     await expect.poll(async () => (await conversation(page, runtime)).turns[0].status, { timeout: 30_000 }).toBe('succeeded');
-    await expect(shown(page)).toHaveText(ids[1]!); await expect(page.locator('[data-flying-card]')).toHaveCount(0);
+    await expect(shown(page)).toHaveText(ids[1]!); await expect(page.locator('[data-stamp]')).toHaveCount(0);
   } finally { holdReads = false; releaseAI(); }
 });

@@ -55,14 +55,14 @@ async function answered(runtime: Runtime, task: string) {
 const reader = (page: Page) => page.locator("aside[data-reader-mode]");
 const shown = (page: Page) => reader(page).locator("header [data-reader-task-id]");
 const autoSwipe = (page: Page) => page.locator("[data-auto-swipe]:visible");
-/** Counts every stamped copy the page ever shows, so a case can say none was made. */
+/** Counts every stamp the page ever shows on a leaving card, so a case can say none was made. */
 async function countFlights(page: Page) {
   await page.addInitScript(() => {
     const seen = { flights: 0 };
     (window as unknown as { seen: typeof seen }).seen = seen;
     new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes)
-      // The copy goes on the page inside shells of the card's ancestors.
-      if (node instanceof Element && (node.matches("[data-flying-card]") || node.querySelector("[data-flying-card]"))) seen.flights++; }).observe(document, { childList: true, subtree: true });
+      // Its own layer, not the shells around it that arrive with it.
+      if (node instanceof Element && node.querySelector(":scope > [data-stamp]")) seen.flights++; }).observe(document, { childList: true, subtree: true });
   });
 }
 const flights = (page: Page) => page.evaluate(() => (window as unknown as { seen: { flights: number } }).seen.flights);

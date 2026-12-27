@@ -19,14 +19,16 @@
    Stamp    the answered card giving way to the next, one rhythm for every way of answering and one thing to look at at a
            time: the stamp comes in the middle of the card, large, over the card out of focus (its colors and
            shapes stay, its words are not read): its disc lands over --motion-stamp 220ms ease-pop while its glyph is
-           drawn, and it rests for base. Then it goes over --motion-fling 160ms and the card over base, the next one's
-           words coming in as they go, and half a fling later that card rises from behind (from 0.93 of its size and
-           14px lower) over --motion-rise 600ms ease-rise, a spring damped not to overshoot. Nothing goes across the panes beside it. Reduced motion: the stamp fades in whole over
+           drawn, and it rests for base. Then it goes over --motion-fling 160ms and the card over base, and fast after they
+           set off, with nothing else left to look at, the next one rises from behind (from 0.88 of its size and 40px
+           lower) over --motion-rise 600ms ease-rise, a spring damped not to overshoot: seen in full from fast on, so it is
+           read as another card coming and not as the same one clearing. Nothing goes across the panes beside it. Reduced motion: the stamp fades in whole over
            the card, is held for --motion-read, and fades with it. Until the next card can be seen, nothing answers it.
            Under a finger the ring closes and the glyph is drawn with the way to the line, whole exactly there, always in the
-           middle of the screen; whole, it fills. Let go, the card goes on off the screen the way it was carried over fling (with
-           panes beside it, or with reduced motion, it fades where it is); the stamp stays, now over the next card out
-           of focus, draws what was left, rests for fast and goes, and that card comes into focus as it rises.
+           middle of the screen; whole, it fills. Let go, it draws what was left and rests for fast.
+           A card that spans the screen goes off it, on the way a finger carried it over fling, or pressed, from rest over slow
+           ease-in-out (Hold to the left, the others to the right); the stamp stays, now over the stand-in for the next card,
+           which rises from there. With panes beside it, or with reduced motion, the card fades where it is.
    Swipe    a card follows the finger as it is. Let go without answering, it springs back from where it is at the
            finger's speed, as a spring of 30 rad/s damped 0.8 (lib/motion.ts settle): it eases in and out, goes a
            px or two past its place and settles in about 0.25s; a finger that catches it on the way carries it from there.
@@ -114,7 +116,7 @@
            seconds the bars go one place left over sweep, ease-out; one whose output grew springs up over slow ×1.6,
            ease-pop, and a past one is lit meanwhile, fading back within tint ×0.7, ease-unfold. Reduced motion: they are simply what they are
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
-   Every question answered: once the stamp has gone and the card saying so shows from under its cover, a ring of one
+   Every question answered: once the stamp has gone and the card saying so can be seen, rising as any next card does, a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base and it settles with
    ease-pop over slow. The words and Close stand there from the start.
    Reduced motion: nothing travels (shifts are 0, moves between places are skipped), transitions are off,
