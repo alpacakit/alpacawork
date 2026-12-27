@@ -10,11 +10,11 @@ import { PathHint } from "./PathHint";
 
 /**
  * What this server read of its environment file as it started: where the file is, whether it was read and which lines
- * set nothing. It changes only when the server restarts, so each opening of Settings reads it again.
+ * set nothing. It changes only when the server restarts, so the first visit to AI or General reads it for both tabs.
  */
-export function useEnvironmentFile() {
+export function useEnvironmentFile(enabled: boolean) {
   const root = useWorkspaceInfo((info) => info.root);
-  return useQuery({ queryKey: ["environment-file", root] as const, refetchOnMount: "always",
+  return useQuery({ enabled, queryKey: ["environment-file", root] as const, refetchOnMount: "always",
     queryFn: ({ signal }) => api.request("environment-file", environmentFileSchema, signal) });
 }
 
@@ -37,9 +37,9 @@ export function EnvironmentFileProblems({ file }: { file: EnvironmentFile | unde
 }
 
 /** Where the file is and what it did, a row of Server settings: looked up, not set here. */
-export function EnvironmentFileLine() {
+export function EnvironmentFileLine({ read }: { read: ReturnType<typeof useEnvironmentFile> }) {
   const { t } = useTranslation("panels");
-  const read = useEnvironmentFile(), failure = useReadFailure(read);
+  const failure = useReadFailure(read);
   const file = read.data;
   if (!file) return failure.failed
     ? <SettingReadFailure what={t("environmentFile.loadError")} error={failure.error} retry={failure.retry} /> : null;

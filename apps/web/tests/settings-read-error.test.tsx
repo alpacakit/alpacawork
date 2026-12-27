@@ -1,6 +1,6 @@
 import { useDialogStore } from "../src/state/dialog-store";
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { cleanup, render, within } from "@testing-library/react";
+import { act, cleanup, render, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { ServerSettings } from "@alpacawork/contract";
 import { SettingsDialog as SettingsBody } from "./settings-fixture";
@@ -25,5 +25,6 @@ test("a settings read error shows a way to load the repaired file", () => {
   // The folder comes from the workspace, not config.yaml, so it is still shown: it says which file to fix.
   expect(ai.getByText("/fixture")).toBeTruthy();
   // General's Advanced options, which show the same draft, say the same in its place.
+  act(() => useDialogStore.getState().showSettingsTab("general"));
   expect(within(document.getElementById("server-advanced")!).getByText(/Cannot read config.yaml/)).toBeTruthy();
 });

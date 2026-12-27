@@ -54,6 +54,12 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   useEffect(() => { if (tab !== requestedTab) setTab(tab); }, [tab, requestedTab, setTab]);
   // The page on screen: the one before stays, its head and its save row with it, until the picked one is read (OpenedPlace).
   const [shown, setShown] = useState(tab);
+  // Keep the shared draft's fields mounted after their first visit, including while a save moves focus between tabs.
+  const [visited, setVisited] = useState(() => new Set([tab]));
+  const showPage = () => {
+    setShown(tab);
+    if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
+  };
   const snippetEditing = useSnippetEditing();
   // What each tab is for, said at its head. A snippet's page is its own: the list's head steps aside for it.
   const writingSnippet = shown === "snippets" && snippetEditing;
@@ -86,6 +92,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
 
   // Kept as they are while the tab and the page on screen change, so going on to a page draws it once.
   const pages = useMemo<Partial<Record<SettingsTab, ReactNode>>>(() => ({
+    ai: <AiSettingsTab />,
     models: <ModelSettings actions={modelActions} focus={focusStack} request={request} />,
     snippets: <SnippetsTab actions={snippetActions} />,
     checks: <ChecksSettingsTab />,
@@ -102,21 +109,18 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <VersionLine />
     </GeneralSettingsTab>,
   }), [modelActions, focusStack, request, snippetActions, focus, policyActions]);
+  const draftTabs = Array.from(visited).filter(showsServerDraft);
   const panels = <>
-      {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either; it
-          shows that tab first. */}
-      <TabsContent value="ai" forceMount hidden={shown !== "ai"}>
-        <AiSettingsTab shown={shown === "ai"} />
-      </TabsContent>
-      <TabsContent value="general" forceMount hidden={shown !== "general"}>
-        {pages.general}
-      </TabsContent>
-      <OpenedPlace id={tab} within="settings" onShown={() => setShown(tab)}>
+      {draftTabs.map(value =>
+        <TabsContent key={value} value={value} forceMount hidden={shown !== value}>{pages[value]}</TabsContent>)}
+      <OpenedPlace id={tab} within="settings" onShown={showPage}>
         {!showsServerDraft(tab) && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
       </OpenedPlace>
   </>;
 
-  return <ServerDraftProvider show={setTab}>
+  const readDraft = draftTabs.length > 0;
+  const readConfig = readDraft || tab === "models" || visited.has("models");
+  return <ServerDraftProvider show={setTab} readDraft={readDraft} readConfig={readConfig}>
     <Tabs value={tab} activationMode="manual" className="min-h-0 flex-1"
       onValueChange={value => {
         const destination = value as SettingsTab;

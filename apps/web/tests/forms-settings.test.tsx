@@ -1,3 +1,4 @@
+import { scopedAnswer } from "./scoped-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
@@ -63,7 +64,8 @@ function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unk
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     // Settings read the update status; it is no save.
     if (String(url).includes("/api/update/status")) return answer({ kind: "unmanaged" });
-    if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", digest: null });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(null));
+    if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", id: null, digest: null });
     if (String(url).includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
     if (String(url).includes("/api/commands/model/rules/set")) return (next(roots) ?? refusal(409)).clone();
     if (!String(url).includes("/api/commands/config/set")) throw new Error(`Unexpected settings request: ${String(url)}`);
@@ -89,16 +91,20 @@ const savable = () => screen.queryByRole<HTMLButtonElement>("button", { name: /^
 
 const configKey = resources.serverSettings("/fixture").queryKey;
 const serverWorkspace = () => screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
-const renderServer = (data = serverWorkspace()) => {
-  useDialogStore.getState().open("settings", { tab: "ai" });
+const renderServer = (data = serverWorkspace(), tab: "general" | "ai" = "ai") => {
+  useDialogStore.getState().open("settings", { tab });
   return render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
 };
 
 /** The screen after its read replaces the workspace fixture's cached defaults. */
-const openServer = async () => {
-  const view = renderServer();
+const openServer = async (tab: "general" | "ai" = "ai") => {
+  const view = renderServer(undefined, tab);
   await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
-  await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
+  if (tab === "general") {
+    openAdvanced();
+    return view;
+  }
+  await waitFor(() => expect(document.getElementById("server-agents")).toBeTruthy());
   // The agents' cards open closed; the tests edit claude's values where there is a claude.
   const expand = screen.queryByRole("button", { name: "Expand claude" });
   if (expand) fireEvent.click(expand);
@@ -156,7 +162,8 @@ test.each([
   };
   queryClient.setQueryData(configKey, settings(OPEN));
   const fetcher = serverFetch([refusal(409)], [pending]);
-  renderServer();
+  renderServer(undefined, "general");
+  openAdvanced();
   expect(savable()).toBe(false);
   expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
   parallel().focus();
@@ -178,7 +185,6 @@ test.each([
 test("a server save sends edited agent values with comments and limits, and the next save uses the returned hash", async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1)), answer(serverSettings(SAVED_2))]);
   await openServer();
-  expect(limitsOpen()).toBe(false);
   expect(agentsField().value).toBe("opus, sonnet");
   expect(savable()).toBe(false);
   fireEvent.change(agentsField(), { target: { value: 'temporary-model' } });
@@ -186,8 +192,15 @@ test("a server save sends edited agent values with comments and limits, and the 
   expect(agentsField().value).toBe('opus, sonnet');
   expect(savable()).toBe(false);
   const typed = "opus, sonnet, new-model";
+  showTab("General");
+  expect(limitsOpen()).toBe(false);
+  openAdvanced();
   fireEvent.change(parallel(), { target: { value: "4" } });
+  showTab("AI");
   fireEvent.change(agentsField(), { target: { value: typed } });
+  act(() => useDialogStore.getState().close());
+  const confirmation = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Keep editing" }));
   fireEvent.click(save());
   await waitFor(() => expect(document.querySelector("[data-settings-foot] [role=status]")?.textContent).toBe("Saved"));
   const first = saveBody(fetcher);
@@ -197,6 +210,7 @@ test("a server save sends edited agent values with comments and limits, and the 
   expect(parse(first.config)).toMatchObject({ limits: { parallel: 4 } });
   expect(parse(first.config).agents).toBeUndefined();
   expect(updateCalls(fetcher)).toHaveLength(0);
+  showTab("General");
   fireEvent.change(parallel(), { target: { value: "5" } });
   await waitFor(() => expect(savable()).toBe(true));
   fireEvent.click(save());
@@ -249,8 +263,9 @@ test("an agent value refused on a save from General, before the AI tab was ever 
 
 test("a broken YAML read and a limit below its minimum block saving without dropping the source", async () => {
   const fetcher = serverFetch([answer(serverSettings())], [{ ...serverSettings(), agentsText: 'agents:\n  codex: *missing\n' }]);
-  await openServer();
+  await openServer("general");
   fireEvent.change(parallel(), { target: { value: '0' } });
+  showTab("AI");
   fireEvent.click(save());
   expect(await screen.findByText('Use a whole number of at least 1')).toBeTruthy();
   expect(screen.getByText('Cannot read agents in config.yaml. Fix the file, then choose "Load the latest".')).toBeTruthy();
@@ -260,8 +275,9 @@ test("a broken YAML read and a limit below its minimum block saving without drop
 test("a server 409 keeps the draft blocked until loading the latest succeeds", async () => {
   const reads = [answer(serverSettings()), new TypeError("No answer")];
   const fetcher = serverFetch([refusal(409), answer(serverSettings(SAVED_1))], reads);
-  await openServer();
+  await openServer("general");
   fireEvent.change(parallel(), { target: { value: "3" } });
+  showTab("AI");
   fireEvent.click(save());
   await shown().findByText(/Another change conflicts with this one/);
   expect(savable()).toBe(false);
@@ -309,7 +325,7 @@ test("loading server settings again leaves changes typed while the read was pend
 
 test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keeps its draft and offers a check before another save", async (status) => {
   const fetcher = serverFetch([status ? refusal(status) : new TypeError("No answer")]);
-  await openServer();
+  await openServer("general");
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   await shown().findByRole("button", { name: "Check save result" });
@@ -325,7 +341,7 @@ test("a failed initial read can be retried while a prior save still needs confir
   const reads = [answer(serverSettings())];
   const checkAnswer = deferred();
   const fetcher = serverFetch([refusal(503), checkAnswer.promise], reads);
-  const { unmount } = await openServer();
+  const { unmount } = await openServer("general");
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   await shown().findByRole("button", { name: "Check save result" });
@@ -364,7 +380,7 @@ test("a failed initial read can be retried while a prior save still needs confir
 
 test("other server refusals appear in the form and can resend", async () => {
   const fetcher = serverFetch([refusal(400), answer(serverSettings(SAVED_1))]);
-  await openServer();
+  await openServer("general");
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   await shown().findByText("Check the input.");
@@ -378,12 +394,14 @@ test("other server refusals appear in the form and can resend", async () => {
 
 test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
   const fetcher = serverFetch([answer({ ...serverSettings(SAVED_1), limits: { ...DEFAULT_LIMITS, attachment_mib: 80 } })]);
-  await openServer();
+  await openServer("general");
   const field = document.getElementById('limit-attachment_mib') as HTMLInputElement;
   expect(field.value).toBe('50');
   // Saved from the AI tab, the refused limit is shown where it stands: General, its fold open, the field focused.
-  fireEvent.click(screen.getByRole('tab', { name: 'AI' }));
-  fireEvent.change(field, { target: { value: '501' } }); fireEvent.click(save());
+  fireEvent.change(field, { target: { value: '501' } });
+  fireEvent.click(limitsFold());
+  showTab('AI');
+  fireEvent.click(save());
   await screen.findByText('Use a whole number from 1 to 500');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
   expect(limitsOpen()).toBe(true);
@@ -426,7 +444,7 @@ test('while a save is out, departure waits for the answer and the next save send
 
 test('loading latest after a lost server save preserves an actual restore refusal and the typed draft, then permits a distinct new save', async () => {
   const fetcher = serverFetch([refusal(503), problemResponse('restore_changed'), answer(serverSettings(SAVED_1))]);
-  await openServer();
+  await openServer("general");
   fireEvent.change(parallel(), { target: { value: '3' } }); fireEvent.click(save());
   const key = intentKey('/fixture', 'server-settings', null);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
@@ -449,7 +467,7 @@ test('loading latest after a lost server save preserves an actual restore refusa
 
 test('a server form check refused by storage keeps its input and original attempt and removes the unavailable check', async () => {
   const fetcher = serverFetch([refusal(503)]);
-  await openServer(); fireEvent.change(parallel(), { target: { value: '3' } }); fireEvent.click(save());
+  await openServer("general"); fireEvent.change(parallel(), { target: { value: '3' } }); fireEvent.click(save());
   const key = intentKey('/fixture', 'server-settings', null);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
   const original = useWriteIntentStore.getState().entries[key]!;

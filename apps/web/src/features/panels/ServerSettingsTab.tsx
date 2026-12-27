@@ -89,7 +89,7 @@ type ServerDraftContextValue = {
   advancedOpen: boolean;
   setAdvancedOpen: (open: boolean) => void;
   commandTimeoutUnavailable: boolean;
-  environmentFile: ReturnType<typeof useEnvironmentFile>["data"];
+  environmentFile: ReturnType<typeof useEnvironmentFile>;
   /** Serve's command refusal, shown by the card that owns the field until the draft changes. */
   agentRefusals: AgentDraftIssue[];
   clearAgentRefusals: () => void;
@@ -101,11 +101,12 @@ const useServerDraft = () => {
   return state;
 };
 
-export function ServerDraftProvider({ show, children }: {
+export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
+  readDraft: boolean; readConfig: boolean;
   show: (tab: ServerDraftTab) => void; children: ReactNode;
 }) {
   const { t } = useTranslation("panels");
-  const server = useServerSettings(true);
+  const server = useServerSettings(true, readConfig);
   const loaded = readableSettings(server.data) ? server.data : undefined;
   const [baseline, setBaseline] = useState<ServerSettings | undefined>(() => loaded);
   const hash = baseline?.hash ?? null;
@@ -113,7 +114,7 @@ export function ServerDraftProvider({ show, children }: {
   /** Serve's command refusal, kept until the draft changes or a save succeeds. */
   const [agentRefusals, setAgentRefusals] = useState<AgentDraftIssue[]>([]);
   const clearAgentRefusals = useCallback(() => setAgentRefusals([]), []);
-  const environmentFile = useEnvironmentFile().data;
+  const environmentFile = useEnvironmentFile(readDraft);
   const root = useWorkspaceInfo(info => info.root);
   const writeDisabled = useWriteDisabled();
   /** Advanced options start folded; a save their limits refuse opens them. */
@@ -275,19 +276,18 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
 /**
  * Agent profiles and their executable settings.
  */
-export function AiSettingsTab({ shown }: { shown: boolean }) {
-  const { ready, readFailure, actions, environmentFile } = useServerDraft();
+export function AiSettingsTab() {
+  const { ready, readFailure, actions, environmentFile: { data: environmentFile }, form } = useServerDraft();
   // Read beside the form, not as part of it: it waits on each agent's own checks.
   const status = useAgentStatus();
-  // The read starts as settings open; the cards are built once the tab has been shown, so opening on another tab does
-  // not pay for them. They then stay, for a refused save to take the eye into.
-  const [seen, setSeen] = useState(shown);
-  if (shown && !seen) setSeen(true);
-  if (!seen) return null;
+  // A refused save from General needs its field immediately, even on the first visit during inspection.
+  const { errors } = useFormState({ control: form.control, name: "agents" });
+  const [editing, setEditing] = useState(false);
+  if (errors.agents && !editing) setEditing(true);
   if (!ready && readFailure) return <>{readFailure}<SettingList className="mt-4"><WorkspaceFolderLine /></SettingList></>;
   // The agents found on this PC and what is wrong with each take their places in the list, so it is first drawn once the
   // first check has ended; a later check shows the last answer meanwhile.
-  if (!ready || status.isLoading) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
+  if (!ready || (status.isLoading && !editing)) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
   return <>
     {readFailure}
     <EnvironmentFileProblems file={environmentFile} />
@@ -406,5 +406,6 @@ function ServerYamlExample() {
 
 /** The rows of this server's folder and environment file: looked up, not set. */
 export function ServerFolderLines() {
-  return <><WorkspaceFolderLine /><EnvironmentFileLine /></>;
+  const { environmentFile } = useServerDraft();
+  return <><WorkspaceFolderLine /><EnvironmentFileLine read={environmentFile} /></>;
 }
