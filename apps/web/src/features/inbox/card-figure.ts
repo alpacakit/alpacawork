@@ -76,11 +76,9 @@ export function unreadFigure(unread: number, more = false, before = false): Figu
   return { value: n, tone: "unread", says: [{ of: "unread", n }, ...before ? [{ of: "unreadBefore" as const }] : []] };
 }
 
-/** A work time in one unit, short enough for the strip in every language: minutes up to an hour, then hours. Its button's name says it in words. */
-export function shortWorkTime(ms: number, locale: string, t: TFunction<"tree">): string {
+/** A work time in one short unit, to fit the strip in every language: minutes up to an hour, then hours. Its button's name says it in words. */
+export function shortWorkTime(ms: number, locale: string, t: TFunction<"ui">): string {
   const minutes = Math.max(1, Math.floor(ms / 60_000)), hours = minutes / 60;
   const format = new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: hours < 10 ? 1 : 0, roundingMode: "floor" } as Intl.NumberFormatOptions);
-  const [unit, count] = minutes < 60 ? ["minutes", minutes] as const : ["hours", hours] as const;
-  // The plural goes by the number itself; what is shown is how the language writes it.
-  return t(`status.length.${unit}`, { count, replace: { count: format.format(count) } });
+  return minutes < 60 ? t("inbox.strip.minutes", { n: format.format(minutes) }) : t("inbox.strip.hours", { n: format.format(hours) });
 }

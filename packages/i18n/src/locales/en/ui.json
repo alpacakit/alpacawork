@@ -619,7 +619,9 @@
       "running": "Running {{n}}",
       "unread": "Unread {{n}}",
       "unreadBefore": "Unread from earlier days",
-      "fresh": "New {{n}}"
+      "fresh": "New {{n}}",
+      "hours": "{{n}}h",
+      "minutes": "{{n}}m"
     }
   },
   "betaNote": "On trial: what it does and how it is used may change."
