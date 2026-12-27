@@ -1162,6 +1162,20 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/coordinator/changes.ts",
+    "sql": "INSERT INTO coordinator_changes(request_id,history_seq) VALUES (?,?)",
+    "table": "coordinator_changes",
+    "line": 10,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/coordinator/changes.ts",
+    "sql": "INSERT INTO coordinator_changes(request_id,op_id,area,project) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+    "table": "coordinator_changes",
+    "line": 16,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/coordinator/conversation.ts",
     "sql": "INSERT INTO coordinator_conversations(id, started_at) VALUES (?, ?)",
     "table": "coordinator_conversations",

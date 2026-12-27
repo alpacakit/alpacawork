@@ -10,6 +10,7 @@ import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
 import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
+import { messageChanges } from './changes.js';
 import { automationMessageChanges } from '../automations/bundle-store.js';
 
 type Screen = { source: string; conversation: string; runId?: string };
@@ -79,6 +80,7 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
   if (!requestIds.length) return results;
   for (const [request, changes] of automationMessageChanges(db, requestIds)) results.get(request)!.automations.push(...changes);
   const ids = JSON.stringify(requestIds);
+  for (const [request, changes] of messageChanges(db, ids)) results.get(request)!.changes = changes;
   // The two disjoint Task record forms both use their author's message index. A cross-table coalesce scans all history.
   // What the Task was told comes with the record: a Request's body, an answer's words (log_texts); none for the rest.
   const records = db.prepare(`SELECT id,request_id,task,words FROM (
