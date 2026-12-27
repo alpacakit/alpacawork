@@ -78,12 +78,14 @@ export function databaseEstimateExamples(root: string, db: DatabaseSync, conditi
   const seen = new Set<string>(), examples: EstimateExample[] = [];
   let cutoff: number | null = null;
   try {
-    const candidates = db.prepare(`SELECT t.external_id,l.at,julianday(l.at) AS sort_at FROM task_log l INDEXED BY task_log_handoffs
+    const candidates = db.prepare(`SELECT t.external_id,l.task_id,l.at,julianday(l.at) AS sort_at FROM task_log l INDEXED BY task_log_handoffs
       CROSS JOIN tasks t ON t.id=l.task_id
       WHERE json_extract(l.entry,'$.toState') IN ('done','waiting')
       ${project === undefined ? '' : 'AND t.project_task_id=(SELECT id FROM tasks WHERE external_id=?)'} ORDER BY julianday(l.at) DESC`);
-    const taskLaunches = db.prepare(`SELECT DISTINCT json_extract(record,'$.launch.values') AS launch FROM runs
-      WHERE task_id=? AND json_extract(record,'$.agent')=?`);
+    const estimateLaunches = db.prepare(`SELECT DISTINCT json_extract(r.record,'$.agent') AS agent,
+        json_extract(r.record,'$.launch.values') AS launch
+      FROM task_log l JOIN runs r ON r.id=CAST(substr(json_extract(l.entry,'$.runId'),2) AS INTEGER) AND r.task_id=?
+      WHERE l.task_id=? AND json_extract(l.entry,'$.estimateMinutes') IS NOT NULL`);
     const boundaryTime = db.prepare('SELECT julianday(?) AS at');
     for (const row of candidates.iterate(...(project === undefined ? [] : [project]))) {
       // SQLite rounds fractional timestamps to milliseconds. Exhaust its whole
@@ -92,10 +94,10 @@ export function databaseEstimateExamples(root: string, db: DatabaseSync, conditi
       const taskId = String(row.external_id);
       if (seen.has(taskId)) continue;
       seen.add(taskId);
-      // An example needs a Run of the condition on its own Task. Decoding the History of every
-      // Task without one is what makes a rarely used condition slow.
-      if (!taskLaunches.all(taskId, condition.agent).some(row =>
-        sameEstimateCondition({ agent: condition.agent, values: JSON.parse(String(row.launch)) }, condition))) continue;
+      // Only a Task with an estimate reported under the condition can supply an example. Decoding the
+      // History of every other Task is what makes a rarely used condition slow.
+      if (!estimateLaunches.all(taskId, String(row.task_id)).some(estimate => sameEstimateCondition(
+        { agent: String(estimate.agent), values: JSON.parse(String(estimate.launch)) }, condition))) continue;
       const task = repository.metadataWithHistory(taskId);
       const runIds = new Set(task.meta.log.filter(isEstimate).flatMap(entry => entry.runId ? [entry.runId] : []));
       // Keep the candidate boundary lazy: an older Task outside the top three
