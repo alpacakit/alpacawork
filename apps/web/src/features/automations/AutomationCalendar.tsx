@@ -61,7 +61,7 @@ export function AutomationCalendar({ onOpen }: { onOpen: (id: string, view: Auto
   const step = (icon: "left" | "right", by: number, label: string) => <Button variant="quiet" size="icon" aria-label={label} title={label}
     data-calendar-step={icon} onClick={() => go(moved(day, by))}><Icon name={icon} className="size-4" /></Button>;
   return <div data-automation-calendar>
-    <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2 pt-1">
+    <div className="sticky -top-3 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2 pt-2 narrow:-top-2">
       <div className="flex flex-wrap items-center gap-1">
         <Button variant="outline" data-calendar-today onClick={() => go(today)}>{t("calendar.today")}</Button>
         {step("left", -7, t("calendar.previous"))}{step("right", 7, t("calendar.next"))}

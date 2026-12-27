@@ -156,7 +156,7 @@ export function bundleRunResults(db: DatabaseSync, { timezone, show, days: limit
 }
 
 function countRuns(db: DatabaseSync, automation: NonNullable<RunsOf['automation']>, read: RunScope): NonNullable<Results['counts']> {
-  const row = db.prepare(`SELECT count(*) AS total,count(*) FILTER (WHERE r.state='failed') AS failed,
+  const row = db.prepare(`SELECT coalesce(sum(CASE WHEN r.state='skipped' THEN r.count ELSE 1 END),0) AS total,count(*) FILTER (WHERE r.state='failed') AS failed,
     count(*) FILTER (WHERE r.state='done' AND r.number IN (SELECT value FROM json_each(?))) AS result
     FROM automation_runs r WHERE r.automation_id=? AND ${read.owned('r')}`)
     .get(read.params, JSON.stringify([...gains(db)(automation.uuid, automation.id).any]), automation.uuid)!;

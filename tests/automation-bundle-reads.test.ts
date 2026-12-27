@@ -686,7 +686,7 @@ test('a day of many runs is a row for each thing they came to, and what came of 
   assert.deepEqual(first.days.map(({ day, results }) => [day, results.map(row => [row.outcome, row.run.mode, row.count, row.recoveredAt !== null])]), [['2026-01-08', [
     ['quiet', 'trial', 1, false], ['skipped', 'live', 3, false], ['failed', 'live', 1, false], ['quiet', 'live', 11, false],
     ['failed', 'live', 1, true], ['result', 'live', 1, false], ['result', 'live', 1, false]]]]);
-  assert.deepEqual(first.counts, { all: 27, result: 2, failed: 2 });
+  assert.deepEqual(first.counts, { all: 29, result: 2, failed: 2 });
   assert.deepEqual(read({ until: first.next! }).days.map(({ day, results }) => [day, results.map(row => row.runs.length)]), [['2026-01-07', [10]]]);
   assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.results.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
 

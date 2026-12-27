@@ -30,7 +30,7 @@ import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import type { AutomationFacts } from "./filters";
-import { toggleAutomationGroup, useAutomationListLayout } from "./list";
+import { toggleAutomationGroup, useAutomationListLayout, takesCalls } from "./list";
 import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
 import { RunResults, resultView } from "./RunResults";
@@ -217,13 +217,14 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const labeledSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
     : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
   const stats = automation.stats;
+  const total = stats && t(takesCalls(item) ? "runs.received" : "list.runs", { count: stats.calls });
   const statsParts = stats && (stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0)
-    ? [t("list.runs", { count: stats.calls }), stats.durationMs > 0 ? statsDurationText(stats.durationMs, t, treeT) : null, stats.tokens > 0 ? tokenText(stats.tokens) : null].filter(Boolean) as string[]
+    ? [total, stats.durationMs > 0 ? statsDurationText(stats.durationMs, t, treeT) : null, stats.tokens > 0 ? tokenText(stats.tokens) : null].filter(Boolean) as string[]
     : [];
   const statsText = statsParts.join(t("join"));
   const statsTitle = stats && statsParts.length
     ? [
-        `${t("stats.calls")}${t("colon")}${t("list.runs", { count: stats.calls })}`,
+        `${t("stats.calls")}${t("colon")}${total}`,
         `${t("stats.duration")}${t("colon")}${statsDurationText(stats.durationMs, t, treeT)}`,
         `${t("stats.tokens")}${t("colon")}${stats.tokens > 0 ? tokenText(stats.tokens) : "—"}`,
       ].join(t("join"))
@@ -297,8 +298,8 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />
-      : <RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, { pane: "log", ...resultView(result) })}
+      : <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, { pane: "log", ...resultView(result) })}
         empty={<Message tone="empty" size="region" title={t(filtering ? "runs.emptyFiltered" : "runs.empty")}
-          secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />} />}
+          secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />} /></div>}
   </div>;
 }

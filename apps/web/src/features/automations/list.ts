@@ -66,3 +66,6 @@ export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
   }), [groups]);
   return { automations, failed, retry, facts, shown, groups, navigation, query: search };
 }
+
+/** Whether calls from outside start it. Those that arrive together are one run, so what is counted of it is the calls. */
+export const takesCalls = ({ on }: Pick<AutomationFacts, "on">) => on.some(({ event }) => event === "signal");

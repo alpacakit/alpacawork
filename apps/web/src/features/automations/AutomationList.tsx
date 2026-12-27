@@ -23,7 +23,7 @@ import { ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useUpcoming } from "./data";
 import type { AutomationFacts } from "./filters";
 import { automationWindowSurface } from "./lazy";
-import { toggleAutomationGroup, useAutomationGroups } from "./list";
+import { toggleAutomationGroup, useAutomationGroups, takesCalls } from "./list";
 import { openAutomation } from "./open";
 import type { ListedAutomation } from "./shape";
 import { NO_TASK } from "./RunResults";
@@ -91,9 +91,8 @@ function AutomationColumnRow({ item }: { item: ColumnRow }) {
   const time = working && last ? span(now - Date.parse(last)) : !automation.enabled ? null
     : upcoming ? t("list.in", { time: span(Date.parse(upcoming) - now) }) : last ? t("list.ago", { time: span(now - Date.parse(last)) }) : null;
   const { stats, recent, results, pendingSignal } = automation;
-  // Calls that arrive together are one run, so a time for each of them would be shorter than any run took.
   const usual = pendingSignal ? t("list.waiting", { calls: pendingSignal.count })
-    : automation.enabled && stats && stats.calls > 0 && stats.durationMs > 0 && !item.on.some(({ event }) => event === "signal")
+    : automation.enabled && stats && stats.calls > 0 && stats.durationMs > 0 && !takesCalls(item)
     ? [t("list.usually", { time: statsDurationText(stats.durationMs / stats.calls, t, treeT) }),
       stats.tokens > 0 && t("stats.tokenCount", { tokens: tokenText(Math.round(stats.tokens / stats.calls)) })].filter(Boolean).join(t("join")) : null;
   return <li data-row={automation.id} data-motion-key={automation.id} data-picked={selected || undefined} className="relative isolate px-pane py-2">
