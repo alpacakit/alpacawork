@@ -3,6 +3,7 @@ import { changeReasonInputSchema } from './change-reason.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
+import { turnSeatRoleSchema } from './history-turns.js';
 import { agentNameSchema, runWorkSummarySchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
@@ -212,7 +213,7 @@ export const taskChecklistTimelineInput = z.strictObject({ task: taskIdSchema, i
 
 /** Who acted in a checklist item's timeline, recorded from its Run, placement, or user/parent record. */
 export const checklistTimelineActorSchema = z.strictObject({
-  role: z.enum(['user', 'coordinator', 'parent', 'owner', 'member', 'child']),
+  role: turnSeatRoleSchema,
   task: taskIdSchema.nullable().optional(),
   agent: agentNameSchema.nullable().optional(),
   modelId: z.string().min(1).nullable().optional(),

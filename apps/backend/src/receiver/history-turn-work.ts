@@ -2,7 +2,7 @@ import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { historyCursor, historyEventKey, noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
-  type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
+  isOutside, OUTSIDE_SEAT, turnSeatRoleSchema, type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
 import { isRunEnded, isRunMoving, isRunStopped, runReplyAt } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runFailureKind } from '@alpacawork/contract/run-failure';
@@ -18,7 +18,7 @@ import { settlesResult, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { HistoryEvent } from './task-reads.js';
 
-const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
+const order = turnSeatRoleSchema.options;
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
 type Seat = { row: TurnSeat; placements: Set<string>; here: Set<string>; runs: TurnRun[] };
 type Inputs = { work: TurnWork; jobs: Map<string, readonly TurnRun[]>; seats: Map<string, Seat>; facts: ReturnType<typeof turnFacts> };
@@ -117,9 +117,7 @@ type Stopped = Extract<TurnInterruption, { kind: 'stopped' }>;
 
 function stoppingParty(index: HistoryTurnRecords, actor: TaskActor | undefined): Stopped['by'] {
   if (!actor) return null;
-  if (actor.kind === 'human') return 'you';
-  if (actor.kind === 'main') return 'coordinator';
-  if (actor.kind === 'automation') return 'other';
+  if (actor.kind !== 'placement') return OUTSIDE_SEAT[actor.kind];
   const placement = index.placements.get(actor.placementId);
   if (!placement) return index.records.placementOwner(actor.placementId) ? 'other' : null;
   if (placement.taskId === index.home) return placement.responsible ? 'self' : 'member';
@@ -486,8 +484,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   const ownerSeat = (task: string) => laneAt(roleOf(task, false), task) ?? seat(roleOf(task, false), task);
   const forRun = (run: TurnRun) => run.task === null ? seat('coordinator', null, run) : seat(roleOf(run.task, run.role === 'worker'), run.task, run);
   const coordinator = () => turn.coordinator[0] ? forRun(turn.coordinator[0]) : seat('coordinator', null);
-  const bareAsker = (kind: string | undefined, parent?: string) => kind === 'human' ? seat('user', null)
-    : kind === 'main' ? coordinator() : kind === 'parent' ? seat('parent', parent ?? null) : undefined;
+  const bareAsker = (kind: string | undefined, parent?: string) => kind === 'parent' ? seat('parent', parent ?? null)
+    : kind === 'main' ? coordinator() : isOutside(kind) ? seat(OUTSIDE_SEAT[kind], null) : undefined;
   for (const event of boundary.asks) {
     bareAsker(event.author?.kind, event.author?.kind === 'parent' ? event.author.taskId : undefined);
     if (event.kind === 'dialogue') coordinator();

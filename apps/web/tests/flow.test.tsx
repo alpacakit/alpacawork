@@ -19,6 +19,7 @@ test('every party and direction reads from the record links and the tree', () =>
   expect(flow({ kind: 'request', author: by('T1'), recipient: { role: 'owner', profileKey: 'claude' } })).toEqual(['parent', 'self']);
   expect(flow({ kind: 'request', author: { kind: 'human' }, by: 'human' })).toEqual(['you', 'self']);
   expect(flow({ kind: 'request', author: { kind: 'main' }, by: 'main' })).toEqual(['coordinator', 'self']);
+  expect(flow({ kind: 'request', author: { kind: 'automation', automationId: 'A1', revision: 1, runNumber: 1 }, by: 'automation' })).toEqual(['automation', 'self']);
   expect(flow({ kind: 'request', taskId: 'T3', sourceTaskId: 'T3', author: by('T2') })).toEqual(['self', 'child']);
   expect(flow({ kind: 'question', taskId: 'T3', sourceTaskId: 'T3', author: owner, askedTo: 'T2' })).toEqual(['child', 'self']);
   expect(flow({ kind: 'answer', taskId: 'T3', sourceTaskId: 'T3', author: by('T2') })).toEqual(['self', 'child']);

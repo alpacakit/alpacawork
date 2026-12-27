@@ -470,7 +470,7 @@ function arrivalKey(ref: TabRef): string | undefined {
  * One arrival rule for every card:
  * - The first signature seen for a task and card is the baseline.
  * - While the column shows, records new since the baseline are unread until each is opened, or another task is.
- * - While they are out of sight, the way back to them (the strip's button, a phone's Overview) says how many there are.
+ * - The folded strip signals new deliverables. A phone’s Overview counts arrivals across cards.
  */
 export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: boolean) {
   const seen = useInboxStore((state) => (task ? state.seen[task.id] : undefined));

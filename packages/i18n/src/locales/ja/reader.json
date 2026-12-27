@@ -459,6 +459,7 @@
       "openTask": "「{{task}}」を開く",
       "own": "{{who}}の",
       "party": {
+        "automation": "自動化",
         "child": "子タスク",
         "coordinator": "コーディネーター",
         "member": "作業者",
@@ -469,6 +470,7 @@
       },
       "sameTitle": "上と同じタイトルですが、内容は異なります",
       "tag": {
+        "automation": "自動化",
         "child": "子タスク",
         "coordinator": "コーディネーター",
         "member": "作業者",
@@ -777,6 +779,7 @@
       "launch": "エージェントを起動できませんでした",
       "replaced": "責任者を変更しました",
       "stopped": {
+        "automation": "自動化が停止しました",
         "child": "子タスクの責任者が停止しました",
         "coordinator": "コーディネーターが停止しました",
         "member": "作業者が停止しました",
@@ -784,7 +787,7 @@
         "parent": "親タスクの責任者が停止しました",
         "self": "このタスクの責任者が停止しました",
         "unknown": "途中で停止しました",
-        "you": "あなたが停止しました"
+        "user": "あなたが停止しました"
       },
       "stoppedBeforeStart": "開始前に停止しました",
       "timeout": "実行時間の上限に達したため停止しました",
