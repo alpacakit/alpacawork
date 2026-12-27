@@ -184,7 +184,7 @@
     "settingResult": {
       "ai": "AI の設定を変更しました",
       "behavior": "動作設定を変更しました",
-      "exclusions": "履歴の除外設定を変更しました",
+      "exclusions": "ファイルの除外を変更しました",
       "general": "一般設定を変更しました",
       "notifications": "通知設定を変更しました",
       "snippets": "スニペットを更新しました",
@@ -246,7 +246,7 @@
       "updated": "{{thing}}を更新しました",
       "removed": "{{thing}}を削除しました",
       "restored": "{{thing}}の変更を戻しました",
-      "check": "{{kind}}{{id}}"
+      "check": "{{kind}} {{id}} "
     }
   },
   "copied": "コピーしました",

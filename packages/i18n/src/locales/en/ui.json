@@ -193,7 +193,7 @@
     "settingResult": {
       "ai": "AI settings changed",
       "behavior": "Behavior settings changed",
-      "exclusions": "Hidden file list for change history updated",
+      "exclusions": "File exclusions updated",
       "general": "General settings changed",
       "notifications": "Notification settings changed",
       "snippets": "Snippets updated",
