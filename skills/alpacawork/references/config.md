@@ -68,7 +68,7 @@ These settings have one value for the whole workspace, and a project can decide 
 
 In **Settings → Models**, edit **Default**, the work rows under **Model rules**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default**, then enabled agents unless `"stop"` ends the order. **Coordinator AI** takes the AIs and models of **Default** but not their effort: it starts at `low` where the model offers it, unless the **Coordinator AI** order sets one. A project can override orders on inherited rows or **Default**, and add rows of its own.
 
-A work row's own order is tried before **Default**, so a change to **Default** alone does not change what that row tries first. When the user names an AI for all work, list the rows with their own order, change those the user's words cover in the same save (`--changes`), and tell the user which rows you left as they are.
+A work row's own order is tried before **Default**, which fills in only what the row leaves out (a model or effort, or a fallback). When the user names an AI for all work, list the rows with their own order, change those the user's words cover in the same save (`--changes`), and tell the user which rows you left as they are.
 
 From the CLI, read rules and versions before writing:
 
@@ -92,9 +92,9 @@ alpacawork model rules set --root \
 - **Edit an existing row:** change its name or explanation with `--work <ID or path> --rename "<new name>"` or `--description "<text>"` in the scope where the row is defined (global or `--project <P>`). Edit an existing row's definition and its model order in separate commands.
 - **Edit or override an order:** pass `--work <ID or path>` with `--ai-stack` (and `--project <P>` to override in a project, or `--folder <path>` / `--check <K>` for a check target).
 - **Keep an AI out:** add `--exclude` to an order, such as `'[{"agent":"codex"}]'` or `'[{"agent":"claude","effortBelow":"medium"}]'`. It applies to that order and the model rules tried after it, not to rows tried before it, to policy candidates, or to an AI named directly in a placement or request. On **Coordinator AI**, it applies to that order only. To keep an AI out of one project:
-  1. Save the project's **Default** with the exclusion and with the order that applies now, less that AI, as `--ai-stack`. A project order cannot be saved without one. Keep the exclusions already there.
-  2. Do the same for each work row whose order names that AI. For a row inherited from above, save an override in the project.
-  3. Check the result with `model rules preview`, and take the AI out of the project's policy if it is named there.
+  1. In the project, add the exclusion to **Default** and to every work, folder or check order that names the AI, inherited ones included. Save each with the order and exclusions it has now (a project order cannot be saved empty: when there is none, use the one `model rules preview` shows); the exclusion alone passes over the AI.
+  2. Check each with `model rules preview`: the AI is no longer among `candidates`.
+  3. If a policy above the project names the AI, write in the project's policy that it is not used there.
 - **Delete a row:** `alpacawork model rules delete --work <ID or path> [--project <P>] --expected-version <definition latestVersion> --reason "<why>"` in the scope where the row is defined. Deletion is refused if active child rows, active check orders, lower-project overrides, or active placements still reference the row (the error lists what remains). The row's own order in its defining scope stays in history and returns if the row is restored.
 - **Restore a version:** `alpacawork model rules restore` appends a normal version from `--to <version>`. On a live row (or `--root`), it restores the model order (specify `--project`, `--role coordinator`, `--folder`, or `--check` as needed). On a deleted row, pass its ID (`--work W<number>`) in its defining scope to restore a pre-deletion row definition version (refused if its parent is deleted or a live sibling has the same name).
 
