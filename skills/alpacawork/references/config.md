@@ -68,7 +68,14 @@ These settings have one value for the whole workspace, and a project can decide 
 
 In **Settings → Models**, edit **Default**, the work rows under **Model rules**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default**, then enabled agents unless `"stop"` ends the order. **Coordinator AI** takes the AIs and models of **Default** but not their effort: it starts at `low` where the model offers it, unless the **Coordinator AI** order sets one. A project can override orders on inherited rows or **Default**, and add rows of its own.
 
-For a standing preference, check the effective order where the user wants it to apply. A work row or project override can take priority over a new default. Preview the affected selections after the change.
+### Changing a standing preference
+
+1. Identify the projects and work the user means from their words and context. If the scope is unclear, ask before writing.
+2. Preview what would start for that work. Check the matching work rows and project overrides with `model rules list --project <P>` for each affected project. Changing **Default** alone may leave the selection unchanged.
+3. Change only the orders needed to cover the request. Preserve unrelated settings and fallbacks. If an existing exception conflicts with the request and you cannot tell whether to replace it, show the conflict and ask before writing.
+4. Preview the affected selections again and report any remaining exceptions.
+
+### Reading and writing model rules
 
 From the CLI, read rules and versions before writing:
 
@@ -78,7 +85,7 @@ From the CLI, read rules and versions before writing:
 
 Write changes with `alpacawork model rules set` and supply `--expected-version` (`0` for a new row or order; otherwise `latestVersion` from `model rules get` — the definition's for row metadata and the order's for an order, with `--expected-active-version` when updating an order):
 
-AI and program callers must supply `--reason` for every model rule change, including renaming, deleting, and restoring a row. People may omit it. In a batch, give a shared reason or reasons for individual edits.
+AI and program callers must supply `--reason` for every model rule change, including renaming, deleting, and restoring a row. For a user instruction, quote it in `--reason`. Model rule commands take neither `--quote` nor `--source-request`. People may omit the reason. In a batch, give a shared reason or reasons for individual edits.
 
 ```sh
 alpacawork model rules set --root \
