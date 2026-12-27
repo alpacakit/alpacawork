@@ -23,15 +23,12 @@
       "tookOver": "{{agent}} assumiu"
     },
     "automationResult": {
-      "approval_changed": "Aprovação de versões de {{id}} alterada",
       "created": "{{id}} criada",
       "deleted": "{{id}} excluída",
       "disabled": "{{id}} desativada",
       "edited": "{{id}} atualizada",
       "enabled": "{{id}} ativada",
       "hook_created": "URL de recebimento de {{id}} criada",
-      "hook_deleted": "URL de recebimento de {{id}} excluída",
-      "hook_rotated": "URL de recebimento de {{id}} substituída",
       "notBadge": " (diferente da {{id}} selecionada)",
       "renamed": "{{id}} renomeada",
       "restored": "{{id}} restaurada"
@@ -199,7 +196,6 @@
       "behavior": "Configurações de comportamento alteradas",
       "exclusions": "Exclusões do histórico de alterações atualizadas",
       "general": "Configurações gerais alteradas",
-      "host": "Configurações de recursos alteradas",
       "notifications": "Configurações de notificações alteradas",
       "snippets": "Trechos atualizados"
     },

@@ -75,12 +75,15 @@ const ACTED = "json_extract(l.entry,'$.actor.kind')='main' AND json_extract(l.en
 const ASKED = "json_extract(q.author,'$.kind')='main' AND json_extract(q.author,'$.message') IS NOT NULL";
 type Write = CoordinatorResult['writes'][number];
 /** Successes come solely from effect logs (automations' from their change records); refuses from complete immutable Problem snapshots. */
-export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<string, CoordinatorResult> {
+export function resultsOf(db: DatabaseSync, requestIds: readonly string[], settled: readonly string[] = requestIds): Map<string, CoordinatorResult> {
   const results = new Map(requestIds.map(id => [id, { writes: [], refused: [], automations: [] } as CoordinatorResult]));
   if (!requestIds.length) return results;
-  for (const [request, changes] of automationMessageChanges(db, requestIds)) results.get(request)!.automations.push(...changes);
   const ids = JSON.stringify(requestIds);
-  for (const [request, changes] of messageChanges(db, ids)) results.get(request)!.changes = changes;
+  const completed = settled.length === requestIds.length ? ids : JSON.stringify(settled);
+  if (settled.length) {
+    for (const [request, changes] of automationMessageChanges(db, completed)) results.get(request)!.automations = changes;
+    for (const [request, changes] of messageChanges(db, completed)) results.get(request)!.changes = changes;
+  }
   // The two disjoint Task record forms both use their author's message index. A cross-table coalesce scans all history.
   // What the Task was told comes with the record: a Request's body, an answer's words (log_texts); none for the rest.
   const records = db.prepare(`SELECT id,request_id,task,words FROM (
@@ -103,8 +106,9 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<
       ...(event.kind === 'answered' && event.questionId || event.answers) ? { question: event.questionId ?? event.answers } : {},
       ...event.kind === 'review_approved' && event.runId ? { runId: event.runId } : {} });
   }
+  if (!settled.length) return results;
   for (const row of db.prepare(`SELECT r.request_id,k.external_id AS task,r.problem_json,r.code_only FROM coordinator_refusals r
-    JOIN tasks k ON k.id=r.task_uuid WHERE r.request_id IN (SELECT value FROM json_each(?)) ORDER BY r.rowid`).all(ids)) {
+    JOIN tasks k ON k.id=r.task_uuid WHERE r.request_id IN (SELECT value FROM json_each(?)) ORDER BY r.rowid`).all(completed)) {
     const code = String(row.code_only);
     const problem = row.problem_json === null
       ? { code, message: 'Historical refusal', retry: PROBLEM_RULE[code as keyof typeof PROBLEM_RULE]?.retry ?? 'check' }

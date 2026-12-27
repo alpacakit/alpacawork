@@ -94,7 +94,7 @@ test("words coming in at work move the slips under them, never the work's line; 
 test("a change-only reply opens the recorded destination without offering a request to unfold", () => {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
-    writes: [], refused: [], automations: [{ automationId: "A3", revision: 1, kind: "created", badgeMatch: "mismatch", at }],
+    writes: [], refused: [], automations: [{ automationId: "A3", revision: 1, kind: "created", badgeMatch: "mismatch" }],
     changes: [{ kind: "setting", project: null, area: "notifications" }],
   } })];
   setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns },

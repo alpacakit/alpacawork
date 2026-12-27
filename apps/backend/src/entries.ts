@@ -86,7 +86,7 @@ export interface Context {
   automationLanguage?: () => UiLocale;
   installBuiltins?: () => void;
   /** Every change to the person's settings: saves them, then lets what depends on them follow. */
-  saveSettings?: (choices: Record<string, unknown>, expectedRevision: string | null) => Promise<PersonalSettingsResponse>;
+  saveSettings?: (choices: Record<string, unknown>, expectedRevision: string | null) => Promise<PersonalSettingsResponse & { changed: boolean }>;
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
   hookOrigin?: string;

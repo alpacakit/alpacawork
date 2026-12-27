@@ -17,7 +17,7 @@ export function linkedTarget({ target, project }: Pick<HistoryEntry, "target" | 
       if (!owner) return null;
       const scope = project ? "project" : "global";
       return isCheckFolder(target)
-        ? link("detail.openFolder", () => onOpenView(checkCatalogAddress(owner, { path: id, scope })))
+        ? link("detail.openFolder", () => onOpenView(checkCatalogAddress(owner, { path: id.slice(1), scope })))
         : link("detail.openCheck", () => onOpenView(checkCatalogAddress(owner, { check: id, scope })));
     }
     case "automation":

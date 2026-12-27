@@ -760,15 +760,15 @@ export function bundleHookChange(db: DatabaseSync, automation: BundleAutomation,
 export const automationLocalDay = (timezone: string, now: Date): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
-export function automationMessageChanges(db: DatabaseSync, messageIds: readonly string[]): Map<string, AutomationMessageChange[]> {
+export function automationMessageChanges(db: DatabaseSync, messageIdsJson: string): Map<string, AutomationMessageChange[]> {
   const changes = new Map<string, AutomationMessageChange[]>();
-  const rows = db.prepare(`SELECT c.message_id,a.external_id,c.kind,c.revision,c.badge_match,c.at
+  const rows = db.prepare(`SELECT c.message_id,a.external_id,c.kind,c.revision,c.badge_match
     FROM automation_changes c JOIN automations a ON a.id=c.automation_id
-    WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(JSON.stringify(messageIds));
+    WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(messageIdsJson);
   for (const row of rows) {
     const id = String(row.message_id), list = changes.get(id) ?? [];
     list.push({ automationId: String(row.external_id), kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
-      revision: Number(row.revision), badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'], at: String(row.at) });
+      revision: Number(row.revision), badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
     changes.set(id, list);
   }
   return changes;

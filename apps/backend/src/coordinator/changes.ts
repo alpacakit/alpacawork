@@ -11,10 +11,10 @@ export function recordHistoryChange(db: DatabaseSync, actor: unknown, kind: Chan
   touch(db, { kind: 'request', id: actor.message });
 }
 
-export function recordSettingChange(db: DatabaseSync, message: string, opId: string,
+export function recordSettingChange(db: DatabaseSync, message: string,
   change: Extract<CoordinatorChange, { kind: 'setting' }>): void {
-  const saved = db.prepare(`INSERT INTO coordinator_changes(request_id,op_id,area,project)
-    VALUES (?,?,?,?) ON CONFLICT DO NOTHING`).run(message, opId, change.area, change.project);
+  const saved = db.prepare(`INSERT INTO coordinator_changes(request_id,area,project)
+    VALUES (?,?,?) ON CONFLICT DO NOTHING`).run(message, change.area, change.project);
   if (saved.changes) touch(db, { kind: 'request', id: message });
 }
 

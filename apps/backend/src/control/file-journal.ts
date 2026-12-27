@@ -613,7 +613,7 @@ export class FileJournal {
         const audit = receipt.audit;
         if (audit?.actor.kind === 'main' && audit.actor.message) {
           for (const area of audit.areas)
-            recordSettingChange(db, audit.actor.message, row.op_id, { kind: 'setting', project: null, area });
+            recordSettingChange(db, audit.actor.message, { kind: 'setting', project: null, area });
         }
         return { state:'published',status:receipt.status,body:receipt.body,replayed:false } as const;
       });

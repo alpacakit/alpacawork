@@ -23,15 +23,12 @@
       "tookOver": "{{agent}} took over"
     },
     "automationResult": {
-      "approval_changed": "Version approval settings changed for {{id}}",
       "created": "{{id}} created",
       "deleted": "{{id}} deleted",
       "disabled": "{{id}} disabled",
       "edited": "{{id}} updated",
       "enabled": "{{id}} enabled",
       "hook_created": "Receiving URL created for {{id}}",
-      "hook_deleted": "Receiving URL deleted for {{id}}",
-      "hook_rotated": "Receiving URL replaced for {{id}}",
       "notBadge": " (different from the selected {{id}})",
       "renamed": "{{id}} renamed",
       "restored": "{{id}} restored"
@@ -191,7 +188,6 @@
       "behavior": "Behavior settings changed",
       "exclusions": "Change history exclusions updated",
       "general": "General settings changed",
-      "host": "Resource settings changed",
       "notifications": "Notification settings changed",
       "snippets": "Snippets updated"
     },

@@ -514,8 +514,8 @@ const implementations = {
         scoped: saveScopedSettings(root, context, { project: values.project, expectedRevision: Number(values.expectedRevision),
           values: { [values.key]: values.value }, reason: values.reason }),
       };
-      const result = await context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
-      if (result.revision !== values.expectedRevision) {
+      const { changed, ...result } = await context.saveSettings!({ [values.key]: values.value }, values.expectedRevision);
+      if (changed) {
         const { group } = personalSettings.find(item => item.key === values.key)!;
         context.recordSetting?.(group === 'display' ? 'general' : group);
       }

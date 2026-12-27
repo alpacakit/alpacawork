@@ -144,7 +144,7 @@ export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
 export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape }),
   z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
-    area: z.enum(['general', 'ai', 'notifications', 'snippets', 'host', 'behavior', 'exclusions']) }),
+    area: z.enum(['general', 'ai', 'notifications', 'snippets', 'behavior', 'exclusions']) }),
 ]);
 export type CoordinatorChange = z.infer<typeof coordinatorChangeSchema>;
 

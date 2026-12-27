@@ -179,7 +179,7 @@ test("a check in a reply keeps its registration scope, and a removed one opens i
   act(() => openChange(change));
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", check: "K12", scope: "global" });
   act(() => openChange({ ...change, project: PROJECT_TASK, target: { kind: "check", id: "/review" } }));
-  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", owner: PROJECT_TASK, path: "/review", scope: "project" });
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", owner: PROJECT_TASK, path: "review", scope: "project" });
   act(() => openChange({ ...change, action: "removed" }));
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { target: "K12", seq: 7 } });
 });

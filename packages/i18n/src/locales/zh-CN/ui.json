@@ -23,15 +23,12 @@
       "tookOver": "{{agent}} 接手了"
     },
     "automationResult": {
-      "approval_changed": "已更改 {{id}} 的新版本审批设置",
       "created": "已创建 {{id}}",
       "deleted": "已删除 {{id}}",
       "disabled": "已停用 {{id}}",
       "edited": "已更新 {{id}}",
       "enabled": "已启用 {{id}}",
       "hook_created": "已创建 {{id}} 的接收 URL",
-      "hook_deleted": "已删除 {{id}} 的接收 URL",
-      "hook_rotated": "已更换 {{id}} 的接收 URL",
       "notBadge": "（与当前选中的 {{id}} 不同）",
       "renamed": "已重命名 {{id}}",
       "restored": "已恢复 {{id}}"
@@ -183,7 +180,6 @@
       "behavior": "已更改行为设置",
       "exclusions": "已更新变更历史的排除规则",
       "general": "已更改通用设置",
-      "host": "已更改资源设置",
       "notifications": "已更改通知设置",
       "snippets": "已更新快捷短语"
     },

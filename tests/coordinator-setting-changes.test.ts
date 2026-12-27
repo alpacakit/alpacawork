@@ -22,8 +22,11 @@ test('a screen reply links only the settings tabs and scopes actually changed by
     return response.body;
   };
   const theme = { key: 'theme', value: 'dark', expectedRevision: 'unsaved' };
-  const personal = await save('settings/set', theme);
+  const initial = await save('settings/set', { ...theme, value: 'system' });
+  assert.deepEqual(changes(w.root, head.requestId), []);
+  const personal = await save('settings/set', { ...theme, expectedRevision: initial.revision });
   await save('settings/set', { ...theme, expectedRevision: personal.revision });
+  await save('settings/set', { ...theme, value: 'light', expectedRevision: personal.revision });
   const scoped = { project: w.project, expectedRevision: 0, values: { 'push.done': true, 'push.review': false, 'limits.run_minutes': 10 } };
   const op = randomUUID();
   await save('scoped-settings/set', scoped, op);
