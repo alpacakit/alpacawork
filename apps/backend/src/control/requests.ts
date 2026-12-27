@@ -408,7 +408,7 @@ export class RequestService {
           const since = lastRun ? requestsById.get(lastRun.requestId)?.submittedAt ?? null : null;
           const voidsEstimate = startsEstimateRound(request, { role: placement.responsible ? 'owner' : 'worker' });
           // The start text shows the records this admission decided on: read before this Request, which has no Run yet, is
-          // logged. Only for a text that shows them, since few examples of a condition mean reading every finished Task's History.
+          // logged. Only for a text that shows them, since few examples of a condition mean going through every finished Task.
           const condition = { agent: profile, values: launch.launch.values };
           const estimateExamples = showsEstimateExamples(placement.responsible, mode, voidsEstimate)
             ? databaseEstimateExamples(this.root, db, condition, project) : undefined;
