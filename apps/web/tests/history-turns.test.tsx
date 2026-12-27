@@ -100,7 +100,7 @@ test("a failed Run says only that it failed; nothing recorded, nothing said", ()
 });
 
 test("a stopped execution adds no failure or report", () => {
-  const stopped = job("1", 1, { report: null, ending: { run: "R1", at: at(4), outcome: { kind: "stopped", by: "you", started: true, replaced: false } } });
+  const stopped = job("1", 1, { report: null, ending: { run: "R1", at: at(4), outcome: { kind: "stopped", by: "user", started: true, replaced: false } } });
   const adopted = job("2", 5, { verdicts: [verdict("adopted")] });
   const result = work([stopped, adopted]);
   expect(seatOutcome(result, "m")).toMatchObject({ failed: 0, reports: 1, adopted: 1 });

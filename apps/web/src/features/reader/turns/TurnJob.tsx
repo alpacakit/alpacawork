@@ -337,7 +337,7 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const name = useSeatName();
   const { report } = row, answer = report.kind === "answer";
   // An end with no seat here is named as the record names it.
-  const said = (end: NonNullable<HistoryRow["flow"]["to"]>) => `${t(`reportFeed.row.party.${end.role === "member" ? "member" : end.party}`)}${end.party === "child" || end.party === "other" ? ` ${end.taskId ?? ""}` : ""}`.trim();
+  const said = (end: NonNullable<HistoryRow["flow"]["to"]>) => `${t(`reportFeed.row.party.${end.role === "member" ? "member" : end.party}`)}${end.party === "child" || end.party === "other" ? ` ${end.taskId ?? ""}` : end.automationId ? ` ${end.automationId}` : ""}`.trim();
   const { from: start, to: end } = row.flow, from = sender ? undefined : said(start);
   const senderName = "own" in row.name ? row.name.own : row.name.ends[0];
   const receiverName = "ends" in row.name ? row.name.ends[1] : undefined;

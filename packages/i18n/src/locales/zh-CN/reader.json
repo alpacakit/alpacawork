@@ -459,6 +459,7 @@
       "openTask": "打开“{{task}}”",
       "own": "{{who}}：",
       "party": {
+        "automation": "自动化",
         "child": "子任务",
         "coordinator": "协调员",
         "member": "成员",
@@ -469,6 +470,7 @@
       },
       "sameTitle": "标题与上一条相同，内容不同",
       "tag": {
+        "automation": "自动化",
         "child": "子任务",
         "coordinator": "协调员",
         "member": "成员",
@@ -777,6 +779,7 @@
       "launch": "无法启动智能体",
       "replaced": "已更换负责人",
       "stopped": {
+        "automation": "由自动化停止",
         "child": "由子任务的负责人停止",
         "coordinator": "由协调员停止",
         "member": "由成员停止",
@@ -784,7 +787,7 @@
         "parent": "由父任务的负责人停止",
         "self": "由本任务的负责人停止",
         "unknown": "中途停止",
-        "you": "由你停止"
+        "user": "由你停止"
       },
       "stoppedBeforeStart": "开始前已停止",
       "timeout": "达到运行时间上限后停止",
