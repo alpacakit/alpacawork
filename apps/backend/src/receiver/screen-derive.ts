@@ -212,13 +212,19 @@ function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: 
 }
 
 /**
- * Work that the home list can show and propagate to ancestors. A deliverable return counts as soon as it is saved,
- * before routing creates its Run. The same wake block also informs the ball.
+ * A return to the Task will wake its responsible person, so their next Run is on its way: a deliverable return counts as
+ * soon as it is saved or being written, before routing creates that Run.
+ */
+const resumesWork = (waitingForDependency: boolean, block: BallFacts['block']) => !waitingForDependency && block === null;
+
+/**
+ * Work that the home list can show and propagate to ancestors: a Run of the Task running, one waiting for its turn and
+ * not held back, or a return that resumes it. The same wake block also informs the ball.
  */
 function hasRunnableWork(runs: readonly ReadRunRecord[], waitingForDependency: boolean, block: BallFacts['block']): boolean {
   if (runs.some(run => run.state === 'running')) return true;
   if (waitingForDependency || block?.human) return false;
-  return runs.some(run => run.state === 'queued') || block === null;
+  return runs.some(run => run.state === 'queued') || resumesWork(waitingForDependency, block);
 }
 
 export function taskRunPresentation(records: RecordsReader,
@@ -269,6 +275,7 @@ export const deriveTask: DeriveTask = (records, id) => {
     running: presentation.running,
     working: presentation.running || presentation.queued,
     homeWorking: ballFacts !== null && hasRunnableWork(bundle.runs, order?.waiting ?? false, ballFacts.block),
+    resumes: ballFacts !== null && resumesWork(order?.waiting ?? false, ballFacts.block),
     usage,
     openRuns: runs.flatMap(run => {
       const usage = runUsage(run);

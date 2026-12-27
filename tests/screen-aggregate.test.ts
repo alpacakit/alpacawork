@@ -16,7 +16,7 @@ import type { ProjectionVersion } from '@alpacawork/contract/control';
 const zeroUsage = (): UsageTotal => ({ runs: 0, runMs: 0, tokens: null, tokensUnknown: 0 });
 const task = (id: string, parentId: string | null, extra: Partial<Contribution> = {}): Contribution => ({ id, parentId, projectId: 'P1',
   kind: 'task', lifecycle: 'active', state: 'doing', baseState: 'doing', hold: false, ball: null, running: false, working: false,
-  homeWorking: false, usage: zeroUsage(), openRuns: [], movedAt: 0, userWordsAt: 0, createdAt: 0, ...extra });
+  homeWorking: false, resumes: false, usage: zeroUsage(), openRuns: [], movedAt: 0, userWordsAt: 0, createdAt: 0, ...extra });
 const stateCounts = () => ({ todo: 0, doing: 0, error: 0, waiting: 0, held: 0, done: 0, stopped: 0 });
 const homeCounts = () => ({ doing: 0, error: 0, review: 0, awaited: 0, held: 0, todo: 0 });
 const closedCounts = () => ({ finished: 0, shelved: 0 });

@@ -87,12 +87,12 @@ type TurnRecords = {
 };
 
 /** Index the work of each turn once for a published History version. Per-turn work only touches the jobs indexed for that turn. */
-export function historyTurnRecords(records: RecordsReader, id: string, boundaries: HistoryTurnBoundaries, causes: TurnCauses, goesOn: boolean) {
+export function historyTurnRecords(records: RecordsReader, id: string, boundaries: HistoryTurnBoundaries, causes: TurnCauses, goesOn: GoesOn) {
   return finishRecords(turnRecordSteps(records, id, boundaries, causes, goesOn));
 }
 
 export function* turnRecordSteps(records: RecordsReader, id: string, { boundaries, parts, turnOf, ofRun, atTime }: HistoryTurnBoundaries, causes: TurnCauses,
-  goesOn: boolean) {
+  goesOn: GoesOn) {
   const { family, requests, runs, creator } = causes;
   const bundles = new Map(family.map(bundle => [bundle.task.id, bundle]));
   const parent = records.parent(id), upstream = parent ? historyBundle(records, parent) : undefined;
@@ -204,15 +204,37 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   };
   return { home: id, turns, jobOfRun, jobOfRequest, carrier: causes.carrier, sender, recipient, requestFor, bundles, sources, reportOf, returned,
     answeredQuestion, receipts, verdicts, records, placements: placedById, parent: upstream,
-    coming: comingTurns(records, id, jobOfRequest, goesOn) };
+    coming: comingTurns(records, id, turns, jobOfRequest, goesOn) };
 }
 
+/** The home list's answer (homeWork) for a Task: whether work goes on in it or below it. */
+type GoesOn = (task: string) => boolean;
+
 /**
- * The turns whose work goes on through a return on its way to the Task: each holds the Request it answers. `goesOn` is
- * the home list's answer (homeWork): a return that will not wake the Task carries no work.
+ * The turns whose work goes on whether or not a Run of theirs shows it: a return on its way to the Task goes on in the
+ * turn of the Request it answers, and a child whose work goes on in the last turn that had work in it. A return that
+ * will not wake the Task carries no work.
  */
-const comingTurns = (records: RecordsReader, id: string, jobOfRequest: ReadonlyMap<string, TurnJobRecords>, goesOn: boolean): ReadonlySet<string> =>
-  new Set(goesOn ? returnsComing(records, id).flatMap(request => jobOfRequest.get(request)?.turn ?? []) : []);
+function comingTurns(records: RecordsReader, id: string, turns: ReadonlyMap<string, TurnRecords>,
+  jobOfRequest: ReadonlyMap<string, TurnJobRecords>, goesOn: GoesOn): ReadonlySet<string> {
+  if (!goesOn(id)) return new Set();
+  const coming = new Set(returnsComing(records, id).flatMap(request => jobOfRequest.get(request)?.turn ?? []));
+  const children = new Set<string>(records.children(id).filter(goesOn));
+  for (const turn of [...turns.values()].reverse()) {
+    if (!children.size) break;
+    for (const job of turn.jobs) {
+      const child = childOf(records, id, job.task);
+      if (child !== null && children.delete(child)) coming.add(turn.boundary.key);
+    }
+  }
+  return coming;
+}
+
+/** The direct child of `home` that `task` is or is under; null when it is not below `home`. */
+export function childOf(records: RecordsReader, home: string, task: string): string | null {
+  for (let at = task, up = records.parent(at); up; at = up, up = records.parent(at)) if (up === home) return at;
+  return null;
+}
 
 /** A turn has the coordinator's Runs of the messages its Task shows; a request alone does not bring its message's Run. */
 const coordinatorExecution = (records: RecordsReader, event: Boundary['asks'][number]) =>
@@ -234,7 +256,7 @@ export type HistoryTurnRecords = ReturnType<typeof historyTurnRecords>;
  * Replace only those Runs' jobs and the source's conversation facts. Changes to admissions or links use the indexer.
  */
 export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReader, id: string,
-  boundaries: readonly Boundary[], changed: TurnRunChanges, goesOn: boolean): { jobs: Set<string>; turns: Set<string> } | null {
+  boundaries: readonly Boundary[], changed: TurnRunChanges, goesOn: GoesOn): { jobs: Set<string>; turns: Set<string> } | null {
   if (boundaries.length !== index.turns.size) return null;
   const boundaryChanges: Boundary[] = [];
   for (const boundary of boundaries) {
@@ -262,7 +284,7 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
 
   index.records = records;
   const invalid = { jobs: new Set<string>(), turns: new Set<string>() };
-  const coming = comingTurns(records, id, index.jobOfRequest, goesOn);
+  const coming = comingTurns(records, id, index.turns, index.jobOfRequest, goesOn);
   for (const key of index.turns.keys()) if (coming.has(key) !== index.coming.has(key)) invalid.turns.add(key);
   index.coming = coming;
   const mark = (run: RunId) => {

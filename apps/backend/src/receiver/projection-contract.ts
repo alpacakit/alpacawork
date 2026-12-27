@@ -329,6 +329,8 @@ export interface AggregateContribution {
   readonly working: boolean;
   /** Work running or ready to proceed (home placement and its propagation to ancestors). */
   readonly homeWorking: boolean;
+  /** A return to it will wake its responsible person, whose next Run is on its way (rowFacts.resumes). */
+  readonly resumes: boolean;
   /** Its ended Runs' usage, known and unknown Runs counted. */
   readonly usage: UsageTotal;
   /** Its running, open Runs with their start, by Run number. */

@@ -658,15 +658,15 @@ export class ProjectedHistory {
     const pv = frame.requiredPv.history[id] ?? 0;
     const prior = order.turns && frame.pv >= this.publication ? order.turns : undefined;
     const reader = observation.reader;
-    // Whether the Task's work goes on is the home list's answer; a return on its way counts only while it does.
-    const goesOn = frame.aggregate.homeWork(id);
+    // Whether work goes on is the home list's answer, for the Task and for each child: turns go on only while it does.
+    const goesOn = frame.aggregate.homeWork(id), taskGoesOn = (task: string) => frame.aggregate.homeWork(task);
     if (prior?.events === events && prior.pv === pv && prior.goesOn === goesOn) return { ...prior, records: { ...prior.records, records: reader } };
     const ran = prior && (yield* turnRunChangeSteps(prior.records.bundles, reader, id));
     const causes = ran ? prior.causes : yield* turnCauseSteps(reader, id);
     const boundaries = ran && prior.events === events ? prior.boundaries : historyTurnBoundaries(events, causes);
     const previous = ran && { ...prior.records, records: reader };
     const changed = previous && frame.pv >= this.publication && !observation.released &&
-      advanceTurnRuns(previous, reader, id, boundaries.boundaries, ran, goesOn);
+      advanceTurnRuns(previous, reader, id, boundaries.boundaries, ran, taskGoesOn);
     let value: TurnOrder;
     if (prior && changed && previous) {
       for (const [key, input] of prior.display.summaries) if (changed.turns.has(key) ||
@@ -675,7 +675,7 @@ export class ProjectedHistory {
       value = { ...prior, events, pv, goesOn, boundaries, records: previous, display: { summaries: prior.display.summaries } };
     } else {
       const current = ran ? yield* turnCauseSteps(reader, id) : causes;
-      const records = yield* turnRecordSteps(reader, id, boundaries, current, goesOn);
+      const records = yield* turnRecordSteps(reader, id, boundaries, current, taskGoesOn);
       value = { events, pv, goesOn, causes: current, boundaries, records, display: { summaries: new Map() } };
     }
     if (!observation.released && frame.pv >= this.publication) {
@@ -707,9 +707,10 @@ export class ProjectedHistory {
     };
     const withRun = (match: typeof isLiveTurnJobRun) => (key: string) =>
       !!order.records.turns.get(key)?.jobs.some(job => job.run && match(order.records, job.run));
-    // A turn with a Run at work, then one whose Run waits, then one whose work comes back through a return.
-    const found = pick(withRun(isWorkingTurnJobRun)) ?? pick(withRun(isLiveTurnJobRun))
-      ?? pick(key => order.records.coming.has(key));
+    // A turn whose work is going on (a Run at work, or work that goes on with none as it changes hands), then one
+    // whose Run waits: the card stays in its turn while one Run hands over to the next.
+    const atWork = withRun(isWorkingTurnJobRun);
+    const found = pick(key => atWork(key) || order.records.coming.has(key)) ?? pick(withRun(isLiveTurnJobRun));
     order.display.activeLive = found;
     return found;
   }

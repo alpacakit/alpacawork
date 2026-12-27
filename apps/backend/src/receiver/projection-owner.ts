@@ -608,7 +608,8 @@ export class ProjectionOwner {
           ...(old.row.userQuestionId && { userQuestionId: old.row.userQuestionId }),
           notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } };
         value = { ...value, ball: old.ball, row, rowPresentation: rowPresentation(row, value.placements, value.runs),
-          contribution: { ...value.contribution, ball: old.ball, homeWorking: old.contribution.homeWorking }, pushKeys: old.pushKeys };
+          contribution: { ...value.contribution, ball: old.ball, homeWorking: old.contribution.homeWorking, resumes: old.contribution.resumes },
+          pushKeys: old.pushKeys };
       }
       if (runRecordsAvailable(records)) {
         const holding = freshNotices.get(id);
@@ -650,6 +651,12 @@ export class ProjectionOwner {
       const repair: AggregateRepair[] = [...repairing].flatMap(([task, kinds]) => [...kinds].filter((kind): kind is AggregateRepair['kind'] => kind === 'aggregate' || kind === 'membership' || kind === 'order').map(kind => ({ task, kind })));
       const result = repair.length ? repairScreenAggregate(before!.aggregate, repair, changes, facts) : updateScreenAggregate(before!.aggregate, changes, facts);
       aggregate = result.next; changed = result.changed;
+      // A Task's History keeps the turns that asked a child going while that child's work goes on (history-turn-records),
+      // and what decides that answer need not be a record its History reads: a dependency finishing, a setting.
+      for (const id of changed.tasks) {
+        const parent = before!.aggregate.homeWork(id) === aggregate.homeWork(id) ? null : records.summary(id)?.parentId;
+        if (parent && records.summary(parent)) mark(parent, ['history']);
+      }
     }
     const resources = aggregateResources(changed, id => [...new Set([...(previous?.summary(id) ? searchScopes(previous, id) : []), ...(readable.summary(id) ? searchScopes(readable, id) : [])])]);
     if (!full && forced.size) effects = await finishRecordsAsync(rescopeSteps(effects, forced, previous!, readable, rows));

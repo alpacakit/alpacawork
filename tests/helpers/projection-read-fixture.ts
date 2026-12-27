@@ -120,7 +120,7 @@ export function frame(records: FakeRecords, options: Partial<PublishedFrame> = {
       placements: [], runs: [], live: { placements: new Set(), runs: new Set() }, pushKeys: [],
       contribution: { id, parentId: bundle.task.meta.parentId, projectId: records.projectOf(id), kind: bundle.task.meta.kind,
         lifecycle: bundle.task.meta.lifecycle, state: bundle.task.meta.state, baseState: bundle.task.meta.baseState,
-        hold: bundle.task.meta.hold, ball: null, running: false, working: false, homeWorking: false, usage: null, openRuns: [], movedAt: 0, userWordsAt: 0, createdAt: 0 } });
+        hold: bundle.task.meta.hold, ball: null, running: false, working: false, homeWorking: false, resumes: false, usage: null, openRuns: [], movedAt: 0, userWordsAt: 0, createdAt: 0 } });
   }
   return { generation: 'g', pv: records.pv, applied: 0 as PublishedFrame['applied'], records, derived: id => derived.get(id), projectedSummary: projectedSummaryOf(derived),
     aggregate: emptyAggregate, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, patch: null, ...options };

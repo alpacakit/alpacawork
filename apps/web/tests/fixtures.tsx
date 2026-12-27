@@ -162,6 +162,8 @@ export type Projection = {
   runningRuns: Record<string, number>;
   /** Active turn start per working Task as projected onto the SSE index. */
   liveTurnStarts: ProjectedIndexDTO["liveTurnStarts"];
+  /** The Tasks a return will wake, as the server says on their rows (rowFacts.resumes). */
+  resumes: string[];
 };
 export type FixtureTree = ControlTreeDTO & Projection;
 /** A tree the fixture answers from: one `tree` made, or a bare control tree, of which nothing is projected. */
@@ -169,7 +171,7 @@ type Served = ControlTreeDTO & Partial<Projection>;
 export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements"> & {
   tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: TaskProjectedViewDTO["placements"];
 } = {}): FixtureTree => {
-  const { placements = [], deliverableCounts = {}, projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, liveTurnStarts = {}, tasks: given = [dto()], ...read } = overrides;
+  const { placements = [], deliverableCounts = {}, projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, liveTurnStarts = {}, resumes = [], tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
   const listed = fixtures.map(({ task }) => ({ ...task, parentId: parentOf(task) }));
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
@@ -187,7 +189,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements
     runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
     balls: { ...read.balls, ...Object.fromEntries(fixtures.flatMap(({ task, ball }) => ball ? [[task.id, ball]] : [])) },
   }), projectIds: { ...projectIds, ...Object.fromEntries(fixtures.flatMap(({ task, projectId }) => projectId ? [[task.id, projectId]] : [])) },
-  deliverableCounts, home, questions, userQuestions, userReviews, history, children, usage, runningRuns, liveTurnStarts };
+  deliverableCounts, home, questions, userQuestions, userReviews, history, children, usage, runningRuns, liveTurnStarts, resumes };
 };
 
 /**
@@ -237,13 +239,17 @@ export function rowOf(task: ControlTaskDTO, value: Served = tree()): TaskRowDTO 
   const rowFacts = projectRowFacts(row, rowPresentation(row, value.placements, value.runs.filter(run => run.taskId === task.id)),
     value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
   const tasks = [...value.tasks.filter(each => each.id !== task.id), task];
+  // Work goes on, by the same rule: a Run running or waiting its turn, here (ownGoesOn) or below.
+  const resumes = (id: string) => !!value.resumes?.includes(id);
+  const ownGoesOn = (id: string) => resumes(id) || value.runs.some(run => run.taskId === id && (run.state === "queued" || run.state === "running"));
+  const goesOn = (id: string): boolean => ownGoesOn(id) || tasks.some(each => each.parentId === id && goesOn(each.id));
   // Its position, by the server's own rule: work is a queued, running or needs-review Run (screen-derive's homeWorking).
   const homeWorking = new Set(value.runs.filter(run => run.state === "queued" || run.state === "running" || run.state === "needs_review").map(run => run.taskId));
   const position = placeHome(tasks.map(each => ({ ...each, summary: { done: 0, total: 0 } })), value.balls, homeWorking)
     .find(each => each.taskId === task.id)?.position ?? null;
   const moved = movedAt(tasks.map(each =>
     ({ id: each.id, parentId: each.parentId, updatedAt: each.log.at(-1)?.at ?? null })), value.runs);
-  return taskRowSchema.parse({ ...fields, ...value.usage?.[task.id], movedAt: moved.get(task.id) ?? 0, rowFacts: { ...rowFacts, position }, projectId: owningProject(task, value), startOrder: value.startOrder?.[task.id] ?? null, ball, notice: { ...fields.notice, turnKey: userTurn(ball)?.key ?? null },
+  return taskRowSchema.parse({ ...fields, ...value.usage?.[task.id], movedAt: moved.get(task.id) ?? 0, rowFacts: { ...rowFacts, position, goesOn: goesOn(task.id), ownGoesOn: ownGoesOn(task.id), resumes: resumes(task.id) }, projectId: owningProject(task, value), startOrder: value.startOrder?.[task.id] ?? null, ball, notice: { ...fields.notice, turnKey: userTurn(ball)?.key ?? null },
     question: questionsOf(task.id, value)[0]?.title ?? "" });
 }
 /**

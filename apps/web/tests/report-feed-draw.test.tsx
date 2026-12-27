@@ -781,19 +781,19 @@ test("the card at work stays the same element while the work passes from a membe
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><LiveFeed /></TestWorkspace>);
   const card = () => document.querySelector("[data-working-row]");
   const people = () => [...document.querySelectorAll<HTMLElement>("[data-working-person]")];
-  // As the live feed sends it: the Runs that changed, with whether the Task's work still goes on.
-  const receive = async (runs: ReturnType<typeof run>[], goesOn = true) => {
-    const index = queryClient.getQueryData<ReturnType<typeof indexOf>>(indexKey)!;
+  // As the live feed sends it: the Runs and rows that changed, with whether a return will wake the responsible person.
+  const receive = async (runs: ReturnType<typeof run>[], resumes = false) => {
+    const index = queryClient.getQueryData<ReturnType<typeof indexOf>>(indexKey)!, next = indexOf(work(runs));
     await act(async () => {
-      receivePatch(queryClient, { ...serverPatch(index, []), runs: { upsert: indexOf(work(runs)).runs, remove: [] },
-        liveTurnStarts: { upsert: {}, remove: goesOn ? [] : ["T1"] } });
+      receivePatch(queryClient, { ...serverPatch(index, []), runs: { upsert: next.runs, remove: [] },
+        tasks: { upsert: next.tasks.map(task => ({ ...task, rowFacts: { ...task.rowFacts, resumes } })), remove: [] } });
       await new Promise(done => setTimeout(done));
     });
   };
   const first = card();
   expect(people().map(row => row.dataset.workingPerson)).toEqual(["P2"]);
   // The member's Run has ended and the responsible person's is not made yet.
-  await receive([ended("R2", "P2")]);
+  await receive([ended("R2", "P2")], true);
   await waitFor(() => expect(people().at(-1)?.dataset.workingPerson).toBe("P1"));
   const waiting = document.querySelector('[data-working-person="P1"]');
   expect(waiting!.textContent).toContain("Queued");
@@ -802,6 +802,6 @@ test("the card at work stays the same element while the work passes from a membe
   await waitFor(() => expect(waiting!.textContent).not.toContain("Queued"));
   expect(document.querySelector('[data-working-person="P1"]')).toBe(waiting);
   expect(card()).toBe(first);
-  await receive([ended("R3", "P1")], false);
+  await receive([ended("R3", "P1")]);
   await waitFor(() => expect(document.querySelector("[data-working-person]")).toBeNull());
 });
