@@ -11,7 +11,7 @@ import type { useChangeHistoryList } from "../src/features/change-history/data";
 import { ChangeTimes } from "../src/features/change-history/EntryFiles";
 import { Makers } from "../src/features/change-history/LineRow";
 import { viewerTarget } from "../src/domain/viewer-target";
-import { showOnlyThisTask } from "../src/features/inbox/only-this-task";
+import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { kinds } from "../src/features/inbox/tab-kinds";
 import {
   buildCodeDiff,
@@ -444,13 +444,16 @@ test("a task has a line of its own only where no name on the change opens it", (
   expect(links(told(byAutomation)), "an automation's name does not lead to a task").toEqual([]);
 });
 
-test("a tab's address holds the change open in it, which goes on to the next task unless the list is of one task alone", () => {
+test("a tab's address holds the change open in it, which goes on to the next task unless the list was narrowed to the task or its project", () => {
   const reread = (view: string | null) => kinds["app-group"].fromView!("T1", "task", viewerTarget(view!), "desk") ?? kinds["app-changes"].fromView!("T1", "task", viewerTarget(view!), "desk");
   const change = { kind: "app-changes", seq: 41 } as const, inGroup = { kind: "app-group", group: 2, seq: 41 } as const;
   expect(reread(kinds["app-changes"].address("T1", change).view)).toEqual(change);
   expect(reread(kinds["app-group"].address("T1", inGroup).view)).toEqual(inGroup);
-  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: 41 });
-  showOnlyThisTask("changes", true);
-  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: undefined });
-  showOnlyThisTask("changes", false);
+  expect(kinds["app-changes"].carries!(change, null)).toEqual({ seq: 41 });
+  expect(kinds["app-changes"].carries!(change, "P1")).toEqual({ seq: undefined });
+  for (const scope of ["task", "project"] as const) {
+    chooseBesideScope("changes", scope);
+    expect(kinds["app-changes"].carries!(change, null)).toEqual({ seq: undefined });
+  }
+  chooseBesideScope("changes", undefined);
 });

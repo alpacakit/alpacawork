@@ -10,7 +10,8 @@ import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
 import { updateTabFilters } from "@/features/change-history/tab-places";
-import { onlyThisTask, showOnlyThisTask } from "@/features/inbox/only-this-task";
+import { chooseBesideScope } from "@/features/inbox/beside-scope";
+import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import { ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
@@ -46,6 +47,7 @@ beforeEach(() => {
   desk.store.setState(desk.store.getInitialState(), true);
   desk.preferences.remove();
   usePhoneTabs.setState(usePhoneTabs.getInitialState(), true);
+  chooseBesideScope("changes", undefined);
 });
 
 afterEach(() => {
@@ -222,18 +224,18 @@ describe("ChangeHistoryFace screen behavior", () => {
       return jsonResponse(url.includes("/api/change-history/105") ? detailsBySeq[105] : { entries: sampleEntries.slice(0, 1), nextBefore: null, through: null });
     });
     render(<TestWorkspace data={makeWorkspace()}><OpenTab /></TestWorkspace>);
-    fireEvent.click(document.querySelector("[data-only-this-task]")!);
+    fireEvent.click(document.querySelector('[data-seg="task"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-line="105"]')).toBeTruthy());
     openChange(105);
     await waitFor(() => expect(document.querySelector('[data-change-restore-undo="105"]')).toBeTruthy());
     expect(document.querySelector("[data-change-restore-point]")).toBeNull();
-    expect(document.querySelector('[data-change-point-blocked="task"]')?.textContent).toContain("This task");
+    expect(document.querySelector('[data-change-point-blocked="task"]')?.textContent).toContain("Task");
     // Let go of where it is asked for, the change stays open and offers it.
-    fireEvent.click(document.querySelector('[data-change-point-blocked="task"] [data-only-this-task]')!);
+    fireEvent.click(document.querySelector('[data-change-point-blocked="task"] [data-seg="all"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-restore-point="105"]')).toBeTruthy());
   });
 
-  test("narrowing to the task leaves the kind and the search as they were chosen", async () => {
+  test("narrowing to the task or its project leaves the kind and the search as they were chosen", async () => {
     const asked: URLSearchParams[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
@@ -242,17 +244,38 @@ describe("ChangeHistoryFace screen behavior", () => {
     });
     updateTabFilters("changes", { kind: "check", q: "phone" });
     render(<TestWorkspace data={makeWorkspace()}><OpenTab /></TestWorkspace>);
-    const last = () => ({ kind: asked.at(-1)?.get("kind"), q: asked.at(-1)?.get("q"), task: asked.at(-1)?.get("taskTree") });
-    const only = onlyThisTask("changes");
-    await waitFor(() => expect(last()).toEqual({ kind: "check", q: "phone", task: only ? "T1" : null }));
-    fireEvent.click(document.querySelector("[data-only-this-task]")!);
-    await waitFor(() => expect(last()).toEqual({ kind: "check", q: "phone", task: only ? null : "T1" }));
+    const last = () => Object.fromEntries(["kind", "q", "taskTree", "taskProject"].map((key) => [key, asked.at(-1)?.get(key)]));
+    const chosen = { kind: "check", q: "phone" };
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: null }));
+    fireEvent.click(document.querySelector('[data-seg="project"]')!);
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: "P100" }));
+    fireEvent.click(document.querySelector('[data-seg="task"]')!);
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", taskProject: null }));
     // A card that leads to the rest of its list is not answered by what the tab was narrowed to.
     act(() => { updateTabFilters("changes", { group: 1 }); });
     await waitFor(() => expect(asked.at(-1)?.get("group")).toBe("1"));
     act(() => openInboxChanges("T1", undefined, "git"));
-    await waitFor(() => expect([asked.at(-1)?.get("group"), last()]).toEqual([null, { kind: "git", q: null, task: only ? null : "T1" }]));
+    await waitFor(() => expect([asked.at(-1)?.get("group"), last()]).toEqual([null, { kind: "git", q: null, taskTree: "T1", taskProject: null }]));
     act(() => { updateTabFilters("changes", { kind: undefined }); });
+  });
+
+  test.each([["tab", <OpenTab />], ["card", <><BesideScopeSwitch task="T1" content="changes" /><ChangesCardBody task="T1" /></>]])("what a %s shows waits in place for another scope's answer", async (_, shown) => {
+    let answer = () => {};
+    const line = (id: string, task: string): HistoryEntry => ({ ...sampleEntries[0]!, seq: task === "T1" ? 1 : 2, at: nowOffset(0, 1), task, target: { kind: "check", id }, title: `Rule ${id}` });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost"), ofProject = url.searchParams.has("taskProject");
+      if (ofProject) await new Promise<void>((resolve) => { const before = answer; answer = () => { before(); resolve(); }; });
+      const entries = [ofProject ? line("K2", "T2") : line("K1", "T1")];
+      return jsonResponse(url.pathname.endsWith("/summary") ? { lines: 1, settings: 1, git: 0, latest: entries } : { entries, nextBefore: null, through: null });
+    });
+    render(<TestWorkspace data={makeWorkspace()}>{shown}</TestWorkspace>);
+    await screen.findByText(/Rule K1/);
+    fireEvent.click(document.querySelector('[data-seg="project"]')!);
+    expect(document.querySelector('[data-seg="project"]')!.getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByText(/Rule K1/)).not.toBeNull();
+    act(() => answer());
+    await screen.findByText(/Rule K2/);
+    expect(screen.queryByText(/Rule K1/)).toBeNull();
   });
 
   test.each([["settings", ["K1", "K2", "K3"], ["K4", "K5"]], ["git", ["#1", "#2", "#3"], ["#4", "#5"]]])("an Overview card shows the latest three %s and unfolds the others in place", async (kind, first, rest) => {
@@ -268,7 +291,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       const asked = url.searchParams.get("kind");
       return jsonResponse({ entries: entries.filter((entry) => !asked || entry.target.kind === asked), nextBefore: null, through: null });
     });
-    showOnlyThisTask("changes", true);
+    chooseBesideScope("changes", "task");
     render(<TestWorkspace data={makeWorkspace()}><ChangesCardBody task="T1" /></TestWorkspace>);
     const rows = () => [...document.querySelectorAll("[data-change-line]")].map((row) => /K\d|#\d/.exec(row.textContent)?.[0]);
     await waitFor(() => expect(rows()).toEqual(first));

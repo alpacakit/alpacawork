@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Component
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ReadFailure, useWaited } from "@/components/ui/loadable";
+import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
 import { readInk } from "@/components/ui/new-mark";
@@ -91,7 +91,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   // opened change at the end of what is read has the next one still to come.
   const last = dayGroups.at(-1);
   const readsOn = last !== undefined && (last.isToday || oneDay || openSeq !== null && !!lines.at(-1)?.line.seqs.has(openSeq));
-  const { waiting, hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery, dim = useWaited(waiting);
+  const { waiting, hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery, dim = useDimmed(waiting);
   useReadToEnd(listQuery, readsOn);
 
   const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
@@ -122,7 +122,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   };
 
   // Another read is another list: it takes the last one's place without moving.
-  const days = () => <NewsList key={JSON.stringify(listQuery.asked)} deps={[dayGroups]} data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column, dim && "opacity-50")}>
+  const days = () => <NewsList key={JSON.stringify(listQuery.asked)} deps={[dayGroups]} data-change-days className={cn("mx-auto flex flex-col gap-3 [--day-head:2rem]", LIST_WIDTH.column, dim)}>
     {dayGroups.map((day) => {
       const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>

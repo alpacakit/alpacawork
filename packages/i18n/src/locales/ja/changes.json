@@ -3,7 +3,7 @@
   "openItemHistory": "この項目の変更履歴",
   "join": "、",
   "scope": {
-    "global": "全体"
+    "global": "グローバル"
   },
   "tabs": {
     "backToTimeline": "変更履歴へ戻る"
@@ -147,7 +147,9 @@
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
     "task": "このタスクに紐づく変更はありません。",
-    "taskGroup": "このタスクに紐づく{{name}}の変更はありません。"
+    "taskGroup": "このタスクに紐づく{{name}}の変更はありません。",
+    "project": "このプロジェクトに紐づく変更はありません。",
+    "projectGroup": "このプロジェクトに紐づく{{name}}の変更はありません。"
   },
   "detail": {
     "failed": "変更の詳細を読み込めませんでした",
@@ -249,7 +251,7 @@
     },
     "titlePointCount_other": "この時点より後の設定を戻す（{{count}}件）",
     "pointNone": "この後の設定の変更に、ここから戻せる物はありません",
-    "pointInTask": "時点に戻すには、「{{only}}」を外してください",
+    "pointInTask": "時点に戻すには、「{{only}}」以外を選んでください",
     "blocked": {
       "changed-later": "この後に新しい変更があるので、これだけは戻せません",
       "builtin-automation": "標準の自動化は削除できないので、ここからは戻せません。使わない時は、自動化を開いて止めてください",

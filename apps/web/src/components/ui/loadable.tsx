@@ -26,6 +26,12 @@ export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS,
   return !!pending && waited;
 }
 
+/** How long the last answer stands as it was while another is read, before it is dimmed. */
+const DIM_WAIT_MS = 200;
+
+/** The class of what still shows the last answer while another is read: dimmed once that takes time. */
+export const useDimmed = (waiting: boolean) => useWaited(waiting, DIM_WAIT_MS) ? "opacity-50" : undefined;
+
 /**
  * How long an opened tab waits to be drawn whole: past this, it is drawn as its parts arrive. Its reads follow one
  * another, so it is longer than the wait of one read.
@@ -170,11 +176,11 @@ export function Loadable<T>({ query, skeleton, empty, children, readKey, initial
   // so a read that ends as they come is hardly seen. What arrives is drawn at once: the skeleton never holds it back.
   const waited = useWaited(missing);
   useHoldsOpening(missing);
-  const dim = useWaited(!!query.isPlaceholderData && query.isFetching);
+  const dim = useDimmed(!!query.isPlaceholderData && query.isFetching);
   if (failed) return <ReadFailure size="region" error={failure.error} retry={failure.retry} />;
   if (missing && (waited || waitOver)) return <>{skeleton}</>;
   if (pending || query.data === undefined) return null;
   const content = children(query.data);
   if (unwrapped && !dim) return <>{content || empty}</>;
-  return <div className={cn(appearance.className, dim && "opacity-50")}>{content || empty}</div>;
+  return <div className={cn(appearance.className, dim)}>{content || empty}</div>;
 }

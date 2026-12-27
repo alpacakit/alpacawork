@@ -34,7 +34,7 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
     if (last === task) return { last };
     const before = last ? tasks[last] : undefined, own = tasks[task];
     const tabs = takeOverTabs(before?.tabs ?? [], own?.tabs ?? [], tab => tab, ({ id, lastUsed, ...ref }, own): InboxTab =>
-      ({ ...carriedTab(ref as TabRef<ItemKind>, own) as TabRef<ItemKind>, id, lastUsed }));
+      ({ ...carriedTab(ref as TabRef<ItemKind>, own, useViewStore.getState().project) as TabRef<ItemKind>, id, lastUsed }));
     const wanted = before && nextTabId(before.active, before.openers.get(before.active.id));
     const active = tabs.find(tab => tab.id === wanted) ?? tabs.find(tab => tab.id === own?.active.id) ?? tabs[0];
     const { [task]: _own, ...others } = tasks;

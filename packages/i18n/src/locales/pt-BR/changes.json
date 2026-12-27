@@ -157,7 +157,9 @@
     "filteredTitle": "Nenhuma alteração correspondente",
     "filteredBody": "A busca olhou títulos, IDs, nomes de tarefas e de branches.",
     "task": "Nenhuma alteração vinculada a esta tarefa.",
-    "taskGroup": "Nenhuma alteração de {{name}} vinculada a esta tarefa."
+    "taskGroup": "Nenhuma alteração de {{name}} vinculada a esta tarefa.",
+    "project": "Nenhuma alteração vinculada a este projeto.",
+    "projectGroup": "Nenhuma alteração de {{name}} vinculada a este projeto."
   },
   "detail": {
     "failed": "Não foi possível carregar os detalhes da alteração",
@@ -275,7 +277,7 @@
     "titlePointCount_many": "Desfazer as configurações alteradas depois ({{count}})",
     "titlePointCount_other": "Desfazer as configurações alteradas depois ({{count}})",
     "pointNone": "Nenhuma das alterações de configuração posteriores pode ser desfeita por aqui",
-    "pointInTask": "Para voltar a este ponto, desative “{{only}}”",
+    "pointInTask": "Para voltar a este ponto, escolha outra opção além de “{{only}}”",
     "blocked": {
       "changed-later": "Há uma alteração mais recente, por isso esta não pode ser desfeita sozinha",
       "builtin-automation": "Uma automação padrão não pode ser excluída, por isso não é possível desfazer por aqui. Se não a usa, abra a automação e desative-a",

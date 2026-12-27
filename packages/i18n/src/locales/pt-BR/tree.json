@@ -232,9 +232,9 @@
     },
     "requesting": "Solicitando",
     "running": "Em andamento",
-    "runningRuns_one": "{{count}} agente em execução (incluindo as tarefas abaixo)",
-    "runningRuns_many": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
-    "runningRuns_other": "{{count}} agentes em execução (incluindo as tarefas abaixo)",
+    "runningRuns_one": "{{count}} agente em execução (com as tarefas abaixo)",
+    "runningRuns_many": "{{count}} agentes em execução (com as tarefas abaixo)",
+    "runningRuns_other": "{{count}} agentes em execução (com as tarefas abaixo)",
     "tip": {
       "elapsed": "Decorrido",
       "report": "Previsão do relatório"
@@ -274,7 +274,7 @@
       "minutes_one": "{{count}} min",
       "minutes_many": "{{count}} min",
       "minutes_other": "{{count}} min",
-      "own": "Apenas esta tarefa",
+      "own": "Apenas a tarefa",
       "separator": ", ",
       "subtree": "Com as tarefas abaixo"
     }

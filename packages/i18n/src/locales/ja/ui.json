@@ -525,7 +525,7 @@
       "shown": "表示中",
       "count_other": "{{count}}件",
       "scope": {
-        "task": "このタスク"
+        "task": "タスク"
       },
       "wholeApp": "アプリ全体",
       "opened": "開いているタブ"
@@ -591,10 +591,11 @@
     "unread": "未読",
     "none": "ありません",
     "emptyTitle": "タスクを選択すると履歴が表示されます",
-    "onlyThisTask": {
-      "label": "このタスク",
-      "automations": "このタスクの動きで始まる自動化と、このタスクや配下で実行された自動化だけを表示",
-      "changes": "このタスクと配下で行われた変更だけを表示"
+    "scope": {
+      "title": "表示範囲",
+      "task": "タスク",
+      "project": "プロジェクト",
+      "all": "すべて"
     },
     "strip": {
       "failed": "失敗 {{n}}",

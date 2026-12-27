@@ -3,7 +3,7 @@ import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { automationRunAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
-import { onlyThisTask } from "./only-this-task";
+import { followsTask } from "./beside-scope";
 
 export type InboxPage = "stats" | "context";
 export type Column = "center" | "right";
@@ -65,14 +65,14 @@ interface TabKind<K extends Kind> {
   /** A tab that never closes, and the slot it starts in. */
   fixed?: Slot;
   /** What the next task's tab takes from this one, besides being open. */
-  carries?: (tab: TabRef<K>) => Partial<TabRef<K>>;
+  carries?: (tab: TabRef<K>, project: string | null) => Partial<TabRef<K>>;
   idOf?: (tab: TabRef<K>) => string;
   fromView?: (task: string, pane: ReaderPane, target: Target, destination: Destination) => TabRef<K> | null;
   address: (task: string, tab: TabRef<K>) => Address;
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
-/** An opened change goes on to the next task with the list it stands in, not where that list is of one task alone. */
-const openedChange = (content: Parameters<typeof onlyThisTask>[0], seq: number | undefined) => ({ seq: onlyThisTask(content) ? undefined : seq });
+/** An opened change goes on to the next task with the list it stands in, not where that list is of the task or its project. */
+const openedChange = (content: Parameters<typeof followsTask>[0], seq: number | undefined, project: string | null) => ({ seq: followsTask(content, project) ? undefined : seq });
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
@@ -178,7 +178,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-changes": {
     scope: "task",
-    carries: ({ seq }) => openedChange("changes", seq),
+    carries: ({ seq }, project) => openedChange("changes", seq, project),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-changes", seq: target.seq } : null,
@@ -193,7 +193,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-group": {
     scope: "task",
-    carries: ({ group, seq }) => ({ group, ...openedChange(`group-${group}`, seq) }),
+    carries: ({ group, seq }, project) => ({ group, ...openedChange(`group-${group}`, seq, project) }),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group !== undefined && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-group", group: target.group, seq: target.seq } : null,
@@ -221,8 +221,8 @@ export function isFixedKind(kind: Kind): kind is FixedKind {
 export const isSharedTab = (ref: TabRef): boolean => kinds[ref.kind].scope === "task" && !("owner" in ref && ref.owner);
 
 /** The same tab for the next task: where that task last stood in it, with what the reader chose for every task. */
-export function carriedTab<K extends Kind>(tab: TabRef<K>, own?: TabRef): TabRef {
-  return { ...(own?.kind === tab.kind ? own : { kind: tab.kind }), ...kinds[tab.kind as K].carries?.(tab) } as TabRef;
+export function carriedTab<K extends Kind>(tab: TabRef<K>, own: TabRef | undefined, project: string | null): TabRef {
+  return { ...(own?.kind === tab.kind ? own : { kind: tab.kind }), ...kinds[tab.kind as K].carries?.(tab, project) } as TabRef;
 }
 
 /** The tab the next task shows in place of this one: the same tab when it is shared, else the one it was opened from. */

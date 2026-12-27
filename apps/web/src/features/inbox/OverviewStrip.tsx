@@ -15,8 +15,7 @@ import { useTaskRunStats } from "@/features/reader/turns/task-facts";
 import { useLiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { formatBadgeCount } from "./badge-count";
 import { cn } from "@/lib/utils";
-import { useViewStore } from "@/state/view-store";
-import { useOnlyThisTask } from "./only-this-task";
+import { useBesideScope } from "./use-beside-scope";
 import { groupOfCard } from "./overview-layout";
 import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";
@@ -49,14 +48,14 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations, latestRuns } = useAutomationsBeside(props.task, useOnlyThisTask("automations"));
+  const { automations, latestRuns } = useAutomationsBeside(props.task);
   return <StripButton {...props} figure={automations && latestRuns && runFigure(latestRuns, automations.filter(isFailing).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {
   const { task } = props;
-  const project = useViewStore((state) => state.project), only = useOnlyThisTask(CHANGES_TAB);
-  const { data } = useChangeHistorySummary(only ? { taskTree: task } : { project }, useTaskChangeVersion(task));
+  const { taskTree, project: taskProject } = useBesideScope(task, CHANGES_TAB);
+  const { data } = useChangeHistorySummary({ taskTree, taskProject }, useTaskChangeVersion(task));
   const lines = useMemo(() => historyLines(data?.latest ?? []), [data]), unread = lines.filter(isUnread).length;
   return <StripButton {...props} figure={data && unreadFigure(unread, unread === lines.length && data.settings > lines.length)} />;
 }
@@ -78,7 +77,7 @@ export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
-    {task && widgets.map((card) => <StripCard key={card.key} task={task} card={card}
+    {task && widgets.map((card) => <StripCard key={`${task} ${card.key}`} task={task} card={card}
       fresh={!busy && card.key === "artifacts" ? fresh(card.key) : 0} peek={peek} busy={busy} onOpen={onOpen} />)}
   </div>;
 }

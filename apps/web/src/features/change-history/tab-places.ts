@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
-import type { AppWideContent } from "@/features/inbox/only-this-task";
+import type { AppWideContent } from "@/features/inbox/beside-scope";
 import { changeHistoryHome, changeHistoryPlace, type ChangeHistoryPlace } from "./place";
 
 /** What was searched and chosen in a tab beside a task: it stays so from tab to tab and task to task. The change that is open is the tab's own, in its address. */

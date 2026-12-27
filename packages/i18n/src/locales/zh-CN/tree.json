@@ -251,7 +251,7 @@
       "hours": "{{hours}} 小时 {{minutes}} 分",
       "includesRunning": "包含进行中的运行。",
       "minutes_other": "{{count}} 分钟",
-      "own": "仅此任务",
+      "own": "仅当前任务",
       "separator": "，",
       "subtree": "含子任务"
     }
