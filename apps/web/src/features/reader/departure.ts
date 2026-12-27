@@ -12,8 +12,8 @@ export type Flight = {
   settle: () => void;
 };
 /**
- * The one answered card still giving way to the next, with how long the next is still covered, and what waits for its
- * first frame.
+ * The one answered card still giving way to the next, with how long until the next can be seen, and what waits
+ * for its first frame.
  */
 let flying: Flight & { untilShown: () => number; afterFirstFrame: (run: () => void) => () => void } | null = null;
 
@@ -79,7 +79,7 @@ function endSetOff(card: HTMLElement) {
 
 /**
  * Times `animations` from the next frame, by the page itself. Left to the compositor, their start is not told here while
- * the next card is being drawn: the time line reads as not begun, and a copy of what moves would set off again.
+ * the next card is being drawn: the time line reads as not begun, and what takes a move over would set off again.
  */
 function timeFromNextFrame(animations: Animation[], wanted: () => boolean) {
   requestAnimationFrame(at => {
@@ -88,8 +88,8 @@ function timeFromNextFrame(animations: Animation[], wanted: () => boolean) {
 }
 
 /**
- * Sends a card a finger has let go of on its way at once, as its departure then carries on (flyAway): answering and
- * copying it take longer than a frame on a phone, and it would stand where it was let go meanwhile. `veil` lies on it
+ * Sends a card a finger has let go of on its way at once, as its departure then carries on (flyAway): answering
+ * takes longer than a frame on a phone, and it would stand where it was let go meanwhile. `veil` lies on it
  * and goes with it; `sheet`, of the stand-in behind, comes nearer as it goes. Returns what stops this for a card that
  * was not answered after all, saying how far it has gone (null: its departure has taken it over).
  */
@@ -208,6 +208,10 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     if (at >= go) { animation.pause(); resting.push(animation); }
     return animation;
   };
+  /** Cancels parts and takes them off the time line: moved on with it (`leave`), a cancelled one would play again. */
+  const drop = (parts: readonly Animation[]) => {
+    for (const each of [...parts]) { each.cancel(); running.splice(running.indexOf(each), 1); }
+  };
   /** What setOff has begun goes on from where it has got to, not from the start again. */
   const goOn = (animation: Animation) => { if (since !== null) animation.startTime = since; };
   const part = (name: string) => mark.querySelector(`[data-stamp-${name}]`)!;
@@ -248,7 +252,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
   const conceal = () => {
     if (concealed || removed) return;
     concealed = true;
-    if (!still) { left.cancel(); veil.remove(); }
+    if (!still) { drop([left]); veil.remove(); }
     if (!reduced) play(card, [waits, home], up, rise, riseCurve);
     play(card, [{ opacity: UNSEEN }, { opacity: 1 }], up, fast, "linear");
   };
@@ -331,7 +335,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     if (clearSettled === remove) clearSettled = null;
     window.removeEventListener('pagehide', remove);
     document.removeEventListener('visibilitychange', visibility);
-    for (const each of running) each.cancel();
+    drop(running);
     putAway(next, own);
     veil.remove(); over.remove(); still?.remove(); told?.remove();
   };
@@ -353,7 +357,8 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
     leave() {
       show();
       goAhead();
-      if (removed || now() >= go) return;
+      // Settled or removed, it has no time line left to move on.
+      if (flying !== flight || now() >= go) return;
       for (const each of running) if (Number(each.currentTime ?? 0) < go) each.currentTime = go;
       follow();
     },
@@ -365,7 +370,7 @@ export function flyAway(answer: Answer, words: string, more: boolean, letGo?: Re
       const ground = next && getComputedStyle(next.behind).opacity;
       const [gone, stamped] = [still && getComputedStyle(leaving).opacity, getComputedStyle(mark).opacity];
       // From where each part is seen now: the leaving ones fade there, the next card comes the rest of its way.
-      for (const each of running) each.cancel();
+      drop(running);
       if (flying === flight) flying = null;
       release(); clearTimeout(deadline); told?.remove();
       if (still) play(leaving, [{ opacity: gone! }, { opacity: 0 }], 0, fast, outCurve);
@@ -404,7 +409,7 @@ export function afterFirstFrame(run: () => void): () => void {
 /** A finger takes the card shown: one still giving way to it is out of the way at once. */
 export const settleDeparture = () => flying?.settle();
 
-/** How long until the next card, or what the reader shows with none left, can be seen (0 when nothing covers it). */
+/** How long until the next card, or what the reader shows with none left, can be seen (0 with no card giving way to it). */
 export const untilShown = () => flying?.untilShown() ?? 0;
 
 /** The next card is not answered before it can be seen, by controls outside its panel either. */

@@ -101,7 +101,7 @@ test(`local ${admission} submission captures the release pose then cleans the li
   const card = document.querySelector('aside')!;
   expect(card.style.transform).toBe('');
   expect(card.hasAttribute('data-carried')).toBe(false);
-  // A card still on screen springs back; a retired one has its copy leave instead.
+  // A card still on screen springs back; a retired one is its departure's to move.
   expect(back.mock.calls.length > set).toBe(admission !== 'retired');
 });
 
@@ -248,6 +248,28 @@ test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }
   await vi.waitFor(() => expect(starts.has('next')).toBe(true));
   expect(starts.get('next')!).toBeGreaterThanOrEqual(starts.get('stamp')!);
   await vi.waitFor(() => expect(held.size).toBe(0));
+});
+
+test('a press while the stamp stands sends it off, and does not bring back the move that carried the answered card away', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  const card = document.createElement('aside'); card.dataset.readerMode = 'pane'; card.style.width = '390px';
+  document.body.append(card);
+  onTestFinished(() => { card.remove(); vi.unstubAllGlobals(); });
+  // As in a browser, a cancelled animation plays again once it is given a time.
+  const carrying = new Set<object>();
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
+    const carries = this === card && (frames as Keyframe[]).some(frame => String(frame.transform).startsWith('translateX'));
+    let time: number | null = 0;
+    const animation = { startTime: null, finished: new Promise(() => {}), pause() {}, play() {},
+      cancel() { time = null; carrying.delete(animation); },
+      get currentTime() { return time; }, set currentTime(to) { time = to; if (carries) carrying.add(animation); } };
+    if (carries) carrying.add(animation);
+    return animation as unknown as Animation;
+  });
+  const flight = flyAway('done', 'Done', true, { drawn: 1, whole: 0 })!;
+  expect(carrying.size).toBe(1);
+  flight.leave();
+  expect(carrying.size).toBe(0);
 });
 
 test.each([['another card', true], ['the end when it is the last', false]])('a carried card hides what is behind it, which looks like %s', (_, more) => {

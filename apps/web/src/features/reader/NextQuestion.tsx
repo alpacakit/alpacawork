@@ -14,7 +14,7 @@ import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure, type ReaderCard } from "./next-question";
 
 /**
- * Kept once, by the reader: when an operation is admitted here, its copy leaves and the reader moves to the next
+ * Kept once, by the reader: when an operation is admitted here, its card leaves under its stamp and the reader moves to the next
  * question (a step in the browser's history, so Back returns to the answered one and moves nothing again), or, with
  * none left, on the answered card saying so.
  */

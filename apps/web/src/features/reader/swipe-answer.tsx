@@ -265,8 +265,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         const current = latest.current.identity === identity ? latest.current[side] : released;
         if (current?.kind !== released.kind) return home();
         // The gesture owns the live transform only while the finger is down. Sending owns its eventual admission;
-        // a copy already made by a synchronous retirement keeps its own geometry independently of this cleanup.
-        // The copy goes on with its stamp as it is now, read from here when it is made.
+        // a departure begun by a synchronous retirement (flyAway) has read the card's place by then, and goes on
+        // independently of this cleanup. It draws the stamp on from how it is now, read from here.
         aside.dataset.carried = armed ? `1 ${performance.now() - armedAt}` : String(way());
         hide();
         let admission: ReaderAdmission = 'rejected';

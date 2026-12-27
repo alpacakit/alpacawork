@@ -92,8 +92,8 @@ const idle: Sitting = { outcomeKey: JSON.stringify([]), departures: {}, order: [
 export const useSitting = create<Sitting>(() => idle);
 
 /**
- * The stamped copy still held over the reader, the operation its stamp says was done, and the card the reader moves on
- * to under it (`to`): that move is the answer's own, so the copy stays held over it.
+ * The answered card still giving way under its stamp, the operation the stamp says was done, and the card the reader
+ * moves on to under it (`to`): that move is the answer's own, so the stamp stays over it.
  */
 let stamped: { departure: Departure; card: ReaderCard; flight: Flight; to?: string } | null = null;
 /**
@@ -102,7 +102,7 @@ let stamped: { departure: Departure; card: ReaderCard; flight: Flight; to?: stri
  * one is opened again from its notice.
  */
 const staysOn = (sent: Sitting["sent"], ids: { has: (id: string) => boolean }) => !!sent && ids.has(sent.card.taskId) && stamped?.card !== sent.card;
-/** The reader moves on from the answered card to `next`, under its stamped copy (useMoveOn). */
+/** The reader moves on from the answered card to `next`, under its stamp (useMoveOn). */
 export function movingOn(next: string) { if (stamped) stamped.to = next; }
 
 // A card lasts through operations within the same detail. Only leaving that detail (or explicitly reopening the
