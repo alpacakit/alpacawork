@@ -10,7 +10,7 @@ import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { recordedProblemSchema } from './problem.js';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { digestSchema, logIdSchema, projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
-import { historyEntrySchema } from './change-history.js';
+import { changeReferenceSchema } from './change-reference.js';
 import { answerFileSchema } from './coordinator-files.js';
 import { automationBadgeRunSchema, automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
 import { jsonRecord } from './json-value.js';
@@ -142,7 +142,7 @@ export const coordinatorErrorSchema = z.enum(['interrupted', 'timeout', 'exit', 
 export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
 /** A committed change without a task or automation receipt. Only stable identities travel with the conversation. */
 export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('history'), ...historyEntrySchema.pick({ seq: true, target: true, action: true, project: true }).shape }),
+  z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape }),
   z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
     area: z.enum(['general', 'ai', 'notifications', 'snippets', 'host', 'behavior', 'exclusions']) }),
 ]);
@@ -152,7 +152,7 @@ export type CoordinatorChange = z.infer<typeof coordinatorChangeSchema>;
  * What the server did with a message once the turn it opened has ended: the records its writes left on Tasks (those
  * quoting its words), in order, each with the state it led to (null when it kept the state); an answer names the
  * question it closed, a review's OK the Run it approved; a Request or an answer carries what the Task was told. Then the
- * writes it refused, with why. Then the automations it created or edited, each compared with the message's badge.
+ * writes it refused, with why. Then automation changes with their badge match and other committed changes.
  */
 export const coordinatorResultSchema = z.object({
   writes: z.array(z.object({ task: taskIdSchema, record: logIdSchema, kind: taskLogSchema.shape.kind,
