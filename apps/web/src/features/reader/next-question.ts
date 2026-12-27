@@ -95,7 +95,13 @@ export const useSitting = create<Sitting>(() => idle);
  * The stamped copy still held over the reader, the operation its stamp says was done, and the card the reader moves on
  * to under it (`to`): that move is the answer's own, so the copy stays held over it.
  */
-let stamped: { departure: Departure; flight: Flight; to?: string } | null = null;
+let stamped: { departure: Departure; card: ReaderCard; flight: Flight; to?: string } | null = null;
+/**
+ * What the server says of a sent card (refused, or asking anew) keeps the reader on it, unless the card has set off under
+ * its stamp: the reader turns only once that is gone (flyAway), and moves on then as it would have at once. A refused
+ * one is opened again from its notice.
+ */
+const staysOn = (sent: Sitting["sent"], ids: { has: (id: string) => boolean }) => !!sent && ids.has(sent.card.taskId) && stamped?.card !== sent.card;
 /** The reader moves on from the answered card to `next`, under its stamped copy (useMoveOn). */
 export function movingOn(next: string) { if (stamped) stamped.to = next; }
 
@@ -131,7 +137,7 @@ export function showCard(card: ReaderCard | null, shelf: Shelf | null, byHand: b
       && (!returned(each) || waiting.some(([task, turn]) => task === id && turn === each.turn))));
     const ends = left.length > 0 || card && changed && state.emptied?.taskId === card.taskId;
     return { ...state, card, shelf: next, order: keepingPlace(card?.taskId, ids, state.order), waiting: left, departures, ...(card && changed && byHand ? { run: {} } : {}),
-      ...(state.sent && renewed.has(state.sent.card.taskId) ? { sent: null } : {}),
+      ...(staysOn(state.sent, renewed) ? { sent: null } : {}),
       ...(ends && state.emptied ? roundEnded() : {}) };
   });
   projectDepartures();
@@ -221,7 +227,7 @@ export function acceptedInReader(card: ReaderCard | null, taskId: string, ball: 
   if (!shown) { useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure } })); return false; }
   cancelWorkAfterSend();
   const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], hasNext(taskId), departure.release);
-  stamped = flight && { departure, flight };
+  stamped = flight && { departure, card: card!, flight };
   useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, run: { ...state.run, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));
   projectDepartures();
   return true;
@@ -245,7 +251,7 @@ export function projectDepartures() {
         restore = state.order.find(id => returning.includes(id)) ?? returning[0];
     }
     return outcomeKey === state.outcomeKey && emptied === state.emptied ? state : { outcomeKey, emptied,
-      ...(state.sent && returning.includes(state.sent.card.taskId) ? { sent: null } : {}) };
+      ...(staysOn(state.sent, new Set(returning)) ? { sent: null } : {}) };
   });
   if (restore) turnToCard(restore);
 }

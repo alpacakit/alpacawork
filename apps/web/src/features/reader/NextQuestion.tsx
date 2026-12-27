@@ -112,7 +112,7 @@ export function useReaderReads() {
  * After the last card has flown, the answered card says every question was answered: a ring cut into one
  * piece per answered task fills piece by piece, a tick draws itself inside and the ring settles with a small overshoot;
  * then how many tasks ended with each kind of answer (each task once, by the answer given to it last; together they
- * are the ring's pieces), and Close, which has the focus so Enter closes. The words stand from the start, so that the stamp lies over them out of focus as over any next card; the ring starts once the stamp has gone and this shows from under its cover, so it is seen. With reduced motion nothing in it moves.
+ * are the ring's pieces), and Close, which has the focus so Enter closes. It rises once the stamp has gone, as any next card does; the ring starts once this can be seen. With reduced motion nothing in it moves.
  */
 /** The completion surface and the region it covers must share this one visibility decision. */
 export function useEmptyDeck(taskId: string | undefined) {

@@ -69,7 +69,7 @@ try {
       const reader = page.locator('aside[data-reader-mode]');
       const measure = await measurer(page, context, { output, width, throttle, film: args.film, profile: args.profile, extra: { reduced: args.reduced } }, results);
       // A card that did not leave (its send refused or not yet ready) is not the motion this run is for.
-      const flew = (animations: { target: string }[]) => animations.some(each => each.target.includes('data-flying-card'));
+      const flew = (animations: { target: string }[]) => animations.some(each => each.target.includes('data-stamp'));
       const run = (name: string, span: number, work: () => Promise<unknown>) => measure(name, span, work, /^(send-fold|swipe-next)/.test(name) ? flew : undefined);
       const folded = async () => {
         await foldChat(page);

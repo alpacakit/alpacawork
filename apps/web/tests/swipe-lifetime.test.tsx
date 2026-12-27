@@ -215,53 +215,49 @@ test('a departing card that shows nothing at all leaves from opacity 0 rather th
   card.remove();
 });
 
-test.each([['goes on off a phone\'s screen', 390, true], ['fades where it is beside other panes', 1440, false]])('a card let go by a finger %s', (_, screen, crosses) => {
+test.each([['goes off a phone\'s screen itself, with no copy of it made', 390, true], ['fades as a copy where it is beside other panes', 1440, false]])('a card let go by a finger %s', (_, screen, crosses) => {
   vi.stubGlobal('innerWidth', screen);
   const card = document.createElement('aside'); card.dataset.readerMode = 'pane'; card.style.width = '390px';
   document.body.append(card);
   onTestFinished(() => { card.remove(); vi.unstubAllGlobals(); });
-  const moved: string[] = [];
+  const crossing: Element[] = [];
   vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
-    if (this.matches('[data-flying-card]')) moved.push(...(frames as Keyframe[]).flatMap(frame => frame.transform ? [String(frame.transform)] : []));
+    if ((frames as Keyframe[]).some(frame => String(frame.transform).startsWith('translateX'))) crossing.push(this);
     return { startTime: null, finished: new Promise(() => {}), pause() {}, play() {}, cancel() {} } as unknown as Animation;
   });
   flyAway('done', 'Done', true, { drawn: 1, whole: 0 });
-  expect(document.querySelector('[data-flying-card]')).toBeTruthy();
-  expect(moved.length > 0).toBe(crosses);
+  expect(!document.querySelector('[data-flying-card]')).toBe(crosses);
+  expect(crossing).toEqual(crosses ? [card] : []);
 });
 
-test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card itself under its stamp by the time that goes, not the stand-in', async (_, letGo) => {
-  const holder = document.createElement('div');
-  const sheet = '<div data-next-sheet><div data-next-stand-in><div data-next-shapes></div></div></div>';
-  holder.innerHTML = `<div data-card-behind>${sheet}</div><aside data-reader-mode="pane"></aside><div data-card-cover>${sheet}</div>`;
-  document.body.append(holder);
-  onTestFinished(() => holder.remove());
-  const fades = new Map<string, { from: number; to: number }>(), held = new Set<Element>();
+test.each([['pressed', undefined], ['let go by a finger', { drawn: 1, whole: 0 }]])('an answer %s has the next card come only once its stamp has rested and that card is drawn', async (_, letGo) => {
+  const card = document.createElement('aside'); card.dataset.readerMode = 'pane';
+  document.body.append(card);
+  onTestFinished(() => card.remove());
+  const starts = new Map<string, number>(), held = new Set<Element>();
   vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames, timing) {
-    const part = this.matches('[data-stamp]') ? 'stamp' : this.matches('[data-next-stand-in]') ? 'stand-in' : null;
-    const { delay, duration } = timing as { delay: number; duration: number };
-    if (part && Number((frames as Keyframe[]).at(-1)!.opacity) === 0) fades.set(part, { from: delay, to: delay + duration });
+    const last = Number((frames as Keyframe[]).at(-1)!.opacity), { delay } = timing as { delay: number };
+    if (this === card && last === 1) starts.set('next', delay);
+    if (this.matches('[data-stamp]') && last === 0) starts.set('stamp', delay);
     const element = this;
     return { startTime: null, finished: new Promise(() => {}), pause() { held.add(element); }, play() { held.delete(element); }, cancel() {} } as unknown as Animation;
   });
   flyAway('done', 'Done', true, letGo);
   // What uncovers the next card does not run before that is drawn, however long the drawing takes.
   expect(held.size).toBeGreaterThan(0);
-  // Until the first frame is up the next card is not drawn: the stand-in still hides the answered one.
-  expect(fades.has('stand-in')).toBe(false);
-  await vi.waitFor(() => expect(fades.has('stand-in')).toBe(true));
-  expect(fades.get('stand-in')!.to).toBeLessThanOrEqual(fades.get('stamp')!.from);
+  await vi.waitFor(() => expect(starts.has('next')).toBe(true));
+  expect(starts.get('next')!).toBeGreaterThanOrEqual(starts.get('stamp')!);
   await vi.waitFor(() => expect(held.size).toBe(0));
 });
 
-test.each([['another card comes', true], ['it is the last', false]])('a carried card hides what is behind it, which looks like a card only when %s', (_, more) => {
+test.each([['another card', true], ['the end when it is the last', false]])('a carried card hides what is behind it, which looks like %s', (_, more) => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390);
   // Beside other panes the reader has no ground of its own: the pane's is seen through it.
   const view = render(<div style={{ backgroundColor: 'rgb(250, 250, 250)' }}><CardBehind /><Swipe more={more} /></div>);
   const card = view.container.querySelector('aside')!, behind = view.container.querySelector<HTMLElement>('[data-card-behind]')!;
   pointer('pointerdown', 50); pointer('pointermove', 150);
   expect(behind.hidden).toBe(false);
-  expect(behind.querySelector<HTMLElement>('[data-next-shapes]')!.hidden).toBe(!more);
+  expect([...behind.querySelectorAll<HTMLElement>('[data-next-shapes]')].filter(each => !each.hidden).map(each => each.dataset.nextShapes)).toEqual([more ? 'card' : 'answered']);
   expect(card.style.backgroundColor).toBe('rgb(250, 250, 250)');
   // Turned away from, it is as it was.
   view.unmount();
