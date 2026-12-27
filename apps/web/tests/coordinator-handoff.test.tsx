@@ -71,3 +71,16 @@ test("a joined stop between two activations keeps the final activation on the sa
   expect(slips).toHaveLength(1);
   expect(slips[0]).toMatchObject({ changes: [{ action: "enabled" }, { action: "disabled" }, { action: "enabled" }] });
 });
+
+test("joined edits retain each recorded summary in revision order beside a single link", () => {
+  const edit = { automationId: "A1", name: "Digest", deleted: false, kind: "edited", badgeMatch: "match" } as const;
+  const setting = (added: number) => ({ kind: "setting", area: "exclusions", project: null,
+    summary: { kind: "exclusions", added, removed: 0 } } as const);
+  const schedule = { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" };
+  const head = turn("head", { writes: [], refused: [], automations: [{ ...edit, revision: 2, request: "Review" }], changes: [setting(1)] });
+  const joined = turn("joined", { writes: [], refused: [], automations: [{ ...edit, revision: 1, schedule }], changes: [setting(2)] }, "joined");
+  expect(handoffs([head, joined], new Map([["head", [joined]]])).get("head")?.slips).toMatchObject([
+    { changes: [{ schedule }, { request: "Review" }] },
+    { changes: [setting(1), setting(2)] },
+  ]);
+});

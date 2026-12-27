@@ -11,9 +11,10 @@ import type { CoordinatorTurn } from "@/data/coordinator";
 type TaskSlip = { task: string; handed: true; did: "request" | "answer" | "created" | "changed"; words?: string } | { task: string; handed: false; resent: boolean };
 /** Whether the Task was told something, rather than only created or changed. */
 export const toldSlip = (slip: TaskSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
-export type SlipChange = CoordinatorChange | {
-  kind: "automation"; id: string; revision: number; action: CoordinatorResult["automations"][number]["kind"]; name: string; deleted: boolean; mismatch?: string;
-};
+type Automation = CoordinatorResult["automations"][number];
+export type SlipChange = CoordinatorChange | (Pick<Automation, "name" | "deleted" | "revision" | "schedule" | "request"> & {
+  kind: "automation"; id: string; action: Automation["kind"]; mismatch?: string;
+});
 type ChangeGroup = { handed: true; changes: [SlipChange, ...SlipChange[]] };
 export type HandoffSlip = TaskSlip | ChangeGroup;
 /** An empty list means an answered message with no writes. Null means there is no receipt to show. */
@@ -68,8 +69,8 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
   };
   for (const { result, automation } of messages) {
     if (!result) continue;
-    for (const { automationId, name, deleted, revision, kind, badgeMatch } of result.automations) {
-      add({ kind: "automation", id: automationId, name, deleted, revision, action: kind,
+    for (const { automationId, kind, badgeMatch, ...receipt } of result.automations) {
+      add({ kind: "automation", id: automationId, ...receipt, action: kind,
         mismatch: badgeMatch === "mismatch" ? automation : undefined });
     }
     for (const change of result.changes ?? []) add(change);
@@ -81,7 +82,7 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
 }
 
 // Joined messages can interleave. Order by the recorded version within each destination.
-// Collapse successive edits to the same target, keeping its last name and every change of action.
+// Only collapse repeated operations without a snapshot. A later edit cannot replace an earlier comparison.
 function summarize(changes: ChangeGroup["changes"]): ChangeGroup["changes"] {
   const order = (change: SlipChange) => change.kind === "automation" ? change.revision : change.kind === "history" ? change.seq : 0;
   changes.sort((a, b) => order(a) - order(b));
@@ -101,7 +102,12 @@ function summarize(changes: ChangeGroup["changes"]): ChangeGroup["changes"] {
   return summary;
 }
 
+export function hasSnapshot(change: SlipChange): boolean {
+  return change.kind === "automation" ? !!(change.schedule || change.request) : !!change.summary;
+}
+
 function sameOperation(a: SlipChange, b: SlipChange): boolean {
+  if (hasSnapshot(a) || hasSnapshot(b)) return false;
   switch (a.kind) {
     case "setting": return b.kind === "setting" && a.area === b.area;
     case "automation": return b.kind === "automation" && a.action === b.action && a.mismatch === b.mismatch;

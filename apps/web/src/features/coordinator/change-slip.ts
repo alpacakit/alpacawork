@@ -1,43 +1,52 @@
 import { modelRuleKeySchema } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/components/ui/icon";
-import { KIND_ICON, actionLabel, isCheckFolder, modelRuleTargetLabel, thingName } from "@/features/change-history/format";
+import { KIND_ICON, isCheckFolder, modelRuleTargetLabel, thingName } from "@/features/change-history/format";
 import type { SlipChange } from "./handoff";
 
 const projectsById = new Map<string, string>();
 
-/** One named operation. The link belongs to the whole group. */
-export function changeSlip(change: SlipChange, t: TFunction<"ui">, history: TFunction<"changes">): {
-  icon: IconName; text: string; warning?: string;
-} {
+/** Keep names available to the link and the expanded receipt without lengthening the button. */
+export type ChangeLine = { change: SlipChange; icon: IconName; text: string; subject?: string; warning?: string };
+
+export function changeSlip(change: SlipChange, t: TFunction<"ui">, history: TFunction<"changes">): ChangeLine {
   if (change.kind === "automation") {
     const { id, name, action, mismatch } = change;
     return {
-      icon: mismatch ? "caution" : "automation",
-      text: t(`coordinatorCard.automationResult.${action}`, { id }) + ` · ${name}`,
+      change, icon: "automation", subject: name,
+      text: t(`coordinatorCard.automationResult.${action}`, { id }),
       warning: mismatch && t("coordinatorCard.automationResult.notBadge", { id: mismatch }),
     };
   }
 
-  const scope = change.project ? `${change.project} · ` : "";
   if (change.kind === "setting") {
     return {
-      icon: change.area === "exclusions" ? "changeHistory" : "settings",
-      text: scope + t(`coordinatorCard.settingResult.${change.area}`),
+      change, icon: change.area === "exclusions" ? "changeHistory" : "settings",
+      text: t(`coordinatorCard.settingResult.${change.area}`), subject: change.project ?? undefined,
     };
   }
 
   const { action, target, title } = change;
   const icon = KIND_ICON[target.kind];
+  const operation = (thing: string) => action === "referenced" || action === "merged" || action === "committed" || action === "uncommitted"
+    ? history(`git.did.${action}`, { thing })
+    : action === "activated" || action === "deactivated" ? history(`line.what.${action}`, { thing })
+    : t(`coordinatorCard.historyResult.${action}`, { thing });
   if (target.kind === "model-rule") {
     const key = modelRuleKeySchema.parse(JSON.parse(target.id));
-    const row = modelRuleTargetLabel(history, key, projectsById, title ?? "");
-    const unit = history(key.kind === "row" ? "field.modelRow" : "field.modelOrder");
-    return { icon, text: [row, unit, actionLabel(history, action)].join(" · ") };
+    const subject = modelRuleTargetLabel(history, key, projectsById, title ?? key.work ?? "", t("coordinatorCard.handoff.global"));
+    const text = key.kind === "row" ? operation(history("field.modelRow")) : t("coordinatorCard.settingResult.models");
+    return { change, icon, subject, text };
   }
-  const thing = target.kind === "git" ? history("kind.git") : thingName(history, change);
-  const what = action === "referenced" || action === "merged" || action === "committed" || action === "uncommitted"
-    ? history(`git.did.${action}`, { thing }) : history(`line.what.${action}`, { thing });
-  const check = target.kind === "check" ? [target.id, !isCheckFolder(target) && title] : [];
-  return { icon, text: scope + [what, ...check].filter(Boolean).join(" · ") };
+
+  const check = target.kind === "check";
+  const folder = isCheckFolder(target);
+  if (target.kind === "automation-approval") {
+    return { change, icon, subject: change.project ?? undefined, text: t("coordinatorCard.settingResult.approval") };
+  }
+  const kind = target.kind === "git" ? history("kind.git") : thingName(history, change);
+  const thing = check && !folder ? `${kind} ${target.id}` : kind;
+  const subject = folder ? target.id : check ? title : change.project ?? undefined;
+  const text = operation(thing);
+  return { change, icon, subject, text };
 }

@@ -23,15 +23,15 @@
       "tookOver": "{{agent}} tomó el relevo"
     },
     "automationResult": {
-      "created": "{{id}} creada",
-      "deleted": "{{id}} eliminada",
-      "disabled": "{{id}} desactivada",
-      "edited": "{{id}} actualizada",
-      "enabled": "{{id}} activada",
-      "hook_created": "URL de recepción de {{id}} creada",
+      "created": "Automatización {{id}} creada",
+      "deleted": "Automatización {{id}} eliminada",
+      "disabled": "Automatización {{id}} desactivada",
+      "edited": "Automatización {{id}} actualizada",
+      "enabled": "Automatización {{id}} activada",
+      "hook_created": "URL de recepción de la automatización {{id}} creada",
       "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
-      "renamed": "Nombre de {{id}} cambiado",
-      "restored": "{{id}} restaurada"
+      "renamed": "Nombre de la automatización {{id}} cambiado",
+      "restored": "Automatización {{id}} restaurada"
     },
     "checkingSetup": "Comprobando…",
     "clear": "Borrar conversación",
@@ -106,7 +106,15 @@
       "openTask": "Abrir tarea",
       "openTaskNamed": "Abrir tarea {{task}}",
       "refused": "{{task}} no aceptó la instrucción",
-      "resend": "envíala de nuevo"
+      "resend": "envíala de nuevo",
+      "open": "Abrir",
+      "request": "Solicitud enviada a {{task}}",
+      "answer": "Respuesta enviada a {{task}}",
+      "target": "Destino",
+      "schedule": "Horario",
+      "global": "Global",
+      "count_other": "{{count}} reglas",
+      "count_one": "{{count}} regla"
     },
     "height": "Altura de la tarjeta",
     "heightHint": "Arrastra hacia arriba o hacia abajo para cambiar el tamaño (desliza rápido hacia arriba para pantalla completa, hacia abajo para cerrar)",
@@ -197,7 +205,9 @@
       "exclusions": "Exclusiones del historial de cambios actualizadas",
       "general": "Configuración general modificada",
       "notifications": "Configuración de notificaciones modificada",
-      "snippets": "Fragmentos actualizados"
+      "snippets": "Fragmentos actualizados",
+      "models": "Ajustes de modelos modificados",
+      "approval": "Se cambió cómo se actualizan las automatizaciones"
     },
     "sheetHint": "Arrastra para cambiar el tamaño\nDesliza hacia arriba para pantalla completa, hacia abajo para cerrar",
     "soon": "Se enviará pronto",
@@ -250,7 +260,13 @@
     "withdrawStarted": "Ya había empezado, así que no se pudo cancelar.",
     "withdrawUnknown": "No se pudo confirmar si se canceló.",
     "workSeconds": "{{seconds}} s",
-    "you": "Tú"
+    "you": "Tú",
+    "historyResult": {
+      "created": "Se creó {{thing}}",
+      "updated": "Se actualizó {{thing}}",
+      "removed": "Se eliminó {{thing}}",
+      "restored": "Se deshizo el cambio en {{thing}}"
+    }
   },
   "copied": "Copiado",
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",

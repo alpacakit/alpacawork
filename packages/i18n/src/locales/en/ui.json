@@ -23,15 +23,15 @@
       "tookOver": "{{agent}} took over"
     },
     "automationResult": {
-      "created": "{{id}} created",
-      "deleted": "{{id}} deleted",
-      "disabled": "{{id}} disabled",
-      "edited": "{{id}} updated",
-      "enabled": "{{id}} enabled",
-      "hook_created": "Receiving URL created for {{id}}",
+      "created": "Automation {{id}} created",
+      "deleted": "Automation {{id}} deleted",
+      "disabled": "Automation {{id}} disabled",
+      "edited": "Automation {{id}} updated",
+      "enabled": "Automation {{id}} enabled",
+      "hook_created": "Receiving URL created for Automation {{id}}",
       "notBadge": " (different from the selected {{id}})",
-      "renamed": "{{id}} renamed",
-      "restored": "{{id}} restored"
+      "renamed": "Automation {{id}} renamed",
+      "restored": "Automation {{id}} restored"
     },
     "checkingSetup": "Checking…",
     "clear": "Clear conversation",
@@ -103,7 +103,15 @@
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
       "refused": "{{task}} did not accept the instruction",
-      "resend": "send it again"
+      "resend": "send it again",
+      "open": "Open",
+      "request": "Request sent to {{task}}",
+      "answer": "Answer sent to {{task}}",
+      "target": "Target",
+      "schedule": "Schedule",
+      "global": "Global",
+      "count_other": "{{count}} rules",
+      "count_one": "{{count}} rule"
     },
     "height": "Card height",
     "heightHint": "Drag up or down to resize (flick up for full screen, down to close)",
@@ -189,7 +197,9 @@
       "exclusions": "Change history exclusions updated",
       "general": "General settings changed",
       "notifications": "Notification settings changed",
-      "snippets": "Snippets updated"
+      "snippets": "Snippets updated",
+      "models": "Model settings changed",
+      "approval": "Automation update settings changed"
     },
     "sheetHint": "Drag to resize\nSwipe up for full screen, down to close",
     "soon": "Sending soon",
@@ -241,7 +251,13 @@
     "withdrawStarted": "It had already started, so it could not be cancelled.",
     "withdrawUnknown": "Could not confirm whether it was cancelled.",
     "workSeconds": "{{seconds}}s",
-    "you": "You"
+    "you": "You",
+    "historyResult": {
+      "created": "{{thing}} created",
+      "updated": "{{thing}} updated",
+      "removed": "{{thing}} removed",
+      "restored": "Change to {{thing}} undone"
+    }
   },
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",

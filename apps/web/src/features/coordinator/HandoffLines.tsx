@@ -8,13 +8,14 @@ import { useRowsMove } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { followTask, makeRoomForTarget } from "./follow-task";
 import { changeLink } from "./open-change";
+import { ChangeSummary } from "./ChangeSummary";
 import { changeSlip } from "./change-slip";
-import { slipKey, toldSlip, type Handoff, type HandoffSlip } from "./handoff";
+import { hasSnapshot, slipKey, toldSlip, type Handoff, type HandoffSlip } from "./handoff";
 
 /*
  * Hallmark · component: where a message's words went, from the first it sends while at work until long after its answer
  * (folded: under its first line) · states: at work (the plane in the working colour, gliding until the answer comes) ·
- * handed (History's box, filled, pressed to read what the Task was told) · created or changed and told nothing (the same box) · refused (to be sent again, in the turn's colour;
+ * handed (filled, opens when there is a receipt to read) · refused (to be sent again, in the turn's colour;
  * quiet once a later message reached that Task) · none. Every state is a slip, so none of them reads as one more line of
  * the answer: a handed one is filled, one that reached no Task is only outlined, in a line of the screen's own (no
  * see-through). Its words sit midway in it by their capitals and baseline, and its mark stays level with their first line
@@ -46,7 +47,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[fit-content(60%)_1fr] narrow:grid-cols-[fit-content(55%)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
+    "grid grid-cols-[minmax(0,1fr)_auto] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -57,61 +58,64 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   </div>;
 }
 
-/**
- * What a slip says. `own`: it went to the Task being read, in whose History its owner is named by role, as the rows
- * name it, not by a number to be matched against the Task open; elsewhere it names the Task.
- */
-const SlipWords = ({ task, answer, own = false, live = false }: { task: string; answer?: boolean; own?: boolean; live?: boolean }) => {
+// Glide the box while a message is being delivered. Chromium restyles every frame on an SVG.
+function Plane({ live = false }: { live?: boolean }) {
+  return <span className={cn("flex-none transition-colors", live && "text-working motion-safe:animate-plane-glide")}>
+    <Icon name="plane" className={cn(MARK, "block")} />
+  </span>;
+}
+
+/** A History row names its own task by role. */
+const SlipWords = ({ task, answer, own = false }: { task: string; answer?: boolean; own?: boolean }) => {
   const { t } = useTranslation("reader");
   const key = own ? answer ? "turns.slip.ownAnswer" : "turns.slip.ownTo" : answer ? "turns.slip.answer" : "turns.slip.to";
-  // The box glides, not the SVG: Chromium restyles an SVG's every frame.
-  return <><span className={cn("flex-none transition-colors", live && "text-working motion-safe:animate-plane-glide")}><Icon name="plane" className={cn(MARK, "block")} /></span>
-    <span className="min-w-0 cap-box">{t(key, { task })}</span></>;
+  return <><Plane /><span className="min-w-0 cap-box">{t(key, { task })}</span></>;
 };
 /**
- * The slip itself: that a request (or an answer) was passed on to a Task, which it names. The same slip under the
- * Coordinator's answer in the conversation and at the head of what it passed on in the Task's History, so the one act
- * reads the same in both; it says the word the History row says (a request, or an answer to a question).
+ * A task receipt in History keeps its short label and its own layout.
  * `bare`: in a History row, its words and mark alone, with no ground of its own: the row's ground is its ground, so
  * pointing at the row neither hides it nor lights a box in the box.
  */
 export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
-/** One row for every destination. Only the words sent to a Task can unfold. */
+/** One disclosure and one link per destination, even when several messages changed it. */
 const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
-  let say: ReactNode, link: ReactNode;
+  let mark: ReactNode, text: string, link: ReactNode, body: ReactNode, warning: string | undefined;
+  const label = <span className="cap-box">{t("coordinatorCard.handoff.open")}</span>;
   if ("changes" in slip) {
-    const destination = changeLink(slip.changes[0]);
-    const label = history(destination.label);
     const lines = slip.changes.map(change => changeSlip(change, t, history));
-    const icon = lines.some(line => line.warning) ? "caution" : lines[0]!.icon;
-    say = <><Icon name={icon} className={cn(MARK, icon === "caution" && "text-warn")} />
-      <span className="min-w-0 cap-box text-balance">{lines.map(({ text, warning }, index) =>
-        <span key={index} className="block">{text}{warning && <span className="text-warn">{warning}</span>}</span>)}</span></>;
-    const name = [label, ...lines.map(line => line.text)].join(" · ");
+    const last = lines.at(-1)!;
+    const destination = changeLink(last.change);
+    warning = [...new Set(lines.map(line => line.warning).filter(Boolean))].join(" ");
+    mark = <Icon name={warning ? "caution" : last.icon} className={cn(MARK, warning && "text-warn")} />;
+    text = last.text;
+    const names = new Set(lines.flatMap(line => [line.text, line.subject]).filter(Boolean));
+    const name = [history(destination.label), ...names].join(" · ");
     link = <OpenTarget label={label} name={name} onOpen={() => { makeRoomForTarget(); destination.open(); }} />;
+    if (lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} />;
   } else {
-    say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
-      : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;
-    link = <OpenTask task={slip.task} />;
+    mark = toldSlip(slip) ? <Plane live={live} /> : <Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} />;
+    text = t(`coordinatorCard.handoff.${slip.did}`, { task: slip.task });
+    link = <OpenTask task={slip.task} label={label} onOpen={() => followTask(slip.task)} />;
+    if (slip.words) body = <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />;
   }
-  const words = "words" in slip && slip.words;
+  const say = <>{mark}<span className="min-w-0 cap-truncate" title={text}>{text}</span>
+    {"changes" in slip && slip.changes.length > 1 && <span className="flex-none cap-box">{history("card.more", { count: slip.changes.length - 1 })}</span>}</>;
   return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
-    {words
+    {body
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink")}>
-        {say}<span className="ms-auto"><DisclosureChevron open={open} /></span></button>
-      : <span className={cn(SLIP, "text-muted")}>{say}</span>}
+        className={cn(SLIP, "min-w-0 text-muted", REACH, "group/row hover:text-ink")}>
+        {say}<span className="ms-auto flex-none"><DisclosureChevron open={open} /></span></button>
+      : <span className={cn(SLIP, "min-w-0 text-muted")}>{say}</span>}
     {link}
-    {words && <DisclosureBody open={open} className="col-span-full">
-      <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">
-        <MarkdownBody text={words} task={null} variant="note" onFollow={followTask} />
-      </div>
+    {warning && <span className="col-span-full mt-1 text-xs text-warn">{warning}</span>}
+    {body && <DisclosureBody open={open} className="col-span-full min-w-0">
+      <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">{body}</div>
     </DisclosureBody>}
   </div>;
 });
@@ -140,14 +144,14 @@ export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children 
 }
 
 /** The way to the Task a slip went to: a plain word in ink, apart from the slip, so it never reads as part of what was told. */
-function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
+function OpenTask({ task, label, onOpen }: { task: string; label?: ReactNode; onOpen: () => void }) {
   const { t } = useTranslation("ui");
-  return <OpenTarget task label={t("coordinatorCard.handoff.openTask")} name={t("coordinatorCard.handoff.openTaskNamed", { task })}
-    onOpen={onOpen ?? (() => followTask(task))} />;
+  return <OpenTarget task label={label ?? t("coordinatorCard.handoff.openTask")} name={t("coordinatorCard.handoff.openTaskNamed", { task })}
+    onOpen={onOpen} />;
 }
 
-function OpenTarget({ label, name, onOpen, task }: { label: string; name: string; onOpen: () => void; task?: boolean }) {
+function OpenTarget({ label, name, onOpen, task }: { label: ReactNode; name: string; onOpen: () => void; task?: boolean }) {
   return <button type="button" data-handoff-open-task={task} onClick={onOpen} aria-label={name} title={name}
-    className={cn(REACH, task && "whitespace-nowrap", "inline-flex min-h-7 items-center gap-0.5 text-balance justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
+    className={cn(REACH, "whitespace-nowrap inline-flex min-h-7 items-center gap-0.5 text-balance justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
     {label}<Icon name="right" className="size-3 flex-none" /></button>;
 }

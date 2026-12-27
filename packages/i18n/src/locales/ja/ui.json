@@ -23,15 +23,15 @@
       "tookOver": "{{agent}} が引き継ぎました"
     },
     "automationResult": {
-      "created": "{{id}} を作成",
-      "deleted": "{{id}} を削除",
-      "disabled": "{{id}} を停止",
-      "edited": "{{id}} を更新",
-      "enabled": "{{id}} を有効化",
-      "hook_created": "{{id}} の受信 URL を作成",
+      "created": "自動化 {{id}} を作成しました",
+      "deleted": "自動化 {{id}} を削除しました",
+      "disabled": "自動化 {{id}} を停止しました",
+      "edited": "自動化 {{id}} を更新しました",
+      "enabled": "自動化 {{id}} を有効化しました",
+      "hook_created": "自動化 {{id}} の受信 URL を作りました",
       "notBadge": "（選択中の {{id}} とは別の自動化です）",
-      "renamed": "{{id}} の名前を変更",
-      "restored": "{{id}} を復元"
+      "renamed": "自動化 {{id}} の名前を変更しました",
+      "restored": "自動化 {{id}} を復元しました"
     },
     "checkingSetup": "確認中",
     "clear": "会話を消去",
@@ -92,15 +92,22 @@
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
-      "changed": "{{task}} を更新",
-      "created": "{{task}} を作成",
+      "changed": "{{task}} を更新しました",
+      "created": "{{task}} を作成しました",
       "none": "タスクへの指示なし",
       "openHistory": "変更履歴を開く",
       "openSettings": "設定を開く",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",
       "refused": "{{task}} への指示は受け付けられませんでした",
-      "resend": "送り直してください"
+      "resend": "送り直してください",
+      "open": "開く",
+      "request": "{{task}} へ依頼を送りました",
+      "answer": "{{task}} へ回答を送りました",
+      "target": "対象",
+      "schedule": "実行日時",
+      "global": "全体",
+      "count_other": "{{count}}件"
     },
     "height": "カードの高さ",
     "heightHint": "上下に動かして高さを変える（すばやく上で全画面、下で閉じる）",
@@ -176,12 +183,14 @@
     "sentDuringWork": "作業中に送りました",
     "serverRefused": "受け付けられませんでした",
     "settingResult": {
-      "ai": "AI の設定を変更",
-      "behavior": "動作設定を変更",
-      "exclusions": "変更履歴の除外ルールを変更",
-      "general": "一般設定を変更",
-      "notifications": "通知設定を変更",
-      "snippets": "スニペットを更新"
+      "ai": "AI の設定を変更しました",
+      "behavior": "動作設定を変更しました",
+      "exclusions": "履歴の除外ルールを変更しました",
+      "general": "一般設定を変更しました",
+      "notifications": "通知設定を変更しました",
+      "snippets": "スニペットを更新しました",
+      "models": "モデルの設定を変更しました",
+      "approval": "自動化の更新設定を変更しました"
     },
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",
     "soon": "まもなく送信",
@@ -232,7 +241,13 @@
     "withdrawStarted": "処理がすでに開始されているため取り消せませんでした。",
     "withdrawUnknown": "取り消し結果を確認できません。",
     "workSeconds": "{{seconds}}s",
-    "you": "あなた"
+    "you": "あなた",
+    "historyResult": {
+      "created": "{{thing}} を作成しました",
+      "updated": "{{thing}} を更新しました",
+      "removed": "{{thing}} を削除しました",
+      "restored": "{{thing}} の変更を戻しました"
+    }
   },
   "copied": "コピーしました",
   "copyFailed": "コピーできません。表示された本文を選択してコピーしてください。",

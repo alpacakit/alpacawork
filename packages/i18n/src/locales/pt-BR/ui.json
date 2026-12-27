@@ -23,15 +23,15 @@
       "tookOver": "{{agent}} assumiu"
     },
     "automationResult": {
-      "created": "{{id}} criada",
-      "deleted": "{{id}} excluída",
-      "disabled": "{{id}} desativada",
-      "edited": "{{id}} atualizada",
-      "enabled": "{{id}} ativada",
-      "hook_created": "URL de recebimento de {{id}} criada",
+      "created": "Automação {{id}} criada",
+      "deleted": "Automação {{id}} excluída",
+      "disabled": "Automação {{id}} desativada",
+      "edited": "Automação {{id}} atualizada",
+      "enabled": "Automação {{id}} ativada",
+      "hook_created": "URL de recebimento da automação {{id}} criada",
       "notBadge": " (diferente da {{id}} selecionada)",
-      "renamed": "{{id}} renomeada",
-      "restored": "{{id}} restaurada"
+      "renamed": "Automação {{id}} renomeada",
+      "restored": "Automação {{id}} restaurada"
     },
     "checkingSetup": "Verificando…",
     "clear": "Limpar conversa",
@@ -106,7 +106,15 @@
       "openTask": "Abrir tarefa",
       "openTaskNamed": "Abrir tarefa {{task}}",
       "refused": "{{task}} não aceitou a instrução",
-      "resend": "envie novamente"
+      "resend": "envie novamente",
+      "open": "Abrir",
+      "request": "Solicitação enviada a {{task}}",
+      "answer": "Resposta enviada a {{task}}",
+      "target": "Destino",
+      "schedule": "Horário",
+      "global": "Global",
+      "count_other": "{{count}} regras",
+      "count_one": "{{count}} regra"
     },
     "height": "Altura do cartão",
     "heightHint": "Arraste para cima ou para baixo para redimensionar (deslize rápido para cima para tela cheia, para baixo para fechar)",
@@ -197,7 +205,9 @@
       "exclusions": "Exclusões do histórico de alterações atualizadas",
       "general": "Configurações gerais alteradas",
       "notifications": "Configurações de notificações alteradas",
-      "snippets": "Trechos atualizados"
+      "snippets": "Trechos atualizados",
+      "models": "Ajustes de modelos alterados",
+      "approval": "Ajustes de atualização das automações alterados"
     },
     "sheetHint": "Arraste para redimensionar\nDeslize para cima para tela cheia, para baixo para fechar",
     "soon": "Envio em breve",
@@ -250,7 +260,13 @@
     "withdrawStarted": "Já tinha começado, por isso não foi possível cancelar.",
     "withdrawUnknown": "Não foi possível confirmar se foi cancelada.",
     "workSeconds": "{{seconds}}s",
-    "you": "Você"
+    "you": "Você",
+    "historyResult": {
+      "created": "Criação de {{thing}}",
+      "updated": "Atualização de {{thing}}",
+      "removed": "Remoção de {{thing}}",
+      "restored": "Alteração desfeita em {{thing}}"
+    }
   },
   "copied": "Copiado",
   "copyFailed": "Não foi possível copiar. Selecione o texto exibido e copie.",

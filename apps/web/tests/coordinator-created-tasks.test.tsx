@@ -35,7 +35,7 @@ test("a message shows a slip for each Task it has told something while it works,
   const rows = () => [...list().querySelectorAll<HTMLElement>("[data-handoff]")];
   const says = () => rows().map(row => row.querySelector("[data-handoff-open-task]")!.previousElementSibling!.textContent);
   const gliding = () => list().querySelectorAll(".motion-safe\\:animate-plane-glide").length;
-  const sent = (task: string) => i18n.t("reader:turns.slip.to", { task });
+  const sent = (task: string) => i18n.t("ui:coordinatorCard.handoff.request", { task });
   show("running");
   render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
   // T1 is only created so far: nothing has been sent to it yet.
@@ -91,20 +91,30 @@ test("words coming in at work move the slips under them, never the work's line; 
   }
 });
 
-test("a change-only reply opens the recorded destination without offering a request to unfold", () => {
+function showReceipts(turns: CoordinatorTurn[]) {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
-  const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
-    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, kind: "created", badgeMatch: "mismatch" }],
-    changes: [{ kind: "setting", project: null, area: "notifications" }],
-  } })];
   setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns },
     open: true, expanded: true, opening: opening(turns) });
+  render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><TestCoordinatorCard /></TestWorkspace>);
+  return document.querySelector<HTMLElement>("[data-coordinator-handoff]")!;
+}
+
+test("only a change with details unfolds and a mismatched selection stays visible", () => {
+  const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
+    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, kind: "created", badgeMatch: "mismatch",
+      request: "Summarize yesterday.", schedule: { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" } }],
+    changes: [{ kind: "setting", project: null, area: "notifications" }],
+  } })];
   try {
-    render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><TestCoordinatorCard /></TestWorkspace>);
-    const slips = document.querySelector<HTMLElement>("[data-coordinator-handoff]")!;
-    expect(slips.querySelector('[data-handoff="none"], [aria-expanded]')).toBeNull();
+    const slips = showReceipts(turns);
+    const expand = within(slips).getByRole("button", { expanded: false });
+    expect(slips.textContent).not.toContain("Signal");
     expect(slips.textContent).toContain("A2");
     expect(slips.textContent).toContain("A3");
+    fireEvent.click(expand);
+    expect(slips.textContent).toContain("Signal");
+    expect(slips.textContent).toContain("9:00");
+    expect(slips.textContent).toContain("Summarize yesterday.");
     fireEvent.click(within(slips).getByRole("button", { name: new RegExp(i18n.t("ui:coordinatorCard.handoff.openSettings")) }));
     expect(openSettingsAddress()).toBe("notifications");
   } finally {
@@ -120,25 +130,50 @@ test("a reply shares one link across named model rows and offers history for a m
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
     writes: [], refused: [], automations: [], changes: [
       row("W1", "Drafting", 1, "updated"), row("W2", "Proofreading", 2, "removed"), row("W1", "Writing", 3, "updated"),
-      { kind: "history", seq: 4, action: "created", project: "P1", target: { kind: "check", id: "K3" }, title: "Layout", gone: true },
+      { kind: "history", seq: 5, action: "updated", project: null, title: "Writing",
+        target: { kind: "model-rule", id: JSON.stringify({ kind: "order", project: null, work: "W1", coordinator: false, target: null }) },
+        summary: { kind: "model", before: [{ agent: "claude", model: "old-model", effort: "high" }],
+          after: [{ agent: "codex", model: "new-model", effort: "medium" }] } },
+      { kind: "history", seq: 4, action: "created", project: "P1", target: { kind: "check", id: "K3" }, title: "Layout", gone: true,
+        summary: { kind: "check", path: "Screens", pass: "All controls fit." } },
     ],
   } })];
-  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
-  setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns },
-    open: true, expanded: true, opening: opening(turns) });
   try {
-    render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><TestCoordinatorCard /></TestWorkspace>);
-    const slips = within(document.querySelector<HTMLElement>("[data-coordinator-handoff]")!);
+    const slips = within(showReceipts(turns));
     const settings = slips.getByRole("button", { name: /Writing.*Proofreading/ });
-    expect(slips.getAllByRole("button")).toHaveLength(2);
-    expect(slips.getAllByText(/Writing/)).toHaveLength(1);
+    expect(slips.getAllByRole("button", { expanded: false })).toHaveLength(2);
+    expect(slips.getAllByRole("button")).toHaveLength(4);
+    expect(slips.queryByText(/Writing/)).toBeNull();
+    for (const button of slips.getAllByRole("button", { expanded: false })) fireEvent.click(button);
     expect(slips.queryByText(/Drafting/)).toBeNull();
-    expect(slips.getByText(/Proofreading/).textContent).toContain(i18n.t("changes:field.modelRow"));
-    expect(slips.getByText(/Proofreading/).textContent).toContain(i18n.t("changes:action.removed"));
-    expect(slips.getByRole("button", { name: /Layout/ }).textContent).toBe(i18n.t("ui:coordinatorCard.handoff.openHistory"));
+    expect(slips.getByText(/Proofreading/)).toBeTruthy();
+    expect(slips.getByLabelText("old-model(high)").compareDocumentPosition(slips.getByLabelText("new-model(medium)"))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(slips.getByText(/P1.*Screens/)).toBeTruthy();
+    expect(slips.getByText("All controls fit.")).toBeTruthy();
+    expect(slips.getByRole("button", { name: /Layout/ }).getAttribute("aria-label")).toContain(i18n.t("ui:coordinatorCard.handoff.openHistory"));
     fireEvent.click(settings);
     expect(openSettingsAddress()).toBe("models");
   } finally {
     useDialogStore.setState(useDialogStore.getInitialState(), true);
   }
+});
+
+test("a settings receipt compares each saved value and shows only the counts for exclusion rules", () => {
+  const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
+    writes: [], refused: [], automations: [], changes: [
+      { kind: "setting", area: "general", project: null, summary: { kind: "general", fields: [
+        { key: "language", before: "en", after: "ja" }, { key: "theme", before: "light", after: "dark" },
+      ] } },
+      { kind: "setting", area: "exclusions", project: null, summary: { kind: "exclusions", added: 1, removed: 2 } },
+    ],
+  } })];
+  const slips = within(showReceipts(turns));
+  for (const button of slips.getAllByRole("button", { expanded: false })) fireEvent.click(button);
+  const languages = new Intl.DisplayNames(i18n.language, { type: "language" });
+  expect(slips.getAllByRole("definition").map(field => field.textContent)).toEqual([
+    i18n.t("panels:settings.personal.language"), languages.of("en"), languages.of("ja"),
+    i18n.t("panels:settings.personal.theme"), i18n.t("panels:settings.personal.option.light"), i18n.t("panels:settings.personal.option.dark"),
+    i18n.t("ui:coordinatorCard.handoff.count", { count: 1 }), i18n.t("ui:coordinatorCard.handoff.count", { count: 2 }),
+  ]);
 });
