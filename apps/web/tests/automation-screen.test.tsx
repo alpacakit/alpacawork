@@ -677,7 +677,7 @@ test("edit approval row is a single select that names its inherited source, asks
   const section = () => document.querySelector<HTMLElement>("[data-automation-approval]")!;
   expect(section().getAttribute("data-edit-approval")).toBe("manual");
   expect(section().getAttribute("data-edit-approval-setting")).toBe("inherit");
-  expect(section().querySelector("button")).toBeNull();
+  expect(section().querySelector("button:not([data-automation-approval-help])")).toBeNull();
   const select = section().querySelector<HTMLSelectElement>("select")!;
   expect(select.value).toBe("inherit");
   expect(select.selectedOptions[0]?.textContent).toMatch(/global/i);

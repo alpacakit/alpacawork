@@ -12,6 +12,7 @@ import { DisclosureBody, DisclosureChevron, DisclosureRow, InlineDisclosureMark,
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
+import { HelpTip } from "@/components/ui/tip";
 import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
@@ -652,8 +653,19 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
   const id = `automation-approval-${automation.id}`;
   return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
     className={cn(SECTION, "flex flex-wrap items-center justify-between gap-x-3 gap-y-1")}>
-    {/* The name doesn't break inside a word, so a value that no longer fits beside it takes its own line. */}
-    <label htmlFor={id} className="flex-1 text-sm wrap-normal">{t("approval.rowLabel")}</label>
+    {/* A value that no longer fits beside the whole name takes its own line, so the name keeps to one with its mark. */}
+    <span className="flex-auto text-sm wrap-normal">
+      <label htmlFor={id}>{t("approval.rowLabel")}</label>{"\u00a0"}
+      <CapCentred><HelpTip label={t("approval.help.label")} heading={t("approval.rowLabel")} trigger={{ "data-automation-approval-help": true }}
+        align="start" sideOffset={12} className="w-80">
+        <p className="m-0 mt-1">{t("approval.help.lead")}</p>
+        <dl className="m-0 mt-2 flex flex-col gap-2">
+          {choices.map(([value, label]) => <div key={value}>
+            <dt className="font-medium">{label}</dt><dd className="m-0 text-muted">{t(`approval.help.${value}`)}</dd>
+          </div>)}
+        </dl>
+      </HelpTip></CapCentred>
+    </span>
     <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full flex-none text-sm"
       onChange={event => {
         const next = event.target.value as AutomationApprovalSettingInput;

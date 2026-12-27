@@ -117,10 +117,10 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 ### MCP からは使えないコマンド
 
-外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。次のコマンドは自分の端末の CLI で実行します（有効化・「新しい版の確認」・受信 URL の再発行・送信先の設定は画面でもできます）。
+外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。次のコマンドは自分の端末の CLI で実行します（有効化・「新しい版への切り替え」・受信 URL の再発行・送信先の設定は画面でもできます）。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
 - `automation approval set`
-- `automation enable`（新しい版の確認が `manual`（確認する）で、最後に有効にした版以外を有効にするときだけ）
+- `automation enable`（新しい版への切り替えが `manual`（確認してから）で、最後に有効にした版以外を有効にするときだけ）
 - `automation try`（同じ設定で、最後に有効にした版以外の、`uses.coordinator: true` を宣言した版をテストするときだけ）
 - `automation destination set`（人の直接指定・`--source-request` とも外部 MCP 不可）

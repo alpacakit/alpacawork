@@ -6,7 +6,7 @@
 
 - `new`・`save`・`restore`・`enable`・`disable` には `--reason "変更の理由"` が必須になります。
 - 送信先の登録（`destination set`）は断られます。自分の端末から実行します（署名鍵の無い送信先は [画面から登録](outgoing-webhook.md#画面から登録する署名鍵なし) もできます）。
-- 「新しい版の確認」が `manual`（確認する）のとき、新しい版の `enable` は断られます。`uses.coordinator: true` を宣言した新しい版は `try` も断られます。自分の端末から実行するか、画面の [テスト実行](../tutorial.md#3-テスト実行する)・[有効にする](../tutorial.md#4-有効にする) で行います。
+- 「新しい版への切り替え」が `manual`（確認してから）のとき、新しい版の `enable` は断られます。`uses.coordinator: true` を宣言した新しい版は `try` も断られます。自分の端末から実行するか、画面の [テスト実行](../tutorial.md#3-テスト実行する)・[有効にする](../tutorial.md#4-有効にする) で行います。
 
 ## 1. 型定義を書き出し、`main.ts` を保存する
 
@@ -192,7 +192,7 @@ alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-p
 稼働中の自動化では、次の両方を満たすと `save` で保存すると同時に新しい版へ切り替わります。どちらかでも当てはまらない版は保存だけされ、前の版が動き続けます。期限（`limits.until`）が過ぎた版と、指定した AI が使えない版も切り替わりません。
 
 - その版が使う送信先がすべて登録済みである
-- その自動化に効いている「新しい版の確認」（プロジェクトや全体から引き継いだ設定を含む、[`automation approval set`](../reference/cli.md#作成更新管理)）が `manual` でない
+- その自動化に効いている「新しい版への切り替え」（プロジェクトや全体から引き継いだ設定を含む、[`automation approval set`](../reference/cli.md#作成更新管理)）が `manual` でない
 
 次の 1〜3 の順で試してから保存します（2・3 のコマンド例には `jq` が要ります）。
 

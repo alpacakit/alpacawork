@@ -22,20 +22,27 @@
     "disable": "無効にする"
   },
   "approval": {
-    "alwaysSkip": "この自動化は、次から確認せずに切り替える",
-    "auto": "確認しない",
+    "alwaysSkip": "この自動化は、次から自動で切り替える",
+    "auto": "自動",
     "followGlobal": "全体と同じ（{{value}}）",
     "followProject": "「{{project}}」と同じ（{{value}}）",
     "globalHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。",
     "globalLabel": "自動化の新しい版を確認してから切り替える",
-    "inherit": "上の設定のまま",
-    "manual": "確認する",
-    "projectLabel": "自動化の新しい版の確認",
-    "rowLabel": "新しい版の確認",
-    "globalDialogTitle": "自動化の新しい版の確認設定を変更しますか？",
-    "dialogTitle": "{{id}}「{{name}}」の新しい版の確認を変更しますか？",
+    "help": {
+      "auto": "すぐに新しい版へ切り替わります。送信先が未設定などで動かせない場合は、今の版のまま動きます。",
+      "inherit": "プロジェクトや全体の設定に合わせます。",
+      "label": "「新しい版への切り替え」の説明",
+      "lead": "AI の修正や alpacawork のアップデートで、新しい版ができたときの動きです。",
+      "manual": "あなたが変更を確認して切り替えるまで、今の版のまま動きます。"
+    },
+    "inherit": "プロジェクトや全体の設定と同じ",
+    "manual": "確認してから",
+    "projectLabel": "自動化の新しい版への切り替え",
+    "rowLabel": "新しい版への切り替え",
+    "globalDialogTitle": "自動化の新しい版への切り替え方を変更しますか？",
+    "dialogTitle": "{{id}}「{{name}}」の新しい版への切り替え方を変更しますか？",
     "dialogConfirm": "変更する",
-    "projectHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたとき、あなたが確認するまで前の版のまま動かします。"
+    "projectHint": "AI の修正や alpacawork のアップデートで自動化の新しい版ができたときの動きです。「確認してから」にすると、あなたが確認して切り替えるまで前の版のまま動きます。"
   },
   "ai": {
     "agent": "エージェントの実行: {{ai}}",

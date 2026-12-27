@@ -19,11 +19,11 @@
 | `automation new` | `--name <name>`・`--dir <path>` | `--under <projectId>`・`--source-request <id>`・`--reason <text>` | 人・コーディネーター・AI（※） | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--dir` が必須、`--under` 省略時は全プロジェクト向けで、AI は自分のプロジェクトの指定が必須、`--source-request` は画面のコーディネーター専用、`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation save` | `--automation <id>`・`--expected-hash <hash>`・`--dir <path>` | `--source-request <id>`・`--reason <text>` | 人・コーディネーター・AI（※） | `{ automation, saved }` | 新しい版を保存する（`--dir` が必須、`--source-request` は画面のコーディネーター専用、`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation pull` | `--automation <id>`・`--dir <path>` | `--version <digest>` | 人・コーディネーター・AI | `{ digest, directory, files }` | 指定した版（省略時は最新版）のソースと型定義を書き出す（書き出すパスが既存ファイルと重なると `conflict`） |
-| `automation get` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・新しい版の確認設定・`hash` を取得する |
+| `automation get` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・新しい版への切り替え設定・`hash` を取得する |
 | `automation list` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ automations, counts, today, cursor? }` | 自動化の一覧を取得する（`cursor` はプロジェクト未指定のときのみ付く） |
 | `automation versions` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ versions }` | 保存済みの版一覧を取得する |
-| `automation enable` | `--automation <id>`・`--expected-hash <hash>` | `--reason <text>` | 人・コーディネーター・AI（※） | `{ automation }` | 保存済みの最新版を有効にする（新しい版の確認が `manual`（確認する）のとき、新しい版を有効にできるのは人だけ。`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
-| `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <inherit\|manual\|auto>` | `--reason <text>` | 人 | `{ project, editApproval, automation }` | 自動化 1 つの新しい版の確認設定を変更する（`inherit` はプロジェクトまたは全体の設定に従う。全体の既定は `auto`（確認しない）で、稼働中の自動化は保存と同時に切り替わる。`manual`（確認する）は人が有効にするまで切り替わらない）。全体とプロジェクトの設定は `settings get`・`settings set --key automations.edit_approval`（プロジェクトは `--project <projectId>`）で読み書きする |
+| `automation enable` | `--automation <id>`・`--expected-hash <hash>` | `--reason <text>` | 人・コーディネーター・AI（※） | `{ automation }` | 保存済みの最新版を有効にする（新しい版への切り替えが `manual`（確認してから）のとき、新しい版を有効にできるのは人だけ。`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
+| `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <inherit\|manual\|auto>` | `--reason <text>` | 人 | `{ project, editApproval, automation }` | 自動化 1 つの新しい版への切り替え設定を変更する（`inherit` はプロジェクトまたは全体の設定に従う。全体の既定は `auto`（自動）で、稼働中の自動化は保存と同時に切り替わる。`manual`（確認してから）は人が有効にするまで切り替わらない）。全体とプロジェクトの設定は `settings get`・`settings set --key automations.edit_approval`（プロジェクトは `--project <projectId>`）で読み書きする |
 | `automation disable` | `--automation <id>` | `--reason <text>` | 人・コーディネーター・AI（※） | `{ automation }` | 自動化を無効にする（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 表示名を変更する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
@@ -46,7 +46,7 @@
 
 `automation try` の条件とエラーは次のとおりです。
 
-- 「新しい版の確認」が `manual`（確認する）のとき、最後に有効にした版以外で `uses.coordinator: true` を宣言した版は、人だけがテストできます（ほかは `forbidden`）。
+- 「新しい版への切り替え」が `manual`（確認してから）のとき、最後に有効にした版以外で `uses.coordinator: true` を宣言した版は、人だけがテストできます（ほかは `forbidden`）。
 - 最新版に対する 7 日以内のプレビューで、完了かつ `condition` を通過したものが必要です（`run: false` で止まったプレビューや未完了のプレビューは `conflict`）。
 - `--event` と `--event-file` を両方渡すと入力エラー（`invalid_input`）になります。
 - 片方を再指定した場合、候補が見つからなければ `not_found`、イベントの種類が `config.on.event` と違えば `invalid_input` になります。
