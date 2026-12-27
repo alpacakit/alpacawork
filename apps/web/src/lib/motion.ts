@@ -3830,8 +3830,12 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const onEnd = (event: TransitionEvent) => {
       if (event.propertyName === "height" && dirty.height) settle(root);
     };
+    // A height the list moved itself has arrived, so it is read at the next frame rather than after the quiet wait: a
+    // change right after is a move of its own, not part of that height.
     const onOwnSettled = (target: Element) => {
-      if (spots.current && root.contains(target)) markDirty(root, "height");
+      if (!spots.current || !root.contains(target)) return;
+      dirty.height = true;
+      scheduleSettle(root, 0);
     };
     scrollHost.addEventListener("scroll", onScroll, { passive: true });
     // A part of the list that scrolls by itself (a tree in a card) moves its items too.

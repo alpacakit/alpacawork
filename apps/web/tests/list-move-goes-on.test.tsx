@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { glideFlowAround, letGo, useListMotion, useRowsMove } from "../src/lib/motion";
+import { glideFlowAround, letGo, trackOwnHeight, useListMotion, useRowsMove } from "../src/lib/motion";
 import { forgetReading, keepReading } from "../src/lib/keep-reading";
 import { useRowDrag } from "../src/lib/row-drag";
 import { flushScroll } from "../src/lib/scroll-hub";
@@ -63,6 +63,23 @@ test("a row on its way keeps its one move when another change leaves where it la
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
   expect(moves.find(({ key }) => key === "d")).toMatchObject({ from: "translateY(45px)", startTime: null });
+});
+
+test("a change right after a height the list moved itself has arrived still moves the rows", () => {
+  const { moves, at } = stubMotion();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { container, rerender, unmount } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  const opened = container.querySelector('[data-motion-key="a"]')!;
+  trackOwnHeight(opened, 30);
+  trackOwnHeight(opened, null);
+  // Two frames on, well within the quiet wait after a resize.
+  act(() => { vi.advanceTimersByTime(40); });
+  rerender(<List rows={["b", "c"]} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"]]);
+  // The tests after this one place rows by their order in the whole document.
+  unmount();
 });
 
 test("a move the page has no clock for yet runs on when a change takes its row further", () => {
