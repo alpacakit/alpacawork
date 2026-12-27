@@ -998,6 +998,10 @@ export type AutomationRun = {
   reasonKind: string | null;
   /** Human-readable reason recorded for the run outcome, or null if none. */
   reason: string | null;
+  /** Task whose event started this run, or null when no task did. */
+  triggerTask: string | null;
+  /** When a later run succeeded after this one failed, or null. */
+  recoveredAt: string | null;
   /** Condition decision recorded for this run, or null when no decision was recorded. */
   condition:
     | {
@@ -1087,6 +1091,10 @@ export type AutomationRunSummary = {
   reasonKind: string | null;
   /** Human-readable reason recorded for the run outcome, or null if none. */
   reason: string | null;
+  /** Task whose event started this run, or null when no task did. */
+  triggerTask: string | null;
+  /** When a later run succeeded after this one failed, or null. */
+  recoveredAt: string | null;
   /** Condition decision recorded for this run, or null when no decision was recorded. */
   condition:
     | {
@@ -1133,6 +1141,15 @@ export type AutomationRunListResult = {
 export type AutomationRunGetResult = {
   /** The requested automation run. */
   run: AutomationRun;
+  /** Tasks created or requested by this run. */
+  tasks: ({
+    /** Task ID (for example, T12). */
+    id: string;
+    /** Current task title. */
+    title: string;
+    /** Current task state (including `held`), or null if unavailable. */
+    state: TaskState | null;
+  })[];
   /** Retained full event data when available, or null when the event was not retained; run.event is always the compact reference. */
   event: AutomationEvent | null;
 };
@@ -4308,6 +4325,8 @@ export const automationShapes = {
       "count",
       "reasonKind",
       "reason",
+      "triggerTask",
+      "recoveredAt",
       "condition",
       "summary",
       "report",
@@ -4519,6 +4538,28 @@ export const automationShapes = {
           }
         ]
       },
+      "triggerTask": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "recoveredAt": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "condition": {
         "type": "union",
         "options": [
@@ -4645,6 +4686,8 @@ export const automationShapes = {
       "count",
       "reasonKind",
       "reason",
+      "triggerTask",
+      "recoveredAt",
       "condition",
       "summary",
       "notify",
@@ -4856,6 +4899,28 @@ export const automationShapes = {
           }
         ]
       },
+      "triggerTask": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "recoveredAt": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "condition": {
         "type": "union",
         "options": [
@@ -5002,11 +5067,42 @@ export const automationShapes = {
     "type": "object",
     "required": [
       "run",
+      "tasks",
       "event"
     ],
     "properties": {
       "run": {
         "ref": "AutomationRun"
+      },
+      "tasks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "title",
+            "state"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "state": {
+              "type": "union",
+              "options": [
+                {
+                  "ref": "TaskState"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
       },
       "event": {
         "type": "union",

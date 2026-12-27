@@ -68,6 +68,7 @@ const entry = {
   latest: { when: version.facts.when, timezone: 'UTC', hasTasks: false, hasAi: false, hasDestinations: false, hasCondition: false },
   live: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202, tasks: [{ id: 'T1', title: 'Task' }] },
+  recent: { by: 'run', marks: ['done'], running: false, asked: [] },
   week: { operations: [] },
 } as const;
 
@@ -75,6 +76,7 @@ const run = {
   number: 1, version: 2, digest, activationRevision: 1,
   event: { ref: 'r1', manual: false, kind: 'signal', action: null },
   startedBy: null, mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
+  triggerTask: null, recoveredAt: null,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;
@@ -127,7 +129,7 @@ const responses: Record<AutomationOperation, unknown> = {
   get: command('get').output.parse({ automation: view }),
   signal: automationSignalResultSchema.parse(signal),
   runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),
-  runGet: command('runGet').output.parse({ run, event: null }),
+  runGet: command('runGet').output.parse({ run, event: null, tasks: summary.tasks }),
   runStop: command('runStop').output.parse({ automation: { id: 'A1', project }, run }),
   coordinatorGetContext: command('coordinatorGetContext').output.parse({
     memo: { text: 'Focus on T1', updatedAt: at },

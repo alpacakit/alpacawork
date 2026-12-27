@@ -436,7 +436,7 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
     }, when('2026-01-08T02:05:00Z'));
     return live;
   });
-  const waitingIn = (rows: { run: { state: string } | null; received: number | null }[]) => rows.filter(row => row.run?.state === 'waiting').map(row => row.received);
+  const waitingIn = (rows: { run?: { state: string } | null; received?: number | null }[]) => rows.filter(row => row.run?.state === 'waiting').map(row => row.received);
   const reader = { actor: human, caller: () => human };
   assert.deepEqual(waitingIn(automationRunResultsViewSchema.parse(
     bundleCommands['automation/run/results'].run(root, { automation: a.id, timezone: 'UTC' }, reader)).days.flatMap(day => day.rows)), [1]);
