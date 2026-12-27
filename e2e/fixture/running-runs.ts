@@ -15,6 +15,8 @@ import { initializeControlFixture } from '../../tests/helpers/control-fixture.ts
 import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
 import { ControlStore } from '@alpacawork/db';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { startServer } from './server.ts';
 import { test } from '../fixtures.ts';
 
@@ -45,6 +47,11 @@ export async function runningRuns() {
     root, project, busy: busy.id, single: single.id, queuedOnly: queuedOnly.id, asked: asked.id, crowded: crowded.id,
     busyRun: busy.runId, busyMember, grandchildRun: grandchild.runId, finishingRun: finishing.runId, waitingRun: waiting.runId, queuedOnlyRun: queuedOnly.runId, singleRun: single.runId, start, end,
     queueBusyMember: () => member(busy, false),
+    /** `queuedOnly` waits for `single`, so its queued Run is held: History draws its turn as a Work row, not the card. */
+    holdQueuedOnly: async () => {
+      await new ControlTaskCommands(root, { kind: 'human' }).dependencies({ task: queuedOnly.id, after: [single.id],
+        expectedTaskHash: (await new ControlTaskStore(root).get(queuedOnly.id)).hash });
+    },
     /** The owner of `single` reports its result while its Run still goes. */
     reportDone: (title: string) => report(single, { state: 'done', title, description: 'Ready.' }),
     /** The owner of `busy` asks the reader while its Run still goes. */

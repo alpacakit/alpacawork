@@ -221,6 +221,7 @@ runningRunsTest('the rows under one that leaves the Working card move up into it
 });
 
 runningRunsTest('a live Work row header never overlaps its owner/agent with its live status at phone widths', async ({ page, runtime, scene }) => {
+  await scene.holdQueuedOnly();
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
@@ -279,7 +280,8 @@ runningRunsTest('a live Work row header never overlaps its owner/agent with its 
   }
 });
 
-runningRunsTest('a live queued turn keeps its NG check inside the WorkRow tray and collapses cleanly without duplication', async ({ page, runtime, scene }) => {
+runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray and collapses cleanly without duplication', async ({ page, runtime, scene }) => {
+  await scene.holdQueuedOnly();
   scene.addNgCheck(scene.queuedOnly, 'Verify turn check collapses cleanly');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
