@@ -26,20 +26,27 @@
     "disable": "Desactivar"
   },
   "approval": {
-    "alwaysSkip": "Omitir la revisión de las próximas versiones de esta automatización",
-    "auto": "Sin revisión",
+    "alwaysSkip": "Cambiar automáticamente a las próximas versiones de esta automatización",
+    "auto": "Automático",
     "followGlobal": "Usar global ({{value}})",
     "followProject": "«{{project}}» ({{value}})",
-    "globalHint": "Cuando la IA edita una automatización o una actualización de alpacawork trae una versión nueva, la anterior sigue en ejecución hasta que revises la nueva.",
+    "globalHint": "Cuando la IA edita una automatización o una actualización de alpacawork trae una versión nueva, la actual sigue en ejecución hasta que revises la nueva.",
     "globalLabel": "Revisar la versión nueva de las automatizaciones antes de cambiar",
-    "inherit": "Igual que la configuración superior",
-    "manual": "Revisar antes",
-    "projectLabel": "Revisión de la versión nueva en automatizaciones",
-    "rowLabel": "Revisión de la versión nueva",
-    "globalDialogTitle": "¿Cambiar la revisión de versiones nuevas de automatizaciones?",
-    "dialogTitle": "¿Cambiar la revisión de la versión nueva de {{id}} «{{name}}»?",
+    "help": {
+      "auto": "Cambia en cuanto se crea una versión nueva. Una versión que aún no puede ejecutarse (por ejemplo, sin destino configurado) o que ya espera tu revisión queda en espera hasta que hagas el cambio.",
+      "inherit": "Sigue la configuración del proyecto o la global.",
+      "label": "Acerca de «Cambio a versiones nuevas»",
+      "lead": "Qué ocurre cuando una edición de la IA o una actualización de alpacawork crea una versión nueva.",
+      "manual": "La versión actual sigue en ejecución hasta que revises los cambios y pases a la nueva."
+    },
+    "inherit": "Igual que la configuración del proyecto o la global",
+    "manual": "Tras tu revisión",
+    "projectLabel": "Cambio a versiones nuevas en automatizaciones",
+    "rowLabel": "Cambio a versiones nuevas",
+    "globalDialogTitle": "¿Modificar cómo cambian las automatizaciones a versiones nuevas?",
+    "dialogTitle": "¿Modificar cómo cambia {{id}} «{{name}}» a versiones nuevas?",
     "dialogConfirm": "Cambiar",
-    "projectHint": "Cuando la IA edita una automatización o una actualización de alpacawork trae una versión nueva, la anterior sigue en ejecución hasta que revises la nueva."
+    "projectHint": "Qué ocurre cuando una edición de la IA o una actualización de alpacawork crea una versión nueva de una automatización. Con «Tras tu revisión», la actual sigue en ejecución hasta que revises la nueva y hagas el cambio."
   },
   "ai": {
     "agent": "Ejecución de agente: {{ai}}",

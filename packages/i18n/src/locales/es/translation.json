@@ -576,7 +576,7 @@
       "workspace_root_moved_during_initialization": "El directorio del espacio de trabajo inicializado se movió. No se creó ningún registro de instalación",
       "workspace_selection_changed": "El espacio de trabajo seleccionado cambió antes de la inicialización",
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
-      "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Desactívalas.",
+      "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Puedes desactivar las que no uses.",
       "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
       "automation_builtin_ai_unavailable": "Se necesita una IA activada para extraer reglas de las instrucciones.",
       "request_parameters_invalid": "El servidor no pudo leer esta solicitud. Recarga la página y vuelve a intentarlo.",

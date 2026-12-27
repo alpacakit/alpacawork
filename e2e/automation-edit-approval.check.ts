@@ -79,6 +79,7 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   // 1. Check the band checkbox, enter a reason, and switch: sets this automation to no review and applies v2.
   const switchButton = band.locator("[data-automation-band-act]");
   await expect(switchButton).toBeEnabled();
+  await band.locator("[data-automation-reason]").click();
   await band.locator(`#automation-switch-reason-${created.id}`).fill("Allow future edits without review");
   const alwaysCheckbox = band.locator('[data-automation-always] input[type="checkbox"]');
   await alwaysCheckbox.check();

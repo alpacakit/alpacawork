@@ -636,7 +636,9 @@
       "running": "En ejecución: {{n}}",
       "unread": "Sin leer: {{n}}",
       "unreadBefore": "Sin leer de días anteriores",
-      "fresh": "Nuevos: {{n}}"
+      "fresh": "Nuevos: {{n}}",
+      "hours": "{{n}}h",
+      "minutes": "{{n}}min"
     }
   },
   "betaNote": "En prueba: lo que hace y cómo se usa pueden cambiar."

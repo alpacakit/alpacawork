@@ -566,7 +566,7 @@ test("a project follows the workspace until it decides a setting itself; its cho
   const field = (key: string) => document.querySelector<HTMLSelectElement>(`[data-scoped-setting="${key}"]`)!;
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
-  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (No review)");
+  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (Automatic)");
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(false);
   expect(reasonField()).toBeNull();
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });

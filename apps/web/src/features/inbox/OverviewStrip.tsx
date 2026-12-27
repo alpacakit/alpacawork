@@ -41,10 +41,10 @@ const StripCard = memo(function StripCard(props: StripButtonProps) {
 });
 
 function StatsButton(props: StripButtonProps) {
-  const { t } = useTranslation("tree"), { i18n } = useTranslation();
+  const { t } = useTranslation("tree"), { t: ui, i18n } = useTranslation("ui");
   const stats = useTaskRunStats(props.task, "self").query.data?.stats;
   const ms = useLiveWorkTime(stats?.ms ?? 0, stats?.runningSince ?? NEVER);
-  return <StripButton {...props} figure={stats && { value: shortWorkTime(ms, i18n.language, t), says: [{ of: "text", text: workTimeWords(ms, t) }] }} />;
+  return <StripButton {...props} figure={stats && { value: shortWorkTime(ms, i18n.language, ui), says: [{ of: "text", text: workTimeWords(ms, t) }] }} />;
 }
 
 function AutomationsButton(props: StripButtonProps) {

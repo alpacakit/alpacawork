@@ -14,7 +14,7 @@
     "policy": "准则",
     "git": "Git",
     "model-rule": "模型表",
-    "automation-approval": "自动化新版本确认设置",
+    "automation-approval": "自动化切换到新版本的方式",
     "skill": "技能",
     "file": "文件"
   },
@@ -70,7 +70,7 @@
     "modelExpiry": "到期时间",
     "modelTrial": "试用审查人",
     "modelReturnVersion": "恢复版本",
-    "editApproval": "新版本确认",
+    "editApproval": "切换到新版本",
     "ai": "AI",
     "coordinator": "协调员权限"
   },
@@ -169,7 +169,7 @@
       "builtin_update": "应用更新更改了默认内容",
       "builtin_language": "显示语言已切换",
       "builtin_enable": "默认启用的自动化",
-      "auto_apply_edit": "已设置为新版本免确认生效"
+      "auto_apply_edit": "已设置为自动切换到新版本"
     },
     "reasonEmpty": "未填写原因",
     "reasonRestricted": "由于访问权限限制，无法显示变更原因",
@@ -348,7 +348,7 @@
       "automation": "自动化",
       "policy": "准则",
       "model-rule": "模型表",
-      "automation-approval": "自动化确认设置",
+      "automation-approval": "自动化切换到新版本的方式",
       "skill": "技能",
       "file": "文件"
     },

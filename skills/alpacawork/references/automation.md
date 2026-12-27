@@ -72,6 +72,6 @@ When the user or the request you are working on asks for it, `alpacawork automat
 | Schedule trigger / its times | 定期実行（トリガーの種類） / スケジュール（時刻の列） |
 | Signal / Destination | 外部呼び出し / 送信先 |
 | Test run / Planned actions (preview) | テスト実行 / 実行予定の処理 |
-| Edit approval / `manual` / `auto` | 新しい版の確認 / 確認する / 確認しない |
+| Edit approval / `manual` / `auto` | 新しい版への切り替え / 確認してから / 自動 |
 
 Avoid オートメーション, `cron`, and raw field names or values such as `awaitReview: false`.
