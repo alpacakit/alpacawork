@@ -1,10 +1,11 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { servedTurn, setConversationState, SERVED, snapshotJson } from "./conversation-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { opening } from "../src/features/coordinator/read-boundary";
+import { openSettingsAddress, useDialogStore } from "../src/state/dialog-store";
 import type { CoordinatorTurn } from "../src/data/coordinator";
 import { TestWorkspace, dto, logEntry, screenData, tree } from "./fixtures";
 
@@ -87,5 +88,26 @@ test("words coming in at work move the slips under them, never the work's line; 
   } finally {
     for (const [name, had] of Object.entries(native)) if (had) Object.defineProperty(Element.prototype, name, had); else Reflect.deleteProperty(Element.prototype, name);
     vi.restoreAllMocks();
+  }
+});
+
+test("a change-only reply opens the recorded destination without offering a request to unfold", () => {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
+  const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
+    writes: [], refused: [], automations: [{ automationId: "A3", revision: 1, kind: "created", badgeMatch: "mismatch", at }],
+    changes: [{ kind: "setting", project: null, area: "notifications" }],
+  } })];
+  setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns },
+    open: true, expanded: true, opening: opening(turns) });
+  try {
+    render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><TestCoordinatorCard /></TestWorkspace>);
+    const slips = document.querySelector<HTMLElement>("[data-coordinator-handoff]")!;
+    expect(slips.querySelector('[data-handoff="none"], [aria-expanded]')).toBeNull();
+    expect(slips.textContent).toContain("A2");
+    expect(slips.textContent).toContain("A3");
+    fireEvent.click(within(slips).getByRole("button", { name: new RegExp(i18n.t("ui:coordinatorCard.handoff.openSettings")) }));
+    expect(openSettingsAddress()).toBe("notifications");
+  } finally {
+    useDialogStore.setState(useDialogStore.getInitialState(), true);
   }
 });

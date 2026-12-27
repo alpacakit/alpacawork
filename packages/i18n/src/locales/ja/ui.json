@@ -23,9 +23,18 @@
       "tookOver": "{{agent}} が引き継ぎました"
     },
     "automationResult": {
-      "created": "<open>{{id}}</open> を作成しました",
-      "edited": "<open>{{id}}</open> を更新しました",
-      "notBadge": "（選択中の {{id}} とは別の自動化です）"
+      "approval_changed": "{{id}} の新しい版への切り替え方を変更",
+      "created": "{{id}} を作成",
+      "deleted": "{{id}} を削除",
+      "disabled": "{{id}} を停止",
+      "edited": "{{id}} を更新",
+      "enabled": "{{id}} を有効化",
+      "hook_created": "{{id}} の受信 URL を作成",
+      "hook_deleted": "{{id}} の受信 URL を削除",
+      "hook_rotated": "{{id}} の受信 URL を再発行",
+      "notBadge": "（選択中の {{id}} とは別の自動化です）",
+      "renamed": "{{id}} の名前を変更",
+      "restored": "{{id}} を復元"
     },
     "checkingSetup": "確認中",
     "clear": "会話を消去",
@@ -89,6 +98,8 @@
       "changed": "{{task}} を更新",
       "created": "{{task}} を作成",
       "none": "タスクへの指示なし",
+      "openHistory": "変更履歴を開く",
+      "openSettings": "設定を開く",
       "openTask": "タスクを開く",
       "openTaskNamed": "{{task}} のタスクを開く",
       "refused": "{{task}} への指示は受け付けられませんでした",
@@ -167,6 +178,15 @@
     "sendTo": "コーディネーターへ送信",
     "sentDuringWork": "作業中に送りました",
     "serverRefused": "受け付けられませんでした",
+    "settingResult": {
+      "ai": "AI の設定を変更",
+      "behavior": "動作設定を変更",
+      "exclusions": "変更履歴の除外ルールを変更",
+      "general": "一般設定を変更",
+      "host": "リソース設定を変更",
+      "notifications": "通知設定を変更",
+      "snippets": "スニペットを更新"
+    },
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",
     "soon": "まもなく送信",
     "speak": "音声でコーディネーターに依頼",

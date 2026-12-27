@@ -23,9 +23,18 @@
       "tookOver": "{{agent}} took over"
     },
     "automationResult": {
-      "created": "Created <open>{{id}}</open>",
-      "edited": "Updated <open>{{id}}</open>",
-      "notBadge": " (different from the selected {{id}})"
+      "approval_changed": "Version approval settings changed for {{id}}",
+      "created": "{{id}} created",
+      "deleted": "{{id}} deleted",
+      "disabled": "{{id}} disabled",
+      "edited": "{{id}} updated",
+      "enabled": "{{id}} enabled",
+      "hook_created": "Receiving URL created for {{id}}",
+      "hook_deleted": "Receiving URL deleted for {{id}}",
+      "hook_rotated": "Receiving URL replaced for {{id}}",
+      "notBadge": " (different from the selected {{id}})",
+      "renamed": "{{id}} renamed",
+      "restored": "{{id}} restored"
     },
     "checkingSetup": "Checking…",
     "clear": "Clear conversation",
@@ -92,6 +101,8 @@
       "changed": "{{task}} updated",
       "created": "{{task}} created",
       "none": "No instruction to a task",
+      "openHistory": "Open history",
+      "openSettings": "Open settings",
       "openTask": "Open task",
       "openTaskNamed": "Open task {{task}}",
       "refused": "{{task}} did not accept the instruction",
@@ -175,6 +186,15 @@
     "sendTo": "Message the coordinator",
     "sentDuringWork": "Sent during work",
     "serverRefused": "the server refused it",
+    "settingResult": {
+      "ai": "AI settings changed",
+      "behavior": "Behavior settings changed",
+      "exclusions": "Change history exclusions updated",
+      "general": "General settings changed",
+      "host": "Resource settings changed",
+      "notifications": "Notification settings changed",
+      "snippets": "Snippets updated"
+    },
     "sheetHint": "Drag to resize\nSwipe up for full screen, down to close",
     "soon": "Sending soon",
     "speak": "Ask the coordinator by voice",

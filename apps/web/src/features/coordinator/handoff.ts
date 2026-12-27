@@ -1,3 +1,4 @@
+import type { CoordinatorChange, CoordinatorResult } from "@alpacawork/contract/coordinator";
 import type { CoordinatorTurn } from "@/data/coordinator";
 
 /**
@@ -6,17 +7,25 @@ import type { CoordinatorTurn } from "@/data/coordinator";
  * or, told nothing, it was only created or changed. Else every write to it was turned down, and `resent` says a later
  * message has since reached it.
  */
-export type HandoffSlip = { task: string; handed: true; did: "request" | "answer" | "created" | "changed"; words?: string } | { task: string; handed: false; resent: boolean };
+type TaskSlip = { task: string; handed: true; did: "request" | "answer" | "created" | "changed"; words?: string } | { task: string; handed: false; resent: boolean };
 /** Whether the Task was told something, rather than only created or changed. */
-export const toldSlip = (slip: HandoffSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
-/**
- * Whether a message's words reached a Task, read from serve's record of its turn alone: what it has written so far while
- * it is at work (`written`), its receipt once it has ended (`result`), in the same order. No
- * slips: it was answered and nothing was written. Null while there is nothing to say: at work or failed with nothing
- * written, on its way, or answered before receipts were kept. What was refused is said once it is answered: until then
- * the coordinator may still get it through.
- */
+export const toldSlip = (slip: TaskSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
+export type SlipChange = CoordinatorChange | {
+  kind: "automation"; id: string; action: CoordinatorResult["automations"][number]["kind"]; revision: number; mismatch?: string;
+};
+export type HandoffSlip = TaskSlip | { handed: true; change: SlipChange };
+/** An empty list means an answered message with no writes. Null means there is no receipt to show. */
 export type Handoff = { slips: HandoffSlip[] } | null;
+
+export function slipKey(slip: HandoffSlip): string {
+  if ("task" in slip) return slip.task;
+  const { change } = slip;
+  switch (change.kind) {
+    case "automation": return `${change.id}:${change.revision}`;
+    case "history": return `history:${change.seq}`;
+    case "setting": return `setting:${change.project ?? "global"}:${change.area}`;
+  }
+}
 
 /**
  * Each row's handoff, in one pass over the conversation from its end, so a refusal knows what reached its Task later.
@@ -39,6 +48,29 @@ const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written 
 
 function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], reachedLater: ReadonlySet<string>): Handoff {
   const messages = [turn, ...joined], answered = turn.status === "succeeded" && !!turn.result;
+  const slips: HandoffSlip[] = taskSlips(messages, !!turn.result, answered, reachedLater);
+  const settings = new Set<string>();
+  for (const { result, automation } of messages) {
+    if (!result) continue;
+    for (const { automationId, kind, revision, badgeMatch } of result.automations) {
+      slips.push({ handed: true, change: { kind: "automation", id: automationId, action: kind, revision,
+        mismatch: badgeMatch === "mismatch" ? automation : undefined } });
+    }
+    for (const change of result.changes ?? []) {
+      const slip = { handed: true, change } as const;
+      // Several writes can lead to the very same settings tab, including across joined messages.
+      if (change.kind === "setting") {
+        const key = slipKey(slip);
+        if (settings.has(key)) continue;
+        settings.add(key);
+      }
+      slips.push(slip);
+    }
+  }
+  return answered || slips.length ? { slips } : null;
+}
+
+function taskSlips(messages: readonly CoordinatorTurn[], ended: boolean, answered: boolean, reachedLater: ReadonlySet<string>): TaskSlip[] {
   const told = new Map<string, string[]>(), did = new Map<string, "request" | "answer" | "created" | "changed">();
   for (const write of messages.flatMap(writesOf)) {
     // An answer's own record, or the request a late answer became: both name the question they answer.
@@ -47,27 +79,11 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
     if (!before || RANK.indexOf(now) < RANK.indexOf(before)) did.set(write.task, now);
     told.set(write.task, write.words ? [...told.get(write.task) ?? [], write.words] : told.get(write.task) ?? []);
   }
-  const handed: HandoffSlip[] = [...told].map(([task, words]) => ({ task, handed: true, did: did.get(task)!, ...(words.length ? { words: words.join("\n\n") } : {}) }));
+  const handed: TaskSlip[] = [...told].map(([task, words]) => ({ task, handed: true, did: did.get(task)!, ...(words.length ? { words: words.join("\n\n") } : {}) }));
   // At work, a Task has its slip once it is told something: one only created may still be about to be.
-  const sent = turn.result ? handed : handed.filter(toldSlip);
-  if (!answered) return sent.length ? { slips: sent } : null;
-  const refused: HandoffSlip[] = [...new Set(messages.flatMap(item => item.result?.refused ?? []).map(problem => problem.task))].filter(task => !told.has(task))
+  if (!ended) return handed.filter(toldSlip);
+  if (!answered) return handed;
+  const refused: TaskSlip[] = [...new Set(messages.flatMap(item => item.result?.refused ?? []).map(problem => problem.task))].filter(task => !told.has(task))
     .map(task => ({ task, handed: false, resent: reachedLater.has(task) }));
-  return { slips: [...handed, ...refused] };
-}
-
-/** Value equality for a turn's handoff receipt so unchanged turns keep their object reference. */
-export function sameHandoff(a: Handoff, b: Handoff): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.slips.length !== b.slips.length) return false;
-  for (let i = 0; i < a.slips.length; i++) {
-    const left = a.slips[i]!, right = b.slips[i]!;
-    if (left.task !== right.task || left.handed !== right.handed) return false;
-    if (left.handed && right.handed) {
-      if (left.words !== right.words || left.did !== right.did) return false;
-    } else if (!left.handed && !right.handed) {
-      if (left.resent !== right.resent) return false;
-    }
-  }
-  return true;
+  return [...handed, ...refused];
 }

@@ -47,3 +47,17 @@ test("a Task told nothing is said to be created or changed, never sent a request
   const read = handoffs([turn("wrote", { writes: [write("T1", "created"), write("T1", "responsible_changed"), write("T2", "retitled")], refused: [], automations: [] })], NONE);
   expect(read.get("wrote")).toEqual({ slips: [{ task: "T1", handed: true, did: "created" }, { task: "T2", handed: true, did: "changed" }] });
 });
+
+test("changes alone fill the reply, keeping each joined message's automation warning and one link per setting", () => {
+  const setting = { kind: "setting", area: "notifications", project: null } as const;
+  const head = turn("head", { writes: [], refused: [], automations: [], changes: [setting] });
+  const joined = { ...turn("joined", { writes: [], refused: [], automations: [
+    { automationId: "A3", kind: "disabled", revision: 4, badgeMatch: "mismatch", at: "2026-10-19T08:00:00.000Z" },
+  ], changes: [setting, { ...setting, project: "P2" }] }, "joined"), automation: "A2" };
+  const read = handoffs([head, joined], new Map([["head", [joined]]]));
+  expect(read.get("head")?.slips).toEqual([
+    { handed: true, change: setting },
+    { handed: true, change: { kind: "automation", id: "A3", action: "disabled", revision: 4, mismatch: "A2" } },
+    { handed: true, change: { ...setting, project: "P2" } },
+  ]);
+});

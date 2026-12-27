@@ -23,9 +23,18 @@
       "tookOver": "{{agent}} 接手了"
     },
     "automationResult": {
-      "created": "已创建 <open>{{id}}</open>",
-      "edited": "已更新 <open>{{id}}</open>",
-      "notBadge": "（与当前选中的 {{id}} 不同）"
+      "approval_changed": "已更改 {{id}} 的新版本审批设置",
+      "created": "已创建 {{id}}",
+      "deleted": "已删除 {{id}}",
+      "disabled": "已停用 {{id}}",
+      "edited": "已更新 {{id}}",
+      "enabled": "已启用 {{id}}",
+      "hook_created": "已创建 {{id}} 的接收 URL",
+      "hook_deleted": "已删除 {{id}} 的接收 URL",
+      "hook_rotated": "已更换 {{id}} 的接收 URL",
+      "notBadge": "（与当前选中的 {{id}} 不同）",
+      "renamed": "已重命名 {{id}}",
+      "restored": "已恢复 {{id}}"
     },
     "checkingSetup": "正在检查…",
     "clear": "清空对话",
@@ -89,6 +98,8 @@
       "changed": "已更新 {{task}}",
       "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
+      "openHistory": "打开变更历史",
+      "openSettings": "打开设置",
       "openTask": "打开任务",
       "openTaskNamed": "打开任务 {{task}}",
       "refused": "{{task}} 未接受这条指示",
@@ -167,6 +178,15 @@
     "sendTo": "给协调员发消息",
     "sentDuringWork": "工作期间发送",
     "serverRefused": "被服务器拒绝",
+    "settingResult": {
+      "ai": "已更改 AI 设置",
+      "behavior": "已更改行为设置",
+      "exclusions": "已更新变更历史的排除规则",
+      "general": "已更改通用设置",
+      "host": "已更改资源设置",
+      "notifications": "已更改通知设置",
+      "snippets": "已更新快捷短语"
+    },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",
     "soon": "即将发送",
     "speak": "用语音告诉协调员",

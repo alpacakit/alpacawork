@@ -6,8 +6,9 @@ import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { TextMark } from "@/components/ui/text-mark";
 import { useRowsMove } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { followTask } from "./follow-task";
-import { toldSlip, type Handoff, type HandoffSlip } from "./handoff";
+import { followTask, makeRoomForTarget } from "./follow-task";
+import { changeSlip } from "./change-slip";
+import { slipKey, toldSlip, type Handoff, type HandoffSlip } from "./handoff";
 
 /*
  * Hallmark · component: where a message's words went, from the first it sends while at work until long after its answer
@@ -17,7 +18,7 @@ import { toldSlip, type Handoff, type HandoffSlip } from "./handoff";
  * the answer: a handed one is filled, one that reached no Task is only outlined, in a line of the screen's own (no
  * see-through). Its words sit midway in it by their capitals and baseline, and its mark stays level with their first line
  * when they wrap. A pressed slip keeps its face on a phone and only its reach grows to a finger's height. Beside a handed
- * slip, apart from it, a plain "open the Task" in ink (hover · focus ring · pressed). Slips and these stand in two
+ * slip, apart from it, a plain link in ink (hover · focus ring · pressed). Slips and these stand in two
  * columns, so one slip's width moves no other's.
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
@@ -25,7 +26,7 @@ const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-contro
 const BARE_SLIP = "inline-flex max-w-full items-center gap-1.5 text-xs";
 const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-control border px-2 py-1.5 text-left text-xs";
 const MARK = "size-3.5 flex-none";
-/** A slip with no Task to open beside it: across both columns, as wide as its words. */
+/** A slip with no target to open beside it: across both columns, as wide as its words. */
 const WHOLE = "col-span-full justify-self-start";
 /** A finger's press reaches past a slip's face, as far as halfway to the next slip (--touch-room-y). */
 const REACH = "touch-target-y";
@@ -42,11 +43,11 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   const { t } = useTranslation("ui");
   const list = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => list.current!, []);
-  useRowsMove(list, handoff.slips.map(slip => slip.task).join());
+  useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[auto_1fr] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
+    "grid grid-cols-[fit-content(65%)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
     {handoff.slips.length
-      ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slip.task} slip={slip} live={live} />
+      ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
           <Outlined mark={<Icon name="caution" className={MARK} />}>
             {t("coordinatorCard.handoff.refused", { task: slip.task })}{!slip.resent && <> · {t("coordinatorCard.handoff.resend")}</>}</Outlined></span>)
@@ -76,23 +77,34 @@ const SlipWords = ({ task, answer, own = false, live = false }: { task: string; 
 export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
-/** History's slip for one Task, and beside it the way to that Task: the slip opens what the Task was told under itself. */
+/** One row for every delivered action. Only the words sent to a Task can unfold. */
 function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
-  const say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
-    : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;
-  return <div data-moving-row={slip.task} data-handoff="handed"
+  const { t: history } = useTranslation("changes");
+  let say: ReactNode, link: ReactNode;
+  if ("change" in slip) {
+    const { icon, text, warning, link: label, open: visit } = changeSlip(slip.change, t, history);
+    say = <><Icon name={icon} className={cn(MARK, warning && "text-warn")} />
+      <span className="min-w-0 cap-box">{text}{warning && <span className="text-warn">{warning}</span>}</span></>;
+    link = <OpenTarget label={label} name={`${label} · ${text}`} onOpen={() => { makeRoomForTarget(); visit(); }} />;
+  } else {
+    say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
+      : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;
+    link = <OpenTask task={slip.task} />;
+  }
+  const words = "words" in slip && slip.words;
+  return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
-    {slip.words
+    {words
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className={cn(SLIP, "text-muted", REACH, "group/row hover:text-ink")}>
         {say}<span className="ms-auto"><DisclosureChevron open={open} /></span></button>
       : <span className={cn(SLIP, "text-muted")}>{say}</span>}
-    <OpenTask task={slip.task} />
-    {slip.words && <DisclosureBody open={open} className="col-span-full">
+    {link}
+    {words && <DisclosureBody open={open} className="col-span-full">
       <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">
-        <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />
+        <MarkdownBody text={words} task={null} variant="note" onFollow={followTask} />
       </div>
     </DisclosureBody>}
   </div>;
@@ -124,8 +136,12 @@ export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children 
 /** The way to the Task a slip went to: a plain word in ink, apart from the slip, so it never reads as part of what was told. */
 function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
   const { t } = useTranslation("ui");
-  const name = t("coordinatorCard.handoff.openTaskNamed", { task });
-  return <button type="button" data-handoff-open-task onClick={onOpen ?? (() => followTask(task))} aria-label={name} title={name}
-    className={cn(REACH, "inline-flex min-h-7 items-center gap-0.5 justify-self-start whitespace-nowrap rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
-    {t("coordinatorCard.handoff.openTask")}<Icon name="right" className="size-3" /></button>;
+  return <OpenTarget task label={t("coordinatorCard.handoff.openTask")} name={t("coordinatorCard.handoff.openTaskNamed", { task })}
+    onOpen={onOpen ?? (() => followTask(task))} />;
+}
+
+function OpenTarget({ label, name, onOpen, task }: { label: string; name: string; onOpen: () => void; task?: boolean }) {
+  return <button type="button" data-handoff-open-task={task} onClick={onOpen} aria-label={name} title={name}
+    className={cn(REACH, task && "whitespace-nowrap", "inline-flex min-h-7 items-center gap-0.5 justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
+    {label}<Icon name="right" className="size-3 flex-none" /></button>;
 }

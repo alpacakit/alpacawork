@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
@@ -21,7 +22,6 @@ import { firstSentence } from "./foot";
 import { answerBodyFiles, MessageFiles, type OpenMessageImages } from "./MessageFiles";
 import { SentMessage, useMessageCopy, useMessageParts } from "./SentMessage";
 import { Attempts, coordinatorErrorReason, Thinking, TurnWork, useWorkOf } from "./parts";
-import { AutomationResults } from "./AutomationResults";
 import { partitionTurns, useShownConversation, type LocalTurn, type SentTurn } from "./shown";
 import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
@@ -35,7 +35,7 @@ import { useActionFocus } from "./use-action-focus";
 import { ConversationStart } from "./ConversationStart";
 import { ResetLine } from "./ResetLine";
 import { useEarlierHistory } from "./earlier-history";
-import { handoffs, sameHandoff, type Handoff } from "./handoff";
+import { handoffs, type Handoff } from "./handoff";
 import { HandoffLines } from "./HandoffLines";
 
 /**
@@ -137,7 +137,7 @@ const delivering = (turn: CoordinatorTurn) => turn.status === "queued" || turn.s
  * throughout: the work's line never moves, the last words at work stand on as the answer, and the slips of what a message
  * sent while at work are the same elements under its answer, with what was unfolded in them.
  */
-function Reply({ turn, joined, retry, handoff }: { turn: CoordinatorTurn; joined: readonly CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
+function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; handoff: Handoff }) {
   const answered = turn.status === "succeeded" && turn.answer !== null, work = useWorkOf(turn);
   const said = answered ? turn.answer! : turn.status === "running" ? work?.words ?? null : null;
   const words = useRef<HTMLDivElement>(null), slips = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
@@ -150,7 +150,6 @@ function Reply({ turn, joined, retry, handoff }: { turn: CoordinatorTurn; joined
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
     {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
     <Attempts turn={turn} />
-    <AutomationResults turn={turn} joined={joined} />
   </>;
 }
 /** New words (`said`) fade in, and the slips under them go from where they stood to their place, as they do when the words
@@ -384,7 +383,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
       className={place}>
       {framed(open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} short={short} fold={turn.waiting ? undefined : button}
-        reply={<Reply turn={turn} joined={joined} retry={retry} handoff={handoff} />} />
+        reply={<Reply turn={turn} retry={retry} handoff={handoff} />} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
         // its words), or a drag that selects its words, does not.
@@ -454,7 +453,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     const next = new Map(handoffs(turns, joinedTo));
     for (const [id, handoff] of next) {
       const before = kept.current.get(id);
-      if (before !== undefined && sameHandoff(before, handoff)) next.set(id, before);
+      if (before !== undefined) next.set(id, replaceEqualDeep(before, handoff));
     }
     return next;
   }, [turns, joinedTo]);
