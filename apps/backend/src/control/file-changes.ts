@@ -66,10 +66,14 @@ function noteTime(db: DatabaseSync, seq: number, at: number, writer: Writer | nu
     if (day(Number(until)) < day(at)) db.prepare('DELETE FROM change_times WHERE seq=? AND started_at=?').run(seq, started_at!);
 }
 
+const SAVE_PLACE_FILE = 'INSERT INTO change_place_files(path,digest) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest';
+const DROP_PLACE_FILE = 'DELETE FROM change_place_files WHERE path=?';
+const DROP_HISTORY_ENTRY = 'DELETE FROM change_history WHERE seq=?';
+
 /** `released` takes the digests that a file or a row stops naming. */
 function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => string, released: Set<string>): void {
-  const saveFile = db.prepare(`INSERT INTO change_place_files(path,digest) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest`);
-  const dropFile = db.prepare('DELETE FROM change_place_files WHERE path=?');
+  const saveFile = db.prepare(SAVE_PLACE_FILE);
+  const dropFile = db.prepare(DROP_PLACE_FILE);
   for (const { path, after } of found.files) if (after === null) dropFile.run(path); else saveFile.run(path, after);
 
   const latest = db.prepare('SELECT seq,at FROM change_history WHERE kind=? AND target_id=? ORDER BY at DESC,seq DESC LIMIT 1').get(found.kind, found.path);
@@ -89,7 +93,7 @@ function recordFiles(db: DatabaseSync, found: FoundFiles, day: (at: number) => s
   db.prepare('DELETE FROM change_files WHERE seq=? AND before_digest IS after_digest').run(seq);
   const { files, added, removed } = db.prepare(`SELECT count(*) AS files, count(*) FILTER (WHERE before_digest IS NULL) AS added,
     count(*) FILTER (WHERE after_digest IS NULL) AS removed FROM change_files WHERE seq=?`).get(seq)!;
-  if (!files) { db.prepare('DELETE FROM change_history WHERE seq=?').run(seq); return; }
+  if (!files) { db.prepare(DROP_HISTORY_ENTRY).run(seq); return; }
   const now = Number(db.prepare(`SELECT count(*) AS total FROM change_place_files WHERE ${inPlace('path')}`)
     .get(...placeRange(found.path))!.total);
   const before = now - Number(added) + Number(removed);
@@ -127,7 +131,7 @@ function recordState(db: DatabaseSync, found: FoundState, day: (at: number) => s
     ON CONFLICT(copy,place) DO UPDATE SET state=excluded.state`).run(found.copy, found.place, JSON.stringify(found.state));
   else db.prepare('DELETE FROM change_copy_places WHERE copy=? AND place=?').run(found.copy, found.place);
   const row = db.prepare("SELECT seq,actor,task FROM change_history WHERE target_id=? AND action='uncommitted'").get(found.target);
-  if (!found.files.length) { if (row) db.prepare('DELETE FROM change_history WHERE seq=?').run(row.seq!); return; }
+  if (!found.files.length) { if (row) db.prepare(DROP_HISTORY_ENTRY).run(row.seq!); return; }
   if (!row && found.at === null) { takeOver(db, found); return; }
   // The last known writer keeps the row: what follows without one is taken as the same work going on.
   const writer: Writer | null = found.writer ?? (row?.actor ? { actor: row.actor as Writer['actor'], task: row.task as string | null } : null);
@@ -191,8 +195,8 @@ export function recordFileChanges(db: DatabaseSync, batch: ChangeBatch): void {
   for (const { path, digest } of batch.baseline) {
     const before = held.get(path);
     if (before) released.add(String(before.digest));
-    if (digest === null) db.prepare('DELETE FROM change_place_files WHERE path=?').run(path);
-    else db.prepare('INSERT INTO change_place_files(path,digest) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest').run(path, digest);
+    if (digest === null) db.prepare(DROP_PLACE_FILE).run(path);
+    else db.prepare(SAVE_PLACE_FILE).run(path, digest);
   }
   for (const files of batch.files) recordFiles(db, files, day, released);
   for (const copy of batch.gone) {
