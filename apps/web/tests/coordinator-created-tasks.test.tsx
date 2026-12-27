@@ -94,7 +94,7 @@ test("words coming in at work move the slips under them, never the work's line; 
 test("a change-only reply opens the recorded destination without offering a request to unfold", () => {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
-    writes: [], refused: [], automations: [{ automationId: "A3", revision: 1, kind: "created", badgeMatch: "mismatch" }],
+    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, kind: "created", badgeMatch: "mismatch" }],
     changes: [{ kind: "setting", project: null, area: "notifications" }],
   } })];
   setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns },
@@ -107,6 +107,36 @@ test("a change-only reply opens the recorded destination without offering a requ
     expect(slips.textContent).toContain("A3");
     fireEvent.click(within(slips).getByRole("button", { name: new RegExp(i18n.t("ui:coordinatorCard.handoff.openSettings")) }));
     expect(openSettingsAddress()).toBe("notifications");
+  } finally {
+    useDialogStore.setState(useDialogStore.getInitialState(), true);
+  }
+});
+
+test("a reply shares one link across named model rows and offers history for a missing check", () => {
+  const row = (work: string, title: string, seq: number, action: "updated" | "removed") => ({
+    kind: "history", seq, action, project: null, title,
+    target: { kind: "model-rule", id: JSON.stringify({ kind: "row", project: null, work }) },
+  } as const);
+  const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
+    writes: [], refused: [], automations: [], changes: [
+      row("W1", "Writing", 1, "updated"), row("W1", "Writing", 2, "updated"), row("W2", "Proofreading", 3, "removed"),
+      { kind: "history", seq: 4, action: "created", project: "P1", target: { kind: "check", id: "K3" }, title: "Layout", gone: true },
+    ],
+  } })];
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(snapshotJson(useConversation.getState().conversation)))));
+  setConversationState({ conversation: { id: "conversation-1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns },
+    open: true, expanded: true, opening: opening(turns) });
+  try {
+    render(<TestWorkspace data={screenData(tree({ tasks: [] }))}><TestCoordinatorCard /></TestWorkspace>);
+    const slips = within(document.querySelector<HTMLElement>("[data-coordinator-handoff]")!);
+    const settings = slips.getByRole("button", { name: /Writing.*Proofreading/ });
+    expect(slips.getAllByRole("button")).toHaveLength(2);
+    expect(slips.getAllByText(/Writing/)).toHaveLength(1);
+    expect(slips.getByText(/Proofreading/).textContent).toContain(i18n.t("changes:field.modelRow"));
+    expect(slips.getByText(/Proofreading/).textContent).toContain(i18n.t("changes:action.removed"));
+    expect(slips.getByRole("button", { name: /Layout/ }).textContent).toBe(i18n.t("ui:coordinatorCard.handoff.openHistory"));
+    fireEvent.click(settings);
+    expect(openSettingsAddress()).toBe("models");
   } finally {
     useDialogStore.setState(useDialogStore.getInitialState(), true);
   }

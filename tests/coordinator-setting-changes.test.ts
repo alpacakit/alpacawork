@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { readControlDatabase } from '@alpacawork/db';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
+import { writeCatalog } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import { resultsOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { callerWorkspace, post } from './coordinator-caller.fixture.ts';
@@ -63,4 +64,23 @@ test('recovery records the original message’s config changes only when publica
   assert.equal(new FileJournal(w.root).recover().published, 1);
   await saveServerSettings(w.root, input, op, actor);
   assert.deepEqual(changes(w.root, head.requestId), [setting('general')]);
+});
+
+test('an earlier check receipt keeps its name but points to history after a separate deletion', async t => {
+  const w = callerWorkspace(t), head = w.screenRun({ words: 'Add a check', session: 'screen' });
+  const actor = { kind: 'main', provider: 'screen', conversationId: head.conversation, message: head.requestId } as const;
+  const human = { kind: 'human' } as const;
+  const folder = await writeCatalog(w.root, w.project, 0, { kind: 'folder', path: 'Quality', when: 'Before release' },
+    human, human, randomUUID());
+  const text = 'Mobile layout stays usable';
+  const added = await writeCatalog(w.root, w.project, folder.revision, { kind: 'added', definition: {
+    path: 'Quality', text, when: 'Before release', pass: 'Private instructions', how: 'self', from: [],
+  }, reason: 'Private reason' }, actor, human, randomUUID());
+  const receipt = () => changes(w.root, head.requestId);
+  const [entry] = receipt();
+  assert.ok(entry?.kind === 'history');
+  assert.deepEqual(entry, { kind: 'history', seq: entry.seq, target: { kind: 'check', id: added.entry },
+    project: w.project, action: 'created', title: text });
+  await writeCatalog(w.root, w.project, added.revision, { kind: 'deleted', check: added.entry }, human, human, randomUUID());
+  assert.deepEqual(receipt(), [{ ...entry, gone: true }]);
 });

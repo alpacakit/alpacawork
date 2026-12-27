@@ -1,7 +1,7 @@
 import { startI18n } from "@alpacawork/i18n";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { openChange } from "@/features/coordinator/open-change";
+import { changeLink } from "@/features/coordinator/open-change";
 import { useDialogStore } from "@/state/dialog-store";
 import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open";
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
@@ -146,7 +146,7 @@ test("on a phone it is a sheet over the analysis, kept for coming back to", asyn
   expect(face()).toBe("analysis");
   await waitFor(() => expect(document.querySelector('[data-phone-panel="change-list"]')).toBeTruthy());
   const before = screenNavigation().beside;
-  act(() => openChange({ kind: "setting", area: "exclusions", project: null }));
+  act(() => changeLink({ kind: "setting", area: "exclusions", project: null }).open());
   expect(openedFaceTab(screenNavigation())).toMatchObject({ changes: { day: "2026-12-22", settings: "exclusions" } });
   await waitFor(() => expect(document.querySelector("[data-change-group-dialog]")).toBeTruthy());
   act(() => history.back());
@@ -160,27 +160,27 @@ test("on a phone it is a sheet over the analysis, kept for coming back to", asyn
 
 test("reply links open the recorded settings page, including after Back", async () => {
   stand(task, "T1");
-  const open = () => openChange({ kind: "setting", area: "notifications", project: PROJECT_TASK });
+  const open = () => changeLink({ kind: "setting", area: "notifications", project: PROJECT_TASK }).open();
   act(open);
   expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.notifications`);
   act(() => history.back());
   await waitFor(() => expect(screenNavigation().settings).toBeNull());
   act(open);
   expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.notifications`);
-  act(() => openChange({ kind: "setting", area: "notifications", project: null }));
+  act(() => changeLink({ kind: "setting", area: "notifications", project: null }).open());
   expect(screenNavigation().settings).toBe("notifications");
-  act(() => openChange({ kind: "history", target: { kind: "automation-approval", id: PROJECT_TASK }, project: PROJECT_TASK, seq: 7, action: "updated" }));
+  act(() => changeLink({ kind: "history", target: { kind: "automation-approval", id: PROJECT_TASK }, project: PROJECT_TASK, seq: 7, action: "updated" }).open());
   expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.behavior`);
 });
 
 test("a check in a reply keeps its registration scope, and a removed one opens its recorded change", () => {
   stand(over("analysis"), "analysis");
   const change = { kind: "history", target: { kind: "check", id: "K12" }, project: null, seq: 7, action: "updated" } as const;
-  act(() => openChange(change));
+  act(() => changeLink(change).open());
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", check: "K12", scope: "global" });
-  act(() => openChange({ ...change, project: PROJECT_TASK, target: { kind: "check", id: "/review" } }));
+  act(() => changeLink({ ...change, project: PROJECT_TASK, target: { kind: "check", id: "/review" } }).open());
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", owner: PROJECT_TASK, path: "review", scope: "project" });
-  act(() => openChange({ ...change, action: "removed" }));
+  act(() => changeLink({ ...change, gone: true }).open());
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { target: "K12", seq: 7 } });
 });
 
@@ -188,7 +188,7 @@ test("opening exclusion rules from a reply retains the history tab's filters acr
   stand(over("analysis"), "analysis");
   act(() => openHarnessChanges("2026-12-22"));
   const before = screenNavigation().beside;
-  const open = () => openChange({ kind: "setting", area: "exclusions", project: null });
+  const open = () => changeLink({ kind: "setting", area: "exclusions", project: null }).open();
   act(open);
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { day: "2026-12-22", settings: "exclusions" } });
   act(() => history.back());

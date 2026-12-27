@@ -21,7 +21,7 @@ import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
 import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHistoryRowDetail";
 import { restoreAttemptKey } from "../src/features/change-history/data";
-import { openChange as followChange } from "@/features/coordinator/open-change";
+import { changeLink } from "@/features/coordinator/open-change";
 import { openChangeHistory } from "../src/features/change-history/open";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
@@ -493,7 +493,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const filters = { day: "today", q: "notes" };
     useViewStore.setState({ changes: filters });
     render(<TestWorkspace data={makeWorkspace()}><MountedFace /></TestWorkspace>);
-    act(() => followChange({ kind: "setting", area: "exclusions", project: null }));
+    act(() => changeLink({ kind: "setting", area: "exclusions", project: null }).open());
     await waitFor(() => expect(document.activeElement?.id).toBe("change-exclusions"));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(useViewStore.getState().changes).toEqual(filters);

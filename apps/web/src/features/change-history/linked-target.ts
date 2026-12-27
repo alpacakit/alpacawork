@@ -1,6 +1,7 @@
 import type { HistoryDetail, HistoryEntry } from "@alpacawork/contract";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore, type ProjectTab } from "@/state/dialog-store";
+import { settingTab } from "./setting-tab";
 import { isCheckFolder } from "./format";
 
 const link = <K extends string>(label: K, open: () => void) => ({ label, open });
@@ -22,16 +23,16 @@ export function linkedTarget({ target, project }: Pick<HistoryEntry, "target" | 
     }
     case "automation":
       return id === shownAutomation ? null : link("detail.openAutomation", () => onOpenView(automationRunAddress(id)));
-    case "policy":
-      return project ? projectLink(project, "policy") : link("detail.openPolicySettings", () => openSettings("policy"));
-    case "automation-approval":
-      return project ? projectLink(project, "behavior") : link("detail.openGeneralSettings", () => openSettings("general"));
-    case "model-rule":
-      return project ? projectLink(project, "models") : link("detail.openModelSettings", () => openSettings("models"));
     case "git": {
       const deliverable = git?.deliverable;
       return deliverable ? link("detail.openDeliverable", () => onOpenView(deliverableAddress(deliverable, { version: git.version, part: git.part }))) : null;
     }
     case "skill": case "file": return null;
   }
+  const settings = settingTab({ target, project });
+  if (!settings) return null;
+  if (settings.project !== null) return projectLink(settings.project, settings.tab);
+  const { tab } = settings;
+  const label = { general: "detail.openGeneralSettings", models: "detail.openModelSettings", policy: "detail.openPolicySettings" } as const;
+  return link(label[tab], () => openSettings(tab));
 }

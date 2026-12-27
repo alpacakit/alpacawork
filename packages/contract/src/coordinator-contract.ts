@@ -140,9 +140,10 @@ export type CoordinatorReadAck = z.infer<typeof coordinatorReadAckSchema>;
 export const coordinatorErrorSchema = z.enum(['interrupted', 'timeout', 'exit', 'output', 'too_large',
   'unreadable', 'conversation_busy', 'config', 'launch', 'attachment', 'attachment_save', 'server', 'internal']);
 export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
-/** A committed change without a task or automation receipt. Only stable identities travel with the conversation. */
+/** A committed change without a task or automation receipt. Titles identify check and model rows. A missing destination opens its recorded change. */
 export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape }),
+  z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape,
+    title: z.string().optional(), gone: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
     area: z.enum(['general', 'ai', 'notifications', 'snippets', 'behavior', 'exclusions']) }),
 ]);

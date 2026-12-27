@@ -1,4 +1,5 @@
 import type { CoordinatorChange, CoordinatorResult } from "@alpacawork/contract/coordinator";
+import { settingTab } from "@/features/change-history/setting-tab";
 import type { CoordinatorTurn } from "@/data/coordinator";
 
 /**
@@ -11,20 +12,24 @@ type TaskSlip = { task: string; handed: true; did: "request" | "answer" | "creat
 /** Whether the Task was told something, rather than only created or changed. */
 export const toldSlip = (slip: TaskSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
 export type SlipChange = CoordinatorChange | {
-  kind: "automation"; id: string; action: CoordinatorResult["automations"][number]["kind"]; revision: number; mismatch?: string;
+  kind: "automation"; id: string; action: CoordinatorResult["automations"][number]["kind"]; name: string; deleted: boolean; mismatch?: string;
 };
-export type HandoffSlip = TaskSlip | { handed: true; change: SlipChange };
+type ChangeGroup = { handed: true; changes: [SlipChange, ...SlipChange[]] };
+export type HandoffSlip = TaskSlip | ChangeGroup;
 /** An empty list means an answered message with no writes. Null means there is no receipt to show. */
 export type Handoff = { slips: HandoffSlip[] } | null;
 
 export function slipKey(slip: HandoffSlip): string {
-  if ("task" in slip) return slip.task;
-  const { change } = slip;
-  switch (change.kind) {
-    case "automation": return `${change.id}:${change.revision}`;
-    case "history": return `history:${change.seq}`;
-    case "setting": return `setting:${change.project ?? "global"}:${change.area}`;
-  }
+  return "task" in slip ? slip.task : destinationKey(slip.changes[0]);
+}
+
+function destinationKey(change: SlipChange): string {
+  if (change.kind === "automation") return change.id;
+  const scope = change.project ?? "global";
+  if (change.kind === "setting") return `setting:${scope}:${change.area}`;
+  const tab = !change.gone && settingTab(change)?.tab;
+  if (tab) return `setting:${scope}:${tab}`;
+  return `history:${scope}:${change.target.kind}:${change.target.id}`;
 }
 
 /**
@@ -49,23 +54,31 @@ const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written 
 function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], reachedLater: ReadonlySet<string>): Handoff {
   const messages = [turn, ...joined], answered = turn.status === "succeeded" && !!turn.result;
   const slips: HandoffSlip[] = taskSlips(messages, !!turn.result, answered, reachedLater);
-  const settings = new Set<string>();
+  // A joined message may change another row of the same tab. Keep the operations together beside one link.
+  const groups = new Map<string, ChangeGroup>();
+  const seen = new Set<string>();
+  const add = (change: SlipChange) => {
+    const key = destinationKey(change);
+    const operation = change.kind === "history" ? [change.target.id, change.action]
+      : change.kind === "automation" ? [change.action, change.mismatch] : [change.area];
+    const identity = JSON.stringify([key, change.kind, ...operation]);
+    if (seen.has(identity)) return;
+    seen.add(identity);
+    const group = groups.get(key);
+    if (group) group.changes.push(change);
+    else {
+      const first: ChangeGroup = { handed: true, changes: [change] };
+      groups.set(key, first);
+      slips.push(first);
+    }
+  };
   for (const { result, automation } of messages) {
     if (!result) continue;
-    for (const { automationId, kind, revision, badgeMatch } of result.automations) {
-      slips.push({ handed: true, change: { kind: "automation", id: automationId, action: kind, revision,
-        mismatch: badgeMatch === "mismatch" ? automation : undefined } });
+    for (const { automationId, name, deleted, kind, badgeMatch } of result.automations) {
+      add({ kind: "automation", id: automationId, name, deleted, action: kind,
+        mismatch: badgeMatch === "mismatch" ? automation : undefined });
     }
-    for (const change of result.changes ?? []) {
-      const slip = { handed: true, change } as const;
-      // Several writes can lead to the very same settings tab, including across joined messages.
-      if (change.kind === "setting") {
-        const key = slipKey(slip);
-        if (settings.has(key)) continue;
-        settings.add(key);
-      }
-      slips.push(slip);
-    }
+    for (const change of result.changes ?? []) add(change);
   }
   return answered || slips.length ? { slips } : null;
 }

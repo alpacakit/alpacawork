@@ -7,6 +7,7 @@ import { TextMark } from "@/components/ui/text-mark";
 import { useRowsMove } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { followTask, makeRoomForTarget } from "./follow-task";
+import { changeLink } from "./open-change";
 import { changeSlip } from "./change-slip";
 import { slipKey, toldSlip, type Handoff, type HandoffSlip } from "./handoff";
 
@@ -45,7 +46,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[fit-content(60%)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
+    "grid grid-cols-[fit-content(60%)_1fr] narrow:grid-cols-[fit-content(55%)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -77,17 +78,22 @@ const SlipWords = ({ task, answer, own = false, live = false }: { task: string; 
 export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
-/** One row for every delivered action. Only the words sent to a Task can unfold. */
+/** One row for every destination. Only the words sent to a Task can unfold. */
 const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
   let say: ReactNode, link: ReactNode;
-  if ("change" in slip) {
-    const { icon, text, warning, link: label, open: visit } = changeSlip(slip.change, t, history);
-    say = <><Icon name={icon} className={cn(MARK, warning && "text-warn")} />
-      <span className="min-w-0 cap-box text-balance">{text}{warning && <span className="text-warn">{warning}</span>}</span></>;
-    link = <OpenTarget label={label} name={`${label} · ${text}`} onOpen={() => { makeRoomForTarget(); visit(); }} />;
+  if ("changes" in slip) {
+    const destination = changeLink(slip.changes[0]);
+    const label = history(destination.label);
+    const lines = slip.changes.map(change => changeSlip(change, t, history));
+    const icon = lines.some(line => line.warning) ? "caution" : lines[0]!.icon;
+    say = <><Icon name={icon} className={cn(MARK, icon === "caution" && "text-warn")} />
+      <span className="min-w-0 cap-box text-balance">{lines.map(({ text, warning }, index) =>
+        <span key={index} className="block">{text}{warning && <span className="text-warn">{warning}</span>}</span>)}</span></>;
+    const name = [label, ...lines.map(line => line.text)].join(" · ");
+    link = <OpenTarget label={label} name={name} onOpen={() => { makeRoomForTarget(); destination.open(); }} />;
   } else {
     say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
       : <><Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} /><span className="min-w-0 cap-box">{t(slip.did === "created" ? "coordinatorCard.handoff.created" : "coordinatorCard.handoff.changed", { task: slip.task })}</span></>;

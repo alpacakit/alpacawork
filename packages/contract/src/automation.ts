@@ -32,7 +32,7 @@ const automationBadgeMatchSchema = z.enum(['match', 'mismatch', 'no_badge']);
 export const automationMessageChangeSchema = z.strictObject({
   automationId: automationIdSchema, kind: z.enum(['created', 'edited', 'enabled', 'disabled', 'restored', 'deleted', 'renamed',
     'hook_created']),
-  revision, badgeMatch: automationBadgeMatchSchema,
+  name: z.string(), deleted: z.boolean(), revision, badgeMatch: automationBadgeMatchSchema,
 });
 export type AutomationMessageChange = z.infer<typeof automationMessageChangeSchema>;
 

@@ -52,12 +52,12 @@ test("changes alone fill the reply, keeping each joined message's automation war
   const setting = { kind: "setting", area: "notifications", project: null } as const;
   const head = turn("head", { writes: [], refused: [], automations: [], changes: [setting] });
   const joined = { ...turn("joined", { writes: [], refused: [], automations: [
-    { automationId: "A3", kind: "disabled", revision: 4, badgeMatch: "mismatch" },
+    { automationId: "A3", name: "Signal", deleted: false, kind: "disabled", revision: 4, badgeMatch: "mismatch" },
   ], changes: [setting, { ...setting, project: "P2" }] }, "joined"), automation: "A2" };
   const read = handoffs([head, joined], new Map([["head", [joined]]]));
   expect(read.get("head")?.slips).toEqual([
-    { handed: true, change: setting },
-    { handed: true, change: { kind: "automation", id: "A3", action: "disabled", revision: 4, mismatch: "A2" } },
-    { handed: true, change: { ...setting, project: "P2" } },
+    { handed: true, changes: [setting] },
+    { handed: true, changes: [{ kind: "automation", id: "A3", name: "Signal", deleted: false, action: "disabled", mismatch: "A2" }] },
+    { handed: true, changes: [{ ...setting, project: "P2" }] },
   ]);
 });

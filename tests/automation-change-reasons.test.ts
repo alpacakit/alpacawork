@@ -305,5 +305,5 @@ test('screen automation changes follow the message, including badge mismatches b
   const changes = automationMessageChangeSchema.array().parse(turn.result!.automations);
   assert.deepEqual(changes.map(change => change.kind),
     ['created', 'edited', 'restored', 'renamed', 'hook_created', 'enabled', 'disabled', 'deleted']);
-  assert.ok(changes.every(change => change.automationId === automation && change.badgeMatch === 'mismatch'));
+  assert.ok(changes.every(change => change.automationId === automation && change.name === 'Updated signal' && change.deleted && change.badgeMatch === 'mismatch'));
 });
