@@ -829,7 +829,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
   const about = [detail?.values.values.goal, detail?.values.context].find((text): text is string => typeof text === "string" && !!text.trim());
   return (
     <DeskCard taskId={task.id} card={card} label={label} count={t("inbox.widgets.contextOf")} gear={<ContextSettings task={task} />}>
-      {about && <p dir="auto" data-card-words className="mt-0 line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
+      {about && <p dir="auto" data-card-words className="line-clamp-2 wrap-anywhere text-sm text-muted">{glanceOf(about)}</p>}
     </DeskCard>
   );
 });
@@ -852,7 +852,7 @@ const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, scope, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; scope: ReactNode; gear: ReactNode; children: ReactNode }) {
-  const body = <><div className="flex pb-2">{scope}</div>{children}</>;
+  const body = <><div data-card-choice className="on-words flex pb-2">{scope}</div>{children}</>;
   if (!phone) return <DeskCard taskId={taskId} card={card} label={label} gear={gear}>{body}</DeskCard>;
   const openTab = () => opensOf(card.key)!.open(taskId);
   return <PhoneSection card={card} label={label} onPress={openTab} action={/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */
@@ -1855,7 +1855,7 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
       <div
         data-inbox-scan-row
         onClick={() => openTaskLink(task.id)}
-        className="relative flex min-w-0 cursor-pointer items-center gap-1"
+        className="relative flex min-w-0 cursor-pointer items-center gap-2"
       >
         <TaskLine task={task} end={<span data-widget-meta className="flex-none">{t(`inbox.widgets.role.${role}`)}</span>} />
       </div>
@@ -1901,7 +1901,7 @@ export const StatsCard = memo(function StatsCard({
       >
         <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />} />
         {runs && (
-          <span data-widget-meta className="pt-1 tabular-nums">
+          <span data-widget-meta className="on-words pt-1 tabular-nums">
             {t("turns.stats.runsWithScope", { runs, scope: t("turns.stats.self") })}
           </span>
         )}
@@ -1923,8 +1923,8 @@ export const StatsCard = memo(function StatsCard({
           {figure(t("turns.columns.tokens"), tokens)}
         </dl>
         {runs && <p data-widget-meta className="m-0 tabular-nums">{runs}</p>}
-        {stats && <ModelShares models={stats.models} />}
       </div>
+      {stats && <ModelShares models={stats.models} />}
     </DeskCard>
   );
 });

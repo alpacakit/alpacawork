@@ -40,13 +40,13 @@ export function PolicyCardBody({ task }: { task: PolicyTask }) {
   const { t } = useTranslation(["panels", "reader", "ui"]);
   const { query, policies, shown } = useCardPolicies(task);
   if (query.error && !query.data) return <ReadFailure what={t("settings.policy.loadError")} error={query.error} retry={() => void query.refetch()} />;
-  return <div className="flex flex-col items-start gap-1.5">
+  return <div className="flex flex-col">
     {/* A project's name takes at most half the narrowest card, so two always share a line. */}
-    <Seg track className="[&>button]:max-w-32" label={t("settings.tabs.policy")} value={shown.key} onChange={(key) => useChosen.setState({ key })}
-      items={policies.map(({ key, project }) => [key, project ? project.alias?.trim() || project.title : t("reader:checkCatalog.scopeGlobal")])} />
+    <div data-card-choice className="on-words flex pb-2"><Seg track className="[&>button]:max-w-32" label={t("settings.tabs.policy")} value={shown.key} onChange={(key) => useChosen.setState({ key })}
+      items={policies.map(({ key, project }) => [key, project ? project.alias?.trim() || project.title : t("reader:checkCatalog.scopeGlobal")])} /></div>
     {/* Two lines of room for each, so what is under the card stays where it is while the words fit them. */}
     {shown.text === undefined ? <div data-card-words className="h-[2lh] w-full overflow-hidden text-sm"><RegionSkeleton shape="text" rows={2} /></div>
-      : shown.text ? <p dir="auto" data-policy-glance data-card-words className="mt-0 line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{glanceOf(shown.text)}</p>
+      : shown.text ? <p dir="auto" data-policy-glance data-card-words className="line-clamp-2 min-h-[2lh] wrap-anywhere text-sm text-muted">{glanceOf(shown.text)}</p>
         : <CardGuide say={t(shown.project ? "ui:inbox.widgets.guide.policyProject" : "ui:inbox.widgets.guide.policyGlobal")} onSetUp={() => openPolicy(shown.project?.id)} />}
   </div>;
 }
