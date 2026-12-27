@@ -2089,7 +2089,8 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
     {/* The people and the Tasks below are one section: work passing from a row of one to a row of the other changes its
         height by what the two differ, once, not by one growing while the other is still folding. */}
     <WorkingSection rows={[...rows.map(placementOf), ...work.map(item => item.id), more.length > 0 ? "more" : ""].join()}>
-      {rows.map((row, at) => <WorkingLead key={row.placementId} {...row} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}
+      {rows.map((row, at) => <WorkingLead key={row.placementId} {...row} part={row.run ? live.now.get(row.run.id) : undefined} open={live.people.has(personKey(row.placementId))}
+        waiting={live.waiting} toggle={live.toggle} task={task} onFollow={onFollow} mark={at === 0} />)}
       {first && <ul data-working-below={work.length} className={`m-0 list-none p-0 ${lead ? "border-t border-line" : ""}`}>
         <li key={first.id} data-moving-row={first.id}><ChildWorkLine item={first} onFollow={onFollow} /></li>
         {more.length > 0 && <li><DisclosureBody open={unfolded}><ul className="m-0 list-none p-0">
@@ -2155,10 +2156,12 @@ function IdleWorkWords({ activity }: { activity: LiveRunActivityDTO | null }) {
  * a pointer's press, never at the keys', so the links in the words stay their own. What went to and from them is in
  * the turn's exchanges at the card's foot (LiveFlow).
  */
-function WorkingLead({ placementId, run, live, task, onFollow, mark }: AtWork & { live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void;
-  /** The first person in the card: the lead the page finds it by. */ mark: boolean }) {
+const WorkingLead = memo(function WorkingLead({ placementId, run, part, open, waiting, toggle: press, task, onFollow, mark }: AtWork & {
+  /** What the person was asked and sent back in this turn, whether their row stands open, and how it is pressed. */
+  part: ReturnType<LiveTurn["now"]["get"]>; open: boolean; waiting: boolean; toggle: LiveTurn["toggle"];
+  task: TaskDetail; onFollow: (id: string) => void; /** The first person in the card: the lead the page finds it by. */ mark: boolean }) {
   const { t } = useTranslation("reader");
-  const key = personKey(placementId), open = live.people.has(key);
+  const key = personKey(placementId);
   const people = useTaskPeople();
   const names = useContext(AgentNames);
   const placement = people?.placements.get(placementId);
@@ -2167,9 +2170,8 @@ function WorkingLead({ placementId, run, live, task, onFollow, mark }: AtWork & 
   const started = run && isWorking(run) ? run : null;
   const words = run?.activity?.note?.text ?? "";
   const member = placement?.responsible === false;
-  const part = run ? live.now.get(run.id) : undefined;
   const aim = partAim(part), asked = useRef<HTMLDivElement>(null);
-  useFadeIn(asked, live.waiting);
+  useFadeIn(asked, waiting);
   // What the row hides folded, each measured where it is drawn: the words (LeadNote) and what they were asked (watchCut).
   const [wordsCut, setWordsCut] = useState(false), [aimCut, setAimCut] = useState(false);
   const aimBox = useCallback((box: HTMLSpanElement | null) => {
@@ -2177,10 +2179,10 @@ function WorkingLead({ placementId, run, live, task, onFollow, mark }: AtWork & 
   }, [open, aim?.words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
   const hides = !!words && wordsCut || !!aim && aimCut || stepsListed(run?.activity) || !!part?.outcome?.back;
   const opens = hides || open;
-  const toggle = (from: Element) => live.toggle(key, from.closest<HTMLElement>("[data-live-person]")!);
+  const toggle = (from: Element) => press(key, from.closest<HTMLElement>("[data-live-person]")!);
   const who = <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
     <WorkTime since={started?.startedAt ?? null} />
-    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-xs text-soft">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
       <span className="shrink-0 font-medium text-muted">{t(`reportFeed.row.party.${member ? "member" : "self"}`)}</span>
       <AgentLabel data-working-model label={model} agent={agent} />
     </span>
@@ -2201,13 +2203,13 @@ function WorkingLead({ placementId, run, live, task, onFollow, mark }: AtWork & 
     <div ref={asked}>{aim ? <span ref={aimBox} data-turn-aim className={`mt-1 text-xs text-soft ${open ? "block" : "line-clamp-1"}`}>
       {/* Named, so what they were asked does not read as what they said under it. */}
       <span className="font-medium text-muted">{t(aim.again ? "turns.live.askedAgain" : "turns.live.asked")}</span>{" "}{aim.words}</span>
-      : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs"><Bar className="h-3 w-2/5" /></span>}</div>
+      : !part && member && waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs"><Bar className="h-3 w-2/5" /></span>}</div>
     {part && <LiveOutcome part={part} open={open} />}
     <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
     {/* A person still waiting keeps the work line's room, so their row does not grow as they start. */}
     {started ? <PersonSteps run={started} open={open} /> : <div className={WORK_LINE_ROOM} />}
   </div>;
-}
+});
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
 
@@ -2270,9 +2272,10 @@ function WorkTime({ since }: { since: string | null }) {
  * One child whose work goes on, in it or below it, in the shape every row of the card has: how long (or that it waits),
  * then which child and the model its own person works on (none when only the work below it goes on: who that is is the
  * child's to show), then what it is. A Task has nothing to open in the card: the whole row leads to it, its one press. What went to and from it is in
- * the turn's exchanges.
+ * the turn's exchanges. Compared by value: the card reads its children anew with every move of its work, and a line
+ * that says what it said is left as drawn.
  */
-function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: string) => void }) {
+const ChildWorkLine = memo(function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const { run, person, others } = item, names = useContext(AgentNames), people = useTaskPeople();
   const own = person && rowAgent(person, people);
@@ -2293,7 +2296,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
     </span>
     <span data-child-work-title className={`mt-1 line-clamp-2 min-w-0 text-sm ${ROW_WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink`}>{item.title}</span>
   </button></div>;
-}
+}, sameValue);
 
 /**
  * Context, the task's own page: its context as its launches carry it, with a copy of that
