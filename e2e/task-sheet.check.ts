@@ -179,8 +179,8 @@ runningRunsTest("the first letter typed over an open task restyles the input, no
     await page.keyboard.type("a");
     await expect(page.locator("[data-one-input]")).toHaveText("a"); await settleMotion(page, page.locator("body"), true);
   });
-  // Summed over the letter's several updates, less than the page once.
-  expect(restyled).toBeLessThan(elements);
+  // Summed over the letter's several updates, well under the page once.
+  expect(restyled).toBeLessThan(elements * 3 / 4);
 });
 
 /** How many elements the page works the styles of out again for `change`, summed over every time it does. */
