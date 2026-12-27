@@ -25,10 +25,10 @@ When a check applies to specific deliverables, link them with `task checklist li
 
 ## Register a check to reuse
 
-In their own project, owners and members can manage reusable checks, folders and how the project follows global checks. For `--expected-revision`, read the project's current `revision` under `projects` in `checklist list` before each write. The row with `project: null` gives the global revision.
+In their own project, owners and members can manage reusable checks, folders and how the project follows global checks. For `--expected-revision`, read the project's current `revision` under `projects` in `checklist list`. The row with `project: null` gives the global revision.
 
-- To create a folder or change its description, use `checklist folder set <path> --when "<when it applies>" --expected-revision <your project's revision> --reason "<why>"`. This sets the description in your project only, even when the path comes from an ancestor or the global checks.
-- To delete a project check, follow [Approval defaults](../SKILL.md#approval-defaults) and use the local check ID in `checklist delete K12 --expected-revision <your project's revision> --reason "<why>"`.
+- To create a folder or change its description, use `checklist folder set <path> --when "<when it applies>" --expected-revision <your project's revision> --reason "<why>"`. This saves the description in your project. Child projects inherit it unless they have their own description for that path. Ancestor and global descriptions stay unchanged.
+- To delete a project check, follow [Approval defaults](../SKILL.md#approval-defaults) and use your project’s check ID in `checklist delete K12 --expected-revision <your project's revision> --reason "<why>"`.
 
 Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
