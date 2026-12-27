@@ -32,14 +32,7 @@
       "notBadge": " (diferente da {{id}} selecionada)",
       "renamed": "Automação {{id}} renomeada",
       "restored": "Automação {{id}} restaurada",
-      "created_short": "{{id}} criada",
-      "deleted_short": "{{id}} excluída",
-      "disabled_short": "{{id}} desativada",
-      "edited_short": "{{id}} atualizada",
-      "enabled_short": "{{id}} ativada",
-      "hook_created_short": "URL de {{id}} criada",
-      "renamed_short": "{{id}} renomeada",
-      "restored_short": "{{id}} restaurada"
+      "hook_created_short": "Automação {{id}} · URL de recebimento criada"
     },
     "checkingSetup": "Verificando…",
     "clear": "Limpar conversa",
@@ -121,9 +114,7 @@
       "target": "Destino",
       "schedule": "Horário",
       "count_other": "{{count}} regras",
-      "count_one": "{{count}} regra",
-      "request_short": "Pedido enviado a {{task}}",
-      "answer_short": "Resposta enviada a {{task}}"
+      "count_one": "{{count}} regra"
     },
     "height": "Altura do cartão",
     "heightHint": "Arraste para cima ou para baixo para redimensionar (deslize rápido para cima para tela cheia, para baixo para fechar)",
@@ -217,14 +208,9 @@
       "snippets": "Trechos atualizados",
       "models": "Ajustes de modelos alterados",
       "approval": "Configuração “{{setting}}” alterada",
-      "ai_short": "Ajustes de IA alterados",
-      "behavior_short": "Conduta alterada",
-      "exclusions_short": "Exclusões alteradas",
-      "general_short": "Ajustes gerais alterados",
-      "notifications_short": "Avisos alterados",
-      "snippets_short": "Trechos atualizados",
-      "models_short": "Modelos editados",
-      "approval_short": "Revisão alterada"
+      "behavior_short": "Comportamento · Ajustes alterados",
+      "notifications_short": "Notificações · Ajustes alterados",
+      "approval_short": "Automações · Troca de versão ajustada"
     },
     "sheetHint": "Arraste para redimensionar\nDeslize para cima para tela cheia, para baixo para fechar",
     "soon": "Envio em breve",
@@ -282,13 +268,11 @@
       "created": "{{thing}} criada",
       "updated": "{{thing}} atualizada",
       "removed": "{{thing}} removida",
-      "restored": "{{thing}} restaurada",
-      "row": "Linha",
-      "folder": "Pasta",
-      "created_short": "{{thing}} criada",
-      "updated_short": "{{thing}} atualizada",
-      "removed_short": "{{thing}} removida",
-      "restored_short": "{{thing}} restaurada"
+      "restored": "{{thing}} · Alteração desfeita",
+      "check": "{{kind}} {{id}}",
+      "restored_short": "{{thing}} · Alteração desfeita",
+      "row": "Linha de modelos",
+      "folder": "Pasta de verificações"
     }
   },
   "copied": "Copiado",

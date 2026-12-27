@@ -32,14 +32,7 @@
       "notBadge": "（与当前选中的 {{id}} 不同）",
       "renamed": "已重命名自动化 {{id}}",
       "restored": "已恢复自动化 {{id}}",
-      "created_short": "已创建 {{id}}",
-      "deleted_short": "已删除 {{id}}",
-      "disabled_short": "已停用 {{id}}",
-      "edited_short": "已更新 {{id}}",
-      "enabled_short": "已启用 {{id}}",
-      "hook_created_short": "已为 {{id}} 创建接收 URL",
-      "renamed_short": "已重命名 {{id}}",
-      "restored_short": "已恢复 {{id}}"
+      "hook_created_short": "已为自动化 {{id}} 创建接收 URL"
     },
     "checkingSetup": "正在检查…",
     "clear": "清空对话",
@@ -114,9 +107,7 @@
       "answer": "已向 {{task}} 发送回答",
       "target": "对象",
       "schedule": "执行时间",
-      "count_other": "{{count}} 条",
-      "request_short": "已向 {{task}} 发送请求",
-      "answer_short": "已向 {{task}} 发送回答"
+      "count_other": "{{count}} 条"
     },
     "height": "卡片高度",
     "heightHint": "上下拖动可调整高度（向上快速滑动为全屏，向下为关闭）",
@@ -200,14 +191,9 @@
       "snippets": "已更新快捷短语",
       "models": "已更改模型设置",
       "approval": "已更改“{{setting}}”",
-      "ai_short": "已更改 AI 设置",
       "behavior_short": "已更改行为设置",
-      "exclusions_short": "已更新排除规则",
-      "general_short": "已更改通用设置",
       "notifications_short": "已更改通知设置",
-      "snippets_short": "已更新快捷短语",
-      "models_short": "已更改模型设置",
-      "approval_short": "已更改切换规则"
+      "approval_short": "已更改自动化版本切换方式"
     },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",
     "soon": "即将发送",
@@ -264,12 +250,10 @@
       "updated": "已更新{{thing}}",
       "removed": "已删除{{thing}}",
       "restored": "已撤销对{{thing}}的更改",
+      "check": "{{kind}} {{id}}",
+      "restored_short": "已撤销对{{thing}}的更改",
       "row": "模型行",
-      "folder": "文件夹",
-      "created_short": "已创建{{thing}}",
-      "updated_short": "已更新{{thing}}",
-      "removed_short": "已删除{{thing}}",
-      "restored_short": "已恢复{{thing}}"
+      "folder": "检查文件夹"
     }
   },
   "copied": "已复制",

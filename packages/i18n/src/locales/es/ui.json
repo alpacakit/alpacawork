@@ -30,16 +30,9 @@
       "enabled": "Automatización {{id}} activada",
       "hook_created": "URL de recepción de la automatización {{id}} creada",
       "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
-      "renamed": "Nombre de la automatización {{id}} cambiado",
+      "renamed": "Automatización {{id}} renombrada",
       "restored": "Automatización {{id}} restaurada",
-      "created_short": "{{id}} creada",
-      "deleted_short": "{{id}} eliminada",
-      "disabled_short": "{{id}} desactivada",
-      "edited_short": "{{id}} actualizada",
-      "enabled_short": "{{id}} activada",
-      "hook_created_short": "URL de {{id}} creada",
-      "renamed_short": "{{id}} renombrada",
-      "restored_short": "{{id}} restaurada"
+      "hook_created_short": "Automatización {{id}} · URL de recepción creada"
     },
     "checkingSetup": "Comprobando…",
     "clear": "Borrar conversación",
@@ -121,9 +114,7 @@
       "target": "Destino",
       "schedule": "Horario",
       "count_other": "{{count}} reglas",
-      "count_one": "{{count}} regla",
-      "request_short": "Petición enviada a {{task}}",
-      "answer_short": "Respuesta enviada a {{task}}"
+      "count_one": "{{count}} regla"
     },
     "height": "Altura de la tarjeta",
     "heightHint": "Arrastra hacia arriba o hacia abajo para cambiar el tamaño (desliza rápido hacia arriba para pantalla completa, hacia abajo para cerrar)",
@@ -217,14 +208,9 @@
       "snippets": "Fragmentos actualizados",
       "models": "Ajustes de modelos modificados",
       "approval": "Ajuste «{{setting}}» modificado",
-      "ai_short": "Ajustes de IA modificados",
-      "behavior_short": "Conducta ajustada",
-      "exclusions_short": "Exclusiones modificadas",
-      "general_short": "Ajustes generales editados",
-      "notifications_short": "Avisos ajustados",
-      "snippets_short": "Fragmentos editados",
-      "models_short": "Modelos editados",
-      "approval_short": "Revisión ajustada"
+      "behavior_short": "Comportamiento · Ajustes editados",
+      "notifications_short": "Notificaciones · Ajustes editados",
+      "approval_short": "Automatizaciones · Cambio de versión ajustado"
     },
     "sheetHint": "Arrastra para cambiar el tamaño\nDesliza hacia arriba para pantalla completa, hacia abajo para cerrar",
     "soon": "Se enviará pronto",
@@ -282,13 +268,11 @@
       "created": "{{thing}} creada",
       "updated": "{{thing}} actualizada",
       "removed": "{{thing}} eliminada",
-      "restored": "{{thing}} restaurada",
-      "row": "Fila",
-      "folder": "Carpeta",
-      "created_short": "{{thing}} creada",
-      "updated_short": "{{thing}} actualizada",
-      "removed_short": "{{thing}} eliminada",
-      "restored_short": "{{thing}} restaurada"
+      "restored": "{{thing}} · Cambio revertido",
+      "check": "{{kind}} {{id}}",
+      "restored_short": "{{thing}} · Cambio revertido",
+      "row": "Fila de modelos",
+      "folder": "Carpeta de comprobaciones"
     }
   },
   "copied": "Copiado",

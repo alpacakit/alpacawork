@@ -57,6 +57,6 @@ export function changeSlip(change: SlipChange, t: TFunction<"ui">, history: TFun
   if (isCheckFolder(target)) {
     return { change, icon, subject: target.id, ...operation(kind, t("coordinatorCard.historyResult.folder")) };
   }
-  if (target.kind === "check") return { change, icon, subject: title, ...operation(`${kind} ${target.id}`, target.id) };
+  if (target.kind === "check") return { change, icon, subject: title, ...operation(t("coordinatorCard.historyResult.check", { kind, id: target.id })) };
   return { change, icon, ...operation(kind) };
 }
