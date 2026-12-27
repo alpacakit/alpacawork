@@ -602,7 +602,9 @@
       "running": "运行中 {{n}}",
       "unread": "未读 {{n}}",
       "unreadBefore": "前几天有未读",
-      "fresh": "新内容 {{n}}"
+      "fresh": "新内容 {{n}}",
+      "hours": "{{n}}h",
+      "minutes": "{{n}}m"
     }
   },
   "betaNote": "试用中：内容和用法可能会改变。"

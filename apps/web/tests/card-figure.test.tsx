@@ -23,12 +23,12 @@ test("the strip says what needs the reader, and only without any how far a card 
   expect(unreadFigure(0, false, true)).toMatchObject({ tone: "unread", says: [{ of: "unreadBefore" }] });
 });
 
-test("a work time is short enough for the strip, in the language's own units", async () => {
+test("a work time on the strip is one number with a short unit in every language", async () => {
   startI18n();
-  const minute = 60_000, said = (language: string, ms: number) => shortWorkTime(ms, language, i18n.getFixedT(language, "tree"));
+  const minute = 60_000, said = (language: string, ms: number) => shortWorkTime(ms, language, i18n.getFixedT(language, "ui"));
   for (const language of ["en", "ja", "pt-BR"]) await i18n.changeLanguage(language);
   expect([0, 59 * minute, 60 * minute, 119 * minute, 11.9 * 60 * minute].map((ms) => said("en", ms))).toEqual(["1m", "59m", "1h", "1.9h", "11h"]);
-  expect([37 * minute, 119 * minute].map((ms) => said("ja", ms))).toEqual(["37分", "1.9時間"]);
+  expect([37 * minute, 119 * minute].map((ms) => said("ja", ms))).toEqual(["37m", "1.9h"]);
   expect(said("pt-BR", 119 * minute)).toBe("1,9h");
 });
 
