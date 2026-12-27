@@ -254,12 +254,23 @@ export function bundleRunnableVersion(db: DatabaseSync, root: string, uuid: stri
   return { digest, config: runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
 }
 type AutomationAcknowledgement = { readonly source: 'auto' };
+function actorMessage(actor: BundleReviewer) {
+  return actor.kind === 'main' && actor.provider === 'screen' ? actor.message : undefined;
+}
+
+function badgeMatch(db: DatabaseSync, message: string, expected: string | null): AutomationMessageChange['badgeMatch'] {
+  const badge = db.prepare(`SELECT json_extract(record,'$.message.automation') AS badge FROM runs
+    WHERE request_id=? AND attempt=0 AND task_id IS NULL`).get(message)?.badge;
+  return typeof badge !== 'string' ? 'no_badge' : badge === expected ? 'match' : 'mismatch';
+}
+
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
-  message?: { id: string; badge: 'match' | 'mismatch' | 'no_badge' }, acknowledgement?: AutomationAcknowledgement) {
+  message: string | undefined, acknowledgement?: AutomationAcknowledgement) {
+  const match = message ? badgeMatch(db, message, kind === 'created' ? null : automation.id) : null;
   db.prepare(`INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at)
     VALUES (?,?,?,?,?,?,?,?,?)`)
     .run(automation.uuid, automation.revision, kind,
-      normalizeHistoryActor(actor), automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message?.id ?? null, message?.badge ?? null, at);
+      normalizeHistoryActor(actor), automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message ?? null, match, at);
   touch(db, { kind: 'automation', id: automation.id });
 }
 
@@ -277,7 +288,7 @@ type SettingsChangeSource = {
   kind: SettingsChange;
   actor: BundleReviewer;
   at: string;
-  message?: Parameters<typeof recordChange>[5];
+  message?: string;
   acknowledgement?: AutomationAcknowledgement;
   reason: AutomationChangeReason | RecordedReason;
 };
@@ -293,14 +304,17 @@ function recordBundleReason(db: DatabaseSync, source: SettingsChangeSource, at: 
 
 function recordBundleSettings(db: DatabaseSync, before: BundleAutomation | null, after: BundleAutomation, source: SettingsChangeSource) {
   const at = Date.parse(source.at);
-  recordChange(db, after, source.kind, source.actor, source.at, source.message, source.acknowledgement);
-  return recordAutomationHistory(db, {
+  const historySeq = recordAutomationHistory(db, {
     before, after, at, actor: source.actor, action: historyActions[source.kind], reasonId: () => recordBundleReason(db, source, at),
   });
+  // Stopping an already stopped automation still revokes work, but has no settings change to show.
+  const message = historySeq === null ? undefined : source.message ?? actorMessage(source.actor);
+  recordChange(db, after, source.kind, source.actor, source.at, message, source.acknowledgement);
+  return historySeq;
 }
 
 export function createBundleAutomation(db: DatabaseSync, project: string | null, name: string, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, at: string, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5], builtin: string | null = null) {
+  actor: BundleReviewer, at: string, reason: AutomationChangeReason, message?: string, builtin: string | null = null) {
   const uuid = randomUUID(), projectUuid = project === null ? null : bundleProject(db, project);
   const row = db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision)
     VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id`)
@@ -318,7 +332,7 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
  * already: that record is what tells the next start that this release has arrived (readBuiltinAutomation).
  */
 export function saveBundleAutomation(db: DatabaseSync, root: string, automation: BundleAutomation, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5],
+  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: string,
   shipped?: { name: string; change: string | null }) {
   const at = now.toISOString();
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor, shipped?.change);
@@ -739,7 +753,7 @@ export function bundleHookChange(db: DatabaseSync, automation: BundleAutomation,
   }
   db.prepare('UPDATE automations SET revision=revision+1 WHERE id=?').run(automation.uuid);
   const result = readBundleAutomation(db, automation.id);
-  recordChange(db, result, operation === 'create' ? 'hook_created' : operation === 'rotate' ? 'hook_rotated' : 'hook_deleted', actor, at);
+  recordChange(db, result, operation === 'create' ? 'hook_created' : operation === 'rotate' ? 'hook_rotated' : 'hook_deleted', actor, at, actorMessage(actor));
   return result;
 }
 

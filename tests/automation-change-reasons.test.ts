@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import {
   automationProgramSaveResultSchema, automationProgramViewResultSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
-import { conversationHeaders } from './coordinator-caller.fixture.ts';
+import { automationMessageChangeSchema } from '@alpacawork/contract/automation';
+import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
+import { callerWorkspace, conversationHeaders, post } from './coordinator-caller.fixture.ts';
 import { listChangeHistory, planChangeRestore, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { automationServerFixture } from './helpers/automation-fixture.ts';
 
@@ -269,4 +271,39 @@ test('what a change says can be restored matches the restore plan across approva
   assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval after later v3 save', { undo: 'settings', later: 1 });
   assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { undo: 'live-version', later: 1 });
   assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { undo: 'ready', later: undefined });
+});
+
+test('screen automation changes follow the message, including badge mismatches but excluding unchanged settings', async t => {
+  const w = callerWorkspace(t);
+  const screen = w.screenRun({ words: 'Update the signal', session: 'screen', about: { automation: 'A99999' } });
+  const url = await w.start();
+  w.journal(screen);
+  const write = async (command: string, input: Record<string, unknown>) => {
+    const { status, body } = await post(url, '/api/commands/automation/' + command, input, screen.headers);
+    assert.equal(status, 200, JSON.stringify(body));
+    return automationProgramViewResultSchema.strip().parse(body).automation;
+  };
+  const reason = 'Configure the signal';
+  const created = await write('new', { under: w.project, name: 'Signal', files: files('v1'), reason });
+  const automation = created.id;
+  let current = created;
+  const edit = async (command: string, input = {}) => {
+    current = await write(command, { automation, expectedHash: current.hash, ...input });
+  };
+  await edit('save', { files: files('v2'), reason });
+  await edit('save', { files: files('v2'), reason });
+  await edit('restore', { version: created.latest.digest, reason });
+  await edit('rename', { name: 'Updated signal', reason });
+  await edit('hook/new');
+  await edit('hook/new');
+  await edit('enable', { reason });
+  await write('disable', { automation, reason });
+  current = await write('disable', { automation, reason });
+  await edit('delete', { reason });
+  w.end(screen);
+  const turn = new CoordinatorConversation(w.root).read().turns.find(row => row.id === screen.requestId)!;
+  const changes = automationMessageChangeSchema.array().parse(turn.result!.automations);
+  assert.deepEqual(changes.map(change => change.kind),
+    ['created', 'edited', 'restored', 'renamed', 'hook_created', 'enabled', 'disabled', 'deleted']);
+  assert.ok(changes.every(change => change.automationId === automation && change.badgeMatch === 'mismatch'));
 });
