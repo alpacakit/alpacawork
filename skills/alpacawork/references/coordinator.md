@@ -172,7 +172,7 @@ For an action received in the conversation, record the user's words with `--quot
 
 To continue with another AI after a failure:
 
-1. Read why it failed with `run get`, and choose an agent and selectable values from `offers.<agent>` in `config get` (["Checking selectable values" in Configuration](config.md#checking-selectable-values)) by the user's words and the project policy.
+1. Read why it failed with `run get`, and choose an agent and selectable values from `offers.<agent>` in `config get` (["Checking selectable values" in Configuration](config.md#checking-selectable-values)) by the user's words, the project policy and the model rules.
 2. Add the user's words other than the choice of AI to the top task's "User instructions", since the handover carries no request text.
 3. Replace the owner with that AI, another model of the same agent included (for a child task, ask its parent's owner to do the replacement): `agent assign --replace <placement> --profile <agent> --ai-stack '[{"agent":"<agent>","values":<values>}]'`. This puts the chosen AI first in the owner's launch settings, ahead of the configured fallbacks (`--selected`, or an AI chosen with a request, does not always last past one launch).
 4. Do not also send a request: the handover delivers the work.
