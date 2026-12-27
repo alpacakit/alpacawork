@@ -569,7 +569,7 @@
       "open": "打开{{name}}",
       "setUp": "设置",
       "guide": {
-        "policy": "给 AI 的通用指示。\n写下后，每次都会遵守。",
+        "policy": "AI 每次都会遵守的规则。\n写一次就够了。",
         "automations": "自动开始的 AI 工作。\n添加后，会按时间或事件开始。",
         "checklist": "交付物的检查项。\n登记后，AI 会在完成前逐一确认。",
         "projectContext": "项目概要。\n写下后，会传达给在此工作的 AI。",
