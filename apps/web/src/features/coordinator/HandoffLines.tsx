@@ -47,7 +47,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[minmax(0,1fr)_auto] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
+    "grid grid-cols-[minmax(0,1fr)_auto] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3 narrow:gap-x-1 narrow:-me-2")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -103,15 +103,15 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
     link = <OpenTask task={slip.task} label={label} onOpen={() => followTask(slip.task)} />;
     if (slip.words) body = <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />;
   }
-  const say = <>{mark}<span className="min-w-0 cap-truncate" title={text}>{text}</span>
+  const say = <>{mark}<span className="min-w-0 cap-box">{text}</span>
     {"changes" in slip && slip.changes.length > 1 && <span className="flex-none cap-box">{history("card.more", { count: slip.changes.length - 1 })}</span>}</>;
   return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {body
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn(SLIP, "min-w-0 text-muted", REACH, "group/row hover:text-ink")}>
+        className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1.5", REACH, "group/row hover:text-ink")}>
         {say}<span className="ms-auto flex-none"><DisclosureChevron open={open} /></span></button>
-      : <span className={cn(SLIP, "min-w-0 text-muted")}>{say}</span>}
+      : <span className={cn(SLIP, "min-w-0 text-muted narrow:gap-1 narrow:px-1.5")}>{say}</span>}
     {link}
     {warning && <span className="col-span-full mt-1 text-xs text-warn">{warning}</span>}
     {body && <DisclosureBody open={open} className="col-span-full min-w-0">
@@ -152,6 +152,6 @@ function OpenTask({ task, label, onOpen }: { task: string; label?: ReactNode; on
 
 function OpenTarget({ label, name, onOpen, task }: { label: ReactNode; name: string; onOpen: () => void; task?: boolean }) {
   return <button type="button" data-handoff-open-task={task} onClick={onOpen} aria-label={name} title={name}
-    className={cn(REACH, "whitespace-nowrap inline-flex min-h-7 items-center gap-0.5 text-balance justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
+    className={cn(REACH, "whitespace-nowrap inline-flex min-h-7 items-center gap-0.5 text-balance justify-self-start text-start rounded-control ps-2 pe-1.5 narrow:px-1 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
     {label}<Icon name="right" className="size-3 flex-none" /></button>;
 }
