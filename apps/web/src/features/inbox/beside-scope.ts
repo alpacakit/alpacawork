@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { useViewStore } from "@/state/view-store";
 
 /** Whose of an app-wide content is shown beside a task: the task's and those below it, its project's, or every project's. */
 export const BESIDE_SCOPES = ["task", "project", "all"] as const;
@@ -14,4 +13,4 @@ export const requestedScope = (chosen: BesideScope | undefined, project: string 
   chosen ?? (project ? "project" : "all");
 
 /** Whether the content was narrowed to what the open task or its project did, so that the next task's may be another list. */
-export const followsTask = (content: AppWideContent) => requestedScope(useChosenScope.getState()[content], useViewStore.getState().project) !== "all";
+export const followsTask = (content: AppWideContent, project: string | null) => requestedScope(useChosenScope.getState()[content], project) !== "all";

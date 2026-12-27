@@ -92,7 +92,7 @@ test("pressing a row's time opens its meaning without opening the task", () => {
     const tip = document.querySelector("[data-time-tip]")!;
     expect(tip).toBeTruthy();
     expect(tip.querySelector("p")?.textContent).toBe("Total agent working time");
-    expect(tip.querySelector("dl")?.textContent).toBe("With tasks below20 minThis task only20 min");
+    expect(tip.querySelector("dl")?.textContent).toBe("With tasks below20 minTask only20 min");
     expect(tip.querySelector("[data-work-time-note]")?.textContent).toBe("Includes active runs.");
     expect(useViewStore.getState().selected).toBe(selected);
     expect(useViewStore.getState().reader).toEqual(reader);
