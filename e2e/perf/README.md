@@ -38,12 +38,26 @@ The scripts have a 20-minute limit, and finally/keeper stops serve and the brows
 and serve. For each part (rows, the card's bottom edge, what is below) it gives the farthest move (`away`), how far past its start and end
 it went (`over`), the turns back and the one-frame jumps (`blips`). `handoff` ends the third row's worker, routes the return `gap` seconds
 later and starts the continuation `gap` seconds after that: nothing should move. `send`, `arrive`, `arrive-start` and `finish` change the
-list for real. An update landing while rows are still moving shows with a slowed CPU (`--dpr 2 --throttle 4 --hover 2 --gaps 0.4:0.1`).
+list for real; `child-silent` and `child-fail` end the Run of a child task the third row waits on, without a report or as a
+failure. An update landing while rows are still moving shows with a slowed CPU (`--dpr 2 --throttle 4 --hover 2 --gaps 0.4:0.1`).
 `--film` also saves the screen's frames, timed from the change.
 
 ```sh
 node --import ./e2e/guard-loader.mjs e2e/perf/list-handoff.ts /abs/out [--rows 5] [--rest closed] [--gaps 0.05,0.2,0.4,1]
-  [--widths 1440,390] [--scenes handoff,send,arrive,arrive-start,finish] [--film]
+  [--widths 1440,390] [--scenes handoff,send,arrive,arrive-start,finish,child-silent,child-fail] [--film]
+```
+
+## The card at work in History while work changes hands
+
+`history-handoff.ts` opens a Task's History on the same kind of workspace and records every frame while its Runs are replaced. For the
+card at work, its checklist, the work details, the turns below and the report being read it gives how many elements each was, the frames
+it was missing, its faintest drawing, its farthest move and the turns back. `handoff` should keep the card one element, unfaded and in
+place; its height changes once when the person on it has different lines. `one-of-two`, `review`, `question`, `failed`, `send` and
+`limit` are the neighboring cases. `--reading` scrolls into the earlier turns first: what is read should not move.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/history-handoff.ts /abs/out [--widths 1440,390] [--gaps 0.05,0.4,1]
+  [--scenes handoff] [--checks open,closed] [--reading] [--film] [--dpr 2]
 ```
 
 ## Phone operation measurement results

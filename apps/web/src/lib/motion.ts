@@ -2601,11 +2601,12 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
 }
 
 /**
- * The item a column keeps where it stands on the screen, and by how much it has still to move the list to keep it.
+ * The item a column keeps where it stands on the screen, by how much it has still to move the list to keep it (`shift`)
+ * and where the column is to stand for that (`scrollTop`, for an item held inside one of the list's).
  * `key` names the row it was held as, where that row has since been taken into another (a reply taking in the request
  * it passed on): the item taking it in stands where that row stood.
  */
-export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
+export type Held = { row: Element; shift: number; key?: string; scrollTop?: number };
 /** A column that holds nothing for this change and has just been put `scrolled` px further on to show it: the items are
  * drawn from where they were seen before that. */
 export type Put = { scrolled: number };
@@ -3002,7 +3003,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (move && before && before.width === after.width) {
         const own = ownHeightChange(body, before.moving, after.moving);
         const change = after.height - before.height - own;
-        if (Math.abs(change) >= 0.5 && room.parentElement) {
+        // What changes wholly above what is read is not seen moving: whoever holds the column's position takes it up.
+        // By the shorter of the two heights, it is told alike before and after the column is scrolled for it.
+        const unseen = () => room.getBoundingClientRect().top + Math.min(before.height, after.height) <= flowView(room).top;
+        if (Math.abs(change) >= 0.5 && room.parentElement && !unseen()) {
           const list = byParent.get(room.parentElement) ?? [];
           list.push({ room, body, change, after });
           byParent.set(room.parentElement, list);
@@ -3383,8 +3387,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         return painting;
       }
       screen = base - (columnDoes().holding?.shift ?? 0);
-      const off = internalHold && holding?.scrollDelta !== undefined
-        ? holding.scrollDelta
+      const off = internalHold && holding?.scrollTop !== undefined
+        ? holding.scrollTop - before
         : seenAt(now.get(keysOf(still!)[0]!)!) - painting.get(stillKey)!.top;
       return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
     };

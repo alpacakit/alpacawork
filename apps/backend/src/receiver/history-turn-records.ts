@@ -9,6 +9,7 @@ import type { TurnCauses, TurnRunChanges } from './history-turn-causes.js';
 import type { CoordinatorRunFact, RecordsReader } from './projection-contract.js';
 import { nameConversationReports } from './projected-records.js';
 import { requestRecipient } from './history-request-run.js';
+import { returnsComing } from './screen-derive.js';
 import { finishRecords } from './record-work.js';
 
 import { historyBundle, type HistoryBundle } from './workspace-records.js';
@@ -86,11 +87,12 @@ type TurnRecords = {
 };
 
 /** Index the work of each turn once for a published History version. Per-turn work only touches the jobs indexed for that turn. */
-export function historyTurnRecords(records: RecordsReader, id: string, boundaries: HistoryTurnBoundaries, causes: TurnCauses) {
-  return finishRecords(turnRecordSteps(records, id, boundaries, causes));
+export function historyTurnRecords(records: RecordsReader, id: string, boundaries: HistoryTurnBoundaries, causes: TurnCauses, goesOn: boolean) {
+  return finishRecords(turnRecordSteps(records, id, boundaries, causes, goesOn));
 }
 
-export function* turnRecordSteps(records: RecordsReader, id: string, { boundaries, parts, turnOf, ofRun, atTime }: HistoryTurnBoundaries, causes: TurnCauses) {
+export function* turnRecordSteps(records: RecordsReader, id: string, { boundaries, parts, turnOf, ofRun, atTime }: HistoryTurnBoundaries, causes: TurnCauses,
+  goesOn: boolean) {
   const { family, requests, runs, creator } = causes;
   const bundles = new Map(family.map(bundle => [bundle.task.id, bundle]));
   const parent = records.parent(id), upstream = parent ? historyBundle(records, parent) : undefined;
@@ -201,8 +203,16 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     return question?.kind === 'asked' ? { id: question.id, title: question.title ?? '' } : null;
   };
   return { home: id, turns, jobOfRun, jobOfRequest, carrier: causes.carrier, sender, recipient, requestFor, bundles, sources, reportOf, returned,
-    answeredQuestion, receipts, verdicts, records, placements: placedById, parent: upstream };
+    answeredQuestion, receipts, verdicts, records, placements: placedById, parent: upstream,
+    coming: comingTurns(records, id, jobOfRequest, goesOn) };
 }
+
+/**
+ * The turns whose work goes on through a return on its way to the Task: each holds the Request it answers. `goesOn` is
+ * the home list's answer (homeWork): a return that will not wake the Task carries no work.
+ */
+const comingTurns = (records: RecordsReader, id: string, jobOfRequest: ReadonlyMap<string, TurnJobRecords>, goesOn: boolean): ReadonlySet<string> =>
+  new Set(goesOn ? returnsComing(records, id).flatMap(request => jobOfRequest.get(request)?.turn ?? []) : []);
 
 /** A turn has the coordinator's Runs of the messages its Task shows; a request alone does not bring its message's Run. */
 const coordinatorExecution = (records: RecordsReader, event: Boundary['asks'][number]) =>
@@ -224,7 +234,7 @@ export type HistoryTurnRecords = ReturnType<typeof historyTurnRecords>;
  * Replace only those Runs' jobs and the source's conversation facts. Changes to admissions or links use the indexer.
  */
 export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReader, id: string,
-  boundaries: readonly Boundary[], changed: TurnRunChanges): { jobs: Set<string>; turns: Set<string> } | null {
+  boundaries: readonly Boundary[], changed: TurnRunChanges, goesOn: boolean): { jobs: Set<string>; turns: Set<string> } | null {
   if (boundaries.length !== index.turns.size) return null;
   const boundaryChanges: Boundary[] = [];
   for (const boundary of boundaries) {
@@ -252,6 +262,9 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
 
   index.records = records;
   const invalid = { jobs: new Set<string>(), turns: new Set<string>() };
+  const coming = comingTurns(records, id, index.jobOfRequest, goesOn);
+  for (const key of index.turns.keys()) if (coming.has(key) !== index.coming.has(key)) invalid.turns.add(key);
+  index.coming = coming;
   const mark = (run: RunId) => {
     const job = index.jobOfRun.get(run);
     if (job) invalid.jobs.add(job.id);

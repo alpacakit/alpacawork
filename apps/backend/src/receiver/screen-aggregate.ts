@@ -218,6 +218,7 @@ class Frame implements AggregateSnapshot {
   }
   runningRuns(task: string): number { return this.nodes.get(task)?.runs.size ?? 0; }
   workingBelow(task: string): number { return this.nodes.get(task)?.belowWorking ?? 0; }
+  homeWork(task: string): boolean { return this.nodes.get(task)?.homeWork ?? false; }
   live(task: string): boolean { const n = this.nodes.get(task); return !!n?.own && n.live > 0; }
   position(task: string): HomeSection | null { return this.members.get(task)?.position ?? null; }
   home(task: string): Home | undefined { const row = this.members.get(task)?.home; return row && { ...row, summary: { ...row.summary } }; }
@@ -583,7 +584,8 @@ function update(previous: Frame, changes: ReadonlyMap<string, Change>, factChang
     if (repair || JSON.stringify(old && { ...old, listsWork: null }) !== JSON.stringify(next && { ...next, listsWork: null }) || !beforeNode || !afterNode || !sameParentValue(beforeNode, afterNode)
       || JSON.stringify(beforeNode.own?.openRuns) !== JSON.stringify(afterNode.own?.openRuns)
       || beforeNode.belowWorking !== afterNode.belowWorking || beforeNode.belowActive !== afterNode.belowActive
-      || beforeNode.belowRunning !== afterNode.belowRunning || JSON.stringify(beforeNode.direct) !== JSON.stringify(afterNode.direct)
+      || beforeNode.belowRunning !== afterNode.belowRunning || beforeNode.homeWork !== afterNode.homeWork
+      || JSON.stringify(beforeNode.direct) !== JSON.stringify(afterNode.direct)
       || JSON.stringify(beforeNode.belowUsage) !== JSON.stringify(afterNode.belowUsage)) changedTasks.add(id);
     // A descendant can change the order predecessor of a row whose own content is identical.
     const reordered = JSON.stringify(old?.order) !== JSON.stringify(next?.order);

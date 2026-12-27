@@ -348,6 +348,8 @@ export interface ScreenAggregate {
   /** Running Runs on the Task and on every logical descendant. */
   runningRuns(task: TaskId): number;
   workingBelow(task: TaskId): number;
+  /** Whether work on the Task or below it goes on, as the home list says it (hasRunnableWork). */
+  homeWork(task: TaskId): boolean;
   live(task: TaskId): boolean;
   /** The active Task's position (home's taskPosition); null for any other. */
   position(task: TaskId): ControlIndexDTO['home'][number]['section'] | null;
@@ -388,8 +390,6 @@ export interface ProjectedTaskSummary {
   readonly row: TaskViewRowDTO;
   readonly rowPresentation: RowPresentation;
   readonly contribution: AggregateContribution;
-  /** Whether the live turn marker needs this Task's own Runs. */
-  readonly movingRun: boolean;
 }
 
 export interface ProjectedSummaryReader {

@@ -1,7 +1,7 @@
 import { isFinished } from "@alpacawork/contract/branch";
 import type { LiveRunDTO } from "@alpacawork/contract/control";
 import { isRunMoving } from "@alpacawork/contract/run";
-import type { PeopleIndex } from "./people";
+import { crewOf, type PeopleIndex } from "./people";
 
 /** Queued runs belong in the live list even before their clock starts. */
 const isLiveRun = (run: LiveRunDTO) => !run.endedAt && isRunMoving(run.state);
@@ -43,4 +43,22 @@ export function childWork(taskId: string, people: PeopleIndex): ChildWork[] {
   });
   // Folded or not, one order: by when the Run each line goes by started, the latest first.
   return work.sort((a, b) => b.runs[0]!.startedAt!.localeCompare(a.runs[0]!.startedAt!));
+}
+
+/** A person's row in the card of the work going on: their Run, once there is one. */
+export type AtWork = { placementId: string; run: LiveRunDTO | null };
+
+/**
+ * The open Task's people as that card lists them: those at work. While its work goes on (`goesOn`, the server's word)
+ * with nobody at work here or below, those whose Runs wait in the queue, else the responsible person, whose Run is
+ * still to be made. One row per person, so a row stays as their Runs follow one another.
+ */
+export function atWork(taskId: string, people: PeopleIndex, below: readonly ChildWork[], goesOn: boolean): AtWork[] {
+  const row = (run: LiveRunDTO) => ({ placementId: run.placementId, run });
+  const running = working(taskId, people);
+  if (running.length || below.length || !goesOn) return running.map(row);
+  const queued = new Map((people.runsByTask.get(taskId) ?? []).filter(isLiveRun).map(run => [run.placementId, run]));
+  if (queued.size) return [...queued.values()].map(row);
+  const owner = crewOf(taskId, people).responsible;
+  return owner ? [{ placementId: owner.id, run: null }] : [];
 }

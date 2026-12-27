@@ -105,7 +105,7 @@ export class FakeRecords implements RecordsReader {
 
 export const emptyAggregate: ScreenAggregate = {
   children: () => undefined, movedAt: () => 0, usageBelow: () => null, runsBelow: () => [], runningRuns: () => 0,
-  workingBelow: () => 0, live: () => true, position: () => null, home: () => undefined, homeAfter: () => undefined, page: () => [],
+  workingBelow: () => 0, homeWork: () => false, live: () => true, position: () => null, home: () => undefined, homeAfter: () => undefined, page: () => [],
   counts: () => ({ closed: {}, home: {}, tasks: {}, all: { turn: 0, running: 0 } }),
 };
 
@@ -116,7 +116,7 @@ export function frame(records: FakeRecords, options: Partial<PublishedFrame> = {
     const { usageBelow: _usageBelow, runsBelow: _runsBelow, ...own } = base;
     const row = taskViewRowSchema.parse({ ...own, projectId: records.projectOf(id), ball: null,
       startOrder: null, question: '', notice: { ...base.notice, turnKey: null } });
-    derived.set(id, { id, row, rowPresentation: rowPresentation(row, [], []), movingRun: false, ball: null,
+    derived.set(id, { id, row, rowPresentation: rowPresentation(row, [], []), ball: null,
       placements: [], runs: [], live: { placements: new Set(), runs: new Set() }, pushKeys: [],
       contribution: { id, parentId: bundle.task.meta.parentId, projectId: records.projectOf(id), kind: bundle.task.meta.kind,
         lifecycle: bundle.task.meta.lifecycle, state: bundle.task.meta.state, baseState: bundle.task.meta.baseState,

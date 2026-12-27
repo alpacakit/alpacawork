@@ -537,7 +537,7 @@ test("a child's answer counts as work for its idle parent once the automatic lim
   }
 });
 
-test('home keeps work listed between a Run ending and the return that continues it being written', async t => {
+test('home and History keep work going between a Run ending and the return that continues it being written', async t => {
   const flow = await taskFlow(t);
   const parent = await flow.work(await flow.task('Parent waiting for its child', { userRequested: true }));
   const child = await flow.work(await flow.task('Child that finishes', { parentId: parent.id }), parent);
@@ -554,10 +554,15 @@ test('home keeps work listed between a Run ending and the return that continues 
     await owner.start();
     assert.deepEqual(readBundle(owner.current!, parent.id)!.returns, [], 'the router has not written the return');
     assert.equal(home(), 'doing');
+    const history = new ProjectedHistory();
+    const atWork = async () => [(await readHistory(history, owner.current!, parent.id)).live?.head.live ?? false,
+      parent.id in (JSON.parse(owner.index()) as ProjectedIndexDTO).liveTurnStarts];
+    assert.deepEqual(await atWork(), [true, true], 'History holds the turn the return will reach at work');
 
     setScopedSettings(flow.root, { 'limits.automatic_per_placement': 0 });
     await owner.read(journal.log.latest);
     assert.equal(home(), 'awaited', 'a continuation that cannot start is not work');
+    assert.deepEqual(await atWork(), [false, false]);
   } finally {
     await owner.close();
     journal.close();

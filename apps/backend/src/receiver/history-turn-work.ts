@@ -350,7 +350,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     if (placement) seats.get(key)!.placements.add(placement);
   };
   const seated = (role: Lane, task: string) => [...seats.values()].filter(seat => seat.role === role && seat.task === task);
-  let live = false;
+  let live = index.coming.has(key);
   const observe = (run: TurnRun) => {
     mark(runMark(run));
     if (!isRunEnded(run.state) && !endedByPlacementAt(index, run)) live = true;

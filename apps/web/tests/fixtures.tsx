@@ -441,7 +441,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   fixtureHistory.set(people, Object.fromEntries(value.tasks.map(task => [task.id, value.history?.[task.id] ?? recordHistory(task.id, task.log)])));
   return { ...mapped, tasks: mapped.tasks.map(opened),
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
-    people, liveTurnStarts: index.liveTurnStarts, seed, drawing: { root: value.root, restoredAt: null as number | null },
+    people, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
     info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: value.writable, migrationVerify: index.migrationVerify,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,

@@ -15,6 +15,7 @@ import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-sto
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 
 export function runDriver(root: string, project: string) {
   const commands = new ControlTaskCommands(root, { kind: 'human' });
@@ -33,9 +34,11 @@ export function runDriver(root: string, project: string) {
     await reconcileLinks(root, project);
   };
   const release = (id: string) => { const fd = locks.get(id)!; unlock(fd); closeSync(fd); locks.delete(id); };
-  const end = async (id: string, text = 'result') => {
+  /** The Run ends with its result, or fails with none. */
+  const end = async (id: string, text = 'result', failed = false) => {
     release(id);
-    store.write(tx => tx.finish({ ...tx.get(id)!, state: 'succeeded', reason: null, ended_at: new Date().toISOString() }, { state: 'present', text }));
+    store.write(tx => tx.finish({ ...tx.get(id)!, ...(failed ? { state: 'failed', reason: 'exit' } as const : { state: 'succeeded', reason: null } as const),
+      ended_at: new Date().toISOString() }, failed ? { state: 'missing', text: null } : { state: 'present', text }));
     await reconcileLinks(root, project);
   };
   const accepted = (result: { outcome: unknown }) => {
@@ -74,6 +77,9 @@ export function runDriver(root: string, project: string) {
     return accepted(await requests.request({ task: on.id, body: text, opId: randomUUID(), expectedTaskHash: (await current(on.id)).hash,
       expectedPlacementRevision: revision }, person, person));
   };
+  /** The user accepts the Task's result, so words sent next are a new request. */
+  const accept = async (on: Owned, result: string) => decideTask(root, { task: on.id, decision: 'adopted', result, expectedTaskHash: (await current(on.id)).hash,
+    expectedPlacementRevision: store.write(tx => tx.getPlacement(on.placementId)!.revision) } as Parameters<typeof decideTask>[1], randomUUID(), person, person);
   const close = () => { for (const id of [...locks.keys()]) release(id); store.close(); };
-  return { store, current, start, release, end, task, report, askMember, member, instruct, close };
+  return { store, current, start, release, end, task, report, askMember, member, instruct, accept, close };
 }

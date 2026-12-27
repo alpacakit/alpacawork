@@ -26,6 +26,7 @@ import { arrivingRequests, openRequests, endedOwnWork, requesterSeat, type Retur
 import { projectPlacementRuntimes } from '../control/runtime.js';
 import { controlTaskView } from '../control/task-dto.js';
 import { ownerHeadsOf, taskAncestry } from '../control/wake.js';
+import { returnDisposition } from '../control/return-lifecycle.js';
 import { holdingKeys } from './push.js';
 import { projectRowFacts, rowPresentation } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
@@ -174,6 +175,18 @@ function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
   return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
 }
 
+/**
+ * The Requests whose returns are on their way to a Task's owner: saved, or closed with the return still to be written.
+ * Whether they will wake it is the home list's answer (hasRunnableWork), not asked here: that reads the seat settings,
+ * which a read of History does not.
+ */
+export function returnsComing(records: RecordsReader, task: TaskId): string[] {
+  if (!runRecordsAvailable(records)) return [];
+  const source = recordsSource(records);
+  return [...source.returnsTo(task).flatMap(row => returnDisposition(row) === 'pending' ? row.requestId ?? [] : []),
+    ...source.arrivingSent(task).map(request => request.id)];
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // deriveTask
 
@@ -274,7 +287,6 @@ export const deriveTask: DeriveTask = (records, id) => {
     .reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
   const pushKeys = [...holdingKeys([view], ball ? { [id]: ball } : {}, parent => records.summary(parent)).keys()];
   return { id, row, ball, placements, runs, rowPresentation: presentation,
-    movingRun: runs.some(run => !run.endedAt && isRunMoving(run.state)),
     live: { placements: new Set(shown.map(placement => placement.id)),
       runs: new Set(runs.filter(run => current.has(run.id) || run === latest || run === unresolved).map(run => run.id)) },
     contribution, pushKeys };

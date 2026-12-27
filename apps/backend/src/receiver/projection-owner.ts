@@ -750,9 +750,8 @@ export class ProjectionOwner {
     for (const id of candidates) {
       yield;
       const row = frame.projectedSummary(id);
-      const working = row && row.row.lifecycle === 'active' && row.row.kind !== 'project'
-        && frame.records.shelf().listed.has(row.row.projectId)
-        && (row.movingRun || (frame.aggregate.children(id)?.runningBelow ?? 0) > 0 || frame.aggregate.runsBelow(id).length > 0);
+      // Work goes on exactly where the home list says it does.
+      const working = row && frame.records.shelf().listed.has(row.row.projectId) && frame.aggregate.homeWork(id);
       if (!working || !hasPublishedTaskRecords(frame, id)) {
         starts = starts.delete(id);
         continue;

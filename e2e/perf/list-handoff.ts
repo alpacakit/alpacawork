@@ -2,35 +2,27 @@
  * The In progress list while work changes hands, measured every frame. Run after build:
  *
  *   node --import ./e2e/guard-loader.mjs e2e/perf/list-handoff.ts /abs/out [--widths 1440,390] [--gaps 0.4] [--rows 6]
- *     [--rest open|closed] [--scenes handoff,send,arrive,arrive-start,finish] [--film]
+ *     [--rest open|closed] [--scenes handoff,send,arrive,arrive-start,finish,child-silent,child-fail] [--film]
  *
  * `handoff`: the worker of the third row ends its Run, `gap` seconds later the server routes its return and queues the
  * owner's continuation, `gap` seconds later that Run starts (`0.4:0.1` gives the two waits apart). The task has work all along, so nothing in the list should
  * move. `send`, `arrive` and `finish` change the list for real: the person sends words to the fifth row, asks for a new
  * task, and the second row reports for review. `arrive-start` is `arrive` with the new row's text changing while the
- * rows are still moving: its Run waits in the queue and starts `gap` seconds later.
+ * rows are still moving: its Run waits in the queue and starts `gap` seconds later. `child-silent` and `child-fail`: the
+ * third row waits on a child task alone, whose Run ends without a report or fails; only the end of the Run is written,
+ * as a Run's manager writes it, and the server applies and routes it.
  *
  * Each scene lives in a child of this script, which owns the workspace and serve and holds the return router between a
  * Run's end and its continuation; this process only watches the screen, so the recording never waits for a write.
  * Each frame is read after it was drawn (a message posted from requestAnimationFrame).
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fork } from 'node:child_process';
-import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, type Page } from '@playwright/test';
-import { stringify } from 'yaml';
-import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { fixtureAgentSetting } from '../../tests/helpers/agent-stub.ts';
-import { initializeControlFixture } from '../../tests/helpers/control-fixture.ts';
-import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
-import { runDriver } from '../fixture/run-driver.ts';
-import { startServer } from '../fixture/server.ts';
-import { seedSetupSkill } from '../../tests/helpers/setup-skill-fixture.ts';
+import { handOver, handoffWorkspace, serveScene, sleep, stagedScene } from './handoff-world.ts';
 
 const { values: args, positionals } = parseArgs({ allowPositionals: true, options: {
   widths: { type: 'string', default: '1440,390' }, gaps: { type: 'string', default: '0.4' }, rows: { type: 'string', default: '6' },
@@ -47,19 +39,8 @@ const TITLES = [
   '古い接続の後始末を足す',
 ];
 
-async function scene(rows: number) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-handoff-')));
-  // The server in this process reads the user state of an empty home of its own, not this computer's installation.
-  const home = join(root, '.home');
-  mkdirSync(home);
-  Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_STATE_HOME: join(home, '.local/state'),
-    XDG_DATA_HOME: join(home, '.local/share') });
-  await seedSetupSkill(home, resolve('.'));
-  const project = initializeControlFixture(root);
-  // One Run at a time: serve leaves the queued ones to this script.
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 1 }, agents: { fake: fixtureAgentSetting('claude') } }));
-  setScopedSettings(root, { 'limits.automatic_per_placement': 2000 });
-  const driver = runDriver(root, project);
+async function scene(rows: number, delegated: boolean) {
+  const workspace = await handoffWorkspace(), { project, root, driver } = workspace;
   const waiting = [];
   for (let at = 0; at < 4; at++) {
     const made = await driver.task(`確認を頼んだ依頼 ${at + 1}`);
@@ -71,84 +52,51 @@ async function scene(rows: number) {
     tasks: [{ title: 'まだ始めていない依頼' }] });
   // Made from the bottom row up: the latest one is listed first.
   const doing = [];
-  let target!: Awaited<ReturnType<typeof driver.task>>, targetWorker = '';
+  let target!: Awaited<ReturnType<typeof driver.task>>, targetWorker = '', targetChild = '';
   for (let row = rows; row >= 1; row--) {
     const made = await driver.task(TITLES[row - 1]!);
     await driver.report(made, { state: 'doing', title: '作業を始めました', description: '進めています', estimateMinutes: 90 });
     if (row === 3) {
       target = made;
-      targetWorker = await driver.member(made);
+      if (delegated) targetChild = (await driver.task('子のタスク', made)).runId;
+      else targetWorker = await driver.member(made);
       await driver.end(made.runId);
     }
     doing.unshift(made);
   }
-  return { root, project, driver, doing, waiting, target, targetWorker };
+  return { workspace, doing, target, targetWorker, targetChild };
 }
 
-/**
- * The child that owns one scene: the workspace, its writers and serve, with the return router waiting while this child
- * holds it. It performs the change the parent names and ends when the parent disconnects.
- */
-async function world(rows: number): Promise<void> {
-  let gate: Promise<void> | null = null, openGate = () => {};
-  const route = ReturnRouter.prototype.route;
-  ReturnRouter.prototype.route = async function (this: ReturnRouter, ...params: Parameters<typeof route>) {
-    if (gate) await gate;
-    return route.apply(this, params);
-  };
-  const { root, driver, doing, target, targetWorker } = await scene(rows);
-  const server = await startServer(root, 0);
-  const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
+/** The child that owns one scene: it performs the change the parent names. */
+async function world(rows: number, delegated: boolean): Promise<void> {
+  const { workspace, doing, target, targetWorker, targetChild } = await scene(rows, delegated), { driver } = workspace;
   const act = async (name: string, gap: string) => {
-    // `0.4:0.1`: the continuation is queued 0.4 s after the worker's end, and starts 0.1 s after that.
-    const [routed, started = routed] = gap.split(':').map(Number) as [number, number?];
-    if (name === 'handoff') {
-      gate = new Promise<void>(done => { openGate = () => { gate = null; done(); }; });
-      await driver.end(targetWorker);
-      await sleep(routed * 1000);
-      openGate();
-      let next: string | undefined;
-      while (!next) {
-        next = driver.store.read().find(run => run.task === target.id && run.state === 'queued')?.id;
-        if (!next) await sleep(10);
-      }
-      await sleep(started * 1000);
-      await driver.start(next);
-    } else if (name === 'send') {
+    const [first] = gap.split(':').map(Number) as [number];
+    if (name === 'handoff') await handOver(workspace, target.id, targetWorker, gap);
+    else if (name === 'send') {
       await driver.instruct(doing[Math.min(4, rows - 1)]!, 'こちらも見てください');
     } else if (name === 'arrive') {
       await driver.task('新しく頼んだ依頼');
     } else if (name === 'arrive-start') {
       const made = await driver.task('新しく頼んだ依頼', undefined, false);
-      await sleep(routed * 1000);
+      await sleep(first * 1000);
       await driver.start(made.runId);
+    } else if (name === 'child-silent' || name === 'child-fail') {
+      driver.release(targetChild);
+      driver.store.write(tx => tx.finish({ ...tx.get(targetChild)!, ...(name === 'child-fail' ? { state: 'failed', reason: 'exit' } as const
+        : { state: 'succeeded', reason: null } as const), ended_at: new Date().toISOString() },
+        name === 'child-fail' ? { state: 'missing', text: null } : { state: 'present', text: 'done' }));
     } else if (name === 'finish') {
       const done = doing[1]!;
       await driver.report(done, { state: 'waiting', askTo: 'user', title: '直しました', description: '確かめてください' });
       await driver.end(done.runId);
     } else throw new Error(`Unknown scene ${name}`);
   };
-  process.on('message', ({ name, gap }: { name: string; gap: string }) => { void act(name, gap).then(() => process.send!('done')); });
-  process.once('disconnect', () => {
-    openGate();
-    void server.close().finally(() => { driver.close(); rmSync(root, { recursive: true, force: true }); process.exit(0); });
-  });
-  process.send!({ origin: new URL(server.url).origin, ids: doing.map(made => made.id) });
+  await serveScene(workspace, { ids: doing.map(made => made.id) }, act);
 }
 
-async function staged(rows: number) {
-  const child = fork(fileURLToPath(import.meta.url), [], { env: { ...process.env, ALPACAWORK_HANDOFF_ROWS: String(rows) },
-    stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
-  const exited = once(child, 'exit');
-  const reply = () => Promise.race([once(child, 'message').then(([message]) => message as unknown),
-    exited.then(([code]) => { throw new Error(`The scene's process ended with ${code}`); })]);
-  const { origin, ids } = await reply() as { origin: string; ids: string[] };
-  return {
-    origin, ids,
-    async act(name: string, gap: string) { child.send({ name, gap }); await reply(); },
-    async close() { if (child.connected) child.disconnect(); await exited; },
-  };
-}
+const staged = (rows: number, name: string) => stagedScene<{ ids: string[] }>(fileURLToPath(import.meta.url),
+  { ALPACAWORK_HANDOFF_ROWS: String(rows), ALPACAWORK_HANDOFF_DELEGATED: name.startsWith('child-') ? '1' : '' });
 
 type Frame = { at: number; count: string; items: Record<string, [number, number, string]> };
 type Move = { at: number; on: string; keyframes: string };
@@ -240,7 +188,7 @@ function judge(frames: Frame[]) {
     parts };
 }
 
-if (process.env.ALPACAWORK_HANDOFF_ROWS) await world(Number(process.env.ALPACAWORK_HANDOFF_ROWS));
+if (process.env.ALPACAWORK_HANDOFF_ROWS) await world(Number(process.env.ALPACAWORK_HANDOFF_ROWS), !!process.env.ALPACAWORK_HANDOFF_DELEGATED);
 else await measure();
 
 async function measure() {
@@ -252,7 +200,7 @@ const results: Record<string, unknown>[] = [];
 try {
   for (const rows of args.rows.split(',').map(Number)) for (const width of args.widths.split(',').map(Number))
     for (const gap of args.gaps.split(',')) for (const name of args.scenes.split(',')) {
-      const made = await staged(rows);
+      const made = await staged(rows, name);
       const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width < 700, isMobile: width < 700,
         deviceScaleFactor: Number(args.dpr),
         locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
@@ -278,6 +226,8 @@ try {
           await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
           await page.waitForTimeout(200);
         }
+        // Where the card stood as the filming began, to cut a video down to it.
+        const card = args.film ? await page.locator('[data-inbox-doing-card]').boundingBox() : null;
         if (args.hover) await page.locator('[data-inbox-doing-body] [data-row]').nth(Number(args.hover) - 1).hover();
         if (args.throttle !== '1') await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(args.throttle) });
         const stop = await record(page);
@@ -292,7 +242,7 @@ try {
           const dir = join(output, 'film', id);
           mkdirSync(dir, { recursive: true });
           const box = await page.locator('[data-inbox-task-list]').boundingBox();
-          writeFileSync(join(dir, 'meta.json'), JSON.stringify({ box, began }));
+          writeFileSync(join(dir, 'meta.json'), JSON.stringify({ box, card, began }));
           for (const shot of shots) writeFileSync(join(dir, `${String(Math.max(0, Math.round((shot.at - began) * 1000))).padStart(5, '0')}.jpg`),
             Buffer.from(shot.data, 'base64'));
         }
