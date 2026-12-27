@@ -86,7 +86,7 @@ function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true 
   if ("change" in slip) {
     const { icon, text, warning, link: label, open: visit } = changeSlip(slip.change, t, history);
     say = <><Icon name={icon} className={cn(MARK, warning && "text-warn")} />
-      <span className="min-w-0 cap-box">{text}{warning && <span className="text-warn">{warning}</span>}</span></>;
+      <span className="min-w-0 cap-box text-balance">{text}{warning && <span className="text-warn">{warning}</span>}</span></>;
     link = <OpenTarget label={label} name={`${label} · ${text}`} onOpen={() => { makeRoomForTarget(); visit(); }} />;
   } else {
     say = toldSlip(slip) ? <SlipWords task={slip.task} answer={slip.did === "answer"} live={live} />
@@ -143,5 +143,5 @@ function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
 function OpenTarget({ label, name, onOpen, task }: { label: string; name: string; onOpen: () => void; task?: boolean }) {
   return <button type="button" data-handoff-open-task={task} onClick={onOpen} aria-label={name} title={name}
     className={cn(REACH, task && "whitespace-nowrap", "inline-flex min-h-7 items-center gap-0.5 justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
-    {label}<Icon name="right" className="size-3 flex-none" /></button>;
+    <span className="text-balance">{label}</span><Icon name="right" className="size-3 flex-none" /></button>;
 }
