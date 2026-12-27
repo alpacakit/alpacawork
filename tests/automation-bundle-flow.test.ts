@@ -202,7 +202,7 @@ test('the calendar shows the active schedule and what past runs came to, and onl
   assert.deepEqual(listed.latest.when, draft.latest.facts.when);
   assert.equal(listed.day.done, 1);
 
-  const entry = { automationId: clock.id, name: clock.name, count: 1, until: null, followed: [] };
+  const entry = { automationId: clock.id, name: clock.name, count: 1, until: null, followed: [], received: null };
   const past = { ...entry, at: runs[0]!.at, outcome: 'quiet', text: 'Checked', run: { number: 1, state: 'done', tasks: [], recoveredAt: null } };
   assert.deepEqual(await calendar(), { entries: [
     past,
