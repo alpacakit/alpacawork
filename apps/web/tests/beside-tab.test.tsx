@@ -70,6 +70,25 @@ test.each([
   expect(openedFaceTab(screenNavigation())?.kind ?? "task").toBe("task");
 });
 
+test.each([
+  ["a file it keeps", "automations", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
+  ["a check it names", "changes", () => openViewBeside("check-catalog:P1/K12"), "check-catalog:P1/K12"],
+] as const)("an automation read over the tasks stays beside %s, and Back returns to it", async (_, desk, open, tab) => {
+  history.replaceState(null, "", "/?automation=A1&automationTab=files");
+  function Host() { useUrlBootstrap(); return null; }
+  render(<TestWorkspace data={screenData()}><Host /></TestWorkspace>);
+  await waitFor(() => expect(screenNavigation().automation?.id).toBe("A1"));
+  const read = screenNavigation().automation;
+  act(open);
+  expect(onScreen(desk)).toEqual(expect.arrayContaining(["automation-preview", tab]));
+  act(() => history.back());
+  await waitFor(() => expect(face()).toBe("use"));
+  expect(screenNavigation().automation).toEqual(read);
+  act(open);
+  act(() => { closeDeskTabById(desk, tab); });
+  expect(onScreen(desk)).toContain("automation-preview");
+});
+
 test("a tab covered in a window of one column comes forward when the same mark is pressed again", () => {
   stand(over("analysis"), "analysis", true);
   act(() => openHarnessChanges("2026-12-22"));

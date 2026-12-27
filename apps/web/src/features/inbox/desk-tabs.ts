@@ -452,6 +452,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
   if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs);
+  // What was read where no desk stood comes along as a tab of the face opened from it, which would close it otherwise.
+  const read = opening && !previous && isFaceDeskKind(task) ? openedFaceTab(before) : null;
+  const readFrom = read ? openTab(layout, tabs, read, { oneColumn, now: ++tick }) : null;
+  if (readFrom) ({ layout, tabs } = readFrom);
   const destination = deskAddress(after, task);
   // Navigation can update one pane's reading position while the address still names a tab in another pane.
   const ref = !sameTask || linked || opening || JSON.stringify(destination) !== JSON.stringify(deskAddress(before, task))
@@ -459,7 +463,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let at: Slot | undefined;
   if (ref && (isFaceDeskKind(task) || sameTask || !previous || linked || after.view !== null || after.event)) {
     // Tabs opened over a face use their source, as a task's do. A face's own layers use their layout homes.
-    const source = sameTask && (!isFaceDeskKind(task) || openedFaceTab(after)) ? sourceOf(task, fromSlot) : undefined;
+    const source = readFrom?.at ?? (sameTask && (!isFaceDeskKind(task) || openedFaceTab(after)) ? sourceOf(task, fromSlot) : undefined);
     const options = { from: source, at: opening?.at, oneColumn };
     const id = tabId(ref);
     const view = drawnDesk(layout, tabs, oneColumn);
