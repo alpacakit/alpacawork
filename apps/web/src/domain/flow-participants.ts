@@ -1,11 +1,10 @@
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import type { HistoryRow } from "./history-rows";
-import { seatsOfWork, workItems } from "./history-turns";
+import { seatOrder, seatsOfWork, workItems } from "./history-turns";
 import { workRows, type WorkRow } from "./work-rows";
 
 const placementSeat = (seat: TurnSeat) => seat.role === "owner" || seat.role === "member";
-export const flowRoles: readonly TurnSeat["role"][] = ["user", "coordinator", "parent", "owner", "member", "child"];
 
 /** The two independent ways a turn's timeline can be narrowed. */
 export type FlowFilter = { seatFilter: string | null; jobsOnly: boolean };
@@ -82,7 +81,7 @@ export function flowProjection(told: TurnWork, records: readonly HistoryRow[] = 
         const request = latest.get(seat.key);
         return request ? { ...seat, aim: request.words } : seat;
       })
-      .sort((a, b) => flowRoles.indexOf(a.role) - flowRoles.indexOf(b.role)) };
+      .sort(seatOrder) };
   const endings = new Set(projected.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
   const visible = records.filter(({ report }) => report.kind !== "run_end" || report.author?.kind !== "member" || !endings.has(report.key));
   const rows = workRows(workItems(projected, visible), projected);

@@ -989,12 +989,12 @@ function collectChosenKept(plan: FeedLayout, chosen: ReadonlyMap<string, boolean
 }
 
 /**
- * Each party's colour on the rail: you and the Coordinator their own, as their tags and marks have it, so a row's line
- * says whose it is as its mark does; the open Task's owner, its members and other Tasks one grey (--muted), which is as
+ * Each party's colour on the rail: you (an automation, which speaks your words, with you) and the Coordinator their
+ * own, as their tags and marks have it, so a row's line says whose it is as its mark does; the open Task's owner, its members and other Tasks one grey (--muted), which is as
  * light as those two colours in either theme, so the three read as one family and none is heavier than the others (the
  * ink was near black on a light ground); the record that finished the Task its check's green.
  */
-const TINT = { you: "[--party:var(--party-you)]", coordinator: "[--party:var(--party-coordinator)]", self: "[--party:var(--muted)]", member: "[--party:var(--muted)]",
+const TINT = { you: "[--party:var(--party-you)]", coordinator: "[--party:var(--party-coordinator)]", automation: "[--party:var(--party-you)]", self: "[--party:var(--muted)]", member: "[--party:var(--muted)]",
   child: "[--party:var(--muted)]", parent: "[--party:var(--muted)]", other: "[--party:var(--muted)]", done: "[--party:var(--done)]", live: "[--party:var(--working)]" } as const;
 type Tint = keyof typeof TINT;
 const tintOf = (row: HistoryRow): Tint => row.report.finish ? "done" : row.flow.from.role === "member" ? "member" : row.flow.from.party;
@@ -1018,9 +1018,9 @@ function RailLine({ state }: { state?: string }) {
  */
 const ROW_ROOM = "pb-2 narrow:pb-0";
 /**
- * Where a turn ends, under the row that asked for it (its foot), with another turn of the day after it. Your words stand
- * on a ground of their own, which shows where a turn begins and keeps the room any ground keeps outside it
- * (GROUND_ROOM), so it stands evenly between the rows above and below. A turn asked by anyone else (a parent's request,
+ * Where a turn ends, under the row that asked for it (its foot), with another turn of the day after it. Your words (an
+ * automation's too) stand on a ground of their own, which shows where a turn begins and keeps the room any ground
+ * keeps outside it (GROUND_ROOM), so it stands evenly between the rows above and below. A turn asked by anyone else (a parent's request,
  * the Coordinator's) has no ground to show it: its foot keeps 12px more after it than any row, inside its row, so where
  * the turn begins shows by that room and the rail's line still runs through it.
  */
@@ -1523,7 +1523,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const dialogue = report.kind === "dialogue", firstLine = request || report.kind === "answer" || dialogue;
   const bodySaysIt = !report.note && (!!report.description || dialogue) && firstLine;
   const hand = useHandOver(open, still);
-  const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you", mine = row.flow.from.party === "you";
+  const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you", mine = ground === "yours";
   // How it ended, unless what ended it stands right above it and says so.
   const ended = outcome && !endAbove ? outcome : null;
   // Closed, weight says what is yours to do; open, the words are the head of what is read under them. Your own words
@@ -1809,10 +1809,10 @@ const RECORD = `${RECORD_BOX} frame-control-0 stack data-lit:bg-hover ${LIT}`;
 /** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
 const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} frame-control-0 frame-lined stack [--card-px:calc(var(--history-inset)-1px)] transition-colors`;
 /**
- * Your own rows stand in the turn cards' frame, on a ground of your colour, so going back through it finds where you
- * spoke at a glance; lit, the ground goes a step deeper and stays yours. A question put to you stands in a cool slate
- * frame beside these once it was answered (TURN_PAST_RECORD), and takes a crisper frame while waiting on your answer
- * (TURN_WAITING_RECORD).
+ * Your own rows, an automation's requests among them, stand in the turn cards' frame, on a ground of your colour, so
+ * going back through it finds what was asked in your words at a glance; lit, the ground goes a step deeper and stays
+ * yours. A question put to you stands in a cool slate frame beside these once it was answered (TURN_PAST_RECORD), and
+ * takes a crisper frame while waiting on your answer (TURN_WAITING_RECORD).
  */
 const YOUR_RECORD = `${FRAMED_RECORD_BOX} border-you-line bg-you-ground data-lit:bg-you-hover ${LIT}`;
 /**
@@ -1864,7 +1864,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
   after?: ReactNode;
 }) {
   const { reader: t } = useFeedWords(), names = useContext(AgentNames);
-  const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.taskId, end.agent && modelLabel(end.agent, names).full, end.title].filter(Boolean).join(" ");
+  const words = (end: NameEnd) => [t(`reportFeed.row.party.${end.party}`), end.automationId ?? end.taskId, end.agent && modelLabel(end.agent, names).full, end.title].filter(Boolean).join(" ");
   const said = "own" in name ? t("reportFeed.row.own", { who: words(name.own) })
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
@@ -1891,8 +1891,8 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
 /** The feed's width (px) under which a row that names two ends says neither's agent: both at their longest need this much. */
 const TIGHT_FEED = 640;
 /** Each kind of party's one look (styles/reader.css gives its colour): people round, a member a ring, Tasks square, each with its own mark. */
-const PARTY_MARK = { you: "human", coordinator: "chat", member: "member", self: "thisTask", parent: "parentTask", child: "childTask", other: "otherTask" } as const satisfies Record<NameEnd["party"], IconName>;
-const PERSON = new Set<NameEnd["party"]>(["you", "coordinator", "member"]);
+const PARTY_MARK = { you: "human", coordinator: "chat", automation: "automation", member: "member", self: "thisTask", parent: "parentTask", child: "childTask", other: "otherTask" } as const satisfies Record<NameEnd["party"], IconName>;
+const PERSON = new Set<NameEnd["party"]>(["you", "coordinator", "automation", "member"]);
 
 /** A party's mark before its words, centred on their capitals (TextMark): every tag of who, and a working child's line. */
 function PartyMark({ party }: { party: NameEnd["party"] }) {
@@ -1902,7 +1902,7 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
 /**
  * One end of a row as a tag, the same on a closed row and an open one: its kind's mark, who it is, then the agent its
  * Run ran (opus(high)) wherever its record or its Task's people say one (you have none). The parent is its one word
- * (there is one), a child or any other Task its ID (a Task has many children, and rows from several stand together), a
+ * (there is one), an automation its word and ID, a child or any other Task its ID (a Task has many children, and rows from several stand together), a
  * person their word, and the Coordinator and the open Task their role, as the work details name them. Where the line
  * is too short for all of it, only the agent's words give way, its name and effort cut together at their end
  * (AgentLabel). Who it is is cut at the line's end only where the agent has nothing left to give (RowName). In a tight
@@ -1915,7 +1915,7 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
   const agent = end.agent && modelLabel(end.agent, agentNames);
   const kin = end.party === "parent";
   const task = !PERSON.has(end.party) && end.party !== "self";
-  const id = task && !kin ? end.taskId : null;
+  const id = task && !kin ? end.taskId : end.automationId;
   // The Coordinator and the owner are their role; a member with an agent is that agent (its mark says it is a member).
   const role = end.party === "coordinator" || end.party === "self";
   const word = kin ? t(`reportFeed.row.party.${end.party}`) : role || (!end.agent && PERSON.has(end.party)) ? t(`reportFeed.row.tag.${end.party}`) : null;

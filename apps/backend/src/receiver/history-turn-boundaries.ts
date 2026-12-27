@@ -1,5 +1,5 @@
 import type { EventTurn, RunId } from '@alpacawork/contract';
-import { historyCursor, historyEventKey } from '@alpacawork/contract';
+import { historyCursor, historyEventKey, isOutside } from '@alpacawork/contract';
 import type { TurnLink } from '@alpacawork/contract/analysis';
 import type { TurnCauses } from './history-turn-causes.js';
 import type { HistoryEvent } from './task-reads.js';
@@ -19,7 +19,7 @@ export type Boundary = {
 type Assignment = { turn: Boundary; link: TurnLink };
 
 const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
-const external = (event: HistoryEvent) => event.author?.kind === 'human' || event.author?.kind === 'main' || event.author?.kind === 'parent';
+const external = (event: HistoryEvent) => event.author?.kind === 'parent' || isOutside(event.author?.kind);
 const isRequestOrAnswer = (event: HistoryEvent) => event.kind === 'request' || event.kind === 'answer';
 /** Words said to the Coordinator are an ask only when a record passed them on to a Task. */
 const isAsk = (event: HistoryEvent, passed: ReadonlySet<string>) => !event.fromChild && (

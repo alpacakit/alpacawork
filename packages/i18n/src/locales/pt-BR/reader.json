@@ -498,6 +498,7 @@
       "openTask": "Abrir “{{task}}”",
       "own": "{{who}}:",
       "party": {
+        "automation": "Automação",
         "child": "Subtarefa",
         "coordinator": "Coordenador",
         "member": "Membro",
@@ -508,6 +509,7 @@
       },
       "sameTitle": "Mesmo título acima, conteúdo diferente",
       "tag": {
+        "automation": "Automação",
         "child": "Subtarefa",
         "coordinator": "Coordenador",
         "member": "Membro",
@@ -854,6 +856,7 @@
       "launch": "Não foi possível iniciar o agente",
       "replaced": "responsável substituído",
       "stopped": {
+        "automation": "Uma automação parou",
         "child": "O responsável da subtarefa parou",
         "coordinator": "O coordenador parou",
         "member": "Um membro parou",
@@ -861,7 +864,7 @@
         "parent": "O responsável da tarefa pai parou",
         "self": "O responsável desta tarefa parou",
         "unknown": "Interrompido antes de concluir",
-        "you": "Você parou"
+        "user": "Você parou"
       },
       "stoppedBeforeStart": "Interrompido antes de começar",
       "timeout": "Parou ao atingir o limite de tempo de execução",

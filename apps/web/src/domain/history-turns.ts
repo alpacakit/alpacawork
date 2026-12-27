@@ -1,8 +1,8 @@
 import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { settlesResult } from "@alpacawork/raw/reasons";
-import { noteSpeaks, runPhaseKey } from "@alpacawork/contract";
+import { noteSpeaks, OUTSIDE_SEAT, runPhaseKey, turnSeatRoleSchema } from "@alpacawork/contract";
 import { sameRow, type HistoryRow } from "./history-rows";
-import type { Flow, FlowEnd } from "./flow";
+import type { Flow, FlowEnd, Party } from "./flow";
 
 /**
  * One turn of the feed, newest first inside: what it ended with and whatever may not be missed (`above`), the records of
@@ -98,7 +98,11 @@ export function standing(report: TurnJob, outcome: Pick<SeatOutcome, "failed" | 
   const fix = verdict!.next?.last.end;
   return !fix || fix === "reported" ? "back" : fix;
 }
-export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
+const OUTSIDE: ReadonlySet<TurnSeat["role"]> = new Set(Object.values(OUTSIDE_SEAT));
+export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "parent" || OUTSIDE.has(seat.role);
+/** The one order a turn's lines stand in. */
+export const seatOrder = (a: Pick<TurnSeat, "role">, b: Pick<TurnSeat, "role">) =>
+  turnSeatRoleSchema.options.indexOf(a.role) - turnSeatRoleSchema.options.indexOf(b.role);
 
 type Ends = { end: NonNullable<TurnVerdict["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };
 /** What became of one seat's reports, counted from its jobs. */
@@ -150,9 +154,8 @@ export function seatOutcome(work: TurnWork, seat: string): SeatOutcome | null {
 
 /** The seats in the order their rows stand: a child's lines together. */
 export function listedSeats(work: TurnWork): TurnSeat[] {
-  const rank = ["user", "coordinator", "parent", "owner", "member", "child"];
   const seats = work.seats.filter(seat => !isAsker(seat) || seat.role === "coordinator" && (seat.skills.length > 0 || seat.mcp.length > 0))
-    .sort((a, b) => rank.indexOf(a.role) - rank.indexOf(b.role) || b.ms - a.ms);
+    .sort((a, b) => seatOrder(a, b) || b.ms - a.ms);
   const out: TurnSeat[] = [];
   for (const seat of seats) {
     if (out.includes(seat)) continue;
@@ -199,12 +202,12 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
 }
 
 /**
- * The turn's seats with a line for you or the Coordinator wherever a record of its work comes from or goes to, or one of
+ * The turn's seats with a line for you, the Coordinator or an automation wherever a record of its work comes from or goes to, or one of
  * them took a result, though nothing they asked opened the turn: whoever did something in it is drawn where they did it.
  */
 export function seatsOfWork(work: TurnWork, records: readonly HistoryRow[]): TurnWork {
-  const roles = new Set<"user" | "coordinator">();
-  const named = (party: string | undefined) => party === "you" ? "user" : party === "coordinator" ? "coordinator" : null;
+  const roles = new Set<TurnSeat["role"]>();
+  const named = (party: Party | undefined) => party === "you" ? "user" : party === "coordinator" || party === "automation" ? party : null;
   for (const row of records) for (const end of [row.flow.from, row.flow.to]) { const role = named(end?.party); if (role) roles.add(role); }
   for (const verdict of [...work.verdicts, ...work.jobs.flatMap(job => job.verdicts)]) if (verdict.by === "user" || verdict.by === "coordinator") roles.add(verdict.by);
   const missing = [...roles].filter(role => !work.seats.some(seat => seat.role === role));

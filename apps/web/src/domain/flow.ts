@@ -1,8 +1,8 @@
 import type { ReportEvent } from './report-events';
 
-/** The six parties a Task's History speaks of, as seen from the open Task. */
-export type Party = 'you' | 'coordinator' | 'self' | 'child' | 'parent' | 'other';
-export type FlowEnd = { party: Party; taskId?: string; title?: string; role?: 'owner' | 'member'; profileKey?: string; modelId?: string | null; effort?: string | null };
+/** The parties a Task's History speaks of, as seen from the open Task. */
+export type Party = 'you' | 'coordinator' | 'automation' | 'self' | 'child' | 'parent' | 'other';
+export type FlowEnd = { party: Party; /** Which automation it is. */ automationId?: string; taskId?: string; title?: string; role?: 'owner' | 'member'; profileKey?: string; modelId?: string | null; effort?: string | null };
 /** Where a record came from and where it went. `to` is null for a record with no addressee. */
 export type Flow = { from: FlowEnd; to: FlowEnd | null };
 export type OpenTask = { id: string; parentId: string | null };
@@ -31,9 +31,10 @@ export function reportFlow(report: ReportEvent, open: OpenTask, taskOf: TaskLook
   const coordinator: FlowEnd = { party: 'coordinator', ...ran(report.coordinator) };
   const from: FlowEnd = report.kind === 'dialogue' || author?.kind === 'human' || report.by === 'human' ? { party: 'you' }
     : author?.kind === 'main' || report.by === 'main' ? coordinator
-      : author?.kind === 'parent' ? { ...task(author.taskId), role: 'owner', ...ran(author) }
-        : author?.kind === 'owner' || author?.kind === 'member' ? { ...home, role: author.kind, ...ran(author) }
-          : home;
+      : author?.kind === 'automation' ? { party: 'automation', automationId: author.automationId }
+        : author?.kind === 'parent' ? { ...task(author.taskId), role: 'owner', ...ran(author) }
+          : author?.kind === 'owner' || author?.kind === 'member' ? { ...home, role: author.kind, ...ran(author) }
+            : home;
   const to = addressee(report, open, home, from, task, coordinator);
   // A record a Run took in names that Run at its Task end; a Request names the Run that accepted it (addressee).
   // A failed Run's replacement can be a member even when its error goes to the owner.
