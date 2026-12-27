@@ -15,7 +15,7 @@ export function changeSlip(change: SlipChange, t: TFunction<"ui">, history: TFun
   const scoped = change.kind === "history" && change.target.kind === "policy"
     || change.kind === "setting" && (change.area === "behavior" || change.area === "notifications");
   const scope = project ?? (scoped ? history("scope.global") : null);
-  const scopedText = (text: string) => scope ? `${scope} · ${text}` : text;
+  const scopedText = (text: string) => scope ? `${scope}·${text}` : text;
 
   if (change.kind === "automation") {
     const { id, name, action, mismatch } = change;
