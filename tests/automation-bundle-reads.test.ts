@@ -696,12 +696,16 @@ test('a day of many runs is a row for each thing they came to, and what came of 
   assert.deepEqual(read({ cursor: first.nextCursor! }).days.map(({ day, rows }) => [day, rows.map(row => row.runs.length)]), [['2026-01-07', [10]]]);
   assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.rows.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
 
+  const failed = first.days[0]!.rows.find(row => row.outcome === 'failed' && row.run.recoveredAt === null)!.run.number;
+  withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made before the failure', awaitReview: false,
+    origin: { automationId: automation.id, revision: automation.revision, runNumber: failed, digest: automation.latest, name: automation.name } }));
   const calendar = await write(db => bundleCalendar(db, root, { automation, scope: null, timezone: 'UTC', now: when('2026-01-08T11:00:00Z'),
     start: '2026-01-07T00:00:00Z', end: '2026-01-10T00:00:00Z' }));
   assert.deepEqual(calendar.busyDays.map(row => [row.day, row.count, row.failed, row.unresolved]),
     [['2026-01-08', 15, 2, 1], ['2026-01-07', 10, 0, 0], ['2026-01-09', 0, 0, 0]]);
   assert.deepEqual(calendar.entries.map(entry => [entry.at.slice(11, 16), entry.outcome, entry.run?.recoveredAt != null]),
     [['10:00', 'result', false], ['10:10', 'result', false], ['10:20', 'failed', true], ['10:40', 'failed', false]]);
+  assert.equal(calendar.entries.at(-1)!.text, 'No answer', 'a failure is told by why it failed, not by the task it made first');
   const recent = await write(db => recentMarks(db, bundleRunScope(null))(automation, 'UTC'));
   assert.deepEqual(recent, { by: 'day', marks: ['done', 'failed'], running: false, asked: [] });
 });

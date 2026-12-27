@@ -22,7 +22,8 @@ const DAY_MARKS = ['failed', 'recovered', 'done', 'stopped'] as const;
 
 /**
  * Reads how an automation's latest live runs ended: run by run, or day by day once it runs many times a day, and what it
- * still has under way. Many a day is told by the last 24 hours, so that it does not turn back to runs every midnight.
+ * still has under way. Many a day is told by the newest runs lying within 24 hours of each other, so that it does not
+ * turn back to runs every midnight.
  */
 export function recentMarks(db: DatabaseSync, read: RunScope): (automation: { uuid: string; id: string }, timezone: string) => AutomationRecent {
   const ended = db.prepare(`SELECT r.at,r.state,r.resolved_at FROM automation_runs r

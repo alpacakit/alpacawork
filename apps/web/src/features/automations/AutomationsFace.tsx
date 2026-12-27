@@ -61,8 +61,8 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const noCustom = !!layout.automations && !empty && !layout.automations.some(automation => !automation.builtin);
   // Headings and rows stand on two left edges: their marks on the controls' edge, their words one mark column further.
   return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
-    className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pt-3 pb-(--list-foot) narrow:pt-2">
-    <div className="max-w-[1180px] pb-8">
+    className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pb-(--list-foot)">
+    <div className="max-w-[1180px] pt-3 pb-8 narrow:pt-2">
       <AiLimitNotice />
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />

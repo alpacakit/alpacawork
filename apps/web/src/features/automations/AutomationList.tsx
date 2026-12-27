@@ -135,7 +135,7 @@ type Recent = NonNullable<ListedAutomation["recent"]>;
 function RecentMarks({ by, marks }: { by: Recent["by"]; marks: readonly RecentMark[] }) {
   const { t } = useTranslation("automations");
   if (!marks.length) return null;
-  const said = t(`list.recent.${by}`, { count: marks.length });
+  const said = t(`list.recent.${by}`, { count: by === "day" ? marks.filter(mark => mark !== "active").length : marks.length });
   return <span role="img" data-automation-recent={by} title={said} aria-label={`${said}${t("colon")}${marks.map(mark => t(`list.mark.${mark}`)).join(t("listJoin"))}`}
     className="ms-auto flex flex-none items-center gap-1 ps-1">
     {marks.map((mark, index) => <Mark key={index} mark={mark} age={marks.length - 1 - index} />)}

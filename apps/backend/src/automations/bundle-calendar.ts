@@ -53,7 +53,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
       until: times.length > 1 ? times[0]![1] : null, count: times.length, outcome: result.outcome as Entry['outcome'],
       followed: result.followed, run: { number: result.run.number, state: result.run.state, tasks: result.run.tasks, recoveredAt: result.run.recoveredAt },
       received: result.received,
-      text: result.reported ?? (result.run.tasks.length === 1 ? result.run.tasks[0]!.title : null) ?? result.run.summary ?? result.run.error?.message ?? result.run.reason });
+      text: (result.outcome === 'failed' ? null : result.reported ?? (result.run.tasks.length === 1 ? result.run.tasks[0]!.title : null)) ?? result.run.summary ?? result.run.error?.message ?? result.run.reason });
   }
 
   const dayOf = dayIn(timezone), last = new Date(end);
