@@ -195,8 +195,10 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           )}
 
           {beside ? <>
-            <div className="flex flex-wrap items-center gap-2">
-              {beside.choice}{viewFilter}{!task && dayFilter}
+            <div className="flex items-start gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {beside.choice}{viewFilter}{!task && dayFilter}
+              </div>
               <span className="ms-auto flex flex-none items-center">{wholeScreen}</span>
             </div>
             {finding}
