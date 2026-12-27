@@ -23,28 +23,39 @@ When a check applies to specific deliverables, link them with `task checklist li
 - For a result people use or read, write the check by the kind of trouble the user would meet, not by the screen or part where it happened, and its pass condition by what the user can tell or do in that situation. Give an AI that checks it what the user wants to do, in the words of the request, not words taken from the result.
 - Exclude an item only when it no longer applies or the user has answered to finish without it, never to make the result pass. An item from the user's own words is excluded only after the user approves. When the user's answer is the reason, cite it with `--because`.
 
+## Edit or delete reusable checks and update folders
+
+Owners and members can manage their own project's checks, folders and links to global checks. Changes to reusable checks leave items already added to tasks intact. For `--expected-revision`, use the current `revision` under `projects` in `checklist list` for the project you are changing.
+
+- **Edit a check.** Use `checklist set --check K12` with the fields to change, `--expected-revision` and `--reason`. For a check that follows a global one, see [Global checks](#global-checks).
+- **Delete a check.** Deletion needs the user's approval by default ([Approval defaults](../SKILL.md#approval-defaults)). Once approved, use your project's check ID in `checklist delete K12 --expected-revision <revision> --reason "<why>"`.
+- **Create a folder or change its description.** Use `checklist folder set <path> --when "<when it applies>" --expected-revision <revision> --reason "<why>"`. Child projects inherit the description unless they have their own for that path. The ancestor's description stays unchanged. No caller can edit a global folder with this command.
+
+If a change is outside your authority, report the target and the change needed to the requester. Members return it to their owner.
+
 ## Register a check to reuse
 
 Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --source instruction --expected-revision <your project's revision> --reason "<why>"`.
-  - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one with `checklist folder set --reason "<why>"` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
+  - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one only when none fits. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
   - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
   - `--source instruction`: always pass it, to record that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
-  - `--expected-revision`: your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`.
 
 ### Global checks
 
-The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Promote only when the user asks for a global check.
+The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Only a person, the coordinator or an owner can promote checks, and only when the user asks for a global check. Only a person or the coordinator can edit or delete a global check. The global revision is the `revision` for `project: null` in `checklist list`.
 
-- **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and ask a person or the coordinator to delete yours. `promotionCandidates` lists matches in other projects.
+- **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and delete your duplicate once approved. `promotionCandidates` lists matches in other projects.
 - **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] --source instruction --expected-revision <global revision> --reason "<why>"`.
   - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID).
   - Write the text, "when" and pass condition so that they hold for every source, without losing what one required or widening "when". Each `--fit` gives the source's `revision` you read and one line on how that project verifies it. If a source changed, the error's `detail.check` shows it: compare again and rewrite that `--fit`.
   - `--how` and `--path` are needed when the sources differ; the path must be a folder of the global checks or of a source project.
 - **Follow** an existing global check with the same meaning: `checklist follow K77 --to K50 --how-text "<how your project verifies it>" --expected-revision <your project's revision> --reason "<why>"`. Until K77 follows it, put only your project's check on tasks. A project has at most one check following each global check.
-- **Following checks.** A following check and its global check are one row: either ID works, with your project's way to verify and command, and the text is fixed in the global check. In a project with no check of its own, `checklist follow --to K50 --how-text "<one line>" [--command …] --expected-revision <your project's revision> --reason "<why>"` creates the following check; a global `test` check needs this command before `task checklist add` accepts it. Changing `--how`, changing how an existing following check verifies (`checklist follow K77 …` without `--to`), `checklist unfollow` and deleting are for a person or the coordinator.
+- **Follow without an existing project check.** Use `checklist follow --to K50 --how-text "<one line>" [--command …] --expected-revision <your project's revision> --reason "<why>"`. A global `test` check needs a project command before `task checklist add` accepts it.
+- **Use a following check.** In `task checklist add`, either ID gives the global wording with your project's verification and command.
+- **Change or stop following.** Use the local check ID. `checklist follow K77 …` without `--to` changes `--how`, `--how-text` or `--command`. `checklist unfollow K77 …` restores the original project check if there was one. `checklist delete K77 …` removes the local check entirely. Neither operation changes K50.
 
 ## When to check
 

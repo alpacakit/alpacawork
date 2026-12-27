@@ -1130,7 +1130,7 @@ const definitions = {
   'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
     [checkProject, text('check', 'Project check ID: with --to, the check that comes to follow; alone, the following check to change'),
       text('to', 'Global check ID to follow'), text('howText', 'How this project verifies the global pass condition'),
-      text('how', 'How to verify: review, self or test (person or coordinator)'), text('command', 'Project test command'), checkRevision, checkReason],
+      text('how', 'How to verify: review, self or test'), text('command', 'Project test command'), checkRevision, checkReason],
     { output: checkWriteResultSchema, help: help('Supply this project\'s revision from checklist list.') }),
   'checklist/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
     [checkProject, checkKey, checkRevision, checkReason], { output: checkWriteResultSchema }),
