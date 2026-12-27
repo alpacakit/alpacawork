@@ -45,14 +45,15 @@ This file is for coordinators and owners, who create tasks and send requests. Me
   - If the main target is a task checklist item added from a reusable check in a folder, pass its task checklist ID (`C<number>`) as `--item` with `--work`. A check-specific order applies only when every `--review` item belongs to that same folder; otherwise selection falls back to the row order with `target: null`.
   - A request with neither `--work` nor `--item` inherits the row and target from the placement. If neither sets one, selection starts from **Default**.
   - To check the resolved order, its `key`, and which model and effort can start now, use `model rules preview` with `--project <P>` or `--task <T>` and `--work <ID or path>`. For a checklist item, use `--task <T> --work <ID or path> --item <C>` (`--item` requires `--task`, not `--project`).
-- Pass a model the user names with `--placed-as user` and `--ai-stack` or `--selected`. Use `--placed-as exception` and give a one-line `--placed-note` for a one-off exception. A placement's explicit order applies to later requests too. To make an override for one request, pass it on `task request`.
-- Pass model choices from project policy with `--placed-as policy --policy-candidates` and a JSON array of entries in this form:
+- For a standing model preference, follow [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
+- For a model the user names for this work, use `--placed-as user` and `--ai-stack` or `--selected`. Use `--placed-as exception` and give a one-line `--placed-note` for a one-off exception. A placement's explicit order applies to later requests too. To make an override for one request, pass it on `task request`.
+- If the policy already specifies a model for this work, pass that choice with `--placed-as policy --policy-candidates` and a JSON array of entries in this form:
 
   ```json
   [{"source":"<project whose policy names it, or null without quotes for the global policy>","project":"<task project>","key":{"coordinator":false,"work":null,"target":null},"prefix":[{"agent":"<agent>","values":{"model":"<model>","effort":"<effort>"}}]}]
   ```
 
-  - `key` holds the matching row ID and check target: use the `key` returned by `model rules preview`. This lets an approved work rule take precedence over the policy. If `--review` includes any item outside that folder, preview without `--item` so `key.target` is `null`, because a `--item` preview key is rejected for that request.
+  - `key` holds the matching row ID and check target: use the `key` returned by `model rules preview`. This lets a work order take precedence when configured to do so. If `--review` includes any item outside that folder, preview without `--item` so `key.target` is `null`, because a `--item` preview key is rejected for that request.
   - A policy choice stored on a placement applies to later requests with the same project and work key. For a different key, pass the policy candidates again on the request.
 - Use `--placed-as default` on an assignment or handover when the model rules decide the launch.
 

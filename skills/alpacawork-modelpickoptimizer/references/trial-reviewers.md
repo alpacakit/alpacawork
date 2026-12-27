@@ -1,6 +1,6 @@
 # Default trial reviewers
 
-Use the first available row when the user and project policy leave the trial reviewer open.
+Use the first available row when section 2 of this skill leaves the trial reviewer open.
 
 | Agent profile | Model | Effort |
 | --- | --- | --- |

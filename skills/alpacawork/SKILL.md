@@ -142,16 +142,22 @@ Read the file for your role, and the others according to the situation.
 
 ## Where lasting rules go
 
-A rule meant to outlast one task, including one that keeps a fault from happening again, goes where one question sends it: can you tell from the finished result (code, screen, text), not from how or when the work was done, whether the rule was kept?
+For a rule that outlasts one task, including a way to prevent a repeat fault, first use the feature that applies it. Split a mixed instruction and keep each part in one place. Follow that feature's permissions and approval steps. If you lack access, propose the change to whoever can make it.
 
-- **Yes**: a check to reuse, registered only when the user asks ([Register a check to reuse](references/checklist.md#register-a-check-to-reuse)). Example: every language has all of the screen's text.
-- **No** (what the work is for, how to proceed, what is left to agents, what needs approval, which skill or AI to use): the policy, the project's when the rule is for one project and the global one when the user means every project. Example: a pull request that raises the version is merged only with the user's approval. Only the user's words change the policy: the coordinator writes it quoting them, and an owner puts the user's rule, or one it found itself, into its report as a proposal.
-- **Both**: split it. "No backward compatibility until the user asks for it" becomes the check "no code exists only for backward compatibility" and the policy "keeping it starts with the user's instruction".
-- Do not keep such a rule in memory: memory is for facts about tools and the environment.
+| What the user wants to keep | Where it goes |
+|---|---|
+| A condition you can verify from the finished code, screen or text alone | [A reusable check on the checklist](references/checklist.md#register-a-check-to-reuse), registered only at the user's request |
+| Which AI, model and effort to use for future requests, including defaults and fallbacks | [Model rules](references/config.md#model-rules) for the requested scope and kind of work |
+| Which AIs and models are available and how to launch them | [AI settings](references/config.md#agents-agents) |
+| Work to run on a schedule or in response to an event | [An automation](references/automation.md) |
+
+Use policy only for what no dedicated feature covers, such as the purpose, how to proceed, which skill to use, or what needs approval. Use global policy for all projects and project policy for a particular project. The coordinator quotes the user's words to change policy. An owner reports a proposed policy change, whether the rule came from the user or the owner.
+
+For example, “No backward compatibility until I ask” gives a check for code that exists only for backward compatibility and a policy on when to start supporting it. Keep memory for facts about tools and the environment.
 
 ## Policy
 
-- The global policy holds what the user decides for every project, and a project's policy what they decide for that project and the projects inside it. Where this skill or an add-on says "the project policy", it means the whole chain that reaches the project, the global policy included. [Where lasting rules go](#where-lasting-rules-go) says what belongs there and what becomes a check. The request text defines the scope of its task.
+- The global policy holds what the user decides for every project, and a project's policy what they decide for that project and the projects inside it. Where this skill or an add-on says "the project policy", it means the whole chain that reaches the project, the global policy included. [Where lasting rules go](#where-lasting-rules-go) says when to use a dedicated feature and what belongs in policy. The request text defines the scope of its task.
 - Owners and members get the policy chain in their system instructions; the coordinator reads it with `policy list --project <project> --texts` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When policies conflict, the one nearest the work wins: the project's over its ancestor project's, and any project's over the global one.
 - When instructions conflict, follow the user's own words first, then the project policy, then instruction files such as AGENTS.md, then the instructions of the AI that asked you for the work, then alpacawork's defaults. An instruction applies only to what it addresses.
 - In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), and the first line of "Request" says who wrote it. In the system instructions, the policy is under "Policy" (the global policy first, then each project from the root down, with its summary, the one sentence on what it is for, first under its name). The user's words quoted in an AI's instructions count as the user's words.

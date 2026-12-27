@@ -68,6 +68,8 @@ These settings have one value for the whole workspace, and a project can decide 
 
 In **Settings → Models**, edit **Default**, the work rows under **Model rules**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default**, then enabled agents unless `"stop"` ends the order. **Coordinator AI** takes the AIs and models of **Default** but not their effort: it starts at `low` where the model offers it, unless the **Coordinator AI** order sets one. A project can override orders on inherited rows or **Default**, and add rows of its own.
 
+For a standing preference, check the effective order where the user wants it to apply. A work row or project override can take priority over a new default. Preview the affected selections after the change.
+
 From the CLI, read rules and versions before writing:
 
 - List rows and orders with `alpacawork model rules list` (filter with `--project <P>`, `--work <ID or path>`, `--text <query>`, `--available`; add `--deleted` to list deleted rows with their IDs).
