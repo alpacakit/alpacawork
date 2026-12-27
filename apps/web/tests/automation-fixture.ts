@@ -1,7 +1,8 @@
 import { queryClient } from "../src/data/query-client";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
 import { madeTasksKey } from "../src/features/automations/data";
-import type { Automation, AutomationList, Doc, Run, Version } from "../src/features/automations/shape";
+import { localDay, type Result } from "../src/features/automations/results";
+import type { Automation, AutomationList, Doc, ListedAutomation, Run, Version } from "../src/features/automations/shape";
 import type { screenData } from "./fixtures";
 
 const doc = (summary: string): Doc => ({ summary, body: "", params: [], returns: null, throws: [] });
@@ -44,11 +45,27 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
 export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLimit"] = null) => ({ automations, aiLimit });
 
 /** Puts the directory and each automation window's separate reads in the cache. */
-export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}, more = false) {
+export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}, recent: Record<string, NonNullable<ListedAutomation["recent"]>> = {}) {
   queryClient.setQueryData(["automations", data.info.root, data.info.automationsVersion],
-    { ...list, automations: list.automations.map(listRowFromAutomation) });
+    { ...list, automations: list.automations.map(one => listRowFromAutomation(one, { recent: recent[one.id] ?? { by: "run", marks: [] } })) });
   for (const one of list.automations) seedOne(data, one);
-  for (const [id, each] of Object.entries(runs)) queryClient.setQueryData(["automation-runs", data.info.root, id, data.info.automationsVersion, madeTasksKey(data.tasks, id)], { runs: each, more });
+  for (const [id, each] of Object.entries(runs)) seedResults(data, { automation: id }, each.map(one => result(one)), id);
+}
+
+/** What one run came to, standing for itself alone unless told otherwise. */
+export const result = (one: Run, extra: Partial<Result> = {}): Result => ({
+  automationId: one.automationId, run: one, runs: [[one.number, one.at]], count: 1, received: null, recoveredAt: null, reported: null, deliverables: [], usualMs: null,
+  outcome: one.state === "waiting" || one.state === "running" ? "active" : one.state === "done" ? one.tasks.length || one.notify ? "result" : "quiet" : one.state, ...extra,
+});
+
+/** Puts what runs came to, newest first, where the reads that ask the server for `ask` find it: of one automation, or of all. */
+export function seedResults(data: ReturnType<typeof screenData>, ask: Record<string, string>, results: Result[], automation: string | null = null, next: string | null = null) {
+  const params = new URLSearchParams({ ...ask, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).toString();
+  const dayOf = (each: Result) => localDay(Date.parse(each.run.at));
+  const days = [...new Set(results.map(dayOf))].map(day => ({ day, results: results.filter(each => dayOf(each) === day) }));
+  const count = (outcome?: string) => results.filter(each => !outcome || each.outcome === outcome).reduce((sum, each) => sum + each.count, 0);
+  queryClient.setQueryData(["automation-runs", data.info.root, "results", params], { pageParams: [null], pages: [{ days, next, asked: ask,
+    counts: { all: count(), result: count("result"), failed: count("failed") }, moved: `${data.info.automationsVersion} ${madeTasksKey(data.tasks, automation)}` }] });
 }
 
 /** Puts the runs of several automations where the reads that ask the server for `ask` find them, such as `limit=50`. */

@@ -180,7 +180,7 @@ test('trigger commands share the receipt limit and replay saved operations at ca
   assert.equal(bundleNowRead(f.root, db => db.prepare('SELECT count(*) AS n FROM automation_trigger_receipts').get()!.n), 3);
 });
 
-test('the calendar shows the active schedule and past runs, then hides them when disabled', async t => {
+test('the calendar shows the active schedule and what past runs came to, and only the past once disabled', async t => {
   const f = await fixture(t);
   setScopedSettings(f.root, { 'automations.edit_approval': 'manual' });
   const hourInTokyo = (new Date().getUTCHours() + 6 + 9) % 24;
@@ -202,14 +202,15 @@ test('the calendar shows the active schedule and past runs, then hides them when
   assert.deepEqual(listed.latest.when, draft.latest.facts.when);
   assert.equal(listed.day.done, 1);
 
-  const entry = { automationId: clock.id, name: clock.name };
+  const entry = { automationId: clock.id, name: clock.name, count: 1, until: null, recoveredAt: null };
+  const past = { ...entry, at: runs[0]!.at, outcome: 'quiet', text: 'Checked', run: { number: 1, state: 'done', tasks: [] } };
   assert.deepEqual(await calendar(), { entries: [
-    { ...entry, at: runs[0]!.at, state: 'done' },
-    { ...entry, at: next.toISOString(), state: 'scheduled' },
-  ], truncated: false });
+    past,
+    { ...entry, at: next.toISOString(), outcome: 'scheduled', text: null, run: null },
+  ], often: [] });
 
   await f.edit('disable', { automation: clock.id, reason: 'Synthetic disable' });
-  assert.deepEqual(await calendar(), { entries: [], truncated: false });
+  assert.deepEqual(await calendar(), { entries: [past], often: [] });
 });
 
 test('an automation that names no time zone follows the setting, which an automation can read and change', async t => {

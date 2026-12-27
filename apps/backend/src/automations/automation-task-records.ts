@@ -21,6 +21,14 @@ const taskOriginForAutomation = (automation: string) =>
   `l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation' ` +
   `AND json_extract(l.entry,'$.origin.automationId')=${automation}`;
 
+/** The numbers of the automation's runs that made a task or asked one for work. */
+export function automationRunsWithTasks(db: DatabaseSync, automationId: string): Set<number> {
+  return new Set(db.prepare(`SELECT json_extract(l.entry,'$.origin.runNumber') AS number FROM task_log l WHERE ${taskOriginForAutomation('?')}
+    UNION SELECT json_extract(q.author,'$.runNumber') FROM requests q WHERE q.task_id IS NOT NULL
+      AND json_extract(q.author,'$.kind')='automation' AND json_extract(q.author,'$.automationId')=?`)
+    .all(automationId, automationId).map(row => Number(row.number)));
+}
+
 /** The tasks an automation created, in one of its runs or in all of them; a task it only asked for work is not one. */
 export function automationMadeTaskIds(db: DatabaseSync, automationId: string, runNumber?: number): string[] {
   const rows = db.prepare(`SELECT t.external_id AS task_id FROM task_log l JOIN tasks t ON t.id = l.task_id

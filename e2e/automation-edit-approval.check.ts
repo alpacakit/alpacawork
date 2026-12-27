@@ -70,6 +70,8 @@ test("new version band checkbox skips future review, auto-switches next edit, an
 
   const band = detail.locator('[data-automation-band="awaiting"]');
   await expect(band).toBeVisible();
+  // It opens on what its runs came to; how it is set up is a tab beside that.
+  await detail.locator('[data-automation-pane="about"]').click();
   const approvalRow = detail.locator("[data-automation-approval]");
   const select = approvalRow.locator("select");
   await expect(approvalRow).toHaveAttribute("data-edit-approval-setting", "inherit");

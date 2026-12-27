@@ -96,12 +96,6 @@
       "off-scale-spacing": 2
     }
   },
-  "features/automations/RunDays.tsx": {
-    "why": "The run history stays inside its column, so the history's inset is zero here.",
-    "counts": {
-      "redeclared-value": 1
-    }
-  },
   "features/chrome/header-layout.ts": {
     "why": "The header writes the height it computed from its layout table, for CSS to read.",
     "counts": {

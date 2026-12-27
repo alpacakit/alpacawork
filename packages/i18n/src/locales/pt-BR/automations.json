@@ -14,11 +14,7 @@
     "specs": "Entradas e saídas",
     "cliDetails": "Instruções para a CLI",
     "hookDetails": "URL de recebimento e instruções",
-    "madeTasks_many": "Tarefas criadas ({{count}})",
-    "madeTasks_one": "Tarefas criadas ({{count}})",
-    "madeTasks_other": "Tarefas criadas ({{count}})",
     "ai": "IA",
-    "stats": "Execuções até agora",
     "readOn": "Ler mais",
     "specsNote": "Os valores que o programa recebe e devolve."
   },
@@ -78,7 +74,7 @@
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
     "madeByAsk": "Solicitação: “{{words}}”",
-    "readRuns": "Ver histórico",
+    "readRuns": "Ver execuções com falha",
     "switchVersion": "Usar nova versão",
     "tried": "Resultado do teste",
     "turnOn": "Ativar",
@@ -88,24 +84,21 @@
   },
   "cancel": "Cancelar",
   "calendar": {
-    "day": "Dia",
-    "empty": "Não há execuções agendadas ou concluídas neste período",
+    "empty": "Nada agendado neste dia",
     "failed": "Não foi possível carregar o calendário",
-    "loading": "Carregando calendário…",
-    "month": "Mês",
-    "more_many": "+{{count}} outras",
-    "more_one": "+{{count}} outra",
-    "more_other": "+{{count}} outras",
-    "next": "Próximo período",
-    "period": "Período do calendário",
-    "previous": "Período anterior",
-    "scheduled": "Agendadas",
+    "next": "Próxima semana",
+    "previous": "Semana anterior",
+    "scheduled": "Agendada",
     "title": "Calendário",
     "today": "Hoje",
-    "truncated": "Algumas execuções estão ocultas. Escolha um período mais curto.",
-    "week": "Semana",
-    "scopeWithInactive": "Automações agendadas ativadas: {{active}} ({{inactive}} em rascunho ou desativadas excluídas)",
-    "scope": "Automações agendadas ativadas: {{active}}"
+    "scope": "Automação exibida",
+    "emptyPast": "Nenhuma execução neste dia",
+    "emptyOff": "Nada agendado: a automação está desativada",
+    "all": "Todas as automações",
+    "days": "Dia",
+    "failing": "com falhas",
+    "often": "Executam várias vezes ao dia",
+    "until": "até {{time}} · {{runs}}"
   },
   "code": {
     "compare": "Comparar",
@@ -202,7 +195,7 @@
   "group": {
     "attention": "Requer atenção",
     "on": "Ativadas",
-    "rest": "Rascunhos e desativadas"
+    "rest": "Desativadas"
   },
   "hook": {
     "cli": "Você também pode acioná-la pela CLI neste computador ({{command}}).",
@@ -251,7 +244,6 @@
     "tabList": "Lista",
     "title": "Automações",
     "views": "Trocar visualização",
-    "viewList": "Lista",
     "noMatches": "Nenhuma automação corresponde aos filtros",
     "clearFilters": "Limpar filtros",
     "dayTasks_many": "{{count}} tarefas",
@@ -271,7 +263,36 @@
     },
     "runs_other": "{{count}} execuções",
     "runs_one": "{{count}} execução",
-    "runs_many": "{{count}} execuções"
+    "runs_many": "{{count}} execuções",
+    "order": {
+      "label": "Ordem",
+      "id": "Por ID",
+      "working": "Em andamento primeiro"
+    },
+    "none": "Ainda não há automações",
+    "days_one": "{{count}} dia",
+    "days_many": "{{count}} dias",
+    "days_other": "{{count}} dias",
+    "in": "em {{time}}",
+    "ago": "há {{time}}",
+    "usually": "média {{time}}",
+    "recent": {
+      "run_one": "Última execução",
+      "run_many": "Últimas {{count}} execuções; a mais recente no final",
+      "run_other": "Últimas {{count}} execuções; a mais recente no final",
+      "day_one": "Uma marca por dia",
+      "day_many": "Últimos {{count}} dias, uma marca por dia; hoje no final",
+      "day_other": "Últimos {{count}} dias, uma marca por dia; hoje no final"
+    },
+    "mark": {
+      "done": "Concluída",
+      "failed": "Falhou",
+      "recovered": "Falhou, já recuperada",
+      "stopped": "Interrompida",
+      "active": "Em andamento",
+      "none": "Sem execuções"
+    },
+    "waiting": "{{calls}} aguardando"
   },
   "listJoin": ", ",
   "mark": {
@@ -341,11 +362,11 @@
     "trialTip": "Criada em uma execução de teste de {{id}} “{{name}}”"
   },
   "pane": {
-    "about": "Detalhes",
+    "about": "Configuração",
     "code": "Código",
-    "log": "Histórico",
+    "log": "Resultados",
     "files": "Arquivos",
-    "changes": "Alterações"
+    "changes": "Histórico de alterações"
   },
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
@@ -354,14 +375,14 @@
     "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
   },
   "runs": {
-    "title": "Histórico de execuções",
+    "title": "Resultados",
     "arrived": "Dados",
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "Ações",
     "didNothing": "Nada",
     "empty": "Ainda não foi executada.",
     "error": "Erro",
-    "failed": "Não foi possível carregar as execuções da automação",
+    "failed": "Não foi possível carregar os resultados",
     "folded_many": " ({{count}} vezes)",
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} vezes)",
@@ -374,7 +395,6 @@
       "show": "Ver dados de referência"
     },
     "judged": "Chamada à IA",
-    "noLine": "—",
     "output": "Final da saída",
     "pending_many": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
     "pending_one": "{{count}} chamada externa aguardando; será executada quando possível.",
@@ -423,7 +443,6 @@
       "version_changed": "A versão mudou"
     },
     "rejected": "Condição não atendida ({{reason}})",
-    "report": "Relatório",
     "seconds": "{{seconds}} s",
     "state": {
       "failed": "Falhou",
@@ -433,36 +452,35 @@
     },
     "stop": "Parar",
     "waitingForPrevious": "Aguardando a execução anterior terminar",
-    "emptyFiltered": "Nenhuma execução corresponde a este filtro",
+    "emptyFiltered": "Nenhum resultado corresponde",
     "dayFailed_many": "{{count}} falhas",
     "dayFailed_one": "{{count}} falha",
     "dayFailed_other": "{{count}} falhas",
-    "dayWaiting_many": "{{count}} aguardando",
-    "dayWaiting_one": "{{count}} aguardando",
-    "dayWaiting_other": "{{count}} aguardando",
-    "dayTrial_many": "{{count}} testes",
-    "dayTrial_one": "{{count}} teste",
-    "dayTrial_other": "{{count}} testes",
-    "daySkipped_many": "{{count}} ignoradas",
-    "daySkipped_one": "{{count}} ignorada",
-    "daySkipped_other": "{{count}} ignoradas",
-    "dayDone_many": "{{count}} concluídas",
-    "dayDone_one": "{{count}} concluída",
-    "dayDone_other": "{{count}} concluídas",
-    "dayRunning_many": "{{count}} em execução",
-    "dayRunning_one": "{{count}} em execução",
-    "dayRunning_other": "{{count}} em execução",
-    "dayStopped_many": "{{count}} paradas",
-    "dayStopped_one": "{{count}} parada",
-    "dayStopped_other": "{{count}} paradas",
-    "filterCount_many": "{{label}} {{count}}",
-    "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}",
-    "details": "Detalhes da execução",
-    "oldGone": "Os registros antigos são removidos com o tempo. “Total de execuções” continua contando com eles.",
-    "latestOnly_one": "Só é possível mostrar os {{count}} registros mais recentes.",
-    "latestOnly_many": "Só é possível mostrar os {{count}} registros mais recentes.",
-    "latestOnly_other": "Só é possível mostrar os {{count}} registros mais recentes."
+    "firstRun": "Primeira execução: {{time}}",
+    "nextRun": "Próxima execução: {{time}}",
+    "openSettings": "Ver configuração",
+    "usually": "normalmente {{time}}",
+    "recovered": "recuperada {{time}}",
+    "recoveredNote": "{{time}}: uma execução posterior deu certo. Nada precisa ser feito.",
+    "times": "Horários de execução",
+    "newer": "Execução mais recente",
+    "older": "Execução anterior",
+    "tasks": "Tarefas criadas",
+    "record": "Registro da execução",
+    "range": "{{from}} – {{to}}",
+    "hour": "{{hour}}h",
+    "trialRun": "Execução de teste",
+    "manual": "Manual",
+    "took": "Tempo e uso",
+    "printed": "Saída do programa",
+    "received_one": "{{count}} chamada recebida",
+    "received_many": "{{count}} chamadas recebidas",
+    "received_other": "{{count}} chamadas recebidas",
+    "fewer": "Mostrar menos",
+    "moreOfDay_one": "Mais {{count}}",
+    "moreOfDay_many": "Mais {{count}}",
+    "moreOfDay_other": "Mais {{count}}",
+    "earlier": "Mostrar anteriores"
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",
@@ -686,8 +704,7 @@
       "condition": "Condição",
       "action": "Ação",
       "result": "Resultado",
-      "state": "Estado",
-      "period": "Período"
+      "state": "Estado"
     },
     "trigger": {
       "schedule": "Agendamento",
@@ -716,7 +733,6 @@
     "anyState": "Qualquer estado",
     "by": "Solicitado por",
     "whose": "Executado por",
-    "scheduleView": "Visualização do agendamento",
     "actor": {
       "user": "Você",
       "coordinator": "Coordenador",
@@ -745,21 +761,13 @@
       "report": "Houve relatórios ou registros em tarefas nos últimos 7 dias"
     },
     "result": {
-      "ran": "Não ignoradas",
       "failed": "Falhas",
       "all": "Todas",
-      "tasks": "Criaram tarefas"
-    },
-    "resultHint": {
-      "ran": "Concluídas, com falha, paradas ou em execução",
-      "all": "Inclui as ignoradas"
+      "result": "Com resultado"
     },
     "count_one": "{{count}} automação",
     "count_other": "{{count}} automações",
-    "runCount_one": "{{count}} execução",
-    "runCount_other": "{{count}} execuções",
-    "count_many": "{{count}} automações",
-    "runCount_many": "{{count}} execuções"
+    "count_many": "{{count}} automações"
   },
   "search": {
     "inputLabel": "Buscar automações por nome, ID ou condição",
@@ -771,23 +779,11 @@
     "duration": "Tempo total",
     "tokens": "Tokens totais",
     "underSecond": "<1 s",
-    "none": "Ainda não foi executada",
-    "lastRun": "Última execução",
-    "weekFailed": "Falhas em 7 dias"
+    "total": "Total",
+    "tokenCount": "{{tokens}} tokens"
   },
   "runTab": {
-    "inTask": "Execução em {{task}}",
-    "totalTime": "Total {{time}}",
-    "runMissing": "Esta execução não foi encontrada",
-    "otherRuns_many": "Execuções desta automação em {{task}} ({{count}})",
-    "otherRuns_one": "Execução desta automação em {{task}} ({{count}})",
-    "otherRuns_other": "Execuções desta automação em {{task}} ({{count}})",
-    "tune": "Ajustar {{id}}",
-    "summary": "Detalhes",
-    "noRun": "Esta automação ainda não foi executada em {{task}}.",
-    "stepEvent": "Evento",
-    "stepCondition": "Condição",
-    "stepRun": "Execução"
+    "runMissing": "Esta execução não foi encontrada"
   },
   "help": {
     "label": "Ajuda de automações",
@@ -808,15 +804,11 @@
       "list": "Não avisar",
       "listHint": "Os resultados urgentes também ficam só na aba Automações",
       "history": "Fora da lista",
-      "historyHint": "Os resultados ficam só no histórico de execuções",
+      "historyHint": "Os resultados ficam só nos resultados da automação",
       "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção",
       "saved": "Avisos: {{choice}}. Salvo."
     },
-    "unread_one": "{{count}} não lido",
-    "unread_many": "{{count}} não lidos",
-    "unread_other": "{{count}} não lidos",
-    "unreadMark": "Não lido",
-    "empty": "Ainda não há resultados. Quando uma automação devolver um relatório ou pedir uma tarefa para você revisar, ela aparecerá aqui."
+    "unreadMark": "Não lido"
   },
   "aiLimit": {
     "title_many": "As chamadas à IA de todas as automações juntas atingiram o limite diário ({{count}}).",

@@ -18,11 +18,9 @@ import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
-import { RunDays } from "../src/features/automations/RunDays";
-import { RunRow } from "../src/features/automations/RunParts";
-import { dayCounts, whenText } from "../src/features/automations/words";
-import { automation, listOf, run, seedAllRuns, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
-import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
+import { whenText } from "../src/features/automations/words";
+import { automation, listOf, run, result, seedAutomations, seedOne, seedResults, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
+import { dto, logEntry, pointerCanHover, run as taskRun, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
@@ -62,7 +60,7 @@ test("one pressed on the home opens in the reader's window over the home, never 
   render(<TestWorkspace data={data}><AutomationAttentionRows /></TestWorkspace>);
   expect([...document.querySelectorAll("[data-home-automation]")].map(row => row.getAttribute("data-home-automation"))).toEqual(["A7"]);
   act(() => fireEvent.click(document.querySelector('[data-home-automation="A7"] button')!));
-  expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "about" }, null]);
+  expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "log" }, null]);
 });
 
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
@@ -72,6 +70,7 @@ const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
 test("going on to an automation not read yet moves the head at once and keeps what was read until it is", async () => {
   const data = screenData();
   seedAutomations(data, listOf([fine, switchedOff]));
+  opened("A2");
   queryClient.removeQueries({ queryKey: ["automation", data.info.root, "A10"] });
   vi.spyOn(api, "request").mockImplementation(() => new Promise(() => {}));
   const at = (id: string) => <TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>;
@@ -83,7 +82,7 @@ test("going on to an automation not read yet moves the head at once and keeps wh
   await waitFor(() => expect([...document.querySelectorAll("[data-automation-content] [data-reader-title]")].map(title => title.textContent)).toEqual(["Paused"]));
 });
 
-test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
+test("a failure is explained in the settings and by its run, which reads its record only once opened", async () => {
   const data = screenData();
   const failed = run(4, { automationId: failing.id, state: "failed", httpStatus: 503, reasonKind: "program_failed" });
   const one = { ...failing, attention: [{ kind: "failed" as const, at: failed.at, run: failed.number, reasonKind: "program_failed",
@@ -93,46 +92,11 @@ test("a failed run keeps its explanation in the overview and fetches its content
   opened(one.id);
   windowOn(data, one.id);
   expect(text("[data-automation-failure-reason]")).toContain("503");
-  const reads = () => read.mock.calls.filter(([path]) => path.includes("automation/run/get"));
-  expect(reads()).toHaveLength(0);
   fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
-  expect(reads()).toHaveLength(0);
-  const expand = document.querySelector("[data-automation-run-open]")!;
-  fireEvent.click(expand);
-  await waitFor(() => expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report"));
-  fireEvent.click(expand);
-  fireEvent.click(expand);
-  expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
-  expect(reads()).toHaveLength(1);
-});
-
-test("a history cut to the latest runs says so, and speaks of removed records only when none are left to read", async () => {
-  const data = screenData();
-  const one = { ...failing, stats: { calls: 9, durationMs: 0, tokens: 0 } };
-  const runs = { [one.id]: [run(9, { automationId: one.id }), run(8, { automationId: one.id, state: "skipped" })] };
-  const end = () => document.querySelector("[data-automation-runs-end]")?.getAttribute("data-automation-runs-end");
-  seedAutomations(data, listOf([one]), runs, true);
-  opened(one.id);
-  windowOn(data, one.id);
-  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
-  expect(end()).toBe("more");
-  fireEvent.click(document.querySelectorAll("[data-automation-runs] [role=group] button, [data-automation-runs] [role=radio]")[2]!);
-  expect(end()).toBe("more");
-  act(() => seedAutomations(data, listOf([one]), runs));
-  await waitFor(() => expect(end()).toBe("gone"));
-});
-
-test("a run opened to be read stays open as another comes on its day", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([fine]));
-  vi.spyOn(api, "request").mockReturnValue(new Promise(() => {}));
-  const at = (number: number, time: string) => run(number, { automationId: fine.id, at: `2026-11-27T${time}:00.000Z` });
-  const list = (runs: ReturnType<typeof run>[]) => <TestWorkspace data={data}>
-    <RunDays runs={runs} row={each => <RunRow automation={fine.id} run={each} facts={fine.live!.facts} onShowChanges={() => {}} />} /></TestWorkspace>;
-  const { rerender } = render(list([at(4, "00:33")]));
-  fireEvent.click(document.querySelector("[data-automation-run-open]")!);
-  rerender(list([at(5, "00:40"), at(4, "00:33")]));
-  expect(document.querySelector('[data-automation-run="4"] [data-automation-run-open]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(read.mock.calls.filter(([path]) => path.includes("automation/run/get"))).toHaveLength(0);
+  fireEvent.click(document.querySelector("[data-result-open]")!);
+  await waitFor(() => expect(text('[data-run-page="4"]')).toContain("Synthetic delivery report"));
+  expect(useViewStore.getState().automation).toEqual({ id: one.id, pane: "log", run: 4 });
 });
 
 test("a draft is turned on from its before-on band instead of the header toggle", async () => {
@@ -296,7 +260,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   expect(text('[data-automation-try-result] [data-automation-intent="folder.edit"]')).toBe("Write to the automation folder");
   expect(document.querySelector("[data-automation-try-real]")).not.toBeNull();
   const writes = () => sent.filter(call => call.path.endsWith("automation/try"));
-  const reads = () => sent.filter(call => /automation\/(list|get|run\/list)\?/.test(call.path));
+  const reads = () => sent.filter(call => /automation\/(list|get|run\/results)\?/.test(call.path));
   const before = reads().length;
   fireEvent.click(execute);
   await waitFor(() => expect(document.querySelector("[data-automation-try-retry]")).not.toBeNull());
@@ -320,7 +284,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   expect(writes()[1]?.body).toEqual({ automation: "A2", previewHash: "p-s1-fresh-run", receipt: "start" });
   expect(writes()[1]?.operationId).toBeTruthy();
   expect(writes()[2]).toEqual(writes()[1]);
-  expect(reads().some(call => call.path.includes("automation/run/list"))).toBe(true);
+  expect(reads().some(call => call.path.includes("automation/run/results"))).toBe(true);
 });
 
 
@@ -526,18 +490,18 @@ test("list stages intersect with search and read the running version", () => {
   expect(rows("on")).toEqual(["A2", "A4", "A8"]);
 });
 
-test("automation tab changes make a history step while filters, including leaving the calendar by trigger, replace it", () => {
+test("automation tab changes make a history step while filters replace it", () => {
   const parse = (query: string) => readAutomations(new URLSearchParams(`face=automations&${query}`));
   const states = parse("trigger=task&to=done&from=invalid&action=tasks&hook=http&by=human&result=failed");
   const calendar = parse("automations=calendar&trigger=signal&hook=http&action=tasks");
   const history = parse("automations=runs&trigger=signal&hook=http&result=failed");
   expect(new URLSearchParams(automationsValues(states)).toString()).toBe("face=automations&trigger=task&to=done&action=tasks");
-  expect(new URLSearchParams(automationsValues(calendar)).toString()).toBe("face=automations&automations=calendar&trigger=schedule&action=tasks");
+  expect(new URLSearchParams(automationsValues(calendar)).toString()).toBe("face=automations&automations=calendar&trigger=signal&hook=http&action=tasks");
   expect(new URLSearchParams(automationsValues(history)).toString()).toBe("face=automations&automations=runs&trigger=signal&hook=http&result=failed");
   const scheduled = parse("trigger=schedule&action=tasks");
   expect(automationsMoved(scheduled, calendar)).toBe(true);
   expect(automationsMoved(calendar, scheduled)).toBe(true);
-  expect(automationsMoved(calendar, states)).toBe(false);
+  expect(automationsMoved(calendar, states)).toBe(true);
   expect(automationsMoved(scheduled, states)).toBe(false);
   expect(automationsMoved(calendar, history)).toBe(true);
 });
@@ -572,17 +536,6 @@ test("the AI limit holding up every automation is said on the home and explained
   expect(list).toContain("200");
   expect(said("2026-11-28T00:00:00.000Z")).toEqual([null, null]);
   vi.useRealTimers();
-});
-
-test("dayCounts separates outcomes into mutually exclusive buckets including folded runs", () => {
-  const counts = dayCounts([
-    run(1, { state: "done" }),
-    run(2, { state: "failed" }),
-    run(3, { state: "waiting" }),
-    run(4, { kind: "trial", state: "done" }),
-    run(5, { state: "skipped", folded: 3 }),
-  ]);
-  expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
 });
 
 test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {
@@ -1076,22 +1029,14 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3", reason: "Stop during maintenance" }));
 });
 
-test("all-runs desktop view renders each run with automation metadata, summary, and single-line day heading", () => {
+test("the results of every automation are named by theirs, under one heading a day", () => {
   const data = screenData();
-  const sampleRun = run(1, { automationId: fine.id, state: "done", summary: "Completed morning digest" });
-  seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
-  seedAllRuns(data, "limit=50", [sampleRun]);
-  useViewStore.getState().showAutomations({ tab: "runs" });
+  seedAutomations(data, listOf([fine]));
+  seedResults(data, {}, [result(run(1, { summary: "Completed morning digest" }))]);
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "runs" }} /></TestWorkspace>);
-
-  const dayHeading = document.querySelector("[data-automation-run-day]")!;
-  expect(dayHeading).not.toBeNull();
+  expect(document.querySelectorAll("[data-automation-run-day]")).toHaveLength(1);
   const row = document.querySelector('[data-automation-run="A2:1"]')!;
-  expect(row).not.toBeNull();
-  expect(row.textContent).toContain("A2");
-  expect(row.textContent).toContain("Morning");
-  expect(row.textContent).toContain("Completed morning digest");
-  expect(document.querySelector("[data-automation-runs-all] table")).toBeNull();
+  expect([row.textContent?.includes("Morning"), row.textContent?.includes("Completed morning digest")]).toEqual([true, true]);
 });
 
 test("a paused automation says when its new version came and what it changes; each press on the switch leads to turning it on", async () => {
@@ -1186,29 +1131,31 @@ test("the delete button of a built-in automation says why it cannot be deleted i
   expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toBe(button.getAttribute("aria-description"));
 });
 
-test("a result listed in the automations tab opens itself: its run over the history, the report in full first, and reads it", async () => {
-  const data = screenData();
+test("the task list's column says when an automation moves next, turns while what it made is at work, and reads its results once opened", async () => {
+  const byDigest = { automationId: "A3", revision: 1, runNumber: 1 };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing",
+    log: [logEntry({ actor: { kind: "automation", ...byDigest }, origin: { ...byDigest, name: "Digest" } })] })], runs: [taskRun("R1", { state: "running" })] }));
   const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", unread: 2,
     latest: { run: 5, at: "2026-11-27T00:00:00.000Z", summary: "3 new items", tasks: [] } } });
-  const quiet = automation({ id: "A3", name: "Quiet" });
-  const listed = run(5, { summary: "3 new items" });
-  seedAutomations(data, listOf([news, quiet]), { A2: [listed, { ...listed, number: 4 }, { ...listed, number: 3 }] });
-  const request = vi.spyOn(api, "request").mockImplementation(async path => {
-    if (path.includes("automation/run/get")) return { run: { ...serverRun(5), report: "## Findings\n\nThe full report" }, event: null } as never;
-    throw new ApiError("Synthetic");
-  });
+  const recent = { A2: { by: "run" as const, marks: ["failed" as const, "done" as const] }, A3: { by: "run" as const, marks: ["done" as const, "done" as const] } };
+  const waiting = automation({ id: "A4", name: "Orders", pendingSignal: { count: 37, firstAt: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z" } });
+  const listed = (...automations: ReturnType<typeof automation>[]) => listOf([...automations, automation({ id: "A3", name: "Digest" }), waiting]);
+  seedAutomations(data, listed(news), { A2: [run(5, { summary: "3 new items" })] }, recent);
+  const request = vi.spyOn(api, "request").mockRejectedValue(new ApiError("Synthetic"));
   const list = render(<TestWorkspace data={data}><HomeTaskList mode="automations" widthTier="wide" /></TestWorkspace>);
-  expect([...document.querySelectorAll("[data-automation-result]")].map(row => row.getAttribute("data-automation-result"))).toEqual(["A2"]);
-  fireEvent.click(document.querySelector('[data-automation-result="A2"] button')!);
+  const marks = (id: string) => document.querySelector(`[data-row="${id}"] [data-automation-recent]`)?.getAttribute("aria-label");
+  expect(marks("A2")).toMatch(/Failed, Done$/);
+  expect(marks("A3")).toMatch(/Done, In progress$/);
+  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("37 waiting");
+  expect([...document.querySelectorAll('[data-unread="true"]')].map(title => title.textContent)).toEqual(["Morning"]);
+  fireEvent.click(document.querySelector('[data-row="A2"] button')!);
   expect(useViewStore.getState().automation).toEqual({ id: "A2", pane: "log" });
   list.unmount();
   windowOn(data, "A2");
-  await waitFor(() => expect(document.body.textContent).toContain("The full report"));
-  expect(document.querySelector("h2, h3, h4")).not.toBeNull();
-  expect(request.mock.calls.find(([path]) => path.includes("automation/result/read"))?.[3]).toEqual({ automation: "A2", number: 5 });
   const reads = () => request.mock.calls.filter(([path]) => path.includes("automation/result/read")).map(call => (call[3] as { number: number }).number);
+  await waitFor(() => expect(reads()).toEqual([5]));
   const later = { ...news, results: { ...news.results, latest: { ...news.results.latest!, run: 6 } } };
-  await act(async () => { seedAutomations(data, listOf([later, quiet]), { A2: [{ ...listed, number: 6 }, listed] }); await new Promise(done => setTimeout(done)); });
+  await act(async () => { seedAutomations(data, listed(later), { A2: [run(6), run(5)] }, recent); await new Promise(done => setTimeout(done)); });
   expect(reads()).toEqual([5]);
   fireEvent.pointerDown(document.body);
   await waitFor(() => expect(reads()).toEqual([5, 6]));

@@ -2,7 +2,6 @@ import { Fragment, useEffect, useId, useMemo, useRef } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { defineLazySurface } from "@/lib/lazy-surface";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useWriteDisabled } from "@/data/queries";
 import { Button } from "@/components/ui/button";
@@ -10,12 +9,11 @@ import { FeatureEmpty } from "@/components/ui/feature-empty";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { formatClock, formatLogTime } from "@/domain/time";
+import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -24,30 +22,24 @@ import { automationRequest } from "@/features/guide/guides";
 import { startGuide } from "@/features/guide/guide-state";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
+import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
-import { useAllRuns, useUpcoming } from "./data";
+import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
-import { matchesResult, type AutomationFacts } from "./filters";
+import type { AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
-import { RunDays } from "./RunDays";
-import { RunMark, RunTasks } from "./RunParts";
-import type { ListedAutomation, Run } from "./shape";
-import { nextText, runWeight, runWords, statsDurationText } from "./words";
+import { RunResults, resultView } from "./RunResults";
+import type { ListedAutomation } from "./shape";
+import { nextText, statsDurationText } from "./words";
 import { SECTION_MARK } from "@/components/ui/section-mark";
 import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-const automationCalendarSurface = defineLazySurface(
-  () => import("./AutomationCalendar"),
-  (mod) => mod.default,
-  <PendingRegion pending shape="automations" />,
-);
-const AutomationCalendar = automationCalendarSurface.Surface;
 // Below 544px (phones and narrow split panes), a row's status and tags go under its name, so the name keeps the width.
 const isCompact = (width: number) => width < 544;
 type Layout = ReturnType<typeof useAutomationListLayout>;
@@ -74,6 +66,7 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
       <AiLimitNotice />
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
+        : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} />
         : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} />}
     </div>
   </section>;
@@ -96,12 +89,22 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
-      : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
+      : <>
         {/* Over the list: under it, a phone would not show it without scrolling. */}
         {noCustom && !isFiltering(place, query) && <AutomationsEmpty />}
         <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />
       </>}
   </div>;
+}
+
+function Calendar({ place, layout, empty }: { place: AutomationsPlace; layout: Layout; empty: boolean }) {
+  const { t } = useTranslation("automations");
+  const { automations, facts, query, failed, retry } = layout;
+  if (empty) return <AutomationsEmpty />;
+  return <>
+    <AutomationFilters place={place} facts={facts} query={query} count={undefined} />
+    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} /> : <AutomationCalendar onOpen={openAutomation} />}
+  </>;
 }
 
 function AutomationGroups({ groups, trigger, compact, onOpen }: {
@@ -286,52 +289,16 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
   const { t } = useTranslation("automations");
   const { automations, facts, shown, query, failed, retry } = layout;
   const project = useViewStore(state => state.project);
-  const named = useMemo(() => new Map(shown.map(item => [item.automation.id, item.automation])), [shown]);
-  const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null
-    : [...named.keys()], [automations, named, project, shown.length]);
-  const runs = useAllRuns(project, ids, !!automations);
-  const all = runs.data?.filter(run => named.has(run.automationId));
-  const filtered = all?.filter(run => matchesResult(run, place.result));
+  const names = useMemo(() => new Map(shown.map(({ automation }) => [automation.id, automation.name])), [shown]);
+  const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null : [...names.keys()], [automations, names, project, shown.length]);
+  const read = useAllResults(project, ids, place.result ?? "all", !!automations);
+  const filtering = isFiltering(place, query);
   return <div data-automation-runs-all>
-    {!empty && <AutomationFilters place={place} facts={facts} query={query} runs={all}
-      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} inlineSearch={inlineSearch} />}
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />
-      : runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
-      : !filtered || !automations ? <PendingRegion pending shape="reports" />
-      : !filtered.length ? <Message tone="empty" size="region" title={t(all?.length || isFiltering(place, query) ? "runs.emptyFiltered" : "runs.empty")}
-        secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
-      : <RunDays runs={filtered} directory row={run => {
-        const automation = named.get(run.automationId);
-        return automation && <AllRunsLine run={run} automation={automation} onOpen={() => openAutomation(run.automationId, "log", run.number)} />;
-      }} />}
+      : <RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, { pane: "log", ...resultView(result) })}
+        empty={<Message tone="empty" size="region" title={t(filtering ? "runs.emptyFiltered" : "runs.empty")}
+          secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />} />}
   </div>;
-}
-
-function AllRunsLine({ run, automation, onOpen }: { run: Run; automation: ListedAutomation; onOpen: () => void }) {
-  const { t } = useTranslation("automations");
-  const meta = useId();
-  const line = runWords(t, run);
-  return <li data-automation-run={`${run.automationId}:${run.number}`} data-motion-key={`${run.automationId}:${run.number}`}
-    className={cn(LIST_ROW, "py-2")}>
-    <div className={ROW_GRID}>
-      <span className="flex self-center"><RunMark run={run} /></span>
-      <div className="flex min-w-0 items-baseline justify-between gap-x-4">
-        <button type="button" aria-describedby={meta} onClick={onOpen}
-          className={cn(ROW_NAME, ROW_COVER)}>
-          <span dir="auto" className="line-clamp-1 wrap-anywhere">{automation.name}</span>
-        </button>
-        <span className="flex flex-none items-baseline gap-2 text-xs text-muted tabular-nums">
-          {run.kind === "trial" && <Tag data-automation-trial>{t("origin.trial")}</Tag>}
-          {formatClock(run.at)}
-        </span>
-      </div>
-      <div id={meta} className="col-start-2 flex min-w-0 items-baseline gap-x-2 text-xs text-muted">
-        <AutomationScopeTile project={automation.project} />
-        <TaskId id={automation.id} className="flex-none tabular-nums" />
-        <span className={cn("min-w-0 truncate", run.state === "skipped" && "text-soft")} title={line}>{line}</span>
-        {run.tasks.length > 0 && <span className="ms-auto min-w-0 max-w-1/2 shrink-0 truncate"><RunTasks run={run} inline /></span>}
-      </div>
-    </div>
-  </li>;
 }

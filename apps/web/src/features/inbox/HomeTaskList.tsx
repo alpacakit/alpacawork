@@ -1,9 +1,7 @@
 import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
-import { ReadFailure } from "@/components/ui/loadable";
 import { NewDot } from "@/components/ui/new-mark";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
@@ -14,7 +12,8 @@ import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { completionTaken } from "@/features/coordinator/sent-mark";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
-import { type AutomationResult, openResult, ResultRow, useAutomationResults } from "@/features/automations/ResultRow";
+import { AutomationList, useAutomationColumn } from "@/features/automations/AutomationList";
+import { openAutomation } from "@/features/automations/open";
 import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
@@ -80,7 +79,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useViewStore((state) => state.setList);
-  const results = useAutomationResults();
+  const { unread: unreadResults, ...automations } = useAutomationColumn();
 
   const stacked = widthTier === "stacked";
 
@@ -103,9 +102,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     const nodes: Listed[] = [];
     if (openSections.doing) nodes.push(...openSections["doing/rest"] ? bySection.doing : bySection.doing.slice(0, FIRST_DOING));
     if (mode === "automations") {
-      const drawn = new Map(results.days?.flatMap(day => day.rows).map(result => [result.automation.id, result]));
-      return { ids: [...drawnTaskIds({ nodes }), ...drawn.keys()],
-        open: (id: string) => { const result = drawn.get(id); if (result) openResult(result); else openListedTask(id); } };
+      const drawn = new Set(automations.groups?.flatMap(({ open, rows }) => open ? rows.map(({ automation }) => automation.id) : []));
+      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomation(id); else openListedTask(id); } };
     }
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
@@ -114,7 +112,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       for (const day of reviewDays) nodes.push(...day.rows.flat());
     }
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
-  }, [mode, visibleOthers, openSections, bySection, reviewDays, results.days]);
+  }, [mode, visibleOthers, openSections, bySection, reviewDays, automations.groups]);
   useListNavigationSource(navigation);
 
   const otherCount =
@@ -156,7 +154,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
               onChange={setListMode}
               items={[
                 ["inbox", sectionName(tt, "review"), waitingCount],
-                ["automations", t("inbox.view.automations"), results.unread ? <NewDot role="img" aria-label={t("automations:results.unreadMark")} /> : undefined],
+                ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" aria-label={t("automations:results.unreadMark")} /> : undefined],
                 ["other", t("inbox.otherHeading"), otherCount],
               ]}
               className="gap-1"
@@ -167,7 +165,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             data-inbox-view={mode}
             data-view-enter={modeSwitched.current ? "switch" : "initial"}
           >
-            {mode === "automations" ? <ResultsView {...results} /> : mode === "other" ? (
+            {mode === "automations" ? <AutomationList {...automations} /> : mode === "other" ? (
               <OtherView
                 sections={visibleOthers}
                 bySection={bySection}
@@ -369,24 +367,6 @@ function InboxView({
       {next && narrow && <div data-motion-key="next-steps" className="px-pane pt-3 pb-4"><NextSteps /></div>}
     </section>
   );
-}
-
-/** The automations' results, a row for each automation, by the day its latest one came. */
-function ResultsView({ days, failed, retry }: { days: readonly Day<AutomationResult>[] | undefined; failed: unknown; retry: () => unknown }) {
-  const { t } = useTranslation("automations");
-  const list = useRef<HTMLElement>(null);
-  useListMotion(list, [days]);
-  if (!days) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
-    : <RegionSkeleton shape="rows" />;
-  return <section ref={list} data-inbox-section="automations" className="relative">
-    {days.length === 0 && <p className="m-0 px-pane py-3 text-xs text-soft">{t("results.empty")}</p>}
-    {days.map(day => <Fragment key={day.key}>
-      <DayLine day={day} count={days.length > 1 ? day.rows.length : undefined} />
-      <ul data-inbox-rows="automations" className="flex list-none flex-col gap-0.5 p-0">
-        {day.rows.map(result => <ResultRow key={result.automation.id} result={result} dated={day.at === null} />)}
-      </ul>
-    </Fragment>)}
-  </section>;
 }
 
 /** Secondary status sections (Waiting, Not started, Held, Finished) with smooth compositor folds. */

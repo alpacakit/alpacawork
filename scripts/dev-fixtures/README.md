@@ -47,6 +47,12 @@ node scripts/dev-fixtures/agent-model-scene.ts /absolute/cache/key /tmp/my-agent
 # Diffs use the CLI's own processing. Serve the root after generation, as above.
 node scripts/dev-fixtures/diff-scene.ts --dest /tmp/my-diff-scene
 
+# Automations of every way a run starts: by the clock (daily, weekly, every ten minutes for two months), calls from
+# outside with some still waiting, what happens to tasks, and by hand; one that failed and recovered, one off and a
+# draft. For the automations' list, results and calendar. Serve the root after generation, as above. Saved versions
+# are read-only: chmod -R u+w the root before removing it.
+node scripts/dev-fixtures/automation-scene.ts --dest /tmp/my-automation-scene
+
 # The analysis at scale: user-requested Tasks finished over a long record, many ended Runs with usage, and Run
 # outputs for the tally (a few of several MB). Defaults: 30000 Tasks, about 300000 Runs, 450 days up to now,
 # outputs for 3% of the Runs and 12 of 4 MB. It writes the root directly (no cached original); remove it with rm -r

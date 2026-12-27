@@ -12,9 +12,7 @@
     "specs": "输入和输出",
     "cliDetails": "CLI 调用方法",
     "hookDetails": "接收 URL 和调用方法",
-    "madeTasks_other": "创建的任务（{{count}} 个）",
     "ai": "AI",
-    "stats": "累计运行",
     "readOn": "继续阅读",
     "specsNote": "程序接收的值和返回的值。"
   },
@@ -74,7 +72,7 @@
     "instruction": "委托内容：{{text}}",
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "委托内容：“{{words}}”",
-    "readRuns": "查看历史",
+    "readRuns": "查看失败的运行",
     "switchVersion": "切换到新版本",
     "tried": "试运行结果",
     "turnOn": "开启",
@@ -84,22 +82,21 @@
   },
   "cancel": "取消",
   "calendar": {
-    "day": "日",
-    "empty": "此时间段内没有计划或已结束的运行",
+    "empty": "这一天没有计划",
     "failed": "无法加载日历",
-    "loading": "正在加载日历…",
-    "month": "月",
-    "more_other": "另有 {{count}} 项",
-    "next": "下一时段",
-    "period": "日历显示时段",
-    "previous": "上一时段",
-    "scheduled": "计划运行",
+    "next": "下一周",
+    "previous": "上一周",
+    "scheduled": "计划",
     "title": "日历",
     "today": "今天",
-    "truncated": "部分运行未显示，请缩短显示时段。",
-    "week": "周",
-    "scopeWithInactive": "显示 {{active}} 个已开启的定时运行（不含 {{inactive}} 个草稿/关闭）",
-    "scope": "显示 {{active}} 个已开启的定时运行"
+    "scope": "显示的自动化",
+    "emptyPast": "这一天没有运行",
+    "emptyOff": "自动化已关闭，没有计划",
+    "all": "全部自动化",
+    "days": "日期",
+    "failing": "有失败",
+    "often": "一天运行多次的自动化",
+    "until": "至 {{time}}，{{runs}}"
   },
   "code": {
     "compare": "比较",
@@ -190,9 +187,9 @@
     "askedTo": "提问给"
   },
   "group": {
-    "attention": "需要处理",
+    "attention": "需要确认",
     "on": "开启",
-    "rest": "草稿 · 关闭"
+    "rest": "关闭"
   },
   "hook": {
     "cli": "也可以在本机通过 CLI 调用（{{command}}）。",
@@ -237,7 +234,6 @@
     "tabList": "列表",
     "title": "自动化",
     "views": "切换视图",
-    "viewList": "列表",
     "noMatches": "没有符合条件的自动化",
     "clearFilters": "清除筛选",
     "dayTasks_other": "任务 {{count}}",
@@ -249,7 +245,30 @@
     "col": {
       "hook": "接收方式"
     },
-    "runs_other": "{{count}} 次"
+    "runs_other": "{{count}} 次",
+    "order": {
+      "label": "排序",
+      "id": "按 ID",
+      "working": "进行中优先"
+    },
+    "none": "还没有自动化",
+    "days_other": "{{count}} 天",
+    "in": "{{time}}后",
+    "ago": "{{time}}前",
+    "usually": "平均 {{time}}",
+    "recent": {
+      "run_other": "最近 {{count}} 次的结果，最右为最新",
+      "day_other": "最近 {{count}} 天的结果，每个标记代表一天，最右为今天"
+    },
+    "mark": {
+      "done": "完成",
+      "failed": "失败",
+      "recovered": "失败（已恢复）",
+      "stopped": "停止",
+      "active": "进行中",
+      "none": "未运行"
+    },
+    "waiting": "{{calls}} 次等待中"
   },
   "listJoin": "、",
   "mark": {
@@ -319,11 +338,11 @@
     "trialTip": "试运行自动化 {{id}}“{{name}}”时创建"
   },
   "pane": {
-    "about": "内容",
+    "about": "设置",
     "code": "代码",
-    "log": "运行历史",
+    "log": "运行结果",
     "files": "文件",
-    "changes": "变更历史"
+    "changes": "设置历史"
   },
   "reason": {
     "consecutive_failures": "已连续失败 3 次。",
@@ -332,14 +351,14 @@
     "builtinAiUnavailable": "从指示中提取规则需要已启用的 AI。"
   },
   "runs": {
-    "title": "运行历史",
+    "title": "运行结果",
     "arrived": "接收数据",
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",
     "didNothing": "无",
     "empty": "尚未运行。",
     "error": "错误",
-    "failed": "无法加载自动化的运行历史",
+    "failed": "无法加载运行结果",
     "folded_other": "（{{count}} 次）",
     "input": {
       "failed": "无法加载参考数据",
@@ -350,7 +369,6 @@
       "show": "查看参考数据"
     },
     "judged": "AI 调用",
-    "noLine": "—",
     "output": "输出末尾",
     "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
     "reason": {
@@ -397,7 +415,6 @@
       "version_changed": "版本已更新"
     },
     "rejected": "未满足条件（{{reason}}）",
-    "report": "报告",
     "seconds": "{{seconds}} 秒",
     "state": {
       "failed": "失败",
@@ -407,18 +424,29 @@
     },
     "stop": "停止",
     "waitingForPrevious": "正在等待上一次运行结束",
-    "emptyFiltered": "没有符合此筛选条件的记录",
+    "emptyFiltered": "没有符合条件的结果",
     "dayFailed_other": "失败 {{count}}",
-    "dayWaiting_other": "等待 {{count}}",
-    "dayTrial_other": "试运行 {{count}}",
-    "daySkipped_other": "跳过 {{count}}",
-    "dayDone_other": "完成 {{count}}",
-    "dayRunning_other": "运行中 {{count}}",
-    "dayStopped_other": "已停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}",
-    "details": "运行详情",
-    "oldGone": "旧记录会陆续删除，“总运行次数”仍包含已删除的记录。",
-    "latestOnly_other": "最多显示最近 {{count}} 条记录。"
+    "firstRun": "首次运行：{{time}}",
+    "nextRun": "下次运行：{{time}}",
+    "openSettings": "查看设置",
+    "usually": "通常 {{time}}",
+    "recovered": "{{time}} 恢复",
+    "recoveredNote": "{{time}} 的运行已恢复，无需处理。",
+    "times": "运行时间",
+    "newer": "较新的运行",
+    "older": "较早的运行",
+    "tasks": "创建的任务",
+    "record": "运行记录",
+    "range": "{{from}} – {{to}}",
+    "hour": "{{hour}} 时",
+    "trialRun": "试运行",
+    "manual": "手动",
+    "took": "时间与用量",
+    "printed": "程序输出",
+    "received_other": "收到 {{count}} 次调用",
+    "fewer": "收起",
+    "moreOfDay_other": "另有 {{count}} 项",
+    "earlier": "显示更早的"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
@@ -620,8 +648,7 @@
       "condition": "条件",
       "action": "操作",
       "result": "结果",
-      "state": "状态",
-      "period": "期间"
+      "state": "状态"
     },
     "trigger": {
       "schedule": "定时",
@@ -650,7 +677,6 @@
     "anyState": "任意状态",
     "by": "委托者",
     "whose": "运行者",
-    "scheduleView": "定时视图",
     "actor": {
       "user": "你",
       "coordinator": "协调员",
@@ -679,17 +705,11 @@
       "report": "最近 7 天发布过报告或任务记录"
     },
     "result": {
-      "ran": "未跳过",
       "failed": "失败",
       "all": "全部",
-      "tasks": "创建了任务"
+      "result": "有成果"
     },
-    "resultHint": {
-      "ran": "已完成、失败、已停止或运行中",
-      "all": "含跳过的记录"
-    },
-    "count_other": "{{count}} 个自动化",
-    "runCount_other": "{{count}} 次"
+    "count_other": "{{count}} 个自动化"
   },
   "search": {
     "inputLabel": "按名称、ID 或条件搜索自动化",
@@ -701,21 +721,11 @@
     "duration": "总运行时间",
     "tokens": "总令牌数",
     "underSecond": "不足 1 秒",
-    "none": "尚未运行",
-    "lastRun": "最近一次运行",
-    "weekFailed": "近 7 天失败"
+    "total": "累计",
+    "tokenCount": "{{tokens}} 令牌"
   },
   "runTab": {
-    "inTask": "在 {{task}} 上的运行",
-    "totalTime": "总计 {{time}}",
-    "runMissing": "未找到此运行",
-    "otherRuns_other": "此自动化在 {{task}} 上的运行（{{count}}）",
-    "tune": "调整 {{id}}",
-    "summary": "内容",
-    "noRun": "此自动化尚未在 {{task}} 上运行。",
-    "stepEvent": "事件",
-    "stepCondition": "条件判定",
-    "stepRun": "执行"
+    "runMissing": "未找到此运行"
   },
   "help": {
     "label": "自动化帮助",
@@ -736,13 +746,11 @@
       "list": "不通知",
       "listHint": "紧急结果也只显示在“自动化”标签页",
       "history": "不在列表中显示",
-      "historyHint": "结果只保留在运行历史中",
+      "historyHint": "结果只保留在运行结果中",
       "always": "无论选哪项，失败和待你验收的任务都会通知",
       "saved": "结果通知方式已改为“{{choice}}”"
     },
-    "unread_other": "{{count}} 次未读",
-    "unreadMark": "有未读",
-    "empty": "还没有结果。自动化返回报告，或委托需要你验收的任务后，会显示在这里。"
+    "unreadMark": "有未读"
   },
   "aiLimit": {
     "title_other": "所有自动化的 AI 调用合计已达每日上限（{{count}} 次）。",

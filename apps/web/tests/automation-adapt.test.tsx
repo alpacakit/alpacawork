@@ -7,7 +7,7 @@ import { automation, serverPreview } from "./automation-fixture";
 // The server's own answers, turned into what the screen draws.
 
 test("directory deltas retain unchanged rows and remove deleted rows without aggregate counts", () => {
-  const automations = ["A1", "A2", "A3"].map(id => listRowFromAutomation(automation({ id })));
+  const automations = ["A1", "A2", "A3"].map(id => listRowFromAutomation(automation({ id }), { recent: { by: "run", marks: [] } }));
   const previous = { automations, aiLimit: null, cursor: "first" };
   const aiLimit = { calls: 200, until: "2026-11-28T00:00:00.000Z" };
   const zero = toList({ automations: [], aiLimit, removed: [], cursor: "zero" }, previous);

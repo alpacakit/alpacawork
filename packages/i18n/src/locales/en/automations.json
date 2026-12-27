@@ -13,10 +13,7 @@
     "specs": "Inputs and outputs",
     "cliDetails": "CLI instructions",
     "hookDetails": "Receiving URL and instructions",
-    "madeTasks_one": "Created tasks ({{count}})",
-    "madeTasks_other": "Created tasks ({{count}})",
     "ai": "AI",
-    "stats": "Runs so far",
     "readOn": "Read more",
     "specsNote": "The values the program takes and gives back."
   },
@@ -76,7 +73,7 @@
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Request: \"{{words}}\"",
-    "readRuns": "View history",
+    "readRuns": "Show failed runs",
     "switchVersion": "Use new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
@@ -86,23 +83,21 @@
   },
   "cancel": "Cancel",
   "calendar": {
-    "day": "Day",
-    "empty": "No scheduled or completed runs in this period",
+    "empty": "Nothing scheduled this day",
     "failed": "Could not load the calendar",
-    "loading": "Loading calendar…",
-    "month": "Month",
-    "more_one": "+{{count}} more",
-    "more_other": "+{{count}} more",
-    "next": "Next period",
-    "period": "Calendar period",
-    "previous": "Previous period",
+    "next": "Next week",
+    "previous": "Previous week",
     "scheduled": "Scheduled",
     "title": "Calendar",
     "today": "Today",
-    "truncated": "Some runs are hidden. Choose a shorter period.",
-    "week": "Week",
-    "scopeWithInactive": "Active scheduled automations: {{active}} ({{inactive}} draft or off excluded)",
-    "scope": "Active scheduled automations: {{active}}"
+    "scope": "Automation shown",
+    "emptyPast": "No runs this day",
+    "emptyOff": "Nothing scheduled while this automation is off",
+    "all": "All automations",
+    "days": "Day",
+    "failing": "failed runs",
+    "often": "Runs many times a day",
+    "until": "until {{time}} · {{runs}}"
   },
   "code": {
     "compare": "Compare",
@@ -197,7 +192,7 @@
   "group": {
     "attention": "Needs attention",
     "on": "On",
-    "rest": "Drafts & off"
+    "rest": "Off"
   },
   "hook": {
     "cli": "You can also trigger this via CLI from this PC ({{command}}).",
@@ -244,7 +239,6 @@
     "tabList": "List",
     "title": "Automations",
     "views": "Switch view",
-    "viewList": "List",
     "noMatches": "No automations match these filters",
     "clearFilters": "Clear filters",
     "dayTasks_one": "{{count}} task",
@@ -260,7 +254,33 @@
       "hook": "Source"
     },
     "runs_other": "{{count}} runs",
-    "runs_one": "{{count}} run"
+    "runs_one": "{{count}} run",
+    "order": {
+      "label": "Sort",
+      "id": "By ID",
+      "working": "Working first"
+    },
+    "none": "No automations yet",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "in": "in {{time}}",
+    "ago": "{{time}} ago",
+    "usually": "avg. {{time}}",
+    "recent": {
+      "run_one": "Last run",
+      "run_other": "Last {{count}} runs, newest at the end",
+      "day_one": "One mark for the day",
+      "day_other": "Last {{count}} days, one mark a day, today at the end"
+    },
+    "mark": {
+      "done": "Done",
+      "failed": "Failed",
+      "recovered": "Failed, since recovered",
+      "stopped": "Stopped",
+      "active": "In progress",
+      "none": "No runs"
+    },
+    "waiting": "{{calls}} waiting"
   },
   "listJoin": ", ",
   "mark": {
@@ -330,11 +350,11 @@
     "trialTip": "Created by a trial run of automation {{id}} \"{{name}}\""
   },
   "pane": {
-    "about": "Details",
+    "about": "Setup",
     "code": "Code",
-    "log": "History",
+    "log": "Results",
     "files": "Files",
-    "changes": "Changes"
+    "changes": "Setup history"
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
@@ -343,14 +363,14 @@
     "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
   "runs": {
-    "title": "Run history",
+    "title": "Results",
     "arrived": "Data",
     "detailFailed": "Could not load details for this run",
     "didFor": "Actions",
     "didNothing": "None",
     "empty": "Not run yet.",
     "error": "Error",
-    "failed": "Could not load the automation's runs",
+    "failed": "Could not load the results",
     "folded_one": " ({{count}} time)",
     "folded_other": " ({{count}} times)",
     "input": {
@@ -362,7 +382,6 @@
       "show": "View reference data"
     },
     "judged": "AI call",
-    "noLine": "—",
     "output": "End of output",
     "pending_one": "{{count}} external call waiting to run once ready.",
     "pending_other": "{{count}} external calls waiting to run together once ready.",
@@ -410,7 +429,6 @@
       "version_changed": "The version changed"
     },
     "rejected": "Condition not met ({{reason}})",
-    "report": "Report",
     "seconds": "{{seconds}}s",
     "state": {
       "failed": "Failed",
@@ -420,27 +438,32 @@
     },
     "stop": "Stop",
     "waitingForPrevious": "Waiting for the previous run to finish",
-    "emptyFiltered": "No runs match this filter",
+    "emptyFiltered": "No results match",
     "dayFailed_one": "{{count}} failed",
     "dayFailed_other": "{{count}} failed",
-    "dayWaiting_one": "{{count}} waiting",
-    "dayWaiting_other": "{{count}} waiting",
-    "dayTrial_one": "{{count}} trial",
-    "dayTrial_other": "{{count}} trials",
-    "daySkipped_one": "{{count}} skipped",
-    "daySkipped_other": "{{count}} skipped",
-    "dayDone_one": "{{count}} done",
-    "dayDone_other": "{{count}} done",
-    "dayRunning_one": "{{count}} running",
-    "dayRunning_other": "{{count}} running",
-    "dayStopped_one": "{{count}} stopped",
-    "dayStopped_other": "{{count}} stopped",
-    "filterCount_one": "{{label}} {{count}}",
-    "filterCount_other": "{{label}} {{count}}",
-    "details": "Run details",
-    "oldGone": "Old records are removed over time. Total runs still counts them.",
-    "latestOnly_one": "Only the latest {{count}} records can be shown.",
-    "latestOnly_other": "Only the latest {{count}} records can be shown."
+    "firstRun": "First run: {{time}}",
+    "nextRun": "Next run: {{time}}",
+    "openSettings": "Open setup",
+    "usually": "usually {{time}}",
+    "recovered": "recovered {{time}}",
+    "recoveredNote": "{{time}}: a later run succeeded. Nothing needs doing.",
+    "times": "Run times",
+    "newer": "Newer run",
+    "older": "Older run",
+    "tasks": "Tasks created",
+    "record": "Run record",
+    "range": "{{from}} – {{to}}",
+    "hour": "{{hour}}:00",
+    "trialRun": "Trial run",
+    "manual": "Run by hand",
+    "took": "Time and usage",
+    "printed": "Program output",
+    "received_one": "{{count}} call received",
+    "received_other": "{{count}} calls received",
+    "fewer": "Show fewer",
+    "moreOfDay_one": "{{count}} more",
+    "moreOfDay_other": "{{count}} more",
+    "earlier": "Show earlier"
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -653,8 +676,7 @@
       "condition": "Condition",
       "action": "Action",
       "result": "Result",
-      "state": "State",
-      "period": "Period"
+      "state": "State"
     },
     "trigger": {
       "schedule": "Schedule",
@@ -683,7 +705,6 @@
     "anyState": "Any state",
     "by": "Requested by",
     "whose": "Run by",
-    "scheduleView": "Schedule view",
     "actor": {
       "user": "You",
       "coordinator": "Coordinator",
@@ -712,19 +733,12 @@
       "report": "Had a report or a task note in the last 7 days"
     },
     "result": {
-      "ran": "Not skipped",
       "failed": "Failed",
       "all": "All",
-      "tasks": "Created tasks"
-    },
-    "resultHint": {
-      "ran": "Completed, failed, stopped or running",
-      "all": "Includes skipped runs"
+      "result": "With outcome"
     },
     "count_one": "{{count}} automation",
-    "count_other": "{{count}} automations",
-    "runCount_one": "{{count}} run",
-    "runCount_other": "{{count}} runs"
+    "count_other": "{{count}} automations"
   },
   "search": {
     "inputLabel": "Search automations by name, ID, or condition",
@@ -736,22 +750,11 @@
     "duration": "Total time",
     "tokens": "Total tokens",
     "underSecond": "<1s",
-    "none": "Not run yet",
-    "lastRun": "Last run",
-    "weekFailed": "Failed in 7 days"
+    "total": "Total",
+    "tokenCount": "{{tokens}} tokens"
   },
   "runTab": {
-    "inTask": "Run on {{task}}",
-    "totalTime": "Total {{time}}",
-    "runMissing": "This run was not found",
-    "otherRuns_one": "Run of this automation on {{task}} ({{count}})",
-    "otherRuns_other": "Runs of this automation on {{task}} ({{count}})",
-    "tune": "Adjust {{id}}",
-    "summary": "Details",
-    "noRun": "This automation has not run on {{task}} yet.",
-    "stepEvent": "Event",
-    "stepCondition": "Condition",
-    "stepRun": "Run"
+    "runMissing": "This run was not found"
   },
   "help": {
     "label": "Automation help",
@@ -772,14 +775,11 @@
       "list": "Don't notify",
       "listHint": "Urgent results wait in the Automations tab too",
       "history": "Off the list",
-      "historyHint": "Results stay in the run history only",
+      "historyHint": "Results stay in the run results only",
       "always": "Failures and tasks awaiting your review notify you whichever you choose",
       "saved": "Results: {{choice}}. Saved."
     },
-    "unread_one": "{{count}} unread",
-    "unread_other": "{{count}} unread",
-    "unreadMark": "Unread",
-    "empty": "No results yet. When an automation returns a report or requests a task for you to review, it shows here."
+    "unreadMark": "Unread"
   },
   "aiLimit": {
     "title_one": "AI calls from all automations together reached the daily limit ({{count}}).",

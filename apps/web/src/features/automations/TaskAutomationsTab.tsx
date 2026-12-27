@@ -9,8 +9,6 @@ import { PendingRegion, ReadFailure, useDimmed } from "@/components/ui/loadable"
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
 import { Seg } from "@/components/ui/tabs";
-import { formatClock } from "@/domain/time";
-import { CHANGE_HISTORY_DAY_PRESETS, dayFilterBounds } from "@/features/change-history/place";
 import { DETAIL_WIDTH } from "@/features/change-history/widths";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import type { BesideScope } from "@/features/inbox/beside-scope";
@@ -18,22 +16,21 @@ import { openInboxAutomationRun } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { useNow } from "@/state/clock";
-import { ResultFilter, TriggerFilter } from "./AutomationFilters";
-import { AutomationLine, RunLine } from "./BesideRows";
-import { useAutomationNames, useAutomationsBeside, useRunsBeside } from "./data";
-import { describeAutomation, matchesAutomation, matchesResult } from "./filters";
+import { TriggerFilter } from "./AutomationFilters";
+import { AutomationLine } from "./BesideRows";
+import { useAutomationNames, useAutomationsBeside, useResultsBeside } from "./data";
+import { describeAutomation, matchesAutomation } from "./filters";
 import { openAutomations } from "./open";
 import type { AutomationsPlace } from "./place";
-import { RunDays } from "./RunDays";
+import type { ResultFilter } from "./results";
+import { ResultFilters, RunResults } from "./RunResults";
 
-type Period = typeof CHANGE_HISTORY_DAY_PRESETS[number];
 /** What the tab shows and how each of its two lists is narrowed: the same beside every task, and found so on coming back from one opened. */
-type Place = Pick<AutomationsPlace, "trigger" | "result"> & { list: "automations" | "runs"; state?: "on" | "off"; period?: Period };
-const usePlace = create<Place>(() => ({ list: "automations" }));
+type Place = Pick<AutomationsPlace, "trigger"> & { list: "automations" | "runs"; state?: "on" | "off"; result: ResultFilter };
+const usePlace = create<Place>(() => ({ list: "automations", result: "all" }));
 const show = (patch: Partial<Place>) => usePlace.setState(patch);
 
-/** The automations as a tab beside a task: the list of them, and the history of their runs. */
+/** The automations as a tab beside a task: the list of them, and what their runs came to. */
 export function TaskAutomationsTab({ task }: { task: string }) {
   const { t } = useTranslation("automations");
   const { list } = usePlace();
@@ -96,24 +93,13 @@ function Automations({ task, area }: ListProps) {
 }
 
 function Runs({ task, area }: ListProps) {
-  const { t } = useTranslation(["automations", "changes"]);
-  const { result, period } = usePlace(), now = useNow();
-  const { data, scope, waiting, error, refetch } = useRunsBeside(task), runs = data?.runs, at = { scope, waiting, area }, names = useAutomationNames();
-  if (!runs) return <ListArea {...at}><Unread error={error} retry={() => void refetch()} /></ListArea>;
-  const inPeriod = (each: Period | undefined) => {
-    const { from = -Infinity, to = Infinity } = dayFilterBounds(each, now);
-    return runs.filter(run => Date.parse(run.at) >= from && Date.parse(run.at) < to);
-  };
-  const within = inPeriod(period), shown = within.filter(run => matchesResult(run, result));
-  if (!runs.length) return <ListArea {...at}><Message tone="empty" size="region" title={t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")} /></ListArea>;
-  return <ListArea {...at}>
-    <div className={FILTERS}>
-      <ResultFilter current={result} runs={within} onChange={value => show({ result: value })} />
-      <FilterMenu name="period" label={t("filter.stage.period")} current={period ?? ""} active={!!period} onChange={value => show({ period: value || undefined })}
-        choices={[{ value: "", name: t("filter.all") }, ...CHANGE_HISTORY_DAY_PRESETS.map(value => ({ value, name: t(`changes:filters.dayPreset.${value}`) }))]} />
-    </div>
-    {shown.length ? <RunDays runs={shown} directory row={run =>
-      <RunLine runs={[run]} time={formatClock(run.at)} name={names.get(run.automationId) ?? run.automationId} onOpen={() => openInboxAutomationRun(task, run.automationId, run.number)} />} />
-      : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show({ result: undefined, period: undefined }) }} />}
+  const { t } = useTranslation("automations");
+  const { result } = usePlace(), names = useAutomationNames();
+  const read = useResultsBeside(task, result), { scope, waiting } = read;
+  return <ListArea scope={scope} waiting={waiting} area={area}>
+    <div className={FILTERS}><ResultFilters value={result} onChange={value => show({ result: value })} /></div>
+    <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, each.run.number)}
+      empty={result === "all" ? <Message tone="empty" size="region" title={t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")} />
+        : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show({ result: "all" }) }} />} />
   </ListArea>;
 }

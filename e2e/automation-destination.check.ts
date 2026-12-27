@@ -25,6 +25,8 @@ test("a draft's destination can be saved or cancelled above the phone's composer
   const { automation: { id } } = await saved.json();
   await page.goto(`${runtime.origin}/?face=automations&automation=${id}&agent=1`);
 
+  // With no run yet, the results lead to the settings, where turning on waits for the destination.
+  await page.locator("[data-automation-turn-on]").click();
   const band = page.locator('[data-automation-band="before-on"]');
   const enable = band.locator("[data-automation-band-act]");
   await expect(enable).toBeDisabled();

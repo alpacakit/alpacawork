@@ -1,17 +1,17 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { automation, listOf, run, seedAllRuns, seedAutomations, version } from "./automation-fixture";
+import { automation, listOf, result, run, seedAllRuns, seedResults, seedAutomations, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
+import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { AutomationsCardBody } from "../src/features/automations/AutomationsCard";
-import { groupRuns } from "../src/features/automations/BesideRows";
 import { TaskAutomationsTab } from "../src/features/automations/TaskAutomationsTab";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); });
+afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); chooseBesideScope("automations", undefined); });
 
 const on = (event: "task" | "schedule") => {
   const base = version();
@@ -34,6 +34,8 @@ test("the tab lists every automation in view and their runs, or this task's alon
     seedAllRuns(data, read, all);
     seedAllRuns(data, `${read}&taskTree=T1`, own);
   }
+  seedResults(data, { taskTree: "T1" }, own.map(one => result(one)));
+  seedResults(data, {}, all.map(one => result(one)));
   render(<TestWorkspace data={data}><TaskAutomationsTab task="T1" /></TestWorkspace>);
   const listed = (attribute: string) => [...document.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
   const filters = () => listed("data-filter");
@@ -50,29 +52,19 @@ test("the tab lists every automation in view and their runs, or this task's alon
   // A2 runs by the clock and never ran here.
   expect(listed("data-automation-row")).toEqual(["A3", "A1", "A4"]);
 
-  press("Run history");
-  expect(filters()).toEqual(["result", "period"]);
+  press("Results");
+  expect(filters()).toEqual([]);
   expect(listed("data-automation-run")).toEqual(["A1:9", "A4:2"]);
-  press("All");
+  fireEvent.click(within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: "All" }));
   expect(listed("data-automation-run")).toEqual(["A2:1", "A1:9", "A4:2"]);
-});
-
-test("runs of one automation that end the same one after another stand as one", () => {
-  const failed = (number: number, automationId = "A1") => run(number, { automationId, state: "failed", reasonText: "503" });
-  const groups = groupRuns([failed(5), failed(4), failed(3, "A2"), failed(2), run(1, { automationId: "A1" })], each => each.reasonText ?? "");
-  expect(groups.map(({ runs }) => runs.map(({ automationId, number }) => `${automationId}:${number}`))).toEqual([["A1:5", "A1:4"], ["A2:3"], ["A1:2"], ["A1:1"]]);
-});
-
-test("a row of several runs stays the same row as another joins, also when the oldest leave what is read", () => {
-  const ok = (number: number, automationId = "A1") => run(number, { automationId }), first = (runs: ReturnType<typeof ok>[]) => groupRuns(runs, () => "")[0]!.key;
-  expect(first([ok(4), ok(3), ok(1, "A2")])).toBe(first([ok(3), ok(1, "A2")]));
-  expect(first([ok(4), ok(3)])).toBe(first([ok(3), ok(2)]));
 });
 
 test("the card lists three things that happened, each with every time it did", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf(["A1", "A2", "A3", "A4"].map(id => automation({ id, name: id }))));
-  seedAllRuns(data, "latest=50", [...[5, 4, 3, 2].map(number => run(number, { automationId: "A1" })), run(1, { automationId: "A2" }), run(1, { automationId: "A3" }), run(1, { automationId: "A4" })]);
+  seedAllRuns(data, "latest=50", [run(5, { automationId: "A1" }), run(1, { automationId: "A2" }), run(1, { automationId: "A3" }), run(1, { automationId: "A4" })]);
+  const four = [5, 4, 3, 2].map(number => run(number, { automationId: "A1" }));
+  seedResults(data, {}, [result(four[0]!, { runs: four.map(one => [one.number, one.at]), count: 4 }), ...["A2", "A3", "A4"].map(id => result(run(1, { automationId: id })))]);
   render(<TestWorkspace data={data}><AutomationsCardBody task="T1" /></TestWorkspace>);
   const rows = [...document.querySelectorAll("[data-automation-run]")];
   expect(rows.map(row => row.getAttribute("data-automation-run"))).toEqual(["A1:5", "A2:1", "A3:1"]);

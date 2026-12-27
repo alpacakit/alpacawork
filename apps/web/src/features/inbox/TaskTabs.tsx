@@ -54,7 +54,7 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { openAutomationInFace } from "@/features/automations/open";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
-import { LazyAutomationWindow, taskAutomationsSurface } from "@/features/automations/lazy";
+import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
 import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
@@ -155,6 +155,10 @@ export function useTabPresentation(
       case "app-automations":
         name = t("inbox.view.automations");
         icon = "automation";
+        break;
+      case "app-automation-calendar":
+        name = t("automations:calendar.title");
+        icon = "calendar";
         break;
       case "changes":
       case "app-changes":
@@ -515,6 +519,11 @@ const TabBody = memo(function TabBody({
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} /></DeskTabReading>;
   }
 
+  if (activeTab.kind === "app-automation-calendar") {
+    const { Surface } = taskCalendarSurface;
+    return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}><Surface task={task} /></DeskTabReading>;
+  }
+
   if (activeTab.kind === "app-changes") {
     const { Surface } = taskChangesSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}>
@@ -547,7 +556,7 @@ const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, des
 function AutomationTabBar({ task, automation, run }: { task: string; automation: string; run?: number }) {
   const { t } = useTranslation("automations");
   return <PaneBar className="pane-side"><DetailBar back={t("taskTab.back")} onBack={() => backToList(task, "app-automations")}>
-    <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, run === undefined ? "about" : "log", run)} />
+    <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, run === undefined ? undefined : { pane: "log", run })} />
   </DetailBar></PaneBar>;
 }
 

@@ -28,23 +28,38 @@ export function toggleAutomationGroup(group: AutomationGroup, open: boolean) {
   } else closedGroups.set(closed.filter(each => each !== group));
 }
 
-export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
+/** Rows in their groups, each open or folded as the person left it. */
+function useGrouped(rows: readonly AutomationFacts[]) {
+  const closed = useDeviceValue(closedGroups);
+  const revealed = useRevealedGroups();
+  return useMemo(() => {
+    const by: Record<AutomationGroup, AutomationFacts[]> = { attention: [], on: [], rest: [] };
+    for (const item of rows) by[groupOf(item.automation)].push(item);
+    return (Object.keys(by) as AutomationGroup[]).filter(group => by[group].length).map(group =>
+      ({ group, rows: by[group], open: !closed.includes(group) || revealed.has(group) }));
+  }, [rows, closed, revealed]);
+}
+
+function useFacts() {
   const { t } = useTranslation("automations");
+  const { automations, failed, retry } = useAutomationsInView();
+  return { automations, failed, retry, facts: useMemo(() => (automations ?? []).map(automation => describeAutomation(t, automation)), [automations, t]) };
+}
+
+/** Every automation in view, in the same groups wherever they are listed. */
+export function useAutomationGroups() {
+  const { facts, ...read } = useFacts();
+  return { ...read, groups: useGrouped(facts) };
+}
+
+export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
   const activePlace = useViewStore(state => state.automations);
   const query = useViewStore(state => state.query.trim().toLowerCase());
   const place = explicitPlace ?? activePlace ?? automationsHome;
   const search = explicitPlace || activePlace ? query : "";
-  const { automations, failed, retry } = useAutomationsInView();
-  const closed = useDeviceValue(closedGroups);
-  const revealed = useRevealedGroups();
-  const facts = useMemo(() => (automations ?? []).map(automation => describeAutomation(t, automation)), [automations, t]);
+  const { automations, failed, retry, facts } = useFacts();
   const shown = useMemo(() => facts.filter(item => matchesAutomation(item, place, search)), [facts, place, search]);
-  const groups = useMemo(() => {
-    const by: Record<AutomationGroup, AutomationFacts[]> = { attention: [], on: [], rest: [] };
-    for (const item of shown) by[groupOf(item.automation)].push(item);
-    return (Object.keys(by) as AutomationGroup[]).filter(group => by[group].length).map(group =>
-      ({ group, rows: by[group], open: !closed.includes(group) || revealed.has(group) }));
-  }, [shown, closed, revealed]);
+  const groups = useGrouped(shown);
   const navigation = useMemo(() => ({
     ids: groups.flatMap(({ open, rows }) => open ? rows.map(item => item.automation.id) : []),
     open: openAutomation,

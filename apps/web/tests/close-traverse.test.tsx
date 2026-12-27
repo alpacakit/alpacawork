@@ -103,7 +103,7 @@ test("an automation opened over the home stands in the reader's window: × goes 
 test("a task opened from an automation's window takes its place, and Back shows the automation again", async () => {
   sessionHistory(); fakeNavigation();
   mount(); await wait(5);
-  act(() => openAutomation("A16", "log")); await wait(5);
+  act(() => openAutomation("A16", { pane: "log" })); await wait(5);
   await open("T2");
   expect([useViewStore.getState().automation, useViewStore.getState().selected, useViewStore.getState().reader.open]).toEqual([null, "T2", true]);
   await back();
@@ -196,7 +196,7 @@ test("an automation a notice opens stands over the face shown: the browser's Bac
   try {
     mount(); await wait(5);
     act(() => worker.dispatchEvent(new MessageEvent("message", { data: { type: "open-task", search: "?face=automations&automation=A16" } }))); await wait(5);
-    expect(useViewStore.getState().automation).toEqual({ id: "A16", pane: "about" });
+    expect(useViewStore.getState().automation).toEqual({ id: "A16", pane: "log" });
     await back();
     expect(useViewStore.getState().automation).toBeNull();
   } finally {

@@ -9,7 +9,7 @@ import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
-import { automationsHome, automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
+import { automationsHome, automationsMoved, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, sameView } from "@/features/automations/place";
 import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { changeHistoryHome, changeHistoryMoved, changeHistoryValues, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
@@ -182,9 +182,9 @@ type ViewState = {
   /** The automation open in the reader's window (`Navigation.automation`). */
   automation: OpenAutomation | null;
   /** Opens an automation in the reader's window over the face shown (a task open there gives way to it). */
-  openAutomation: (id: string, pane?: AutomationPane) => void;
-  /** Shows another pane of the automation open. */
-  setAutomationPane: (pane: AutomationPane) => void;
+  openAutomation: (id: string, view?: AutomationView) => void;
+  /** Shows another part of the automation open. */
+  setAutomationView: (view: AutomationView) => void;
   /** Shows the automations at a place (closing a task open over another place, ending a search); null goes back to the list of tasks. */
   showAutomations: (place: AutomationsPlace | null) => void;
   /** The analysis face and what is open on it (`Navigation.analysis`). */
@@ -477,10 +477,10 @@ export const useViewStore = create<ViewState>((set, get) => ({
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
-  openAutomation: faceIntent((id, pane = "about") => {
-    set((state) => ({ automation: { id, pane }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
+  openAutomation: faceIntent((id, view = automationResults) => {
+    set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
   }),
-  setAutomationPane: intent((pane) => set((state) => state.automation ? { automation: { ...state.automation, pane } } : {}), true),
+  setAutomationView: intent((view) => set((state) => state.automation ? { automation: { id: state.automation.id, ...view } } : {}), true),
   analysis: null,
   changes: null,
   // A task opens over whatever face is shown (openTask leaves the face as it is). Moving the face or what is open on it
@@ -529,7 +529,7 @@ function faceMoved(before: Navigation, after: Navigation): boolean {
 
 function automationWindowMoved(before: Navigation, after: Navigation): boolean {
   if (!after.automation) return !!before.automation;
-  return before.automation?.id !== after.automation.id || before.automation.pane !== after.automation.pane;
+  return before.automation?.id !== after.automation.id || !sameView(before.automation, after.automation);
 }
 
 function readerWindowMoved(before: Navigation, after: Navigation): boolean {

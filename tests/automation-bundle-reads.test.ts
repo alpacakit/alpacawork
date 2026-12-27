@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema,
+  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema, automationRunResultsViewSchema,
   automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
 import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
+import { bundleCalendar } from '@alpacawork/backend/test-dist/automations/bundle-calendar.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
+import { recentMarks } from '@alpacawork/backend/test-dist/automations/bundle-run-results.js';
+import { bundleRunScope } from '@alpacawork/backend/test-dist/automations/bundle-run-scope.js';
 import {
   appendBundleSignal, bundleAutomationView, bundleLimit, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -221,9 +224,9 @@ test('shared automation reads show only execution evidence from the caller’s p
   const window = { start: at, end: new Date(end.getTime() + 120_000).toISOString() };
   const entries = (context: typeof person | typeof scoped) => automationCalendarSchema.parse(
     bundleCommands['automation/calendar'].run(root, window, context)).entries.filter(entry => entry.automationId === scheduledId);
-  assert.ok(entries(person).some(entry => entry.state === 'done'));
+  assert.ok(entries(person).some(entry => entry.outcome === 'quiet'));
   assert.ok(entries(scoped).length > 0);
-  assert.ok(entries(scoped).every(entry => entry.state === 'scheduled'));
+  assert.ok(entries(scoped).every(entry => entry.outcome === 'scheduled'));
 });
 
 test('weekly counts use local days and count runs independently of trials and folded signals', async t => {
@@ -645,4 +648,54 @@ test('a task created from a follow-up on a result is news of the automation and 
     caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: followed.id, placementId: placement.id } as const) };
   assert.deepEqual(results().at(-1), [asked, [own, { id: elsewhere.id, title: 'Tell the other project', state: 'todo' }]]);
   assert.deepEqual(results(scoped).at(-1), [asked, [own]]);
+});
+
+test('a day of many runs is a row for each thing they came to, and what came of a run is never folded into the rest', async t => {
+  const { root, project, write } = await fixture(t);
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'schedule', where: { cron: '*/10 * * * *' } }, timezone: 'UTC', limits: { perDay: 200 } };
+    /** Watch a synthetic service. */
+    export function run() {}
+  ` }]);
+  const automation = await write(db => {
+    const draft = createBundleAutomation(db, project, 'Watch', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2026-01-07T00:00:00Z'));
+    const run = (at: string, end: Parameters<typeof settleBundleRun>[5], mode: 'live' | 'trial' = 'live') => {
+      const { number } = enqueueBundleRun(db, root, a, a.latest, { kind: 'schedule', ref: at + mode, at, manual: false, scheduledAt: at }, mode, when(at));
+      settleBundleRun(db, root, a, number, when(at), end);
+      return number;
+    };
+    const day = (date: string, hours: number) => {
+      for (let hour = 0; hour < hours; hour++) run(`${date}T${String(hour).padStart(2, '0')}:00:00.000Z`, { state: 'done', summary: `All ${hour} checks passed` });
+    };
+    day('2026-01-07', 10);
+    day('2026-01-08', 10);
+    run('2026-01-08T10:00:00.000Z', { state: 'done', summary: 'Stopped for 3 minutes', report: 'What happened' });
+    run('2026-01-08T10:10:00.000Z', { state: 'done', summary: 'Stopped for 5 minutes', report: 'What happened' });
+    run('2026-01-08T10:20:00.000Z', { state: 'failed', failedPhase: 'run', reason: 'No answer', error: { code: null, message: 'No answer', file: null, line: null } });
+    run('2026-01-08T10:30:00.000Z', { state: 'done', summary: 'All 1 checks passed' });
+    run('2026-01-08T10:40:00.000Z', { state: 'failed', failedPhase: 'run', reason: 'No answer', error: { code: null, message: 'No answer', file: null, line: null } });
+    for (const minute of ['50', '51', '52']) run(`2026-01-08T10:${minute}:00.000Z`, { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' });
+    run('2026-01-08T10:55:00.000Z', { state: 'done', summary: 'All 2 checks passed' }, 'trial');
+    return a;
+  });
+  const context = { actor: human, caller: () => human };
+  const read = (input: { show?: 'all' | 'result' | 'failed'; days?: number; until?: string } = {}) => automationRunResultsViewSchema.parse(
+    bundleCommands['automation/run/results'].run(root, { automation: automation.id, timezone: 'UTC', ...input }, context));
+  const first = read({ days: 1 });
+  assert.deepEqual(first.days.map(({ day, results }) => [day, results.map(row => [row.outcome, row.run.mode, row.count, row.recoveredAt !== null])]), [['2026-01-08', [
+    ['quiet', 'trial', 1, false], ['skipped', 'live', 3, false], ['failed', 'live', 1, false], ['quiet', 'live', 11, false],
+    ['failed', 'live', 1, true], ['result', 'live', 1, false], ['result', 'live', 1, false]]]]);
+  assert.deepEqual(first.counts, { all: 27, result: 2, failed: 2 });
+  assert.deepEqual(read({ until: first.next! }).days.map(({ day, results }) => [day, results.map(row => row.runs.length)]), [['2026-01-07', [10]]]);
+  assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.results.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
+
+  const calendar = await write(db => bundleCalendar(db, root, { automation, scope: null, timezone: 'UTC', now: when('2026-01-08T11:00:00Z'),
+    start: '2026-01-07T00:00:00Z', end: '2026-01-10T00:00:00Z' }));
+  assert.deepEqual(calendar.often.map(row => [row.day, row.count, row.results, row.failed, row.unresolved]),
+    [['2026-01-08', 15, 2, 2, 1], ['2026-01-07', 10, 0, 0, 0], ['2026-01-09', 0, 0, 0, 0]]);
+  assert.deepEqual(calendar.entries.map(entry => [entry.at.slice(11, 16), entry.outcome, entry.recoveredAt !== null]),
+    [['10:00', 'result', false], ['10:10', 'result', false], ['10:20', 'failed', true], ['10:40', 'failed', false]]);
+  const recent = await write(db => recentMarks(db, automation.uuid, 'UTC', when('2026-01-08T11:00:00Z'), bundleRunScope(null)));
+  assert.deepEqual(recent, { by: 'day', marks: ['none', 'none', 'none', 'none', 'none', 'done', 'failed'] });
 });

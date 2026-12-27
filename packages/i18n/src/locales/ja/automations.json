@@ -12,9 +12,7 @@
     "specs": "入出力の仕様",
     "cliDetails": "CLI の呼び出し方法",
     "hookDetails": "受信 URL と呼び出し方法",
-    "madeTasks_other": "作成したタスク（{{count}}件）",
     "ai": "AI",
-    "stats": "これまでの実行",
     "readOn": "続きを読む",
     "specsNote": "プログラムが受け取る値と、返す値です。"
   },
@@ -74,7 +72,7 @@
     "instruction": "依頼内容: {{text}}",
     "intentNothing": "タスク作成や外部送信などの操作はありません",
     "madeByAsk": "依頼内容: 「{{words}}」",
-    "readRuns": "履歴を表示",
+    "readRuns": "失敗した実行を表示",
     "switchVersion": "新しい版に切り替え",
     "tried": "テスト結果",
     "turnOn": "有効にする",
@@ -84,22 +82,21 @@
   },
   "cancel": "キャンセル",
   "calendar": {
-    "day": "日",
-    "empty": "この期間に予定・実績はありません",
-    "failed": "カレンダーを読み込めませんでした",
-    "loading": "カレンダーを読み込み中…",
-    "month": "月",
-    "more_other": "ほか {{count}}件",
-    "next": "次の期間",
-    "period": "表示期間",
-    "previous": "前の期間",
+    "empty": "この日の予定はありません",
+    "failed": "予定表を読み込めませんでした",
+    "next": "次の週",
+    "previous": "前の週",
     "scheduled": "予定",
-    "title": "カレンダー",
+    "title": "予定表",
     "today": "今日",
-    "truncated": "一部の実行を省略しています。表示期間を短くしてください。",
-    "week": "週",
-    "scopeWithInactive": "有効な定期実行 {{active}}件を表示（下書き・無効 {{inactive}}件は含みません）",
-    "scope": "有効な定期実行 {{active}}件を表示"
+    "scope": "表示する自動化",
+    "emptyPast": "この日の実行はありません",
+    "emptyOff": "無効のため、予定はありません",
+    "all": "すべての自動化",
+    "days": "日",
+    "failing": "失敗あり",
+    "often": "1日に何度も動く自動化",
+    "until": "{{time}} まで {{runs}}"
   },
   "code": {
     "compare": "比較",
@@ -190,9 +187,9 @@
     "askedTo": "質問先"
   },
   "group": {
-    "attention": "対応待ち",
+    "attention": "要確認",
     "on": "有効",
-    "rest": "下書き・無効"
+    "rest": "無効"
   },
   "hook": {
     "cli": "この端末からは CLI でも呼び出せます（{{command}}）。",
@@ -237,7 +234,6 @@
     "tabList": "一覧",
     "title": "自動化",
     "views": "表示の切り替え",
-    "viewList": "リスト",
     "noMatches": "条件に合う自動化はありません",
     "clearFilters": "絞り込みを解除",
     "dayTasks_other": "タスク {{count}}",
@@ -249,7 +245,30 @@
     "col": {
       "hook": "受信方式"
     },
-    "runs_other": "{{count}}回"
+    "runs_other": "{{count}}回",
+    "order": {
+      "label": "並び順",
+      "id": "ID順",
+      "working": "作業中を先頭"
+    },
+    "none": "自動化はまだありません",
+    "days_other": "{{count}}日",
+    "in": "{{time}}後",
+    "ago": "{{time}}前",
+    "usually": "平均{{time}}",
+    "recent": {
+      "run_other": "直近{{count}}回の結果。右端が最新",
+      "day_other": "直近{{count}}日の結果。印1つが1日で、右端が今日"
+    },
+    "mark": {
+      "done": "完了",
+      "failed": "失敗",
+      "recovered": "失敗（復旧済み）",
+      "stopped": "停止",
+      "active": "作業中",
+      "none": "実行なし"
+    },
+    "waiting": "{{calls}}件 待機中"
   },
   "listJoin": "、",
   "mark": {
@@ -319,11 +338,11 @@
     "trialTip": "自動化 {{id}}「{{name}}」のテスト実行で作成"
   },
   "pane": {
-    "about": "内容",
+    "about": "設定",
     "code": "コード",
-    "log": "実行履歴",
+    "log": "実行結果",
     "files": "ファイル",
-    "changes": "変更履歴"
+    "changes": "設定履歴"
   },
   "reason": {
     "consecutive_failures": "3回連続で失敗しました。",
@@ -332,14 +351,14 @@
     "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
   },
   "runs": {
-    "title": "実行履歴",
+    "title": "実行結果",
     "arrived": "受信内容",
     "detailFailed": "この実行の詳細を読み込めませんでした",
     "didFor": "実行内容",
     "didNothing": "なし",
     "empty": "まだ実行されていません。",
     "error": "エラー",
-    "failed": "自動化の実行履歴を読み込めませんでした",
+    "failed": "実行結果を読み込めませんでした",
     "folded_other": "（{{count}}回）",
     "input": {
       "failed": "参考データを読み込めませんでした",
@@ -350,7 +369,6 @@
       "show": "参考データを表示"
     },
     "judged": "AI 呼び出し",
-    "noLine": "—",
     "output": "出力の末尾",
     "pending_other": "外部呼び出し{{count}}件を待機中です。実行可能になり次第、まとめて1回実行されます。",
     "reason": {
@@ -397,7 +415,6 @@
       "version_changed": "版が更新されました"
     },
     "rejected": "条件不一致（{{reason}}）",
-    "report": "報告",
     "seconds": "{{seconds}}秒",
     "state": {
       "failed": "失敗",
@@ -407,18 +424,29 @@
     },
     "stop": "停止",
     "waitingForPrevious": "前回の実行の完了を待機中です",
-    "emptyFiltered": "この条件に合う履歴はありません",
+    "emptyFiltered": "条件に合う結果はありません",
     "dayFailed_other": "失敗 {{count}}",
-    "dayWaiting_other": "待機中 {{count}}",
-    "dayTrial_other": "テスト {{count}}",
-    "daySkipped_other": "スキップ {{count}}",
-    "dayDone_other": "完了 {{count}}",
-    "dayRunning_other": "実行中 {{count}}",
-    "dayStopped_other": "停止 {{count}}",
-    "filterCount_other": "{{label}} {{count}}",
-    "details": "実行の詳細",
-    "oldGone": "古い記録は順に消えます。累計の実行には、消えた分も含みます。",
-    "latestOnly_other": "新しい{{count}}件まで表示できます。"
+    "firstRun": "最初の実行は {{time}}",
+    "nextRun": "次の実行は {{time}}",
+    "openSettings": "設定を見る",
+    "usually": "いつもは{{time}}",
+    "recovered": "{{time}} に復旧",
+    "recoveredNote": "{{time}} の実行で復旧しています。対応は不要です。",
+    "times": "実行した時刻",
+    "newer": "新しい実行",
+    "older": "古い実行",
+    "tasks": "作成したタスク",
+    "record": "実行の記録",
+    "range": "{{from}} 〜 {{to}}",
+    "hour": "{{hour}}時",
+    "trialRun": "テスト実行",
+    "manual": "手動",
+    "took": "時間と使用量",
+    "printed": "プログラムの出力",
+    "received_other": "{{count}}件を受信",
+    "fewer": "少なく表示",
+    "moreOfDay_other": "ほか {{count}}件",
+    "earlier": "さらに前を表示"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -620,8 +648,7 @@
       "condition": "条件",
       "action": "実行",
       "result": "結果",
-      "state": "状態",
-      "period": "期間"
+      "state": "状態"
     },
     "trigger": {
       "schedule": "定期実行",
@@ -650,7 +677,6 @@
     "anyState": "すべて",
     "by": "依頼元",
     "whose": "実行者",
-    "scheduleView": "定期実行の表示",
     "actor": {
       "user": "あなた",
       "coordinator": "コーディネーター",
@@ -679,17 +705,11 @@
       "report": "過去7日に報告やタスクへの記録あり"
     },
     "result": {
-      "ran": "スキップ以外",
       "failed": "失敗",
       "all": "すべて",
-      "tasks": "タスク作成あり"
+      "result": "成果あり"
     },
-    "resultHint": {
-      "ran": "完了・失敗・停止・実行中",
-      "all": "スキップを含む"
-    },
-    "count_other": "{{count}}件",
-    "runCount_other": "{{count}}回"
+    "count_other": "{{count}}件"
   },
   "search": {
     "inputLabel": "自動化を名前・ID・条件で検索",
@@ -701,21 +721,11 @@
     "duration": "総実行時間",
     "tokens": "総トークン数",
     "underSecond": "1秒未満",
-    "none": "まだ実行されていません",
-    "lastRun": "最後の実行",
-    "weekFailed": "過去7日の失敗"
+    "total": "累計",
+    "tokenCount": "{{tokens}} トークン"
   },
   "runTab": {
-    "inTask": "{{task}} での実行",
-    "totalTime": "合計 {{time}}",
-    "runMissing": "この実行が見つかりません",
-    "otherRuns_other": "{{task}} でのこの自動化の実行（{{count}}件）",
-    "tune": "{{id}} を調整",
-    "summary": "内容",
-    "noRun": "{{task}} ではまだ実行されていません。",
-    "stepEvent": "イベント",
-    "stepCondition": "条件判定",
-    "stepRun": "実行"
+    "runMissing": "この実行が見つかりません"
   },
   "help": {
     "label": "自動化のヘルプ",
@@ -736,13 +746,11 @@
       "list": "通知しない",
       "listHint": "急ぎの結果も「自動化」タブに出すだけにします",
       "history": "一覧に出さない",
-      "historyHint": "実行履歴だけに残します",
+      "historyHint": "実行結果だけに残します",
       "always": "失敗と、確認待ちになったタスクは、どれを選んでも通知します",
       "saved": "結果の知らせ方を「{{choice}}」にしました"
     },
-    "unread_other": "未読 {{count}}回",
-    "unreadMark": "未読あり",
-    "empty": "結果はまだありません。自動化が報告を返すか、確認の必要なタスクを頼むと、ここに並びます。"
+    "unreadMark": "未読あり"
   },
   "aiLimit": {
     "title_other": "AI の呼び出しが、すべての自動化の合計で1日の上限（{{count}}回）に達しました。",

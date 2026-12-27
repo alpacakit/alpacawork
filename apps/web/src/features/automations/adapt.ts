@@ -1,7 +1,8 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
+import type { automationProgramListResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationResultRow, AutomationRunSummary,
   AutomationTrialPreview, AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
+import type { Result } from "./results";
 import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, Run, RunDetail, RunEvent, Version } from "./shape";
 
 /**
@@ -125,6 +126,8 @@ export function toRunSummary(automationId: string, run: AutomationRunSummary): R
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
 
+export const toResult = ({ run, ...row }: AutomationResultRow): Result => ({ ...row, run: toRunSummary(row.automationId, run) });
+
 /** The status a destination answered with on the last send or read that did not go through (none when none answered). */
 function answeredStatus(operations: readonly { name: string; outcome: string; result: unknown }[]): number | null {
   const failed = operations.filter(operation => (operation.name === "destinations.send" || operation.name === "destinations.get") && operation.outcome === "failed").at(-1);
@@ -170,8 +173,8 @@ function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): L
     next: nextAt ? [nextAt] : [], attention: attentionOf(attention, item.lastRun) };
 }
 
-/** Use the returned detail immediately when a person changes the automation in its window. */
-export function listRowFromAutomation(automation: Automation): ListedAutomation {
+/** Use the returned detail immediately when a person changes the automation in its window; how its last runs went is only on the row. */
+export function listRowFromAutomation(automation: Automation, { recent }: Pick<ListedAutomation, "recent">): ListedAutomation {
   const { latest, live, lastEnabled: _, editApproval: _approval, editStatus: _status, folderProjects: _projects, lastRun, week, day, ...item } = automation;
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
@@ -181,7 +184,7 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
   return { ...item, latest: version(latest), live: live && version(live), lastRun: lastRun ? {
     number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt,
     tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus,
-  } : null, week: { operations: week.operations }, day };
+  } : null, week: { operations: week.operations }, day, recent };
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {

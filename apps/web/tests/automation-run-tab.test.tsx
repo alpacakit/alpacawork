@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationRunAddress, viewerTarget } from "../src/domain/viewer-target";
-import { automation, listOf, run, seedAutomations, version } from "./automation-fixture";
+import { automation, listOf, result, run, seedAutomations, seedResults, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
@@ -44,7 +44,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
     tasks: [{ id: "T2", title: "Register the guidance", state: "waiting" }],
   });
   const second = run(43, { automationId: "A1", at: "2026-12-13T01:10:00.000Z", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "boom" });
-  queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion], [second, first]);
+  seedResults(data, { automation: "A1" }, [second, first].map(one => result(one)), "A1");
   const operations: Operation[] = [
     { name: "agent.run", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
       usage: { model: "haiku(low)", costUsd: 0.0038 }, at: "2026-12-13T00:52:01.000Z" },
@@ -55,81 +55,37 @@ function seedRun(data: ReturnType<typeof screenData>) {
     ...first, runStartedAt: "2026-12-13T00:52:04.000Z", operations, report: "Continues T2", output: { stdout: "done", stderr: "" },
     event: { ...first.event, at: first.at, title: "T1 instruction", fields: [["task", "T1"], ["action", "sent"], ["by", "user"]], description: "Please register the reusable check." },
   };
-  queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, first.version], detail);
+  queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, `${data.info.automationsVersion} ${madeTasksKey(data.tasks, "A1")}`], detail);
   queryClient.setQueryData(["automation", data.info.root, "A1", data.info.automationsVersion, madeTasksKey(data.tasks, "A1")], one);
 }
 
-test("the run tab shows the task's run in three steps", async () => {
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  seedRun(data);
-  const view = render(
-    <TestWorkspace data={data}>
-      <AutomationRunStage taskId="T1" automationId="A1" runNumber={42} />
-    </TestWorkspace>,
-  );
-  await waitFor(() => expect(view.container.querySelector('[data-run-step="event"]')).toBeTruthy());
-  expect(view.container.querySelector('[data-run-step="event"]')?.textContent).toContain("Please register the reusable check.");
-  expect(view.container.querySelector('[data-run-step="condition"]')?.textContent).toContain("reusable guidance found");
-  expect(view.container.querySelector('[data-run-step="condition"]')?.textContent).toContain("haiku(low)");
-  expect(view.container.querySelector('[data-run-step="run"]')?.textContent).toContain("Register the guidance");
-  expect(view.container.querySelector('[data-run-task="T2"]')).toBeTruthy();
-  expect(view.container.querySelectorAll("[data-run-other]")).toHaveLength(2);
-  expect(view.container.querySelector('[data-run-other="42"]')?.getAttribute("aria-current")).toBe("true");
-});
+const runTab = (data: ReturnType<typeof screenData>, task: string) =>
+  render(<TestWorkspace data={data}><AutomationRunStage taskId={task} automationId="A1" runNumber={42} /></TestWorkspace>);
 
-test("the run tab leads to the automation it is a run of", () => {
+test("the run tab says what the run left, what started it and why it went on, and leads to its automation", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
-  render(<TestWorkspace data={data}><AutomationRunStage taskId="T1" automationId="A1" runNumber={42} /></TestWorkspace>);
-  fireEvent.click(document.querySelector("[data-run-open-automation]")!);
+  runTab(data, "T1");
+  const page = document.querySelector('[data-run-page="42"]')!;
+  for (const said of ["Register the guidance", "Please register the reusable check.", "reusable guidance found", "haiku(low)"]) expect(page.textContent).toContain(said);
+  expect(page.querySelector('[data-run-task="T2"]')).toBeTruthy();
+  fireEvent.click(page.querySelector("[data-run-automation]")!);
   expect(useViewStore.getState().view).toBe("automation:A1");
 });
 
-test("a task named in the run's report opens when pressed", async () => {
+test("a task named in the run's report opens when pressed", () => {
   pointerCanHover();
   const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
   seedRun(data);
-  const view = render(
-    <TestWorkspace data={data}>
-      <AutomationRunStage taskId="T1" automationId="A1" runNumber={42} />
-    </TestWorkspace>,
-  );
-  await waitFor(() => expect(view.container.querySelector("[data-run-report-toggle]")).toBeTruthy());
-  fireEvent.click(view.container.querySelector("[data-run-report-toggle]")!);
-  fireEvent.click(view.container.querySelector('[data-run-report] [data-task-reference="T2"]')!);
+  runTab(data, "T1");
+  fireEvent.click(document.querySelector('[data-run-report-body] [data-task-reference="T2"]')!);
   expect(useViewStore.getState()).toMatchObject({ selected: "T2" });
-});
-
-test("an explicit runNumber outside the task's triggered runs (such as madeBy) still loads its detail", async () => {
-  const data = screenData(tree({ tasks: [dto({ id: "T2" })] }));
-  const one = automation({ id: "A1", name: "Register reusable guidance", project: null, latest: taskEventVersion(), live: taskEventVersion() });
-  seedAutomations(data, listOf([one]));
-  queryClient.setQueryData(["automation-task-runs", data.info.root, "T2", data.info.automationsVersion], []);
-  const creatingRun = run(42, {
-    automationId: "A1", at: "2026-12-13T00:52:00.000Z", state: "done", summary: "Created T2",
-    condition: { run: true, reason: "matched" },
-    tasks: [{ id: "T2", title: "Created task", state: "waiting" }],
-  });
-  const detail: RunDetail = {
-    ...creatingRun, operations: [], report: null, output: null,
-    event: { ...creatingRun.event, at: creatingRun.at, title: "Origin event", fields: [["task", "T1"]] },
-  };
-  queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, data.info.automationsVersion], detail);
-  const view = render(
-    <TestWorkspace data={data}>
-      <AutomationRunStage taskId="T2" automationId="A1" runNumber={42} />
-    </TestWorkspace>,
-  );
-  await waitFor(() => expect(view.container.querySelector('[data-run-step="event"]')).toBeTruthy());
-  expect(view.container.querySelector('[data-run-task="T2"]')).toBeTruthy();
-  expect(view.container.querySelector("[data-run-sub]")?.textContent).toContain("T1");
-  expect(view.container.querySelector("[data-run-sub]")?.textContent).not.toContain("T2");
 });
 
 test("on wide screens in the automations or analysis face, openInboxAutomationRun opens the automation window", () => {
   act(() => openAutomations());
   act(() => openInboxAutomationRun("T2", "A7", 1));
-  expect(useViewStore.getState().automation).toEqual({ id: "A7", pane: "log" });
+  expect(useViewStore.getState().automation).toEqual({ id: "A7", pane: "log", run: 1 });
   expect(useViewStore.getState().view).toBeNull();
 });
 

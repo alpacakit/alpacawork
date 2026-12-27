@@ -15,7 +15,7 @@ import { overviewLayout } from "../src/features/inbox/overview-layout";
 import { openInboxCheck, openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
-import { automation, listOf, run as automationRun, seedAllRuns, seedAutomations } from "./automation-fixture";
+import { automation, listOf, result, run as automationRun, seedAllRuns, seedAutomations, seedResults } from "./automation-fixture";
 import { baselines, dto, indexOf, noFigures, run, screenData, seedHistory, seedViews, tree } from "./fixtures";
 
 let familyTreeRenders = 0;
@@ -107,6 +107,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
     listOf([automation({ id: "auto-1", name: "Nightly sync" })]),
   );
   seedAllRuns(dataForSeed, "latest=50", [automationRun(1, { automationId: "auto-1", state: "done" })]);
+  seedResults(dataForSeed, {}, [result(automationRun(1, { automationId: "auto-1", state: "done" }))]);
 
   useViewStore.setState((state) => ({
     selected: "T1",

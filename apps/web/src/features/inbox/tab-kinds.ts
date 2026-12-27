@@ -1,7 +1,7 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
-import { automationRunAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { automationCalendarAddress, automationRunAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 import { followsTask } from "./beside-scope";
 
@@ -35,6 +35,7 @@ type TabFields = {
   /** The app's change history and automations beside a task. `seq`: the change opened in the list's place. */
   "app-changes": { seq?: number };
   "app-automations": object;
+  "app-automation-calendar": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
   "app-group": { group: number; seq?: number };
   /** The change history as something pressed asks for it (a day, an item): one tab, which moves to what is asked next. */
@@ -190,6 +191,13 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       target?.kind === "automations" && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-automations" } : null,
     address: (task) => itemAddress(automationsAddress(task)),
+  },
+  "app-automation-calendar": {
+    scope: "task",
+    fromView: (task, _, target, destination) =>
+      target?.kind === "automation-calendar" && target.task === task && (destination === "desk" || destination === "phone")
+        ? { kind: "app-automation-calendar" } : null,
+    address: (task) => itemAddress(automationCalendarAddress(task)),
   },
   "app-group": {
     scope: "task",
