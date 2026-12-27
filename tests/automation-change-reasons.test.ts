@@ -316,6 +316,6 @@ test('screen automation changes follow the message, including badge mismatches b
   assert.deepEqual(changes.map(change => change.name),
     ['Signal', 'Signal', 'Signal', ...Array(5).fill('Updated signal')]);
   assert.deepEqual(changes.filter(change => change.schedule).map(change => [change.kind, change.schedule]), [['edited', schedule]]);
-  assert.ok(changes.every(change => change.request === undefined));
+  assert.doesNotMatch(JSON.stringify(turn.result!.automations), /Private implementation/);
   assert.ok(changes.every(change => change.automationId === automation && change.deleted && change.badgeMatch === 'mismatch'));
 });
