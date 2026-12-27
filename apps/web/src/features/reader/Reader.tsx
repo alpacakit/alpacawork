@@ -42,7 +42,7 @@ import { useOpeningWait } from "@/data/read-scheduler";
 import { turnResources } from "@/data/turns";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
-import { useReaderHeaderAway } from "./reader-header-away";
+import { openingHeaderRoom, useReaderHeaderAway } from "./reader-header-away";
 import { subscribeScroll } from "@/lib/scroll-hub";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import { useStickyHeads } from "./sticky-heads";
@@ -279,6 +279,7 @@ function ReaderSurface({
   }, []);
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
+  const [openingRoom] = useState(() => sheet ? openingHeaderRoom() : undefined);
   const inlinePlace = inline?.place ?? null;
   const historyShown = !inlinePlace;
   const handlesUrlView = inline?.handlesUrlView ?? false;
@@ -342,7 +343,7 @@ function ReaderSurface({
       </div>}
     </div>
     {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col" style={openingRoom}>
       <div ref={scroller} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">
