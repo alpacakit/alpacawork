@@ -5,6 +5,7 @@ import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { openAutomationBeside, openChangesBeside, openReaderFile, openViewBeside } from "@/features/inbox/state";
+import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { rememberNavigation } from "@/state/resume";
@@ -54,6 +55,8 @@ test.each([
   ["a check's history beside a task", task, "T1", () => openChangesBeside({ kind: "check", target: "K12" }), "change-list"],
   ["a file an automation keeps, over the automations", over("automations"), "automations", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["a file an automation keeps, beside a task", task, "T1", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
+  ["code a kept file names, over the automations", over("automations"), "automations", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
+  ["code a kept file names, beside a task", task, "T1", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
   ["an automation the coordinator saved, beside a task", task, "T1", () => openAutomationBeside("A1"), "automation:A1"],
 ] as const)("%s opens in a tab beside what is read, which stays", (_, address, desk, open, tab) => {
   stand(address, desk);

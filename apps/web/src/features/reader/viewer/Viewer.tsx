@@ -30,6 +30,7 @@ import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { openReaderFile } from "../../inbox/state";
+import { ofProject } from "../../inbox/tab-kinds";
 import { usePageFlag } from "../../inbox/inbox-page";
 import { diffDocument, useDiffNaming, OFFSCREEN_DIFF_BODY, type DiffNaming } from "../diff/DiffPages";
 import { DiffFileHeading } from "../diff/DiffParts";
@@ -79,10 +80,10 @@ export type ViewerDocument =
   /** A text the viewer cannot cut into pages (a diff too large, or no patch): shown whole. */
   | { kind: "whole"; content: ReactNode };
 
-/** Open a Task file or a file in one of its code locations at the reader's current place. */
+/** Open a file of a Task or project, or one in its code locations, at the reader's current place. */
 export function openView(owner: string, path: string) {
   const state = useViewStore.getState();
-  if (!isNarrow() && state.analysis) openReaderFile(owner, path);
+  if (ofProject(owner) || (!isNarrow() && state.analysis)) openReaderFile(owner, path);
   else state.setView(viewerAddress(owner, path));
 }
 

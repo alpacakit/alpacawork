@@ -46,7 +46,7 @@ function FolderSheet({ project, root, shelves }: { project: string; root: string
   // A folder whose last file is gone gives way to the whole.
   const sheet = useShelfSheet(shelves, pathExists(picked, shelves.folder.map(file => file.name)) ? picked : root, root);
   return <div className="flex flex-col gap-2">
-    {sheet.top.length > 0 && <FolderFilter shelves={shelves} sheet={sheet} root={root} all={t("files.all")} onChange={setPicked} />}
+    {sheet.top.length > 0 && <FolderFilter shelves={shelves} sheet={sheet} all={t("files.all")} onChange={setPicked} />}
     <DocumentList owner={project} files={sheet.inView} under={sheet.activeFolder} />
   </div>;
 }

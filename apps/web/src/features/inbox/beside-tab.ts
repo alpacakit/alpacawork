@@ -5,6 +5,8 @@ export type BesideTab = Extract<InboxTab, { kind: "automation" | "deliverable" |
   | (ProjectTab & { owner: string });
 type ProjectTab = Extract<InboxTab, { kind: "check-catalog" | "file" }>;
 
+const projectTab = (tab: TabRef) => (tab.kind === "check-catalog" || tab.kind === "file") && ofProject(tab.owner);
+
 /** The tab an address opens beside a face's own content (`Navigation.beside`); null for a task's own content. */
 export function besideTab(address: string | null | undefined): BesideTab | null {
   // Only what belongs to no task reads the same whichever task it is addressed for.
@@ -15,7 +17,7 @@ export function besideTab(address: string | null | undefined): BesideTab | null 
 
 /** The address of a tab that stands beside a face's own content; null for any other tab. */
 export function besideAddress(tab: TabRef): string | null {
-  if ("owner" in tab && tab.owner && !((tab.kind === "check-catalog" || tab.kind === "file") && ofProject(tab.owner))) return null;
+  if ("owner" in tab && tab.owner && !projectTab(tab)) return null;
   const { view } = tabAddress("beside", tab);
   return besideTab(view) && view;
 }
