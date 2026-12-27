@@ -5,20 +5,13 @@ import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 import { validTimeZone } from './personal-settings.js';
 
-export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'policy', 'model-rule', 'skill', 'file', 'git']);
-export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
-
-const sequence = z.number().int().positive();
+import { changeHistoryKindSchema, changeReferenceSchema, sequence, type ChangeHistoryKind } from './change-reference.js';
+export { changeHistoryKindSchema, historyTargetSchema, type ChangeHistoryKind } from './change-reference.js';
 
 /** The rows that follow files as they change: the same row is rewritten through the day. */
 export const FILE_CHANGE_KINDS = ['skill', 'file'] as const satisfies readonly ChangeHistoryKind[];
 /** How long after its last change a row still counts as being changed. */
 export const CHANGING_MS = 5 * 60_000;
-
-export const historyTargetSchema = z.object({
-  kind: changeHistoryKindSchema,
-  id: z.string().min(1),
-});
 
 /** What a read is about: one item's changes, or those made for a set of tasks. */
 const historyScopeShape = {
@@ -104,12 +97,9 @@ export const historyMakerSchema = z.object(historyMakerShape);
 export type HistoryMaker = z.infer<typeof historyMakerSchema>;
 
 export const historyEntrySchema = z.object({
-  seq: sequence,
+  ...changeReferenceSchema.shape,
   at: z.number().int(),
-  target: historyTargetSchema,
-  project: z.string().nullable(),
   title: z.string(),
-  action: z.enum(['created', 'updated', 'removed', 'restored', 'activated', 'deactivated', 'referenced', 'committed', 'merged', 'uncommitted']),
   /** Who made it; for a row that follows files, who changed them last. */
   ...historyMakerShape,
   /** For a row that follows files: all who changed them that day, each once, by when they first did. Empty for others. */

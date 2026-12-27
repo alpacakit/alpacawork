@@ -46,7 +46,7 @@ async function record(page: any) {
         Element.prototype.animate = function (...args) {
             if (this.matches('[data-ring-piece]'))
                 (window as any).optimisticRings++;
-            if (this.matches('[data-flying-card]'))
+            if (this.matches('[data-stamp]'))
                 (window as any).optimisticFlights++;
             return animate.apply(this, args);
         };
@@ -90,8 +90,8 @@ for (const [width, reduced] of [[412, false]] as const)
                     await page.waitForTimeout(650);
                     expect((await conversation(page, runtime)).turns).toHaveLength(0);
                     expect(post).toBe(true);
-                    // Submission reaches POST without waiting for Task reads; the copy finishes before POST answers.
-                    await expect(page.locator('[data-flying-card]')).toHaveCount(0);
+                    // Submission reaches POST without waiting for Task reads; the stamp has gone before POST answers.
+                    await expect(page.locator('[data-stamp]')).toHaveCount(0);
                     expect(await page.evaluate(() => (window as any).optimisticFlights)).toBeGreaterThan(0);
                     await expect(reader(page).locator('[data-answered-count]')).toHaveText('送信 1');
                     expect(await rings(page)).toBe(reduced ? 0 : 1);

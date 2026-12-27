@@ -820,13 +820,15 @@ export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "fi
 type WriteOptions = { errorToast?: false };
 
 /**
- * The AI tab reads this PC's config.yaml (its limits and agents) afresh each time it opens, with the cached copy
+ * Settings reads this PC's config.yaml afresh on first use, with the cached copy
  * available while it reads. A save answers the file it wrote. A project's
  * name and values are its Task's: read with `useTaskDetail`, saved with a Task update.
  */
-export function useServerSettings(fresh = false) {
+export function useServerSettings(fresh = false, enabled = true) {
   const root = useFrameSelector((data) => data?.info.root ?? "");
-  return useQuery({ ...resources.serverSettings(root), enabled: !!root, refetchOnMount: fresh ? "always" : false });
+  // A fresh read may first be enabled after mount, when refetchOnMount alone would reuse the cached copy.
+  return useQuery({ ...resources.serverSettings(root), enabled: enabled && !!root, refetchOnMount: fresh,
+    ...(fresh && { staleTime: 0 }) });
 }
 export function useAgentStatus() {
   const root = useFrameSelector((data) => data?.info.root ?? "");

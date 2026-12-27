@@ -175,8 +175,8 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'deliverable.write', action: { name: 'deliverable.write' }, task: held, allow: ['own', 'worker', ...proxies] },
   { act: 'checklist.manage', action: { name: 'checklist.manage' }, task: child(), allow: ['own'] },
   { act: 'checklist.result', action: { name: 'checklist.result' }, task: child(), allow: ['own', 'worker'] },
-  { act: 'check.register', action: { name: 'check.register' }, task: project, allow: ['own', 'parent', 'sibling', ...proxies] },
-  ...(['check.manage', 'model.rules.write', 'policy.set', 'change-exclusions.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
+  { act: 'check.promote', action: { name: 'check.promote' }, task: project, allow: ['own', 'parent', 'sibling', ...proxies] },
+  ...(['check.global', 'model.rules.write', 'policy.set', 'change-exclusions.set'] as const).map(act => ({ act, action: { name: act }, task: null, allow: proxies })),
   { act: 'host.measurements', action: { name: 'host.measurements' }, task: null, allow: everyone },
   ...(['snippet.list', 'snippet.add'] as const)
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone.filter(who => who !== 'heldParent') })),
@@ -185,7 +185,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     .map(act => ({ act, action: { name: act }, task: null, allow: everyone })),
   ...(['automation.destination.list', 'automation.input'] as const)
     .map(act => ({ act, action: { name: act }, task: project, allow: everyone.filter(who => who !== 'foreign') })),
-  ...(['automation.signal', 'automation.try', 'automation.new', 'automation.save', 'automation.enable', 'automation.disable',
+  ...(['check.project', 'automation.signal', 'automation.try', 'automation.new', 'automation.save', 'automation.enable', 'automation.disable',
     'automation.run.now'] as const).map(act => ({ act, action: { name: act }, task: project,
     allow: everyone.filter(who => who !== 'foreign' && who !== 'heldParent') })),
   ...(['automation.rename', 'automation.restore', 'automation.delete', 'automation.hook.new', 'automation.run.stop'] as const)

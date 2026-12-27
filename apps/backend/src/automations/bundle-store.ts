@@ -254,12 +254,35 @@ export function bundleRunnableVersion(db: DatabaseSync, root: string, uuid: stri
   return { digest, config: runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
 }
 type AutomationAcknowledgement = { readonly source: 'auto' };
-function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
-  message?: { id: string; badge: 'match' | 'mismatch' | 'no_badge' }, acknowledgement?: AutomationAcknowledgement) {
-  db.prepare(`INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at)
-    VALUES (?,?,?,?,?,?,?,?,?)`)
+function actorMessage(actor: BundleReviewer) {
+  return actor.kind === 'main' && actor.provider === 'screen' ? actor.message : undefined;
+}
+
+function badgeMatch(db: DatabaseSync, message: string, expected: string | null): AutomationMessageChange['badgeMatch'] {
+  const badge = db.prepare(`SELECT json_extract(record,'$.message.automation') AS badge FROM runs
+    WHERE request_id=? AND attempt=0 AND task_id IS NULL`).get(message)?.badge;
+  return typeof badge !== 'string' ? 'no_badge' : badge === expected ? 'match' : 'mismatch';
+}
+
+type MessageSource = { message?: string; scheduleTimezone?: string };
+
+export function scheduleTimezone(root: string, config: AutomationConfig): string | undefined {
+  return automationTriggers(config.on)[0]?.event === 'schedule' ? runnableConfig(root, config).timezone : undefined;
+}
+
+function recordChange(db: DatabaseSync, automation: BundleAutomation, source: MessageSource & {
+  kind: BundleChange; actor: BundleReviewer; at: string; acknowledgement?: AutomationAcknowledgement;
+}) {
+  const { kind, actor, at, message, acknowledgement } = source;
+  const match = message ? badgeMatch(db, message, kind === 'created' ? null : automation.id) : null;
+  // Hook changes share the latest settings snapshot. Both writes run in the same transaction.
+  const state = message ? db.prepare(`SELECT after_version_id FROM change_history
+    WHERE kind='automation' AND target_id=? ORDER BY seq DESC LIMIT 1`).get(automation.id) : undefined;
+  db.prepare(`INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at,
+      state_version_id,schedule_timezone) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
     .run(automation.uuid, automation.revision, kind,
-      normalizeHistoryActor(actor), automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message?.id ?? null, message?.badge ?? null, at);
+      normalizeHistoryActor(actor), automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message ?? null, match, at,
+      state?.after_version_id ?? null, message ? source.scheduleTimezone ?? null : null);
   touch(db, { kind: 'automation', id: automation.id });
 }
 
@@ -273,11 +296,10 @@ const operationKinds = {
 } as const;
 type SettingsChange = keyof typeof historyActions;
 type RecordedReason = { readonly reasonId: number | null };
-type SettingsChangeSource = {
+type SettingsChangeSource = MessageSource & {
   kind: SettingsChange;
   actor: BundleReviewer;
   at: string;
-  message?: Parameters<typeof recordChange>[5];
   acknowledgement?: AutomationAcknowledgement;
   reason: AutomationChangeReason | RecordedReason;
 };
@@ -293,14 +315,17 @@ function recordBundleReason(db: DatabaseSync, source: SettingsChangeSource, at: 
 
 function recordBundleSettings(db: DatabaseSync, before: BundleAutomation | null, after: BundleAutomation, source: SettingsChangeSource) {
   const at = Date.parse(source.at);
-  recordChange(db, after, source.kind, source.actor, source.at, source.message, source.acknowledgement);
-  return recordAutomationHistory(db, {
+  const historySeq = recordAutomationHistory(db, {
     before, after, at, actor: source.actor, action: historyActions[source.kind], reasonId: () => recordBundleReason(db, source, at),
   });
+  // Stopping an already stopped automation still revokes work, but has no settings change to show.
+  const message = historySeq === null ? undefined : source.message ?? actorMessage(source.actor);
+  recordChange(db, after, { ...source, message });
+  return historySeq;
 }
 
 export function createBundleAutomation(db: DatabaseSync, project: string | null, name: string, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, at: string, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5], builtin: string | null = null) {
+  actor: BundleReviewer, at: string, reason: AutomationChangeReason, source?: MessageSource, builtin: string | null = null) {
   const uuid = randomUUID(), projectUuid = project === null ? null : bundleProject(db, project);
   const row = db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision)
     VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id`)
@@ -309,7 +334,7 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
   const automation = readBundleAutomation(db, String(row.external_id));
   db.prepare('UPDATE automation_previews SET automation_id=? WHERE project_task_id IS ? AND automation_id IS NULL AND digest=?')
     .run(uuid, projectUuid, bundle.digest);
-  recordBundleSettings(db, null, automation, { kind: 'created', actor, at, message, reason });
+  recordBundleSettings(db, null, automation, { kind: 'created', actor, at, ...source, reason });
   return { automation, inserted: true };
 }
 
@@ -318,13 +343,13 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
  * already: that record is what tells the next start that this release has arrived (readBuiltinAutomation).
  */
 export function saveBundleAutomation(db: DatabaseSync, root: string, automation: BundleAutomation, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5],
+  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, source?: MessageSource,
   shipped?: { name: string; change: string | null }) {
   const at = now.toISOString();
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor, shipped?.change);
   const values = { ...automation, name: shipped?.name ?? automation.name, latest: bundle.digest };
   if (!shipped && values.latest === automation.latest) return { automation, inserted };
-  const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message, reason });
+  const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, ...source, reason });
   const updated = values.latest !== automation.latest
     ? bundleMaybeAutoApplyEdit(db, root, saved.automation, now)
     : saved.automation;
@@ -648,6 +673,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
   actor: BundleReviewer, now: Date): BundleAutomation {
   const at = now.toISOString(), values: BundleSettings = { ...automation };
   let acknowledgement: AutomationAcknowledgement | undefined;
+  let timezone: string | undefined;
   switch (command.kind) {
     case 'enabled': {
       const version = bundleVersion(db, automation.uuid, automation.latest);
@@ -663,7 +689,9 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       values.activationRevision = automation.revision + 1;
       values.activationEpoch = automation.activationEpoch ?? values.activationRevision;
       values.disabledReason = null;
-      const { next, after } = startingBundlePosition(bundleEventReader(version.config.on), db, runnableConfig(root, version.config), now);
+      const config = runnableConfig(root, version.config);
+      timezone = scheduleTimezone(root, config);
+      const { next, after } = startingBundlePosition(bundleEventReader(config.on), db, config, now);
       values.nextAt = next;
       values.eventAfter = after;
       break;
@@ -676,17 +704,19 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
     case 'disabled':
       Object.assign(values, stoppedBundleSettings(command.kind === 'disabled' ? command.disabledReason ?? null : null));
       break;
-    case 'restored':
-      bundleVersion(db, automation.uuid, command.digest);
+    case 'restored': {
+      const version = bundleVersion(db, automation.uuid, command.digest);
       if (values.latest === command.digest) return automation;
+      if (actorMessage(actor)) timezone = scheduleTimezone(root, version.config);
       values.latest = command.digest;
       break;
+    }
     case 'renamed':
       if (values.name === command.name) return automation;
       values.name = command.name;
       break;
   }
-  return writeBundleSettings(db, automation, values, { kind: command.kind, actor, at, acknowledgement, reason }).automation;
+  return writeBundleSettings(db, automation, values, { kind: command.kind, actor, at, acknowledgement, reason, scheduleTimezone: timezone }).automation;
 }
 
 /**
@@ -739,22 +769,34 @@ export function bundleHookChange(db: DatabaseSync, automation: BundleAutomation,
   }
   db.prepare('UPDATE automations SET revision=revision+1 WHERE id=?').run(automation.uuid);
   const result = readBundleAutomation(db, automation.id);
-  recordChange(db, result, operation === 'create' ? 'hook_created' : operation === 'rotate' ? 'hook_rotated' : 'hook_deleted', actor, at);
+  recordChange(db, result, { kind: operation === 'create' ? 'hook_created' : operation === 'rotate' ? 'hook_rotated' : 'hook_deleted',
+    actor, at, message: actorMessage(actor) });
   return result;
 }
 
 export const automationLocalDay = (timezone: string, now: Date): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
-export function automationMessageChanges(db: DatabaseSync, messageIds: readonly string[]): Map<string, AutomationMessageChange[]> {
+// A version's sourceRequest is the conversation that supplied it. Any task instructions
+// are produced at run time, so a settings change has no request text to expose.
+export function automationMessageChanges(db: DatabaseSync, messageIdsJson: string): Map<string, AutomationMessageChange[]> {
   const changes = new Map<string, AutomationMessageChange[]>();
-  const rows = db.prepare(`SELECT c.message_id,a.external_id,c.kind,c.revision,c.badge_match,c.at
+  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.revision,c.badge_match,
+      c.schedule_timezone,CASE WHEN c.schedule_timezone IS NOT NULL THEN (
+        SELECT v.config ->> '$.on.where.cron' FROM automation_versions v
+        WHERE v.automation_id=c.automation_id AND v.digest=c.digest
+      ) END AS cron
     FROM automation_changes c JOIN automations a ON a.id=c.automation_id
-    WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(JSON.stringify(messageIds));
+    LEFT JOIN automation_state_versions s ON s.id=c.state_version_id AND s.automation_id=c.automation_id
+    WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(messageIdsJson);
   for (const row of rows) {
     const id = String(row.message_id), list = changes.get(id) ?? [];
-    list.push({ automationId: String(row.external_id), kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
-      revision: Number(row.revision), badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'], at: String(row.at) });
+    list.push({ automationId: String(row.external_id), deleted: Boolean(row.deleted),
+      ...(typeof row.name === 'string' ? { name: redactSecrets(row.name) } : {}),
+      ...(typeof row.cron === 'string' && typeof row.schedule_timezone === 'string'
+        ? { schedule: { cron: row.cron, timezone: row.schedule_timezone } } : {}),
+      kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
+      revision: Number(row.revision), badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
     changes.set(id, list);
   }
   return changes;

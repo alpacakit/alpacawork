@@ -1,10 +1,11 @@
+import { scopedAnswer } from "./scoped-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 /**
  * The server's environment file on the settings screen: where a key has to be written is named by its path, a restart
  * is asked for, and what the file did not do is said by line number, in both languages.
  */
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render as bareRender, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as bareRender, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { adapterCatalog, DEFAULT_LIMITS, type EnvironmentFile } from "@alpacawork/contract";
 import { AgentSettings } from "../src/features/panels/AgentSettings";
@@ -26,13 +27,15 @@ async function openServer(file: EnvironmentFile, language: "en" | "ja") {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) => {
     const answer = (value: unknown) => new Response(JSON.stringify(value));
     if (String(url).includes("/api/environment-file")) return answer(file);
-    if (String(url).includes("/api/commands/config/get")) return answer({ hash: "c".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog() });
+    if (String(url).includes("/api/commands/config/")) return answer({ hash: "c".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog() });
     if (String(url).includes("/api/update/status")) return answer({ kind: "unmanaged" });
-    if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", digest: null });
+    if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(null));
+    if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", id: null, digest: null });
     throw new Error(`Unexpected settings request: ${String(url)}`);
   });
   useDialogStore.getState().open("settings", { tab: "ai" });
   render(<TestWorkspace data={screenData()}><SettingsBody /></TestWorkspace>);
+  act(() => useDialogStore.getState().showSettingsTab("general"));
   await waitFor(() => expect(document.querySelector("[data-environment-file]")).toBeTruthy());
   return { line: document.querySelector<HTMLElement>("[data-environment-file]")!, problems: document.querySelector<HTMLElement>("[data-environment-file-problems]") };
 }

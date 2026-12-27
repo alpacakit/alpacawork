@@ -9,7 +9,8 @@ import { launchArgumentValuesSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { recordedProblemSchema } from './problem.js';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
-import { digestSchema, logIdSchema, runIdSchema, taskIdSchema } from './fields.js';
+import { digestSchema, logIdSchema, projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
+import { changeReferenceSchema } from './change-reference.js';
 import { answerFileSchema } from './coordinator-files.js';
 import { automationBadgeRunSchema, automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
 import { jsonRecord } from './json-value.js';
@@ -139,11 +140,34 @@ export type CoordinatorReadAck = z.infer<typeof coordinatorReadAckSchema>;
 export const coordinatorErrorSchema = z.enum(['interrupted', 'timeout', 'exit', 'output', 'too_large',
   'unreadable', 'conversation_busy', 'config', 'launch', 'attachment', 'attachment_save', 'server', 'internal']);
 export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
+const modelChoice = z.strictObject({
+  agent: aiRowSchema.shape.agent, model: z.string().nullable(), effort: z.string().nullable(),
+});
+const historySummary = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('model'), before: z.array(modelChoice), after: z.array(modelChoice) }),
+  z.strictObject({ kind: z.literal('check'), path: z.string(), pass: z.string() }),
+]);
+const settingSummary = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('general'), fields: z.array(z.strictObject({
+    key: z.enum(['language', 'timezone', 'theme']), before: z.string(), after: z.string(),
+  })).min(1) }),
+  z.strictObject({ kind: z.literal('exclusions'), added: z.number().int().nonnegative(), removed: z.number().int().nonnegative() }),
+]);
+
+/** A committed change without a task or automation receipt. Titles identify check and model rows. A missing destination opens its recorded change. */
+export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape,
+    summary: historySummary.optional(), title: z.string().optional(), gone: z.literal(true).optional() }),
+  z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
+    summary: settingSummary.optional(), area: z.enum(['general', 'ai', 'notifications', 'snippets', 'behavior', 'exclusions']) }),
+]);
+export type CoordinatorChange = z.infer<typeof coordinatorChangeSchema>;
+
 /**
  * What the server did with a message once the turn it opened has ended: the records its writes left on Tasks (those
  * quoting its words), in order, each with the state it led to (null when it kept the state); an answer names the
  * question it closed, a review's OK the Run it approved; a Request or an answer carries what the Task was told. Then the
- * writes it refused, with why. Then the automations it created or edited, each compared with the message's badge.
+ * writes it refused, with why. Then automation changes with their badge match and other committed changes.
  */
 export const coordinatorResultSchema = z.object({
   writes: z.array(z.object({ task: taskIdSchema, record: logIdSchema, kind: taskLogSchema.shape.kind,
@@ -152,6 +176,7 @@ export const coordinatorResultSchema = z.object({
     words: z.string().min(1).optional() }).strict()),
   refused: z.array(recordedProblemSchema.extend({ task: taskIdSchema })),
   automations: z.array(automationMessageChangeSchema),
+  changes: z.array(coordinatorChangeSchema).min(1).optional(),
 }).strict();
 export type CoordinatorResult = z.infer<typeof coordinatorResultSchema>;
 const coordinatorLaunchRowSchema = aiRowSchema.extend({ adapter: z.string().min(1).optional() });

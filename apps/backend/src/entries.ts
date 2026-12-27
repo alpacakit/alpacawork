@@ -1,3 +1,4 @@
+import type { CoordinatorChange } from '@alpacawork/contract/coordinator';
 import { resumeStatus } from './control/auto-resume.js';
 import { policyKey, modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { createPersonSettings, savedLanguage, sdkSettings } from './receiver/person-state.js';
@@ -12,7 +13,7 @@ import { bundleCommands, operateProblem } from './automations/bundle-commands.js
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
-import type { DeliverableOverviewTurn, PersonalSettingsResponse } from '@alpacawork/contract';
+import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
@@ -85,7 +86,7 @@ export interface Context {
   automationLanguage?: () => UiLocale;
   installBuiltins?: () => void;
   /** Every change to the person's settings: saves them, then lets what depends on them follow. */
-  saveSettings?: (choices: Record<string, unknown>, expectedRevision: string | null) => Promise<PersonalSettingsResponse>;
+  saveSettings?: ReturnType<typeof createPersonSettings>['save'];
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
   hookOrigin?: string;
@@ -112,6 +113,8 @@ export interface Context {
   evidenceFiles?: readonly ReturnType<typeof prepareFile>[];
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
+  /** Records a changed setting in this screen message's write transaction. */
+  recordSetting?: (change: Omit<Extract<CoordinatorChange, { kind: 'setting' }>, 'kind'>) => void;
   serve?: (root: string, port: number, options: { publicHost?: string; timing?: boolean; mcp?: boolean }) => Promise<void>;
   /**
    * The request's idempotency key: `config set` keeps its own operation record under it, a comment's record takes it,
@@ -273,6 +276,12 @@ const flag = (name: string, description: string) => defineParameter({
 /** The act of a write on the Task it names, with the words it records. */
 const taskAct = (command: AccessCommand, input: { task: string; quote?: string } & Record<string, unknown>, facts?: CommandFacts): WriteAct =>
   ({ action: commandAction(command, input, facts), task: input.task, quote: input.quote });
+function exclusionsChanged(context: Context, counts: { added: number; removed: number }) {
+  context.recordSetting?.({ area: 'exclusions', project: null,
+    summary: counts.added || counts.removed ? { kind: 'exclusions', ...counts } : undefined });
+  if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
+}
+
 /** The ID a write's records take: the request's idempotency key. */
 function operationId(context: Context): string {
   if (!context.opId) throw new Problem(PROBLEM_CODE.invalidInput, 'This write requires an operation ID', undefined, { reason: { kind: 'write_requires_operation_id' } });
@@ -453,12 +462,11 @@ function readCatalogCommand<T>(root: string, input: { project?: string }, contex
 
 type CatalogCommandName = 'checklist/folder/set' | 'checklist/set' | 'checklist/delete' | 'checklist/promote' | 'checklist/follow' | 'checklist/unfollow';
 type CatalogInput<Name extends CatalogCommandName> = Omit<CommandInput<Name>, 'project' | 'expectedRevision'>;
-/** `registers`: whether the input adds to the project or edits its own checks, which its responsible Run may do; the rest is for a person or the coordinator. */
-function catalogCommand<Name extends CatalogCommandName>(_name: Name, registers: (input: CatalogInput<Name>) => boolean,
+function catalogCommand<Name extends CatalogCommandName>(name: Name,
   change: (input: CatalogInput<Name>) => CatalogWrite): ServerCommand<CommandInput<Name>> {
   return {
-    act: ({ project, expectedRevision: _revision, ...input }, { root, db, caller, cwd }) => ({
-      action: { name: registers(input as CatalogInput<Name>) ? 'check.register' : 'check.manage' },
+    act: ({ project }, { root, db, caller, cwd }) => ({
+      action: { name: name === 'checklist/promote' ? 'check.promote' : 'check.project' },
       task: checkProject(root, db, project, caller, cwd),
     }),
     run: (root, { project, expectedRevision, ...input }, context) => {
@@ -509,17 +517,17 @@ export const checklistCommands = {
       return readControl(root, db => getReferencedCheck(db, caller, input.check));
     return readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check));
   } },
-  'checklist/folder/set': catalogCommand('checklist/folder/set', () => true, input => ({ kind: 'folder', ...input })),
-  'checklist/set': catalogCommand('checklist/set', () => true, ({ check, sourceTasks, source, reason, ...definition }) => {
+  'checklist/folder/set': catalogCommand('checklist/folder/set', input => ({ kind: 'folder', ...input })),
+  'checklist/set': catalogCommand('checklist/set', ({ check, sourceTasks, source, reason, ...definition }) => {
     const sources = sourceTasks === undefined ? {} : { from: sourceTasks };
     return check === undefined ? { kind: 'added', reason, definition: { ...definition as Required<typeof definition>, ...sources as { from: string[] } }, source }
       : { kind: 'changed', reason, check, definition: { ...definition, ...sources } };
   }),
-  'checklist/delete': catalogCommand('checklist/delete', () => false, input => ({ kind: 'deleted', ...input })),
-  'checklist/promote': catalogCommand('checklist/promote', () => true, input => ({ kind: 'promoted', input, reason: input.reason })),
-  'checklist/follow': catalogCommand('checklist/follow', () => true,
+  'checklist/delete': catalogCommand('checklist/delete', input => ({ kind: 'deleted', ...input })),
+  'checklist/promote': catalogCommand('checklist/promote', input => ({ kind: 'promoted', input, reason: input.reason })),
+  'checklist/follow': catalogCommand('checklist/follow',
     ({ check, to, reason, ...method }) => ({ kind: 'followed', reason, ...(check !== undefined && { check }), ...(to !== undefined && { to }), method })),
-  'checklist/unfollow': catalogCommand('checklist/unfollow', () => false, input => ({ kind: 'unfollowed', ...input })),
+  'checklist/unfollow': catalogCommand('checklist/unfollow', input => ({ kind: 'unfollowed', ...input })),
   'task/checklist/get': { run: (root, input, context) => {
     const caller = requireCaller(context);
     const task = reportedTask(input, caller);
@@ -1058,20 +1066,14 @@ export const taskCommands = {
   },
   'change-history/exclusions/set': {
     act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
-    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
-      const saved = setExclusions(db, input);
-      if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
-      return saved;
-    }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) =>
+      setExclusions(db, input, counts => exclusionsChanged(context, counts))),
     limit: DOCUMENT_REQUEST_LIMIT,
   },
   'change-history/exclusions/add': {
     act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
-    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
-      const saved = addExclusion(db, input.rule);
-      if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
-      return saved;
-    }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) =>
+      addExclusion(db, input.rule, counts => exclusionsChanged(context, counts))),
   },
   'policy/list': {
     run: (root, input, context) => readControl(root, db => {

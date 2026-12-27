@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import { fingerMoved, onceShownOrMovedOn } from "@/lib/later";
 import { duration, easing, reducedMotion, settle, settleTime } from "@/lib/motion";
 import { setOff, settleDeparture } from "./departure";
-import { cardCover, carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
+import { carryBehind, OUT_OF_FOCUS, paperOf, putAway, takeNextCard, type NextCard } from "./next-card";
 import { Stamp, stampDrawn, stampPlace } from "./stamp";
 import { cn } from "@/lib/utils";
 import type { Task } from '@/data/types';
@@ -145,9 +145,6 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     const carry = (on: boolean) => aside.toggleAttribute("data-carried", on);
     const draw = (x: number) => {
       drawn = x; aside.style.transform = carried(x);
-      // Taken as it was still coming in, it goes with what is left of its cover.
-      const cover = cardCover(aside);
-      if (cover && !cover.hidden) cover.style.transform = carried(x);
     };
     /** Where a card on its way back is now; it stops there. */
     const catchUp = () => {
@@ -164,7 +161,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       clearTimeout(telling);
       if (pointer !== undefined && area.hasPointerCapture?.(pointer)) area.releasePointerCapture(pointer);
       settling?.animation.cancel(); settling = null;
-      aside.style.removeProperty('transform'); cardCover(aside)?.style.removeProperty('transform');
+      aside.style.removeProperty('transform');
       aside.style.removeProperty('transition');
       carry(false); hide();
     };
@@ -268,8 +265,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
         const current = latest.current.identity === identity ? latest.current[side] : released;
         if (current?.kind !== released.kind) return home();
         // The gesture owns the live transform only while the finger is down. Sending owns its eventual admission;
-        // a copy already made by a synchronous retirement keeps its own geometry independently of this cleanup.
-        // The copy goes on with its stamp as it is now, read from here when it is made.
+        // a departure begun by a synchronous retirement (flyAway) has read the card's place by then, and goes on
+        // independently of this cleanup. It draws the stamp on from how it is now, read from here.
         aside.dataset.carried = armed ? `1 ${performance.now() - armedAt}` : String(way());
         hide();
         let admission: ReaderAdmission = 'rejected';

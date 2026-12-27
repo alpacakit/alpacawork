@@ -9,6 +9,7 @@ import { SettingsDialog } from "./settings-fixture";
 import { UpdateMark, useGearLabel } from "../src/features/update/UpdateView";
 import { APP_VERSION } from "../src/lib/app-version";
 import { notify, useToasts } from "../src/lib/notify";
+import { scopedAnswer } from "./scoped-fixture";
 import { TestWorkspace } from "./fixtures";
 import { desktopBridge, desktopCurrent as installed } from "./desktop-shell-fixture";
 
@@ -23,7 +24,7 @@ beforeEach(() => {
   const responses: Record<string, unknown> = {
     "/api/update/status": { kind: "managed", phase: { kind: "current" }, automatic: true, checkOverdue: false, checkedAt: null, completion: null },
     "/api/commands/config/get": config,
-    "/api/commands/config/inspect": config,
+    "/api/commands/scoped-settings/get": scopedAnswer(null),
     "/api/telemetry/status": { state: "blocked", blockedBy: "fixture", digest: null, id: null },
     "/api/environment-file": { path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] },
     "/api/skills": { place: "/fixture-home/.agents/skills", job: null,
@@ -72,23 +73,24 @@ function Gear() {
   return <button aria-label={useGearLabel()}><UpdateMark /></button>;
 }
 function settings() {
-  useDialogStore.getState().open("settings", { tab: "update" });
+  useDialogStore.getState().open("settings", { tab: "general" });
   return render(<TestWorkspace><Gear /><SettingsDialog /></TestWorkspace>);
 }
 
 test("desktop settings share one update feed, and an early push wins over the pending read", async () => {
   const { updates, initial, emit, unsubscribe } = workspaceBridge();
   const view = settings();
-  const server = await screen.findByRole("region", { name: update("serverTitle") });
-  const app = screen.getByRole("region", { name: update("desktop.title") });
-  expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
   expect(screen.getByText(`Server ${APP_VERSION}`)).toBeTruthy();
-  expect(await within(server).findByRole("switch", { name: update("automaticServer") })).toBeTruthy();
-  expect(screen.getByRole("region", { name: update("page.targets") })).toBeTruthy();
-
   emit({ ...installed, phase: ready });
   await act(async () => initial.resolve(installed));
   expect(screen.getByText(`App ${desktopVersion} · Server ${APP_VERSION}`)).toBeTruthy();
+  act(() => useDialogStore.getState().showSettingsTab("update"));
+  const server = await screen.findByRole("region", { name: update("serverTitle") });
+  const app = screen.getByRole("region", { name: update("desktop.title") });
+  expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
+  expect(await within(server).findByRole("switch", { name: update("automaticServer") })).toBeTruthy();
+  expect(screen.getByRole("region", { name: update("page.targets") })).toBeTruthy();
+
   expect(within(app).getByText(update("desktop.autoIdle"))).toBeTruthy();
   const restart = within(app).getByRole("button", { name: update("desktop.restartNow") });
   const pending = pendingResult<void>();
@@ -116,7 +118,8 @@ test("the desktop card offers Linux download, permanent failure retry and overdu
   settings();
   await act(async () => initial.resolve(installed));
   expect(screen.getByText(`App ${desktopVersion} · Server ${APP_VERSION}`)).toBeTruthy();
-  const app = within(screen.getByRole("region", { name: update("desktop.title") }));
+  act(() => useDialogStore.getState().showSettingsTab("update"));
+  const app = within(await screen.findByRole("region", { name: update("desktop.title") }));
   const linux = { ...installed, supportsAutoInstall: false, phase: { ...ready, manualDownloadUrl: "https://example.invalid/release" } };
   emit(linux);
   expect(app.queryByRole("switch")).toBeNull();
@@ -142,9 +145,10 @@ test("the desktop card offers Linux download, permanent failure retry and overdu
 
 test("a browser or PWA keeps its single server card and version line", async () => {
   settings();
+  expect(screen.getByText(`alpacawork ${APP_VERSION}`, { selector: "[data-version-line]" })).toBeTruthy();
+  act(() => useDialogStore.getState().showSettingsTab("update"));
   expect(await screen.findByRole("switch", { name: update("automatic") })).toBeTruthy();
   expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
-  expect(screen.getByText(`alpacawork ${APP_VERSION}`, { selector: "[data-version-line]" })).toBeTruthy();
   expect(document.querySelector("[data-desktop-update-section]")).toBeNull();
   expect(document.querySelectorAll("[data-update-card]")).toHaveLength(1);
 });

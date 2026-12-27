@@ -4,7 +4,7 @@ import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
-import { CardBehind, CardCover } from './next-card';
+import { CardBehind } from './next-card';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
@@ -209,7 +209,6 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
       <TaskActions task={task} phone={sheet} waitingQuestion={waitingQuestion} />
       </div>
     </aside>
-    <CardCover />
     <PreservedSurface shown={surfaceShown}>
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
     </PreservedSurface>

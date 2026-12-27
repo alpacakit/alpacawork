@@ -547,9 +547,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at) VALUES (?,?,?,?,?,?,?,?,?)",
+    "sql": "INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at, state_version_id,schedule_timezone) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
     "table": "automation_changes",
-    "line": 241,
+    "line": 281,
     "status": "touch"
   },
   {
@@ -679,6 +679,20 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/control/change-groups.ts",
+    "sql": "UPDATE change_groups SET name=?,records=?,paths=?,widget=? WHERE id=?",
+    "table": "change_groups",
+    "line": 39,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/change-groups.ts",
+    "sql": "DELETE FROM change_groups WHERE id=?",
+    "table": "change_groups",
+    "line": 45,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/control/change-history-record.ts",
     "sql": "INSERT INTO change_operations (at,actor,kind) VALUES (?,?,?)",
     "table": "change_operations",
@@ -708,23 +722,30 @@
   },
   {
     "file": "apps/backend/src/control/change-history-record.ts",
-    "sql": "INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor, before_check_seq,after_check_seq,before_version_id,after_version_id,before_policy_version_id,after_policy_version_id,reason_id, before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id, deliverable_version_id,deliverable_part,run_id,git_branch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "sql": "INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor, before_check_seq,after_check_seq,before_version_id,after_version_id,before_policy_version_id,after_policy_version_id,reason_id, before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id, deliverable_version_id,deliverable_part,run_id,git_branch,work_copy) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "change_history",
-    "line": 171,
+    "line": 175,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/change-history-record.ts",
+    "sql": "UPDATE change_history SET run_id=?,git_branch=?,actor=?,task=?,project=? WHERE seq=?",
+    "table": "change_history",
+    "line": 365,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/change-history.ts",
-    "sql": "DELETE FROM change_unread WHERE mark IN (SELECT value FROM json_each(?))",
+    "sql": "INSERT INTO change_unread(mark,seq) SELECT j.value->>'mark',h.seq FROM json_each(?) j JOIN change_history h ON h.seq=j.value->>'seq' WHERE true ON CONFLICT DO NOTHING",
     "table": "change_unread",
-    "line": 222,
+    "line": 245,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/change-history.ts",
-    "sql": "DELETE FROM change_unread WHERE mark IN (SELECT mark FROM {{}} {{}})",
+    "sql": "DELETE FROM change_unread WHERE mark IN ({{}}) RETURNING seq,mark",
     "table": "change_unread",
-    "line": 226,
+    "line": 250,
     "status": "unobserved"
   },
   {
@@ -854,6 +875,202 @@
     "status": "touch"
   },
   {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "UPDATE change_times SET at=max(at,?) WHERE seq=? AND started_at=?",
+    "table": "change_times",
+    "line": 62,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_times(seq,started_at,at,actor,task) VALUES (?,?,?,?,?) ON CONFLICT(seq,started_at) DO UPDATE SET at=max(at,excluded.at),actor=excluded.actor,task=excluded.task",
+    "table": "change_times",
+    "line": 63,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_times WHERE seq=? AND started_at=?",
+    "table": "change_times",
+    "line": 66,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_place_files(path,digest) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest",
+    "table": "change_place_files",
+    "line": 69,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_place_files WHERE path=?",
+    "table": "change_place_files",
+    "line": 70,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_history WHERE seq=?",
+    "table": "change_history",
+    "line": 71,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_files(seq,path,before_digest,after_digest) VALUES (?,?,?,?) ON CONFLICT(seq,path) DO UPDATE SET after_digest=excluded.after_digest",
+    "table": "change_files",
+    "line": 84,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_files WHERE seq=? AND before_digest IS after_digest",
+    "table": "change_files",
+    "line": 93,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "UPDATE change_history SET at=?,action=?,actor=?,task=? WHERE seq=?",
+    "table": "change_history",
+    "line": 100,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_copy_places(copy,place,state) VALUES (?,?,?) ON CONFLICT(copy,place) DO UPDATE SET state=excluded.state",
+    "table": "change_copy_places",
+    "line": 130,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_copy_places WHERE copy=? AND place=?",
+    "table": "change_copy_places",
+    "line": 132,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "UPDATE change_history SET at=max(at,?),actor=?,task=?,project=? WHERE seq=?",
+    "table": "change_history",
+    "line": 142,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_files WHERE seq=?",
+    "table": "change_files",
+    "line": 145,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_files(seq,path) VALUES (?,?)",
+    "table": "change_files",
+    "line": 149,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_times(seq,started_at,at,actor,task) SELECT ?,started_at,at,actor,task FROM change_times WHERE seq=?",
+    "table": "change_times",
+    "line": 160,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "UPDATE change_times SET actor=?,task=? WHERE seq=? AND started_at=?",
+    "table": "change_times",
+    "line": 170,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "UPDATE change_history SET actor=?,task=?,project=? WHERE seq=?",
+    "table": "change_history",
+    "line": 171,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_places WHERE path=?",
+    "table": "change_places",
+    "line": 176,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_place_files WHERE {{}} RETURNING digest",
+    "table": "change_place_files",
+    "line": 177,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_history WHERE action='uncommitted' AND target_id=?",
+    "table": "change_history",
+    "line": 180,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_copy_places WHERE place=?",
+    "table": "change_copy_places",
+    "line": 182,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT OR IGNORE INTO change_contents(digest,body) VALUES (?,?)",
+    "table": "change_contents",
+    "line": 189,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT OR IGNORE INTO change_places(path,since) VALUES (?,?)",
+    "table": "change_places",
+    "line": 193,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_history WHERE work_copy=? AND action='uncommitted'",
+    "table": "change_history",
+    "line": 203,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_copy_places WHERE copy=?",
+    "table": "change_copy_places",
+    "line": 204,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_copies WHERE copy=?",
+    "table": "change_copies",
+    "line": 205,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "INSERT INTO change_copies(copy,log_line) VALUES (?,?) ON CONFLICT(copy) DO UPDATE SET log_line=excluded.log_line",
+    "table": "change_copies",
+    "line": 211,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/file-changes.ts",
+    "sql": "DELETE FROM change_contents WHERE digest=?1 AND NOT EXISTS (SELECT 1 FROM change_place_files WHERE digest=?1) AND NOT EXISTS (SELECT 1 FROM change_files WHERE before_digest=?1) AND NOT EXISTS (SELECT 1 FROM change_files WHERE after_digest=?1)",
+    "table": "change_contents",
+    "line": 216,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "INSERT INTO file_operations(id,op_id,kind,task_uuid,source_path,destination_path, old_digest,new_digest,stage_path,tombstone_path,fingerprint,state,result_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "file_operations",
@@ -893,6 +1110,34 @@
     "sql": "UPDATE file_operations SET state='needs_review' WHERE id=? AND state='prepared'",
     "table": "file_operations",
     "line": 624,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/git-refs.ts",
+    "sql": "INSERT INTO git_refs(ref,remote,merge_sha,repo,patch_id) VALUES (?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET remote=excluded.remote,merge_sha=coalesce(merge_sha,excluded.merge_sha), repo=coalesce(excluded.repo,repo),patch_id=coalesce(excluded.patch_id,patch_id)",
+    "table": "git_refs",
+    "line": 23,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/git-refs.ts",
+    "sql": "INSERT OR IGNORE INTO git_ref_files(ref,path) VALUES (?,?)",
+    "table": "git_ref_files",
+    "line": 27,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/git-refs.ts",
+    "sql": "DELETE FROM change_history WHERE action='committed' AND target_id=?{{}}",
+    "table": "change_history",
+    "line": 40,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/git-refs.ts",
+    "sql": "INSERT INTO git_refs(ref,replaced_by) VALUES (?,?) ON CONFLICT(ref) DO UPDATE SET replaced_by=excluded.replaced_by",
+    "table": "git_refs",
+    "line": 41,
     "status": "unobserved"
   },
   {
@@ -1160,6 +1405,20 @@
     "table": "task_sequence",
     "line": 6,
     "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/coordinator/changes.ts",
+    "sql": "INSERT INTO coordinator_changes(request_id,history_seq) VALUES (?,?)",
+    "table": "coordinator_changes",
+    "line": 10,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/coordinator/changes.ts",
+    "sql": "INSERT INTO coordinator_changes(request_id,area,project,summary) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+    "table": "coordinator_changes",
+    "line": 16,
+    "status": "touch"
   },
   {
     "file": "apps/backend/src/coordinator/conversation.ts",

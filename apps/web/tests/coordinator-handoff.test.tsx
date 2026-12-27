@@ -47,3 +47,40 @@ test("a Task told nothing is said to be created or changed, never sent a request
   const read = handoffs([turn("wrote", { writes: [write("T1", "created"), write("T1", "responsible_changed"), write("T2", "retitled")], refused: [], automations: [] })], NONE);
   expect(read.get("wrote")).toEqual({ slips: [{ task: "T1", handed: true, did: "created" }, { task: "T2", handed: true, did: "changed" }] });
 });
+
+test("changes alone fill the reply, keeping each joined message's automation warning and one link per setting", () => {
+  const setting = { kind: "setting", area: "notifications", project: null } as const;
+  const head = turn("head", { writes: [], refused: [], automations: [], changes: [setting] });
+  const joined = { ...turn("joined", { writes: [], refused: [], automations: [
+    { automationId: "A3", name: "Signal", deleted: false, kind: "disabled", revision: 4, badgeMatch: "mismatch" },
+  ], changes: [setting, { ...setting, project: "P2" }] }, "joined"), automation: "A2" };
+  const read = handoffs([head, joined], new Map([["head", [joined]]]));
+  expect(read.get("head")?.slips).toEqual([
+    { handed: true, changes: [setting] },
+    { handed: true, changes: [{ kind: "automation", id: "A3", name: "Signal", deleted: false, revision: 4, action: "disabled", mismatch: "A2" }] },
+    { handed: true, changes: [{ ...setting, project: "P2" }] },
+  ]);
+});
+
+test("a joined stop between two activations keeps the final activation on the same slip", () => {
+  const event = (revision: number, kind: "enabled" | "disabled") =>
+    ({ automationId: "A1", name: "Digest", deleted: false, kind, revision, badgeMatch: "match" } as const);
+  const head = turn("head", { writes: [], refused: [], automations: [event(1, "enabled"), event(3, "enabled")] });
+  const joined = turn("joined", { writes: [], refused: [], automations: [event(2, "disabled")] }, "joined");
+  const slips = handoffs([head, joined], new Map([["head", [joined]]])).get("head")!.slips;
+  expect(slips).toHaveLength(1);
+  expect(slips[0]).toMatchObject({ changes: [{ action: "enabled" }, { action: "disabled" }, { action: "enabled" }] });
+});
+
+test("joined edits retain each recorded summary in revision order beside a single link", () => {
+  const edit = { automationId: "A1", name: "Digest", deleted: false, kind: "edited", badgeMatch: "match" } as const;
+  const setting = (added: number) => ({ kind: "setting", area: "exclusions", project: null,
+    summary: { kind: "exclusions", added, removed: 0 } } as const);
+  const schedule = { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" };
+  const head = turn("head", { writes: [], refused: [], automations: [{ ...edit, revision: 2, schedule: { ...schedule, cron: "0 10 * * 1-5" } }], changes: [setting(1)] });
+  const joined = turn("joined", { writes: [], refused: [], automations: [{ ...edit, revision: 1, schedule }], changes: [setting(2)] }, "joined");
+  expect(handoffs([head, joined], new Map([["head", [joined]]])).get("head")?.slips).toMatchObject([
+    { changes: [{ schedule }, { schedule: { ...schedule, cron: "0 10 * * 1-5" } }] },
+    { changes: [setting(1), setting(2)] },
+  ]);
+});

@@ -14,7 +14,7 @@ import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure, type ReaderCard } from "./next-question";
 
 /**
- * Kept once, by the reader: when an operation is admitted here, its copy leaves and the reader moves to the next
+ * Kept once, by the reader: when an operation is admitted here, its card leaves under its stamp and the reader moves to the next
  * question (a step in the browser's history, so Back returns to the answered one and moves nothing again), or, with
  * none left, on the answered card saying so.
  */
@@ -112,7 +112,7 @@ export function useReaderReads() {
  * After the last card has flown, the answered card says every question was answered: a ring cut into one
  * piece per answered task fills piece by piece, a tick draws itself inside and the ring settles with a small overshoot;
  * then how many tasks ended with each kind of answer (each task once, by the answer given to it last; together they
- * are the ring's pieces), and Close, which has the focus so Enter closes. The words stand from the start, so that the stamp lies over them out of focus as over any next card; the ring starts once the stamp has gone and this shows from under its cover, so it is seen. With reduced motion nothing in it moves.
+ * are the ring's pieces), and Close, which has the focus so Enter closes. It rises once the stamp has gone, as any next card does; the ring starts once this can be seen. With reduced motion nothing in it moves.
  */
 /** The completion surface and the region it covers must share this one visibility decision. */
 export function useEmptyDeck(taskId: string | undefined) {

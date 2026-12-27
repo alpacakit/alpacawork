@@ -143,21 +143,35 @@ export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: s
   return result;
 }
 
+type CheckBoundaries = Iterable<{ check: string; throughSeq: number }>;
+type CheckSummary = Pick<CheckFields, 'path' | 'pass'>;
+type FieldsAt<T> = (check: string, throughSeq: number) => T | null;
+
 /**
  * The visible fields of these checks at an event boundary, up to the last one named for each, including changes to a
  * linked global definition. However many are asked for, their events are read once, and those of the global checks they
  * follow once; what was changed after the boundaries is not read.
  */
-export function checkFieldsReader(db: DatabaseSync, versions: Iterable<{ check: string; throughSeq: number }>)
-  : (check: string, throughSeq: number) => CheckFields | null {
+export function checkFieldsReader(db: DatabaseSync, versions: CheckBoundaries): FieldsAt<CheckFields>;
+export function checkFieldsReader(db: DatabaseSync, versions: CheckBoundaries, view: 'summary'): FieldsAt<CheckSummary>;
+export function checkFieldsReader(db: DatabaseSync, versions: CheckBoundaries, view?: 'summary'): FieldsAt<CheckSummary> {
+  // Keep only the fields needed to resolve a summary, including link and method presence on restore.
+  const detail = view === 'summary' ? `CASE WHEN e.kind='restored' THEN json_object(
+    'definition', CASE WHEN e.definition ->> 'definition' IS NOT NULL THEN
+      json_object('path', e.definition ->> '$.definition.path', 'pass', e.definition ->> '$.definition.pass') END,
+    'link', CASE WHEN e.definition ->> 'link' IS NOT NULL THEN json_object('global', e.definition ->> '$.link.global') END,
+    'method', CASE WHEN e.definition ->> 'method' IS NOT NULL THEN json_object('how', e.definition ->> '$.method.how') END)
+    ELSE json_object('path', e.definition ->> 'path', 'pass', e.definition ->> 'pass', 'global', e.definition ->> 'global')
+    END` : 'e.definition';
   const read = db.prepare(`WITH requested AS MATERIALIZED (SELECT value ->> 0 AS entry, value ->> 1 AS boundary FROM json_each(?))
-    SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition,t.external_id,t.title
+    SELECT e.seq,e.project_task_id,e.entry,e.kind,${detail} AS definition,t.external_id,t.title
     FROM requested CROSS JOIN check_catalog_events e INDEXED BY check_catalog_entry ON e.entry=requested.entry AND e.seq<=requested.boundary
     LEFT JOIN tasks t ON t.id=e.project_task_id WHERE e.kind<>'folder' ORDER BY e.seq`);
   const events = new Map<string, { seq: number; scope: Scope; event: CatalogEvent }[]>(), boundaries = new Map<string, number>();
-  const load = (asked: Iterable<{ check: string; throughSeq: number }>) => {
+  const load = (asked: CheckBoundaries) => {
     const further = new Map<string, number>();
     for (const { check, throughSeq } of asked) if (throughSeq > (further.get(check) ?? boundaries.get(check) ?? -1)) further.set(check, throughSeq);
+    if (!further.size) return;
     for (const [check, throughSeq] of further) { events.set(check, []); boundaries.set(check, throughSeq); }
     for (const row of read.all(JSON.stringify([...further]))) events.get(String(row.entry))!.push({
       seq: Number(row.seq),
@@ -182,7 +196,9 @@ export function checkFieldsReader(db: DatabaseSync, versions: Iterable<{ check: 
   return (check, throughSeq) => {
     const state = stateAt(check, throughSeq);
     if (!state) return null;
-    return registeredCheck(state, state.link && stateAt(state.link.global, throughSeq), state.revision) ?? null;
+    const fields = registeredCheck(state, state.link && stateAt(state.link.global, throughSeq), state.revision);
+    if (!fields) return null;
+    return view === 'summary' ? { path: fields.path, pass: fields.pass } : fields;
   };
 }
 

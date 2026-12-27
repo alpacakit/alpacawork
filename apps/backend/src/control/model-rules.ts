@@ -51,15 +51,15 @@ export const modelRootKey = (coordinator = false) => modelOrderKey(null, null, n
 const orderOf = (version: ModelRuleVersion | null): ModelRuleOrder => version ? modelRuleOrderSchema.parse(version.content) : EMPTY_ORDER;
 const rowOf = (version: Pick<ModelRuleVersion, 'content'>): ModelRuleRow => modelRuleRowSchema.parse(version.content);
 /** A work row's name after its parent's, as it is chosen by. `definition` reads the latest version of a row. */
-function rowPath(row: ModelRuleVersion, definition: (work: string) => ModelRuleVersion | null): string {
+function rowPath(row: Pick<ModelRuleVersion, 'content'>, definition: (work: string) => ModelRuleVersion | null): string {
   const { name, parent } = rowOf(row);
   const ancestor = parent ? definition(parent) : null;
   return ancestor ? `${rowOf(ancestor).name}/${name}` : name;
 }
-/** What the change history calls a rule: a row by its own name, an order by its work row, folder and check. */
+/** What the change history calls a rule: a row by its path, an order by its work row, folder and check. */
 export function modelRuleTitle(key: ModelRuleKey, saved: Pick<ModelRuleVersion, 'content'> | null,
   definition: (work: string) => ModelRuleVersion | null): string {
-  if (key.kind === 'row') return rowOf(saved!).name;
+  if (key.kind === 'row') return rowPath(saved!, definition);
   return [key.work ? rowPath(definition(key.work)!, definition) : key.coordinator ? 'Coordinator' : 'Default', key.target?.folder,
     key.target?.kind === 'check' && key.target.check].filter(Boolean).join(' · ');
 }

@@ -542,14 +542,14 @@ test('global checks merge into each project and retain the checklist snapshots a
     });
     return { status: response.status, body: await response.json() };
   };
-  assert.equal((await writeFollow(childCheck.revision, { how: 'self' })).status, 403);
   const childFollow = await writeFollow(childCheck.revision, { howText: 'Run the module suite', command: 'run-module-suite' });
   assert.equal(childFollow.status, 200, JSON.stringify(childFollow.body));
   assert.equal((await get(child, childFollow.body.entry)).check.command, 'run-module-suite');
-  assert.equal((await writeFollow(childFollow.body.revision, { command: 'run-a-different-suite' })).status, 403);
+  assert.equal((await writeFollow(childFollow.body.revision, { how: 'self' })).status, 200);
+  assert.equal((await get(child, childFollow.body.entry)).check.how, 'self');
   await rejected(['checklist', 'set', first.entry, '--text', 'Change the original', '--reason', 'Try editing followed check', ...args(own, after.check.catalogRevision)],
     /checklist follow/u);
-  const detached = await cli(['checklist', 'unfollow', first.entry, '--reason', 'Detach from global check', ...args(own, after.check.catalogRevision)]);
+  const detached = await cli(['checklist', 'unfollow', first.entry, '--reason', 'Detach from global check', ...args(own, after.check.catalogRevision)], env);
   assert.equal((await get(own, first.entry)).check.text, 'Verify response compatibility');
   await cli(['checklist', 'follow', first.entry, '--to', global, '--how-text', 'Run the response suite',
     '--reason', 'Follow shared check again', ...args(own, detached.revision)], env);

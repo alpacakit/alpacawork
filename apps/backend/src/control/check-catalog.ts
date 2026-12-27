@@ -309,13 +309,11 @@ function promote(db: DatabaseSync, change: CatalogChange, project: Scope, input:
   return globalId;
 }
 
-function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scope[], check: string, method: Partial<Method>, caller: Caller) {
+function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scope[], check: string, method: Partial<Method>) {
   const project = scopes.at(-1)!;
   const { entries } = catalogState(db, scopes), resolved = catalogView(db, scopes).byId(check);
   if (!resolved?.global) throw new Problem(PROBLEM_CODE.notFound, 'The global check does not exist', { check });
   const global = resolved.global.check, current = [...entries.values()].find(entry => entry.scope === project && entry.link?.global === global);
-  if (caller.kind === 'run' && (current || method.how !== undefined))
-    throw new Problem(PROBLEM_CODE.forbidden, 'Only a person or the coordinator changes how this project verifies a check it follows, or sets its method');
   const merged = { how: method.how ?? resolved.how, command: method.command ?? resolved.command, howText: method.howText ?? resolved.howText };
   if (merged.how !== 'test' && method.command === undefined) delete merged.command;
   validateCheckMethod(merged);
@@ -331,7 +329,8 @@ function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scop
 function remove(db: DatabaseSync, change: CatalogChange, entry: Entry, kind: 'deleted' | 'unfollowed') {
   if (kind === 'unfollowed' && !entry.link)
     throw new Problem(PROBLEM_CODE.invalidInput, 'The check is not following a global check', { check: entry.id });
-  if (entry.link)
+  // Deletion clears the link and definition together. A separate detach would expose the dormant local definition.
+  if (kind === 'unfollowed' && entry.link)
     change.append(entry.scope, { kind: 'unfollowed', detail: { global: entry.link.global } }, entry.id);
   if (kind === 'deleted') change.append(entry.scope, { kind, detail: null }, entry.id);
   if (entry.scope.id === null) {
@@ -387,8 +386,8 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
     const target = 'check' in input && input.check !== undefined ? entries.get(input.check) : undefined;
     const scope = input.kind === 'promoted' || (input.kind === 'changed' || input.kind === 'deleted') && target?.scope.id === null
       ? globalScope : project;
-    if (input.kind === 'changed' && scope.id === null && caller.kind === 'run')
-      throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes global checks', { check: input.check });
+    if (scope.id === null && input.kind !== 'promoted')
+      authorize(db, caller, { name: 'check.global' }, { task: null, quote: null });
     const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
     checkRevision(db, scope, expectedRevision);
     const at = now();
@@ -416,14 +415,12 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
           entry = promote(db, change, project, { checks: [input.check], to: input.to,
             fit: [`${input.check}@${source.revision}=${input.method.howText!}`] }, caller);
           if (t) record = { title: t('server:checklistHistory.globalLinked', { entry }), description: entry };
-        } else entry = override(db, change, scopes, (input.to ?? input.check)!, input.method, caller);
+        } else entry = override(db, change, scopes, (input.to ?? input.check)!, input.method);
         break;
       }
       case 'folder': {
         const parent = pathParent(input.path), visible = visibleFolders(scopes, folders);
         assertFolder(visible, parent);
-        if (caller.kind === 'run' && owned.has(input.path))
-          throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes existing folders');
         entry = input.path;
         if (owned.get(input.path)?.when === input.when) break;
         if (parent) saveFolders(change, scope, parent, owned, path => visible.get(path)!.when);

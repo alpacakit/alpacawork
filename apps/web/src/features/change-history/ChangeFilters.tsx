@@ -1,16 +1,14 @@
 import type { ChangeGroup, ChangeHistoryKind } from "@alpacawork/contract";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterMenu, type FilterChoice } from "@/components/ui/filter-menu";
 import { GearButton } from "@/components/ui/gear-button";
 import { useNow } from "@/state/clock";
-import { ChangeGroupSettings } from "./ChangeGroupSettings";
 import { formatDayHeading, groupName, kindLabel } from "./format";
 import type { ChangeHistoryDayGroup } from "./grouping";
 import { CHANGE_HISTORY_KINDS, isOneDay, localDayKey, type ChangeHistoryPlace } from "./place";
 
 /** What of the changes is shown: all of them, one group's, or one kind. A tab that is a group's offers the other groups, where there are any. */
-export function ChangeViewFilter({ place, update, groups, groupsOnly = false, settings: hasSettings }: {
+export function ChangeViewFilter({ place, update, groups, groupsOnly = false, settings }: {
   place: ChangeHistoryPlace;
   update: (patch: Partial<ChangeHistoryPlace>) => void;
   groups: readonly ChangeGroup[];
@@ -19,7 +17,6 @@ export function ChangeViewFilter({ place, update, groups, groupsOnly = false, se
   settings?: boolean;
 }) {
   const { t } = useTranslation("changes");
-  const [settings, setSettings] = useState(false);
   const ofGroups = groups.map((group, index): FilterChoice<string> => ({ value: `group:${group.id}`, name: groupName(t, group), part: index === 0 && !groupsOnly && t("filters.groups") }));
   const choices = groupsOnly ? ofGroups : [{ value: "", name: t("filters.kindAll") }, ...ofGroups,
     ...CHANGE_HISTORY_KINDS.map((kind, index): FilterChoice<string> => ({ value: `kind:${kind}`, name: kindLabel(t, kind), part: index === 0 && t("filters.kinds") }))];
@@ -34,9 +31,7 @@ export function ChangeViewFilter({ place, update, groups, groupsOnly = false, se
           target: undefined, seq: undefined,
         });
       }} />}
-    {hasSettings && <GearButton data-change-group-settings className="flex-none" label={t("group.settings")} onClick={() => setSettings(true)} />}
-    {settings && <ChangeGroupSettings groups={groups} first={place.group}
-      onClose={(made) => { setSettings(false); if (made !== undefined) update({ group: made, seq: undefined }); }} />}
+    {settings && <GearButton data-change-group-settings className="flex-none" label={t("group.settings")} onClick={() => update({ settings: "groups" })} />}
   </>;
 }
 
