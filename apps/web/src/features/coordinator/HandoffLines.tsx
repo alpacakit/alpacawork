@@ -45,7 +45,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "grid grid-cols-[fit-content(65%)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
+    "grid grid-cols-[fit-content(60%)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -142,6 +142,6 @@ function OpenTask({ task, onOpen }: { task: string; onOpen?: () => void }) {
 
 function OpenTarget({ label, name, onOpen, task }: { label: string; name: string; onOpen: () => void; task?: boolean }) {
   return <button type="button" data-handoff-open-task={task} onClick={onOpen} aria-label={name} title={name}
-    className={cn(REACH, task && "whitespace-nowrap", "inline-flex min-h-7 items-center gap-0.5 justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
-    <span className="text-balance">{label}</span><Icon name="right" className="size-3 flex-none" /></button>;
+    className={cn(REACH, task && "whitespace-nowrap", "inline-flex min-h-7 items-center gap-0.5 text-balance justify-self-start text-start rounded-control ps-2 pe-1.5 text-xs hover:bg-hover hover:text-ink active:bg-press text-ink")}>
+    {label}<Icon name="right" className="size-3 flex-none" /></button>;
 }
