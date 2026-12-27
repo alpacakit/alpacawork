@@ -378,8 +378,8 @@ export async function run(event, context) {
     const { body: seq } = control.writeOperation({ opId, operation: 'settings/set', fingerprint: 'fixture' }, db => {
       const entry = writePolicyText(db, 'P1', 'Updated policy', { actor });
       writePolicyText(db, 'P1', 'Updated policy', { actor });
-      recordSettingChange(db, messageId, opId, setting);
-      recordSettingChange(db, messageId, opId, setting);
+      recordSettingChange(db, messageId, setting);
+      recordSettingChange(db, messageId, setting);
       return { status: 200, body: entry };
     });
     const receipts = resultsOf(control.connection, [messageId, archivedMessage]);
@@ -387,6 +387,7 @@ export async function run(event, context) {
       { kind: 'history', seq, target: { kind: 'policy', id: 'P1' }, project: 'P1', action: 'updated' }, setting,
     ]);
     assert.equal(receipts.get(archivedMessage)?.changes, undefined);
+    assert.equal(resultsOf(control.connection, [messageId], []).get(messageId)?.changes, undefined);
   });
   await step('write a record for the message', async () => new ControlTaskCommands(root, { kind: 'main', provider: 'claude',
     conversationId: conversation.id, message: messageId }).update({ id: second.id, title: 'Written for the message',
