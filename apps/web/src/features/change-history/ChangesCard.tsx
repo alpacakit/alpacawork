@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MORE_LINE, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
@@ -11,7 +11,7 @@ import { openInboxChanges } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useChangeHistoryList, useChangeHistorySummary, useReadToEnd, useTaskChangeVersion, WHOSE } from "./data";
 import { historyLines, linesAcrossDays, listedForTask, type HistoryLine } from "./grouping";
-import { LineRow } from "./LineRow";
+import { CARD_LINE, LineRow } from "./LineRow";
 import { openChangeHistory } from "./open";
 import { changeHistoryPlace } from "./place";
 import { CHANGES_TAB, useOpenedBeside } from "./tab-places";
@@ -42,7 +42,7 @@ export function ChangesCardBody({ task }: { task: string }) {
 function CardRows({ task, taskTree, lines }: { task: string; taskTree?: string; lines: readonly HistoryLine[] }) {
   const opened = useOpenedBeside(task, CHANGES_TAB);
   return <ul className="m-0 list-none p-0">{lines.map((line, index) => <li key={line.id} data-motion-key={line.id}>
-    <LineRow line={line} above={lines[index - 1]} dated inTask={taskTree} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
+    <LineRow className={CARD_LINE} line={line} above={lines[index - 1]} dated inTask={taskTree} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
   </li>)}</ul>;
 }
 
@@ -61,8 +61,8 @@ function ReadRows({ task, git = false, from, count, onward = false }: { task: st
   return <>
     <CardRows task={task} taskTree={asked.taskTree} lines={lines.slice(from, from + count)} />
     {onward && (hasNextPage || lines.length > from + count) && <button type="button" data-card-onward onClick={() => openInboxChanges(task, undefined, kind)}
-      className="focus-inset hang flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-control text-left text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
-      {t("card.all")}<Icon name="right" className="size-3 flex-none text-soft" />
+      className={cn("focus-inset flex cursor-pointer items-center justify-between rounded-control text-start", MORE_LINE)}>
+      <span className="on-words">{t("card.all")}</span><Icon name="right" className="size-3 flex-none text-soft" />
     </button>}
   </>;
 }

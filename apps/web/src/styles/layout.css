@@ -117,6 +117,12 @@
   width: var(--lead);
 }
 
+/* What has no mark of its own among rows that have one starts on their words' line, not in the marks' column. A part that
+   is shared with other places reads the line as --words, which only a list with marks sets. */
+@utility on-words {
+  padding-inline-start: var(--words, 0px);
+}
+
 /* A frame says how much room it keeps inside its corner, and hands down the corner of a ground that lies along it
    (`rounded-inner`): the outer corner less that room and the frame's line. It is for such a ground only: a part with a
    corner of its own (a button, a row, a field) keeps it, and so does what stands further in than the corner reaches.

@@ -56,16 +56,23 @@
   [data-overview-card] [data-widget-heading][data-active] {
     background: var(--tint);
   }
-  [data-inbox="columns"] [data-widget-body] {
-    padding-block-start: --spacing(1);
+  /* A card has two lines: the marks' column, and the words' line its name starts on. Only marks stand in the column. */
+  [data-inbox] :is([data-widget-body], [data-widget-gist], button[data-inbox-widget]) {
+    --words: calc(var(--lead) + --spacing(2));
   }
-  /* Rows bring the room under their own words, and their grounds end as far from the card's edge below as beside it.
-     Words without a ground, a failed read's included, bring that room themselves. */
-  [data-inbox="columns"] [data-widget-body] :is([data-card-words], [data-read-failure]) {
-    margin-block-end: --spacing(1);
+  [data-inbox] [data-widget-body] :is([data-card-words], [data-read-failure]) {
+    padding-inline-start: var(--words);
   }
-  [data-inbox="columns"] [data-widget-body] [data-widget-share] {
-    margin-block: --spacing(1);
+  [data-inbox] :is([data-widget-body], [data-widget-gist]) [data-widget-share] {
+    margin-inline-start: var(--words);
+  }
+  /* Rows bring the room over and under their own words. What is no row (words, a failed read, a choice, a bar) brings
+     the same, so one thing stands as far from the next whatever the two are, and every card begins and ends alike. */
+  [data-inbox="columns"] [data-widget-body] :is([data-card-words], [data-read-failure], [data-widget-share]) {
+    margin-block: --spacing(2);
+  }
+  [data-inbox="columns"] [data-widget-body] [data-card-choice] {
+    padding-block-start: --spacing(2);
   }
 
   /* What a folded card's heading says besides: its room opens and closes as the card folds, its words standing only
@@ -284,13 +291,18 @@
     color: var(--soft);
   }
 
+  /* The room a row keeps over and under its words; a line of another list shown in a card keeps the same. */
+  [data-inbox] :is([data-widget-right], [data-app-content]) {
+    --row-room: calc((var(--layout-row-h) - var(--text-base) * var(--text-base--line-height)) / 2);
+  }
+
   /* Extend each side of the wash while keeping the row contents on the caption's line. */
   [data-inbox] :is([data-widget-right], [data-app-content]) [data-inbox-scan-row] {
     box-sizing: border-box;
     width: calc(100% + var(--hang) * 2);
     min-height: var(--layout-row-h);
     margin-inline: calc(var(--hang) * -1);
-    padding: calc((var(--layout-row-h) - calc(var(--text-base) * var(--text-base--line-height))) / 2) var(--hang);
+    padding: var(--row-room) var(--hang);
     color: var(--ink);
   }
 

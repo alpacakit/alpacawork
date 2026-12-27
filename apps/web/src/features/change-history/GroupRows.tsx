@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore, WHOSE } from "./data";
 import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
-import { LineRow } from "./LineRow";
+import { CARD_LINE, LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
 import { groupTabPlace, useOpenedBeside } from "./tab-places";
 
@@ -48,21 +48,22 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line, index) => <li key={line.id} data-motion-key={line.id}>
-      <LineRow line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow className={CARD_LINE} line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} changing={isChanging(line, now)} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
   return <div data-group-day={day} className={cn("@container/changes", dim)}>
-    <div className="flex min-h-7 items-center gap-2 text-xs tabular-nums">
+    <div className="on-words flex min-h-7 items-center gap-2 text-xs tabular-nums">
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
       {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
       {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
-      <span className="-me-2 ms-auto flex flex-none narrow:-me-4">
-        <Button type="button" variant="quiet" size="icon" className="relative size-7 narrow:size-11" data-group-earlier
+      {/* Each arrow stands under a mark of the heading: the later day's under the chevron, the earlier's under the tab's. */}
+      <span className="-me-2 ms-auto flex flex-none pe-px pointer-coarse:-me-3 narrow:-me-5 narrow:pe-0.5">
+        <Button type="button" variant="quiet" size="icon" className="relative h-7 w-5.5 pointer-coarse:w-7.5 narrow:size-11" data-group-earlier
           aria-label={earlier ? t("day.earlierUnread") : t("day.earlier")} title={earlier ? t("day.earlierUnread") : t("day.earlier")} onClick={() => go(back + 1)}>
           <Icon name="left" className="size-3.5" />{earlier && <NewDot aria-hidden="true" className="absolute end-1 top-1 narrow:end-2.5 narrow:top-2.5" />}
         </Button>
-        <Button type="button" variant="quiet" size="icon" className="size-7 narrow:size-11" data-group-later
+        <Button type="button" variant="quiet" size="icon" className="h-7 w-5.5 pointer-coarse:w-7.5 narrow:size-11" data-group-later
           aria-label={t("day.later")} title={t("day.later")} disabled={back === 0} onClick={() => go(back - 1)}>
           <Icon name="right" className="size-3.5" />
         </Button>

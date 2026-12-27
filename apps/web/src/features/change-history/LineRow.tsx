@@ -84,6 +84,9 @@ export function Makers({ line, changing, linked = false, brief = false, listedFo
 const madeBy = (t: TFunction<"changes">, line: HistoryLine, changing: boolean, listedFor: ListedFor) =>
   lineMakers(line, lineEffect(t, line, changing).by, listedFor);
 
+/** In an Overview card a line stands as tall as the card's other rows (ScanRow). */
+export const CARD_LINE = "gap-y-0 py-(--row-room) narrow:py-2";
+
 /**
  * One line of the changes, wherever it is listed: the thing that changed and what became of it, and under it who made it
  * so and when. Where the list is wide the two stand side by side. Read and unread keep one form, told apart by weight and
@@ -124,7 +127,7 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
     )}
     {...props}
   >
-    <span title={kindLabel(t, kind)} className={cn("flex h-lh items-center self-start text-sm", unread ? "text-muted" : "text-soft")}>
+    <span title={kindLabel(t, kind)} className={cn("lead h-lh self-start text-sm", unread ? "text-muted" : "text-soft")}>
       <Icon name={KIND_ICON[kind]} className="size-3.5" />
     </span>
     <span className={cn("flex min-w-0 items-baseline gap-2 text-sm", second && "col-span-2 @2xl/changes:col-span-1")}>

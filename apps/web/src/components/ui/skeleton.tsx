@@ -102,7 +102,7 @@ export function OverviewWidgetFace({ primary }: { primary: boolean }) {
         {primary && <Bar className="ms-auto h-3 w-8" />}
       </div>
       {primary && (
-        <div className="mt-2 space-y-2">
+        <div className="mt-2 space-y-2 ps-6">
           <Bar className="h-5 w-16" />
           <Bar className="h-1 w-full rounded-full" />
         </div>
