@@ -440,7 +440,7 @@ export const MORE_LINE = "hang touch-target-y flex-none gap-1 min-h-8 narrow:min
 export function MoreLine({ label, count, open, fresh, ground, ...button }: { label: string; count?: ReactNode; open: boolean; fresh?: boolean; ground?: boolean }
   & Omit<ComponentProps<"button">, "type" | "aria-expanded" | "className"> & DataAttributes) {
   return <DisclosureRow {...button} data-widget-more open={open} count={count} className={cn(MORE_LINE, ground && "bg-hover/70")}>
-    <span data-unread={fresh || undefined} className={cn("min-w-0 truncate tabular-nums", fresh && readInk(true))}>{label}</span>
+    <span data-unread={fresh || undefined} className={cn("on-words min-w-0 truncate tabular-nums", fresh && readInk(true))}>{label}</span>
   </DisclosureRow>;
 }
 

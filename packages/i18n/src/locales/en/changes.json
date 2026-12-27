@@ -152,7 +152,9 @@
     "filteredTitle": "No matching changes",
     "filteredBody": "Searched titles, IDs, task names and branch names.",
     "task": "No changes are linked to this task.",
-    "taskGroup": "No {{name}} changes are linked to this task."
+    "taskGroup": "No {{name}} changes are linked to this task.",
+    "project": "No changes are linked to this project.",
+    "projectGroup": "No {{name}} changes are linked to this project."
   },
   "detail": {
     "failed": "Could not load change details",
@@ -262,7 +264,7 @@
     "titlePointCount_one": "Undo settings changed after this ({{count}})",
     "titlePointCount_other": "Undo settings changed after this ({{count}})",
     "pointNone": "None of the later setting changes can be undone from here",
-    "pointInTask": "To go back to this point, turn off “{{only}}”",
+    "pointInTask": "To go back to this point, choose a scope other than “{{only}}”",
     "blocked": {
       "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
       "builtin-automation": "A built-in automation cannot be deleted, so this cannot be undone here. If you do not use it, open the automation and turn it off",

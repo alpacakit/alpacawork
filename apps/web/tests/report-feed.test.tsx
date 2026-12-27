@@ -1096,7 +1096,7 @@ const minutesAgo = (minutes: number) => new Date(Date.parse(at) - minutes * 60_0
 test("the working row goes on with the children at work, a grandchild's work on its child's line, folded or not", async () => {
   await inEnglish();
   const followed: string[] = [];
-  // A grandchild started last: its work is its child's, and the child started latest comes first.
+  // A grandchild started last: its work is its child's, and the newest child comes first.
   const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child two" }), dto({ id: "T3", parentId: "T2", title: "Grandchild three" }),
     dto({ id: "T4", parentId: "T1", title: "Child four" })],
   placements: [workingPlacement("P1"), placedOn("P2", "T2"), placedOn("P3", "T3"), placedOn("P4", "T4")], runs: [
@@ -1191,8 +1191,45 @@ test("a step taken after the screen's clock last ticked is still said, and no wo
   expect(document.querySelector("[data-working-note]")).toBeNull();
 });
 
+test("with only a child's Run queued, the card lists that child as queued, on the line it starts on", async () => {
+  await inEnglish();
+  const card = (child: Partial<Parameters<typeof run>[1]>) => screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child two" })],
+    placements: [workingPlacement("P1"), placedOn("P2", "T2")], liveTurnStarts: { T1: { key: "D1", from: at } },
+    runs: [run("R1", { state: "succeeded" }), run("R2", { taskId: "T2", placementId: "P2", endedAt: null, ...child })] }));
+  const draw = (data: ReturnType<typeof card>) => {
+    render(<TestWorkspace data={data}><ReportFeed task={data.tasks.find(task => task.id === "T1")!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+    return document.querySelector<HTMLElement>("[data-working-row]")!;
+  };
+  const queued = draw(card({ state: "queued", startedAt: null }));
+  expect(queued.querySelector("[data-working-person]")).toBeNull();
+  expect(queued.querySelector('[data-child-work="T2"]')?.textContent).toContain("Queued");
+  cleanup();
+  const started = draw(card({ state: "running", startedAt: minutesAgo(1) }));
+  expect(started.querySelector("[data-working-person]")).toBeNull();
+  expect(started.querySelector('[data-child-work="T2"]')?.textContent).not.toContain("Queued");
+});
+
+test("the card lists a child whose work goes on while a member works, and keeps its line between its Runs", async () => {
+  await inEnglish();
+  const card = (runs: ReturnType<typeof run>[], resumes: string[]) => screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child two" })],
+    placements: [workingPlacement("P1"), placedOn("P2", "T2"), { ...workingPlacement("P3"), responsible: false }], resumes, runs }));
+  const draw = (data: ReturnType<typeof card>) => {
+    render(<TestWorkspace data={data}><ReportFeed task={data.tasks.find(task => task.id === "T1")!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+    return document.querySelector<HTMLElement>("[data-working-row]")!;
+  };
+  const member = run("R1", { placementId: "P3", state: "running", startedAt: minutesAgo(1), endedAt: null });
+  const child = (over: Partial<Parameters<typeof run>[1]>) => run("R2", { taskId: "T2", placementId: "P2", endedAt: null, ...over });
+  const waiting = draw(card([member, child({ state: "queued", startedAt: null })], []));
+  expect(waiting.querySelector('[data-working-person="P3"]')).not.toBeNull();
+  expect(waiting.querySelector('[data-child-work="T2"]')?.textContent).toContain("Queued");
+  cleanup();
+  // The child's Run has ended and the next one, which a return will start, is not made yet.
+  const between = draw(card([member, child({ state: "succeeded", startedAt: minutesAgo(2), endedAt: minutesAgo(1) })], ["T2"]));
+  expect(between.querySelector('[data-child-work="T2"]')?.textContent).toContain("Queued");
+});
+
 test("no working row while nothing runs", () => {
-  const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "succeeded" }), run("R2", { state: "queued", startedAt: null, endedAt: null })] }));
+  const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "succeeded" })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelector("[data-working-row]")).toBeNull();
 });
@@ -1830,4 +1867,32 @@ test("a request carrying reference data folds its input command for both externa
 
   expect(quotedRow.querySelector("[data-handed-input]")).toBeNull();
   expect(quotedRow.textContent).toContain("alpacawork automation input --task T1");
+});
+
+test("a History is first drawn as tight as the one measured last, so its rows are not styled again once it has a width", () => {
+  let measured = (_width: number) => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly changed: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (target.hasAttribute("data-report-feed")) measured = width => this.changed([{ target, contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  });
+  const tight = () => document.querySelector("[data-report-feed]")!.hasAttribute("data-feed-tight");
+  const data = screenData(tree({ tasks: [dto()] }));
+  const open = () => render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const wide = open();
+  measured(900);
+  expect(tight()).toBe(false);
+  // Its reader hidden: no width to learn from.
+  measured(0);
+  wide.unmount();
+  const next = open();
+  expect(tight()).toBe(false);
+  measured(400);
+  expect(tight()).toBe(true);
+  next.unmount();
+  open();
+  expect(tight()).toBe(true);
 });

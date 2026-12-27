@@ -37,9 +37,6 @@ export async function rereadWorkspaceIndex(client: QueryClient): Promise<Project
 export const useTasks = () => useWorkspaceSelector((data) => data.tasks);
 const sameLiveTurnStart = (a: LiveTurnStartDTO | null, b: LiveTurnStartDTO | null) =>
   a === b || (a !== null && b !== null && a.key === b.key && a.from === b.from);
-/** The server-derived active turn key and start time for one Task, updated atomically with live Run states. */
-export const useLiveTurnStart = (id: string): LiveTurnStartDTO | null =>
-  useWorkspaceSelector((data) => data.liveTurnStarts[id] ?? null, sameLiveTurnStart);
 /** limits.attachment_mib in bytes: the largest file the screen sends or opens. The server checks again. */
 export const useAttachmentBytes = () => useFrameSelector((data) => data?.info.attachmentBytes ?? attachmentBytes(DEFAULT_LIMITS));
 /**
@@ -547,6 +544,19 @@ function useReaderPeopleOf(id: string | null, steady: boolean): PeopleIndex {
     held.current = { server, view, people }; return people;
   };
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), snapshot);
+}
+
+/**
+ * The server-derived active turn key and start time for one Task: with the reader's people it says whether the Task's
+ * work goes on. Read from the server's facts as those people are, so no render has one of the two ahead of the other.
+ */
+export function useLiveTurnStart(id: string): LiveTurnStartDTO | null {
+  const client = useQueryClient(), held = useRef<LiveTurnStartDTO | null>(null);
+  return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), () => {
+    const next = serverReadFacts(client)?.liveTurnStarts[id] ?? null;
+    if (!sameLiveTurnStart(held.current, next)) held.current = next;
+    return held.current;
+  });
 }
 
 /** A row redraws its unread marker only when that row's read state changes. */

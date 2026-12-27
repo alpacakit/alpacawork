@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CHECK_MARK } from "@/components/ui/check-look";
 import { Icon } from "@/components/ui/icon";
+import { NewDot } from "@/components/ui/new-mark";
 import { workTimeWords } from "@/domain/work-time-words";
 import { isFailing } from "@/features/automations/attention";
 import { useAutomationsBeside } from "@/features/automations/data";
@@ -14,8 +15,7 @@ import { useTaskRunStats } from "@/features/reader/turns/task-facts";
 import { useLiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { formatBadgeCount } from "./badge-count";
 import { cn } from "@/lib/utils";
-import { useViewStore } from "@/state/view-store";
-import { useOnlyThisTask } from "./only-this-task";
+import { useBesideScope } from "./use-beside-scope";
 import { groupOfCard } from "./overview-layout";
 import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";
@@ -48,14 +48,14 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations, latestRuns } = useAutomationsBeside(props.task, useOnlyThisTask("automations"));
+  const { automations, latestRuns } = useAutomationsBeside(props.task);
   return <StripButton {...props} figure={automations && latestRuns && runFigure(latestRuns, automations.filter(isFailing).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {
   const { task } = props;
-  const project = useViewStore((state) => state.project), only = useOnlyThisTask(CHANGES_TAB);
-  const { data } = useChangeHistorySummary(only ? { taskTree: task } : { project }, useTaskChangeVersion(task));
+  const { taskTree, project: taskProject } = useBesideScope(task, CHANGES_TAB);
+  const { data } = useChangeHistorySummary({ taskTree, taskProject }, useTaskChangeVersion(task));
   const lines = useMemo(() => historyLines(data?.latest ?? []), [data]), unread = lines.filter(isUnread).length;
   return <StripButton {...props} figure={data && unreadFigure(unread, unread === lines.length && data.settings > lines.length)} />;
 }
@@ -77,8 +77,8 @@ export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
-    {task && widgets.map((card) => <StripCard key={card.key} task={task} card={card}
-      fresh={busy ? 0 : fresh(card.key)} peek={peek} busy={busy} onOpen={onOpen} />)}
+    {task && widgets.map((card) => <StripCard key={`${task} ${card.key}`} task={task} card={card}
+      fresh={!busy && card.key === "artifacts" ? fresh(card.key) : 0} peek={peek} busy={busy} onOpen={onOpen} />)}
   </div>;
 }
 
@@ -99,6 +99,6 @@ function StripButton({ card, figure, fresh, peek, busy, onOpen }: StripButtonPro
     aria-label={label} aria-expanded={peek} aria-controls="inbox-right-panel" tabIndex={peek ? -1 : undefined} {...inboxTip(label, "left")}>
     <Icon name={card.key === "checklist" && tone === "ng" ? CHECK_MARK.ng : card.icon} className={colour} />
     {figure && <span aria-hidden="true" data-strip-figure className={cn("text-center text-micro font-medium whitespace-nowrap tabular-nums", colour ?? "text-muted")}>{shown?.value}</span>}
-    {arrived && <span aria-hidden="true" data-strip-fresh className="absolute end-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-medium text-on-accent tabular-nums">{arrived}</span>}
+    {arrived && <NewDot aria-hidden="true" className="absolute end-1 top-1.25 size-1.25" />}
   </Button>;
 }

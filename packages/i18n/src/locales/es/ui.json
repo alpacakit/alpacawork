@@ -575,7 +575,7 @@
       "count_many": "{{count}} elementos",
       "count_other": "{{count}} elementos",
       "scope": {
-        "task": "Esta tarea"
+        "task": "Tarea"
       },
       "wholeApp": "Toda la app",
       "opened": "Pestañas abiertas"
@@ -641,10 +641,11 @@
     "unread": "Sin leer",
     "none": "Ninguna",
     "emptyTitle": "Selecciona una tarea para ver su historial",
-    "onlyThisTask": {
-      "label": "Esta tarea",
-      "automations": "Mostrar solo las automatizaciones que esta tarea puede iniciar o que se ejecutaron en ella o en sus subtareas",
-      "changes": "Mostrar solo los cambios hechos en esta tarea y sus subtareas"
+    "scope": {
+      "title": "Mostrar",
+      "task": "Tarea",
+      "project": "Proyecto",
+      "all": "Todos"
     },
     "strip": {
       "failed": "Con error: {{n}}",

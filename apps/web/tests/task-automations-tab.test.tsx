@@ -46,14 +46,14 @@ test("the tab lists every automation in view and their runs, or this task's alon
   expect(failed.textContent).toContain("Off after failures");
   expect([...failed.querySelectorAll("[data-automation-mark]")].map(mark => mark.getAttribute("data-automation-mark"))).toEqual(["awaiting"]);
   expect(filters()).toEqual(["state", "trigger"]);
-  press("This task");
+  press("Task");
   // A2 runs by the clock and never ran here.
   expect(listed("data-automation-row")).toEqual(["A3", "A1", "A4"]);
 
   press("Run history");
   expect(filters()).toEqual(["result", "period"]);
   expect(listed("data-automation-run")).toEqual(["A1:9", "A4:2"]);
-  press("This task");
+  press("All");
   expect(listed("data-automation-run")).toEqual(["A2:1", "A1:9", "A4:2"]);
 });
 

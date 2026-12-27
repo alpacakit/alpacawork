@@ -838,9 +838,11 @@
   },
   "taskTab": {
     "empty": "No hay automatizaciones vinculadas a esta tarea.",
+    "emptyProject": "No hay automatizaciones vinculadas a este proyecto.",
     "back": "Todas las automatizaciones",
     "latestRuns": "Últimas ejecuciones",
     "noRuns": "No hay ejecuciones vinculadas a esta tarea.",
+    "noRunsProject": "No hay ejecuciones vinculadas a este proyecto.",
     "moreFailed": "{{n}} más, {{failed}} con fallos"
   },
   "openScreen": "Abrir la pantalla de automatizaciones",

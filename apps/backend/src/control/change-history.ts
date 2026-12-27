@@ -124,6 +124,10 @@ function historyScope(db: DatabaseSync, scope: ChangeHistoryScope & { project?: 
   }
   // A group is the workspace's, so what belongs to no project shows in it whichever project is chosen.
   if (scope.project !== undefined) { where.push(scope.group === undefined ? 'project=?' : '(project=? OR project IS NULL)'); params.push(scope.project); }
+  if (scope.taskProject !== undefined) {
+    where.push(`task IN (SELECT t.external_id FROM tasks t JOIN tasks p ON p.id=coalesce(t.project_task_id,t.id) WHERE p.external_id=?)`);
+    params.push(scope.taskProject);
+  }
   if (scope.kind !== undefined) { where.push('kind=?'); params.push(scope.kind); }
   if (scope.target !== undefined) { where.push('target_id=?'); params.push(scope.target); }
   const taskSets = [

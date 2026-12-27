@@ -535,6 +535,8 @@ type TurnDisplay = {
 type ResidentTurns = {
   events: readonly HistoryEvent[];
   pv: number;
+  /** The home list's answer for the Task as these were read (homeWork). */
+  goesOn: boolean;
   causes: TurnCauses;
   boundaries: ReturnType<typeof historyTurnBoundaries>;
   records: Omit<HistoryTurnRecords, 'records'>;
@@ -558,7 +560,7 @@ type WindowTurns = {
   figures: FiguresVersions;
   live: LiveWorkingTurnDTO | null;
 };
-type ReleasedTurns = WindowTurns & { events: readonly HistoryEvent[]; pv: number; reads: ObservedRead[]; checkedPv: number };
+type ReleasedTurns = WindowTurns & { events: readonly HistoryEvent[]; pv: number; goesOn: boolean; reads: ObservedRead[]; checkedPv: number };
 
 const isProject = (frame: { records: Pick<RecordsReader, 'summary'> }, id: string) => frame.records.summary(id)?.kind === 'project';
 
@@ -656,23 +658,25 @@ export class ProjectedHistory {
     const pv = frame.requiredPv.history[id] ?? 0;
     const prior = order.turns && frame.pv >= this.publication ? order.turns : undefined;
     const reader = observation.reader;
-    if (prior?.events === events && prior.pv === pv) return { ...prior, records: { ...prior.records, records: reader } };
+    // Whether work goes on is the home list's answer, for the Task and for each child: turns go on only while it does.
+    const goesOn = frame.aggregate.homeWork(id), taskGoesOn = (task: string) => frame.aggregate.homeWork(task);
+    if (prior?.events === events && prior.pv === pv && prior.goesOn === goesOn) return { ...prior, records: { ...prior.records, records: reader } };
     const ran = prior && (yield* turnRunChangeSteps(prior.records.bundles, reader, id));
     const causes = ran ? prior.causes : yield* turnCauseSteps(reader, id);
     const boundaries = ran && prior.events === events ? prior.boundaries : historyTurnBoundaries(events, causes);
     const previous = ran && { ...prior.records, records: reader };
     const changed = previous && frame.pv >= this.publication && !observation.released &&
-      advanceTurnRuns(previous, reader, id, boundaries.boundaries, ran);
+      advanceTurnRuns(previous, reader, id, boundaries.boundaries, ran, taskGoesOn);
     let value: TurnOrder;
     if (prior && changed && previous) {
       for (const [key, input] of prior.display.summaries) if (changed.turns.has(key) ||
         [...input.dependencies].some(job => changed.jobs.has(job)) ||
         [...input.readiness].some(([run, ready]) => ready !== (reader.tallyReady?.(run) ?? false))) prior.display.summaries.delete(key);
-      value = { ...prior, events, pv, boundaries, records: previous, display: { summaries: prior.display.summaries } };
+      value = { ...prior, events, pv, goesOn, boundaries, records: previous, display: { summaries: prior.display.summaries } };
     } else {
       const current = ran ? yield* turnCauseSteps(reader, id) : causes;
-      const records = yield* turnRecordSteps(reader, id, boundaries, current);
-      value = { events, pv, causes: current, boundaries, records, display: { summaries: new Map() } };
+      const records = yield* turnRecordSteps(reader, id, boundaries, current, taskGoesOn);
+      value = { events, pv, goesOn, causes: current, boundaries, records, display: { summaries: new Map() } };
     }
     if (!observation.released && frame.pv >= this.publication) {
       const { records: _reader, ...records } = value.records;
@@ -691,19 +695,22 @@ export class ProjectedHistory {
    */
   private activeLiveTurn(order: TurnOrder, id: string): { key: string; head: TurnHead } | null {
     if (order.display.activeLive !== undefined) return order.display.activeLive;
-    const pick = (match: (run: NonNullable<TurnOrder['records']['turns'] extends Map<string, infer T> ? T : never>['jobs'][number]['run']) => boolean) => {
+    const pick = (holds: (key: string) => boolean) => {
       for (let i = order.boundaries.boundaries.length - 1; i >= 0; i--) {
         const key = order.boundaries.boundaries[i]!.key;
-        const turn = order.records.turns.get(key);
-        if (!turn || !turn.jobs.some(job => job.run && match(job.run))) continue;
+        if (!holds(key)) continue;
         const summary = this.turn(order, id, key);
         if (!summary?.head.live) continue;
         return { key, head: summary.head };
       }
       return null;
     };
-    const found = pick(run => !!run && isWorkingTurnJobRun(order.records, run))
-      ?? pick(run => !!run && isLiveTurnJobRun(order.records, run));
+    const withRun = (match: typeof isLiveTurnJobRun) => (key: string) =>
+      !!order.records.turns.get(key)?.jobs.some(job => job.run && match(order.records, job.run));
+    // A turn whose work is going on (a Run at work, or work that goes on with none as it changes hands), then one
+    // whose Run waits: the card stays in its turn while one Run hands over to the next.
+    const atWork = withRun(isWorkingTurnJobRun);
+    const found = pick(key => atWork(key) || order.records.coming.has(key)) ?? pick(withRun(isLiveTurnJobRun));
     order.display.activeLive = found;
     return found;
   }
@@ -805,7 +812,7 @@ export class ProjectedHistory {
     figures: FiguresVersions;
   }> {
     const held = history.releasedTurns, pv = frame.requiredPv.history[id] ?? 0;
-    const valid = held?.events === history.events && held.pv === pv &&
+    const valid = held?.events === history.events && held.pv === pv && held.goesOn === frame.aggregate.homeWork(id) &&
       (held.checkedPv === frame.pv || readsUnchanged(frame.records, held.reads)) ? held : undefined;
     const slice = (parts: WindowTurns['parts']) => historyWindow(history.events, request, event => parts.get(event)?.part === 'told');
     const keysOf = (window: ReturnType<typeof historyWindow>, parts: WindowTurns['parts']) =>
@@ -838,7 +845,7 @@ export class ProjectedHistory {
       for (const [key, head] of concurrent.heads) if (!heads.has(key)) heads.set(key, head);
       for (const read of concurrent.reads) observation.remember(read.method, read.args, read.value);
     }
-    history.releasedTurns = { events: history.events, pv, reads: observation.reads, checkedPv: frame.pv, parts, heads, live, figures };
+    history.releasedTurns = { events: history.events, pv, goesOn: order.goesOn, reads: observation.reads, checkedPv: frame.pv, parts, heads, live, figures };
     return { window, part: event => parts.get(event), head: key => heads.get(key), live, figures };
   }
 

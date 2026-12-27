@@ -9,7 +9,7 @@ import type { ChangeKey } from '@alpacawork/db';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { ballsOf, ballSourceOf } from './helpers/ball-source.ts';
 import { seatSourceOf } from '@alpacawork/backend/test-dist/control/wake.js';
-import { affected, deriveTask, recordsSource } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { affected, deriveTask, recordsSource, returnsComing } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { taskViewRowSchema } from '@alpacawork/contract/control';
 import { IndexPatcher, aggregateResources, raiseRequiredPv } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
 import type { Facet, RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
@@ -99,6 +99,20 @@ test('a seat waits only on its open Requests across destinations shared with oth
   assert.deepEqual(source.openSent('T2').map(item => item.id), ['Q23']);
   assert.deepEqual(source.openSent('T5').map(item => item.id), ['Q54']);
   assert.deepEqual(oneByOne(bundles), eagerBalls(bundles));
+});
+
+test("a child's ended Run keeps its sender's work going until the child Task records the end", () => {
+  // T2 waits for T3, whose Run failed: the router has not written that end, so Q23 is not closed yet.
+  const sender = { runs: [run('R2', 'T2', 'PL2', { state: 'succeeded', started_at: time(1), ended_at: time(3) })] };
+  const unwritten = withTask(withT2(world(undefined, 'doing'), {}, sender), 'T3', {}, {
+    runs: [run('R3', 'T3', 'PL3', { requestId: 'Q23', caller: { run: 'R2' }, state: 'failed', started_at: time(2), ended_at: time(4) })] });
+  const atWork = (bundles: TaskBundle[]) => [returnsComing(records(bundles), 'T2'),
+    eagerSeats(bundles).seats.arrivingSent('T2').map(item => item.id), deriveTask(records(bundles), 'T2').contribution.homeWorking];
+  assert.deepEqual(atWork(unwritten), [['Q23'], ['Q23'], true]);
+  // An end that changes no state leaves the Request open; once it is recorded, no return is on its way.
+  const t3Log = unwritten.find(item => item.task.id === 'T3')!.task.meta.log;
+  assert.deepEqual(atWork(withTask(unwritten, 'T3', { log: [...t3Log, entry('LENDR3', 4)] })), [[], [], false]);
+  assert.equal(atWork(withT2(unwritten, { state: 'held', baseState: 'doing', hold: true }))[2], false, 'a sender a person holds is not at work');
 });
 
 test("a Task's derived row is its own: the ball it reads, its working Run carried live, and its part of the aggregates", () => {

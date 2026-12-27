@@ -91,13 +91,14 @@ export function rowPresentation(task: RowTask, placements: readonly PlacementDTO
     since: since === null ? null : Date.parse(since), hasReason: !!reasonAt };
 }
 
-export function projectRowFacts(row: RowTask, present: RowPresentation, runningBelow: number, workingBelow: number, runningRuns: number): Omit<RowFacts, 'position'> {
+type AggregatedFacts = 'position' | 'goesOn' | 'ownGoesOn' | 'resumes';
+export function projectRowFacts(row: RowTask, present: RowPresentation, runningBelow: number, workingBelow: number, runningRuns: number): Omit<RowFacts, AggregatedFacts> {
   return { status: statusOf(row, present, workingBelow), childrenRunning: runningBelow, warning: present.warning,
     runningRuns, kind: present.kind };
 }
 
-export function aggregateRowFacts({ row, rowPresentation }: ProjectedTaskSummary, aggregate: ScreenAggregate): RowFacts {
+export function aggregateRowFacts({ row, rowPresentation, contribution }: ProjectedTaskSummary, aggregate: ScreenAggregate): RowFacts {
   const { id } = row;
   return { ...projectRowFacts(row, rowPresentation, aggregate.children(id)?.runningBelow ?? 0, aggregate.workingBelow(id), aggregate.runningRuns(id)),
-    position: aggregate.position(id) };
+    goesOn: aggregate.homeWork(id), ownGoesOn: contribution.homeWorking, resumes: contribution.resumes, position: aggregate.position(id) };
 }

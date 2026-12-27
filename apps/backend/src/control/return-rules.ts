@@ -202,21 +202,28 @@ export function openRequests<R extends RequestFacts>(seat: string, requests: rea
   return requests.filter(request => isOpen(request, facts) && requesterSeat(request, facts) === seat);
 }
 
+/** `requests` by the seat that sent them; the user's have no seat. */
+function bySeat<R extends RequestFacts>(requests: readonly R[], facts: ReturnFacts): ReadonlyMap<string, readonly R[]> {
+  const seats = new Map<string, R[]>();
+  for (const request of requests) {
+    const seat = requesterSeat(request, facts);
+    if (seat === null) continue;
+    const sent = seats.get(seat);
+    if (sent) sent.push(request); else seats.set(seat, [request]);
+  }
+  return seats;
+}
+
 /**
  * openRequests of every seat at once: the open Requests by the seat that sent them, each Request judged once, so the
  * seats of one read point are not each judged over every Request.
  */
-export function openRequestsBySeat<R extends RequestFacts>(requests: readonly R[],
-  facts: ReturnFacts): ReadonlyMap<string, readonly R[]> {
-  const bySeat = new Map<string, R[]>();
-  for (const request of requests) {
-    const seat = isOpen(request, facts) ? requesterSeat(request, facts) : null;
-    if (seat === null) continue;
-    const sent = bySeat.get(seat);
-    if (sent) sent.push(request); else bySeat.set(seat, [request]);
-  }
-  return bySeat;
-}
+export const openRequestsBySeat = <R extends RequestFacts>(requests: readonly R[], facts: ReturnFacts) =>
+  bySeat(requests.filter(request => isOpen(request, facts)), facts);
+
+/** arrivingRequests of every seat at once, by the seat their returns are on the way to. */
+export const arrivingRequestsBySeat = <R extends RequestFacts>(requests: readonly R[], facts: ReturnFacts) =>
+  bySeat(arrivingRequests(requests, facts), facts);
 
 /** Whether every Request of one wait cycle closed; an aborted Request waits on nothing. */
 export function cycleClosed(requests: readonly RequestFacts[], facts: ReturnFacts): boolean {
@@ -229,6 +236,6 @@ export const returnIdOf = (key: { requestId: string } | { causeLogId: string; ou
     .digest('hex');
 
 /** Closed Requests whose closing return has not been materialized yet, at this same read point. */
-export function arrivingRequests(requests: readonly RequestFacts[], facts: ReturnFacts): RequestFacts[] {
+export function arrivingRequests<R extends RequestFacts>(requests: readonly R[], facts: ReturnFacts): R[] {
   return requests.filter(request => awaitsClosure(request) && !facts.closedRequests.has(request.id) && closureOf(request, facts) !== null);
 }

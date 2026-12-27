@@ -541,7 +541,7 @@
       "shown": "已打开",
       "count_other": "{{count}} 项",
       "scope": {
-        "task": "此任务"
+        "task": "任务"
       },
       "wholeApp": "整个应用",
       "opened": "已打开的标签页"
@@ -607,10 +607,11 @@
     "unread": "未读",
     "none": "无",
     "emptyTitle": "选择任务以查看历史记录",
-    "onlyThisTask": {
-      "label": "此任务",
-      "automations": "仅显示由此任务触发，或在此任务及子任务中运行过的自动化",
-      "changes": "仅显示此任务及子任务中的更改"
+    "scope": {
+      "title": "显示范围",
+      "task": "任务",
+      "project": "项目",
+      "all": "全部"
     },
     "strip": {
       "failed": "失败 {{n}}",

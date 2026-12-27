@@ -575,7 +575,7 @@
       "count_many": "{{count}} itens",
       "count_other": "{{count}} itens",
       "scope": {
-        "task": "Esta tarefa"
+        "task": "Tarefa"
       },
       "wholeApp": "Todo o app",
       "opened": "Abas abertas"
@@ -641,10 +641,11 @@
     "unread": "Não lido",
     "none": "Nenhuma",
     "emptyTitle": "Selecione uma tarefa para ver o histórico",
-    "onlyThisTask": {
-      "label": "Esta tarefa",
-      "automations": "Mostrar só as automações que esta tarefa pode iniciar ou que foram executadas nela ou nas tarefas abaixo",
-      "changes": "Mostrar só as mudanças feitas nesta tarefa e nas tarefas abaixo"
+    "scope": {
+      "title": "Mostrar",
+      "task": "Tarefa",
+      "project": "Projeto",
+      "all": "Todos"
     },
     "strip": {
       "failed": "Com falha: {{n}}",

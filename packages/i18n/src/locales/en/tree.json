@@ -224,8 +224,8 @@
     },
     "requesting": "Requesting",
     "running": "In progress",
-    "runningRuns_one": "{{count}} agent running (including tasks below)",
-    "runningRuns_other": "{{count}} agents running (including tasks below)",
+    "runningRuns_one": "{{count}} agent running (with tasks below)",
+    "runningRuns_other": "{{count}} agents running (with tasks below)",
     "tip": {
       "elapsed": "Elapsed",
       "report": "Report estimate"
@@ -262,7 +262,7 @@
       "includesRunning": "Includes active runs.",
       "minutes_one": "{{count}} min",
       "minutes_other": "{{count}} min",
-      "own": "This task only",
+      "own": "Task only",
       "separator": ", ",
       "subtree": "With tasks below"
     }

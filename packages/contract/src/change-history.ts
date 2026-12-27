@@ -19,6 +19,8 @@ const historyScopeShape = {
   target: z.string().min(1).max(300).optional(),
   /** Changes made for this task or for any task below it. */
   taskTree: taskIdSchema.optional(),
+  /** The project of the task that made the change, independent of the changed item's own project. */
+  taskProject: projectIdSchema.optional(),
   /** Changes made for a task this automation created, or for any task below one. */
   madeBy: automationIdSchema.optional(),
   /** Narrows `madeBy` to the tasks one of its runs created. */

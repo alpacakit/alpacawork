@@ -15,17 +15,18 @@ import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution
 import { FACETS } from './projection-contract.js';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, type ControlTask } from '@alpacawork/raw';
+import { openQuestions, speaksForUser, type ControlTask, type TaskLog } from '@alpacawork/raw';
 import { automaticIndex, sameResetPosition, type AutomaticIndex, type ResetLookup, type ResetPosition, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
 import { ballFactsOf, ballOf, type BallFacts, type BallSource } from '../control/ball.js';
 import { startOrderOf } from '../control/dependencies.js';
 import { questionReturnApplicableBy, type QuestionNode } from '../control/question-rules.js';
-import { openRequests, endedOwnWork, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
+import { arrivingRequests, openRequests, endedOwnWork, requesterSeat, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
 import { projectPlacementRuntimes } from '../control/runtime.js';
 import { controlTaskView } from '../control/task-dto.js';
-import { ownerHeadsOf, taskAncestry } from '../control/wake.js';
+import { ownerHeadsOf, returnsOnTheWay, taskAncestry } from '../control/wake.js';
+import { returnDisposition } from '../control/return-lifecycle.js';
 import { holdingKeys } from './push.js';
 import { projectRowFacts, rowPresentation } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
@@ -137,7 +138,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
-  return {
+  const source: BallSource = {
     task,
     ancestry: taskId => taskAncestry(taskId, id => records.summary(id)?.parentId),
     responsible: id => responsibleOf(records.recordParts(id, seatPlacements)),
@@ -156,6 +157,9 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
+    arrivingSent: id => returnsOnTheWay(
+      arrivingRequests(records.sentRequests(id), facts).filter(request => requesterSeat(request, facts) === id),
+      source.openSent(id), source),
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get profiles() { return records.seatSettings().profiles; },
     // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
@@ -167,10 +171,23 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     working: id => hasMovingRun(records.recordParts(id, seatRuns)?.runs ?? []),
     requestsTo: id => records.recordParts(id, seatRequests)?.requests ?? [],
   };
+  return source;
 }
 
 function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
   return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
+}
+
+/**
+ * The Requests whose returns are on their way to a Task's owner: saved, or closed with the return still to be written.
+ * Whether they will wake it is the home list's answer (hasRunnableWork), not asked here: that reads the seat settings,
+ * which a read of History does not.
+ */
+export function returnsComing(records: RecordsReader, task: TaskId): string[] {
+  if (!runRecordsAvailable(records)) return [];
+  const source = recordsSource(records);
+  return [...source.returnsTo(task).flatMap(row => returnDisposition(row) === 'pending' ? row.requestId ?? [] : []),
+    ...source.arrivingSent(task).map(request => request.id)];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -195,13 +212,19 @@ function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: 
 }
 
 /**
- * Work that the home list can show and propagate to ancestors. A deliverable return counts as soon as it is saved,
- * before routing creates its Run. The same wake block also informs the ball.
+ * A return to the Task will wake its responsible person, so their next Run is on its way: a deliverable return counts as
+ * soon as it is saved or being written, before routing creates that Run.
+ */
+const resumesWork = (waitingForDependency: boolean, block: BallFacts['block']) => !waitingForDependency && block === null;
+
+/**
+ * Work that the home list can show and propagate to ancestors: a Run of the Task running, one waiting for its turn and
+ * not held back, or a return that resumes it. The same wake block also informs the ball.
  */
 function hasRunnableWork(runs: readonly ReadRunRecord[], waitingForDependency: boolean, block: BallFacts['block']): boolean {
   if (runs.some(run => run.state === 'running')) return true;
   if (waitingForDependency || block?.human) return false;
-  return runs.some(run => run.state === 'queued') || block === null;
+  return runs.some(run => run.state === 'queued') || resumesWork(waitingForDependency, block);
 }
 
 export function taskRunPresentation(records: RecordsReader,
@@ -221,6 +244,10 @@ export function taskRunPresentation(records: RecordsReader,
   });
   return { placements, runs };
 }
+
+/** Words the user sent to a Task; what its agents do there is not. */
+const isUserWords = (entry: TaskLog) =>
+  (entry.kind === 'request_accepted' || entry.kind === 'answered' || entry.kind === 'review_sent_back') && speaksForUser(entry.actor);
 
 /**
  * Everything one Task's records decide, without what its descendants add: its row, ball, placements and Runs, the live
@@ -248,6 +275,7 @@ export const deriveTask: DeriveTask = (records, id) => {
     running: presentation.running,
     working: presentation.running || presentation.queued,
     homeWorking: ballFacts !== null && hasRunnableWork(bundle.runs, order?.waiting ?? false, ballFacts.block),
+    resumes: ballFacts !== null && resumesWork(order?.waiting ?? false, ballFacts.block),
     usage,
     openRuns: runs.flatMap(run => {
       const usage = runUsage(run);
@@ -255,6 +283,8 @@ export const deriveTask: DeriveTask = (records, id) => {
     }),
     movedAt: bundle.runs.reduce((at, run) => Math.max(at, Date.parse(run.ended_at ?? '') || 0, Date.parse(run.started_at ?? '') || 0),
       Date.parse(view.log.at(-1)?.at ?? '') || 0),
+    userWordsAt: view.log.reduce((at, entry) => isUserWords(entry) ? Math.max(at, Date.parse(entry.at)) : at, 0),
+    createdAt: Date.parse(view.log.find(entry => entry.kind === 'created')?.at ?? '') || 0,
   };
   // The live index carries its active placements and its latest ended one, and of its Runs the current heads, every
   // running one, its latest and its latest unresolved failure (index-rows update's choice, of this Task alone).
@@ -267,7 +297,6 @@ export const deriveTask: DeriveTask = (records, id) => {
     .reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
   const pushKeys = [...holdingKeys([view], ball ? { [id]: ball } : {}, parent => records.summary(parent)).keys()];
   return { id, row, ball, placements, runs, rowPresentation: presentation,
-    movingRun: runs.some(run => !run.endedAt && isRunMoving(run.state)),
     live: { placements: new Set(shown.map(placement => placement.id)),
       runs: new Set(runs.filter(run => current.has(run.id) || run === latest || run === unresolved).map(run => run.id)) },
     contribution, pushKeys };

@@ -147,7 +147,9 @@
     "filteredTitle": "没有符合条件的变更",
     "filteredBody": "已在标题、编号、任务名和分支名中搜索。",
     "task": "没有与此任务相关的变更。",
-    "taskGroup": "没有与此任务相关的{{name}}变更。"
+    "taskGroup": "没有与此任务相关的{{name}}变更。",
+    "project": "没有与此项目相关的变更。",
+    "projectGroup": "没有与此项目相关的{{name}}变更。"
   },
   "detail": {
     "failed": "无法加载变更详情",
@@ -249,7 +251,7 @@
     },
     "titlePointCount_other": "撤销此时间点之后的设置（{{count}} 项）",
     "pointNone": "此后的设置变更均无法从这里撤销",
-    "pointInTask": "要回到此时间点，请关闭“{{only}}”",
+    "pointInTask": "要回到此时间点，请选择“{{only}}”以外的范围",
     "blocked": {
       "changed-later": "此后有更新的变更，因此无法单独撤销这一项",
       "builtin-automation": "标准自动化无法删除，因此不能从这里撤销。不使用时，请打开自动化将其关闭",

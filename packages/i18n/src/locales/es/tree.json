@@ -232,9 +232,9 @@
     },
     "requesting": "Solicitando",
     "running": "En curso",
-    "runningRuns_one": "{{count}} agente en ejecución (incluidas las subtareas)",
-    "runningRuns_many": "{{count}} agentes en ejecución (incluidas las subtareas)",
-    "runningRuns_other": "{{count}} agentes en ejecución (incluidas las subtareas)",
+    "runningRuns_one": "{{count}} agente en ejecución (con las subtareas)",
+    "runningRuns_many": "{{count}} agentes en ejecución (con las subtareas)",
+    "runningRuns_other": "{{count}} agentes en ejecución (con las subtareas)",
     "tip": {
       "elapsed": "Transcurrido",
       "report": "Informe previsto"
@@ -274,7 +274,7 @@
       "minutes_one": "{{count}} min",
       "minutes_many": "{{count}} min",
       "minutes_other": "{{count}} min",
-      "own": "Solo esta tarea",
+      "own": "Solo la tarea",
       "separator": ", ",
       "subtree": "Con las subtareas"
     }

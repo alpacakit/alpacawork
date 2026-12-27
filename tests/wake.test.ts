@@ -15,7 +15,7 @@ const row = (id: string, outcome: SeatRow['outcome'] = 'succeeded', holdReason: 
   ({ id, outcome, holdReason, createdAt: `2026-10-19T09:00:0${id.slice(-1)}.000Z` });
 const ended = { state: 'succeeded', intoState: null, inputOpen: false } as const;
 const seat = (facts: Partial<SeatFacts> = {}): SeatFacts => ({ lifecycle: 'active', state: 'doing', baseState: facts.baseState ?? (facts.state === 'held' ? 'doing' : facts.state ?? 'doing'), hold: facts.hold ?? facts.state === 'held', head: ended,
-  profileAvailable: true, automaticLimitReached: false, uncertain: [], openRequests: 0, pending: [row('RET1')], ...facts });
+  profileAvailable: true, automaticLimitReached: false, uncertain: [], openRequests: 0, arriving: 0, pending: [row('RET1')], ...facts });
 const code = (facts: Partial<SeatFacts>) => wakeBlock(seat(facts))?.code ?? null;
 
 test('a seat wakes with pending returns regardless of open Requests, and a new responsible needs no first instruction', () => {
@@ -204,15 +204,15 @@ const source = (parts: Partial<RunSnapshot> = {}, settings = configured, scope =
 test("a seat's facts are its responsible's head, its open Requests and the returns waiting for it at one read point", () => {
   const facts = seatFactsOf(source(), 'T2');
   assert.deepEqual(facts, { lifecycle: 'active', state: 'doing', baseState: 'doing', hold: false, head: { state: 'running', intoState: null, inputOpen: true },
-    profileAvailable: true, automaticLimitReached: false, uncertain: [], openRequests: 1, pending: [closed, asked] },
+    profileAvailable: true, automaticLimitReached: false, uncertain: [], openRequests: 1, arriving: 0, pending: [closed, asked] },
     'a delivery out, a carried return and a resolved one are not pending');
   assert.deepEqual(deliverable(facts, facts.pending), { rows: [closed, asked], block: null },
     'the question and worker result go into the working Run while the child Request remains open');
   assert.deepEqual(seatFactsOf(source(), 'T3'), { lifecycle: 'active', state: 'doing', baseState: 'doing', hold: false,
     head: { state: 'running', intoState: null, inputOpen: false }, profileAvailable: true, automaticLimitReached: false,
-    uncertain: [], openRequests: 0, pending: [returns[5]] });
+    uncertain: [], openRequests: 0, arriving: 0, pending: [returns[5]] });
   assert.deepEqual(seatFactsOf(source(), 'T4'), { lifecycle: 'active', state: 'doing', baseState: 'doing', hold: false, head: null, profileAvailable: true,
-    automaticLimitReached: false, uncertain: [], openRequests: 0, pending: [] }, 'a seat without a responsible');
+    automaticLimitReached: false, uncertain: [], openRequests: 0, arriving: 0, pending: [] }, 'a seat without a responsible');
   assert.throws(() => seatFactsOf(source(), 'T9'), { code: 'not_found' });
 });
 

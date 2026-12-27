@@ -455,6 +455,12 @@ export const rowFactsSchema = z.object({
   childrenRunning: z.number().int().nonnegative(),
   /** Runs actually running on this Task and on every logical descendant, whoever's they are; a queued Run is not one. */
   runningRuns: z.number().int().nonnegative(),
+  /** Work goes on here or below, as the home list counts it: the History card of the Task above lists it meanwhile. */
+  goesOn: z.boolean(),
+  /** Work goes on in this Task itself: a Run of its own waiting in the queue waits for its turn and is not held back. */
+  ownGoesOn: z.boolean(),
+  /** A return to this Task will wake its responsible person: their next Run is on its way, made or not. */
+  resumes: z.boolean(),
   /** Current execution uncertainty; an ended failure alone is not a row warning. */
   warning: z.enum(['unknown', 'manager_lost', 'conversation_busy', 'output']).nullable(),
   kind: z.discriminatedUnion('kind', [

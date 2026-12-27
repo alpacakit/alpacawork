@@ -232,11 +232,11 @@ test("StatsCard says its figures are the task's own on desktop and phone, and re
   );
   await waitFor(() => expect(container.querySelectorAll('[data-inbox-widget="stats"]')).toHaveLength(3));
   const cards = container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]');
-  expect(cards[0]?.textContent).toContain("このタスクのみ");
+  expect(cards[0]?.textContent).toContain("タスクのみ");
   expect(cards[0]?.textContent).toContain("記録なし");
   expect(cards[1]?.textContent).toContain("記録なし");
-  expect(cards[1]?.textContent).toContain("このタスクのみ: 実行3回（実行中 1）");
-  expect(cards[2]?.textContent).toContain("このタスクのみ");
+  expect(cards[1]?.textContent).toContain("タスクのみ: 実行3回（実行中 1）");
+  expect(cards[2]?.textContent).toContain("タスクのみ");
 
   // When a run finishes and History's figures mark advances, StatsCard refetches via useKeptUp.
   const readsBefore = statsReads;
@@ -255,7 +255,7 @@ test("StatsCard says its figures are the task's own on desktop and phone, and re
   await waitFor(() => expect(statsReads).toBeGreaterThan(readsBefore));
   await waitFor(() => expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("1.0M"));
   expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("1.0M");
-  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ: 実行4回");
+  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("タスクのみ: 実行4回");
 
   // A record that moves the History but not the figures reads the History again, never the figures.
   const readsAfter = statsReads, historyRead = historyReads;
