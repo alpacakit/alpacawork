@@ -84,7 +84,7 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
-  let mark: ReactNode, text: string, short: string, link: ReactNode, body: ReactNode, warning: string | undefined;
+  let mark: ReactNode, text: string, link: ReactNode, body: ReactNode, warning: string | undefined;
   const label = <span className="cap-box">{t("coordinatorCard.handoff.open")}</span>;
   if ("changes" in slip) {
     const lines = slip.changes.map(change => changeSlip(change, t, history));
