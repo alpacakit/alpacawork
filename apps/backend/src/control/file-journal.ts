@@ -18,6 +18,7 @@ import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { CONFIG_FILE, MAX_DOCUMENT, type FieldValue, type TaskActor } from '@alpacawork/raw';
 import { FileWriter, readOpenedFile, type OpenedFile } from '../raw/storage.js';
 import type { AuthorizedWriter } from './authorize.js';
+import { recordSettingChange } from '../coordinator/changes.js';
 import { taskFolder } from './task-store.js';
 
 function decodeFolderText(bytes: Uint8Array): string {
@@ -31,7 +32,8 @@ type Row = { id: string; op_id: string; kind: Kind; task_uuid: string | null;
   source_path: string | null; destination_path: string | null; old_digest: string | null;
   new_digest: string | null; stage_path: string | null; tombstone_path: string | null;
   fingerprint: string; state: State; result_json: string };
-type Receipt<T> = { status: number; body: T; operation?: string; audit?: { actor: TaskActor; at: string } };
+export type ConfigArea = 'ai' | 'general';
+type Receipt<T> = { status: number; body: T; operation?: string; audit?: { actor: TaskActor; at: string; areas: ConfigArea[] } };
 type FileOutcome<T> = { state: 'published'; status: number; body: T; replayed: boolean } |
   { state: 'pending' | 'needs_review' };
 /** The durable publication state, independent of an invocation or its caller's receipt. */
@@ -608,6 +610,11 @@ export class FileJournal {
         db.prepare(`INSERT INTO cli_operations(op_id,operation,fingerprint,status,response_json,committed_at)
           VALUES (?,?,?,?,?,?)`).run(row.op_id,this.operation(row),row.fingerprint,
           receipt.status,JSON.stringify(receipt.body),new Date().toISOString());
+        const audit = receipt.audit;
+        if (audit?.actor.kind === 'main' && audit.actor.message) {
+          for (const area of audit.areas)
+            recordSettingChange(db, audit.actor.message, row.op_id, { kind: 'setting', project: null, area });
+        }
         return { state:'published',status:receipt.status,body:receipt.body,replayed:false } as const;
       });
         this.checkpoint('receipted');

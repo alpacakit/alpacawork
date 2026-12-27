@@ -144,10 +144,11 @@ export function scopedSettingsWriteAction(changes: ScopedSettingChanges): Action
 /**
  * Saves one scope's decisions inside the caller's write transaction. The save applies only to the revision the
  * caller read; a scope without a row is revision 0. An unchanged save writes nothing and keeps the revision.
+ * Returns the changes without a history entry so the caller can account for them separately.
  */
 export function writeScopedSettings(db: DatabaseSync, input: {
   project: string | null; expectedRevision: number; changes: ScopedSettingChanges; reason: string | null; actor: TaskActor | { kind: 'system' }; at: string;
-}): void {
+}): ScopedSettingKey[] {
   if (!db.isTransaction) throw new Error('Scoped settings are saved inside a write transaction');
   const touched = SCOPED_SETTING_KEYS.filter(key => input.changes[key] !== undefined);
   const projectUuid = input.project === null ? null : projectUuidOf(db, input.project);
@@ -163,7 +164,7 @@ export function writeScopedSettings(db: DatabaseSync, input: {
     const before = scope.values[definition.key] ?? null;
     return before === after ? [] : [{ definition, before, after }];
   });
-  if (!changed.length) return;
+  if (!changed.length) return [];
   const assignments = changed.map(change => change.definition.column);
   const values = changed.map(change => encode(change.after));
   if (scope.revision === 0) {
@@ -176,8 +177,12 @@ export function writeScopedSettings(db: DatabaseSync, input: {
     if (saved !== 1) throw conflict();
   }
   const atMs = Date.parse(input.at);
+  const unrecorded: ScopedSettingKey[] = [];
   for (const { definition, before, after } of changed) {
-    if (!definition.history) continue;
+    if (!definition.history) {
+      unrecorded.push(definition.key);
+      continue;
+    }
     const reasonId = saveChangeReason(db, { at: atMs, actor: input.actor, kind: 'scoped-settings/set', reason: input.reason });
     // The workspace always decides this one, so its history reads the value in effect; a project's reads its own decision.
     const shown = (value: typeof before) => (scope.project === null ? value ?? definition.defaultValue : value) as 'manual' | 'auto' | null;
@@ -187,4 +192,5 @@ export function writeScopedSettings(db: DatabaseSync, input: {
       before: shown(before), after: shown(after), at: atMs, actor: input.actor, reasonId });
   }
   touch(db, { kind: 'scoped_settings', id: scope.uuid });
+  return unrecorded;
 }

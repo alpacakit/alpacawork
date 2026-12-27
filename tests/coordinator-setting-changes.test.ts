@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { stringify } from 'yaml';
+import { test } from 'node:test';
+import { readControlDatabase } from '@alpacawork/db';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
+import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
+import { resultsOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
+import { callerWorkspace, post } from './coordinator-caller.fixture.ts';
+
+const changes = (root: string, id: string) => readControlDatabase(root, db => resultsOf(db, [id]).get(id)!.changes ?? []);
+const setting = (area: string, project: string | null = null) => ({ kind: 'setting', area, project });
+
+test('a screen reply links only the settings tabs and scopes actually changed by its writes', async t => {
+  const w = callerWorkspace(t), head = w.screenRun({ words: 'Set preferences', session: 'screen' });
+  const url = await w.start();
+  w.journal(head);
+  const save = async (path: string, body: unknown, id = randomUUID()) => {
+    const response = await post(url, '/api/commands/' + path, body, { ...head.headers, 'X-Alpacawork-Op-Id': id });
+    assert.equal(response.status, 200, JSON.stringify(response.body.error));
+    return response.body;
+  };
+  const theme = { key: 'theme', value: 'dark', expectedRevision: 'unsaved' };
+  const personal = await save('settings/set', theme);
+  await save('settings/set', { ...theme, expectedRevision: personal.revision });
+  const scoped = { project: w.project, expectedRevision: 0, values: { 'push.done': true, 'push.review': false, 'limits.run_minutes': 10 } };
+  const op = randomUUID();
+  await save('scoped-settings/set', scoped, op);
+  await save('scoped-settings/set', scoped, op);
+  await save('scoped-settings/set', { ...scoped, expectedRevision: 1 });
+  const snippet = await save('snippet/set', { text: 'Private example', expectedRevision: 'unsaved' });
+  await save('snippet/set', { snippet: snippet.snippets[0].id, text: 'Private example', expectedRevision: snippet.revision });
+  await save('change-history/exclusions/add', { rule: '*.example' });
+  await save('change-history/exclusions/add', { rule: '*.example' });
+  const before = await readServerSettings(w.root);
+  const config = JSON.stringify({ limits: before.limits });
+  const formatted = await save('config/set', { config, agents: '# profiles\n' + before.agentsText, expectedConfigHash: before.hash });
+  const agents = { ...before.agents, codex: { ...before.agents.codex, enabled: false } };
+  await save('config/set', { config, agents: stringify({ agents }), expectedConfigHash: formatted.hash });
+  assert.deepEqual(changes(w.root, head.requestId), [
+    setting('general'), setting('notifications', w.project), setting('behavior', w.project),
+    setting('snippets'), setting('exclusions'), setting('ai'),
+  ]);
+});
+
+test('recovery records the original message’s config changes only when publication commits', async t => {
+  const w = callerWorkspace(t), head = w.screenRun({ words: 'Set limits', session: 'screen' });
+  const before = await readServerSettings(w.root), op = randomUUID();
+  const input = configSetInput.parse({ expectedConfigHash: before.hash, agents: before.agentsText,
+    config: JSON.stringify({ limits: { ...before.limits, parallel: before.limits.parallel + 1 } }) });
+  const actor = { kind: 'main', provider: 'screen', conversationId: head.conversation, message: head.requestId } as const;
+  const put = FileJournal.prototype.putConfig;
+  const interrupt = t.mock.method(FileJournal.prototype, 'putConfig', function (...args: Parameters<typeof put>) {
+    return put.apply(new FileJournal(w.root, phase => { if (phase === 'renamed') throw new Error('interrupted'); }), args);
+  });
+  await assert.rejects(saveServerSettings(w.root, input, op, actor));
+  interrupt.mock.restore();
+  assert.deepEqual(changes(w.root, head.requestId), []);
+  assert.equal(new FileJournal(w.root).recover().published, 1);
+  await saveServerSettings(w.root, input, op, actor);
+  assert.deepEqual(changes(w.root, head.requestId), [setting('general')]);
+});

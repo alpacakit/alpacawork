@@ -117,6 +117,7 @@ import { installTaskFileRoutes, installAttachmentFileRoutes } from './file-route
 import { installCoordinatorRoutes } from './coordinator-routes.js';
 import { installChangeHistoryRoutes } from './change-history-routes.js';
 import { installRunStepsRoutes } from './run-steps-routes.js';
+import { recordSettingChange } from '../coordinator/changes.js';
 import { CoordinatorConversation } from '../coordinator/conversation.js';
 import { ReturnRouter } from '../control/return-router.js';
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets, UNSAVED_SETTINGS } from './person-state.js';
@@ -1160,7 +1161,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
               // It keeps its own operation record, so it is authorized on a read of the control database.
               const { actor } = readControl(db => {
                 screenRunning(db, caller);
-                return authorizeWriteCommand(db, caller, implementation, values as Record<string, unknown>, { root, db, caller, cwd });
+                const message = operation === 'config/set' ? recordMessage(db, caller, undefined) : undefined;
+                return authorizeWriteCommand(db, caller, implementation, values as Record<string, unknown>, { root, db, caller, cwd }, { message });
               });
               if (preparationFault) throw preparationFault.error;
               const saved = await route.handler(values as never, { ...requestContext, actor, opId } as never);
@@ -1196,8 +1198,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 // An in-flight retry must still replay a receipt committed while its preparation was running.
                 if (preparationFault) throw preparationFault.error;
                 try {
+                  const message = actor?.kind === 'main' ? actor.message : undefined;
+                  const recordSetting: Context['recordSetting'] = message ? (area, project = null) =>
+                    recordSettingChange(control.connection, message, receiptId, { kind: 'setting', area, project }) : undefined;
                   const body = await route.handler(values as never,
-                    { ...requestContext, caller: () => current, actor, opId: receiptId,
+                    { ...requestContext, caller: () => current, actor, opId: receiptId, recordSetting,
                       afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
                   return { status: 200, body };
                 } catch (error) {

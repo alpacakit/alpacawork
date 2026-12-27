@@ -1,3 +1,4 @@
+import type { CoordinatorChange } from '@alpacawork/contract/coordinator';
 import { resumeStatus } from './control/auto-resume.js';
 import { policyKey, modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { createPersonSettings, savedLanguage, sdkSettings } from './receiver/person-state.js';
@@ -112,6 +113,8 @@ export interface Context {
   evidenceFiles?: readonly ReturnType<typeof prepareFile>[];
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
+  /** Records a changed setting in this screen message's write transaction. */
+  recordSetting?: (area: Extract<CoordinatorChange, { kind: 'setting' }>['area'], project?: string | null) => void;
   serve?: (root: string, port: number, options: { publicHost?: string; timing?: boolean; mcp?: boolean }) => Promise<void>;
   /**
    * The request's idempotency key: `config set` keeps its own operation record under it, a comment's record takes it,
@@ -273,6 +276,11 @@ const flag = (name: string, description: string) => defineParameter({
 /** The act of a write on the Task it names, with the words it records. */
 const taskAct = (command: AccessCommand, input: { task: string; quote?: string } & Record<string, unknown>, facts?: CommandFacts): WriteAct =>
   ({ action: commandAction(command, input, facts), task: input.task, quote: input.quote });
+function exclusionsChanged(context: Context) {
+  context.recordSetting?.('exclusions');
+  if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
+}
+
 /** The ID a write's records take: the request's idempotency key. */
 function operationId(context: Context): string {
   if (!context.opId) throw new Problem(PROBLEM_CODE.invalidInput, 'This write requires an operation ID', undefined, { reason: { kind: 'write_requires_operation_id' } });
@@ -1058,20 +1066,14 @@ export const taskCommands = {
   },
   'change-history/exclusions/set': {
     act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
-    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
-      const saved = setExclusions(db, input);
-      if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
-      return saved;
-    }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) =>
+      setExclusions(db, input, () => exclusionsChanged(context))),
     limit: DOCUMENT_REQUEST_LIMIT,
   },
   'change-history/exclusions/add': {
     act: () => ({ action: { name: 'change-exclusions.set' }, task: null }),
-    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
-      const saved = addExclusion(db, input.rule);
-      if (context.exclusionsChanged) context.afterCommit?.(context.exclusionsChanged);
-      return saved;
-    }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) =>
+      addExclusion(db, input.rule, () => exclusionsChanged(context))),
   },
   'policy/list': {
     run: (root, input, context) => readControl(root, db => {

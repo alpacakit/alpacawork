@@ -10,24 +10,25 @@ export function readExclusions(db: DatabaseSync): ChangeExclusions {
   return { revision: Number(row.revision), rules: String(row.rules) };
 }
 
-export function setExclusions(db: DatabaseSync, { rules, expectedRevision }: { rules: string; expectedRevision: number }): ChangeExclusions {
+export function setExclusions(db: DatabaseSync, { rules, expectedRevision }: { rules: string; expectedRevision: number }, changed?: () => void): ChangeExclusions {
   const before = readExclusions(db);
   if (expectedRevision !== before.revision)
     throw new Problem(PROBLEM_CODE.conflict, 'These rules changed. Read them with change-history exclusions get.',
       { expectedRevision, revision: before.revision }, { reason: { kind: 'settings_changed' } });
   if (rules === before.rules) return before;
   db.prepare('UPDATE change_exclusions SET revision=?,rules=?').run(before.revision + 1, rules);
+  changed?.();
   return { revision: before.revision + 1, rules };
 }
 
 /** Adds a rule at the end, where it wins over those before it, unless it already holds. */
-export function addExclusion(db: DatabaseSync, rule: string): ChangeExclusions {
+export function addExclusion(db: DatabaseSync, rule: string, changed?: () => void): ChangeExclusions {
   const { revision, rules } = readExclusions(db), lines = rules ? rules.split('\n') : [], held = lines.lastIndexOf(rule);
   if (held >= 0 && !lines.slice(held).some(line => line.startsWith('!'))) return { revision, rules };
   const next = [...lines, rule].join('\n');
   if (next.length > CHANGE_EXCLUSIONS_LIMIT)
     throw new Problem(PROBLEM_CODE.invalidInput, 'The rules are too long', { limit: CHANGE_EXCLUSIONS_LIMIT }, { reason: { kind: 'validation_error' } });
-  return setExclusions(db, { rules: next, expectedRevision: revision });
+  return setExclusions(db, { rules: next, expectedRevision: revision }, changed);
 }
 
 /** Whether the rules in force leave a file out; null when there are none. */

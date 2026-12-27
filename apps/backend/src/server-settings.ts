@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { platform } from '@alpacawork/core';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 /**
@@ -21,7 +22,7 @@ import { pricingForAgents } from './agents/vercel-pricing.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
-import { requirePublished, FileJournal } from './control/file-journal.js';
+import { requirePublished, FileJournal, type ConfigArea } from './control/file-journal.js';
 
 const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 
@@ -160,9 +161,14 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
           return { status: 200, body: saved };
         }).body; } finally { store.close(); }
       }
+      const areas: ConfigArea[] = [];
+      if (actor.kind === 'main' && actor.message) {
+        if (!isDeepStrictEqual(current.agents, saved.agents)) areas.push('ai');
+        if (!isDeepStrictEqual(current.limits, saved.limits)) areas.push('general');
+      }
       const outcome = journal.putConfig({ opId, bytes: output,
         expectedDigest: digest(beforeBytes), result: saved, fingerprintKey: key,
-        audit: { actor, at: new Date().toISOString() } });
+        audit: { actor, areas, at: new Date().toISOString() } });
       requirePublished(outcome);
       return outcome.body;
     });
