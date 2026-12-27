@@ -53,7 +53,9 @@ import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import type { AutomationView } from "@/features/automations/place";
-import { openAutomationInFace } from "@/features/automations/open";
+import { openAutomationInFace, useOpenedResult } from "@/features/automations/open";
+import { automationInDraft } from "@/features/coordinator/editor/draft";
+import { InsertButton } from "@/features/reader/ReaderHeader";
 import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
 import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
@@ -557,7 +559,9 @@ const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, des
 /** Over one automation, or one of its runs, beside a task: back to the list of them, and on to its own screen. */
 function AutomationTabBar({ task, automation, view }: { task: string; automation: string; view: AutomationView }) {
   const { t } = useTranslation("automations");
+  const opened = useOpenedResult(automation), name = useCachedAutomationList().data?.automations.find(each => each.id === automation)?.name;
   return <PaneBar className="pane-side"><DetailBar back={t("taskTab.back")} onBack={() => backToList(task, "app-automations")}>
+    <InsertButton id={automation} disabled={!name} onInsert={() => name ? automationInDraft({ id: automation, name, run: opened }, { pressed: true }) : false} />
     <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, view)} />
   </DetailBar></PaneBar>;
 }

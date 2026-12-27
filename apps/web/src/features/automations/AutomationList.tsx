@@ -65,8 +65,8 @@ export function AutomationList({ groups, order, failed, retry }: Omit<ReturnType
   useListMotion(list, [groups]);
   if (!groups) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
     : <RegionSkeleton shape="rows" />;
-  return <section ref={list} data-inbox-section="automations" className="relative flex flex-col gap-4">
-    <div className="-mb-2 flex items-center justify-between gap-2 px-pane">
+  return <section ref={list} data-inbox-section="automations" className="relative flex flex-col gap-6">
+    <div className="-mb-4 flex items-center justify-between gap-2 px-pane">
       <Button variant="quiet" data-automation-calendar-open className="-ms-3" onClick={openAutomationCalendar}>
         <Icon name="calendar" className="size-4" />{t("calendar.title")}
       </Button>

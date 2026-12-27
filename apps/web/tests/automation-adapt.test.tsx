@@ -181,7 +181,7 @@ test("an operation's target is said in the person's words: a destination by name
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;
   const { operationText } = await import("../src/features/automations/words");
-  const run = toRunDetail("A6", {
+  const run = toRunDetail("A6", { event: null, tasks: [], run: {
     number: 1, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null, event: { kind: "signal", action: null, ref: "s1", manual: false }, startedBy: null, mode: "live", state: "failed",
     phase: null, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z", startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1,
     reasonKind: "temporary", reason: null, condition: null, summary: null, report: null, notify: false, delivery: null, error: { code: "temporary", message: null, file: null, line: null }, output: [],
@@ -189,7 +189,7 @@ test("an operation's target is said in the person's words: a destination by name
       { ordinal: 1, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "destinations.get", target: { name: "status", host: "status.example.com" }, input: {}, replaced: false, result: { status: 200 }, code: null, usage: null },
       { ordinal: 2, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "tasks.comment", target: { task: "preview-1" }, input: {}, replaced: true, result: null, code: null, usage: null },
       { ordinal: 3, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "failed", name: "destinations.send", target: { name: "ledger", host: "hooks.receiver.test" }, input: {}, replaced: false, result: { status: 500 }, code: "temporary", usage: null },
-    ] } as never, null);
+    ] } } as never);
   expect(run.operations.map(operation => operationText(t, operation))).toEqual(["Read status (status.example.com)", "Add a note to the new task",
     "Could not send to ledger (hooks.receiver.test): The destination responded with HTTP 500"]);
   const { reasonText } = await import("../src/features/automations/words");

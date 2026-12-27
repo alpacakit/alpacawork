@@ -88,7 +88,7 @@ test("a failure is explained in the settings and by its run, which reads its rec
   const one = { ...failing, attention: [{ kind: "failed" as const, at: failed.at, run: failed.number, reasonKind: "program_failed",
     reasonText: null, httpStatus: 503, destinationFailed: true }] };
   seedAutomations(data, listOf([one]), { [one.id]: [failed] });
-  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, event: null });
+  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, tasks: [], event: null });
   opened(one.id);
   windowOn(data, one.id);
   expect(text("[data-automation-failure-reason]")).toContain("503");
@@ -516,7 +516,7 @@ test("two or more automations needing attention collapse into one summary row on
   const summary = document.querySelector("[data-home-automation-summary] button")!;
   expect(summary).not.toBeNull();
   act(() => fireEvent.click(summary));
-  expect(useViewStore.getState().automations).toEqual({ tab: "list" });
+  expect(useViewStore.getState().list).toBe("automations");
 });
 
 test("the AI limit holding up every automation is said on the home and explained on the list, until its day turns", () => {
@@ -1146,7 +1146,7 @@ test("the task list's column says when an automation moves next, turns while wha
   const marks = (id: string) => document.querySelector(`[data-row="${id}"] [data-automation-recent]`)?.getAttribute("aria-label");
   expect(marks("A2")).toMatch(/Failed, Done$/);
   expect(marks("A3")).toMatch(/Done, In progress$/);
-  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("37 waiting");
+  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("37 calls waiting");
   expect([...document.querySelectorAll('[data-unread="true"]')].map(title => title.textContent)).toEqual(["Morning"]);
   fireEvent.click(document.querySelector('[data-row="A2"] button')!);
   expect(useViewStore.getState().automation).toEqual({ id: "A2", pane: "log" });

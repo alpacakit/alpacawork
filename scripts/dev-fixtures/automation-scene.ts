@@ -111,7 +111,8 @@ await db(db => {
   done.forEach((row, n) => {
     const time = at(n >> 1, 3, n * 9), iso = new Date(time).toISOString();
     if (time < NOW) run(db, lifecycle, time, { state: 'done', summary: `「${row.title}」を記録に足しました` }, 3,
-      { event: { kind: 'task', ref: `done-${n}`, at: iso, manual: false, action: 'done', from: 'doing', to: 'done', task: { id: `T${row.number}`, title: row.title, project: 'P1', userRequested: true, state: 'done' } } as never });
+      { event: { kind: 'task', ref: `done-${n}`, at: iso, manual: false, action: 'done', by: { kind: 'user' }, title: `「${row.title}」が終わりました`, description: '', descriptionTruncated: false,
+        change: { from: 'doing', to: 'done' }, task: { id: `T${row.number}`, title: String(row.title), projectId: project, parentId: project, origin: null, userRequested: true, state: 'done' } } });
   });
 });
 const hand = await automation('請求書の下書き', `{ event: 'schedule', where: { cron: '0 10 1 * *' } }`, '先月の作業から請求書の下書きを作る');

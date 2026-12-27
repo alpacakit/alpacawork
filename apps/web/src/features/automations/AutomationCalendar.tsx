@@ -103,7 +103,7 @@ function BusyRows({ rows, words, onOpen }: { rows: readonly BusyDay[]; words: Re
   const { t } = useTranslation("automations");
   if (!rows.length) return null;
   return <section data-calendar-often className="mb-3 border-b border-line pb-2">
-    <h3 className="m-0 text-xs font-medium text-muted">{t("calendar.often")}</h3>
+    <h3 className="m-0 text-xs font-semibold">{t("calendar.often")}</h3>
     <ul className="isolate m-0 list-none p-0">{rows.map(({ automationId: id, name, count, failed, unresolved }) =>
       <li key={id} data-calendar-often-row={id} className={cn(LIST_ROW, "relative py-2")}>
         <div className="grid grid-cols-[var(--lead)_minmax(0,1fr)_auto] gap-x-2 text-sm">

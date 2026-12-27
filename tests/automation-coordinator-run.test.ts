@@ -279,6 +279,9 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
     [newTaskId, out.preExistingTaskId, reviewedTaskId, out.afterCoordTaskId],
     `Expected chronological order (prior-run task requested after new task) across code and coordinator tasks: ${JSON.stringify(listedRun.tasks)}`,
   );
+  // One run says the same tasks as the list, those its coordinator asked by command included.
+  const { tasks: runTasks } = await f.get('automation/run/get', { automation: automationId, number: String(runNumber) }) as { tasks: Array<{ id: string }> };
+  assert.deepEqual(runTasks.map(task => task.id), listedTaskIds);
   const listedSeedRun = listedRuns.runs.find(r => r.number === seedRunNumber);
   assert.deepEqual(listedSeedRun?.tasks.map(task => task.id), [out.preExistingTaskId]);
   // What that task goes on to do is the later run's result, not the earlier one's.

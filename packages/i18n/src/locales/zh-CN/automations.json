@@ -245,7 +245,7 @@
     "col": {
       "hook": "接收方式"
     },
-    "runs_other": "{{count}} 次",
+    "runs_other": "{{count, number}} 次",
     "order": {
       "label": "排序",
       "id": "按 ID",
@@ -267,7 +267,7 @@
       "stopped": "停止",
       "active": "进行中"
     },
-    "waiting": "{{calls}} 次等待中"
+    "waiting": "{{calls, number}} 次调用等待处理"
   },
   "listJoin": "、",
   "mark": {
@@ -369,7 +369,7 @@
     },
     "judged": "AI 调用",
     "output": "输出末尾",
-    "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
+    "pending_other": "{{count, number}} 次调用等待处理",
     "reason": {
       "aborted": "操作已中断",
       "ai_unavailable": "智能体不可用（设置 → AI）",
@@ -442,11 +442,12 @@
     "manual": "手动",
     "took": "时间与用量",
     "printed": "程序输出",
-    "received_other": "收到 {{count}} 次调用",
+    "received_other": "收到 {{count, number}} 次调用",
     "fewer": "收起",
     "moreOfDay_other": "另有 {{count}} 项",
     "earlier": "显示更早的",
-    "from": "来自 {{task}}"
+    "from": "来自 {{task}}",
+    "besides_other": "另有 {{count, number}} 次"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",

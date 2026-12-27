@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationResultRow, AutomationRunSummary,
+import type { automationProgramListResultSchema, automationProgramRunViewSchema, AutomationProgramView, AutomationResultRow, AutomationRunSummary,
   AutomationTrialPreview, AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
 import type { Result } from "./results";
 import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, Run, RunDetail, RunEvent, Version } from "./shape";
@@ -11,7 +11,6 @@ import type { Automation, AutomationList, ListedAutomation, ListedVersion, Opera
  * drawn as unknown, never made up.
  */
 type ListItem = z.infer<typeof automationProgramListResultSchema>["automations"][number];
-type ServerRun = z.infer<typeof automationProgramRunSchema>;
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const plain = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
@@ -104,20 +103,7 @@ export function toEvent(event: ProgramAutomationEvent): RunEvent {
     ...("description" in event && typeof event.description === "string" ? { description: event.description } : {}) };
 }
 
-/** A run, with the tasks it made (from its operations) and the skipped runs folded into it. */
-export function toRun(automationId: string, run: ServerRun): Run {
-  const seen = new Set<string>();
-  const tasks = run.operations.flatMap(operation => {
-    if ((operation.name !== "tasks.create" && operation.name !== "tasks.createAndRequest" && operation.name !== "tasks.request") || operation.replaced) return [];
-    const result = record(operation.result), input = record(operation.input);
-    const id = typeof result.taskId === "string" ? result.taskId : null;
-    if (!id || seen.has(id)) return [];
-    seen.add(id);
-    return [{ id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }];
-  });
-  return toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) });
-}
-
+/** A run as the lists say it, with the skipped runs folded into it. */
 export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
@@ -135,10 +121,10 @@ function answeredStatus(operations: readonly { name: string; outcome: string; re
   return typeof status === "number" ? status : null;
 }
 
-export function toRunDetail(automationId: string, run: ServerRun, event: ProgramAutomationEvent | null): RunDetail {
+export function toRunDetail(automationId: string, { run, tasks, event }: z.infer<typeof automationProgramRunViewSchema>): RunDetail {
   const stdout = run.output.filter(part => part.stream === "stdout").map(part => part.text).join("");
   const stderr = run.output.filter(part => part.stream === "stderr").map(part => part.text).join("");
-  return { ...toRun(automationId, run), ...event ? { event: { ...run.event, ...toEvent(event) } } : {},
+  return { ...toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) }), ...event ? { event: { ...run.event, ...toEvent(event) } } : {},
     operations: run.operations.map(toOperation), report: run.report, output: stdout || stderr ? { stdout, stderr } : null };
 }
 

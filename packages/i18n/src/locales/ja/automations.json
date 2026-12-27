@@ -96,7 +96,7 @@
     "days": "日",
     "failing": "失敗あり",
     "often": "1日に何度も動く自動化",
-    "until": "{{time}} まで {{runs}}"
+    "until": "{{time}} までに {{runs}}"
   },
   "code": {
     "compare": "比較",
@@ -245,7 +245,7 @@
     "col": {
       "hook": "受信方式"
     },
-    "runs_other": "{{count}}回",
+    "runs_other": "{{count, number}}回",
     "order": {
       "label": "並び順",
       "id": "ID順",
@@ -267,7 +267,7 @@
       "stopped": "停止",
       "active": "作業中"
     },
-    "waiting": "{{calls}}件 待機中"
+    "waiting": "受信待ち {{calls, number}}件"
   },
   "listJoin": "、",
   "mark": {
@@ -369,7 +369,7 @@
     },
     "judged": "AI 呼び出し",
     "output": "出力の末尾",
-    "pending_other": "外部呼び出し{{count}}件を待機中です。実行可能になり次第、まとめて1回実行されます。",
+    "pending_other": "受信待ち {{count, number}}件",
     "reason": {
       "aborted": "操作が中断されました",
       "ai_unavailable": "エージェントを利用できませんでした（設定 → AI）",
@@ -442,11 +442,12 @@
     "manual": "手動",
     "took": "時間と使用量",
     "printed": "プログラムの出力",
-    "received_other": "{{count}}件を受信",
+    "received_other": "{{count, number}}件を受信",
     "fewer": "少なく表示",
     "moreOfDay_other": "ほか {{count}}件",
     "earlier": "さらに前を表示",
-    "from": "きっかけ {{task}}"
+    "from": "きっかけ {{task}}",
+    "besides_other": "ほか{{count, number}}回"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",

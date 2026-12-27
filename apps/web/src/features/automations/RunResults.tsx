@@ -59,6 +59,10 @@ export function ResultMark({ look, className }: { look: ResultLook; className?: 
   </span>;
 }
 
+/** How many runs a row stands for: where each said something else, how many there are besides the one it speaks of. */
+export const runsText = (t: TFunction<"automations">, { count, alike }: Pick<Result, "count" | "alike">): string =>
+  alike ? t("list.runs", { count }) : t("runs.besides", { count: count - 1 });
+
 /** How long the work has gone on, and how long it usually takes once it has gone past that. */
 export function useWorkingTime({ run, usualMs }: Pick<Result, "run" | "usualMs">, working: boolean): { spent: string; usual: string | null } | null {
   const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
@@ -96,7 +100,7 @@ function ResultLine({ result, time, name, active, onOpen }: {
         <span dir="auto" className={cn("line-clamp-2 [overflow-wrap:anywhere] [word-break:auto-phrase]", quiet && "text-muted")}>{title}</span>
       </button>
       <span className="flex h-[1lh] items-center gap-3 text-xs text-muted tabular-nums">
-        {count > 1 && <span>{t("list.runs", { count })}</span>}
+        {count > 1 && <span>{runsText(t, result)}</span>}
         {time && <time dateTime={run.at} className="min-w-9 text-end">{time}</time>}
       </span>
       {facts.length > 0 && <span className="col-span-2 col-start-2 flex min-w-0 items-center gap-3 text-xs text-muted tabular-nums">{facts}</span>}

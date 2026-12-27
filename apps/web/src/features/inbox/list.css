@@ -220,21 +220,21 @@
 
   /* A section's name sits on its rule as a day's name does; the press area keeps the same room above, centred for the
      hover fill. */
-  [data-inbox-other-sections] [data-section-variant="quiet"] [data-section-bar] {
+  :is([data-inbox-other-sections], [data-inbox-section="automations"]) [data-section-variant="quiet"] [data-section-bar] {
     padding-inline-end: var(--pane-inset);
   }
-  [data-inbox-other-sections] [data-section-variant="quiet"] h2 {
+  :is([data-inbox-other-sections], [data-inbox-section="automations"]) [data-section-variant="quiet"] h2 {
     font-size: var(--text-xs);
     line-height: var(--text-xs--line-height);
     font-weight: 500;
     color: var(--muted);
   }
-  [data-inbox-other-sections] [data-section-variant="quiet"] [data-disclosure-button] {
+  :is([data-inbox-other-sections], [data-inbox-section="automations"]) [data-section-variant="quiet"] [data-disclosure-button] {
     position: relative;
     padding-block: --spacing(1);
     padding-inline: var(--pane-inset);
   }
-  [data-inbox-other-sections] [data-section-variant="quiet"] [data-section-rule] {
+  :is([data-inbox-other-sections], [data-inbox-section="automations"]) [data-section-variant="quiet"] [data-section-rule] {
     margin-inline: var(--pane-inset);
     border-bottom: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
   }

@@ -20,7 +20,7 @@ import { noteOpenedRun } from "./open";
 import type { AutomationView } from "./place";
 import { localDay, type Result } from "./results";
 import { RunChanges, RunFacts, RunReport } from "./RunParts";
-import { ResultMark, resultTitle, useResultLook, useWorkingTime } from "./RunResults";
+import { ResultMark, resultTitle, runsText, useResultLook, useWorkingTime } from "./RunResults";
 import type { Automation, Run, RunDetail } from "./shape";
 import { nextText, reasonText } from "./words";
 
@@ -114,7 +114,7 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
       pager={beside.length > 1 && <span className="flex flex-none">{step(beside[index - 1], "up", t("runs.newer"))}{step(beside[index + 1], "down", t("runs.older"))}</span>}>
       <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
       {run.kind === "trial" && <span data-automation-trial>{t("origin.trial")}</span>}
-      {run.folded && <span>{t("list.runs", { count: run.folded + 1 })}</span>}
+      {run.folded && <span>{t(run.event.kind === "signal" && !run.event.manual ? "runs.received" : "list.runs", { count: run.folded + 1 })}</span>}
       <Button variant="ref" data-run-automation onClick={() => show({ pane: "log" })}>{automation.name}</Button>
       {run.phase && run.phase !== "stopping" && <Button variant="outline" size="small" data-automation-run-stop disabled={stop.isPending}
         onClick={() => stop.mutate({ automation: automation.id, run })}>{t("runs.stop")}</Button>}
@@ -138,7 +138,7 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
 function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automation: Automation; result: Result; onBack?: () => void; onSettings: () => void; onOpen: (run: number) => void }) {
   const { t } = useTranslation("automations");
   const day = useDayWords();
-  const { run, runs, count } = result;
+  const { run, runs } = result;
   const newest = Date.parse(runs[0]![1]), oldest = Date.parse(runs.at(-1)![1]), several = !sameCalendarDay(newest, oldest);
   const lines = useMemo(() => {
     const groups = new Map<string, { at: number; runs: [number, string][] }>();
@@ -152,7 +152,7 @@ function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automati
   return <div data-run-times={run.number}>
     <PageHead automation={automation} back={onBack && { label: t("pane.log"), run: onBack }} title={resultTitle(t, result)} state={<StateWords result={result} />}>
       <span>{several ? t("runs.range", { from: day(oldest), to: day(newest) }) : `${day(newest)} ${t("runs.range", { from: formatClock(runs.at(-1)![1]), to: formatClock(runs[0]![1]) })}`}</span>
-      <span>{t("list.runs", { count })}</span>
+      <span>{runsText(t, result)}</span>
     </PageHead>
     <div className={COLUMN.body}>
       <RunNote automation={automation} run={run} onSettings={onSettings} />

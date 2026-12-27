@@ -143,10 +143,12 @@ export function describeResults(db: DatabaseSync, groups: readonly RunGroup[], r
     const followed = run.tasks.filter(task => lastAsking(automationId, task.id) <= run.number);
     const atWork = outcome === 'active' || followed.some(task => task.state === 'doing');
     if (atWork && !usual.has(automationId)) usual.set(automationId, usualTime(db, uuid, automationId));
-    const times = rows.reduce((sum, row) => sum + Number(row.count), 0);
+    const said = (row: DbRow) => String(row.summary ?? row.error ?? row.condition_result ?? row.reason);
+    const alike = rows.every(row => said(row) === said(rows[0]));
+    const times = (alike ? rows : rows.slice(0, 1)).reduce((sum, row) => sum + Number(row.count), 0);
     return {
       automationId, outcome, run, runs: rows.map(row => [Number(row.number), String(row.at)] as [number, string]),
-      count: outcome === 'skipped' ? times : rows.length,
+      count: outcome === 'skipped' ? rows.reduce((sum, row) => sum + Number(row.count), 0) : rows.length, alike,
       received: run.event.kind === 'signal' && !run.event.manual ? times : null,
       followed: followed.map(task => task.id),
       reported: followed.length === 1 ? words.get(followed[0]!.id)?.reported ?? null : null,

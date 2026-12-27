@@ -253,8 +253,8 @@
     "col": {
       "hook": "Source"
     },
-    "runs_other": "{{count}} runs",
-    "runs_one": "{{count}} run",
+    "runs_other": "{{count, number}} runs",
+    "runs_one": "{{count, number}} run",
     "order": {
       "label": "Sort",
       "id": "By ID",
@@ -279,7 +279,7 @@
       "stopped": "Stopped",
       "active": "In progress"
     },
-    "waiting": "{{calls}} waiting"
+    "waiting": "{{calls, number}} calls waiting"
   },
   "listJoin": ", ",
   "mark": {
@@ -382,8 +382,8 @@
     },
     "judged": "AI call",
     "output": "End of output",
-    "pending_one": "{{count}} external call waiting to run once ready.",
-    "pending_other": "{{count}} external calls waiting to run together once ready.",
+    "pending_one": "{{count, number}} call waiting",
+    "pending_other": "{{count, number}} calls waiting",
     "reason": {
       "aborted": "The operation was cancelled",
       "ai_unavailable": "The assigned AI was not available (Settings → AI)",
@@ -457,13 +457,15 @@
     "manual": "Run by hand",
     "took": "Time and usage",
     "printed": "Program output",
-    "received_one": "{{count}} call received",
-    "received_other": "{{count}} calls received",
+    "received_one": "{{count, number}} call received",
+    "received_other": "{{count, number}} calls received",
     "fewer": "Show fewer",
     "moreOfDay_one": "{{count}} more",
     "moreOfDay_other": "{{count}} more",
     "earlier": "Show earlier",
-    "from": "From {{task}}"
+    "from": "From {{task}}",
+    "besides_one": "and {{count, number}} more run",
+    "besides_other": "and {{count, number}} more runs"
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",

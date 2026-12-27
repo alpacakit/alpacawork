@@ -435,6 +435,12 @@ export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, nu
   return bundleRunView(db, key, row);
 }
 
+/** The tasks a run handed work to, as the lists of runs name them. */
+export function bundleRunTasks(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationRunSummary['tasks'] {
+  const key = [automation.uuid, resolveBundleRunNumber(db, automation.uuid, number)] as const;
+  return automationRunSummarySchema.shape.tasks.parse(runListDetails(db, [key], 'history', bundleRunScope(readProject)).get(runKey(...key))?.tasks ?? []);
+}
+
 /** Fresh admissions have no operation or output records. A folded skip refers to an older run. */
 export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomation, admitted: { number: number; folded: boolean }): AutomationProgramRun {
   if (admitted.folded) return readBundleRun(db, automation, admitted.number);

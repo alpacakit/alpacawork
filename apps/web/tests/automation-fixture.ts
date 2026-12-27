@@ -54,7 +54,7 @@ export function seedAutomations(data: ReturnType<typeof screenData>, list: Retur
 
 /** What one run came to, standing for itself alone unless told otherwise. */
 export const result = (one: Run, extra: Partial<Result> = {}): Result => ({
-  automationId: one.automationId, run: one, runs: [[one.number, one.at]], count: 1, received: null, followed: one.tasks.map(task => task.id), reported: null, deliverables: [], usualMs: null,
+  automationId: one.automationId, run: one, runs: [[one.number, one.at]], count: 1, alike: true, received: null, followed: one.tasks.map(task => task.id), reported: null, deliverables: [], usualMs: null,
   outcome: one.state === "waiting" || one.state === "running" ? "active" : one.state === "done" ? one.tasks.length || one.notify ? "result" : "quiet" : one.state, ...extra,
 });
 

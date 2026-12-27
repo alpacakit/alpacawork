@@ -1565,7 +1565,8 @@ export const automationResultRowSchema = z.strictObject({
   run: automationRunSummarySchema.describe('The newest of the runs.'),
   runs: z.array(z.tuple([positive, date])).min(1).describe('Number and time of each run in the row, newest first.'),
   count: positive.describe('Number of times the row stands for, folded skips included.'),
-  received: positive.nullable().describe('Number of signals the runs took in, or null when no signal started them.'),
+  alike: z.boolean().describe('Whether every run said the very same; otherwise the row speaks of its newest run.'),
+  received: positive.nullable().describe('Number of signals taken in by the runs the row speaks of, or null when no signal started them.'),
   followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result: no later run asked them for work.'),
   reported: z.string().nullable().describe('Title of what the only task followed last asked or reported at its end, or null.'),
   deliverables: z.array(name).describe('Names of the newest deliverables of the tasks followed.'),
@@ -1854,6 +1855,7 @@ export const automationProgramInputs = {
 };
 export const automationProgramRunViewSchema = z.strictObject({
   run: automationProgramRunSchema.describe('The requested automation run.'),
+  tasks: automationRunSummarySchema.shape.tasks,
   event: automationEventSchema.nullable().describe('Retained full event data when available, or null when the event was not retained; run.event is always the compact reference.'),
 }).describe('Result returned by automation/run/get.');
 export const automationProgramRunsViewSchema = z.strictObject({

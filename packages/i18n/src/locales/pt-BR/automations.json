@@ -261,9 +261,9 @@
     "col": {
       "hook": "Origem"
     },
-    "runs_other": "{{count}} execuções",
-    "runs_one": "{{count}} execução",
-    "runs_many": "{{count}} execuções",
+    "runs_other": "{{count, number}} execuções",
+    "runs_one": "{{count, number}} execução",
+    "runs_many": "{{count, number}} execuções",
     "order": {
       "label": "Ordem",
       "id": "Por ID",
@@ -291,7 +291,7 @@
       "stopped": "Interrompida",
       "active": "Em andamento"
     },
-    "waiting": "{{calls}} aguardando"
+    "waiting": "{{calls, number}} chamadas aguardando"
   },
   "listJoin": ", ",
   "mark": {
@@ -365,7 +365,7 @@
     "code": "Código",
     "log": "Resultados",
     "files": "Arquivos",
-    "changes": "Histórico de alterações"
+    "changes": "Histórico de configuração"
   },
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
@@ -395,9 +395,9 @@
     },
     "judged": "Chamada à IA",
     "output": "Final da saída",
-    "pending_many": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
-    "pending_one": "{{count}} chamada externa aguardando; será executada quando possível.",
-    "pending_other": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
+    "pending_many": "{{count, number}} de chamadas aguardando",
+    "pending_one": "{{count, number}} chamada aguardando",
+    "pending_other": "{{count, number}} chamadas aguardando",
     "reason": {
       "aborted": "A operação foi cancelada",
       "ai_unavailable": "A IA atribuída não estava disponível (Configurações → IA)",
@@ -472,15 +472,18 @@
     "manual": "Manual",
     "took": "Tempo e uso",
     "printed": "Saída do programa",
-    "received_one": "{{count}} chamada recebida",
-    "received_many": "{{count}} chamadas recebidas",
-    "received_other": "{{count}} chamadas recebidas",
+    "received_one": "{{count, number}} chamada recebida",
+    "received_many": "{{count, number}} chamadas recebidas",
+    "received_other": "{{count, number}} chamadas recebidas",
     "fewer": "Mostrar menos",
     "moreOfDay_one": "Mais {{count}}",
     "moreOfDay_many": "Mais {{count}}",
     "moreOfDay_other": "Mais {{count}}",
     "earlier": "Mostrar anteriores",
-    "from": "Por {{task}}"
+    "from": "Por {{task}}",
+    "besides_one": "e mais {{count, number}}",
+    "besides_many": "e mais {{count, number}}",
+    "besides_other": "e mais {{count, number}}"
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",
@@ -804,7 +807,7 @@
       "list": "Não avisar",
       "listHint": "Os resultados urgentes também ficam só na aba Automações",
       "history": "Fora da lista",
-      "historyHint": "Os resultados ficam só nos resultados da automação",
+      "historyHint": "Ficam guardados só nos resultados das execuções",
       "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção",
       "saved": "Avisos: {{choice}}. Salvo."
     },

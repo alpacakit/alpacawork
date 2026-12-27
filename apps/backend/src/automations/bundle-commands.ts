@@ -24,7 +24,7 @@ import {
   bundleRunScope, sqlOperationList,
 } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, readBundleEvent, readBundleRun, type RunStarter,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, bundleRunTasks, readBundleEvent, readBundleRun, type RunStarter,
 } from './bundle-runs.js';
 import { reachedAiLimit } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
@@ -310,7 +310,7 @@ export const bundleCommands = {
   },
   'automation/run/get': {
     run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a, scope) =>
-      ({ run: readBundleRun(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
+      ({ run: readBundleRun(db, a, input.number, scope), tasks: bundleRunTasks(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
   },
   'automation/trial-candidates': {
     run: (root, input, context) => bundleNowRead(root, db => {

@@ -772,6 +772,7 @@ function LogPane({ automation, filter, onFilter, onOpen, onTurnOn }: {
       <ResultFilters counts={counts} value={filter} onChange={onFilter} />
       {cost && <p data-automation-stats className="m-0 ms-auto flex flex-wrap gap-x-3 text-xs text-muted tabular-nums">
         <span>{t("stats.total")}</span>
+        <span>{t("list.runs", { count: stats.calls })}</span>
         <span>{statsDurationText(stats.durationMs, t, treeT)}</span>
         {stats.tokens > 0 && <span>{t("stats.tokenCount", { tokens: tokenText(stats.tokens) })}</span>}
       </p>}

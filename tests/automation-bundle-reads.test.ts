@@ -728,6 +728,7 @@ test('days in a row that came to the same one thing share a row, which any of it
   const sections = ({ days }: ReturnType<typeof read>) => days.map(({ day, from, rows }) => [day, from, rows.map(row => row.runs.map(([number]) => number))]);
   const all = [['2026-01-09', '2026-01-09', [[7], [6]]], ['2026-01-07', '2026-01-05', [[5, 4, 3]]], ['2026-01-04', '2026-01-03', [[2, 1]]]];
   assert.deepEqual(sections(read()), all);
+  assert.deepEqual(read().days.flatMap(day => day.rows.map(row => [row.alike, row.count])), [[true, 1], [true, 1], [false, 3], [false, 2]]);
   const first = read({ days: 1 });
   assert.deepEqual([sections(first), sections(read({ cursor: first.nextCursor! }))], [all.slice(0, 1), all.slice(1)]);
   for (const number of [3, 4, 5]) assert.deepEqual(sections(read({ run: number })), [all[1]]);

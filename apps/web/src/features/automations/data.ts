@@ -235,7 +235,7 @@ export function useRunDetail(automation: string, number: number) {
   const root = useWorkspaceInfo(info => info.root), version = useAutomationChangeVersion(automation);
   return useQuery({ queryKey: ["automation-run", root, automation, number, version], enabled: !!root, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/get")}?automation=${encodeURIComponent(automation)}&number=${number}`,
-      automationProgramRunViewSchema, signal).then(answer => toRunDetail(automation, answer.run, answer.event)),
+      automationProgramRunViewSchema, signal).then(answer => toRunDetail(automation, answer)),
     placeholderData: (previous, held) => held?.queryKey[2] === automation && held.queryKey[3] === number ? previous : undefined });
 }
 
