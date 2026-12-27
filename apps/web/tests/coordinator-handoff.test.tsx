@@ -57,7 +57,17 @@ test("changes alone fill the reply, keeping each joined message's automation war
   const read = handoffs([head, joined], new Map([["head", [joined]]]));
   expect(read.get("head")?.slips).toEqual([
     { handed: true, changes: [setting] },
-    { handed: true, changes: [{ kind: "automation", id: "A3", name: "Signal", deleted: false, action: "disabled", mismatch: "A2" }] },
+    { handed: true, changes: [{ kind: "automation", id: "A3", name: "Signal", deleted: false, revision: 4, action: "disabled", mismatch: "A2" }] },
     { handed: true, changes: [{ ...setting, project: "P2" }] },
   ]);
+});
+
+test("a joined stop between two activations keeps the final activation on the same slip", () => {
+  const event = (revision: number, kind: "enabled" | "disabled") =>
+    ({ automationId: "A1", name: "Digest", deleted: false, kind, revision, badgeMatch: "match" } as const);
+  const head = turn("head", { writes: [], refused: [], automations: [event(1, "enabled"), event(3, "enabled")] });
+  const joined = turn("joined", { writes: [], refused: [], automations: [event(2, "disabled")] }, "joined");
+  const slips = handoffs([head, joined], new Map([["head", [joined]]])).get("head")!.slips;
+  expect(slips).toHaveLength(1);
+  expect(slips[0]).toMatchObject({ changes: [{ action: "enabled" }, { action: "disabled" }, { action: "enabled" }] });
 });

@@ -119,7 +119,7 @@ test("a reply shares one link across named model rows and offers history for a m
   } as const);
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
     writes: [], refused: [], automations: [], changes: [
-      row("W1", "Writing", 1, "updated"), row("W1", "Writing", 2, "updated"), row("W2", "Proofreading", 3, "removed"),
+      row("W1", "Drafting", 1, "updated"), row("W2", "Proofreading", 2, "removed"), row("W1", "Writing", 3, "updated"),
       { kind: "history", seq: 4, action: "created", project: "P1", target: { kind: "check", id: "K3" }, title: "Layout", gone: true },
     ],
   } })];
@@ -132,6 +132,7 @@ test("a reply shares one link across named model rows and offers history for a m
     const settings = slips.getByRole("button", { name: /Writing.*Proofreading/ });
     expect(slips.getAllByRole("button")).toHaveLength(2);
     expect(slips.getAllByText(/Writing/)).toHaveLength(1);
+    expect(slips.queryByText(/Drafting/)).toBeNull();
     expect(slips.getByText(/Proofreading/).textContent).toContain(i18n.t("changes:field.modelRow"));
     expect(slips.getByText(/Proofreading/).textContent).toContain(i18n.t("changes:action.removed"));
     expect(slips.getByRole("button", { name: /Layout/ }).textContent).toBe(i18n.t("ui:coordinatorCard.handoff.openHistory"));

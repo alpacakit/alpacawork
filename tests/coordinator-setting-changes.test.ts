@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { readControlDatabase } from '@alpacawork/db';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
+import { applyChangeRestore, planChangeRestore } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { writeCatalog } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import { resultsOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
@@ -83,4 +85,10 @@ test('an earlier check receipt keeps its name but points to history after a sepa
     project: w.project, action: 'created', title: text });
   await writeCatalog(w.root, w.project, added.revision, { kind: 'deleted', check: added.entry }, human, human, randomUUID());
   assert.deepEqual(receipt(), [{ ...entry, gone: true }]);
+  const plan = readControlDatabase(w.root, db => planChangeRestore(db, w.root, { seq: entry.seq, mode: 'point' }));
+  withControlWrite(w.root, tx => applyChangeRestore(tx, w.root, {
+    ...plan.request, token: plan.token, reason: 'Restore registration',
+    items: plan.items.map(item => ({ seq: item.entry.seq, expected: item.expected })),
+  }, human));
+  assert.deepEqual(receipt(), [entry]);
 });

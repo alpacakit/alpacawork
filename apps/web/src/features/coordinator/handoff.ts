@@ -12,7 +12,7 @@ type TaskSlip = { task: string; handed: true; did: "request" | "answer" | "creat
 /** Whether the Task was told something, rather than only created or changed. */
 export const toldSlip = (slip: TaskSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
 export type SlipChange = CoordinatorChange | {
-  kind: "automation"; id: string; action: CoordinatorResult["automations"][number]["kind"]; name: string; deleted: boolean; mismatch?: string;
+  kind: "automation"; id: string; revision: number; action: CoordinatorResult["automations"][number]["kind"]; name: string; deleted: boolean; mismatch?: string;
 };
 type ChangeGroup = { handed: true; changes: [SlipChange, ...SlipChange[]] };
 export type HandoffSlip = TaskSlip | ChangeGroup;
@@ -56,14 +56,8 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
   const slips: HandoffSlip[] = taskSlips(messages, !!turn.result, answered, reachedLater);
   // A joined message may change another row of the same tab. Keep the operations together beside one link.
   const groups = new Map<string, ChangeGroup>();
-  const seen = new Set<string>();
   const add = (change: SlipChange) => {
     const key = destinationKey(change);
-    const operation = change.kind === "history" ? [change.target.id, change.action]
-      : change.kind === "automation" ? [change.action, change.mismatch] : [change.area];
-    const identity = JSON.stringify([key, change.kind, ...operation]);
-    if (seen.has(identity)) return;
-    seen.add(identity);
     const group = groups.get(key);
     if (group) group.changes.push(change);
     else {
@@ -74,13 +68,45 @@ function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], re
   };
   for (const { result, automation } of messages) {
     if (!result) continue;
-    for (const { automationId, name, deleted, kind, badgeMatch } of result.automations) {
-      add({ kind: "automation", id: automationId, name, deleted, action: kind,
+    for (const { automationId, name, deleted, revision, kind, badgeMatch } of result.automations) {
+      add({ kind: "automation", id: automationId, name, deleted, revision, action: kind,
         mismatch: badgeMatch === "mismatch" ? automation : undefined });
     }
     for (const change of result.changes ?? []) add(change);
   }
+  for (const group of groups.values()) {
+    if (group.changes.length > 1) group.changes = summarize(group.changes);
+  }
   return answered || slips.length ? { slips } : null;
+}
+
+// Joined messages can interleave. Order by the recorded version within each destination.
+// Collapse successive edits to the same target, keeping its last name and every change of action.
+function summarize(changes: ChangeGroup["changes"]): ChangeGroup["changes"] {
+  const order = (change: SlipChange) => change.kind === "automation" ? change.revision : change.kind === "history" ? change.seq : 0;
+  changes.sort((a, b) => order(a) - order(b));
+  const targetOf = (change: SlipChange) => change.kind === "history" ? `${change.target.kind}:${change.target.id}` : change.kind;
+  const summary: ChangeGroup["changes"] = [changes[0]];
+  const latest = new Map([[targetOf(changes[0]), 0]]);
+  for (const change of changes.slice(1)) {
+    const target = targetOf(change);
+    const position = latest.get(target);
+    if (position !== undefined && sameOperation(summary[position]!, change)) {
+      summary[position] = change;
+    } else {
+      summary.push(change);
+      latest.set(target, summary.length - 1);
+    }
+  }
+  return summary;
+}
+
+function sameOperation(a: SlipChange, b: SlipChange): boolean {
+  switch (a.kind) {
+    case "setting": return b.kind === "setting" && a.area === b.area;
+    case "automation": return b.kind === "automation" && a.action === b.action && a.mismatch === b.mismatch;
+    case "history": return b.kind === "history" && a.action === b.action;
+  }
 }
 
 function taskSlips(messages: readonly CoordinatorTurn[], ended: boolean, answered: boolean, reachedLater: ReadonlySet<string>): TaskSlip[] {

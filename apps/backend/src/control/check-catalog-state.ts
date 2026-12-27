@@ -158,6 +158,7 @@ export function checkFieldsReader(db: DatabaseSync, versions: Iterable<{ check: 
   const load = (asked: Iterable<{ check: string; throughSeq: number }>) => {
     const further = new Map<string, number>();
     for (const { check, throughSeq } of asked) if (throughSeq > (further.get(check) ?? boundaries.get(check) ?? -1)) further.set(check, throughSeq);
+    if (!further.size) return;
     for (const [check, throughSeq] of further) { events.set(check, []); boundaries.set(check, throughSeq); }
     for (const row of read.all(JSON.stringify([...further]))) events.get(String(row.entry))!.push({
       seq: Number(row.seq),
