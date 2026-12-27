@@ -23,15 +23,23 @@
       "tookOver": "{{agent}} 接手了"
     },
     "automationResult": {
-      "created": "已创建 自动化 {{id}}",
-      "deleted": "已删除 自动化 {{id}}",
-      "disabled": "已停用 自动化 {{id}}",
-      "edited": "已更新 自动化 {{id}}",
-      "enabled": "已启用 自动化 {{id}}",
-      "hook_created": "已创建 自动化 {{id}} 的接收 URL",
+      "created": "已创建自动化 {{id}}",
+      "deleted": "已删除自动化 {{id}}",
+      "disabled": "已停用自动化 {{id}}",
+      "edited": "已更新自动化 {{id}}",
+      "enabled": "已启用自动化 {{id}}",
+      "hook_created": "已创建自动化 {{id}} 的接收 URL",
       "notBadge": "（与当前选中的 {{id}} 不同）",
-      "renamed": "已重命名 自动化 {{id}}",
-      "restored": "已恢复 自动化 {{id}}"
+      "renamed": "已重命名自动化 {{id}}",
+      "restored": "已恢复自动化 {{id}}",
+      "created_short": "已创建 {{id}}",
+      "deleted_short": "已删除 {{id}}",
+      "disabled_short": "已停用 {{id}}",
+      "edited_short": "已更新 {{id}}",
+      "enabled_short": "已启用 {{id}}",
+      "hook_created_short": "已为 {{id}} 创建接收 URL",
+      "renamed_short": "已重命名 {{id}}",
+      "restored_short": "已恢复 {{id}}"
     },
     "checkingSetup": "正在检查…",
     "clear": "清空对话",
@@ -106,8 +114,9 @@
       "answer": "已向 {{task}} 发送回答",
       "target": "对象",
       "schedule": "执行时间",
-      "global": "全局",
-      "count_other": "{{count}} 条"
+      "count_other": "{{count}} 条",
+      "request_short": "已向 {{task}} 发送请求",
+      "answer_short": "已向 {{task}} 发送回答"
     },
     "height": "卡片高度",
     "heightHint": "上下拖动可调整高度（向上快速滑动为全屏，向下为关闭）",
@@ -190,7 +199,15 @@
       "notifications": "已更改通知设置",
       "snippets": "已更新快捷短语",
       "models": "已更改模型设置",
-      "approval": "已更改自动化更新设置"
+      "approval": "已更改“{{setting}}”",
+      "ai_short": "已更改 AI 设置",
+      "behavior_short": "已更改行为设置",
+      "exclusions_short": "已更新排除规则",
+      "general_short": "已更改通用设置",
+      "notifications_short": "已更改通知设置",
+      "snippets_short": "已更新快捷短语",
+      "models_short": "已更改模型设置",
+      "approval_short": "已更改切换规则"
     },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",
     "soon": "即将发送",
@@ -246,7 +263,13 @@
       "created": "已创建{{thing}}",
       "updated": "已更新{{thing}}",
       "removed": "已删除{{thing}}",
-      "restored": "已撤销对{{thing}}的更改"
+      "restored": "已撤销对{{thing}}的更改",
+      "row": "模型行",
+      "folder": "文件夹",
+      "created_short": "已创建{{thing}}",
+      "updated_short": "已更新{{thing}}",
+      "removed_short": "已删除{{thing}}",
+      "restored_short": "已恢复{{thing}}"
     }
   },
   "copied": "已复制",

@@ -31,7 +31,15 @@
       "hook_created": "Receiving URL created for Automation {{id}}",
       "notBadge": " (different from the selected {{id}})",
       "renamed": "Automation {{id}} renamed",
-      "restored": "Automation {{id}} restored"
+      "restored": "Automation {{id}} restored",
+      "created_short": "{{id}} created",
+      "deleted_short": "{{id}} deleted",
+      "disabled_short": "{{id}} disabled",
+      "edited_short": "{{id}} updated",
+      "enabled_short": "{{id}} enabled",
+      "hook_created_short": "{{id}} URL created",
+      "renamed_short": "{{id}} renamed",
+      "restored_short": "{{id}} restored"
     },
     "checkingSetup": "Checking…",
     "clear": "Clear conversation",
@@ -109,9 +117,10 @@
       "answer": "Answer sent to {{task}}",
       "target": "Target",
       "schedule": "Schedule",
-      "global": "Global",
       "count_other": "{{count}} rules",
-      "count_one": "{{count}} rule"
+      "count_one": "{{count}} rule",
+      "request_short": "{{task}} request sent",
+      "answer_short": "Reply sent to {{task}}"
     },
     "height": "Card height",
     "heightHint": "Drag up or down to resize (flick up for full screen, down to close)",
@@ -199,7 +208,15 @@
       "notifications": "Notification settings changed",
       "snippets": "Snippets updated",
       "models": "Model settings changed",
-      "approval": "Automation update settings changed"
+      "approval": "“{{setting}}” setting changed",
+      "ai_short": "AI settings changed",
+      "behavior_short": "Behavior changed",
+      "exclusions_short": "Exclusions updated",
+      "general_short": "Settings changed",
+      "notifications_short": "Alerts changed",
+      "snippets_short": "Snippets updated",
+      "models_short": "Models changed",
+      "approval_short": "Switch rule set"
     },
     "sheetHint": "Drag to resize\nSwipe up for full screen, down to close",
     "soon": "Sending soon",
@@ -256,7 +273,13 @@
       "created": "{{thing}} created",
       "updated": "{{thing}} updated",
       "removed": "{{thing}} removed",
-      "restored": "Change to {{thing}} undone"
+      "restored": "Change to {{thing}} undone",
+      "row": "Model row",
+      "folder": "Folder",
+      "created_short": "{{thing}} created",
+      "updated_short": "{{thing}} updated",
+      "removed_short": "{{thing}} removed",
+      "restored_short": "{{thing}} restored"
     }
   },
   "copied": "Copied",

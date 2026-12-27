@@ -39,9 +39,8 @@ export function modelRuleTargetLabel(
   key: ModelRuleKey,
   projects: ReadonlyMap<string, string>,
   title: string,
-  global = t("panels:models.global"),
 ): string {
-  const project = key.project ? projects.get(key.project) ?? key.project : global;
+  const project = key.project ? projects.get(key.project) ?? key.project : t("panels:models.global");
   // With a work row, the recorded title already names it and what the rule narrows to; the key holds only its ID.
   if (key.kind === "row" || key.work !== null) return [project, title].join(" › ");
   const row = t(key.coordinator ? "panels:models.coordinator" : "panels:models.default");

@@ -28,10 +28,18 @@
       "disabled": "自動化 {{id}} を停止しました",
       "edited": "自動化 {{id}} を更新しました",
       "enabled": "自動化 {{id}} を有効化しました",
-      "hook_created": "自動化 {{id}} の受信 URL を作りました",
+      "hook_created": "自動化 {{id}} の受信 URL を作成しました",
       "notBadge": "（選択中の {{id}} とは別の自動化です）",
       "renamed": "自動化 {{id}} の名前を変更しました",
-      "restored": "自動化 {{id}} を復元しました"
+      "restored": "自動化 {{id}} を復元しました",
+      "created_short": "{{id}} を作成",
+      "deleted_short": "{{id}} を削除",
+      "disabled_short": "{{id}} を停止",
+      "edited_short": "{{id}} を更新",
+      "enabled_short": "{{id}} を有効化",
+      "hook_created_short": "{{id}} の受信 URL を作成",
+      "renamed_short": "{{id}} の名前を変更",
+      "restored_short": "{{id}} を復元"
     },
     "checkingSetup": "確認中",
     "clear": "会話を消去",
@@ -106,8 +114,9 @@
       "answer": "{{task}} へ回答を送りました",
       "target": "対象",
       "schedule": "実行日時",
-      "global": "全体",
-      "count_other": "{{count}}件"
+      "count_other": "{{count}}件",
+      "request_short": "{{task}} に依頼を送信",
+      "answer_short": "{{task}} に回答を送信"
     },
     "height": "カードの高さ",
     "heightHint": "上下に動かして高さを変える（すばやく上で全画面、下で閉じる）",
@@ -190,7 +199,15 @@
       "notifications": "通知設定を変更しました",
       "snippets": "スニペットを更新しました",
       "models": "モデルの設定を変更しました",
-      "approval": "自動化の更新設定を変更しました"
+      "approval": "「{{setting}}」を変更しました",
+      "ai_short": "AI 設定を変更",
+      "behavior_short": "動作設定を変更",
+      "exclusions_short": "履歴の除外を変更",
+      "general_short": "一般設定を変更",
+      "notifications_short": "通知設定を変更",
+      "snippets_short": "スニペットを更新",
+      "models_short": "モデル設定を変更",
+      "approval_short": "版の切替を設定"
     },
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",
     "soon": "まもなく送信",
@@ -243,10 +260,16 @@
     "workSeconds": "{{seconds}}s",
     "you": "あなた",
     "historyResult": {
-      "created": "{{thing}} を作成しました",
-      "updated": "{{thing}} を更新しました",
-      "removed": "{{thing}} を削除しました",
-      "restored": "{{thing}} の変更を戻しました"
+      "created": "{{thing}}を作成しました",
+      "updated": "{{thing}}を更新しました",
+      "removed": "{{thing}}を削除しました",
+      "restored": "{{thing}}の変更を戻しました",
+      "row": "モデル行",
+      "folder": "フォルダ",
+      "created_short": "{{thing}}を作成",
+      "updated_short": "{{thing}}を更新",
+      "removed_short": "{{thing}}を削除",
+      "restored_short": "{{thing}}を復元"
     }
   },
   "copied": "コピーしました",

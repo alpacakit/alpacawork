@@ -176,3 +176,17 @@ test("a settings receipt compares each saved value and shows only the counts for
     i18n.t("ui:coordinatorCard.handoff.count", { count: 1 }), i18n.t("ui:coordinatorCard.handoff.count", { count: 2 }),
   ]);
 });
+
+test("closed receipts distinguish the same operation across scopes", () => {
+  const slips = showReceipts([turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
+    writes: [], refused: [], automations: [], changes: [
+      { kind: "history", seq: 1, project: null, target: { kind: "policy", id: "*" }, action: "updated" },
+      { kind: "history", seq: 2, project: "P1", target: { kind: "policy", id: "P1" }, action: "updated" },
+      { kind: "setting", area: "notifications", project: "P1" },
+      { kind: "setting", area: "notifications", project: "P2" },
+    ],
+  } })]);
+  const labels = [...slips.querySelectorAll("[data-handoff=handed]")].map(row => row.firstElementChild!.textContent);
+  expect(labels).toEqual([i18n.t("changes:scope.global"), "P1", "P1", "P2"].map(scope => expect.stringContaining(scope)));
+  expect(new Set(labels).size).toBe(4);
+});

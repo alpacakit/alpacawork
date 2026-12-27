@@ -51,7 +51,7 @@ function Summary({ line: { change, subject } }: { line: ChangeLine }) {
   const { summary, project } = change;
   if (change.kind === "history" && change.target.kind === "check") {
     if (subject) rows.push([history("field.name"), subject]);
-    const scope = [project ?? t("coordinatorCard.handoff.global"), summary?.kind === "check" && summary.path].filter(Boolean);
+    const scope = [project ?? history("scope.global"), summary?.kind === "check" && summary.path].filter(Boolean);
     rows.push([history("field.scope"), scope.join(" › ")]);
     if (summary?.kind === "check" && summary.pass) rows.push([history("field.pass"), summary.pass]);
   } else if (subject) {
@@ -81,10 +81,10 @@ function Summary({ line: { change, subject } }: { line: ChangeLine }) {
 }
 
 /** Only mounted by DisclosureBody. Do not look up current values to fill gaps in a receipt. */
-export function ChangeSummary({ lines }: { lines: ChangeLine[] }) {
+export function ChangeSummary({ lines, compact }: { lines: ChangeLine[]; compact: boolean }) {
   return <div className="grid gap-3">{lines.map((line, index) =>
     <div key={index} className="grid min-w-0 gap-1.5">
-      {lines.length > 1 && <div className="font-medium">{line.text}{line.warning}</div>}
+      {(compact || lines.length > 1) && <div className="font-medium">{line.text}{lines.length > 1 && line.warning}</div>}
       <Summary line={line} />
     </div>)}</div>;
 }

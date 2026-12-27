@@ -1,4 +1,4 @@
-import { memo, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { memo, useCallback, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -84,7 +84,19 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
-  let mark: ReactNode, text: string, link: ReactNode, body: ReactNode, warning: string | undefined;
+  const [compact, setCompact] = useState(false);
+  // The full sentence keeps its intrinsic width even when the shorter one is on display.
+  // Observe both so a new font, language or panel width can restore the full sentence.
+  const measure = useCallback((full: HTMLSpanElement) => {
+    const box = full.parentElement!;
+    const fit = () => setCompact(full.getBoundingClientRect().width > box.getBoundingClientRect().width);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    observer.observe(full);
+    return () => observer.disconnect();
+  }, []);
+  let mark: ReactNode, text: string, short: string, link: ReactNode, body: ReactNode, warning: string | undefined;
   const label = <span className="cap-box">{t("coordinatorCard.handoff.open")}</span>;
   if ("changes" in slip) {
     const lines = slip.changes.map(change => changeSlip(change, t, history));
@@ -92,19 +104,27 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
     const destination = changeLink(last.change);
     warning = [...new Set(lines.map(line => line.warning).filter(Boolean))].join(" ");
     mark = <Icon name={warning ? "caution" : last.icon} className={cn(MARK, warning && "text-warn")} />;
-    text = last.text;
+    const more = lines.length - 1;
+    text = more ? `${last.text} · ${history("card.more", { count: more })}` : last.text;
+    short = more ? `${last.short} +${more}` : last.short;
     const names = new Set(lines.flatMap(line => [line.text, line.subject]).filter(Boolean));
     const name = [history(destination.label), ...names].join(" · ");
     link = <OpenTarget label={label} name={name} onOpen={() => { makeRoomForTarget(); destination.open(); }} />;
-    if (lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} />;
+    if (compact || lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} compact={compact} />;
   } else {
     mark = toldSlip(slip) ? <Plane live={live} /> : <Icon name={slip.did === "created" ? "plus" : "edit"} className={MARK} />;
     text = t(`coordinatorCard.handoff.${slip.did}`, { task: slip.task });
+    short = t(`coordinatorCard.handoff.${slip.did}`, { task: slip.task, context: "short" });
     link = <OpenTask task={slip.task} label={label} onOpen={() => followTask(slip.task)} />;
-    if (slip.words) body = <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />;
+    if (compact || slip.words) body = <div className="grid gap-1.5">
+      {compact && <div className="font-medium">{text}</div>}
+      {slip.words && <MarkdownBody text={slip.words} task={null} variant="note" onFollow={followTask} />}
+    </div>;
   }
-  const say = <>{mark}<span className="min-w-0 cap-box">{text}</span>
-    {"changes" in slip && slip.changes.length > 1 && <span className="flex-none cap-box">{history("card.more", { count: slip.changes.length - 1 })}</span>}</>;
+  const say = <>{mark}<span className="relative min-w-0 flex-1 overflow-x-clip">
+    <span ref={measure} className={cn("block w-max cap-box", compact && "invisible absolute")}>{text}</span>
+    {compact && <span className="block cap-box tracking-tight">{short}</span>}
+  </span></>;
   return <div data-moving-row={slipKey(slip)} data-handoff="handed"
     className="col-span-full grid grid-cols-subgrid items-center [--touch-room-y:--spacing(1.5)]">
     {body
