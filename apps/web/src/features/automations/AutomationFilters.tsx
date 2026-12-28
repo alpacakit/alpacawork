@@ -14,8 +14,9 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
 import { filterChoice, matchesAutomation, type AutomationFacts } from "./filters";
 import { clearAutomationFilters, showAutomationsTab } from "./open";
-import { actions, actors, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
+import { actions, actors, actorsFor, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
 import { ResultFilters } from "./RunResults";
+import { ScopeFilter } from "./ScopeFilter";
 import { taskStateText } from "./words";
 
 type Trigger = AutomationsPlace["trigger"];
@@ -69,26 +70,29 @@ function AutomationHelpMenu() {
 }
 
 export function isFiltering(place: AutomationsPlace, query: string) {
-  return !!(place.trigger || place.condition || place.action || (place.tab === "runs" && place.result) || query);
+  return !!(place.scope || place.trigger || place.by || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
+/** What the views of the automations are narrowed by. A view offers what tells its rows apart; what narrows it from another one shows too, and can be let go. */
 export function AutomationFilters({ place, facts, query, count, inlineSearch = false }: {
   place: AutomationsPlace; facts: AutomationFacts[]; query: string; count: number | undefined; inlineSearch?: boolean;
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
   const isRuns = place.tab === "runs", isCalendar = place.tab === "calendar";
+  const isTable = place.tab === "list" || isRuns, offers = (key: "trigger" | "condition" | "action") => isTable || !!place[key];
   const filtering = isFiltering(place, query);
   const all = t("filter.all");
   const choose = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
     useViewStore.getState().showAutomations(filterChoice(place, key, value));
   const countFor = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
     facts.filter(item => matchesAutomation(item, filterChoice(place, key, value), query)).length;
+  const scope = !isCalendar && <ScopeFilter of={facts} current={place.scope} countFor={value => countFor("scope", value)} onChange={value => choose("scope", value)} />;
   const menu = <K extends "trigger" | "condition" | "action">(stage: K, label: string, options: FilterChoice<NonNullable<AutomationsPlace[K]>>[]) =>
-    <FilterMenu name={stage} label={label} current={place[stage] ?? ""} active={!!place[stage]}
+    offers(stage) && <FilterMenu name={stage} label={label} current={place[stage] ?? ""} active={!!place[stage]}
       choices={[{ value: "", name: all, count: countFor(stage, undefined) }, ...options]}
       onChange={value => choose(stage, value || undefined)} />;
-  const trigger = <TriggerFilter current={place.trigger} countFor={value => countFor("trigger", value)} onChange={value => choose("trigger", value)} />;
+  const trigger = offers("trigger") && <TriggerFilter current={place.trigger} countFor={value => countFor("trigger", value)} onChange={value => choose("trigger", value)} />;
   const condition = menu("condition", t("filter.stage.condition"), conditions.map(value => ({
     value, name: t(`filter.condition.${value}`), count: countFor("condition", value), hint: t(`filter.conditionHint.${value}`),
   })));
@@ -114,20 +118,23 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
     items={[["", all], ...hooks.map(value => [value, `${value.toUpperCase()} ${countFor("hook", value)}`] as const)]}
     disabled={hooks.filter(value => value !== place.hook && !countFor("hook", value))}
     onChange={value => choose("hook", value || undefined)} />;
+  if (!place.trigger && (place.tab === "lifecycle" || place.by)) refinement = <FilterMenu name="by" label={t("filter.causedBy")} current={place.by ?? ""} active={!!place.by}
+    choices={[{ value: "", name: all, count: countFor("by", undefined) }, ...actors.any.map(value => ({ value, name: t(`filter.actor.${value}`), count: countFor("by", value) }))]}
+    onChange={value => choose("by", value || undefined)} />;
   if (place.trigger === "request" || place.trigger === "run") {
-    const choices = actors[place.trigger].map(value => ({ value, count: countFor("by", value) }));
+    const choices = actorsFor(place.trigger).map(value => ({ value, count: countFor("by", value) }));
     refinement = <Seg label={t(place.trigger === "request" ? "filter.by" : "filter.whose")} value={place.by ?? ""}
       items={[["", `${all} ${countFor("by", undefined)}`],
         ...choices.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
       disabled={choices.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
       onChange={value => choose("by", value || undefined)} />;
   }
-  const summary = <div className="flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
+  const summary = (count !== undefined || filtering) && <div className="ms-auto flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
     {count !== undefined && <span data-automation-filter-count>{t("filter.count", { count })}</span>}
     {filtering && count !== 0 && <Button type="button" variant="quiet" data-automation-clear-filters
       onClick={clearAutomationFilters}>{t("list.clearFilters")}</Button>}
   </div>;
-  const search = inlineSearch && (
+  const search = inlineSearch && (!isCalendar || !!query) && (
     <SearchField
       scope="automations"
       compact
@@ -137,19 +144,19 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
   // The rows stand 8px apart and the list's presses reach up from under the second: a finger's reach leans upward, so
   // the filters and the views over them each have the space above to themselves.
   return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-2">
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <Seg place className="pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
-        items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")]]} onChange={showAutomationsTab} />
+    <div className="flex min-w-0 flex-wrap items-center gap-2 narrow:items-start">
+      <Seg place className="narrow:flex-1 pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
+        items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")], ["lifecycle", t("lifecycle.title")]]} onChange={showAutomationsTab} />
       <div className="ms-auto flex min-w-0 items-center gap-2">
-        {!isCalendar && !narrow && search}
-        {!isCalendar && summary}
+        {!narrow && search}
+        {!narrow && summary}
         <AutomationHelpMenu />
       </div>
     </div>
-    {/* The calendar has its own way to narrow it: to one automation. */}
-    {!isCalendar && <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[--touch-shift:--spacing(-1)]">
-      {trigger}{refinement}{condition}{action}{result}
-    </div>}
-    {!isCalendar && narrow && search}
+    {/* The calendar holds the project among its own controls, which stand beside a task as well. */}
+    <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden pointer-coarse:[--touch-shift:--spacing(-1)]">
+      {scope}{trigger}{refinement}{condition}{action}{result}{narrow && summary}
+    </div>
+    {narrow && search}
   </div>;
 }

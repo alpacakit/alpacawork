@@ -91,14 +91,24 @@
     "scheduled": "Programada",
     "title": "Calendario",
     "today": "Hoy",
-    "scope": "Automatización mostrada",
     "emptyPast": "No hubo ejecuciones este día",
-    "emptyOff": "No hay nada previsto: la automatización está desactivada",
-    "all": "Todas las automatizaciones",
     "days": "Día",
     "failing": "con fallos",
     "often": "Se ejecutan muchas veces al día",
-    "until": "hasta las {{time}} · {{runs}}"
+    "until": "hasta las {{time}} · {{runs}}",
+    "previousDay": "Día anterior",
+    "nextDay": "Día siguiente",
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "period": "Periodo mostrado",
+    "day": "Día",
+    "week": "Semana",
+    "month": "Mes",
+    "emptyPeriod": "No hay ejecuciones ni nada previsto en este periodo",
+    "oftenShort": "Varias",
+    "more_one": "{{count}} más",
+    "more_many": "{{count}} más",
+    "more_other": "{{count}} más"
   },
   "code": {
     "compare": "Comparar",
@@ -770,7 +780,9 @@
     },
     "count_one": "{{count}} automatización",
     "count_other": "{{count}} automatizaciones",
-    "count_many": "{{count}} automatizaciones"
+    "count_many": "{{count}} automatizaciones",
+    "scope": "Proyecto",
+    "causedBy": "Acción de"
   },
   "search": {
     "inputLabel": "Buscar automatizaciones por nombre, ID o condición",
@@ -845,5 +857,20 @@
     "all": "Todos",
     "failed": "No se pudieron cargar los archivos",
     "none": "Esta automatización no ha creado archivos"
+  },
+  "lifecycle": {
+    "title": "Ciclo de vida",
+    "beside": "Otros desencadenantes",
+    "created": "Creación",
+    "request": "Solicitud",
+    "work": "Trabajo",
+    "question": "Pregunta",
+    "report": "Informe",
+    "review": "Revisión",
+    "end": "Fin",
+    "held": "En pausa",
+    "comment": "Registro",
+    "signal": "Externa",
+    "empty": "Ninguna automatización activa se inicia con los cambios de una tarea ni con una llamada externa"
   }
 }

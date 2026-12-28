@@ -17,6 +17,7 @@ import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useLeadingTask, type ResultsRead } from "./data";
 import { runsView, type AutomationView } from "./place";
 import { dayTime, isAtWork, isQuiet, offeredFilters, resultFilters, resultKey, shownOfDay, type Result, type ResultDay, type ResultFilter } from "./results";
+import type { Run } from "./shape";
 import { outcomeWord, runWords, statsDurationText } from "./words";
 
 /** What the row is read as: what its work last asked or reported, else the task it handed the work to, else what the run said of itself. */
@@ -50,7 +51,13 @@ export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome"
 }
 
 /** Whether the state's word stands beside the title: not where the title says it already, as the count a wait goes on for does. */
-export const saysState = (look: ResultLook, { run, received }: Pick<Result, "run" | "received">) => look.said && !(run.state === "waiting" && received !== null);
+export const saysState = (look: ResultLook, { run, received }: Pick<Result, "received"> & { run: Pick<Run, "state"> }) => look.said && !(run.state === "waiting" && received !== null);
+
+/** When what failed at `at` worked again, or null while nothing has made up for it. */
+export function useRecovered(run: Pick<Run, "recoveredAt"> | null, at: string): string | null {
+  const { t, i18n } = useTranslation("automations"), { t: peopleT } = useTranslation("people");
+  return run?.recoveredAt ? t("runs.recovered", { time: dayClock(Date.parse(run.recoveredAt), Date.now(), peopleT, i18n.language, Date.parse(at)) }) : null;
+}
 
 export function ResultMark({ look, className }: { look: ResultLook; className?: string }) {
   return <span role="img" aria-label={look.word} title={look.word} data-result-mark={look.icon} className={cn("relative z-1 inline-flex flex-none", className)}>
@@ -75,15 +82,15 @@ export function useWorkingTime({ run, usualMs }: Pick<Result, "run" | "usualMs">
 function ResultLine({ result, time, name, active, onOpen }: {
   result: Result; time: string | null; name?: string; active?: boolean; onOpen: () => void;
 }) {
-  const { t, i18n } = useTranslation("automations"), { t: peopleT } = useTranslation("people");
-  const { run, count, received, deliverables } = result, { recoveredAt } = run;
+  const { t } = useTranslation("automations");
+  const { run, count, received, deliverables } = result, recovered = useRecovered(run, run.at);
   const look = useResultLook(result), working = useWorkingTime(result, look.working), quiet = isQuiet(result);
-  const title = resultTitle(t, result), at = Date.parse(run.at);
+  const title = resultTitle(t, result);
   const facts: ReactNode[] = [
     name && <span key="name" dir="auto" className="min-w-0 truncate text-ink">{name}</span>,
     saysState(look, result) && <span key="state" data-result-state className={cn("flex-none font-medium tabular-nums", !quiet && TONE[look.tone])}>{look.word}{working && ` ${working.spent}`}</span>,
     working?.usual && <span key="usual" className="flex-none">{t("runs.usually", { time: working.usual })}</span>,
-    recoveredAt && <span key="recovered" className="flex-none">{t("runs.recovered", { time: dayClock(Date.parse(recoveredAt), Date.now(), peopleT, i18n.language, at) })}</span>,
+    recovered && <span key="recovered" className="flex-none">{recovered}</span>,
     run.kind === "trial" && <span key="trial" data-automation-trial className="flex-none">{t("origin.trial")}</span>,
     run.event.manual && run.kind === "real" && <span key="manual" className="flex-none">{t("runs.manual")}</span>,
     received !== null && received > 1 && run.state !== "waiting" && <span key="received" className="flex-none">{t("runs.received", { count: received })}</span>,

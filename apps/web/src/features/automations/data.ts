@@ -97,21 +97,20 @@ export function useShownAutomation(id: string | null) {
   return { automation: read.data, read };
 }
 
-/** What is ahead and what the runs came to in a week, of one automation or of all in view; the last week read stays until the next one is here. */
-export function useAutomationCalendar(start: string, end: string, automation: string | null) {
+/** What is ahead and what the runs came to between two times, of all automations in view; the last stretch read stays until the next one is here. */
+export function useAutomationCalendar(start: string, end: string) {
   const root = useWorkspaceInfo(info => info.root);
   const version = useWorkspaceInfo(info => info.automationsVersion);
-  const made = useMadeTasks(automation);
+  const made = useMadeTasks(null);
   const project = useViewStore(state => state.project);
   return useQuery({
-    queryKey: ["automation-calendar", root, project, start, end, automation, version, made],
+    queryKey: ["automation-calendar", root, project, start, end, version, made],
     enabled: !!root,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({ start, end, timezone: screenZone() });
-      if (automation) params.set("automation", automation);
-      else if (project) params.set("under", project);
+      if (project) params.set("under", project);
       return api.request(`${commandRoute("automation/calendar")}?${params}`, automationCalendarSchema, signal);
     },
   });

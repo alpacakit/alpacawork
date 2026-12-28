@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { z } from 'zod';
 import type { CommandInput } from '@alpacawork/contract/commands';
-import type { AutomationConfig, automationCalendarSchema } from '@alpacawork/contract/automation-program';
+import { CALENDAR_DAYS, type AutomationConfig, type automationCalendarSchema } from '@alpacawork/contract/automation-program';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { describeResults, resultDays, runRows, type RunGroup } from './bundle-run-results.js';
 import { bundleRunScope } from './bundle-run-scope.js';
@@ -57,7 +57,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
   }
 
   const dayOf = dayIn(timezone), last = new Date(end);
-  const days = now >= last ? [] : [new Date(Math.max(Date.parse(start) - 1, now.getTime())), ...nextAutomationTimes('0 0 * * *', timezone, new Date(Math.max(Date.parse(start), now.getTime())), 9, last)
+  const days = now >= last ? [] : [new Date(Math.max(Date.parse(start) - 1, now.getTime())), ...nextAutomationTimes('0 0 * * *', timezone, new Date(Math.max(Date.parse(start), now.getTime())), CALENDAR_DAYS + 1, last)
     .map(midnight => new Date(Date.parse(midnight) - 1))].filter(from => from < last);
   for (const row of automations) {
     if (!row.enabled || row.config === null) continue;

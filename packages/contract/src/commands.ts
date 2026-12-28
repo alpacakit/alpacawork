@@ -678,7 +678,7 @@ const definitions = {
     { output: automationProgramViewResultSchema }),
   'automation/list': command('read', 'List automations, optionally in one project', automationListInput, [automationUnder, { ...text('cursor', 'Automation list checkpoint'), apiOnly: true }],
     { output: automationProgramListResultSchema }),
-  'automation/calendar': command('read', 'Read scheduled times and what the runs came to, for up to 8 days', automationProgramInputs.calendar,
+  'automation/calendar': command('read', 'Read scheduled times and what the runs came to, for up to 42 days', automationProgramInputs.calendar,
     [automationUnder, automationId, text('start', 'Inclusive UTC timestamp'), text('end', 'Exclusive UTC timestamp'), automationTimezone], { output: automationCalendarSchema }),
   'automation/versions': command('read', 'Read the saved versions', automationTargetInput, [automationId],
     { output: automationVersionsResultSchema }),

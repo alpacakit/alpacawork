@@ -24,14 +24,16 @@ import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
+import { AutomationLifecycle } from "./AutomationLifecycle";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import type { AutomationFacts } from "./filters";
+import { hasStage } from "./lifecycle";
 import { toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
-import { clearAutomationFilters, openAutomation } from "./open";
+import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { nextText, statsDurationText } from "./words";
@@ -69,7 +71,8 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
     <div className="max-w-[1180px] pb-8">
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
-        : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} />
+        : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
+        : place.tab === "lifecycle" ? <Lifecycle place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
         : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} />}
     </div>
   </section>;
@@ -101,13 +104,33 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   </div>;
 }
 
-function Calendar({ place, layout, empty }: { place: AutomationsPlace; layout: Layout; empty: boolean }) {
+function Calendar({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
   const { t } = useTranslation("automations");
-  const { automations, facts, query, failed, retry } = layout;
+  const { automations, facts, shown, query, failed, retry } = layout;
+  const open = useViewStore(state => state.automation?.id);
   if (empty) return <div className={FACE_TOP}><AiLimitNotice /><AutomationsEmpty /></div>;
-  const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} />;
+  const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />;
   if (failed && !automations) return <div className={FACE_TOP}>{views}<AiLimitNotice /><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>;
-  return <AutomationCalendar onOpen={openAutomation} views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
+  return <AutomationCalendar place={place} onMove={moveCalendar} all={facts} shown={shown} open={open} onOpen={openAutomation}
+    views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
+}
+
+function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
+  const { t } = useTranslation("automations");
+  const { automations, query, failed, retry } = layout;
+  const open = useViewStore(state => state.automation?.id);
+  const facts = useMemo(() => layout.facts.filter(hasStage), [layout.facts]), shown = useMemo(() => layout.shown.filter(hasStage), [layout.shown]);
+  const filtering = isFiltering(place, query);
+  return <div className={FACE_TOP}>
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
+    <AiLimitNotice />
+    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
+      : !automations ? <PendingRegion pending shape="rows" />
+      : empty ? <AutomationsEmpty />
+      : !shown.length ? <Message tone="empty" size="region" title={t(filtering ? "list.noMatches" : "lifecycle.empty")}
+        secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
+      : <AutomationLifecycle place={place} shown={shown} open={open} onOpen={openAutomation} />}
+  </div>;
 }
 
 function AutomationGroups({ groups, trigger, compact, onOpen }: {

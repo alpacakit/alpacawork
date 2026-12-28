@@ -1799,12 +1799,14 @@ export const automationCalendarSchema = z.strictObject({
     failed: count, unresolved: count.describe('Failures no later run has recovered.'),
   })).describe('Automations that run many times on a day: one row a day, with only what came of it among the entries.'),
 });
+/** The longest stretch the calendar is read for: a month in whole weeks. */
+export const CALENDAR_DAYS = 42;
 export const automationProgramInputs = {
   calendar: z.strictObject({ under: project.optional(), automation: automationIdSchema.optional(), start: date, end: date, timezone: timezone.optional() }).refine(({ start, end }) => {
     const duration = Date.parse(end) - Date.parse(start);
-    // A week, with a possible daylight-saving transition.
-    return duration > 0 && duration <= 8 * 86_400_000;
-  }, 'Choose a calendar range of up to 8 days'),
+    // A month in whole weeks, with a possible daylight-saving transition.
+    return duration > 0 && duration <= CALENDAR_DAYS * 86_400_000 + 3_600_000;
+  }, `Choose a calendar range of up to ${CALENDAR_DAYS} days`),
   results: z.strictObject({ automation: automationIdSchema.optional(), under: project.optional(),
     taskTree: taskIdSchema.optional(), ids: runIds.optional(), timezone: timezone.optional(), show: z.enum(['all', 'result', 'failed']).optional(),
     days: z.coerce.number().int().min(1).max(14).optional(), cursor: date.optional(),
