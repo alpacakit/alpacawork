@@ -38,10 +38,12 @@ function useSettingRow(keys: readonly string[]) {
   const statuses = intents.map(intent => intent.status);
   const issue = statuses.find(status => status === 'unconfirmed') ?? statuses.find(status => status === 'conflict');
   const saving = statuses.includes('pending');
+  // While a newer pick is on its way, an earlier "changed elsewhere" is not said, so no line comes and goes under it.
+  const superseded = issue === 'conflict' && keys.some(key => state.choices[key]);
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
   const held = denied || state.status !== 'ready' || issue === 'unconfirmed';
   return { state, held,
-    error: unproven ? t('forms:writeFailure.unproven') : !saving && issue ? t(`settings.personal.issue.${issue}`) : undefined,
+    error: unproven ? t('forms:writeFailure.unproven') : !saving && !superseded && issue ? t(`settings.personal.issue.${issue}`) : undefined,
     retry: !unproven && issue === 'unconfirmed' && state.root && <Button variant="quiet"
       onClick={() => void state.load(state.root!, true)}>{t('settings.personal.retry')}</Button> };
 }

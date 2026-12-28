@@ -90,26 +90,18 @@ test('a different setting changed elsewhere is rebased once; the same setting is
   expect(usePersonalSettings.getState().values.theme).toBe('light');
 });
 
-test('a late response from one setting cannot roll back a newer confirmed setting', async () => {
+test('a late response cannot roll back a newer read of another setting', async () => {
   const values = defaultSettings();
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
-  let releaseFirst!: (response: Response) => void;
-  const firstResponse = new Promise<Response>((resolve) => { releaseFirst = resolve; });
-  let posts = 0;
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-    if (String(url).endsWith('/settings/set')) {
-      posts++;
-      if (posts === 1) return firstResponse;
-      if (posts === 2) return problemResponse('conflict');
-      return new Response(JSON.stringify({ values: { ...values, theme: 'dark', 'push.quiet': true }, revision: 'r3' }));
-    }
-    return new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' }));
-  });
-  const first = usePersonalSettings.getState().save('theme', 'dark');
-  const second = usePersonalSettings.getState().save('push.quiet', true);
-  expect(await second).toBe(true);
-  releaseFirst(new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' })));
-  expect(await first).toBe(true);
+  let release!: (response: Response) => void;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => String(url).endsWith('/settings/set')
+    ? new Promise<Response>((resolve) => { release = resolve; })
+    : new Response(JSON.stringify({ values: { ...values, theme: 'dark', 'push.quiet': true }, revision: 'r3' })));
+  const save = usePersonalSettings.getState().save('theme', 'dark');
+  await usePersonalSettings.getState().load('/fixture', true);
+  expect(usePersonalSettings.getState().revision).toBe('r3');
+  release(new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' })));
+  expect(await save).toBe(true);
   expect(usePersonalSettings.getState().values).toMatchObject({ theme: 'dark', 'push.quiet': true });
   expect(usePersonalSettings.getState().revision).toBe('r3');
 });

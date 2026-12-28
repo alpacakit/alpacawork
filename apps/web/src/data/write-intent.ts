@@ -265,7 +265,7 @@ export function conflictWriteIntent(key: string): boolean {
   const held = useWriteIntentStore.getState().entries[key];
   return !!held && held.status === "unconfirmed" && replace(key, { ...held, status: "conflict" });
 }
-function resetWriteIntent(key: string): boolean {
+export function resetWriteIntent(key: string): boolean {
   const held = useWriteIntentStore.getState().entries[key];
   return !!held && !isLiveWrite(held.status) && replace(key, undefined);
 }

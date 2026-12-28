@@ -7,11 +7,10 @@ import { Icon } from "@/components/ui/icon";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ThemeOptions } from "@/components/settings/ThemeOptions";
 import { cn } from "@/lib/utils";
-import { notify } from "@/lib/notify";
 import { useWriteDisabled } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePersonalSettings, visibleSettingValue } from "@/data/personal-settings";
-import { intentKey, useWriteIntent, useWriteIntentStore } from "@/data/write-intent";
+import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { StepAction, StepButtons } from "./parts";
 
 /**
@@ -32,23 +31,17 @@ export function DisplayStep({ onNext }: { onNext: () => void }) {
 
 /**
  * A personal setting chosen here: usable once a write can be sent (on a slow first connection it waits greyed rather
- * than drop the choice), shown as chosen while it saves, and put back when the save is refused (which the save itself
- * says, except that another screen saved it first, said here).
+ * than drop the choice), shown as chosen while it saves, and put back to the saved value when it is not saved (which
+ * the save itself says).
  */
 function usePersonalChoice(key: string) {
-  const { t } = useTranslation("setup");
   const settings = usePersonalSettings();
   const denied = useWriteDisabled(resources.personalSettings(settings.root ?? "").queryKey);
-  const writeKey = intentKey(settings.root ?? "", `personal-setting:${key}`, null);
-  useWriteIntent(writeKey);
+  useWriteIntent(intentKey(settings.root ?? "", `personal-setting:${key}`, null));
   const value = visibleSettingValue(key, settings);
   /** `show` puts what is shown in step with the setting when the choice did not stay (the language, applied before it saves). */
   const choose = async (next: string, show?: (value: unknown) => void) => {
-    const before = usePersonalSettings.getState().values[key];
-    if (await settings.save(key, next)) return;
-    const conflict = useWriteIntentStore.getState().entries[writeKey]?.status === "conflict";
-    show?.(conflict ? usePersonalSettings.getState().values[key] : before);
-    if (conflict) notify.error(t("changedElsewhere"));
+    if (!await settings.save(key, next)) show?.(usePersonalSettings.getState().values[key]);
   };
   return { value, locked: denied || settings.status !== "ready", choose };
 }
