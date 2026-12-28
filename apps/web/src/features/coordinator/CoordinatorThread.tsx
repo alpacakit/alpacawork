@@ -27,7 +27,7 @@ import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
 import { replyInDraft } from './editor/draft';
 import { useReplyNavigationOwner } from './reply-navigation';
-import { backToSaid, holdThreadPosition, keepThreadPosition } from './thread-position';
+import { backToSaid, keepThreadPosition } from './thread-position';
 import { Button } from '@/components/ui/button';
 import { MessageDelivery } from "./MessageDelivery";
 import { LINE_ACTION } from "./delivery-presentation";
@@ -94,7 +94,7 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
         <p {...copy.props} data-sent-message className={cn("m-0 whitespace-pre-wrap", shut && "line-clamp-3")}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>
       </div></DisclosureBody>}
       {brief && lines?.cut && <Button variant="ref" size="note" data-message-whole aria-expanded={!!whole} className="touch-target-y [--touch-room-y:--spacing(3)]"
-        onClick={() => { if (box.current) holdThreadPosition(box.current); setWhole(!whole); }}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
+        onClick={() => setWhole(!whole)}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
   </div>;

@@ -13,7 +13,7 @@ import { agentLabel } from '@/domain/agent-label';
 import { StepList, WorkLine, stepCount, useRunSteps } from '@/features/people/RunSteps';
 import { tookSteps } from '@alpacawork/contract/run';
 import { DisclosureChevron } from '@/components/ui/disclosure';
-import { holdThreadPosition, scrollThreadTo } from './thread-position';
+import { scrollThreadTo } from './thread-position';
 import { cn } from '@/lib/utils';
 import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
 import { useConnection } from '@/data/connection';
@@ -119,15 +119,11 @@ export function TurnWork({ turn, work: mine }: { turn: Pick<CoordinatorTurn, 'id
   // How many steps, said on the line while they are listed under it; folded, the line says the latest step.
   const count = open ? stepCount(steps) : undefined;
   if (!running && !turn.workedBy) return null;
-  const toggle = () => {
-    if (block.current) holdThreadPosition(block.current);
-    setOpen(!open);
-  };
   return <div>
     {/* The work line beside the message, at the size of its other states and the answer's own line. */}
     <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]", STATE_ROOM)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} className={STATE_LINE} />
-      : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={cn(STATE_LINE, running ? STEPS_BUTTON : ANSWERED_LINE)}>
+      : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={() => setOpen(!open)} className={cn(STATE_LINE, running ? STEPS_BUTTON : ANSWERED_LINE)}>
         {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
           className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><DisclosureChevron open={open} /></>} />
         : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
