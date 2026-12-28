@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { FilterMenu } from "@/components/ui/filter-menu";
+import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -10,21 +11,21 @@ import { TONE, taskLook, useTaskLook } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { tokenText } from "@/domain/tokens";
-import { openAutomationCalendar } from "@/features/inbox/state";
+import { useReadAutomation } from "@/features/inbox/automation-tab";
+import { openAutomationBeside, openAutomationCalendar } from "@/features/inbox/state";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { preloadOnIntent } from "@/lib/lazy-surface";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
-import { useViewStore } from "@/state/view-store";
 import { automationAttention } from "./attention";
 import { ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useUpcoming } from "./data";
 import type { AutomationFacts } from "./filters";
-import { automationWindowSurface } from "./lazy";
+import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { toggleAutomationGroup, useAutomationGroups, takesCalls } from "./list";
-import { openAutomation } from "./open";
+import { openAutomations } from "./open";
 import type { ListedAutomation } from "./shape";
 import { shownMarks, type RecentMark } from "./results";
 import { NO_TASK } from "./RunResults";
@@ -67,11 +68,14 @@ export function AutomationList({ groups, order, failed, retry }: Omit<ReturnType
     : <RegionSkeleton shape="rows" />;
   return <section ref={list} data-inbox-section="automations" className="relative flex flex-col gap-2">
     <div className="flex items-center justify-between gap-2 px-pane">
-      <Button variant="quiet" data-automation-calendar-open className="-ms-3" onClick={openAutomationCalendar}>
+      <Button variant="quiet" data-automation-calendar-open className="-ms-3" onClick={() => openAutomationCalendar()}>
         <Icon name="calendar" className="size-4" />{t("calendar.title")}
       </Button>
-      {groups.length > 0 && <FilterMenu name="automation-order" label={t("list.order.label")} current={order} active={false}
-        choices={orders.map(value => ({ value, name: t(`list.order.${value}`), whole: true }))} onChange={value => orderKept.set(value)} />}
+      <div className="flex flex-none items-center gap-1">
+        {groups.length > 0 && <FilterMenu name="automation-order" label={t("list.order.label")} current={order} active={false}
+          choices={orders.map(value => ({ value, name: t(`list.order.${value}`), whole: true }))} onChange={value => orderKept.set(value)} />}
+        <GearButton data-automations-open-screen label={t("openScreen")} {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomations} />
+      </div>
     </div>
     {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
     <div className="flex flex-col gap-6">
@@ -91,7 +95,7 @@ export function AutomationList({ groups, order, failed, retry }: Omit<ReturnType
 function AutomationColumnRow({ item }: { item: ColumnRow }) {
   const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
   const { automation, label, working } = item;
-  const selected = useViewStore(state => state.automation?.id === automation.id);
+  const selected = useReadAutomation() === automation.id;
   const metaId = useId(), timeId = useId(), now = useNow();
   const upcoming = useUpcoming(automation, automation.enabled), last = automation.lastRun?.at;
   const span = (ms: number) => ms >= 2 * DAY ? t("list.days", { count: Math.round(ms / DAY) }) : statsDurationText(Math.max(60_000, ms), t, treeT);
@@ -105,7 +109,7 @@ function AutomationColumnRow({ item }: { item: ColumnRow }) {
   return <li data-row={automation.id} data-motion-key={automation.id} data-picked={selected || undefined} className="relative isolate px-pane py-2">
     <div className="flex min-w-0 items-baseline gap-3">
       <button type="button" data-inbox-line-open aria-current={selected || undefined} aria-describedby={`${metaId} ${timeId}`}
-        {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
+        {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomationBeside(automation.id)}
         className={cn("min-w-0 flex-1 cursor-pointer truncate text-left", ROW_COVER)}>
         <span data-inbox-row-title data-unread={results.unread > 0 || undefined} dir="auto">{automation.name}</span>
       </button>

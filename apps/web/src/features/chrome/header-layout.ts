@@ -24,8 +24,8 @@ export type HeaderStoppedForm = typeof HEADER_STOPPED_FORMS[number];
 
 /**
  * Progressive desktop layout modes from widest to narrowest (search is low-priority and lives in the project menu / ⌘K):
- * - `full`: Analysis, Automations, Change history, and Inbox all inline (no `⋯` button); `< >` inline when history exists
- * - `fold-views`: Analysis, Automations, and Change history fold into `⋯`; `⋯`, Inbox, and `< >` stay inline
+ * - `full`: Analysis, Change history, and Inbox all inline (no `⋯` button); `< >` inline when history exists
+ * - `fold-views`: Analysis and Change history fold into `⋯`; `⋯`, Inbox, and `< >` stay inline
  * - `fold-all`: `< >` also folds into `⋯`; only primary status (`Offline`, `Limits`), `⋯`, and `Inbox` stay inline
  */
 export type HeaderMode = "full" | "fold-views" | "fold-all";
@@ -166,7 +166,7 @@ function headerSpec(surface: HeaderSurface, coarse: boolean): HeaderSpec {
 /** Between the two rings inside the one limits button, whatever the room between buttons. */
 const LIMITS_RING_GAP = 4;
 
-const SECONDARY_VIEW_COUNT = 3;
+const SECONDARY_VIEW_COUNT = 2;
 
 /** Shared horizontal geometry for the search field's frame in the search header; layout math and CSS both read these constants. */
 export const SEARCH_FIELD_SPEC = {

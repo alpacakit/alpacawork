@@ -18,9 +18,6 @@
   },
   "face": {
     "analysis": "Analysis",
-    "automations": "Automations",
-    "automationsAttention_one": "{{count}} automation needs attention",
-    "automationsAttention_other": "{{count}} automations need attention",
     "label": "Screen",
     "use": "Tasks",
     "changes": "Change history"

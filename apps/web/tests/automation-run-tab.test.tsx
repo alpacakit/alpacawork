@@ -1,13 +1,15 @@
+import { useState } from "react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { automationRunAddress, viewerTarget } from "../src/domain/viewer-target";
+import { automationAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, result, run, seedAutomations, seedResults, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
 import { openAutomations } from "../src/features/automations/open";
-import { AutomationRunStage } from "../src/features/automations/AutomationRunStage";
+import { AutomationWindow } from "../src/features/automations/AutomationWindow";
+import type { AutomationView } from "../src/features/automations/place";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation, RunDetail } from "../src/features/automations/shape";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
@@ -24,11 +26,15 @@ test("automation addresses parse and round-trip", () => {
   expect(viewerTarget("automation:A1/42")).toEqual({ kind: "automation", automationId: "A1", run: 42 });
   expect(viewerTarget("automation:A1/runs/44/42")).toEqual({ kind: "automation", automationId: "A1", runs: 44, run: 42 });
   expect(viewerTarget("automation:A12")).toEqual({ kind: "automation", automationId: "A12" });
+  expect(viewerTarget("automation:A1?pane=about")).toEqual({ kind: "automation", automationId: "A1", pane: "about" });
+  expect(viewerTarget("automation:A1/42?changes=1")).toEqual({ kind: "automation", automationId: "A1", run: 42, runChanges: true });
   expect(viewerTarget("automation:A0")).toBeNull();
   expect(viewerTarget("automation:bad")).toBeNull();
-  expect(automationRunAddress("A1", { run: 42 })).toBe("automation:A1/42");
-  expect(automationRunAddress("A1", { runs: 44, run: 42 })).toBe("automation:A1/runs/44/42");
-  expect(automationRunAddress("A1")).toBe("automation:A1");
+  expect(automationAddress("A1", { run: 42 })).toBe("automation:A1/42");
+  expect(automationAddress("A1", { runs: 44, run: 42 })).toBe("automation:A1/runs/44/42");
+  expect(automationAddress("A1")).toBe("automation:A1");
+  expect(automationAddress("A1", { pane: "about" })).toBe("automation:A1?pane=about");
+  expect(automationAddress("A1", { pane: "log", run: 42, runChanges: true })).toBe("automation:A1/42?changes=1");
 });
 
 const taskEventVersion = () => {
@@ -61,25 +67,29 @@ function seedRun(data: ReturnType<typeof screenData>) {
   queryClient.setQueryData(["automation", data.info.root, "A1", data.info.automationsVersion, madeTasksKey(data.tasks, "A1")], one);
 }
 
-const runTab = (data: ReturnType<typeof screenData>, task: string) =>
-  render(<TestWorkspace data={data}><AutomationRunStage taskId={task} automationId="A1" view={{ pane: "log", run: 42 }} /></TestWorkspace>);
+function RunTab() {
+  const [view, show] = useState<AutomationView>({ pane: "log", run: 42 });
+  return <AutomationWindow id="A1" mode="embedded" tab={{ view, show }} />;
+}
+const runTab = (data: ReturnType<typeof screenData>) => render(<TestWorkspace data={data}><RunTab /></TestWorkspace>);
 
 test("the run tab says what the run left, what started it and why it went on, and leads to its automation", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
-  runTab(data, "T1");
+  runTab(data);
   const page = document.querySelector('[data-run-page="42"]')!;
   for (const said of ["Register the guidance", "Please register the reusable check.", "reusable guidance found", "haiku(low)"]) expect(page.textContent).toContain(said);
   expect(page.querySelector('[data-run-task="T2"]')).toBeTruthy();
   fireEvent.click(page.querySelector("[data-run-automation]")!);
-  expect(useViewStore.getState().view).toBe("automation:A1");
+  expect(document.querySelector("[data-run-page]")).toBeNull();
+  expect(document.querySelector('[data-automation-pane="log"]')?.getAttribute("aria-current")).toBe("page");
 });
 
 test("a task named in the run's report opens when pressed", () => {
   pointerCanHover();
   const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
   seedRun(data);
-  runTab(data, "T1");
+  runTab(data);
   fireEvent.click(document.querySelector('[data-run-report-body] [data-task-reference="T2"]')!);
   expect(useViewStore.getState()).toMatchObject({ selected: "T2" });
 });

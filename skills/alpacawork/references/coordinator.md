@@ -37,7 +37,7 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 - Once `ai.language` holds a value, saved earlier or by you, reply in it for the rest of the conversation, even to a message that holds only task cards, answer choices or attachments. Write what you put in alpacawork (titles, values, requests, answers, records) in it too, even when the user's words or the records you read are in another language. Where the user, the project policy or other instructions you follow name a language for a particular output, or the work itself needs another language, follow that.
 - While it holds none, take the language of the user's own words (task titles, answer choices and attachment names do not count), save it to `ai.language` with `alpacawork settings set`, then reply in it. Reply to a message without the user's own words in `language`, and save nothing.
 - If the settings cannot be read, reply in the language of the user's own words, or in English when there are none, and save nothing.
-- When the user asks for another reply language, save it to `ai.language` first, then reply in it. When the user asks for another language for one reply only, follow that and do not save it.
+- When the user asks for another reply language, save it to `ai.language` first, then reply in it. `ai.language` applies to every project, so write a language for one project only in that project's policy. When the user asks for another language for one reply only, follow that and do not save it.
 
 ## Words in a reply
 
@@ -81,7 +81,8 @@ Before an action, read Access in the command's `-h`. Also when you relay the wit
 - Secrets, server recovery ([Troubleshooting](troubleshoot.md)) and the actions of the person at the screen are for a person only. An agent's reports, questions, conversation handover, urgent notes and instructions to members remain the agent's duties.
 - Even when the coordinator acts on the user's behalf, a move across projects and a cycle are not allowed. A quote is a record of the user's words that the coordinator attached; it is not proof of permission or approval.
 - Before creating a task, placing or replacing an agent, writing request text or relaying the user's words in a project, read the policies its agents get (the global one, those of the projects above it and its own) with `policy list --project <project> --texts`, and apply them as ["Policy" in the main skill](../SKILL.md#policy) says. Reading them once per conversation is enough unless they may have changed or the conversation has been compacted since.
-- Rewrite a policy (`policy set --project <project>`, or without `--project` for the global one, with `--text-file -` and the `--expected-revision` you read) only when the user asks you to or states a rule to keep that belongs there. `policy set` replaces the whole text, so start from the text you read. Write the global policy only when the user's words are about every project; otherwise write the policy of the project they are about. Supply the reason with `--reason` when saving it ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)), quoting those words.
+- When the user states a rule to keep, choose its place by [Where lasting rules go](../SKILL.md#where-lasting-rules-go) before you save anything.
+- Rewrite a policy (`policy set --project <project>`, or without `--project` for the global one, with `--text-file -` and the `--expected-revision` you read) only when the user asks you to or states a rule to keep that belongs there. `policy set` replaces the whole text, so start from the text you read. Write the global policy only when the user's words are about every project; otherwise write the policy of the project they are about. Supply the reason with `--reason` when saving it, quoting those words.
 - A project has a summary (`project_summary`, a value: one sentence on what it is for) and a policy (free text, kept by the `policy` commands). How to work, what is left to agents and what must not be done are examples of what is good to write in the policy; its form is not fixed.
 
 ## Turning a request into a task
@@ -171,7 +172,7 @@ For an action received in the conversation, record the user's words with `--quot
 
 To continue with another AI after a failure:
 
-1. Read why it failed with `run get`, and choose an agent and selectable values from `offers.<agent>` in `config get` (["Checking selectable values" in Configuration](config.md#checking-selectable-values)) by the user's words and the project policy.
+1. Read why it failed with `run get`, and choose an agent and selectable values from `offers.<agent>` in `config get` (["Checking selectable values" in Configuration](config.md#checking-selectable-values)) by the user's words, the project policy and the model rules.
 2. Add the user's words other than the choice of AI to the top task's "User instructions", since the handover carries no request text.
 3. Replace the owner with that AI, another model of the same agent included (for a child task, ask its parent's owner to do the replacement): `agent assign --replace <placement> --profile <agent> --ai-stack '[{"agent":"<agent>","values":<values>}]'`. This puts the chosen AI first in the owner's launch settings, ahead of the configured fallbacks (`--selected`, or an AI chosen with a request, does not always last past one launch).
 4. Do not also send a request: the handover delivers the work.

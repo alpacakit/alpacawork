@@ -137,7 +137,7 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
   useToastSwipe(card, close);
   // One row, every part on its middle line: the mark, the words, the way back and × (a toast of two lines too). The way
   // back runs something (Check, Try again, Undo), so it is a button and looks like one whatever its state; what is
-  // pointed at in a toast takes the toast's own --hover (styles.css), a step from its paper toward its ink, and
+  // pointed at in a toast takes the toast's own --surface-hover (styles.css), a step from its paper toward its ink, and
   // what is pressed its --press, a step further and edged, so a press shows under a finger too (where nothing is
   // pointed at). A finger's press is 44px round each (PRESS), drawn as small as for a pointer.
   return <div ref={card} data-toast data-toast-id={toast.id} data-kind={toast.kind} data-stays={toast.stays || undefined} data-kept={toast.kept || undefined}
@@ -151,7 +151,7 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
     {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent font-medium active:border-(--press-line)")}
       onClick={() => toast.action?.run()}>{toast.action.label}</Button>}
     <button type="button" data-toast-pin="close" aria-label={t("toast.close")} onClick={close}
-      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-(--toast-control-radius) text-muted hover:bg-hover hover:text-ink active:text-ink")}><Icon name="close" className="size-3.5" /></button>
+      className={cn(PRESS, "grid size-7 flex-none cursor-pointer place-items-center rounded-(--toast-control-radius) text-muted hover:bg-(--surface-hover) hover:text-ink active:text-ink")}><Icon name="close" className="size-3.5" /></button>
     {time && <TimeLeft key={time.drawn} time={time} />}
   </div>;
 }

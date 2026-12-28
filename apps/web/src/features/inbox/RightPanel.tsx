@@ -1,5 +1,5 @@
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -50,11 +50,14 @@ import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { OverviewPlacement } from "./column-fit";
 import { FILTER_TAB } from "@/components/ui/tabs";
-import { deskModel, useVisibleTaskTab } from "./desk-tabs";
+import { deskModel, useLookedTab, useVisibleTaskTab } from "./desk-tabs";
 import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { BesideScopeSwitch } from "./BesideScopeSwitch";
 import { FIRST_LINE_MARK, ScanRow } from "./ScanRow";
 import { RightDock } from "./RightDock";
+import { useAutomation } from "@/features/automations/data";
+import { AutomationOverview, AutomationStrip } from "./AutomationOverview";
+import { DeskCardFrame, GEAR_GIVES_WAY, PressedBody } from "./DeskCard";
 import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
 import { checkFigure, childFigure, countFigure, figureWord, saidOf, waitFigure, type Figure } from "./card-figure";
@@ -77,10 +80,9 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { foldCard, groupCard, groupOfCard, orderWith, overviewLayout, showCard, useCardFolded, type TaskCardKey } from "./overview-layout";
+import { groupCard, groupOfCard, orderWith, overviewLayout, showCard, type TaskCardKey } from "./overview-layout";
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
-import { inboxTip } from "./ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { CHECK_TONE, CHECK_MARK, CHECK_RANK } from "@/components/ui/check-look";
 
@@ -605,6 +607,7 @@ export function OverviewCards({ shown, arrived, phone, waited }: {
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
+/** Of the task, or of the automation read beside it while its side of the desk is the one looked at. */
 function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: OverviewPlacement }) {
   const { shown, held, busy, waited } = useShownOverview(useWidgets(data));
   const { id } = data.task, { store } = deskModel(id);
@@ -612,7 +615,17 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
   // The strip's icons keep their places while the task is read, without the figures of the task left (its `busy`).
   const widgets = held?.widgets ?? EMPTY_WIDGETS;
   const interaction = useRightPeek(placement === "pinned", opened);
-  const arrivals = useArrivals(shown?.task, widgets, interaction.mode !== "closed");
+  const looked = useLookedTab(id, (ref) => ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : null);
+  const next = useAutomation(looked);
+  // What it was of stays until the next can be drawn, as from one task to another.
+  const { kept } = useKeptWhileWaiting(!looked ? id : next.data || next.isError ? looked : null, looked ?? id, (each) => each);
+  const automation = kept === id ? null : kept ?? looked;
+  const { data: read } = useAutomation(automation);
+  const arrivals = useArrivals(shown?.task, widgets, !automation && interaction.mode !== "closed");
+  if (automation) return <RightDock placement={placement} interaction={interaction} of={read?.name}
+    strip={<AutomationStrip peek={interaction.peek} onOpen={interaction.openSection} />}>
+    <AutomationOverview key={automation} task={id} id={automation} />
+  </RightDock>;
   return <RightDock placement={placement} interaction={interaction}
     strip={<OverviewStrip task={held?.task.id} widgets={widgets} fresh={arrivals.fresh} peek={interaction.peek} busy={busy} onOpen={interaction.openSection} />}>
     <div ref={measureScrollGutter} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={busy || undefined} inert={busy}>
@@ -1347,129 +1360,16 @@ function opensOf(key: InboxSectionKey): CardTab | undefined {
   return group === undefined ? OPENS[key] : { tab: "app-group", group, open: (taskId) => openInboxGroup(taskId, group) };
 }
 
-type SectionProps = {
+type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active" | "openTab"> & {
   taskId: string;
   card: Pick<Widget, "key" | "icon" | "gist" | "figure">;
-  label: string;
-  count?: ReactNode;
-  /** How many of its checks fail, said after the count on a computer. */
-  ng?: string;
-  /** Said in place of the count while the card stands folded on a computer. */
-  brief?: ReactNode;
-  /** It holds a record the reader has yet to see, which it says while folded, and unfolded too when none of its lines is that record. */
-  fresh?: boolean;
-  unlisted?: boolean;
-  action?: ReactNode;
-  /** The gear to the settings of what it shows. */
-  gear?: ReactNode;
-  /** What a press on the body opens where nothing it shows opens something of its own. On a computer, the card's tab unless given. */
-  onPress?: () => void;
-  /** Without any, the card is its heading. */
-  children?: ReactNode;
 };
 
-/**
- * On a computer a card's heading is one press from edge to edge, and the mark at its end says what it does: it folds the
- * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
- * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
- */
-function DeskCard({ taskId, card, label, count, ng, brief, fresh, unlisted, action, gear, onPress, children }: SectionProps) {
-  const { t } = useTranslation("ui");
-  const id = useId();
-  const kept = useCardFolded(card.key);
-  const folded = !children || kept;
-  const opens = opensOf(card.key);
+/** A card of a task, with the tab that has all of it. */
+function DeskCard({ taskId, ...section }: SectionProps) {
+  const opens = opensOf(section.card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
-  const openTab = opens && (() => opens.open(taskId));
-  const counted = brief && folded ? undefined : count;
-  const tabMark = children && openTab;
-  const openLabel = t("deliverable.openInTab", { ns: "reader" });
-  const line = (
-    <>
-      <span className="col-start-1 flex min-w-0 items-center gap-2">
-        <Icon name={card.icon} data-widget-caption-icon />
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
-              a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
-          <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
-            <span title={label} className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
-            {(counted !== undefined || !!ng) && (
-              <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
-                {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
-                {ng && <span data-widget-ng className="flex-none">{ng}</span>}
-              </span>
-            )}
-          </span>
-          {(brief || fresh) && (
-            <span data-widget-brief data-shown={folded || unlisted || undefined} aria-hidden={!folded && !unlisted} className={brief ? undefined : "flex-none"}>
-              <span className="flex min-w-0 items-center">
-                {brief}
-                {fresh && <NewDot aria-hidden="true" />}
-              </span>
-            </span>
-          )}
-        </span>
-      </span>
-      <span className="col-start-3 flex">
-        {children ? <DisclosureChevron open={!folded} /> : openTab && <Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />}
-      </span>
-    </>
-  );
-  const fold = () => overviewLayout.set(foldCard(overviewLayout.get(), card.key));
-  const press = children ? fold : openTab;
-  return (
-    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
-      <div data-widget-caption className="grid flex-none items-center">
-        {press ? (
-          <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
-            data-active={active && !children || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">
-            {line}
-          </button>
-        ) : <span data-widget-heading className="grid grid-cols-subgrid items-center">{line}</span>}
-        {(action || gear || tabMark) && (
-          // What is seen of the marks stands evenly, about 12px apart (20px for a finger). An icon's face has room round
-          // it, so the gap stands only beside what has none: the framed button and the chevron. A press on it is the heading's.
-          <span data-widget-caption-action className="pointer-events-none flex flex-none items-center gap-1.5 pointer-coarse:me-1 pointer-coarse:gap-3 [&_button]:pointer-events-auto">
-            {action}
-            {(gear || tabMark) && (
-              <span className="flex [&_button]:size-6 pointer-coarse:[&_button]:size-8">
-                {gear}
-                {tabMark && (
-                  <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} data-active={active || undefined} className="data-active:bg-tint"
-                    aria-label={`${label} ${openLabel}`} onClick={openTab} {...inboxTip(openLabel)}>
-                    <Icon name="externalLink" className="size-4" />
-                  </Button>
-                )}
-              </span>
-            )}
-          </span>
-        )}
-      </div>
-      {children && (
-        <DisclosureBody id={id} open={!folded}>
-          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>
-            {children}
-          </PressedBody>
-        </DisclosureBody>
-      )}
-    </section>
-  );
-}
-
-/** While an empty card's guide has its button, the gear to the same screen gives way. Folded, the card shows its gear. */
-const GEAR_GIVES_WAY = "[&:has([data-card-set-up]):not(:has([data-widget-heading][aria-expanded=false]))_[data-gear]]:hidden";
-
-/** A card's body: a press on it opens what the card is of, and a press on something in it that opens, that. */
-function PressedBody({ label, onPress, opensTab, children }: { label: string; onPress: (() => void) | undefined; opensTab?: boolean; children: ReactNode }) {
-  const { t } = useTranslation("ui");
-  return (
-    <div data-widget-body className={cn("flex flex-col", onPress && "relative isolate")}>
-      {/* The guide of an empty card is a press of its own. */}
-      {onPress && <button type="button" {...(opensTab && { "data-widget-body-open": true })} aria-label={t("inbox.widgets.open", { name: label })} onClick={onPress}
-        className="focus-inset absolute -z-1 cursor-pointer hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
-      {onPress ? <div className="pointer-events-none [&_:is(a,button)]:pointer-events-auto">{children}</div> : children}
-    </div>
-  );
+  return <DeskCardFrame {...section} active={active} openTab={opens && (() => opens.open(taskId))} />;
 }
 
 /**

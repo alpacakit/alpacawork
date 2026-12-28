@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { Icon } from "@/components/ui/icon";
@@ -9,6 +8,7 @@ import { formatClock, formatWeekday } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useNow, useToday } from "@/state/clock";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
+import { showCalendarPlace, useCalendarPlace } from "./calendar-place";
 import { useAutomationCalendar, useAutomationsInView } from "./data";
 import { describeAutomation } from "./filters";
 import { automationResults, runsView, type AutomationView } from "./place";
@@ -19,10 +19,6 @@ import type { Run } from "./shape";
 type CalendarView = NonNullable<ReturnType<typeof useAutomationCalendar>["data"]>;
 type Entry = CalendarView["entries"][number];
 type BusyDay = CalendarView["busyDays"][number];
-
-/** The day read, and whose: one calendar, found as it was left wherever it is opened. No day is today, also tomorrow. */
-const usePlace = create<{ day: string | null; automation: string | null }>(() => ({ day: null, automation: null }));
-const show = (patch: Partial<ReturnType<typeof usePlace.getState>>) => usePlace.setState(patch);
 
 /** `day` moved by a number of days. */
 const moved = (day: string, by: number) => {
@@ -49,7 +45,7 @@ function slotsOf(entries: readonly Entry[]) {
  *  `notice` holds for all of it and scrolls with the times. */
 export function AutomationCalendar({ onOpen, views, notice }: { onOpen: (id: string, view: AutomationView) => void; views?: ReactNode; notice?: ReactNode }) {
   const { t, i18n } = useTranslation("automations");
-  const place = usePlace(), { automations } = useAutomationsInView();
+  const place = useCalendarPlace(), { automations } = useAutomationsInView();
   const today = localDay(useToday()), day = place.day ?? today;
   const only = automations?.find(automation => automation.id === place.automation);
   // Weeks are counted from today, which stands in the middle of its own: what ran lately and what comes next.
@@ -59,7 +55,7 @@ export function AutomationCalendar({ onOpen, views, notice }: { onOpen: (id: str
   const { data } = read, dim = useDimmed(read.isPlaceholderData);
   const words = useMemo(() => new Map(automations?.map(automation => [automation.id, describeAutomation(t, automation).label])), [automations, t]);
   const failing = new Set([...data?.entries.filter(unresolved).map(entry => localDay(Date.parse(entry.at))) ?? [], ...data?.busyDays.filter(row => row.unresolved).map(row => row.day) ?? []]);
-  const go = (to: string) => show({ day: to === today ? null : to });
+  const go = (to: string) => showCalendarPlace({ day: to === today ? null : to });
   const step = (icon: "left" | "right", by: number, label: string) => <Button variant="quiet" size="icon" aria-label={label} title={label}
     data-calendar-step={icon} onClick={() => go(moved(day, by))}><Icon name={icon} className="size-4" /></Button>;
   return <div data-automation-calendar>
@@ -73,7 +69,7 @@ export function AutomationCalendar({ onOpen, views, notice }: { onOpen: (id: str
         </h2>
         <FilterMenu name="calendar-automation" label={t("calendar.all")} title={t("calendar.scope")} current={only?.id ?? ""} active={!!only} className="flex-initial"
           choices={[{ value: "", name: t("calendar.all"), whole: true }, ...automations?.map(({ id, name }) => ({ value: id, name })) ?? []]}
-          onChange={id => show({ automation: id || null })} />
+          onChange={id => showCalendarPlace({ automation: id || null })} />
       </div>
       <div role="group" aria-label={t("calendar.days")} className="my-2 grid grid-cols-7 gap-1">
         {days.map(each => <DayButton key={each} day={each} today={each === today} shown={each === day} failing={failing.has(each)} onPick={() => go(each)} />)}

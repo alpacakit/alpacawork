@@ -115,11 +115,13 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
   const { t, i18n } = useTranslation("changes");
   const projectNames = useProjectNames();
   const { entry, at, entries } = line, { kind } = entry.target, unread = isUnread(line);
+  // In the list of its own changes an automation goes without its name: what became of it leads.
+  const itself = kind === "automation" && entry.target.id === inAutomation;
   const git = kind === "git", { beside } = lineEffect(t, line);
   // The task that titles its work in Git is not named again as the one who did it.
   const titledBy = git && entry.taskTitle ? entry.task : null, listedFor = { inTask: titledBy ?? inTask, inAutomation };
   const { doer } = madeBy(t, line, changing, listedFor), over = above && madeBy(t, above, false, listedFor).doer;
-  const name = historyEntryName(entry, t, projectNames), times = !git && !partial ? entries.length : 1;
+  const name = itself ? lineEffect(t, line, changing).did : historyEntryName(entry, t, projectNames), times = !git && !partial ? entries.length : 1;
   // A narrow list keeps its first line for what changed. With nothing to say under it, a time without its date stays beside it.
   const second = !!beside || dated || times > 1 || (!own && !!doer);
   const often = times > 1 && <span data-change-line-times className="flex-none tabular-nums">{t("line.times", { count: times })}</span>;
@@ -143,7 +145,7 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
         {titledBy && <span data-change-titled-by className="me-1 font-normal text-muted tabular-nums">{titledBy}</span>}
         {name}
       </span>
-      <Deed line={line} changing={changing} className="flex-none" />
+      {!itself && <Deed line={line} changing={changing} className="flex-none" />}
     </span>
     <span data-change-made className="col-start-2 row-start-2 flex min-w-0 items-baseline gap-2 text-xs text-soft @2xl/changes:col-start-3 @2xl/changes:row-start-1 @2xl/changes:ps-4">
       {beside && <span data-change-beside title={beside} className="min-w-0 truncate">{beside}</span>}

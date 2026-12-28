@@ -14,6 +14,11 @@ if (flag('--print') === '/usage') {
   const others = group('Claude Opus 5.5, GPT 6', 1);
   const groups = existsSync('without-gemini') ? [others] : [others, group('Gemini 4 Neon, Gemini 4 Hydrogen', 0.75)];
   if (flag('--log-file')) writeFileSync(flag('--log-file'), 'I1205 server_oauth.go:221] applyAuthResult: email=someone@example.com, authMethod=consumer, quotaProject=\n');
+  // Signed out, the CLI prints the address to sign in at and waits for the browser.
+  if (existsSync('signed-out')) {
+    process.stderr.write('Authentication required. Please visit the URL to log in:\n  https://accounts.example.com/auth\n');
+    await delay(60_000);
+  }
   // A CLI that never answers and ignores the polite signal to stop.
   if (existsSync('hang')) { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); await new Promise(() => {}); }
   console.log(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }));

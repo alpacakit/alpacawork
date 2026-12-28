@@ -4,7 +4,7 @@
    dark or as light as itself (the image viewer's, a white page); a failure's is tinged red, and its way
    back's edge is 3:1 to the card. The edge is a hairline laid over the card rather than its border, so the card's
    own box is its outer edge and the time it has left (below) lies along its foot with no gap under it. What is
-   pointed at in it is a step from its paper toward its ink (--hover), and what is pressed a step further, edged
+   pointed at in it is a step from its paper toward its ink (--surface-hover), and what is pressed a step further, edged
    (--press, --press-line). */
 :root { --toast: oklch(23% 0.007 260); --toast-ink: oklch(97% 0.004 260); --toast-muted: oklch(80% 0.006 260);
   --toast-error: oklch(71% 0.16 25); --toast-line: oklch(53% 0.008 260); --toast-scheme: dark; }
@@ -30,7 +30,9 @@
 [data-toaster] > ol { flex: 1; min-width: 0; margin-inline: calc(-1 * var(--toast-gutter)); padding-inline: var(--toast-gutter); }
 [data-toast] { --toast-radius: --spacing(2); --toast-control-radius: calc(var(--toast-radius) - 2px); --toast-widest: 32rem; touch-action: pan-y; max-width: min(var(--toast-widest), calc(var(--toast-view-width, 100vw) - 2 * var(--toast-gutter)));
   color-scheme: var(--toast-scheme); --ink: var(--toast-ink); --muted: var(--toast-muted); --error: var(--toast-error);
-  --hover: color-mix(in oklab, var(--ink) 12%, var(--toast)); --press: color-mix(in oklab, var(--ink) 24%, var(--toast));
+  --surface-hover: color-mix(in oklab, var(--ink) 12%, var(--toast)); --press: color-mix(in oklab, var(--ink) 24%, var(--toast));
+  /* Outline actions and keyboard rings sit on the inverted card, away from the page surface. */
+  --focus-ring: color-mix(in oklab, var(--accent) 55%, var(--ink));
   --press-line: var(--muted); --toast-edge: color-mix(in oklab, var(--ink) 16%, var(--toast));
   --toast-failure-line: color-mix(in oklab, var(--error) 75%, var(--toast)); }
 [data-toast][data-kind="error"] { --toast-edge: var(--toast-failure-line); }
