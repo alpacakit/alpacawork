@@ -347,7 +347,7 @@ const automationEventFile = {
 };
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
-const automationName = text('name', 'Automation name');
+const automationName = text('name', 'Automation name: a short heading for what it does');
 const automationTimezone = text('timezone', 'IANA timezone the days are cut in (default: the saved one)');
 const automationReason = text('reason', 'Why this setting is changed (required for AI and program callers)');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
