@@ -106,17 +106,18 @@ export function ReadFailure({ error, what, note, retry, disabled, className, siz
   }
   // Under a retry the failure's own "try again" is the button: only serve's reason (what is wrong) is said, and the place's note.
   // Without the place's own words the failure's words are the heading.
-  const reason = error === undefined ? undefined : what && retry ? readFailureReason(error) : problemText(error);
+  const reason = error === undefined ? undefined : readFailureReason(error, what && retry ? "detail" : "full");
   const why = [reason, note].filter(Boolean).join(" ");
   return <Message data-read-failure tone="error" size={size} className={className} title={what ?? why} description={what ? why || undefined : undefined}
     action={retry && { label: t("retry"), disabled, run: () => { reselect?.(); return retry(); } }} />;
 }
 
-/** Why a read failed, when serve said why (a reason, or what was wrong in what was asked); nothing when only "try again". */
-export function readFailureReason(error: unknown): string {
+/** A place with its own heading and retry action needs only the detail. Elsewhere the reason stands alone. */
+export function readFailureReason(error: unknown, mode: "detail" | "full" = "detail"): string {
   // A server-side validation fault concerns the data being read, not fields the reader can edit.
   if (error instanceof ApiError && error.code === "unavailable" && error.reason?.kind === "validation_error")
     return i18n.t("read.invalidData");
+  if (mode === "full") return problemText(error);
   const issues = error instanceof ApiError ? error.issues.map(issueText) : [];
   return issues.length ? issues.join(" ") : describeProblem(error).detail;
 }
