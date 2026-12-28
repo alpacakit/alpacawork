@@ -1521,48 +1521,63 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
   // narrower column); one that is cut is measured on while closed, and stops opening once it fits.
   const measured = all && !uncut && !open;
+  const titleBox = useRef<HTMLSpanElement>(null);
   const wordsBox = useCallback((box: HTMLSpanElement | null) => {
+    titleBox.current = box;
     if (measured && box) return watchCut(box, cut => setFits(!cut));
   }, [measured, words]);
   // The commit the first measure comes in is no move of the row: what it opens then is drawn open at once.
   const settled = useRef(false), still = !settled.current;
   useLayoutEffect(() => { settled.current = !waits; }, [waits]);
   // An instruction's, an answer's or a dialogue's words (yours, or its reply on its own row) are its body's first line;
-  // any other row's are a heading over its body. Opening, the closed line hands over to whichever says its words.
+  // a heading stays in place. Only a preview that gives way to the body needs a hand-over.
   const dialogue = report.kind === "dialogue", firstLine = request || report.kind === "answer" || dialogue;
   const bodySaysIt = !report.note && (!!report.description || dialogue) && firstLine;
-  const hand = useHandOver(open, still);
+  const hand = useHandOver(open && bodySaysIt, still);
   const yours = !!report.userQuestion || outcome?.kind === "waiting" && outcome.on === "you", mine = ground === "yours";
   // How it ended, unless what ended it stands right above it and says so.
   const ended = outcome && !endAbove ? outcome : null;
-  // Closed, weight says what is yours to do; open, the words are the head of what is read under them. Your own words
-  // stand in ink at rest, so a glance down the column follows what you said; the rest wait in a lighter ink until pointed at.
+  // Emphasis belongs to the record, independent of whether its body is open.
   const strong = yours || report.kind === "urgent";
   const faint = same || report.released;
   const copy = opens && (report.note?.description
     ? () => reportCopy(report.note!.title, report.note!.description)
     : recordCopy(report));
   const triggerId = useId();
-  const wordsId = useId(), headingId = useId();
-  // The closed row's line: its words, up to two lines, with its first picture and how many files it carries. One type for
-  // every row's words, its body's own, so they stay as they are drawn when it opens.
-  const hasThumb = !!shownMedia;
-  const line = hasLine && <HandedLine hand={hand} className="col-span-4 col-start-1 grid grid-cols-subgrid">
-    <span ref={hand.line} className="col-span-4 grid grid-cols-subgrid items-baseline">
-      <span data-row-said-lines className={`${hasThumb ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 block min-w-0 overflow-y-clip`}>
-        <span id={wordsId} ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 text-base ${uncut ? "" : "line-clamp-2"} ${strong ? "font-semibold" : "font-normal"} ${
-          faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>
-      {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
-      {sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="pointer-events-none col-start-4 row-start-1 flex flex-none items-center gap-0.5 text-xs text-muted">
-        <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
-    </span></HandedLine>;
-  // A row can be drawn before it has a line: a reply's stands with its slips until its words are written. The line then
-  // opens where nothing was, as a body does, and takes what stands under it down in the same move.
+  const wordsId = useId();
+  const expanded = open && !bodySaysIt;
+  const labelled = hasLine && !hand.handed ? wordsId : null;
+  // The fold measures two lines on close but keeps clipping the full text as its edge moves.
+  // Apply the ellipsis only when that edge has arrived.
+  const clamped = useFolded(expanded, titleBox);
+  const lineLimit = uncut || expanded ? "block" : clamped ? "line-clamp-2" : "block max-h-[2lh]";
+  const text = <span id={wordsId} ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined}
+    className={`min-w-0 text-base ${lineLimit} ${strong ? "font-semibold" : "font-normal"} ${
+      faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span>;
+  const column = `${shownMedia ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 min-w-0`;
+  // Keep the thumbnail's space so the title never rewraps as the image appears in the body.
+  const fade = bodySaysIt ? "" : `transition-opacity duration-(--motion-base) motion-reduce:transition-none ${expanded ? "opacity-0" : ""}`;
+  const attachments = <>
+    {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={`${FEED_THUMB} ${fade}`} />}
+    {sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count aria-hidden={expanded || undefined} className={`pointer-events-none col-start-4 row-start-1 flex flex-none items-center gap-0.5 text-xs text-muted ${fade}`}>
+      <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
+  </>;
+  const lineGrid = "col-span-4 col-start-1 grid grid-cols-subgrid";
+  const line = hasLine && (bodySaysIt
+    ? <HandedLine hand={hand} className={lineGrid}>
+      <span ref={hand.line} className={`${lineGrid} items-baseline`}>
+        <span data-row-said-lines className={`${column} block overflow-y-clip`}>{text}</span>
+        {attachments}
+      </span>
+    </HandedLine>
+    : <div className={`${lineGrid} items-baseline`}>
+      {opens && !uncut
+        ? <DisclosureBody open swap={open ? "open" : "closed"} className={column}>{text}</DisclosureBody>
+        : <span className={column}>{text}</span>}
+      {attachments}
+    </div>);
+  // A reply's slips can precede its words. Unfold the line when the reply arrives.
   const [wordless] = useState(!hasLine);
-  const closedLine = wordless ? <DisclosureBody open={hasLine} className="col-span-4 col-start-1">{line}</DisclosureBody> : line;
-  const heading = opens && !bodySaysIt && words !== null && <DisclosureBody key={waits ? "waits" : "measured"} open={open} takes={hand} release className="col-span-4 col-start-1">
-    <span id={headingId} data-row-words dir="auto" title={same ? report.text : undefined} className={`mt-0.5 block min-w-0 text-base font-semibold ${LEADING_WORDS}`}>{words}</span></DisclosureBody>;
-  const labelled = open ? (heading ? headingId : null) : hasLine ? wordsId : null;
   const leadProps = { row, kindWord, unmet, timeLabel: label(report.at) };
   const metaLine = <>
     {verdicts && verdicts.head.seats > 0
@@ -1589,8 +1604,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
           own: the words under it keep their two lines, and it stands the same closed and open. */}
       {passed && <span data-row-slip className="col-span-4 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
-      {closedLine}
-      {heading}
+      {wordless ? <DisclosureBody open={hasLine} className="col-span-4 col-start-1">{line}</DisclosureBody> : line}
       {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
           it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
           Opening a waiting question folds this line with the record (footFolded); elsewhere the foot stays visible. */}
@@ -1783,16 +1797,15 @@ function RowWays({ elsewhere, onFollow }: { /** Each other Task it names, with i
 
 /**
  * A History row's words take one of three colours, by what they are, whatever the row's kind (the work's own rows,
- * TurnJob, keep the same rule): the words read first, in ink (LEADING_WORDS: what an opened row says, its head and its
- * body, which holds this colour for all it says, and at rest your own words and what waits on you); what any other row
- * says at rest (ROW_WORDS below); and a row that no longer stands or only repeats the one above it, a step lighter
+ * TurnJob, keep the same rule): the words read first, in ink (LEADING_WORDS: the body of an open row, your own words and what
+ * waits on you); other headings and previews (ROW_WORDS below); and a row that no longer stands or only repeats the one above it, a step lighter
  * (FAINT_WORDS). Who and when, and the figures, are said apart from the words, in soft.
  */
 const LEADING_WORDS = "text-ink";
 const FAINT_WORDS = "text-soft";
 /** A way on from an open instruction. */
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline narrow:min-h-11";
-/** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */
+/** Record headings and previews share their ink with the words of the work going on now. */
 const ROW_WORDS = "text-row-words";
 /** Where a row's rail mark stands from its words' edge (RailTime), the same in every grounded row. */
 const GUTTER = "[--gutter:calc(var(--lead)+var(--history-inset))]";
@@ -1840,7 +1853,7 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "
  * Pointed at or pressed (through its press), the whole band takes the ground (reader.css). */
 const RECORD_HEAD_FRAME = "group/row focus-inset rounded-(--corner-inner) relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 transition-colors narrow:py-3";
 /** Only row 1's phrasing content sits inside the trigger button; its ::after stretches across [data-record-head] so sibling
- * controls (HistoryTurnTrigger, CloseRun) and what folds (the closed line, the heading, the foot) never nest inside a <button>.
+ * controls (HistoryTurnTrigger, CloseRun) and the title, preview and foot never nest inside a <button>.
  * The head band takes its hover and press (reader.css) and the press's ring (`data-ring-parent` on the press, `data-ring-band` on the band, base.css). */
 const RECORD_PRESS_BASE = "col-start-1 col-end-5 row-start-1 grid min-w-0 grid-cols-subgrid items-baseline text-left narrow:min-h-5";
 const RECORD_PRESS = `${RECORD_PRESS_BASE} after:absolute after:inset-0 after:content-['']`;
@@ -2224,19 +2237,25 @@ const WorkingLead = memo(function WorkingLead({ placementId, run, part, open, wa
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
 
+/** A preview can clamp its text once the closing fold has reached the last visible line. */
+function useFolded(open: boolean, clip: { current: HTMLElement | null }) {
+  const [shut, setShut] = useState(!open);
+  if (open && shut) setShut(false);
+  useEffect(() => {
+    if (open || shut) return;
+    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
+  }, [open, shut, clip]);
+  return shut;
+}
+
 /**
  * The lead's words, one copy open or folded: folded, its DisclosureBody keeps their first whole lines shown (up to
  * two), and opening unfolds the rest under them on the same curve as every History
  * disclosure, so no line is drawn twice on the way. The "…" goes as it opens and comes back once it has folded.
  */
 function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: string; task: TaskDetail; onFollow: (id: string) => void; /** Told whether the words are more than the lines shown folded. */ cut: (more: boolean) => void }) {
-  const [shut, setShut] = useState(!open);
-  if (open && shut) setShut(false);
   const clip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open || shut) return;
-    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
-  }, [open, shut, clip]);
+  const shut = useFolded(open, clip);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
   const [least, setLeast] = useState<number>();
