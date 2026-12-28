@@ -13,8 +13,8 @@ import { nextAutomationTimes } from './schedule.js';
 type Calendar = z.infer<typeof automationCalendarSchema>;
 type Entry = Calendar['entries'][number];
 
-/** What the runs came to and when the schedules run next; with `off`, also when those turned off would. A day on which an automation runs many times is one row of it. */
-export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone, automation, scope, now, off = false, ...range }:
+/** What the runs came to and when the schedules run next; with `disabled`, also when the disabled ones would. A day on which an automation runs many times is one row of it. */
+export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone, automation, scope, now, disabled = false, ...range }:
   Omit<CommandInput<'automation/calendar'>, 'automation' | 'timezone'> & { automation?: BundleAutomation; timezone: string; scope: string | null; now: Date }): Calendar {
   // Times are kept, and so compared, with their milliseconds.
   const start = new Date(range.start).toISOString(), end = new Date(range.end).toISOString();
@@ -60,7 +60,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
   const days = now >= last ? [] : [new Date(Math.max(Date.parse(start) - 1, now.getTime())), ...nextAutomationTimes('0 0 * * *', timezone, new Date(Math.max(Date.parse(start), now.getTime())), CALENDAR_DAYS + 1, last)
     .map(midnight => new Date(Date.parse(midnight) - 1))].filter(from => from < last);
   for (const row of automations) {
-    if (!row.enabled && !off || row.config === null) continue;
+    if (!row.enabled && !disabled || row.config === null) continue;
     const saved = JSON.parse(String(row.config)) as AutomationConfig;
     if (Array.isArray(saved.on) || saved.on.event !== 'schedule') continue;
     const automationId = String(row.external_id), name = String(row.name);

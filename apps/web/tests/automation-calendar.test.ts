@@ -14,7 +14,7 @@ const entry = (id: string, day: string, outcome: Entry["outcome"] = "quiet", hou
   run: outcome === "scheduled" ? null : { number: 1, state: outcome === "failed" ? "failed" : "done", tasks: [], recoveredAt: null },
 });
 const week = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"];
-const laid = (entries: Entry[]) => monthWeek(week, laidOut({ entries, busyDays: [] }, week).byDay);
+const laid = (entries: Entry[], off: string[] = []) => monthWeek(week, laidOut({ entries, busyDays: [] }, week).byDay, new Set(off));
 
 test("a month is read in whole weeks from the day the language starts one on, and steps to a day the next month has", () => {
   const month = (locale: string) => { const days = daysOf("month", "2026-08-31", "2026-12-28", locale); return [days[0], days.at(-1), days.length]; };
@@ -39,6 +39,14 @@ test("a full day of a month says how many it leaves out, never of one that would
   expect(bars).toHaveLength(3);
   expect([cells[1]!.rows.map(row => row.id), cells[1]!.more.length]).toEqual([["A7"], 3]);
   expect([cells[2]!.rows.map(row => row.id), cells[2]!.more.length]).toEqual([["A4", "A5"], 0]);
+});
+
+test("automations that are off take no place in a month from those that are on", () => {
+  const ahead = (id: string, ...days: number[]) => days.map(day => entry(id, week[day]!, "scheduled"));
+  const on = [...["A1", "A2", "A3"].flatMap(id => ahead(id, 1, 2, 3)), ...ahead("A4", 1), ...ahead("A5", 1)];
+  const { bars, cells } = laid([...ahead("B1", 0, 1, 2, 3, 4), ...ahead("B2", 1), ...on], ["B1", "B2"]);
+  expect(bars.map(({ rows, lane }) => [rows[0]!.id, lane])).toEqual([["A1", 0], ["A2", 1], ["A3", 2], ["B1", 3]]);
+  expect([cells[1]!.rows.map(row => row.id), cells[1]!.more.map(row => row.id)]).toEqual([["A4", "A5"], ["B2"]]);
 });
 
 test("a day is read by its open failure over later runs, and a day of many runs by how many", () => {

@@ -235,7 +235,7 @@ test('shared automation reads show only execution evidence from the caller’s p
   assert.equal(automationProgramInputs.calendar.safeParse(days(43)).success, false);
   // Turned off, it has nothing ahead, unless what is off is asked for too.
   await bundleNowWrite(root, db => bundleLifecycle(db, root, readBundleAutomation(db, scheduledId), { kind: 'disabled' }, 'Not needed', human, new Date()));
-  const ahead = (off?: boolean) => automationCalendarSchema.parse(bundleCommands['automation/calendar'].run(root, { ...days(7), off }, person))
+  const ahead = (disabled?: boolean) => automationCalendarSchema.parse(bundleCommands['automation/calendar'].run(root, { ...days(7), disabled }, person))
     .busyDays.some(row => row.automationId === scheduledId && row.count === 0);
   assert.deepEqual([ahead(), ahead(true)], [false, true]);
 });

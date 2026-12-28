@@ -680,7 +680,7 @@ const definitions = {
     { output: automationProgramListResultSchema }),
   'automation/calendar': command('read', 'Read scheduled times and what the runs came to, for up to 42 days', automationProgramInputs.calendar,
     [automationUnder, automationId, text('start', 'Inclusive UTC timestamp'), text('end', 'Exclusive UTC timestamp'), automationTimezone,
-      boolean('off', 'Also the times automations that are off would run at')], { output: automationCalendarSchema }),
+      boolean('disabled', 'Also the times disabled automations would run at')], { output: automationCalendarSchema }),
   'automation/versions': command('read', 'Read the saved versions', automationTargetInput, [automationId],
     { output: automationVersionsResultSchema }),
   'automation/run/list': command('read', 'Read runs newest first, optionally by project, automation or task', automationProgramInputs.runs,

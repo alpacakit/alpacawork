@@ -82,7 +82,7 @@
   },
   "cancel": "取消",
   "calendar": {
-    "offFilter": "开启或关闭",
+    "offFilter": "开关状态",
     "onOnly": "仅开启的",
     "onOnlyHint": "过去的运行也包括已关闭的自动化",
     "withOff": "包括关闭的",

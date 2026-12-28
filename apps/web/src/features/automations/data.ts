@@ -111,7 +111,7 @@ export function useAutomationCalendar(start: string, end: string, off: boolean) 
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({ start, end, timezone: screenZone() });
       if (project) params.set("under", project);
-      if (off) params.set("off", "true");
+      if (off) params.set("disabled", "true");
       return api.request(`${commandRoute("automation/calendar")}?${params}`, automationCalendarSchema, signal);
     },
   });
