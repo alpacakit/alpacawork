@@ -294,6 +294,8 @@ test('working words that shrink at the end let the words above down from where t
   });
   const toggle = slips.locator('button[aria-expanded]');
   const closedWidth = await toggle.evaluate(button => button.clientWidth);
+  const rightEdge = (item: Locator) => item.evaluate(element => element.getBoundingClientRect().right);
+  expect(await rightEdge(slips.locator('[data-handoff-open-task]'))).toBeLessThan(await rightEdge(slips));
   await toggle.click();
   expect(await textStyle(slips.locator('p'))).toEqual(await textStyle(words.locator('p')));
   expect(await toggle.evaluate(button => button.clientWidth)).toBe(closedWidth);
