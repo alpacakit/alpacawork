@@ -381,9 +381,10 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
 }
 
 /** Opens the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face. Left as it was unless a day is asked for. */
-export function openAutomationCalendar(at?: { day: string; holds: Parameters<typeof leaveCalendarAt>[1] }) {
-  if (at) leaveCalendarAt(at.day, at.holds);
+export function openAutomationCalendar(at?: { day: string; holds: Parameters<typeof leaveCalendarAt>[2] }) {
   const task = hostTask();
+  // What is searched for beside a task is a task.
+  if (at) leaveCalendarAt(at.day, task ? "" : useViewStore.getState().query.trim().toLowerCase(), at.holds);
   if (task) addInboxTab(task, "app-automation-calendar");
   else showAutomationsTab("calendar");
 }

@@ -105,10 +105,11 @@ test("an automation stands at each stage something starts it at, and whose actio
 
 test("leaving the calendar at an automation's next time keeps what the face is narrowed by, unless that leaves the automation out", () => {
   const { showAutomations } = useViewStore.getState(), left = () => useViewStore.getState().automations;
-  for (const [holds, scope] of [[true, "P1"], [false, undefined]] as const) {
+  for (const [holds, scope, query] of [[true, "P1", "a"], [false, undefined, ""]] as const) {
     showAutomations({ tab: "list", scope: "P1" });
-    leaveCalendarAt("2027-01-05", () => holds);
+    useViewStore.setState({ query: "a" });
+    leaveCalendarAt("2027-01-05", "a", () => holds);
     openAutomations();
-    expect([left()?.tab, left()?.day, left()?.scope]).toEqual(["calendar", "2027-01-05", scope]);
+    expect([left()?.tab, left()?.day, left()?.scope, useViewStore.getState().query]).toEqual(["calendar", "2027-01-05", scope, query]);
   }
 });

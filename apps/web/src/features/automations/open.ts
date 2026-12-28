@@ -16,10 +16,11 @@ export function useCalendarBeside(): [AutomationsPlace, (move: CalendarMove) => 
 }
 export type CalendarMove = Partial<Pick<AutomationsPlace, "period" | "day" | "month" | "scope">>;
 const keepCalendarMove = (move: CalendarMove) => usePlaceLeft.setState(move);
-/** Leaves the calendar at `day`, where it is opened next. What the face is narrowed by stays, unless it leaves out what is looked for there. */
-export const leaveCalendarAt = (day: string, holds: (place: AutomationsPlace) => boolean) => {
-  const left = usePlaceLeft.getState();
-  usePlaceLeft.setState({ ...holds(left) ? left : automationsHome, tab: "calendar", period: undefined, month: undefined, day: day === localDay(Date.now()) ? undefined : day }, true);
+/** Leaves the calendar at `day`, where it is opened next. What the face is narrowed by, `query` too where one applies, stays, unless it leaves out what is looked for there. */
+export const leaveCalendarAt = (day: string, query: string, holds: (place: AutomationsPlace, query: string) => boolean) => {
+  const left = usePlaceLeft.getState(), kept = holds(left, query);
+  if (!kept && query) useViewStore.getState().clearSearch();
+  usePlaceLeft.setState({ ...kept ? left : automationsHome, tab: "calendar", period: undefined, month: undefined, day: day === localDay(Date.now()) ? undefined : day }, true);
 };
 /** Moves the calendar of the face. */
 export const moveCalendar = (move: CalendarMove) => {

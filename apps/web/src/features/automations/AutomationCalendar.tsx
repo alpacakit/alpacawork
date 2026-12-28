@@ -74,7 +74,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     if (!box || !stand) return;
     const first = !stood.current;
     stood.current = true;
-    // Come back to as it was left, it stays where it was read.
+    // Come back to as it was left, it stays where it was read: its head stands still while the rest is scrolled up past it.
     if (first && box.firstElementChild!.getBoundingClientRect().top > box.getBoundingClientRect().top + 1) return;
     box.scrollIntoView({ block: "start" });
     const content = box.lastElementChild!, at = content.querySelector("[data-calendar-now]") ?? content.querySelector('[aria-current="true"]');
