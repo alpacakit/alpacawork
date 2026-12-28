@@ -77,6 +77,18 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
     const repo = mkdtempSync(join(tmpdir(), 'alpacawork-e2e-catalog-'));
     try {
       const id = seed(runtime, repo);
+      const title = 'A long checklist item still identifies the exact finding when the deliverable opens in a narrow column on a phone';
+      if (phone) {
+        // Keep the tutorial balloon off the reader's expand button.
+        await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+        await page.route(url => url.pathname.endsWith('/deliverable/get') && url.searchParams.get('checks') === 'true'
+          && url.searchParams.get('id') === id, route => route.fulfill({ json: {
+            id, items: [{ task: 'T112', item: 'C5', text: title, path: 'Layout', verdicts: [{
+              seq: 1, version: 2, kind: 'ng', at: '2026-10-10T12:00:00Z', run_id: null, note: 'The heading is cut off.',
+              evidence: [], preview: null, addressedBy: [], final: true, inEffect: true,
+            }] }],
+          } }));
+      }
       await open(page, runtime, '?agent=1&task=T112');
       if (phone) {
         const growReader = page.locator('[data-reader-grow]:visible');
@@ -92,6 +104,11 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const itemTab = page.locator(`${row} [data-inbox-tab="deliverable"]:visible`).getByRole('tab', { name });
       const showItem = () => phone ? openOtherOnPhone(page, 'deliverable', name) : itemTab.click();
       await expect(itemTab).toHaveAttribute('aria-selected', 'true');
+      if (phone) {
+        const heading = stage.getByText(title, { exact: true });
+        await expect(heading).toBeVisible();
+        expect(await heading.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+      }
       await stage.getByRole('button', { name: '比較', exact: true }).click();
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
 

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverableFrame, deliverablePartPath } from "@alpacawork/contract";
+import { CHECK_ID, CHECK_REASON, CHECK_TITLE } from "@/components/ui/check-look";
+import { useListMotion } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -213,12 +215,12 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const opened = { version: current?.number, mode: modeOverride, against: againstOverride, part: label, info: view.info };
   const openShownTab = useDeliverableDeskView(id, frame, opened,
     presentation === "embedded" ? "reference" : presentation === "pane" ? "tab" : null);
-  const { review, previous } = useDeliverableReviews(id, current?.number, {
+  const { review, previous, ready } = useDeliverableReviews(id, current?.number, {
     task: taskId,
     base: isComparing ? base : undefined,
     enabled: policy.loadDeliverableReviews,
   });
-  const ngVerdicts = policy.loadDeliverableReviews ? review.ngVerdicts : [];
+  const ngVerdicts = policy.loadDeliverableReviews && ready ? review.ngVerdicts : null;
   const effectiveTextHighlight = checkOverlay && checkOverlay.textHighlight !== undefined
     ? checkOverlay.textHighlight
     : review.textHighlight;
@@ -804,14 +806,14 @@ function DeliverableStageContent({
   onCompareBaseChange: (base: number) => void;
   showSource?: boolean;
   splitDiff: boolean;
-  readingColumn: Ref<HTMLDivElement>;
+  readingColumn: RefObject<HTMLDivElement | null>;
   decodedText?: string | null;
   standaloneDiff?: ReadDiff;
   wide: boolean;
   useReadingColumn: boolean;
   showChangeNote: boolean;
   metadata: boolean;
-  ngVerdicts: ReviewState["review"]["ngVerdicts"];
+  ngVerdicts: ReviewState["review"]["ngVerdicts"] | null;
   onFollow: FollowLink;
   onOpenSlide: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   annotationsFor: FrameState["annotationsFor"];
@@ -831,6 +833,13 @@ function DeliverableStageContent({
     initialWidth: presentation === "panel" || narrow ? 390 : 1024,
     ignoreZero: true,
   });
+  // Only changes to an already loaded version are news, even if its first read was slow.
+  const version = current && ngVerdicts ? `${id}@${current.number}` : null;
+  const drawnVersion = useRef<string | null>(null);
+  useListMotion(readingColumn, [version, ngVerdicts], () => true, undefined, {
+    travels: () => !version || drawnVersion.current !== version,
+  });
+  useLayoutEffect(() => { drawnVersion.current = version; }, [version]);
   const showWideItems = showPartStrip && wideItems;
   const itemChanges = mode === "whole" ? data.itemChanges : undefined;
   return (
@@ -854,7 +863,7 @@ function DeliverableStageContent({
         {showWideItems && (
           <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={chosen.part} onPick={onPickPart} />
         )}
-        <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
+        <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("relative min-w-0", !wide && useReadingColumn && COLUMN.body)}>
         {showChangeNote && current?.change && (
           <p
             data-deliverable-change-note=""
@@ -864,29 +873,34 @@ function DeliverableStageContent({
           </p>
         )}
 
-        {/* Version-level NG reason callout: single clickable banner without internal check IDs */}
-        {ngVerdicts.length > 0 && (
+        {!!ngVerdicts?.length && (
           <div data-version-ng-callout="" className="mb-3 flex flex-col gap-2">
             {ngVerdicts.map(v => (
               <button
-                key={`${v.item}-${v.seq}`}
+                key={v.seq}
                 type="button"
+                data-motion-key={v.seq}
                 data-version-verdict={`${v.item}:ng`}
                 onClick={() => openInboxCheck(v.task, v.item, v.seq)}
-                className={cn(NG_NOTE_PRESS, "flex w-full flex-col gap-1")}
+                className={cn(NG_NOTE_PRESS, "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 gap-y-1")}
               >
-                <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
-                  <VerdictSquare kind="ng" />
-                  <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
-                  <CheckFolderTag path={v.path} />
-                  <Icon name="right" className="size-3.5 shrink-0 text-muted" />
+                <span className="flex min-h-lh items-center">
+                  <VerdictSquare kind="ng" size="sm" />
+                  <span className="sr-only">{t("deliverable.verdictNg")}</span>
                 </span>
-                {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className={CHECK_ID}>{v.item}</span>
+                  <CheckFolderTag path={v.path} className="shrink" />
+                </span>
+                <Icon name="right" className="size-3.5 self-center text-muted" />
+                <strong className={cn(CHECK_TITLE, "col-start-2 col-end-4 font-semibold")}>{v.text}</strong>
+                {v.note && <span className={cn(CHECK_REASON, "col-start-2 col-end-4 whitespace-pre-wrap")}>{v.note}</span>}
               </button>
             ))}
           </div>
         )}
 
+        <div data-motion-key="content">
         {isComparing && current && base && pair ? (
           <DeliverablePartCompare
             id={id}
@@ -957,6 +971,7 @@ function DeliverableStageContent({
         ) : !current ? (
           <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
         ) : null}
+        </div>
         </div>
       </div>
     </div>
