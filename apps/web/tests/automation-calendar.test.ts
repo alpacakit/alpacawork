@@ -5,6 +5,8 @@ import { daysOf, isOpened, laidOut, monthWeek, stepped, type Entry, type Opened 
 import { describeAutomation, matchesAutomation } from "../src/features/automations/filters";
 import { stageRows } from "../src/features/automations/lifecycle";
 import { automationsMoved, automationsStepped, automationsValues, readAutomations } from "../src/features/automations/place";
+import { leaveCalendarAt, openAutomations } from "../src/features/automations/open";
+import { useViewStore } from "../src/state/view-store";
 import { automation, version } from "./automation-fixture";
 
 const entry = (id: string, day: string, outcome: Entry["outcome"] = "quiet", hour = 9): Entry => ({
@@ -99,4 +101,14 @@ test("an automation stands at each stage something starts it at, and whose actio
   expect(at("user")).toEqual([["request", ["A1"]], ["held", ["A2"]], ["end", ["A2"]]]);
   expect(at("ai")).toEqual([["request", ["A1"]], ["end", ["A2"]], ["work", ["A3"]]]);
   expect(all.filter(each => matchesAutomation(each, { tab: "list", scope: "global" }, "")).map(each => each.automation.id)).toEqual(["A2"]);
+});
+
+test("leaving the calendar at an automation's next time keeps what the face is narrowed by, unless that leaves the automation out", () => {
+  const { showAutomations } = useViewStore.getState(), left = () => useViewStore.getState().automations;
+  for (const [holds, scope] of [[true, "P1"], [false, undefined]] as const) {
+    showAutomations({ tab: "list", scope: "P1" });
+    leaveCalendarAt("2027-01-05", () => holds);
+    openAutomations();
+    expect([left()?.tab, left()?.day, left()?.scope]).toEqual(["calendar", "2027-01-05", scope]);
+  }
 });

@@ -94,6 +94,8 @@
     "emptyPast": "No runs this day",
     "days": "Day",
     "failing": "failed runs",
+    "recovered_one": "{{count}} failed, since recovered",
+    "recovered_other": "{{count}} failed, since recovered",
     "often": "Runs many times a day",
     "until": "until {{time}} · {{runs}}",
     "previousDay": "Previous day",

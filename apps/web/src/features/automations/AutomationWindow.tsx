@@ -32,7 +32,8 @@ import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { FrameButtons, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
-import { revealAutomationGroup, startsText, useAutomationListLayout } from "./list";
+import { matchesAutomation } from "./filters";
+import { revealAutomationGroup, startsText, useAutomationFacts, useAutomationListLayout } from "./list";
 import { useListNavigation } from "@/features/tree/list-navigation";
 import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
@@ -581,7 +582,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const { t, i18n } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
-  const [senders, setSenders] = useState(false);
+  const [senders, setSenders] = useState(false), listed = useAutomationFacts().facts.find(each => each.automation.id === automation.id);
   const notes = whenNotes(t, facts.when);
   const isSignal = facts.when.on[0]?.event === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
@@ -597,7 +598,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
         {automation.enabled && next && <p data-automation-next className="m-0 flex flex-wrap items-baseline gap-x-3">
           <span>{t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}</span>
           <Button variant="ref" data-automation-see-calendar className="touch-target [--touch-room-y:--spacing(3)]"
-            onClick={() => openAutomationCalendar(localDay(Date.parse(next)))}>{t("about.seeCalendar")}</Button>
+            onClick={() => openAutomationCalendar({ day: localDay(Date.parse(next)), holds: place => !!listed && matchesAutomation(listed, place, "") })}>{t("about.seeCalendar")}</Button>
         </p>}
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
         {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"

@@ -27,7 +27,7 @@ import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationLifecycle } from "./AutomationLifecycle";
-import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, isCompact, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
@@ -43,8 +43,6 @@ import { SECTION_MARK } from "@/components/ui/section-mark";
 import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-// Below 544px (phones and narrow split panes), a row's status and tags go under its name, so the name keeps the width.
-const isCompact = (width: number) => width < 544;
 type Layout = ReturnType<typeof useAutomationListLayout>;
 /** The mark column every row and heading starts with, and the room between it and the words. */
 const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
@@ -130,7 +128,7 @@ function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsP
   const shown = useMemo(() => layout.shown.filter(each => hasStage(each, place)), [layout.shown, place]);
   const filtering = isFiltering(place, query);
   return <div className={FACE_TOP}>
-    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     <AiLimitNotice />
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="rows" />

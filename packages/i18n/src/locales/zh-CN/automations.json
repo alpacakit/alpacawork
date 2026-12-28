@@ -93,6 +93,7 @@
     "emptyPast": "这一天没有运行",
     "days": "日期",
     "failing": "有失败",
+    "recovered_other": "失败 {{count}}（已恢复）",
     "often": "高频运行的自动化",
     "until": "至 {{time}}，{{runs}}",
     "previousDay": "前一天",

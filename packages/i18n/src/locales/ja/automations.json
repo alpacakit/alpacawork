@@ -93,6 +93,7 @@
     "emptyPast": "この日の実行はありません",
     "days": "日",
     "failing": "失敗あり",
+    "recovered_other": "失敗 {{count}}（復旧済み）",
     "often": "高頻度で動く自動化",
     "until": "{{time}} までに {{runs}}",
     "previousDay": "前の日",
