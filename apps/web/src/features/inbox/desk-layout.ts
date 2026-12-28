@@ -1,5 +1,5 @@
 import type { ViewerPosition } from "@/state/history-step";
-import { carriedTab, fixedKinds, isFixedKind, isSharedTab, itemId, kinds, nextTabId, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Slot, type TabRef } from "./tab-kinds";
+import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kinds, nextTabId, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -243,17 +243,12 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   return best ?? source;
 }
 
-/**
- * Each slot keeps the latest few opened items; the tabs shared by every task are not among them. Tabs of one item (an
- * automation and its parts) count as that item, and stay or go together.
- */
+/** Each slot keeps the latest few opened items; the tabs shared by every task are not among them. */
 function capItems({ itemLimit }: LayoutRules, open: Entry[], at: Slot, keep?: string): Entry[] {
-  const capped = open.filter((tab) => tab.at === at && !isSharedTab(tab.ref));
-  const items = new Map<string, Entry[]>();
-  for (const tab of capped) items.set(itemId(tab.ref), [...items.get(itemId(tab.ref)) ?? [], tab]);
-  if (items.size <= itemLimit) return open;
-  const ordered = [...items.values()].filter((tabs) => !tabs.some((tab) => tab.id === keep)).sort((a, b) => maxLastUsed(a) - maxLastUsed(b));
-  const evicted = new Set(ordered.slice(0, items.size - itemLimit).flat());
+  const items = open.filter((tab) => tab.at === at && !isSharedTab(tab.ref));
+  if (items.length <= itemLimit) return open;
+  const ordered = items.filter((tab) => tab.id !== keep).sort((a, b) => a.lastUsed - b.lastUsed);
+  const evicted = new Set(ordered.slice(0, items.length - itemLimit));
   return open.filter((tab) => !evicted.has(tab));
 }
 
