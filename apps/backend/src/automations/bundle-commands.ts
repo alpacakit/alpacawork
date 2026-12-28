@@ -17,7 +17,7 @@ import { restoreId } from '../release/journal.js';
 import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 import { bundleCalendar } from './bundle-calendar.js';
-import { bundleRunResults } from './bundle-run-results.js';
+import { bundleLatestResults, bundleRunResults } from './bundle-run-results.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_DESTINATION_OPERATIONS, AUTOMATION_DESTINATION_OPERATIONS_SQL,
@@ -297,7 +297,13 @@ export const bundleCommands = {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
       return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor,
-        under: input.under, taskTree: input.taskTree, latest: input.latest });
+        under: input.under, taskTree: input.taskTree });
+    }),
+  },
+  'automation/run/latest': {
+    run: (root, input, context) => bundleNowRead(root, db => {
+      const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
+      return { results: bundleLatestResults(db, { ...input, scope: readScope }) };
     }),
   },
   'automation/run/results': {

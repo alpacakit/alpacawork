@@ -1,6 +1,6 @@
 import { queryClient } from "../src/data/query-client";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
-import { madeTasksKey } from "../src/features/automations/data";
+import { madeTasksKey, type LatestResults } from "../src/features/automations/data";
 import { localDay, type Result } from "../src/features/automations/results";
 import type { Automation, AutomationList, Doc, ListedAutomation, Run, Version } from "../src/features/automations/shape";
 import type { screenData } from "./fixtures";
@@ -68,9 +68,10 @@ export function seedResults(data: ReturnType<typeof screenData>, ask: Record<str
     counts: { all: count(), result: count("result"), failed: count("failed") }, moved: `${data.info.automationsVersion} ${madeTasksKey(data.tasks, automation)}` }] });
 }
 
-/** Puts the runs of several automations where the reads that ask the server for `ask` find them, such as `limit=50`. */
-export function seedAllRuns(data: ReturnType<typeof screenData>, ask: string, runs: Run[], ranLast = [...new Set(runs.map(run => run.automationId))]) {
-  queryClient.setQueryData(["automation-runs", data.info.root, "all", ask, data.info.automationsVersion, madeTasksKey(data.tasks, null)], { runs, ranLast });
+/** Puts what each automation last came to, the one that ran last first, where the reads that ask the server for `ask` find it. */
+export function seedLatest(data: ReturnType<typeof screenData>, ask: Record<string, string>, results: Result[]) {
+  queryClient.setQueryData(["automation-runs", data.info.root, "latest", new URLSearchParams(ask).toString(), data.info.automationsVersion, madeTasksKey(data.tasks, null)],
+    { results, asked: ask } satisfies LatestResults);
 }
 
 /** Puts one automation, read whole, where its window reads it. */

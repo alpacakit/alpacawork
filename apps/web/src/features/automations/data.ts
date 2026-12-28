@@ -1,7 +1,7 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
 import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema } from "@alpacawork/contract/automation-program";
+  automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo, useRef } from "react";
@@ -22,11 +22,10 @@ import { useWorkspaceSelector } from "@/data/workspace-store";
 import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
-import { isFailing } from "./attention";
-import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail, toRunSummary } from "./adapt";
-import type { ResultDay, ResultFilter } from "./results";
+import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail } from "./adapt";
+import { inOrderBeside, type Result, type ResultDay, type ResultFilter } from "./results";
 import { screenZone } from "./words";
-import { missingDestination, type Automation, type AutomationList, type ListedAutomation, type Run } from "./shape";
+import { missingDestination, type Automation, type AutomationList, type Run } from "./shape";
 import {
   madeTasksKey,
   useAutomation,
@@ -47,8 +46,6 @@ export {
   useCachedAutomationList,
   useRunInput,
 };
-
-const RUNS_SHOWN = 50;
 
 /**
  * A task a run made, as its look reads it now: the live workspace task when indexed (so question turns, paused
@@ -161,21 +158,19 @@ export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope
   return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
 }
 
-/** What the server answers for several automations: their runs, newest first, and with `latest` the automations by when they last ran. */
-export type RunsAnswer = { runs: Run[]; ranLast?: string[]; asked: Record<string, string> };
-
-/** Runs by what the server is asked for; those of the last ask stay shown until the answer is here. */
-function useRuns(ask: Record<string, string>, enabled: boolean) {
+/** What each automation last came to, the one that ran last first; those of the last ask stay shown until the answer is here. */
+function useLatestResults(ask: Record<string, string>) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);
   const params = new URLSearchParams(ask).toString();
   return useQuery({
-    queryKey: ["automation-runs", root, "all", params, version, made], enabled: !!root && enabled, staleTime: Infinity,
+    queryKey: ["automation-runs", root, "latest", params, version, made], enabled: !!root, staleTime: Infinity,
     placeholderData: keepPreviousData,
-    queryFn: ({ signal }): Promise<RunsAnswer> => api.request(`${commandRoute("automation/run/list")}?${params}`, automationProgramRunsViewSchema, signal)
-      .then(({ runs, ranLast }) => ({ runs: runs.map(run => toRunSummary(run.automationId, run)), ranLast, asked: ask })),
+    queryFn: ({ signal }): Promise<LatestResults> => api.request(`${commandRoute("automation/run/latest")}?${params}`, automationLatestResultsViewSchema, signal)
+      .then(({ results }) => ({ results: results.map(toResult), asked: ask })),
   });
 }
+export type LatestResults = { results: Result[]; asked: Record<string, string> };
 
 /** What the runs of the automations named came to, or of every one of the project. */
 export function useAllResults(project: string | null, ids: readonly string[] | null, show: ResultFilter, ready: boolean): ResultsRead {
@@ -208,25 +203,21 @@ export function useResultsBeside(task: string, show: ResultFilter = "all") {
 }
 
 /**
- * The automations beside a task and the last things they did: every project's, those of the task's project, or those
- * that what happens on the task's project starts or that ran on it or a task below it. Those that failed come first,
- * then the one that ran last; of a task's own, those that are off stand after those that are on.
- * The server says the order they last ran in, as a page of their runs can end before one that ran long ago.
+ * The automations beside a task, each with what it last came to: every project's, those of the task's project, or those
+ * that what happens on the task's project starts or that ran on it or a task below it.
  */
 export function useAutomationsBeside(task: string) {
   const taskProject = useTask(task)?.projectId ?? null, projects = useProjects();
   const list = useAutomationList();
   const beside = useBesideScope(task, "automations");
-  const runs = useRuns({ latest: String(RUNS_SHOWN), ...runsOfScope(beside) }, true), { scope, project, waiting } = shownScope(runs.data?.asked, beside), ofTask = scope === "task";
-  const reads = [list, runs];
+  const latest = useLatestResults(runsOfScope(beside)), { scope, project, waiting } = shownScope(latest.data?.asked, beside), ofTask = scope === "task";
+  const reads = [list, latest];
   const automations = useMemo(() => {
-    if (!runs.data || !list.data) return undefined;
-    const order = new Map(runs.data.ranLast?.map((id, index) => [id, index]));
-    const shown = list.data.automations.filter(item => ofTask ? order.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects));
-    const last = (item: ListedAutomation) => order.get(item.id) ?? order.size, on = (a: ListedAutomation, b: ListedAutomation) => Number(b.enabled) - Number(a.enabled);
-    return shown.sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || (ofTask ? on(a, b) : 0) || last(a) - last(b) || on(a, b));
-  }, [list.data, runs.data, ofTask, project, projects, taskProject]);
-  return { automations, latestRuns: runs.data?.runs, scope, waiting, error: reads.find(read => read.error)?.error ?? null,
+    if (!latest.data || !list.data) return undefined;
+    const last = new Map(latest.data.results.map(result => [result.automationId, result]));
+    return inOrderBeside(list.data.automations.filter(item => ofTask ? last.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects)), last);
+  }, [list.data, latest.data, ofTask, project, projects, taskProject]);
+  return { automations, scope, waiting, error: reads.find(read => read.error)?.error ?? null,
     retry: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };
 }
 

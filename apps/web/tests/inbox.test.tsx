@@ -39,7 +39,7 @@ import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, result, run as automationRun, seedAllRuns, seedAutomations, seedResults, version } from "./automation-fixture";
+import { automation, listOf, result, run as automationRun, seedAutomations, seedLatest, seedResults, version } from "./automation-fixture";
 import { Workbench } from "../src/features/shell/Workbench";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
@@ -496,8 +496,9 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
   const taskEvent = { ...base, facts: { ...base.facts, when: { on: [{ event: "request" as const, where: {} }], filter: null } } };
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
   seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
-  seedAllRuns(data, "latest=50", [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
-  seedResults(data, {}, [result(automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" }))]);
+  const failed = result(automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" }));
+  seedLatest(data, {}, [failed]);
+  seedResults(data, {}, [failed]);
   useViewStore.setState({ navigationReady: true });
   history.replaceState(null, "", `/?face=${face}&agent=1`);
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
@@ -512,14 +513,14 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
       expect(view.container.querySelector('[data-desk-slot] [data-desk-tab="task-overview"]')).toBeTruthy();
       const found = view.container.querySelector("[data-desk-slot] [data-widget-right] [data-inbox-widget='automations']");
       expect(found?.textContent).toContain("Rule checker");
-      const row = found?.querySelector('[data-automation-run="A1:7"]');
+      const row = found?.querySelector('[data-automation-row="A1"]');
       expect(row?.querySelector('[aria-label="Failed"]')).toBeTruthy();
       return row!;
     });
     expect(useViewStore.getState().reader.pane).toBe("task");
     expect(useViewStore.getState().reader.summary).toBe(true);
     fireEvent.click(widget.querySelector("button")!);
-    expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log", run: 7 });
+    expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
     await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation-preview"]')?.textContent).toContain("Rule checker"));
   } finally {
     view.unmount();

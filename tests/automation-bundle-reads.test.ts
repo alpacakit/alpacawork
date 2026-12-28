@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema, automationRunResultsViewSchema,
+  automationCalendarSchema, automationLatestResultsViewSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema, automationRunResultsViewSchema,
   automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
@@ -341,28 +341,31 @@ test('the runs of a task are those its events started and those that made or ask
   assert.deepEqual(of(other.id), [5, 3]);
 });
 
-test('the latest runs leave out the skipped, and the order automations last ran in names every one', async t => {
+test('each automation answers what it last came to, however long ago and whatever quiet checks came after', async t => {
   const { root, project, write, create } = await fixture(t);
-  const [busy, quiet, skipping] = await write(db => {
-    const busy = create(db, 'Busy automation'), quiet = create(db, 'Quiet automation'), skipping = create(db, 'Skipping automation');
+  const [checking, quiet, skipping, failing] = await write(db => {
+    const checking = create(db, 'Checking automation'), quiet = create(db, 'Quiet automation'), skipping = create(db, 'Skipping automation'),
+      failing = create(db, 'Failing automation');
     create(db, 'Automation that never ran');
-    admit(db, root, quiet, 'quiet', '2026-01-08T01:00:00Z');
-    for (let hour = 2; hour < 6; hour++) admit(db, root, busy, `busy ${hour}`, `2026-01-08T0${hour}:00:00Z`);
-    settleBundleRun(db, root, busy, 4, when('2026-01-08T05:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
-    const skipped = admit(db, root, skipping, 'skipped', '2026-01-08T06:00:00Z');
-    settleBundleRun(db, root, skipping, skipped.number, when('2026-01-08T06:00:01Z'), { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
-    return [busy, quiet, skipping];
+    const ran = (automation: BundleAutomation, at: string, settled: Parameters<typeof settleBundleRun>[4]) => {
+      const run = admit(db, root, automation, at, at);
+      settleBundleRun(db, root, automation, run.number, when(at), settled);
+      return run.number;
+    };
+    ran(checking, '2025-11-08T01:00:00Z', { state: 'done', notify: true });
+    for (const day of ['05', '06', '07']) ran(checking, `2026-01-${day}T05:00:00Z`, { state: 'done' });
+    ran(quiet, '2026-01-07T01:00:00Z', { state: 'done' });
+    ran(quiet, '2026-01-07T02:00:00Z', { state: 'done' });
+    ran(quiet, '2026-01-08T03:00:00Z', { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
+    ran(skipping, '2026-01-08T06:00:00Z', { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
+    ran(failing, '2026-01-06T01:00:00Z', { state: 'failed', kind: 'program_failed', reason: 'Synthetic failure' });
+    return [checking, quiet, skipping, failing];
   });
-  const read = (input: { latest: number; automation?: string; under?: string }) => {
-    const { runs, ranLast, nextCursor } = automationProgramRunsViewSchema.parse(
-      bundleCommands['automation/run/list'].run(root, input, { actor: human, caller: () => human }));
-    assert.equal(nextCursor, null);
-    return { runs: runs.map(run => [run.automationId, run.number]), ranLast };
-  };
-  assert.deepEqual(read({ latest: 2 }), { runs: [[busy.id, 3], [busy.id, 2]], ranLast: [skipping.id, busy.id, quiet.id] });
-  assert.deepEqual(read({ latest: 9, under: project }),
-    { runs: [[busy.id, 3], [busy.id, 2], [busy.id, 1], [quiet.id, 1]], ranLast: [skipping.id, busy.id, quiet.id] });
-  assert.deepEqual(read({ latest: 1, automation: busy.id }), { runs: [[busy.id, 3]], ranLast: [busy.id] });
+  const read = (input: { under?: string }) => automationLatestResultsViewSchema.parse(
+    bundleCommands['automation/run/latest'].run(root, input, { actor: human, caller: () => human })).results.map(row => [row.automationId, row.run.number, row.outcome]);
+  const expected = [[skipping.id, 1, 'skipped'], [checking.id, 1, 'result'], [quiet.id, 2, 'quiet'], [failing.id, 1, 'failed']];
+  assert.deepEqual(read({}), expected);
+  assert.deepEqual(read({ under: project }), expected);
 });
 
 test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {

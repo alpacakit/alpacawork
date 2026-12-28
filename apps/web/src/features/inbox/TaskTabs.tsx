@@ -155,8 +155,11 @@ export function useTabPresentation(
     let mark: ReactNode | undefined;
     switch (shown.kind) {
       case "automations":
-      case "app-automations":
         name = t("inbox.view.automations");
+        icon = "automation";
+        break;
+      case "app-automations":
+        name = t("automations:taskTab.title");
         icon = "automation";
         break;
       case "app-automation-calendar":
@@ -556,11 +559,11 @@ const TabBody = memo(function TabBody({
 /** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
 const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
 
-/** Over one automation, or one of its runs, beside a task: back to the list of them, and on to its own screen. */
+/** Over one automation, or one of its runs, beside a task: back to what they all came to, and on to its own screen. */
 function AutomationTabBar({ task, automation, view }: { task: string; automation: string; view: AutomationView }) {
   const { t } = useTranslation("automations");
   const opened = useOpenedResult(automation), name = useCachedAutomationList().data?.automations.find(each => each.id === automation)?.name;
-  return <PaneBar className="pane-side"><DetailBar back={t("taskTab.back")} onBack={() => backToList(task, "app-automations")}>
+  return <PaneBar className="pane-side"><DetailBar back={t("taskTab.title")} onBack={() => backToList(task, "app-automations")}>
     <InsertButton id={automation} disabled={!name} onInsert={() => name ? automationInDraft({ id: automation, name, run: opened }, { pressed: true }) : false} />
     <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, view)} />
   </DetailBar></PaneBar>;

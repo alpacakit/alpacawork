@@ -531,7 +531,7 @@ const runKey = (id: SQLOutputValue | undefined, number: SQLOutputValue | undefin
 
 /** Which runs a list is of. */
 export type RunsOf = { automation?: BundleAutomation; task?: string; taskTree?: string; scope: string | null; under?: string; /** Only of these automations. */ ids?: string[] };
-type RunsPage = RunsOf & { limit: number; latest?: number; before?: number; cursor?: string };
+type RunsPage = RunsOf & { limit: number; before?: number; cursor?: string };
 type Filter = [sql: string, ...values: (string | number)[]];
 
 /** The conditions on the automations (`a`) and on the runs (`r`) of a list, or null when its reader can see none of them. */
@@ -578,9 +578,8 @@ function decodeRunCursor(cursor: string | undefined) {
   }
 }
 
-export function bundleRunsPage(db: DatabaseSync, { limit: page, latest, before, cursor, ...of }: RunsPage) {
+export function bundleRunsPage(db: DatabaseSync, { limit, before, cursor, ...of }: RunsPage) {
   const { automation, task, taskTree, scope } = of;
-  const limit = latest ?? page;
   const after = decodeRunCursor(cursor);
   const found = runFilters(db, of);
   if (!found) return { runs: [], nextCursor: null };
@@ -594,9 +593,7 @@ export function bundleRunsPage(db: DatabaseSync, { limit: page, latest, before, 
     filters.push(['r.at<=? AND (r.at,a.number,r.number)<(?,?,?)', at, at, automationNumber, runNumber]);
   }
   const read = bundleRunScope(scope);
-  const matching = [read.owned('r'), ...filters.map(([sql]) => sql)];
-  // A run that was skipped did nothing to show among the latest.
-  const runConditions = latest === undefined ? matching : [...matching, "r.state<>'skipped'"];
+  const runConditions = [read.owned('r'), ...filters.map(([sql]) => sql)];
   const runArgs = filters.flatMap(([, ...values]) => values);
   const order = automation ? 'r.at DESC,r.number DESC' : 'r.at DESC,a.number DESC,r.number DESC';
   let prefix = '';
@@ -621,21 +618,9 @@ export function bundleRunsPage(db: DatabaseSync, { limit: page, latest, before, 
   const shown = rows.slice(0, limit), last = shown.at(-1);
   return {
     runs: runSummaries(db, shown, read),
-    nextCursor: latest === undefined && rows.length > shown.length && last
+    nextCursor: rows.length > shown.length && last
       ? Buffer.from(JSON.stringify([last.at, last.automation_number, last.number])).toString('base64url') : null,
-    ...latest !== undefined && { ranLast: ranLast(db, { conditions: ownerConditions, args: ownerArgs }, { conditions: matching, args: runArgs, params: read.params }) },
   };
-}
-
-type Matching<T> = { conditions: readonly string[]; args: readonly T[] };
-
-/** The automations with a matching run, the one that ran last first; one that only skipped stands by its latest skip. */
-function ranLast(db: DatabaseSync, owners: Matching<string>, runs: Matching<string | number> & { params: RunScope['params'] }) {
-  const lastAt = (also = '') => `(SELECT r.at FROM automation_runs r WHERE ${['r.automation_id=a.id', ...runs.conditions].join(' AND ')}${also}
-    ORDER BY r.at DESC LIMIT 1)`;
-  return db.prepare(`SELECT id FROM (SELECT a.external_id AS id,a.number,coalesce(${lastAt(" AND r.state<>'skipped'")},${lastAt()}) AS at
-      FROM automations a ${owners.conditions.length ? 'WHERE ' + owners.conditions.join(' AND ') : ''})
-    WHERE at IS NOT NULL ORDER BY at DESC,number DESC`).all(runs.params, ...runs.args, ...runs.args, ...owners.args).map(row => String(row.id));
 }
 
 function weekRange(now: Date) {

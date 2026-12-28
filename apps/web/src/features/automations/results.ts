@@ -1,5 +1,6 @@
 import type { AutomationRecent, AutomationResultRow } from "@alpacawork/contract/automation-program";
-import type { Run } from "./shape";
+import { isFailing } from "./attention";
+import type { ListedAutomation, Run } from "./shape";
 
 /**
  * How what the runs came to is laid out, the same for an automation that runs once a month and one that runs every
@@ -31,6 +32,23 @@ export const resultKey = ({ automationId, runs }: Result) => `${automationId}:${
 
 /** Read quieter than the results around it: nothing came of it, or it has been put right since. */
 export const isQuiet = ({ outcome, run }: Pick<Result, "outcome" | "run">) => outcome === "quiet" || outcome === "skipped" || outcome === "stopped" || outcome === "failed" && run.recoveredAt !== null;
+
+/** Whether its run, or the work the run handed on, is going now. */
+export const isWorking = ({ run, followed }: Pick<Result, "followed" | "run">) =>
+  run.state === "running" || run.tasks.some(task => task.state === "doing" && followed.includes(task.id));
+
+export type AutomationBeside = { automation: ListedAutomation; /** What it last came to; none where it never ran here. */ result?: Result };
+const rankBeside = ({ automation, result }: AutomationBeside) => isFailing(automation) ? 0
+  : !result ? 4 : result.outcome === "active" || isWorking(result) ? 1 : isQuiet(result) ? 3 : 2;
+/**
+ * The automations beside a task by what a reader looks for first: those that failed, those at work, then what came to
+ * something before what did not. Among alike those that are on come first, then the one that ran last (`last` is in that order).
+ */
+export function inOrderBeside(automations: readonly ListedAutomation[], last: ReadonlyMap<string, Result>): AutomationBeside[] {
+  const ran = new Map([...last.keys()].map((id, index) => [id, index])), at = ({ automation }: AutomationBeside) => ran.get(automation.id) ?? ran.size;
+  return automations.map(automation => ({ automation, result: last.get(automation.id) })).sort((a, b) =>
+    rankBeside(a) - rankBeside(b) || Number(b.automation.enabled) - Number(a.automation.enabled) || at(a) - at(b));
+}
 
 /** What the results are read for: everything, what something came of, or what failed. */
 export const resultFilters = ["all", "result", "failed"] as const;

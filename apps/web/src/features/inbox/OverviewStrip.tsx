@@ -7,6 +7,7 @@ import { NewDot } from "@/components/ui/new-mark";
 import { workTimeWords } from "@/domain/work-time-words";
 import { isFailing } from "@/features/automations/attention";
 import { useAutomationsBeside } from "@/features/automations/data";
+import { isWorking } from "@/features/automations/results";
 import { useChangeHistorySummary, useTaskChangeVersion } from "@/features/change-history/data";
 import { historyLines, isUnread } from "@/features/change-history/grouping";
 import { useGroupDay } from "@/features/change-history/GroupRows";
@@ -19,7 +20,7 @@ import { useBesideScope } from "./use-beside-scope";
 import { groupOfCard } from "./overview-layout";
 import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";
-import { runFigure, shortWorkTime, unreadFigure, type Figure } from "./card-figure";
+import { automationFigure, shortWorkTime, unreadFigure, type Figure } from "./card-figure";
 import { inboxTip } from "./ui/tooltip";
 
 const NEVER: readonly number[] = [];
@@ -48,8 +49,9 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations, latestRuns } = useAutomationsBeside(props.task);
-  return <StripButton {...props} figure={automations && latestRuns && runFigure(latestRuns, automations.filter(isFailing).length)} />;
+  const { automations } = useAutomationsBeside(props.task);
+  return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length,
+    automations.filter(({ result }) => result && isWorking(result)).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {

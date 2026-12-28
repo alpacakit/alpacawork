@@ -8,7 +8,7 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { FILTER_TAB } from "@/components/ui/tabs";
 import { TONE, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
 import { dayClock } from "@/domain/day-clock";
-import { formatCalendarDate, formatClock, formatNoticeTime, formatWeekday } from "@/domain/time";
+import { formatCalendarDate, formatClock, formatWeekday } from "@/domain/time";
 import { DayWords } from "@/features/reader/DayHead";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -53,6 +53,9 @@ export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome"
   return { icon: "done", tone: outcome === "quiet" ? "quiet" : "done", word: outcomeWord(t, run), working: false, said: false };
 }
 
+/** Whether the state's word stands beside the title: not where the title says it already, as the count a wait goes on for does. */
+export const saysState = (look: ResultLook, { run, received }: Pick<Result, "run" | "received">) => look.said && !(run.state === "waiting" && received !== null);
+
 export function ResultMark({ look, className }: { look: ResultLook; className?: string }) {
   return <span role="img" aria-label={look.word} title={look.word} data-result-mark={look.icon} className={cn("relative z-1 inline-flex flex-none", className)}>
     <Icon name={look.icon} aria-hidden="true" className={cn("size-4", TONE[look.tone], look.working && "motion-safe:animate-spin-slow")} />
@@ -82,7 +85,7 @@ function ResultLine({ result, time, name, active, onOpen }: {
   const title = resultTitle(t, result), at = Date.parse(run.at);
   const facts: ReactNode[] = [
     name && <span key="name" dir="auto" className="min-w-0 truncate text-ink">{name}</span>,
-    look.said && !(run.state === "waiting" && received !== null) && <span key="state" data-result-state className={cn("flex-none font-medium tabular-nums", !quiet && TONE[look.tone])}>{look.word}{working && ` ${working.spent}`}</span>,
+    saysState(look, result) && <span key="state" data-result-state className={cn("flex-none font-medium tabular-nums", !quiet && TONE[look.tone])}>{look.word}{working && ` ${working.spent}`}</span>,
     working?.usual && <span key="usual" className="flex-none">{t("runs.usually", { time: working.usual })}</span>,
     recoveredAt && <span key="recovered" className="flex-none">{t("runs.recovered", { time: dayClock(Date.parse(recoveredAt), Date.now(), peopleT, i18n.language, at) })}</span>,
     run.kind === "trial" && <span key="trial" data-automation-trial className="flex-none">{t("origin.trial")}</span>,
@@ -148,13 +151,6 @@ export function RunResults({ read, names, empty, isActive, onOpen }: {
         active={isActive?.(result)} onOpen={() => onOpen(result)} />} />)}
     {read.more && <Button variant="outline" data-results-earlier disabled={read.readingMore} className="mt-4 w-full" onClick={read.readMore}>{t("runs.earlier")}</Button>}
   </div>;
-}
-
-/** The last few results, with no days between them: what a card shows. */
-export function LatestResults({ results, names, isActive, onOpen }: { results: readonly Result[]; names: ReadonlyMap<string, string>; isActive?: (result: Result) => boolean; onOpen: (result: Result) => void }) {
-  const { i18n } = useTranslation("automations");
-  return <ul className="isolate m-0 list-none p-0">{results.map(result => <ResultLine key={resultKey(result)} result={result} time={formatNoticeTime(result.run.at, i18n.language)}
-    name={names.get(result.automationId) ?? result.automationId} active={isActive?.(result)} onOpen={() => onOpen(result)} />)}</ul>;
 }
 
 /** Narrows what is under it by what came of the runs. With `counts`, only what would show something else is offered. */
