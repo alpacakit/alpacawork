@@ -266,6 +266,7 @@ function CheckItemRow({
           <span className={`min-w-0 flex-1 break-words text-sm text-pretty ${unread === undefined ? "text-ink" : readInk(unread)}`}>{unread && <UnreadWord />}{text}</span>
           {tookMs !== undefined && <CheckTook ms={tookMs} className="text-soft" />}
         </span>
+        {/* The list's own ground lies under the reason's, so an open row's colour does not show through it. */}
         {reason && <span className="col-start-2 mt-0.5 min-w-0 rounded-control bg-surface text-xs text-ink">
           <span className="block rounded-control bg-verdict-ng-wash px-2 py-1.5">
             <span data-turn-check-reason className="line-clamp-2 break-words text-pretty">{reason}</span></span></span>}
