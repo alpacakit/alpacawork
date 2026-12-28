@@ -105,7 +105,7 @@ test("a global check opens its history even when the catalog is opened from a pr
   expect(useViewStore.getState()).toMatchObject({ project: "P1", beside: "change-list?chKind=check&chTarget=K9" });
 });
 
-test("the catalog identifies other registrations at a glance and shows the current project on expansion", async () => {
+test("the catalog identifies other registrations at a glance and names every registration among the details", async () => {
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
     <CheckCatalog task={{ id: "T9", projectId: "P1" }} owner="T9" view={{ path: "Screens" }} />
   </QueryClientProvider>);
@@ -116,6 +116,8 @@ test("the catalog identifies other registrations at a glance and shows the curre
   });
   expect(container.querySelector('[data-check="K9"] [data-check-registration]')).not.toBeNull();
   expect(local.textContent).not.toContain("P1");
-  fireEvent.click(local.querySelector("button")!);
-  await waitFor(() => expect(local.textContent).toContain("P1"));
+  for (const [check, name] of [["K5", "P1"], ["K9", "checkCatalog.scopeGlobal"]]) {
+    fireEvent.click(container.querySelector(`[data-check="${check}"] > button`)!);
+    await waitFor(() => expect(container.querySelector(`[data-check="${check}"] [data-check-detail] [data-check-registration]`)?.textContent).toContain(name));
+  }
 });
