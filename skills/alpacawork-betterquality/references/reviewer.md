@@ -16,9 +16,10 @@ You were asked to check whether a result is what the user asked for and is corre
   - Cover every condition of use the gate names (its paths, sizes, layouts and states; with no written frame, the ones the audience meets), and say which you did not cover. One that the user's words or the audience's situation imply and the gate leaves out is a finding about the frame.
   - When the result is operated, first list the operations those conditions cover and the states they start from, taken from the real thing, and try them all in this pass, naming any you could not run or were not approved to run.
 - In a re-review, and in a review at a later stage of the same result:
-  - Verify the changes to the real thing and their effect on how the parts fit together: whether the findings are resolved and whether the changes made anything worse. Do not decide what to cover from the builder's own account of the changes alone: look for the cases it misses.
+  - Verify the changes to the real thing and their effect on how the parts fit together: whether the findings are resolved, also in the other places their causes can reach, and whether the changes made anything worse. Do not decide what to cover from the builder's own account of the changes alone: look for the cases it misses.
   - A rule or a state the changes added, or a condition of use added to the gate, is new: cover every case of it in this pass, as in a first review.
-  - Do not repeat already reviewed parts that the changes do not affect, and raise something new about them only when a required condition fails.
+  - For the already reviewed parts that neither the changes nor the causes of the earlier findings can reach, rely on the earlier reviews, and raise something new only when a required condition fails.
+  - When you make a required finding that an earlier review missed, cover everything the request covers in this pass, as in a first review, and say that you did.
 - Return the findings of a pass in one reply:
   - Separate them into required (a required pass condition fails under the conditions of use the gate names, or a fault that cannot be recovered from) and optional. When findings share a cause, name the cause once and list every case its fix must hold in.
   - Attach to each finding the place in the real thing, the observed fact or the conditions that reproduce it, and the effect on use, and separate observation from guesswork. Do not assert the user's satisfaction from guesswork alone.
