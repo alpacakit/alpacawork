@@ -31,6 +31,9 @@
 [data-toast] { --toast-radius: --spacing(2); --toast-control-radius: calc(var(--toast-radius) - 2px); --toast-widest: 32rem; touch-action: pan-y; max-width: min(var(--toast-widest), calc(var(--toast-view-width, 100vw) - 2 * var(--toast-gutter)));
   color-scheme: var(--toast-scheme); --ink: var(--toast-ink); --muted: var(--toast-muted); --error: var(--toast-error);
   --hover: color-mix(in oklab, var(--ink) 12%, var(--toast)); --press: color-mix(in oklab, var(--ink) 24%, var(--toast));
+  /* Outline actions and keyboard rings sit on the inverted card, away from the page surface. */
+  --surface-hover: var(--hover);
+  --focus-ring: color-mix(in oklab, var(--accent) 55%, var(--ink));
   --press-line: var(--muted); --toast-edge: color-mix(in oklab, var(--ink) 16%, var(--toast));
   --toast-failure-line: color-mix(in oklab, var(--error) 75%, var(--toast)); }
 [data-toast][data-kind="error"] { --toast-edge: var(--toast-failure-line); }
