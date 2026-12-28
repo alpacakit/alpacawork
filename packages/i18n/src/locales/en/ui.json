@@ -534,7 +534,8 @@
       "automations": "Automations",
       "changes": "Change history"
     },
-    "otherHeading": "Other tasks",
+    "reviewHeading": "Review",
+    "otherHeading": "Other",
     "searchClose": "Close search",
     "moreActions": "More actions",
     "right": {

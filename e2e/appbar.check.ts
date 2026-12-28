@@ -168,6 +168,9 @@ test("with every agent stopped, the header stays single-row on desktop and a nar
     await expect(phone.locator("[data-history-back]")).toBeEnabled();
     await phone.setViewportSize({ width: 320, height: 900 });
     await expectHeaderFits(phone, "phone stopped with history, 320px");
+    const modes = phone.locator("[data-inbox-mode-bar] button");
+    await expect(modes).toHaveCount(3);
+    expect(await modes.evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size)).toBe(1);
     await expectSingleRow(phone, "phone stopped single-row with history, 320px");
     await expect(phone.locator("[data-limits-stopped]")).toHaveCount(0);
   } finally {

@@ -201,9 +201,7 @@
   }
 
   [data-inbox-view][data-view-enter="switch"] {
-    animation: var(--animate-rise);
-    /* Held only before it starts: a filled translate would stay a containing block over the list. */
-    animation-fill-mode: backwards;
+    animation: var(--animate-read-appearance);
   }
 
   /* Day names on the waiting list, each over a hairline on the words line. */
