@@ -520,7 +520,8 @@
       "automations": "自動化",
       "changes": "変更履歴"
     },
-    "otherHeading": "その他のタスク",
+    "reviewHeading": "確認待ち",
+    "otherHeading": "その他",
     "searchClose": "検索を閉じる",
     "moreActions": "その他の操作",
     "right": {

@@ -2,6 +2,7 @@ import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type R
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { NewDot } from "@/components/ui/new-mark";
+import { Icon } from "@/components/ui/icon";
 import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
@@ -76,14 +77,13 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   widthTier: ListWidthTier;
 }) {
   const { t } = useTranslation("ui");
-  const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useViewStore((state) => state.setList);
   const { unread: unreadResults, ...automations } = useAutomationColumn();
 
   const stacked = widthTier === "stacked";
 
-  const { home, index, closedCounts, reviewDays, openRows, toggleRow, openSections, toggleSection, bySection, finished, finishedRead } =
+  const { index, closedCounts, reviewDays, openRows, toggleRow, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks(mode);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -114,9 +114,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, automations.groups]);
   useListNavigationSource(navigation);
-
-  const otherCount =
-    home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
 
   return (
     <div
@@ -149,15 +146,19 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           <div data-inbox-mode-bar className="mb-3 flex flex-none items-center">
             <Seg
               place
+              iconBand={{
+                inbox: <Icon name="empty" />,
+                automations: <Icon name="automation" />,
+                other: <Icon name="list" />,
+              }}
               label={t("inbox.view.inbox")}
               value={mode}
               onChange={setListMode}
               items={[
-                ["inbox", sectionName(tt, "review"), waitingCount],
-                ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" aria-label={t("automations:results.unreadMark")} /> : undefined],
-                ["other", t("inbox.otherHeading"), otherCount],
+                ["inbox", t("inbox.reviewHeading"), waitingCount],
+                ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" title={t("automations:results.unreadMark")} aria-label={t("automations:results.unreadMark")} /> : undefined],
+                ["other", t("inbox.otherHeading")],
               ]}
-              className="gap-1"
             />
           </div>
           <div
@@ -221,7 +222,7 @@ function DoingSection({
   const shown = held.current;
   return (
     <DisclosureBody open={rows.length > 0} release>
-      <section data-inbox-section="doing" className="pb-4">
+      <section data-inbox-section="doing" className="pb-3">
         <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
           <div
             data-section="doing"

@@ -31,8 +31,10 @@ export function stopProvider(child: ChildProcess): void {
 /** A bounded query owns the provider's process tree until its output has closed. */
 export async function readProvider(command: string, args: readonly string[], options: {
   timeout: number; signal?: AbortSignal;
+  /** What the provider writes to stderr when it goes on to wait for a person, who is not here: the query fails at once. */
+  waitsForPerson?: RegExp;
 }): Promise<string> {
-  const { timeout, signal } = options;
+  const { timeout, signal, waitsForPerson } = options;
   signal?.throwIfAborted();
   const { child, group } = platform.run.spawnGroup(command, args, { stdio: ['ignore', 'pipe', 'pipe'] }, entry);
   return new Promise((resolve, reject) => {
@@ -63,6 +65,8 @@ export async function readProvider(command: string, args: readonly string[], opt
         size += buffer.length;
         if (size > limit) finish(new Error('Provider query exceeded its output limit'));
         else output.push(buffer);
+        if (output === stderr && waitsForPerson?.test(Buffer.concat(stderr).toString('utf8')))
+          finish(new Error('Provider query waits for a person'));
       });
       stream.on('error', finish);
     }
