@@ -8,6 +8,8 @@ import { PendingRegion, ReadFailure, useDimmed } from "@/components/ui/loadable"
 import { Seg } from "@/components/ui/tabs";
 import { formatClock, formatWeekday } from "@/domain/time";
 import { useWidthBucket } from "@/lib/element-width";
+import { heldAs } from "@/lib/held-press";
+import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { useNow, useToday } from "@/state/clock";
 import { AutomationScopeTile } from "./AutomationMark";
@@ -25,16 +27,18 @@ import { scopeChoices, ScopeFilter } from "./ScopeFilter";
 const GUTTER = "grid grid-cols-[3rem_minmax(0,1fr)] gap-2";
 /** Below this the month has no room for names: it shows marks, and the day chosen under it. */
 const isCompact = (width: number) => width < 520;
+/** An automation on a day has one name in the month, by its names or by the day under it: pressed in one, it is held in the other. */
+const heldOn = (id: string, day: string) => heldAs(`${id}:${day}`);
 /** What the entries need of the calendar they stand in. */
 type Within = {
   facts: ReadonlyMap<string, AutomationFacts>; /** Automations of several projects stand together. */ mixed: boolean; compact: boolean;
-  open: Opened; /** `on`: the day it was pressed on, where the month shows it by its days. */ onOpen: (id: string, view: AutomationView, on?: string) => void; onDay: (day: string) => void;
+  open: Opened; /** `on`: the day it was pressed on, where the month shows it by its days: the calendar then stands at that day. */ onOpen: (id: string, view: AutomationView, on?: string) => void; onDay: (day: string) => void;
   /** The days something was left out of by what the calendar is narrowed by, and how that is let go. */ narrowed: ReadonlySet<string>; onClear: () => void;
 };
 /** The automations in view and those among them the calendar is of, as far as they are read. */
 type Listed = { automations: readonly unknown[] | undefined; failed: unknown; retry: () => unknown; facts: readonly AutomationFacts[]; shown: readonly AutomationFacts[] };
-/** What is drawn: the stretch of days, the day it stands at, and today. */
-type Frame = { period: CalendarPeriod; day: string; today: string; days: string[] };
+/** What is drawn: the stretch of days, the day it stands at, the month shown (YYYY-MM), and today. */
+type Frame = { period: CalendarPeriod; day: string; month: string; today: string; days: string[] };
 
 /** The runs ahead and what the past ones came to, a day, a week or a month at a time. `onOpen` opens an automation, or one of its runs, where this stands; `open` is what is open there.
  *  `onClear` lets go of what the automations are narrowed by.
@@ -45,8 +49,8 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
 }) {
   const { t, i18n } = useTranslation("automations");
   const root = useRef<HTMLDivElement>(null), compact = useWidthBucket(root, isCompact, { initialWidth: 960, ignoreZero: true });
-  const today = localDay(useToday()), day = place.day ?? today, period: CalendarPeriod = place.period ?? "day";
-  const wanted = useMemo<Frame>(() => ({ period, day, today, days: daysOf(period, day, today, i18n.language) }), [period, day, today, i18n.language]);
+  const today = localDay(useToday()), day = place.day ?? today, period: CalendarPeriod = place.period ?? "day", month = place.month ?? day.slice(0, 7);
+  const wanted = useMemo<Frame>(() => ({ period, day, month, today, days: daysOf(period, period === "month" ? month : day, today, i18n.language) }), [period, day, month, today, i18n.language]);
   const { days } = wanted, read = useAutomationCalendar(startOf(days[0]!), startOf(stepped("day", days.at(-1)!, 1)));
   const dim = useDimmed(read.isPlaceholderData);
   // The days last read stay as they were laid out until those asked for are here, so that what is shown changes once.
@@ -62,13 +66,16 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     return new Set([...read.data?.entries.filter(entry => out.has(entry.automationId)).map(dayOf) ?? [], ...read.data?.busyDays.filter(row => out.has(row.automationId)).map(row => row.day) ?? []]);
   }, [read.data, all, facts]);
   const failing = useMemo(() => new Set([...data?.entries.filter(unresolved).map(dayOf) ?? [], ...data?.busyDays.filter(row => row.unresolved).map(row => row.day) ?? []]), [data]);
-  const go = (to: string, as = period) => onMove({ day: to === today ? undefined : to, period: as === "day" ? undefined : as });
+  const go = (to: string, as = period, of?: string) => onMove({ day: to === today ? undefined : to, period: as === "day" ? undefined : as, month: of });
   const step = (icon: "left" | "right", by: 1 | -1, label: string) => <Button variant="quiet" size="icon" aria-label={label} title={label}
-    data-calendar-step={icon} onClick={() => go(stepped(period, day, by))}><Icon name={icon} className="size-4" /></Button>;
+    data-calendar-step={icon} onClick={() => go(stepped(period, period === "month" ? month + day.slice(7) : day, by))}><Icon name={icon} className="size-4" /></Button>;
   const [before, after] = {
     day: [t("calendar.previousDay"), t("calendar.nextDay")], week: [t("calendar.previous"), t("calendar.next")], month: [t("calendar.previousMonth"), t("calendar.nextMonth")],
   }[period] as [string, string];
-  const within: Within = { facts, mixed: !place.scope && scopeChoices(all).length > 1, compact, open, onOpen, onDay: to => go(to, "day"), narrowed, onClear };
+  const within: Within = { facts, mixed: !place.scope && scopeChoices(all).length > 1, compact, open, onDay: to => go(to, "day"), narrowed, onClear,
+    // What opens may leave the month no room for names: the day under it is the one the calendar stands at,
+    // in the month shown though it be of the one beside it. Both are one step of the history.
+    onOpen: (id, view, on = day) => navigate(() => { if (on !== day) go(on, period, inMonth(on, month) ? undefined : month); onOpen(id, view); }) };
   return <div ref={root} data-automation-calendar={period} className="@container">
     <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
@@ -96,8 +103,8 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
 }
 
 /** The stretch of days shown, by its date, its two ends or its month. */
-function headingOf(t: TFunction<"automations">, { period, day, days }: Frame, locale: string): string {
-  if (period === "month") return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long" }).format(dayTime(day));
+function headingOf(t: TFunction<"automations">, { period, day, month, days }: Frame, locale: string): string {
+  if (period === "month") return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long" }).format(dayTime(`${month}-01`));
   const date = { year: "numeric", month: "short", day: "numeric" } as const;
   if (period === "week") {
     // One year is said once, at the end of the two dates where the language puts it.
@@ -113,22 +120,16 @@ const longDate = (day: string, locale: string) => new Intl.DateTimeFormat(locale
 function Stretch({ frame, data, failing, within, onPick }: {
   frame: Frame; data: Calendar; failing: ReadonlySet<string>; within: Within; onPick: (day: string) => void;
 }) {
-  const { t, i18n } = useTranslation("automations"), { period, day, days, today } = frame;
-  // What is pressed may leave the month no room for names beside what it opens: the day under it is then the one it was pressed on.
-  const [pressed, setPressed] = useState({ on: day, of: day }), picked = pressed.of === day ? pressed.on : day;
-  const onOpen: Within["onOpen"] = (id, view, on = picked) => { setPressed({ on, of: day }); within.onOpen(id, view); };
-  const under = useRef<HTMLElement>(null), { compact } = within;
-  // A full day may hold it further down than the screen reaches.
-  useEffect(() => { if (compact) under.current?.querySelector("[data-calendar-times] [aria-current=true]")?.scrollIntoView({ block: "nearest" }); }, [compact, pressed]);
+  const { t, i18n } = useTranslation("automations"), { period, day, month, days, today } = frame;
   // The days of the months beside it fill up the weeks of a month, and are not counted in it.
-  const { byDay, often } = useMemo(() => laidOut(data, period === "month" ? days.filter(each => inMonth(each, day)) : days), [data, period, days, day]);
+  const { byDay, often } = useMemo(() => laidOut(data, period === "month" ? days.filter(each => inMonth(each, month)) : days), [data, period, days, month]);
   if (!often.length && !days.some(each => byDay.has(each))) return <Nothing days={days} within={within}>{t("calendar.emptyPeriod")}</Nothing>;
   return <>
     <OftenRows rows={often} within={within} />
     {period === "week" ? <div data-calendar-week>{days.map(each => <WeekDay key={each} day={each} today={each === today} rows={byDay.get(each) ?? []} within={within} />)}</div>
-      : <Month frame={frame} picked={picked} byDay={byDay} failing={failing} within={{ ...within, onOpen }} onPick={onPick} />}
-    {period === "month" && compact && <section ref={under} data-calendar-picked className="mt-2 border-t border-line pt-3">
-      <h3 className="m-0 mb-1 text-sm font-semibold">{longDate(picked, i18n.language)}</h3><Day key={picked} data={data} day={picked} today={today} seeks={false} within={within} />
+      : <Month frame={frame} byDay={byDay} failing={failing} within={within} onPick={onPick} />}
+    {period === "month" && within.compact && <section data-calendar-picked className="mt-2 border-t border-line pt-3">
+      <h3 className="m-0 mb-1 text-sm font-semibold">{longDate(day, i18n.language)}</h3><Day key={day} data={data} day={day} today={today} seeks={false} within={within} />
     </section>}
   </>;
 }
@@ -137,7 +138,7 @@ function Stretch({ frame, data, failing, within, onPick }: {
 function Day({ data, day, today, seeks, within }: { data: Calendar; day: string; today: string; /** Opens where it is now. */ seeks: boolean; within: Within }) {
   const { t } = useTranslation("automations"), entries = data.entries.filter(entry => dayOf(entry) === day), { often } = useMemo(() => laidOut(data, [day]), [data, day]);
   if (!often.length && !entries.length) return <Nothing days={[day]} within={within}>{t(day < today ? "calendar.emptyPast" : "calendar.empty")}</Nothing>;
-  return <><OftenRows rows={often} within={within} />{entries.length > 0 && <DayPlan entries={entries} today={day === today} seeks={seeks} within={within} />}</>;
+  return <><OftenRows rows={often} day={day} within={within} />{entries.length > 0 && <DayPlan entries={entries} today={day === today} seeks={seeks} within={within} />}</>;
 }
 
 /** Said where nothing stands on `days`: that there is nothing, or that what there is was narrowed out. */
@@ -178,20 +179,20 @@ const Mark = ({ look }: { look: ResultLook }) => <ResultMark look={look} classNa
 const Tile = ({ id, within }: { id: string; within: Within }) => within.mixed && <AutomationScopeTile project={within.facts.get(id)!.automation.project} />;
 
 /** The automations that run too many times a day to stand at their times: a row each, over the days. */
-function OftenRows({ rows, within }: { rows: readonly OftenRow[]; within: Within }) {
+function OftenRows({ rows, day, within }: { rows: readonly OftenRow[]; /** The one day they are of. */ day?: string; within: Within }) {
   const { t } = useTranslation("automations");
   if (!rows.length) return null;
   return <section data-calendar-often aria-label={t("calendar.often")} className={cn(GUTTER, "mb-1 border-b border-line pb-2")}>
     <h3 title={t("calendar.often")} className="m-0 pt-2 text-end text-xs font-normal wrap-anywhere text-muted">{t("calendar.oftenShort")}</h3>
-    <div className="grid gap-1">{rows.map(row => <OftenRowLine key={row.id} row={row} within={within} />)}</div>
+    <div className="grid gap-1">{rows.map(row => <OftenRowLine key={row.id} row={row} day={day} within={within} />)}</div>
   </section>;
 }
 
-function OftenRowLine({ row: { id, name, count, failed, unresolved: open }, within }: { row: OftenRow; within: Within }) {
+function OftenRowLine({ row: { id, name, count, failed, unresolved: open }, day, within }: { row: OftenRow; day?: string; within: Within }) {
   const { t } = useTranslation("automations");
   const { look, ground } = useLook(null, { count, failed, unresolved: open });
   // It stands for the automation over all the days, whichever of its runs is open.
-  return <PlanRow data-calendar-often-row={id} ground={ground} open={within.open?.id === id} mark={<Mark look={look} />} name={name} quiet={!count} wraps={within.compact}
+  return <PlanRow data-calendar-often-row={id} {...day && heldOn(id, day)} ground={ground} open={within.open?.id === id} mark={<Mark look={look} />} name={name} quiet={!count} wraps={within.compact}
     onOpen={() => within.onOpen(id, count ? automationResults : { pane: "about" })}
     end={<>{count > 0 && <span>{t("list.runs", { count })}</span>}<Tile id={id} within={within} /></>}
     second={<>
@@ -229,7 +230,7 @@ function EntryRow({ entry, within }: { entry: Entry; within: Within }) {
   const { automationId: id, name, outcome, until, count, run, received } = entry;
   const { look, ground } = useLook(entry, null), recovered = useRecovered(run, entry.at), state = run && saysState(look, { run, received });
   const text = run?.state === "waiting" && received !== null ? t("runs.pending", { count: received }) : entry.text;
-  return <PlanRow data-calendar-entry={outcome} data-automation={id} ground={ground} open={isOpened(id, [entry], within.open)} mark={<Mark look={look} />} name={name} quiet={!run} wraps={within.compact}
+  return <PlanRow data-calendar-entry={outcome} data-automation={id} {...heldOn(id, dayOf(entry))} ground={ground} open={isOpened(id, [entry], within.open)} mark={<Mark look={look} />} name={name} quiet={!run} wraps={within.compact}
     onOpen={() => within.onOpen(id, viewOf(only(entry)))} end={<Tile id={id} within={within} />}
     second={<>
       <span className="flex-none">{id}</span>
@@ -267,8 +268,8 @@ function WeekRow({ row, within }: { row: DayRow; within: Within }) {
     </span>} />;
 }
 
-function Month({ frame: { days, day, today }, picked, byDay, failing, within, onPick }: {
-  frame: Frame; picked: string; byDay: ReadonlyMap<string, DayRow[]>; failing: ReadonlySet<string>; within: Within; onPick: (day: string) => void;
+function Month({ frame: { days, day, month, today }, byDay, failing, within, onPick }: {
+  frame: Frame; byDay: ReadonlyMap<string, DayRow[]>; failing: ReadonlySet<string>; within: Within; onPick: (day: string) => void;
 }) {
   const { i18n } = useTranslation();
   const weeks = useMemo(() => Array.from({ length: days.length / 7 }, (_, index) => monthWeek(days.slice(index * 7, index * 7 + 7), byDay)), [days, byDay]);
@@ -276,8 +277,8 @@ function Month({ frame: { days, day, today }, picked, byDay, failing, within, on
     <div aria-hidden="true" className="grid grid-cols-7 pb-1 text-center text-xs text-muted">{days.slice(0, 7).map(each => <span key={each}>{formatWeekday(dayTime(each), i18n.language)}</span>)}</div>
     {weeks.map(week => within.compact
       ? <div key={week.days[0]} className="grid grid-cols-7 gap-x-1 border-t border-line py-1">{week.days.map(each =>
-        <DayMarks key={each} day={each} today={each === today} shown={each === picked} outside={!inMonth(each, day)} rows={byDay.get(each) ?? []} failing={failing.has(each)} onPick={() => onPick(each)} />)}</div>
-      : <MonthWeekRow key={week.days[0]} week={week} month={day} today={today} within={within} />)}
+        <DayMarks key={each} day={each} today={each === today} shown={each === day} outside={!inMonth(each, month)} rows={byDay.get(each) ?? []} failing={failing.has(each)} onPick={() => onPick(each)} />)}</div>
+      : <MonthWeekRow key={week.days[0]} week={week} month={month} today={today} within={within} />)}
   </div>;
 }
 
@@ -315,11 +316,11 @@ function MonthWeekRow({ week: { days, bars, lanes, cells }, month, today, within
 
 /** What runs on days in a row, filled as far as it ran. */
 function MonthBar({ bar: { rows, from, to, ran, lane }, within }: { bar: Bar; within: Within }) {
-  const { t, i18n } = useTranslation("automations"), { id, name } = rows[0]!, length = to - from + 1;
+  const { t, i18n } = useTranslation("automations"), { id, name } = rows[0]!, length = to - from + 1, { day } = rows[Math.max(ran - 1, 0)]!;
   const stands: Stands = { entries: rows.flatMap(row => row.entries), busy: rows.find(row => row.busy?.count)?.busy ?? null }, open = isOpened(id, stands.entries, within.open);
   const date = new Intl.DateTimeFormat(i18n.language, { month: "long", day: "numeric" }), dates = t("runs.range", { from: date.format(dayTime(rows[0]!.day)), to: date.format(dayTime(rows.at(-1)!.day)) });
-  return <button type="button" data-calendar-bar={id} title={name} aria-label={[name, dates].join(t("join"))} aria-current={open ? "true" : undefined}
-    onClick={() => within.onOpen(id, viewOf(stands), rows[Math.max(ran - 1, 0)]!.day)} style={{ gridArea: `${lane + 2} / ${from + 1} / auto / ${to + 2}` }}
+  return <button type="button" data-calendar-bar={id} {...heldOn(id, day)} title={name} aria-label={[name, dates].join(t("join"))} aria-current={open ? "true" : undefined}
+    onClick={() => within.onOpen(id, viewOf(stands), day)} style={{ gridArea: `${lane + 2} / ${from + 1} / auto / ${to + 2}` }}
     className={cn(planBox(ran === length ? "ran" : "ahead", open), "relative mx-0.5 flex h-6 items-center gap-1.5 overflow-hidden rounded-inner px-1.5 text-xs")}>
     {!open && ran > 0 && ran < length && <span aria-hidden="true" className="absolute inset-y-0 start-0 bg-well" style={{ width: `${ran / length * 100}%` }} />}
     <span dir="auto" className={cn("relative min-w-0 truncate", !ran && "text-muted")}>{name}</span>
@@ -331,7 +332,7 @@ function MonthBar({ bar: { rows, from, to, ran, lane }, within }: { bar: Bar; wi
 function MonthEntry({ row, within }: { row: DayRow; within: Within }) {
   const { id, name, day, entries, busy, lead, ran } = row;
   const { t, i18n } = useTranslation("automations"), { look, ground } = useLook(lead, busy), open = isOpened(id, entries, within.open);
-  return <button type="button" data-calendar-entry={lead?.outcome ?? "counted"} data-automation={id} title={name} aria-label={[name, longDate(day, i18n.language), look.word].join(t("join"))} aria-current={open ? "true" : undefined}
+  return <button type="button" data-calendar-entry={lead?.outcome ?? "counted"} data-automation={id} {...heldOn(id, day)} title={name} aria-label={[name, longDate(day, i18n.language), look.word].join(t("join"))} aria-current={open ? "true" : undefined}
     onClick={() => within.onOpen(id, viewOf(row), day)} className={cn(planBox(ground, open), "min-h-6 rounded-inner px-1.5 py-0.5 text-xs")}>
     <span className="flex gap-1">
       {(ground === "failed" || look.working) && <Icon name={look.icon} aria-hidden="true" className={cn("mt-0.5 size-3.5 flex-none", ground === "failed" ? "text-error" : "text-working")} />}

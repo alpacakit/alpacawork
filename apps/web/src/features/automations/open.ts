@@ -10,10 +10,10 @@ useViewStore.subscribe(state => { if (state.automations && state.automations !==
 
 /** The calendar as it was last left, and how a move of it beside a task is kept. The filters of the face have no buttons there. */
 export function useCalendarBeside(): [AutomationsPlace, (move: CalendarMove) => void] {
-  const { period, day, scope } = usePlaceLeft();
-  return [useMemo(() => ({ tab: "calendar", period, day, scope }), [period, day, scope]), keepCalendarMove];
+  const { period, day, month, scope } = usePlaceLeft();
+  return [useMemo(() => ({ tab: "calendar", period, day, month, scope }), [period, day, month, scope]), keepCalendarMove];
 }
-export type CalendarMove = Partial<Pick<AutomationsPlace, "period" | "day" | "scope">>;
+export type CalendarMove = Partial<Pick<AutomationsPlace, "period" | "day" | "month" | "scope">>;
 const keepCalendarMove = (move: CalendarMove) => usePlaceLeft.setState(move);
 /** Moves the calendar of the face. */
 export const moveCalendar = (move: CalendarMove) => {
@@ -49,8 +49,8 @@ export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getStat
 export function clearAutomationFilters() {
   const view = useViewStore.getState();
   if (!view.automations) return;
-  const { tab, period, day } = view.automations;
-  view.showAutomations({ tab, period, day });
+  const { tab, period, day, month } = view.automations;
+  view.showAutomations({ tab, period, day, month });
   view.clearSearch();
 }
 

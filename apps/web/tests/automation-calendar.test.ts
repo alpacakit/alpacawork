@@ -66,6 +66,9 @@ test("the address keeps where the calendar stands; moving it is a step that leav
   const parse = (query: string) => readAutomations(new URLSearchParams(`face=automations&${query}`));
   const address = (query: string) => new URLSearchParams(automationsValues(parse(query))).toString();
   expect(address("automations=calendar&period=month&day=2026-11-28&scope=P2")).toBe("face=automations&automations=calendar&period=month&day=2026-11-28&scope=P2");
+  // A day of the month beside it is chosen in the month shown.
+  expect(address("automations=calendar&period=month&day=2027-01-01&month=2026-12")).toBe("face=automations&automations=calendar&period=month&day=2027-01-01&month=2026-12");
+  expect(address("automations=calendar&day=2027-01-01&month=2026-12")).toBe("face=automations&automations=calendar&day=2027-01-01");
   expect(address("automations=calendar&period=year&day=2026-02-30")).toBe("face=automations&automations=calendar");
   expect(address("period=week&day=2026-11-28&scope=global")).toBe("face=automations&scope=global");
   const [today, later, narrowed] = [parse("automations=calendar"), parse("automations=calendar&day=2026-12-31"), parse("automations=calendar&scope=P2")];
