@@ -1876,8 +1876,8 @@ export const automationRunResultsViewSchema = z.strictObject({
   counts: z.strictObject({ all: count, result: count, failed: count }).nullable().describe('Retained runs of one automation by outcome, or null across automations.'),
 }).describe('Result returned by automation/run/results.');
 export const automationLatestResultsViewSchema = z.strictObject({
-  results: z.array(automationResultRowSchema)
-    .describe('One row for each automation with a matching run, the latest result first: its latest run that something came of, that failed with nothing working since, or that is under way, else its latest run.'),
+  results: z.array(automationResultRowSchema.extend({ running: z.boolean().describe('Whether a matching run of the automation is going now.') }))
+    .describe('One row for each automation with a matching run, the latest result first: its latest run that something came of or that failed with nothing working since, else its latest run.'),
 }).describe('Result returned by automation/run/latest.');
 export const automationProgramRunReceiptSchema = z.strictObject({
   automation: z.strictObject({

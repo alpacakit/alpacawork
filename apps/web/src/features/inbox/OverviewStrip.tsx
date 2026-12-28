@@ -5,7 +5,6 @@ import { CHECK_MARK } from "@/components/ui/check-look";
 import { Icon } from "@/components/ui/icon";
 import { NewDot } from "@/components/ui/new-mark";
 import { workTimeWords } from "@/domain/work-time-words";
-import { isFailing } from "@/features/automations/attention";
 import { useAutomationsBeside } from "@/features/automations/data";
 import { useChangeHistorySummary, useTaskChangeVersion } from "@/features/change-history/data";
 import { historyLines, isUnread } from "@/features/change-history/grouping";
@@ -48,9 +47,9 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations } = useAutomationsBeside(props.task);
-  return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length,
-    automations.filter(({ working }) => working).length)} />;
+  const { came } = useAutomationsBeside(props.task);
+  return <StripButton {...props} figure={came && automationFigure(came.filter(({ failed }) => failed).length,
+    came.filter(({ working }) => working).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {
