@@ -311,7 +311,7 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       </span>}
       <AutomationToggle automation={automation} variant="detail" brief={draft || given > 3} onNeedSetup={onRead} />
       {draft
-        ? <AutomationMark automation={automation} awaitingSaid={banded} />
+        ? <AutomationMark automation={automation} />
         : <>
           <ResultChoice automation={automation} brief={given > 2} />
           {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
