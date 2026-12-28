@@ -198,6 +198,9 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
   }
 }
 
+/** Signed out, the CLI prints a sign-in address under this line and waits for the browser. */
+const SIGN_IN_ASKED = /^Authentication required\b/m;
+
 /**
  * Ask the official CLI for quota without running a turn or reading its credentials. The CLI names the signed-in account
  * only in its log (`applyAuthResult: email=…`), so the same call writes its log into a folder of its own that only the
@@ -210,7 +213,7 @@ export async function agyLimits(command: string): Promise<LimitsReport> {
     const stdout = await readProvider(command, [
       ...(log ? ['--log-file', log] : []),
       '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
-    ], { timeout: LIMITS_CALL_MS });
+    ], { timeout: LIMITS_CALL_MS, waitsForPerson: SIGN_IN_ASKED });
     return agyLimitsReport(stdout, log ? await readFile(log, 'utf8').catch(() => '') : '');
   } finally { if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {}); }
 }
