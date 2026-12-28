@@ -13,7 +13,7 @@ Every round goes to an AI in a conversation separate from the building; switchin
 | Next round | A new stand-in each round (being new is the point) | The same reviewer, in the same conversation, as a re-review |
 | How | [showing.md](showing.md) | [reviewer.md](reviewer.md), asked as in [alpacawork.md](alpacawork.md) |
 
-- **When a result has both kinds of checks**: audience stand-ins until their gate is met. Then send the final check ("Stop" below) and the reviewer on that same version, in the same wait cycle. If the final check fails, the reviewer looks at what the fixes changed, together with the new final check. If the reviewer's required fixes change anything the audience sees, show the changed version to one new stand-in within the same round.
+- **When a result has both kinds of checks**: audience stand-ins until their gate is met. Then send the final check ("Stop" below) and the reviewer on that same version, in the same wait cycle. If the final check fails, the reviewer re-reviews that version, together with the new final check. If the reviewer's required fixes change anything the audience sees, show the changed version to one new stand-in within the same round.
 - When a round has two or more reviewers, send their requests in the same wait cycle. Bring in a new reviewer only when the skeleton was rebuilt or a viewpoint was missing.
 
 ## Judge, fix, repeat, stop
