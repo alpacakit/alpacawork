@@ -35,7 +35,7 @@ function StageLine({ stage, name, step, rows, mixed, open, onOpen }: {
 }) {
   const { t } = useTranslation("automations"), none = !rows.length;
   return <section data-automation-stage={stage} aria-label={name} className="group col-span-full grid grid-cols-subgrid">
-    <h3 className={cn("m-0 pt-2.5 text-end text-sm", none ? "font-normal text-soft" : "font-medium")}>{name}</h3>
+    <h3 className={cn("m-0 mt-1 pt-1.5 text-end text-sm", none ? "font-normal text-soft" : "font-medium")}>{name}</h3>
     <span aria-hidden="true" className="relative">
       {step && <>
         <span className={cn("absolute inset-y-0 start-1 w-px bg-line", stage === stages[0] && "top-5", stage === stages.at(-1) && "bottom-auto h-5")} />

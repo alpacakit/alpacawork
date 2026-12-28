@@ -228,7 +228,7 @@ function WeekDay({ day, today, rows, within }: { day: string; today: boolean; ro
 /** One automation on one day of the week, with each time of it. */
 function WeekRow({ row: { id, name, entries, lead, ran }, within }: { row: DayRow; within: Within }) {
   const { look, ground } = useEntryLook(lead), below = within.compact && entries.length > 1;
-  const times = <span className="flex flex-wrap gap-x-2.5">{entries.map(entry =>
+  const times = <span className="flex flex-wrap gap-x-2">{entries.map(entry =>
     <time key={entry.at} dateTime={entry.at} className={cn("flex items-center gap-0.5", unresolved(entry) && "font-semibold text-error")}>
       {ran && !entry.run && <Icon name="todo" aria-hidden="true" className="size-3" />}{formatClock(entry.at)}
     </time>)}</span>;
@@ -269,7 +269,7 @@ function DayMarks({ day, today, shown, outside, rows, failing, onPick }: { day: 
 
 function MonthWeekRow({ week: { days, bars, lanes, cells }, month, today, within }: { week: MonthWeek; month: string; today: string; within: Within }) {
   const { t, i18n } = useTranslation("automations");
-  return <div className="grid min-h-24 auto-rows-min grid-cols-7 content-start gap-y-0.5 border-t border-line pt-1 pb-2.5">
+  return <div className="grid min-h-24 auto-rows-min grid-cols-7 content-start gap-y-0.5 border-t border-line pt-1 pb-2">
     {days.map((day, column) => {
       const date = longDate(day, i18n.language);
       return <button key={day} type="button" data-calendar-to-day={day} title={date} aria-label={date} aria-current={day === today ? "date" : undefined} onClick={() => within.onDay(day)} style={{ gridArea: `1 / ${column + 1}` }}

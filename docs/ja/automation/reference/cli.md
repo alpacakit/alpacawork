@@ -28,7 +28,7 @@
 | `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 表示名を変更する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation delete` | `--automation <id>`・`--expected-hash <hash>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 自動化を削除する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
-| `automation calendar` | `--start <iso>`・`--end <iso>` | `--under <projectId>`・`--automation <id>`・`--timezone <tz>` | 人・コーディネーター・AI | `{ entries, busyDays }` | 指定期間（最大 8 日間）の定期実行予定と実行結果を取得する（1 日に 8 回以上動く自動化は、その日を `busyDays` の 1 行にまとめ、`entries` には失敗などだけを載せる） |
+| `automation calendar` | `--start <iso>`・`--end <iso>` | `--under <projectId>`・`--automation <id>`・`--timezone <tz>` | 人・コーディネーター・AI | `{ entries, busyDays }` | 指定期間（最大 42 日間）の定期実行予定と実行結果を取得する（1 日に 8 回以上動く自動化は、その日を `busyDays` の 1 行にまとめ、`entries` には失敗などだけを載せる） |
 
 ## テスト・実行・履歴
 
