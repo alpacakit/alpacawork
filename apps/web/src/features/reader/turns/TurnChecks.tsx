@@ -1,4 +1,5 @@
 import { sizeObserver } from "@/lib/surface";
+import { viewTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
@@ -737,7 +738,7 @@ function measureTurnHead(head: HTMLElement | null) {
 /** Folded while its head stays over its rows, a turn is brought to where the head stands, so the head is not lost above. */
 function foldFromHead(head: HTMLElement) {
   const turn = head.closest("[data-turn-index-row]"), area = head.closest("[data-widget-page]");
-  if (turn && area) area.scrollTop += Math.min(0, turn.getBoundingClientRect().top - area.getBoundingClientRect().top);
+  if (turn && area) area.scrollTop += Math.min(0, turn.getBoundingClientRect().top - viewTop(area));
 }
 
 function EarlierChecks({
@@ -950,7 +951,7 @@ export function TurnCheckIndexList({
     const open = !!next.open?.has(row.key);
     return (
       <li data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="">
-        <div ref={mode === "tab" && open ? measureTurnHead : undefined} data-turn-row-head className={cn("py-1", mode === "tab" && open ? TURN_HEAD_STAYS : "relative")}>
+        <div ref={mode === "tab" && open ? measureTurnHead : undefined} data-turn-row-head data-panel-sticky={mode === "tab" && open ? "" : undefined} className={cn("py-1", mode === "tab" && open ? TURN_HEAD_STAYS : "relative")}>
           <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
             fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
           {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}

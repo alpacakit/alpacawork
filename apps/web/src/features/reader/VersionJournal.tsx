@@ -168,6 +168,7 @@ export function VersionJournal({
     >
       <div
         data-version-journal-filter=""
+        data-panel-sticky=""
         className="sticky top-0 z-1 flex items-center border-b border-line bg-surface px-2 py-2"
       >
         <Seg

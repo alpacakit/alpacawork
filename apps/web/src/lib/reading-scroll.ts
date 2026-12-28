@@ -16,6 +16,11 @@ export function layoutTop(element: HTMLElement): number {
   return top;
 }
 
+/** Where a scroller's text starts to show: under the header laid over it, whose room is its scroll-padding. */
+export function viewTop(area: Element): number {
+  return area.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(area).scrollPaddingTop) || 0);
+}
+
 /** `size`: the scroller's own observed dimensions; `room`: space reserved by a separate overlaid layer. */
 type ReadingLayout = { size: readonly number[]; room?: readonly number[] };
 

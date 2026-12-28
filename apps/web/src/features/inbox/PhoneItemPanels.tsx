@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
+import { flipStickyHeads, setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
@@ -44,9 +45,11 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
   const panelRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const stickyInset = useRef(0);
 
   useInboxTabEscape(!!shown, onDismiss);
-  // One scroll decision retracts the panel's head and foot together; its inner scrollport drives both.
+  // One scroll decision retracts the panel's head and foot together; its inner scrollport drives both. As a task's
+  // header does (useReaderHeaderAway), they lie over the text: they move, the text never does.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const header = headerRef.current;
@@ -54,17 +57,29 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
     const sheet = header?.closest<HTMLElement>("[data-viewer-dock-sheet]");
     if (!shown || !panel || !header || !sheet) return;
     let headerHeight = header.offsetHeight;
+    const scroller = () => panel.querySelector<HTMLElement>("[data-sheet-scroll]");
+    const insetHeads = (area: HTMLElement | null) => {
+      stickyInset.current = sheet.dataset.panelChromeAway === "hidden" ? 0 : headerHeight;
+      if (area) setStickyHeadInset(area, stickyInset.current);
+    };
     const writeHidden = (hidden: boolean) => {
       const next = hidden ? "hidden" : "shown";
       if (sheet.dataset.panelChromeAway === next) return;
-      sheet.dataset.panelChromeAway = next;
-      header.inert = hidden;
-      if (footer) footer.inert = hidden;
+      const area = scroller();
+      const write = () => {
+        sheet.dataset.panelChromeAway = next;
+        header.inert = hidden;
+        if (footer) footer.inert = hidden;
+      };
+      if (area) flipStickyHeads(area, hidden, write);
+      else write();
+      insetHeads(area);
     };
     writeHidden(false);
     const stopHeaderHeight = watchLayerHeight(header, measured => {
       headerHeight = measured;
       sheet.style.setProperty("--phone-panel-header-h", `${measured}px`);
+      insetHeads(scroller());
     });
     const stopFooterHeight = footer && watchLayerHeight(footer, measured => {
       sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
@@ -98,7 +113,7 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
             {head}
           </header>
           <div ref={panelRef} data-phone-panel={shown.kind} className="pane-side" id={`${id}-content`} role="tabpanel" aria-labelledby={labelledBy}>
-            {children}
+            <StickyInsetContext value={stickyInset}>{children}</StickyInsetContext>
           </div>
           {foot && <div ref={footerRef} data-phone-panel-footer>{foot}</div>}
         </>

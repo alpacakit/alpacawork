@@ -19,6 +19,7 @@ import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useComposedRefs } from "radix-ui/internal";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { viewTop } from "@/lib/reading-scroll";
 import { textClip } from "@/lib/clipboard";
 import { listenSheetGrip } from "@/lib/sheet-press";
 import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion";
@@ -383,7 +384,7 @@ function FileViewer({ target, reading, desktop, address }: {
       // A computer's head keeps the row its diff's reading and looks will stand on, so its rule does not move as they come.
       nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-7" /> : undefined}
       below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={desktop} />} />
-    <div ref={measured} data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto py-4 scroll-gutter narrow:py-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
+    <div ref={measured} data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto pt-(--page-top) pb-4 scroll-gutter [--page-top:--spacing(4)] narrow:pb-3 narrow:[--page-top:--spacing(3)]">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
   </div>;
 }
 
@@ -420,7 +421,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
       {under}
     </div>;
   }
-  return <div data-viewer-head="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
+  return <div data-viewer-head="" data-panel-bar="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
     {named && <div className="min-w-0">{title}</div>}
     {/* What opens under the row hangs from it, so closed it takes no gap of its own. */}
     <div>
@@ -550,7 +551,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     if (position.initial?.scroll !== undefined || position.initial?.pages || !frame || !firstUnread || firstUnread === ordered[0]) return;
     const align = () => {
       const card = frame.querySelector<HTMLElement>(`[data-page-key="${CSS.escape(firstUnread.key)}"]`);
-      if (card) frame.scrollTop += card.getBoundingClientRect().top - frame.getBoundingClientRect().top;
+      if (card) frame.scrollTop += card.getBoundingClientRect().top - viewTop(frame);
     };
     align();
     const view = frame.ownerDocument.defaultView!;
@@ -590,7 +591,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   // are marked read stays as it was.
   const anyOpen = ordered.some(page => open.has(page.key));
   const toggleAll = (opens: boolean) => {
-    const frame = body.current!, top = frame.getBoundingClientRect().top;
+    const frame = body.current!, top = viewTop(frame);
     const card = [...frame.querySelectorAll<HTMLElement>("[data-page-key]")].find(each => each.getBoundingClientRect().bottom > top + 1);
     const page = card && ordered.find(each => each.key === card.dataset.pageKey);
     if (page) keep(page, card);
@@ -634,7 +635,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
               A pointer over any of it shades the whole heading, and its press shades the whole heading too (as the report's
               diff summary's rows do): it is one row, its press opening or closing the page. */}
           {/* It stays at the top of its page while that is read: the well is see-through, so it stands on the surface. */}
-          <div className="sticky top-0 z-1 bg-surface">
+          <div data-panel-sticky="" className="sticky top-0 z-1 bg-surface">
             <div data-page-head="" className={cn(DIFF_FILE_HEAD, "flex items-center gap-1 pe-2 hover:bg-hover has-[[data-page-toggle]:active]:bg-press narrow:pe-1", !shown && "border-b-0")}>
               <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
                 className={cn("focus-inset flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-pane pe-2 text-left text-sm", read && "text-muted")}>

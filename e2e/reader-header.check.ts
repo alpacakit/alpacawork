@@ -137,8 +137,10 @@ test.describe('phone reading header', () => {
       const [layer, head] = await Promise.all([sheet.boundingBox(), heading.boundingBox()]);
       return { sheet: layer!, head: head! };
     };
+    // Where the text stands but for what was scrolled: the header leaves over it, so hiding never moves it.
+    const textPlace = () => scroller.evaluate(el => el.firstElementChild!.getBoundingClientRect().top + el.scrollTop);
     const scrollDown = async () => {
-      const box = (await scroller.boundingBox())!;
+      const box = (await scroller.boundingBox())!, before = await textPlace();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       for (let step = 0; step < 3; step++) {
         await page.mouse.wheel(0, 160);
@@ -150,6 +152,7 @@ test.describe('phone reading header', () => {
       await expect.poll(() => heading.evaluate(el => (el as HTMLElement).inert)).toBe(true);
       const placed = await bounds();
       expect(placed.head.y + placed.head.height).toBeLessThanOrEqual(placed.sheet.y + 1);
+      expect(Math.abs(await textPlace() - before)).toBeLessThan(1);
     };
 
     // The past verdict is short: choosing it and returning to the latest verdict keep the panel's header shown.
