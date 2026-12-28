@@ -337,14 +337,14 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   const fading = await changed.evaluateHandle(row => {
     const animation = row.getAnimations({ subtree: true })[0]!;
     animation.pause();
-    animation.currentTime = animation.effect!.getComputedTiming().endTime / 2;
+    animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2;
     return (animation.effect as KeyframeEffect).target!;
   });
   const box = (element: Element, pseudo?: string) => {
     const { inset, width, height, borderRadius } = getComputedStyle(element, pseudo);
     return { inset, width, height, borderRadius };
   };
-  expect(await fading.evaluate(box)).toEqual(await changed.evaluate(box, '::after'));
+  expect(await fading.evaluate(box, '')).toEqual(await changed.evaluate(box, '::after'));
   scene.checkEvent(scene.queuedOnly, 2, { ng: 'Check the earlier item too' });
   await expect(tray.locator('[data-turn-check-row]').last()).toHaveAttribute('data-turn-check-row', 'C3');
   expect(await fading.evaluate(layer => Number(getComputedStyle(layer).opacity))).toBeCloseTo(0.5);
