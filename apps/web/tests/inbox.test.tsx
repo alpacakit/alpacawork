@@ -1,4 +1,4 @@
-import { openAutomations } from "../src/features/automations/open";
+import { openAutomations, showAutomationsTab } from "../src/features/automations/open";
 import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
@@ -481,6 +481,15 @@ test("choosing another automation updates the same workspace tab", async () => {
     await waitFor(() => expect(view.container.querySelector(tab)?.textContent).toContain("Evening"));
     expect(view.container.querySelectorAll(tab)).toHaveLength(1);
     expect(new URL(location.href).searchParams.get("automation")).toBe("A3");
+
+    // Its tab stays open beside another tab of the face, and so does the mark on its row.
+    act(() => deskModel("automations").store.setState({ oneColumn: false }));
+    const marked = () => [...view.container.querySelectorAll('[data-automation-row][aria-current="true"]')].map(row => row.getAttribute("data-automation-row"));
+    act(() => showAutomationsTab("runs"));
+    act(() => showAutomationsTab("list"));
+    await waitFor(() => expect(automationRow("A3")).toBeTruthy());
+    expect(view.container.querySelector(tab)?.textContent).toContain("Evening");
+    expect(marked()).toEqual(["A3"]);
   } finally {
     view.unmount();
     history.replaceState(null, "", "/");

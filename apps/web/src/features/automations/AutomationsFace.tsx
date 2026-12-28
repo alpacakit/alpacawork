@@ -21,6 +21,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { automationRequest } from "@/features/guide/guides";
 import { startGuide } from "@/features/guide/guide-state";
+import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
@@ -35,7 +36,7 @@ import type { AutomationFacts } from "./filters";
 import { hasStage } from "./lifecycle";
 import { toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
-import type { AutomationsPlace } from "./place";
+import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { nextText, statsDurationText } from "./words";
 import { SECTION_MARK } from "@/components/ui/section-mark";
@@ -106,8 +107,15 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   </div>;
 }
 
+/** The automation open over the face, whose rows are marked: on the desk its tab outlives a move to another tab of the face. */
+function useOpenAutomation(): OpenAutomation | null {
+  const opened = useViewStore(state => state.automation);
+  const { value } = useVisibleTaskTab("automations", ref => ref.kind === "automation-preview" ? ref : undefined);
+  return value ?? opened;
+}
+
 function Calendar({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
-  const { facts, query } = layout, open = useViewStore(state => state.automation);
+  const { facts, query } = layout, open = useOpenAutomation();
   if (empty) return <div className={FACE_TOP}><AiLimitNotice /><AutomationsEmpty /></div>;
   const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />;
   return <AutomationCalendar place={place} onMove={moveCalendar} onClear={clearAutomationFilters} listed={layout} open={open} onOpen={openAutomation}
@@ -117,7 +125,7 @@ function Calendar({ place, layout, empty, inlineSearch }: { place: AutomationsPl
 function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, query, failed, retry } = layout;
-  const open = useViewStore(state => state.automation?.id);
+  const open = useOpenAutomation()?.id;
   const facts = useMemo(() => layout.facts.filter(each => hasStage(each, { tab: "lifecycle" })), [layout.facts]);
   const shown = useMemo(() => layout.shown.filter(each => hasStage(each, place)), [layout.shown, place]);
   const filtering = isFiltering(place, query);
@@ -137,7 +145,7 @@ function AutomationGroups({ groups, trigger, compact, onOpen }: {
   groups: Layout["groups"]; trigger?: AutomationsPlace["trigger"]; compact: boolean; onOpen: (id: string) => void;
 }) {
   const { t } = useTranslation("automations");
-  const selected = useViewStore(state => state.automation?.id ?? null);
+  const selected = useOpenAutomation()?.id;
   return groups.map(({ group, rows, open }, at) =>
     <section key={group} data-automation-group={group} className={cn("*:data-section:border-b-0", at === 0 && "mt-2 narrow:mt-0")}>
       <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
