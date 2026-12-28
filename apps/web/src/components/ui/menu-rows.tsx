@@ -16,7 +16,7 @@ export const menuRow = (checked: boolean) => cn(
   "relative flex w-full min-h-(--control) cursor-pointer items-center gap-2 rounded-inner px-2 py-1 text-left text-base hover:bg-hover",
   // A row that holds its control (a label round a radio) takes the ring for it.
   "focus-inset has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring has-[:focus-visible]:[outline-offset:var(--focus-offset)]",
-  "disabled:cursor-default disabled:opacity-38 disabled:hover:bg-transparent narrow:min-h-11 pointer-coarse:min-h-11",
+  "disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent narrow:min-h-11 pointer-coarse:min-h-11",
   checked && "bg-tint font-semibold hover:bg-tint");
 
 /** The tick before a row: drawn on the picked row, kept as room on the others so their words line up. */
