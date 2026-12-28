@@ -896,14 +896,8 @@
     "missing": "文件不存在",
     "openInBrowser": "在浏览器中打开",
     "outside": "位于项目登记的工作文件夹之外，无法打开",
-    "rendered": "预览",
     "shared": "与其他位置共用内容，无法打开",
-    "source": "源码",
-    "sourceGroup": "文档差异的显示方式",
-    "split": "并排",
-    "splitGroup": "差异布局",
     "tooLarge": "过大，无法打开",
-    "unified": "单栏",
     "viewed": "已查看",
     "viewedCount": "已查看 {{read}}/{{total}}"
   },
@@ -926,7 +920,13 @@
     "start": "开始语音输入",
     "stop": "停止语音输入"
   },
-  "wrapToggle": {
+  "viewMarks": {
+    "foldAll": "全部折叠",
+    "rendered": "显示预览",
+    "source": "显示源码",
+    "split": "并排显示",
+    "unfoldAll": "全部展开",
+    "unified": "单栏显示",
     "unwrap": "不换行显示",
     "wrap": "自动换行"
   }

@@ -30,7 +30,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
-import { DockedFileViewer, HeadTakes, SourceViewToggle, ViewerAt } from "@/features/reader/viewer/Viewer";
+import { ViewMarks } from "@/features/reader/ViewMarks";
+import { DockedFileViewer, HeadTakes, ViewerAt } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -323,7 +324,7 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
 
 /** A desk column's tab: its name shortens in a bar with no room for every name, it moves to make room for a tab being
  *  dragged (the only thing it animates), leaves a bar with no room for it even so, and lays no ground while it is the place a dragged tab left (center.css). */
-const DESK_TAB = "min-w-(--desk-tab-min) data-desk-tucked:hidden transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent!";
+const DESK_TAB = "min-w-(--desk-tab-min) data-desk-tucked:hidden transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent! not-data-active:data-desk-menu:bg-hover not-data-active:data-desk-menu:text-ink";
 
 /** One opened item's tab: its face shows the item, its × closes it. */
 export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {
@@ -762,7 +763,7 @@ function CenterFileViewer({
           </span>
         )}
         <div className="ms-auto flex flex-none items-center gap-1">
-          {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} />}
+          <ViewMarks source={canToggleSource && { value: showSource, onChange: onShowSource }} />
           <HeadTakes takes={takes} words={!narrow} />
         </div>
       </div>}

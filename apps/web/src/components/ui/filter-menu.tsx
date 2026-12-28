@@ -43,15 +43,15 @@ export function FilterMenu<K extends string>({ name: filter, label, title = labe
         {part === true ? <div aria-hidden className="mx-2 my-1 border-t border-line" /> : part && <div aria-hidden className={MENU_GROUP}>{part}</div>}
         <button type="button" role="menuitemradio" aria-checked={current === value} data-filter-choice={value}
           disabled={count === 0 && current !== value && value !== "" && !whole}
-          className={cn(menuRow(current === value), "group text-sm", !short && "items-start narrow:py-2")}
+          className={cn(menuRow(current === value), "text-sm", !short && "items-start narrow:py-2")}
           onClick={() => { onChange(value); setOpen(false); }}>
           <MenuTick checked={current === value} className={!short ? "mt-0.5" : undefined} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="min-w-0 truncate">{name}</span>
-              {count !== undefined && <span className="ms-auto flex-none text-xs font-normal tabular-nums text-muted group-disabled:text-soft">{count}</span>}
+              {count !== undefined && <span className="ms-auto flex-none text-xs font-normal tabular-nums text-muted in-disabled:text-inherit">{count}</span>}
             </span>
-            {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
+            {hint && <span className="text-xs font-normal text-muted in-disabled:text-inherit">{hint}</span>}
           </span>
         </button>
       </Fragment>)}

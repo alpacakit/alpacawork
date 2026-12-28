@@ -49,7 +49,7 @@ import { DelimitedTable } from "./files/DelimitedFile";
 import { HtmlFrame } from "./files/HtmlFrame";
 import { MarkdownFile } from "./files/MarkdownFile";
 import { FileLines } from "./viewer/FileLines";
-import { DiffLayoutToggle } from "./viewer/Viewer";
+import { ViewMarks } from "./ViewMarks";
 
 export type StoredPart = z.infer<typeof deliverableStoredPart>;
 
@@ -189,7 +189,7 @@ export function DeliverableChangeStack({
   onOpenPart,
   triggerPropsFor,
   textHighlight,
-  showSource = false,
+  showSource,
   split = false,
   decodedText,
   parsedDiff,
@@ -281,7 +281,7 @@ export function DeliverablePartView({
   mediaTriggerProps,
   proseLines,
   textHighlight,
-  showSource = false,
+  showSource,
   split = false,
   decodedText,
   parsedDiff,
@@ -307,7 +307,7 @@ export function DeliverablePartView({
   const name = part.path ?? part.label;
   const kind = classifyDeliverablePart(part);
   const url = deliverablePartPath(id, kind === "image" ? part.bound_version ?? version : version, part.label);
-  const usesFileLines = full && rendersAsLineRows(part, showSource, !!textHighlight);
+  const usesFileLines = full && rendersAsLineRows(part, !!showSource, !!textHighlight);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);
 
@@ -462,7 +462,7 @@ export function DeliverablePartCompare({
   compareBaseOptions,
   chosenBase,
   onCompareBaseChange,
-  showSource = false,
+  showSource,
   split,
   full = true,
   onFollow,
@@ -651,13 +651,7 @@ export function DeliverablePartCompare({
         )}
 
         <div className="ms-auto flex items-center gap-1">
-          {canToggleSplit && (
-            <DiffLayoutToggle
-              split={localSplit}
-              onChange={setLocalSplit}
-              dataTestAttr="data-compare-split-toggle"
-            />
-          )}
+          <ViewMarks split={canToggleSplit && { value: localSplit, onChange: setLocalSplit }} />
           {canToggleWhole && (
             <Button size="small"
               type="button"

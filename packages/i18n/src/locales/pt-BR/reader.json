@@ -997,14 +997,8 @@
     "missing": "Arquivo não encontrado",
     "openInBrowser": "Abrir no navegador",
     "outside": "Fica fora da pasta de trabalho registrada no projeto, por isso não pode ser aberto",
-    "rendered": "Formatado",
     "shared": "Compartilha o conteúdo com outro local, por isso não pode ser aberto",
-    "source": "Código-fonte",
-    "sourceGroup": "Exibição do diff do documento",
-    "split": "Lado a lado",
-    "splitGroup": "Layout do diff",
     "tooLarge": "Grande demais para abrir",
-    "unified": "Unificado",
     "viewed": "Visto",
     "viewedCount": "Vistos {{read}}/{{total}}"
   },
@@ -1027,7 +1021,13 @@
     "start": "Iniciar entrada por voz",
     "stop": "Parar entrada por voz"
   },
-  "wrapToggle": {
+  "viewMarks": {
+    "foldAll": "Recolher tudo",
+    "rendered": "Mostrar formatado",
+    "source": "Mostrar o texto original",
+    "split": "Mostrar lado a lado",
+    "unfoldAll": "Expandir tudo",
+    "unified": "Mostrar em uma coluna",
     "unwrap": "Mostrar linhas sem quebra",
     "wrap": "Quebrar linhas"
   }

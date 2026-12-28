@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
 import { lineMatchesEvidence } from "../deliverable-data";
-import { LineRows, paint, SideRows, type Band, type DiffSigns, type Half, type Line, type SideLine } from "../viewer/LineRows";
+import { DiffCode, LineRows, paint, SideRows, type Band, type DiffSigns, type Half, type Line, type SideLine } from "../viewer/LineRows";
 import { codeRows, codeRowText, diffLineText, folderOf, sideBySide, type CodeRow, type DiffEntry } from "./diff-files";
 import type { DiffColours, StructuredDiffDocument } from "./diff-types";
 import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
@@ -159,6 +159,6 @@ export function StructuredDiffRows({
     }) } as const;
   }, [read, doc, colours, split, includeRaw, signs, textHighlight, needles, t]);
   if (!rows.rows.length) return null;
-  return rows.kind === "split" ? <SideRows frame={frame} rows={rows.rows} className={className} />
-    : <LineRows frame={frame} rows={rows.rows} signs={signs} wrap={wrap} className={className} />;
+  return rows.kind === "split" ? <SideRows frame={frame} rows={rows.rows} wrap={wrap} className={className} />
+    : <DiffCode wrap={wrap}><LineRows frame={frame} rows={rows.rows} signs={signs} wrap={wrap} className={className} /></DiffCode>;
 }

@@ -42,6 +42,7 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
   useEscapeLayer(shown, React.useContext(PopoverOver).escape, dismiss);
   // Open for a moment only: on a phone Back closes it along with the page's step.
   useCloseOnPhoneBack(shown, dismiss);
+  useCloseOnFramePress(shown, dismiss);
   const source = React.useRef<(() => Measurable | null) | null>(null);
   const [anchor] = React.useState(() => ({ current: steadyAnchor(() => source.current?.()) }));
   // Closed, the place is forgotten: the next opening is placed against the anchor as it is then.
@@ -50,6 +51,23 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
     <PopoverPrimitive.Anchor virtualRef={anchor} />
     <AnchorSource.Provider value={source}>{children}</AnchorSource.Provider>
   </PopoverPrimitive.Root>;
+}
+
+/** A press inside a page drawn in a frame tells this document nothing but that the frame took the focus. */
+function useCloseOnFramePress(shown: boolean, dismiss: () => void) {
+  const page = useSurfaceDocument();
+  const latest = React.useRef(dismiss);
+  React.useLayoutEffect(() => { latest.current = dismiss; });
+  React.useEffect(() => {
+    const view = page.defaultView;
+    if (!shown || !view) return;
+    const listeners = new AbortController();
+    view.addEventListener("blur", () => {
+      const frame = page.activeElement;
+      if (frame?.tagName === "IFRAME" && !frame.closest('[data-slot="popover-content"]')) latest.current();
+    }, { signal: listeners.signal });
+    return () => listeners.abort();
+  }, [shown, page]);
 }
 
 /** Tells the popover the element (or virtual element) it stands against. */

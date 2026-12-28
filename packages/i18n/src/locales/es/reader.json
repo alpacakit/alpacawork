@@ -997,14 +997,8 @@
     "missing": "No existe ese archivo",
     "openInBrowser": "Abrir en el navegador",
     "outside": "Está fuera de la carpeta de trabajo registrada para el proyecto, así que no se puede abrir",
-    "rendered": "Con formato",
     "shared": "Comparte su contenido con otra ubicación, así que no se puede abrir",
-    "source": "Código fuente",
-    "sourceGroup": "Vista de las diferencias del documento",
-    "split": "Dividida",
-    "splitGroup": "Disposición de las diferencias",
     "tooLarge": "Demasiado grande para abrirse",
-    "unified": "Unificada",
     "viewed": "Visto",
     "viewedCount": "Vistos {{read}}/{{total}}"
   },
@@ -1027,7 +1021,13 @@
     "start": "Iniciar entrada de voz",
     "stop": "Detener entrada de voz"
   },
-  "wrapToggle": {
+  "viewMarks": {
+    "foldAll": "Contraer todo",
+    "rendered": "Mostrar con formato",
+    "source": "Mostrar el texto original",
+    "split": "Mostrar lado a lado",
+    "unfoldAll": "Expandir todo",
+    "unified": "Mostrar en una columna",
     "unwrap": "Mostrar las líneas sin ajustar",
     "wrap": "Ajustar líneas"
   }

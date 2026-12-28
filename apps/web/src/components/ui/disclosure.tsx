@@ -392,15 +392,16 @@ export function InlineDisclosureMark({ open }: { open: boolean }) {
  * list's section heading) has its mark right after the title (`DisclosureLabel`), and a small button
  * in a sentence or a band ends with its mark inside itself (`InlineDisclosureMark` in words). Opening changes no ground.
  * What stands against the mark at the far end takes the room before it (`flex-1` on what precedes), not an auto margin of
- * its own, which would share the free room with the mark's and leave it in the middle.
+ * its own, which would share the free room with the mark's and leave it in the middle. `markBox`: the width of the icon
+ * buttons the row stands under, in whose column its mark is centred.
  */
-export function DisclosureRow({ open, count, className, children, ...button }: { open: boolean; count?: ReactNode }
+export function DisclosureRow({ open, count, markBox, className, children, ...button }: { open: boolean; count?: ReactNode; markBox?: string }
   & Omit<ComponentProps<"button">, "type" | "aria-expanded">) {
   return <button type="button" aria-expanded={open} {...button}
     className={cn("focus-inset flex cursor-pointer items-center gap-2 rounded-control text-start", className)}>
     {children}
     {count !== undefined && <span className="flex-none font-normal text-muted tabular-nums">{count}</span>}
-    <span className="ms-auto flex flex-none"><DisclosureChevron open={open} /></span>
+    <span className={cn("ms-auto flex flex-none", markBox && `justify-center *:me-0 ${markBox}`)}><DisclosureChevron open={open} /></span>
   </button>;
 }
 

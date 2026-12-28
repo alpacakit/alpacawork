@@ -530,8 +530,9 @@
     },
     "tabs": {
       "closeTab": "关闭",
+      "closeOthers": "关闭其他标签页",
+      "closeAfter": "关闭右侧标签页",
       "rightLabel": "右侧标签页",
-      "splitDown": "在同列下方拆分",
       "reopen_other": "重新打开{{name}}（{{count}} 个标签页）",
       "showHidden_other": "有 {{count}} 个隐藏标签页。滚动到最近的标签页",
       "tucked_other": "{{count}} 个隐藏标签页",

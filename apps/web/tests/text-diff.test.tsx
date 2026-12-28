@@ -368,7 +368,7 @@ describe("TextDiff and FieldDiffList components", () => {
     openTask.mockRestore();
 
     // Prose-vs-source toggle is mounted in the shared header and switches the markdown file to code rows.
-    const sourceBtn = container.querySelector<HTMLButtonElement>('[data-change-diff-row="code"] [data-diff-header] [role="group"] button[aria-pressed="false"]');
+    const sourceBtn = container.querySelector<HTMLButtonElement>('[data-change-diff-row="code"] [data-diff-header] [data-view-mark=source]');
     expect(sourceBtn).toBeTruthy();
     fireEvent.click(sourceBtn!);
     await waitFor(() =>

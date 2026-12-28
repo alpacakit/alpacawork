@@ -109,7 +109,7 @@ test("closed diff and patch fences show their rows with and without highlighting
   const header = markdown.locator("[data-diff-file-head]");
   const wrap = header.getByRole("button", { name: "Wrap lines" });
   await wrap.click();
-  await expect(header.getByRole("button", { name: "Show lines unwrapped" })).toHaveAttribute("aria-pressed", "true");
+  await expect(header.getByRole("button", { name: "Show lines unwrapped" })).toBeVisible();
   await expect.poll(() => scroller.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
 
   const lines = blocks.nth(3);
