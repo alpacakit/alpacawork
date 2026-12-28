@@ -102,6 +102,11 @@
   --row-inset: --spacing(2);
   padding-block: 0;
 }
+/* A mark at the end of a heading over that frame, on the line of its rows' own end marks: in by the frame's line and
+   room and the row's (`row-frame`, changed together). */
+@utility over-row-frame-end {
+  margin-inline-end: calc(1px + --spacing(1) + --spacing(2));
+}
 /* A menu's frame whose groups of rows keep the 4px themselves, so the line between two groups runs from edge to edge. */
 @utility group-frame {
   @apply frame-box-1 frame-lined;
