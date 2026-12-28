@@ -58,15 +58,15 @@ export async function runningRuns() {
     askBusy: () => report(busy, { state: 'waiting', askTo: 'user', title: 'Which one should it be?', description: 'A or B.' }),
     queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
     /** Seed one NG checklist item on a task so live turn-check folding can be exercised through the real server. */
-    addNgCheck: (taskId: string, text: string) => {
+    addNgCheck: (taskId: string, text: string, item = 1) => {
       const control = new ControlStore(root);
       try {
         control.write(db => {
           const row = db.prepare('SELECT id FROM tasks WHERE external_id = ?').get(taskId) as { id: string };
           const at = new Date().toISOString();
-          appendChecklistEvent(db, String(row.id), { kind: 'added', item: 1, at, run: null, because: null,
+          appendChecklistEvent(db, String(row.id), { kind: 'added', item, at, run: null, because: null,
             detail: { text, pass: 'Check passes cleanly', how: 'self', path: null, source: { kind: 'none' } } });
-          appendChecklistEvent(db, String(row.id), { kind: 'ng', item: 1, at, run: null, because: null,
+          appendChecklistEvent(db, String(row.id), { kind: 'ng', item, at, run: null, because: null,
             detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: 'Still failing' } });
         });
       } finally { control.close(); }

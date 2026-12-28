@@ -114,22 +114,25 @@
 @property --row-ground { syntax: "*"; inherits: false; }
 @property --row-side { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --row-corner { syntax: "*"; inherits: false; }
+/* A temporary tint and the pointer's ground occupy the same box, even when both are visible. */
+@utility row-ground-layer {
+  --row-side: inherit;
+  --row-corner: inherit;
+  position: absolute;
+  inset: var(--row-room) var(--row-side);
+  z-index: -1;
+  border-radius: var(--row-corner, --theme(--radius-inner inline));
+  pointer-events: none;
+}
 @utility row-ground {
   --row-room: --spacing(1);
   :where(&) { position: relative; }
   isolation: isolate;
   &::after {
     --row-ground: inherit;
-    --row-side: inherit;
-    --row-corner: inherit;
     content: "";
-    position: absolute;
-    inset: var(--row-room) var(--row-side);
-    z-index: -1;
-    border-radius: var(--row-corner, --theme(--radius-inner inline));
     background-color: var(--row-ground, transparent);
-    pointer-events: none;
-    @apply transition-hover;
+    @apply row-ground-layer transition-hover;
   }
 }
 /* A press that is a row between lines, whatever sets its sides (`hang`, `row-press`): its ground under the pointer, and

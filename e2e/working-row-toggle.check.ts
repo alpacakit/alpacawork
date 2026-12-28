@@ -325,4 +325,17 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   const frames = await probe.evaluate(seen => seen.stop());
   await probe.dispose();
   expect(frames.filter(f => f.total !== f.unique || f.preview > 0), 'no duplicate rows or preview on any frame').toEqual([]);
+
+  // A check arriving while the tray is open lights just the rounded area used for hover.
+  scene.addNgCheck(scene.queuedOnly, 'A second check', 2);
+  const added = tray.locator('[data-turn-check-row="C2"]');
+  await expect.poll(() => added.evaluate(row => {
+    const hover = getComputedStyle(row, '::after');
+    const shape = (style: CSSStyleDeclaration) => [style.inset, style.width, style.height, style.borderRadius];
+    const expected = shape(hover);
+    return row.getAnimations({ subtree: true }).some(animation => {
+      const target = (animation.effect as KeyframeEffect).target;
+      return target && shape(getComputedStyle(target)).every((value, i) => value === expected[i]);
+    });
+  })).toBe(true);
 });
