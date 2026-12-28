@@ -23,7 +23,7 @@ import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail } from "./adapt";
-import { inOrderBeside, isAtWork, type Result, type ResultDay, type ResultFilter } from "./results";
+import { cameBeside, type LatestResult, type Result, type ResultDay, type ResultFilter } from "./results";
 import { screenZone } from "./words";
 import { missingDestination, type Automation, type AutomationList, type Run } from "./shape";
 import {
@@ -79,16 +79,16 @@ export function useLeadingTask(result: Parameters<typeof followedTasks>[0]): Loo
   const leading = useWorkspaceSelector(data => leadingOf(taskIndex(data.tasks).byId, tasks).id);
   return useMadeTaskLook(tasks.find(task => task.id === leading) ?? NONE);
 }
-/** The automations whose last result is at work now. */
-function useAtWork(results: readonly Result[]): ReadonlySet<string> {
-  const ids = useWorkspaceSelector(data => {
+/** How the work stands that the last result of each automation started, by the automation's ID. */
+function useStanding(results: readonly Result[]): ReadonlyMap<string, Tone> {
+  const tones = useWorkspaceSelector(data => {
     const { byId } = taskIndex(data.tasks);
-    return results.filter(result => {
+    return JSON.stringify(results.flatMap(result => {
       const leading = leadingOf(byId, followedTasks(result)), look = lookOf(byId.get(leading.id), leading);
-      return isAtWork(result, look ? taskLook(look).tone : undefined);
-    }).map(result => result.automationId).join();
+      return look ? [[result.automationId, taskLook(look).tone]] : [];
+    }));
   });
-  return useMemo(() => new Set(ids.split(",")), [ids]);
+  return useMemo(() => new Map(JSON.parse(tones) as [string, Tone][]), [tones]);
 }
 
 /** The automation shown in its window, read whole (the list holds only what the table draws). */
@@ -180,11 +180,11 @@ function useLatestResults(ask: Record<string, string>) {
     queryKey: ["automation-runs", root, "latest", params, version, made], enabled: !!root, staleTime: Infinity,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }): Promise<LatestResults> => api.request(`${commandRoute("automation/run/latest")}?${params}`, automationLatestResultsViewSchema, signal)
-      .then(({ results }) => ({ results: results.map(toResult), asked: ask })),
+      .then(({ results }) => ({ results: results.map(({ running, ...row }) => ({ ...toResult(row), running })), asked: ask })),
   });
 }
-const NO_RESULTS: readonly Result[] = [];
-export type LatestResults = { results: Result[]; asked: Record<string, string> };
+const NO_RESULTS: readonly LatestResult[] = [];
+export type LatestResults = { results: LatestResult[]; asked: Record<string, string> };
 
 /** What the runs of the automations named came to, or of every one of the project. */
 export function useAllResults(project: string | null, ids: readonly string[] | null, show: ResultFilter, ready: boolean): ResultsRead {
@@ -217,21 +217,22 @@ export function useResultsBeside(task: string, show: ResultFilter = "all") {
 }
 
 /**
- * The automations beside a task, each with what it last came to: every project's, those of the task's project, or those
- * that what happens on the task's project starts or that ran on it or a task below it.
+ * What came of the automations beside a task (`came`): every project's, those of the task's project, or those that what
+ * happens on the task's project starts or that ran on it or a task below it. `linked`: whether there is any of them.
  */
 export function useAutomationsBeside(task: string) {
   const taskProject = useTask(task)?.projectId ?? null, projects = useProjects();
   const list = useAutomationList();
   const beside = useBesideScope(task, "automations");
   const latest = useLatestResults(runsOfScope(beside)), { scope, project, waiting } = shownScope(latest.data?.asked, beside), ofTask = scope === "task";
-  const reads = [list, latest], working = useAtWork(latest.data?.results ?? NO_RESULTS);
-  const automations = useMemo(() => {
+  const reads = [list, latest], standing = useStanding(latest.data?.results ?? NO_RESULTS);
+  const shown = useMemo(() => {
     if (!latest.data || !list.data) return undefined;
     const last = new Map(latest.data.results.map(result => [result.automationId, result]));
-    return inOrderBeside(list.data.automations.filter(item => ofTask ? last.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects)), last, working);
-  }, [list.data, latest.data, working, ofTask, project, projects, taskProject]);
-  return { automations, scope, waiting, error: reads.find(read => read.error)?.error ?? null,
+    const automations = list.data.automations.filter(item => ofTask ? last.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects));
+    return { linked: automations.length > 0, came: cameBeside(automations, last, standing) };
+  }, [list.data, latest.data, standing, ofTask, project, projects, taskProject]);
+  return { came: shown?.came, linked: shown?.linked, scope, waiting, error: reads.find(read => read.error)?.error ?? null,
     retry: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };
 }
 

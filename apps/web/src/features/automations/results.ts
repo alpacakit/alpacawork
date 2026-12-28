@@ -38,17 +38,22 @@ export const isQuiet = ({ outcome, run }: Pick<Result, "outcome" | "run">) => ou
 export const isAtWork = ({ outcome, run }: { outcome: Result["outcome"]; run: Pick<Run, "state"> }, own: Tone | undefined) =>
   outcome === "active" ? run.state === "running" : (outcome === "result" || outcome === "quiet") && own === "working";
 
-export type AutomationBeside = { automation: ListedAutomation; /** What it last came to; none where it never ran here. */ result?: Result; working: boolean };
-const rankBeside = ({ automation, result, working }: AutomationBeside) => isFailing(automation) ? 0
-  : !result ? 4 : working ? 1 : isQuiet(result) ? 3 : 2;
+/** What an automation last came to; a run under way (`running`) leaves it standing. */
+export type LatestResult = Result & { running: boolean };
+export type AutomationBeside = { automation: ListedAutomation; /** None where it failed without a run here. */ result?: LatestResult; /** It runs now, or the work its result started goes on. */ working: boolean };
 /**
- * The automations beside a task by what a reader looks for first: those that failed, those at work, then what came to
- * something before what did not. Among alike those that are on come first, then the latest result (`last` is in that order).
+ * What came of the automations beside a task, one row an automation: those that failed, those whose work asks for the
+ * person, then the latest. One that nothing has come of has no row. `last` is in the order of the latest; `standing`
+ * is how the work each result started stands.
  */
-export function inOrderBeside(automations: readonly ListedAutomation[], last: ReadonlyMap<string, Result>, working: ReadonlySet<string>): AutomationBeside[] {
-  const ran = new Map([...last.keys()].map((id, index) => [id, index])), at = ({ automation }: AutomationBeside) => ran.get(automation.id) ?? ran.size;
-  return automations.map(automation => ({ automation, result: last.get(automation.id), working: working.has(automation.id) })).sort((a, b) =>
-    rankBeside(a) - rankBeside(b) || Number(b.automation.enabled) - Number(a.automation.enabled) || at(a) - at(b));
+export function cameBeside(automations: readonly ListedAutomation[], last: ReadonlyMap<string, LatestResult>, standing: ReadonlyMap<string, Tone>): AutomationBeside[] {
+  const order = new Map([...last.keys()].map((id, index) => [id, index]));
+  return automations.flatMap(automation => {
+    const result = last.get(automation.id), tone = standing.get(automation.id), failing = isFailing(automation);
+    if (!failing && (!result || result.outcome === "active" || isQuiet(result))) return [];
+    return [{ row: { automation, result, working: !!result && (result.running || isAtWork(result, tone)) },
+      rank: failing ? 0 : tone === "turn" ? 1 : 2, at: order.get(automation.id) ?? order.size }];
+  }).sort((a, b) => a.rank - b.rank || a.at - b.at).map(({ row }) => row);
 }
 
 /** What the results are read for: everything, what something came of, or what failed. */

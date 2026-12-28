@@ -48,9 +48,9 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations } = useAutomationsBeside(props.task);
-  return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length,
-    automations.filter(({ working }) => working).length)} />;
+  const { came } = useAutomationsBeside(props.task);
+  return <StripButton {...props} figure={came && automationFigure(came.filter(({ automation }) => isFailing(automation)).length,
+    came.filter(({ working }) => working).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {

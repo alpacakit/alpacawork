@@ -811,6 +811,7 @@
   "taskTab": {
     "empty": "No automations are linked to this task.",
     "emptyProject": "No automations are linked to this project.",
+    "noResults": "No automation results yet.",
     "title": "Automation results",
     "noRuns": "No runs are linked to this task.",
     "noRunsProject": "No runs are linked to this project.",

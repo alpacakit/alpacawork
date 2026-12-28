@@ -1,7 +1,7 @@
 import { queryClient } from "../src/data/query-client";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
 import { madeTasksKey, type LatestResults } from "../src/features/automations/data";
-import { localDay, type Result } from "../src/features/automations/results";
+import { localDay, type LatestResult, type Result } from "../src/features/automations/results";
 import type { Automation, AutomationList, Doc, ListedAutomation, Run, Version } from "../src/features/automations/shape";
 import type { screenData } from "./fixtures";
 
@@ -69,9 +69,9 @@ export function seedResults(data: ReturnType<typeof screenData>, ask: Record<str
 }
 
 /** Puts what each automation last came to, the one that ran last first, where the reads that ask the server for `ask` find it. */
-export function seedLatest(data: ReturnType<typeof screenData>, ask: Record<string, string>, results: Result[]) {
+export function seedLatest(data: ReturnType<typeof screenData>, ask: Record<string, string>, results: (Result & Partial<LatestResult>)[]) {
   queryClient.setQueryData(["automation-runs", data.info.root, "latest", new URLSearchParams(ask).toString(), data.info.automationsVersion, madeTasksKey(data.tasks, null)],
-    { results, asked: ask } satisfies LatestResults);
+    { results: results.map(each => ({ running: false, ...each })), asked: ask } satisfies LatestResults);
 }
 
 /** Puts one automation, read whole, where its window reads it. */

@@ -347,7 +347,7 @@ test('the runs of a task are those its events started and those that made or ask
   assert.deepEqual(of(other.id), [5, 3]);
 });
 
-test('each automation answers what it last came to, however long ago and whatever quiet checks came after', async t => {
+test('each automation answers what it last came to, however long ago and whatever quiet checks or runs under way came after', async t => {
   const { root, project, write, create } = await fixture(t);
   const [checking, quiet, skipping, failing, mended, stopped, tried] = await write(db => {
     const checking = create(db, 'Checking automation'), quiet = create(db, 'Quiet automation'), skipping = create(db, 'Skipping automation'),
@@ -364,6 +364,8 @@ test('each automation answers what it last came to, however long ago and whateve
     };
     ran(checking, '2025-11-08T01:00:00Z', { state: 'done', notify: true });
     for (const day of ['05', '06', '07']) ran(checking, `2026-01-${day}T05:00:00Z`, { state: 'done' });
+    const going = admit(db, root, checking, 'going', '2026-01-08T07:00:00Z');
+    db.prepare("UPDATE automation_runs SET state='running' WHERE automation_id=? AND number=?").run(checking.uuid, going.number);
     ran(quiet, '2026-01-07T01:00:00Z', { state: 'done' });
     ran(quiet, '2026-01-07T02:00:00Z', { state: 'done' });
     ran(quiet, '2026-01-08T03:00:00Z', { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
@@ -381,9 +383,9 @@ test('each automation answers what it last came to, however long ago and whateve
     return [checking, quiet, skipping, failing, mended, stopped, tried];
   });
   const read = (input: { under?: string }) => automationLatestResultsViewSchema.parse(
-    bundleCommands['automation/run/latest'].run(root, input, { actor: human, caller: () => human })).results.map(row => [row.automationId, row.run.number, row.outcome]);
-  const expected = [[skipping.id, 1, 'skipped'], [quiet.id, 2, 'quiet'], [failing.id, 1, 'failed'], [mended.id, 2, 'quiet'],
-    [stopped.id, 2, 'failed'], [tried.id, 2, 'failed'], [checking.id, 1, 'result']];
+    bundleCommands['automation/run/latest'].run(root, input, { actor: human, caller: () => human })).results.map(row => [row.automationId, row.run.number, row.outcome, row.running]);
+  const expected = [[skipping.id, 1, 'skipped', false], [quiet.id, 2, 'quiet', false], [failing.id, 1, 'failed', false], [mended.id, 2, 'quiet', false],
+    [stopped.id, 2, 'failed', false], [tried.id, 2, 'failed', false], [checking.id, 1, 'result', true]];
   assert.deepEqual(read({}), expected);
   assert.deepEqual(read({ under: project }), expected);
 });

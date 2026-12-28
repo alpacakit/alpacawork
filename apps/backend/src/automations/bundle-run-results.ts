@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { z } from 'zod';
-import type { AutomationRunOutcome, AutomationResultRow, automationRunResultsViewSchema } from '@alpacawork/contract/automation-program';
+import type { AutomationRunOutcome, AutomationResultRow, automationLatestResultsViewSchema, automationRunResultsViewSchema } from '@alpacawork/contract/automation-program';
 import { automationRunsWithTasks, lastRunAsking, taskOriginForRun, taskRequestForRun } from './automation-task-records.js';
 import { bundleRunScope, sqlOperationList, type RunScope } from './bundle-run-scope.js';
 import { resolveBundleRunNumber, RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
@@ -204,26 +204,30 @@ const UNMENDED_SQL = `r.state='failed' AND r.resolved_at IS NULL AND NOT EXISTS 
 
 /**
  * What each automation last came to, the latest first: a live run before a trial, then the latest one that something
- * came of, that failed with nothing working since, or that is under way. With none of those it is the latest run, a
- * skipped one last. So a check that found nothing leaves the last result standing.
+ * came of or that failed with nothing working since. With none of those it is the latest run, a skipped one last. So a
+ * check that found nothing, and a run still under way (`running`), leave the last result standing.
  */
-export function bundleLatestResults(db: DatabaseSync, of: RunsOf): AutomationResultRow[] {
+export function bundleLatestResults(db: DatabaseSync, of: RunsOf): z.infer<typeof automationLatestResultsViewSchema>['results'] {
   const found = runFilters(db, of);
   if (!found) return [];
   const read = bundleRunScope(of.scope), gained = gains(db);
-  const last = db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS} FROM automations a JOIN automation_runs r ON ${['r.automation_id=a.id', read.owned('r'), ...found.runs.map(([sql]) => sql)].join(' AND ')} WHERE a.id=?
+  const matching = [read.owned('r'), ...found.runs.map(([sql]) => sql)].join(' AND ');
+  const going = db.prepare(`SELECT 1 FROM automation_runs r WHERE ${matching} AND r.automation_id=? AND r.state='running' LIMIT 1`);
+  const last = db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS} FROM automations a JOIN automation_runs r ON r.automation_id=a.id AND ${matching} WHERE a.id=?
     ORDER BY r.mode='live' DESC,
-      (r.state IN ('waiting','running') OR ${UNMENDED_SQL} OR r.state='done' AND r.number IN (SELECT value FROM json_each(?))) DESC,
+      (${UNMENDED_SQL} OR r.state='done' AND r.number IN (SELECT value FROM json_each(?))) DESC,
       r.state<>'skipped' DESC,r.at DESC,r.number DESC LIMIT 1`);
   const values = found.runs.flatMap(([, ...rest]) => rest);
-  const groups: Pick<RunGroup, 'uuid' | 'automationId' | 'outcome' | 'rows'>[] = [];
+  const groups: Pick<RunGroup, 'uuid' | 'automationId' | 'outcome' | 'rows'>[] = [], running = new Set<string>();
   for (const { uuid, id } of db.prepare(`SELECT a.id AS uuid,a.external_id AS id FROM automations a ${found.owners.length ? `WHERE ${found.owners.map(([sql]) => sql).join(' AND ')}` : ''} ORDER BY a.number DESC`)
     .all(...found.owners.flatMap(([, ...rest]) => rest))) {
     const automationId = String(id), { any } = gained(uuid!, automationId);
     const row = last.get(read.params, ...values, uuid!, JSON.stringify([...any]));
-    if (row) groups.push({ uuid: uuid!, automationId, outcome: outcomeOf(row, any), rows: [row] });
+    if (!row) continue;
+    groups.push({ uuid: uuid!, automationId, outcome: outcomeOf(row, any), rows: [row] });
+    if (going.get(read.params, ...values, uuid!)) running.add(automationId);
   }
-  return describeResults(db, groups, read).sort((a, b) => Date.parse(b.run.at) - Date.parse(a.run.at));
+  return describeResults(db, groups, read).map(row => ({ ...row, running: running.has(row.automationId) })).sort((a, b) => Date.parse(b.run.at) - Date.parse(a.run.at));
 }
 
 function countRuns(db: DatabaseSync, automation: NonNullable<RunsOf['automation']>, read: RunScope): NonNullable<Results['counts']> {
