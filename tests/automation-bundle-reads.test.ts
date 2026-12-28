@@ -233,6 +233,11 @@ test('shared automation reads show only execution evidence from the caller’s p
   const last = [...month.entries.map(entry => entry.at.slice(0, 10)), ...month.busyDays.map(row => row.day)].sort().at(-1)!;
   assert.ok(last >= new Date(Date.parse(days(42).end) - 86_400_000).toISOString().slice(0, 10), last);
   assert.equal(automationProgramInputs.calendar.safeParse(days(43)).success, false);
+  // Turned off, it has nothing ahead, unless what is off is asked for too.
+  await bundleNowWrite(root, db => bundleLifecycle(db, root, readBundleAutomation(db, scheduledId), { kind: 'disabled' }, 'Not needed', human, new Date()));
+  const ahead = (disabled?: boolean) => automationCalendarSchema.parse(bundleCommands['automation/calendar'].run(root, { ...days(7), disabled }, person))
+    .busyDays.some(row => row.automationId === scheduledId && row.count === 0);
+  assert.deepEqual([ahead(), ahead(true)], [false, true]);
 });
 
 test('weekly counts use local days and count runs independently of trials and folded signals', async t => {

@@ -3,6 +3,7 @@ import { watchNearRows } from '@/features/reader/near-rows';
 import { onReadingMove } from '@/features/reader/reading-move';
 import { isDisclosureClosing, isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
 import { glideReading, reducedMotion } from '@/lib/motion';
+import { firstRead } from '@/lib/keep-reading';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
@@ -15,9 +16,11 @@ const OVER_MESSAGE = 8;
 const IN_HAND_AFTER = 400;
 /** Read short of the end by less than this, the end is what is read. */
 const AT_END = 48;
-// A turn's work line and its open steps are read too: a reader there is kept there as the words above it change.
+/** What opens or folds something in the thread itself, rather than over it (a menu, a card of help). */
+const TURNS = '[aria-expanded]:not([aria-haspopup])';
+// Kept whole as what is read: their inside is drawn anew as words and steps come in.
 const blocks = '[data-sent-message], [data-ask-answer] :is(p,li,h1,h2,h3,h4,pre,table,img), [data-coordinator-answer-meta], [data-turn-work-line], [data-run-log]';
-type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; hold: () => void; back: (closing: HTMLElement) => number; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
+type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; back: (closing: HTMLElement) => number; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
 const positions = new WeakMap<HTMLElement, Position>();
 const positionOf = (thread: HTMLElement) => {
   const area = thread.closest<HTMLElement>('[data-card-scroll]');
@@ -25,11 +28,6 @@ const positionOf = (thread: HTMLElement) => {
 };
 /** Opening or folding the displayed history requests the current place, rather than following its height change. */
 export function keepThreadPosition(thread: HTMLElement) { positionOf(thread)?.retain(); }
-/**
- * A press that opens or folds something in the thread (a turn's work) is the person's own move: what is read stays
- * where it is as that grows or shrinks, as after a scroll, rather than being followed to the last thing said.
- */
-export function holdThreadPosition(thread: HTMLElement) { positionOf(thread)?.hold(); }
 /**
  * As something long in the thread closes (`DisclosureBody`'s `scrollBack`): with its start out of sight above, the
  * thread goes back to what was said there. Returns how far it went.
@@ -184,7 +182,10 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       }
       const row = candidates[low];
       if (!row) return;
-      const block = [...row.querySelectorAll<HTMLElement>(blocks)].find(element => topIn(element) + element.offsetHeight > edge) ?? row;
+      // What is first in sight, whatever it is: anything passed over would leave something further down to be kept in
+      // place, and what grows between the two would push what is read out of sight. The edge is taken to where the row
+      // is drawn, which a glide moves from where it is laid out.
+      const block = firstRead(row, row.getBoundingClientRect().top + edge - topIn(row), blocks) ?? row;
       anchor = { block, offset: at(block) };
       // A tall paragraph can contain an inline image above the line in sight. Remember the actual text there too.
       const box = area.getBoundingClientRect(), line = block.getBoundingClientRect();
@@ -357,14 +358,17 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     changes.observe(body, { childList: true, subtree: true, characterData: true });
     sizes.observe(area); sizes.observe(body);
     watchIn(body);
+    // What is read stays where it is, rather than the end being followed.
+    const stay = () => { takeOver(); following = false; if (!anchor) findAnchor(); };
+    // A press that opens or folds something in the thread is the person's own move, as a scroll is.
+    const turned = ({ target }: Event) => { if (target instanceof Element && target.closest(TURNS)) stay(); };
+    body.addEventListener('click', turned, { capture: true, passive: true });
     const controller: Position = { update, end, retain: () => {
       // A short thread already has blank space below it. Keep that space scrollable when history is inserted above;
       // otherwise the browser clamps the requested position before the old message can stay at its original height.
       const room = area.clientHeight - below(body.getBoundingClientRect().bottom);
       if (room > 0) { bottomRoom += room; body.style.paddingBottom = `${bottomRoom}px`; }
-      takeOver(); following = false; if (!anchor) findAnchor();
-    }, hold: () => {
-      takeOver(); following = false; if (!anchor) findAnchor();
+      stay();
     }, back: closing => {
       if (at(closing) >= headHeight()) return 0;
       const from = area.scrollTop;
@@ -402,7 +406,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     return () => {
       owner.current = null; placing = false;
       positions.delete(area);
-      stopMove(); changes.disconnect(); sizes.disconnect(); area.removeEventListener('scroll', scrolled);
+      stopMove(); changes.disconnect(); sizes.disconnect(); area.removeEventListener('scroll', scrolled); body.removeEventListener('click', turned, true);
       area.removeEventListener('pointerdown', hold, true); area.removeEventListener('touchstart', hold, true);
       for (const [type, listener] of handEvents) view.removeEventListener(type, listener, true);
       view.clearTimeout(later);

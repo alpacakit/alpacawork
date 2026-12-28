@@ -247,11 +247,19 @@
     font-weight: 600;
     color: var(--ink);
   }
+  /* An automation's title keeps the full ink, read or not, so that one that is on never looks like one that is off, whose
+     ink is grey (`[data-off]`, styles/tokens.css): a new result is told by its weight alone. */
+  [data-inbox-list] [data-inbox-section="automations"] [data-inbox-row-title] {
+    color: var(--ink);
+  }
   /* A search result's third line, the body's words that hold the search, reads as quietly as the line above it. */
   [data-inbox-row-time],
   [data-inbox-row-meta],
   [data-inbox-list] [data-hit] {
     color: var(--soft);
+  }
+  [data-inbox-section="automations"] [data-inbox-row-time] {
+    color: var(--muted);
   }
   /* Task IDs keep a minimum width, so the project names after them line up. */
   [data-inbox] [data-inbox-list] [data-inbox-row-id] {

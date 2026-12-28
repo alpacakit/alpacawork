@@ -140,11 +140,33 @@ console.log('2.1.330');
     assert.equal(updated.name, instructionLessonsWords[locale].name);
     previousLatest = updated.latest;
   }
+  const lastUpdate = () => builtinReasons().filter(({ action }) => action === 'updated').at(-1)!.body;
+  await person.save({ language: 'ja' }, person.get().revision);
+  install();
+  // Going back to the English version first does not hide that the language then changed to English.
+  flow.store(store => store.write(() => {
+    bundleLifecycle(store.connection, flow.root, findGlobal(), { kind: 'restored', digest: active.latest }, 'Synthetic restore', human, new Date());
+  }));
+  await person.save({ language: 'en' }, person.get().revision);
+  install();
+  assert.equal(findGlobal().name, instructionLessonsWords.en.name);
+  assert.equal(lastUpdate(), 'builtin_language');
   await person.save({ language: 'ja' }, person.get().revision);
   install();
   const localized = findGlobal();
   assert.equal(localized.name, instructionLessonsWords.ja.name);
-  assert.equal(builtinReasons().filter(({ action }) => action === 'updated').at(-1)!.body, 'builtin_language');
+  assert.equal(lastUpdate(), 'builtin_language');
+
+  // A release that only renames a built-in is recorded as an update, not as a change of display language.
+  flow.store(store => store.write(() => {
+    const now = new Date();
+    saveBundleAutomation(store.connection, flow.root, localized, prepareAutomationVersion(flow.root, version().files, now, false), system, now,
+      systemChangeReason('synthetic_update'), undefined, { name: 'An earlier name', change: null });
+  }));
+  install();
+  assert.equal(findGlobal().name, instructionLessonsWords.ja.name);
+  assert.equal(findGlobal().latest, localized.latest);
+  assert.equal(lastUpdate(), 'builtin_update');
 
   // Disabling all agents turns the built-in off with ai_unavailable.
   configure(false, false);

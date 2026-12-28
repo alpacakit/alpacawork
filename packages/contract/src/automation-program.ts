@@ -1802,7 +1802,7 @@ export const automationCalendarSchema = z.strictObject({
 /** The longest stretch the calendar is read for: a month in whole weeks. */
 export const CALENDAR_DAYS = 42;
 export const automationProgramInputs = {
-  calendar: z.strictObject({ under: project.optional(), automation: automationIdSchema.optional(), start: date, end: date, timezone: timezone.optional() }).refine(({ start, end }) => {
+  calendar: z.strictObject({ under: project.optional(), automation: automationIdSchema.optional(), start: date, end: date, timezone: timezone.optional(), disabled: z.boolean().optional() }).refine(({ start, end }) => {
     const duration = Date.parse(end) - Date.parse(start);
     // A month in whole weeks, with a possible daylight-saving transition.
     return duration > 0 && duration <= CALENDAR_DAYS * 86_400_000 + 3_600_000;

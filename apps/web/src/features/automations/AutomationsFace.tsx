@@ -35,12 +35,11 @@ import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import type { AutomationFacts } from "./filters";
 import { hasStage } from "./lifecycle";
-import { toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
+import { GROUP_MARK, toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
 import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { nextText, statsDurationText } from "./words";
-import { SECTION_MARK } from "@/components/ui/section-mark";
 import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
@@ -51,9 +50,6 @@ const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] item
  *  The views come first in all of them and any notice under them, so that going from one to the next leaves them in place. */
 const FACE_TOP = "pt-3 narrow:pt-2";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
-
-// The group asking for a look is the person's turn; its rows say which of them failed.
-const GROUP_MARK = { attention: "bg-turn", on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const { t } = useTranslation("automations");
@@ -268,7 +264,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched /></>;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined} {...offRow(automation, open)}
-    className={cn(LIST_ROW, "flex items-center gap-2 py-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
+    className={cn(LIST_ROW, "flex items-center gap-3 py-2 narrow:gap-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
     <div className={ROW_GRID}>
       <span className="flex"><AutomationScopeTile project={automation.project} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
@@ -289,7 +285,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
         {!compact && statsText && <span data-automation-row-stats className="flex-none whitespace-nowrap tabular-nums" title={statsTitle}>{statsText}</span>}
       </div>
     </div>
-    <div className="relative z-1 flex w-8 flex-none items-center justify-end">
+    <div className="relative z-1 flex flex-none items-center">
       <AutomationToggle automation={automation} variant="row" />
     </div>
   </li>;

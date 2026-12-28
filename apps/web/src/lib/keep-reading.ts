@@ -65,16 +65,17 @@ const worded = (node: Element) => !node.firstElementChild
 
 /**
  * What is read in `node` within `view`, as it comes: what starts in view, looked for inside what reaches over its top;
- * words reaching over it with nothing starting in view inside are read themselves (a long paragraph).
+ * words reaching over it with nothing starting in view inside are read themselves (a long paragraph), and so is what
+ * `whole` matches. It ends at `most` found.
  */
-function readIn(seeing: Look, node: Element, view: { top: number; bottom: number }, found: Element[]): void {
+function readIn(seeing: Look, node: Element, view: { top: number; bottom: number }, found: Element[], most = REMEMBERED, whole?: string): void {
   // One to a line: what stands side by side moves as one, and would leave no room for what is below.
   const take = (each: Element, top: number) => {
     const last = found.at(-1);
     if (!last || top >= seeing.box(last).bottom - 0.5) found.push(each);
   };
   for (const child of node.children) {
-    if (found.length >= REMEMBERED) return;
+    if (found.length >= most) return;
     const { top, bottom, height } = seeing.box(child);
     if (height && (bottom <= view.top || top >= view.bottom)) continue;
     const { position, display } = seeing.style(child);
@@ -84,11 +85,24 @@ function readIn(seeing: Look, node: Element, view: { top: number; bottom: number
       if (top <= view.top + 1) view.top = Math.max(view.top, bottom);
       continue;
     }
-    if (height && top >= view.top - 0.5) { take(child, top); continue; }
+    if (height && (top >= view.top - 0.5 || (whole && child.matches(whole)))) { take(child, top); continue; }
     const before = found.length;
-    readIn(seeing, child, view, found);
+    readIn(seeing, child, view, found, most, whole);
     if (height && found.length === before && worded(child)) take(child, top);
   }
+}
+
+/**
+ * What is read first in `within` from `top` down the window, for an owner of its own reading position (the coordinator
+ * conversation). `whole` is read as it is, never by a part of it.
+ */
+export function firstRead(within: HTMLElement, top: number, whole: string): HTMLElement | null {
+  const found: Element[] = [];
+  readIn(look(), within, { top, bottom: Infinity }, found, 1, whole);
+  // Part of a drawing is read as what holds the drawing.
+  let first: Element | null = found[0] ?? null;
+  while (first && !(first instanceof HTMLElement)) first = first.parentElement;
+  return first;
 }
 
 /** What stands next to `node`, and to each element holding it, on one side: what it can trade places with. */
