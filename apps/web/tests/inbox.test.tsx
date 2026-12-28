@@ -705,11 +705,17 @@ test("an automation pressed in the left list opens as a tab beside the task, whi
     await waitFor(() => expect(row()).toBeTruthy());
     fireEvent.click(row()!);
     expect(useViewStore.getState()).toMatchObject({ selected: "T1", automation: null, view: "automation:A2" });
-    await waitFor(() => expect(view.container.querySelector('[data-automation-pane="about"]')).toBeTruthy());
+    const overview = () => view.container.querySelector('[data-automation-overview="A2"]');
+    const tabs = () => [...view.container.querySelectorAll<HTMLElement>("[data-desk-tab]")].map(tab => tab.dataset.deskTab);
+    await waitFor(() => expect(overview()).toBeTruthy());
     expect(row()!.getAttribute("aria-current")).toBe("true");
-    fireEvent.click(view.container.querySelector('[data-automation-pane="about"]')!);
+    // Its parts are cards of the Overview, not tabs under its name, and each opens as a tab beside the results.
+    expect(view.container.querySelector("[data-automation-pane]")).toBeNull();
+    fireEvent.click(overview()!.querySelector('[data-widget-open="automation-about"]')!);
     expect(useViewStore.getState().view).toBe("automation:A2?pane=about");
-    expect(view.container.querySelector("[data-automation-about]")).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector("[data-automation-about]")).toBeTruthy());
+    expect(tabs()).toEqual(expect.arrayContaining(["automation:A2", "automation:A2:about"]));
+    expect(row()!.getAttribute("aria-current")).toBe("true");
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());

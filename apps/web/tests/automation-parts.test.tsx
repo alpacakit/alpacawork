@@ -1,0 +1,86 @@
+import { startI18n } from "@alpacawork/i18n";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { automationAddress } from "@/domain/viewer-target";
+import { deskModel } from "@/features/inbox/desk-tabs";
+import { openAutomationBeside } from "@/features/inbox/state";
+import { tabAddress, tabFromView } from "@/features/inbox/tab-kinds";
+import { Workbench } from "@/features/shell/Workbench";
+import { queryClient } from "@/data/query-client";
+import { useViewStore } from "@/state/view-store";
+import { automation, listOf, seedAutomations, seedOne } from "./automation-fixture";
+import { dto, screenData, TestWorkspace, tree } from "./fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  queryClient.clear();
+  const { store } = deskModel("T1");
+  store.setState(store.getInitialState(), true);
+  useViewStore.setState(useViewStore.getInitialState());
+  history.replaceState(null, "", "/");
+});
+
+test("a part of an automation is a tab of its own only on a task's desk, and its address leads back to it", () => {
+  const about = automationAddress("A1", { pane: "about" });
+  const [desk, ...others] = (["desk", "phone", "analysis", "beside"] as const).map(place => tabFromView("T1", "task", about, undefined, place)!);
+  expect(desk).toMatchObject({ kind: "automation-part", pane: "about", id: "automation:A1:about" });
+  expect(tabAddress("T1", desk!).view).toBe(about);
+  for (const tab of others) expect(tab).toMatchObject({ kind: "automation", pane: "about", id: "automation:A1" });
+  expect(tabFromView("T1", "task", automationAddress("A1", { run: 3 }))).toMatchObject({ kind: "automation", run: 3 });
+});
+
+/** A task's desk with room for both columns: jsdom draws nothing, and no room is one column. */
+async function deskWith(one: ReturnType<typeof automation>) {
+  startI18n();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.matches("main") ? new DOMRect(0, 0, 1440, 900) : new DOMRect();
+  });
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Review work" })] }));
+  seedAutomations(data, listOf([one]));
+  seedOne(data, one);
+  history.replaceState(null, "", "/?task=T1&reader=1&agent=1");
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  await waitFor(() => expect(useViewStore.getState().selected).toBe("T1"));
+  act(() => openAutomationBeside(one.id));
+  await waitFor(() => expect(find(`[data-automation-window="${one.id}"] [data-automation-toggle]`)).toBeTruthy());
+}
+const find = (selector: string) => document.querySelector<HTMLElement>(selector);
+const placeOf = (id: string) => deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === id)?.at;
+
+test("the Overview is of the side of the desk pressed last", async () => {
+  await deskWith(automation({ id: "A2", name: "Morning" }));
+  const overview = () => find('[data-automation-overview="A2"]');
+  expect(overview()).toBeTruthy();
+  fireEvent.pointerDown(find('[data-desk-tab="history"]')!);
+  expect(overview()).toBeNull();
+  // The Overview itself, and what is outside the desk, change nothing.
+  fireEvent.pointerDown(find("[data-inbox-right-panel]")!);
+  expect(overview()).toBeNull();
+  fireEvent.pointerDown(find('[data-automation-window="A2"]')!);
+  expect(overview()).toBeTruthy();
+  // Asking again for the one already in view, as from the list, looks at it once more.
+  fireEvent.pointerDown(find('[data-desk-tab="history"]')!);
+  act(() => openAutomationBeside("A2"));
+  expect(overview()).toBeTruthy();
+});
+
+test("a draft's switch over its results leads to what turning it on waits for, in the settings' own tab in the same place", async () => {
+  await deskWith(automation({ id: "A9", name: "Draft", enabled: false, everEnabled: false, needsBeforeEnable: true }));
+  fireEvent.click(find("[data-automation-toggle]")!);
+  await waitFor(() => expect(find('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
+  expect(placeOf("automation:A9:about")).toBe("right.top");
+  expect(placeOf("automation:A9")).toBe("right.top");
+});
+
+test("opened with the keyboard from the Overview's panel, a part's tab takes the focus", async () => {
+  await deskWith(automation({ id: "A2", name: "Morning" }));
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList);
+  const strip = find('[data-inbox-strip-card="automation-files"]')!;
+  strip.focus();
+  fireEvent.click(strip);
+  const card = '[data-inbox-right-panel] [data-widget-open="automation-files"]';
+  await waitFor(() => expect(document.activeElement).toBe(find(card)));
+  fireEvent.click(find(card)!);
+  await waitFor(() => expect(document.activeElement?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab).toBe("automation:A2:files"));
+});

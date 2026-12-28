@@ -236,13 +236,13 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
 }
 
 /** Opens an automation, one of its runs or the runs that share a row, beside the task, or in the window over a face. */
-export function openInboxAutomationRun(taskId: string, automationId: string, view: AutomationView = automationResults) {
+export function openInboxAutomationRun(taskId: string, automationId: string, view: AutomationView = automationResults, options?: OpenItemOptions) {
   const { automations, changes } = useViewStore.getState();
   if (!isNarrow() && (automations !== null || changes !== null)) {
     openAutomation(automationId, view);
     return;
   }
-  openItem(taskId, itemTab({ kind: "automation", automationId, ...view }));
+  openItem(taskId, itemTab({ kind: "automation", automationId, ...view }), null, undefined, options);
 }
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {

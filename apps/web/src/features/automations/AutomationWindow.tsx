@@ -77,10 +77,10 @@ import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { ringAsked } from "@/lib/asked-ring";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-/** `tab`: what the tab it stands in shows of it. `headed`: with the window's own head, for a tab without a bar over it. */
+/** `tab`: what the tab it stands in shows of it. `headed`: with the window's own head, for a tab without a bar over it. `parted`: its parts stand in tabs of their own, so this one shows its own alone. */
 export function AutomationWindow({ id, mode, tab, onDeleted }: {
   id: string; mode: ReaderMode;
-  tab?: { view: AutomationView; show: (view: AutomationView) => void; headed?: boolean };
+  tab?: { view: AutomationView; show: (view: AutomationView) => void; headed?: boolean; parted?: boolean };
   onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
@@ -129,7 +129,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} back={beside ? undefined : inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} back={beside ? undefined : inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} parted={tab?.parted} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
@@ -151,8 +151,8 @@ function AutomationNumber({ id, automation }: { id: string; automation: Pick<Aut
   </>;
 }
 
-function Opened({ automation, view, show, back, inTab, onDeleted }: {
-  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** None where the bar over it has the way back. */ back?: () => void; inTab: boolean; onDeleted?: () => void;
+function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
+  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** None where the bar over it has the way back. */ back?: () => void; inTab: boolean; parted?: boolean; onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const { pane, runs, run } = view;
@@ -171,15 +171,20 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
   // Opened to turn it on, the band takes the focus instead.
   useEffect(() => { if (!inTab && pressed && shown && !focusBeforeOn && !reading) title.current?.focus({ preventScroll: true }); },
     [automation.id, pressed, inTab, shown, focusBeforeOn, reading]);
+  // The settings take it up wherever they stand: here, or in a tab of their own.
   const read = () => {
     setPane("about");
-    setReading({ digest: automation.latest.digest });
+    useFocusBeforeOn.setState(automation.id, true);
   };
   useEffect(() => {
     if (!focusBeforeOn) return;
-    read();
+    if (pane !== "about") {
+      if (!parted) setPane("about");
+      return;
+    }
+    setReading({ digest: automation.latest.digest });
     clearFocusBeforeOn();
-  }, [focusBeforeOn, automation.latest.digest]);
+  }, [focusBeforeOn, pane, automation.latest.digest]);
   // Never on, or off with a new version waiting: what turning on would do is said before it is asked for. With no AI to
   // run it, turning on is not offered.
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
@@ -207,18 +212,19 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
   const failedBand = attention?.band && <FailedBand automation={automation} attention={attention}
     onRead={failedRun?.run ? () => show({ pane: "log", run: failedRun.run! }) : pane === "log" ? undefined : () => setPane("log")} />;
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
+  const headless = parted && pane !== "log";
   if (page) return <div ref={frame}>
     <RunPages automation={automation} view={view} show={show} onBack={back} />
   </div>;
   return <div ref={frame}>
-    <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
+    {!headless && <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
       {/* On a phone, the sheet a tab opens in is headed by the name already. */}
       <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
       <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
         banded={beforeOn || !!automation.live} />
-      <PaneTabs pane={pane} setPane={setPane} />
-    </div>
-    <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
+      {!parted && <PaneTabs pane={pane} setPane={setPane} />}
+    </div>}
+    <div ref={body} className={cn(COLUMN.body, headless && "pt-3")}><OpenedPlace id={pane} within={automation.id}><div>
       {pane === "log" ? <>
         {failedBand}
         {awaitingBand}

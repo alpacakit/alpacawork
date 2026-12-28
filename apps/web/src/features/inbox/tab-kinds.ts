@@ -1,7 +1,7 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
-import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationPart, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 import { followsTask } from "./beside-scope";
 
@@ -26,6 +26,8 @@ type TabFields = {
   "deliverable-diff": DeliverableDiffView & { owner?: string };
   "deliverable-html": DeliverablePartAddress & { owner?: string };
   automation: { automationId: string; owner?: string } & AutomationViewFields;
+  /** One part of an automation in a tab of its own, beside a task on a computer. Elsewhere the automation's tab has them all. */
+  "automation-part": { automationId: string; pane: AutomationPart };
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
   turns: { turnKey?: string; owner?: string };
@@ -74,6 +76,7 @@ interface TabKind<K extends Kind> {
 const historyAddress = () => ({ pane: "task", view: null } as const);
 /** An opened change goes on to the next task with the list it stands in, not where that list is of the task or its project. */
 const openedChange = (content: Parameters<typeof followsTask>[0], seq: number | undefined, project: string | null) => ({ seq: followsTask(content, project) ? undefined : seq });
+const automationPartOf = ({ pane = "log" }: AutomationViewFields): AutomationPart | null => pane === "log" ? null : pane;
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
@@ -128,7 +131,17 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   automation: {
     scope: "item",
     idOf: (tab) => `automation:${tab.automationId}`,
-    fromView: (task, _, target, destination) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, ...automationViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
+    fromView: (task, _, target, destination) => target?.kind === "automation" && !(destination === "desk" && automationPartOf(target))
+      ? { kind: "automation", automationId: target.automationId, ...automationViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
+    address: (_, tab) => itemAddress(automationAddress(tab.automationId, tab)),
+  },
+  "automation-part": {
+    scope: "item",
+    idOf: (tab) => `automation:${tab.automationId}:${tab.pane}`,
+    fromView: (_task, _pane, target, destination) => {
+      const pane = destination === "desk" && target?.kind === "automation" ? automationPartOf(target) : null;
+      return pane && target?.kind === "automation" ? { kind: "automation-part", automationId: target.automationId, pane } : null;
+    },
     address: (_, tab) => itemAddress(automationAddress(tab.automationId, tab)),
   },
   "check-catalog": {
