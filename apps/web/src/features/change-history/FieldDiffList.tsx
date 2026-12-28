@@ -11,7 +11,6 @@ import { TextDiff } from "@/features/reader/diff/TextDiff";
 import { readDiff } from "@/features/reader/diff/diff-files";
 import { buildTextDiff } from "@/features/reader/diff/text-diff";
 import { cn } from "@/lib/utils";
-import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { buildCodeDiff, fieldLabel, resolveDiffValue } from "./format";
 import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
@@ -265,8 +264,6 @@ function CodeDiffDisclosure({
   const { t } = useTranslation("changes");
   const diff = useMemo(() => buildCodeDiff(change.before, change.after), [change.before, change.after]);
   const parsed = useMemo(() => (diff.patch ? readDiff(diff.patch) : null), [diff.patch]);
-  const files = parsed?.kind === "files" ? parsed.files : [];
-  const { showSource, actions } = useEmbeddedDiffLook(files);
 
   if (!diff.patch || !parsed) {
     return (
@@ -282,11 +279,8 @@ function CodeDiffDisclosure({
       <UnifiedFileDiff
         diff={diff.patch}
         parsedDiff={parsed}
-        split={false}
-        showSource={showSource}
         collapseLabel={<span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>}
         defaultOpen={defaultOpen}
-        headerActions={actions}
       />
     </div>
   );

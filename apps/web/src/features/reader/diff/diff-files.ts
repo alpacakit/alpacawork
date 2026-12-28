@@ -133,14 +133,28 @@ export function proseRows(diff: StructuredDiffDocument): EntryRow[] {
 /** Files read as prose: their changes are shown by the words that changed; any other file is code, shown as rows. */
 export const readsAsProse = (path: string) => /\.(?:md|markdown|mdx|txt)$/i.test(path);
 
-/** The reading modes that change what is shown for these files. */
+/**
+ * The reading modes that change what is shown for these files (ViewerDocument's `looks`). `lines`: some file is read by
+ * its lines however its documents are read, so wrapping them changes something; else only documents read as written have
+ * lines to wrap.
+ */
 export function diffLooks(files: readonly DiffEntry[]) {
   const both = (file: DiffEntry) => !!file.added && !!file.deleted;
   return {
     split: files.some(both),
     code: files.some(file => both(file) && !readsAsProse(file.path)),
     source: files.some(file => readsAsProse(file.path) && hasDiffRows(readDiffFile(file))),
+    lines: files.some(file => !readsAsProse(file.path) && hasDiffRows(readDiffFile(file))),
   };
+}
+
+/**
+ * Whether wrapping long lines is offered for what has these looks, and whether it changes anything as it is read now:
+ * documents read as they read have no lines to wrap, and binary files or renames alone never do (false).
+ */
+export function wrapOffer(looks: { lines: boolean | null; source: boolean }, source: boolean): { disabled: boolean } | false {
+  if (looks.lines === null || !looks.lines && !looks.source) return false;
+  return { disabled: !looks.lines && !source };
 }
 
 /** A folder's files, in the viewer's list. */

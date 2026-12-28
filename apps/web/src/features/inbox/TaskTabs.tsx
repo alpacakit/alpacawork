@@ -30,7 +30,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
-import { DockedFileViewer, HeadTakes, SourceViewToggle, ViewerAt } from "@/features/reader/viewer/Viewer";
+import { ViewMarks } from "@/features/reader/ViewMarks";
+import { DockedFileViewer, HeadTakes, ViewerAt } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -762,7 +763,7 @@ function CenterFileViewer({
           </span>
         )}
         <div className="ms-auto flex flex-none items-center gap-1">
-          {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} />}
+          <ViewMarks source={canToggleSource && { value: showSource, onChange: onShowSource }} />
           <HeadTakes takes={takes} words={!narrow} />
         </div>
       </div>}

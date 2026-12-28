@@ -53,11 +53,11 @@ test("folding and the header are the reader's choices over the same bytes; they 
   const { fetcher } = open("a.csv", "name,note\nx,long words\n");
   const shown = await table();
   const frame = shown.closest("section")!;
-  // Folded first: the mark is pressed and offers to keep lines whole, as the diff's does.
-  expect([frame.dataset.delimited, wrapMark().getAttribute("aria-pressed"), wrapMark().getAttribute("aria-label")]).toEqual(["wrapped", "true", "Show lines unwrapped"]);
+  // Folded first: the mark offers to keep lines whole, as the diff's does.
+  expect([frame.dataset.delimited, wrapMark().getAttribute("aria-label")]).toEqual(["wrapped", "Show lines unwrapped"]);
   expect(shown.querySelector("td:not([data-missing])")!.className).toContain("whitespace-pre-wrap");
   fireEvent.click(wrapMark());
-  expect([frame.dataset.delimited, wrapMark().getAttribute("aria-pressed"), wrapMark().getAttribute("aria-label")]).toEqual(["whole", "false", "Wrap lines"]);
+  expect([frame.dataset.delimited, wrapMark().getAttribute("aria-label")]).toEqual(["whole", "Wrap lines"]);
   expect(shown.querySelector("td:not([data-missing])")!.className).toMatch(/(^| )whitespace-pre( |$)/);
   // The header off: the first record is a row like the others, its number and words as they were.
   expect(headerSwitch().getAttribute("aria-checked")).toBe("true");
@@ -177,9 +177,9 @@ test("a new revision of the open file starts again from the reader's first choic
   await table();
   fireEvent.click(wrapMark());
   fireEvent.click(headerSwitch());
-  expect([wrapMark().getAttribute("aria-pressed"), headerSwitch().getAttribute("aria-checked")]).toEqual(["false", "false"]);
+  expect([wrapMark().title, headerSwitch().getAttribute("aria-checked")]).toEqual(["Wrap lines", "false"]);
   revise("r2");
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   await table();
-  expect([wrapMark().getAttribute("aria-pressed"), headerSwitch().getAttribute("aria-checked")]).toEqual(["true", "true"]);
+  expect([wrapMark().title, headerSwitch().getAttribute("aria-checked")]).toEqual(["Show lines unwrapped", "true"]);
 });

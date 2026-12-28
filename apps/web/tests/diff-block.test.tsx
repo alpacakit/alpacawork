@@ -49,7 +49,7 @@ const bandsOf = (block: HTMLElement) => [...block.querySelectorAll<HTMLElement>(
 const bands = (block: HTMLElement) => bandsOf(block).map(band => [...band.firstElementChild!.children, ...[...band.children].slice(1)]
   .filter(piece => !piece.querySelector("button")).map(piece => piece.textContent));
 /** The diff's wrap mark, found by what it is (a toggle) whatever it says next. */
-const wrapMark = (block: HTMLElement) => block.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+const wrapMark = (block: HTMLElement) => block.querySelector<HTMLButtonElement>("[data-view-mark=wrap]")!;
 /** Whether its lines are folded, as its frame says it to its code. */
 const folded = (block: HTMLElement) => block.hasAttribute("data-diff-wrap");
 const fence = (text: string) => "```diff\n" + text + "\n```";
@@ -96,22 +96,22 @@ test("a diff keeps its lines whole until its wrap mark folds them, every file of
   const block = frame(container), other = frame(container, 1);
   await waitFor(() => expect(calls).toHaveLength(2));
   await act(async () => calls[0]!.answer([...COLOURS, ...COLOURS]));
-  // Kept whole at first: the mark is not pressed, and says what a press does.
+  // Kept whole at first: the mark says what a press does.
   const mark = wrapMark(block);
-  expect([folded(block), mark.getAttribute("aria-pressed"), mark.getAttribute("aria-label"), mark.title]).toEqual([false, "false", "Wrap lines", "Wrap lines"]);
+  expect([folded(block), mark.getAttribute("aria-label"), mark.title]).toEqual([false, "Wrap lines", "Wrap lines"]);
   expect(block.querySelectorAll("[data-diff-code]")).toHaveLength(2);
   const drawn = rows(block);
   fireEvent.click(mark);
-  // Pressed: the frame says so to every file's code; the mark is pressed and says the way back. The other diff stays as it was.
-  expect([folded(block), mark.getAttribute("aria-pressed"), mark.getAttribute("aria-label"), mark.title]).toEqual([true, "true", "Show lines unwrapped", "Show lines unwrapped"]);
-  expect([folded(other), wrapMark(other).getAttribute("aria-pressed")]).toEqual([false, "false"]);
+  // Pressed: the frame says so to every file's code; the mark says the way back. The other diff stays as it was.
+  expect([folded(block), mark.getAttribute("aria-label"), mark.title]).toEqual([true, "Show lines unwrapped", "Show lines unwrapped"]);
+  expect([folded(other), wrapMark(other).title]).toEqual([false, "Wrap lines"]);
   // The same rows, the same nodes, painted as they were; nothing asked of the runtime again, its answer still in use.
   expect(rows(block)).toEqual(drawn);
   expect(rows(block).every((row, i) => row === drawn[i])).toBe(true);
   expect(painted(block).length).toBeGreaterThan(0);
   expect([calls.length, calls[0]!.signal.aborted]).toEqual([2, false]);
   fireEvent.click(mark);
-  expect([folded(block), mark.getAttribute("aria-pressed"), mark.getAttribute("aria-label")]).toEqual([false, "false", "Wrap lines"]);
+  expect([folded(block), mark.getAttribute("aria-label")]).toEqual([false, "Wrap lines"]);
   await act(async () => { await i18n.changeLanguage("ja"); });
   expect([mark.getAttribute("aria-label"), mark.title]).toEqual(["行を折り返す", "行を折り返す"]);
   fireEvent.click(mark);
@@ -129,11 +129,11 @@ test("a diff keeps its folding while it is on the page, through a new text and i
   expect([frame(view.container) === block, folded(block), code(rows(block)[1]!)]).toEqual([true, true, "+const a = 3;"]);
   // A text it no longer reads as a diff: its text alone, still folded, in the same frame.
   view.rerender(body(fence("@@ -1 +1 @@\n-a\n+b")));
-  expect([frame(view.container) === block, folded(block), wrapMark(block).getAttribute("aria-pressed"), block.querySelector("[data-diff-file]")]).toEqual([true, true, "true", null]);
+  expect([frame(view.container) === block, folded(block), wrapMark(block).title, block.querySelector("[data-diff-file]")]).toEqual([true, true, i18n.t("reader:viewMarks.unwrap"), null]);
   view.unmount();
   // Drawn again, it starts whole.
   const again = show(fence(PATCH));
-  expect([folded(frame(again.container)), wrapMark(frame(again.container)).getAttribute("aria-pressed")]).toEqual([false, "false"]);
+  expect([folded(frame(again.container)), wrapMark(frame(again.container)).title]).toEqual([false, i18n.t("reader:viewMarks.wrap")]);
 });
 
 const git = (path: string, head: string[], body: string[]) => [`diff --git a/${path} b/${path}`, ...head, ...body];
@@ -343,7 +343,7 @@ test("only a closed diff or patch fence is a diff; other code, an open fence and
     expect([...block.children].map(child => child.tagName)).toEqual(["BUTTON", "PRE"]);
     expect(block.querySelector("pre")!.children).toHaveLength(0);
     expect(block.className).toContain("flow-root");
-    expect([block.querySelector("[aria-pressed], [data-diff-code]"), block.hasAttribute("data-diff-wrap")]).toEqual([null, false]);
+    expect([block.querySelector("[data-view-mark], [data-diff-code]"), block.hasAttribute("data-diff-wrap")]).toEqual([null, false]);
   }
   expect(frame(container).querySelector("pre")!.textContent).toBe("const a = 1;");
 });

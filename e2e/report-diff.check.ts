@@ -97,7 +97,36 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await expect(firstRows).toBeInViewport();
   await expect(diff.locator(':scope > section')).toHaveCount(60);
 
-  const list = page.locator('[data-diff-header]').getByRole('button');
+  const list = page.locator('[data-diff-header] [aria-expanded]');
+  // Opened from the list, its heading or with every file, a short file goes straight to its own height, never past it and back.
+  const heads = diff.locator('button[data-diff-file-head]');
+  const roomOf = () => heads.evaluateAll(([notes, next]) => next!.getBoundingClientRect().top - notes!.getBoundingClientRect().top);
+  const whole = await roomOf();
+  const everyFile = page.locator('[data-diff-header] [data-view-mark=fold]');
+  const fromList = page.getByRole('listitem').getByRole('button', { name: /notes\.md/ });
+  for (const [close, open] of [[everyFile, fromList], [heads.first(), heads.first()], [everyFile, everyFile]] as const) {
+    await close.click();
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(roomOf).toBeLessThan(whole - 20);
+    if (open === fromList) await list.click();
+    const tallest = await open.evaluate(async button => {
+      const [notes, next] = document.querySelectorAll('[data-unified-diff] button[data-diff-file-head]');
+      const rooms: number[] = [];
+      (button as HTMLElement).click();
+      for (const start = performance.now(); performance.now() - start < 700;) {
+        // After the frame is drawn: rows out of sight get their height in it.
+        await new Promise<void>(done => requestAnimationFrame(() => {
+          const drawn = new MessageChannel();
+          drawn.port1.onmessage = () => done();
+          drawn.port2.postMessage(null);
+        }));
+        rooms.push(next!.getBoundingClientRect().top - notes!.getBoundingClientRect().top);
+      }
+      return Math.max(...rooms);
+    });
+    expect(Math.abs(tallest - whole)).toBeLessThan(2);
+  }
+
   const openFiles = async () => {
     await list.click();
     await expect(list).toHaveAttribute('aria-expanded', 'true');
@@ -154,7 +183,7 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await page.mouse.up();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
 
-  const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
+  const layouts = page.locator('[data-view-mark=layout]');
   const readingWidth = () => diff.locator('xpath=ancestor::*[@data-reading-column][1]').evaluate(column => column.getBoundingClientRect().width);
   await expect.poll(readingWidth).toBeLessThan(640);
   await expect(layouts).toHaveCount(0);
@@ -179,15 +208,15 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
 
   await moveDivider(-260);
   await expect.poll(readingWidth).toBeGreaterThanOrEqual(640);
-  await expect(layouts).toHaveCount(2);
-  const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
-  await layouts.first().click();
+  await expect(layouts).toHaveCount(1);
+  const sourceView = page.locator('[data-view-mark=source]');
+  await layouts.click();
   const notesSection = section(/notes\.md/);
   await expect(notesSection.locator('[data-diff-prose=split]')).toContainText(ADDED);
   await sourceView.click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
 
-  await layouts.last().click();
+  await layouts.click();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await notesSection.scrollIntoViewIfNeeded();
   const changedRows = notesSection.locator('[data-line=del], [data-line=add]');
@@ -208,7 +237,7 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await page.keyboard.press('ControlOrMeta+C');
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
 
-  await layouts.first().click();
+  await layouts.click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
   await moveDivider(260);
   await expect.poll(readingWidth).toBeLessThan(640);

@@ -61,7 +61,7 @@ export function fileDocument(path: string, text: string | null, drawn?: DrawnFil
   const reading = drawn ? fileReading(path) : "lines";
   const at = path.lastIndexOf("/");
   const byLines = text === null ? <LaterLines drawn={drawn!} /> : <FileLines path={path} text={text} />;
-  return { kind: "pages", counts: null, lines: text === null ? 0 : linesOf(text).length, looks: { split: false, code: false, source: reading !== "lines" },
+  return { kind: "pages", counts: null, lines: text === null ? 0 : linesOf(text).length, looks: { split: false, code: false, source: reading !== "lines", lines: null },
     pages: [{ key: path, path, place: path.slice(0, at + 1),
       name: line => <span data-page-name={path} className={cn("min-w-0 font-semibold", line ? "truncate" : "[overflow-wrap:anywhere]")}>{path.slice(at + 1)}</span>,
       body: look => reading === "lines" || look.source || !drawn ? byLines : <Drawn reading={reading} drawn={drawn} text={text ?? ""} /> }] };

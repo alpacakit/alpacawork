@@ -569,7 +569,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(container.querySelectorAll("[data-diff-section]")).toHaveLength(2));
     expect(container.textContent).toContain("It holds secrets, so its content is not shown or kept");
     expect(container.textContent).toContain("Too large or not text, so its content is not shown");
-    expect(container.querySelector('[data-diff-header] [role="group"]')).toBeNull();
+    expect(container.querySelector('[data-diff-header] [data-view-mark=source]')).toBeNull();
   });
 
   test("EntryFiles keeps a collapsed file closed when watched files update or reorder", async () => {

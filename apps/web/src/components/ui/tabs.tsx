@@ -236,7 +236,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   disabled?: readonly K[];
   /** The chosen one is where you are (a list), not a filter. */
   place?: boolean;
-  /** A few ways to show one thing, in a sunk track (ViewToggle's words), each on one line: a longer name is cut and told by its title. */
+  /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. */
   track?: boolean;
   /** A single row of destinations with icons. Keep the marker on one line even with long translations. */
   iconBand?: Record<K, React.ReactNode>;

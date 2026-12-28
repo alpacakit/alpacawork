@@ -19,7 +19,7 @@ export function useTabFile(owner: string, path: string, source: boolean) {
         {media === "video" && <video src={original} controls className="max-h-[70vh] w-full rounded-control border border-line bg-surface" />}
         {media === "audio" && <audio src={original} controls className="w-full" />}
       </div>
-    : doc?.kind === "pages" ? doc.pages[0]!.body({ split: false, source }) : <RegionSkeleton shape="text" />);
+    : doc?.kind === "pages" ? doc.pages[0]!.body({ split: false, source, wrap: true }) : <RegionSkeleton shape="text" />);
   return { body, failed: failure !== null, file: file?.file, canToggleSource: doc?.kind === "pages" && doc.looks.source, takes: fileTakes(target, read) };
 }
 

@@ -10,7 +10,6 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { readDiff, type DiffEntry, type ReadDiff } from "@/features/reader/diff/diff-files";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
-import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { offerBack } from "@/lib/notify";
 import { useChangeExclusionsEdit, useChangeFiles, useReadWhileShown } from "./data";
 import { formatEntryClock, makerAt, sameMaker, severalMakers, type LineMaker } from "./format";
@@ -81,8 +80,6 @@ export function EntryFiles({ entry, group, times = false }: {
     return { parsedDiff: { kind: "files", files: entries } satisfies ReadDiff, byKey: lookup };
   }, [query.data?.files]);
 
-  const diffFiles = parsedDiff.kind === "files" ? parsedDiff.files : [];
-  const { showSource, actions } = useEmbeddedDiffLook(diffFiles);
 
   if (query.isError && !query.data)
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
@@ -101,9 +98,6 @@ export function EntryFiles({ entry, group, times = false }: {
           key={entry.seq}
           diff=""
           parsedDiff={parsedDiff}
-          split={false}
-          showSource={showSource}
-          headerActions={actions}
           renderFileBody={(file) => {
             const changed = byKey.get(file.key);
             if (!changed?.withheld) return undefined;

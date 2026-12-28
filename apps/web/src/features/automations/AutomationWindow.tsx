@@ -63,7 +63,6 @@ import { DiffPieces } from "@/features/reader/diff/DiffPieces";
 import { CapCentred } from "@/components/ui/text-mark";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { readDiff } from "@/features/reader/diff/diff-files";
-import { useEmbeddedDiffLook } from "@/features/reader/diff/use-embedded-diff-look";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
@@ -521,8 +520,6 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
     return buildFilesPatch(old, next).patch;
   }, [oldFiles.data, newFiles.data]);
   const parsed = useMemo(() => (diff ? readDiff(diff) : null), [diff]);
-  const files = parsed?.kind === "files" ? parsed.files : [];
-  const { showSource, actions } = useEmbeddedDiffLook(files);
   if (failed) return <ReadFailure what={t("code.failed")} error={failed.error} retry={() => failed.refetch()} />;
   if (!oldFiles.data || !newFiles.data) return <PendingRegion pending shape="rows" />;
   return <div data-automation-source-diff>
@@ -531,9 +528,6 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
         key={`${id}:${before}:${after}`}
         diff={diff}
         parsedDiff={parsed}
-        split={false}
-        showSource={showSource}
-        headerActions={actions}
       />
     ) : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
   </div>;

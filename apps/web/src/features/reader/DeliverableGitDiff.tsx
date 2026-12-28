@@ -55,7 +55,7 @@ export function DeliverableGitDiff({ target, onFollow, inPanel }: {
         ) : query.isPending ? (
           <RegionSkeleton shape="text" />
         ) : diff ? (
-          <UnifiedFileDiff diff={diff} fileName={part?.path ?? label} full split={false} showSource={false} onFollow={onFollow} />
+          <UnifiedFileDiff diff={diff} fileName={part?.path ?? label} full onFollow={onFollow} />
         ) : (
           <Message
             tone="empty"

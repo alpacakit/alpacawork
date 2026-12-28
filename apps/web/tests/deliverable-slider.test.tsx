@@ -646,8 +646,8 @@ describe("deliverable media slider", () => {
     expect([...base().options].map(option => option.text)).toEqual(["Previous (Version 3)", "Version 2", "Initial (Version 1)"]);
     expect(base().value).toBe("3");
     expect(container.querySelector("[data-inbox-subbar]")).not.toBeNull();
-    expect(container.querySelector("[data-deliverable-source-toggle]")).not.toBeNull();
-    expect(container.querySelector("[data-deliverable-split-toggle]")).not.toBeNull();
+    expect(container.querySelector("[data-view-mark=source]")).not.toBeNull();
+    expect(container.querySelector("[data-view-mark=layout]")).not.toBeNull();
     expect(container.querySelector("[data-viewer-copy-text]")).not.toBeNull();
     expect(container.querySelector("[data-viewer-download]")).not.toBeNull();
 
@@ -661,8 +661,8 @@ describe("deliverable media slider", () => {
     await screen.findByText(/Original v1 draft/);
 
     // Toggling Source switches from prose word diff to source line diff.
-    const sourceButtons = container.querySelectorAll<HTMLButtonElement>("[data-deliverable-source-toggle] button");
-    fireEvent.click(sourceButtons[1]!);
+    const sourceButtons = container.querySelectorAll<HTMLButtonElement>("[data-view-mark=source]");
+    fireEvent.click(sourceButtons[0]!);
     await waitFor(() => expect(container.querySelector("[data-line-rows]")).not.toBeNull());
   });
 
@@ -754,9 +754,9 @@ describe("deliverable media slider", () => {
     expect(document.querySelector('[data-deliverable-stage] [data-viewer-copy-text]')).not.toBeNull();
     expect(document.querySelector('[data-deliverable-stage] [data-viewer-download]')?.getAttribute("href")).toContain("?download=1");
 
-    const sourceButtons = document.querySelectorAll<HTMLButtonElement>('[data-deliverable-source-toggle] button');
-    expect(sourceButtons.length).toBe(2);
-    fireEvent.click(sourceButtons[1]!);
+    const sourceButtons = document.querySelectorAll<HTMLButtonElement>('[data-view-mark=source]');
+    expect(sourceButtons.length).toBe(1);
+    fireEvent.click(sourceButtons[0]!);
     await waitFor(() => expect(document.querySelector('[data-deliverable-stage] [data-line-rows]')).not.toBeNull());
   });
 

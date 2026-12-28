@@ -9,7 +9,7 @@ import { useDiffColours } from "./diff/diff-colours";
 import type { CodeFile, DiffColours } from "./diff/diff-types";
 import { FileLines } from "./viewer/FileLines";
 import { paint } from "./viewer/LineRows";
-import { WrapToggle } from "./WrapToggle";
+import { WrapToggle } from "./ViewMarks";
 
 /** A copy or wrap mark that stands in a line of a block's words: 28px, its reach the icon button's own. */
 export const SMALL_MARK = "size-7 min-h-7";
