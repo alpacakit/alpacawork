@@ -478,6 +478,8 @@
   --inset-shadow-*: initial;
   --drop-shadow-*: initial;
   --shadow-float: 0 2px 6px 2px var(--shade);
+  /* Keep white glyphs legible over bright footage. */
+  --drop-shadow-media: 0 1px 2px var(--scrim);
   /* Over another colour, mixed where it is drawn, so a held row's grey turn (below) reaches them too. */
   --color-dim: color-mix(in oklab, var(--scrim) 20%, transparent);
   --color-dim-dialog: color-mix(in oklab, var(--scrim) 33%, transparent);

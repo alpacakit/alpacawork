@@ -3,7 +3,8 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, open, swipe, waitForSliderArrival } from "./fixtures.ts";
-import { seedReview, taskFolder } from "./fixture/task-state.ts";
+import { decideValues } from "../tests/helpers/task-values.ts";
+import { patchTask, seedQuestion, seedReview, taskFolder } from "./fixture/task-state.ts";
 import { publishFixtureFiles } from "./fixture-writes.ts";
 import type { Runtime } from "./server.ts";
 
@@ -42,8 +43,34 @@ async function seed(runtime: Runtime, task = "T111", first = clip) {
 
 test.use({ isolated: true });
 test.describe.configure({ timeout: 45_000 });
-test.describe("phone video gestures through the shared slider", () => {
+test.describe("phone video previews and the shared slider", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a folded question keeps the video duration beside its preview on one line", async ({ page, runtime }) => {
+    await seed(runtime, "T112");
+    patchTask(runtime.root, "T112", { state: "doing", values: decideValues(["Use this clip?", ["Yes", "Use it"], ["No", "Skip it"]]) });
+    seedQuestion(runtime.root, "T112", { to: "user", title: "Video choice", description: "![Clip](media/a.webm)" });
+    await open(page, runtime, "?agent=1&task=T112");
+    const head = page.locator("[data-record-head]").filter({ hasText: "Video choice" });
+    await head.locator('[data-record-toggle][aria-expanded="true"]').tap();
+    const duration = head.getByText("0:08", { exact: true });
+    await expect(duration).toBeVisible();
+    await expect(head.locator("canvas")).toBeVisible();
+    const frame = await head.locator("canvas").boundingBox();
+    const time = await duration.boundingBox();
+    expect(time!.x).toBeGreaterThan(frame!.x + frame!.width);
+    expect(time!.height).toBeLessThan(frame!.height);
+
+    // A short title should keep the same row height and turn position with or without the preview.
+    const layout = await head.evaluate(row => {
+      const turn = row.querySelector("[data-turn-tag]")!;
+      const measure = () => [row.getBoundingClientRect().height, turn.getBoundingClientRect().x];
+      const withPreview = measure();
+      row.querySelector<HTMLElement>("[data-row-attachments]")!.style.display = "none";
+      return { withPreview, withoutPreview: measure() };
+    });
+    expect(layout.withPreview).toEqual(layout.withoutPreview);
+  });
 
   test("a sent report uses the shared gallery for video swipes and returns to the report on close", async ({ page, runtime }) => {
     await seed(runtime, "T112");
