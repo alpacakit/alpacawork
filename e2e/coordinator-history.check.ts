@@ -86,3 +86,49 @@ test('the history opens in place of its entrance and is read back a page at a ti
   await page.waitForTimeout(500);
   expect(pages).toHaveLength(6);
 });
+
+/** An answer that changed automations: a line that opens for each. */
+const renamed = (count: number) => Array.from({ length: count }, (_, n) => ({ automationId: `A${n + 7}`, name: `Renamed ${n + 7}`, deleted: false, kind: 'renamed', revision: 2, badgeMatch: 'match' }));
+const receipts = (count: number) => ({ ...turn(1), result: { writes: [], refused: [], automations: renamed(count) } });
+// In the middle, more receipts than the screen shows. At the end, an exchange shorter than the screen, where what grows is
+// followed: without motion the height changes at once, as an answer coming in does.
+for (const [place, reducedMotion, turns, pressed] of [
+  ['in the middle', 'no-preference', [turn(0), receipts(9), { ...latest, id: 'turn-2' }], 6],
+  ['at the end', 'reduce', [{ ...latest, id: 'turn-0' }, receipts(3)], 1],
+] as const) {
+  test(`a receipt pressed ${place} of the conversation stays under the finger as it opens`, async ({ page, runtime }) => {
+    await page.emulateMedia({ reducedMotion });
+    const shown = { ...conversation, earlier: null, turns };
+    await page.route('**/api/coordinator', async route => {
+      const reply = await route.fetch();
+      await route.fulfill({ response: reply, json: { ...await reply.json(), conversation: shown, revision: createHash('sha256').update(JSON.stringify(shown)).digest('hex') } });
+    });
+    await open(page, runtime);
+    await openCoordinator(page); await settleMotion(page);
+    // Whole, an earlier exchange ends in its answer's signature, under the receipts.
+    for (const folded of ['[data-earlier-open]', '[data-coordinator-message="turn-1"][data-exchange=folded] [data-exchange-toggle]'])
+      if (await page.locator(folded).count()) { await page.locator(folded).tap(); await settleMotion(page); }
+    const slips = page.locator('[data-handoff=handed] > button[aria-expanded]');
+    // The reader scrolls to where only receipts are read above the pressed one, or to the end.
+    await page.locator('[data-coordinator-panel] [data-card-scroll]').evaluate((el, end) => {
+      const first = el.querySelectorAll('[data-handoff=handed]')[2]!;
+      el.scrollTop = end ? el.scrollHeight : el.scrollTop + first.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    }, place === 'at the end');
+    await page.waitForTimeout(500);
+    /** How far the pressed receipt strays from where it stood, over every frame. Pressed by script: a tap may scroll to it first. */
+    const strayed = () => slips.nth(pressed).evaluate(async button => {
+      const from = button.getBoundingClientRect().top, until = performance.now() + 600;
+      let most = 0;
+      (button as HTMLElement).click();
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        most = Math.max(most, Math.abs(button.getBoundingClientRect().top - from));
+      }
+      return most;
+    });
+    expect(await strayed(), 'opened').toBeLessThan(1.5);
+    await expect(slips.nth(pressed)).toHaveAttribute('aria-expanded', 'true');
+    // Closed at the end, there is nothing left under it to stand on: there it comes down with the thread.
+    if (place === 'in the middle') expect(await strayed(), 'closed').toBeLessThan(1.5);
+  });
+}

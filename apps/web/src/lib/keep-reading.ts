@@ -60,7 +60,7 @@ function laidAt(seeing: Look, column: HTMLElement, node: Element): Laid {
 }
 
 /** Holds words of its own, so with nothing starting in view inside it, it is read itself. */
-const worded = (node: Element) => !node.firstElementChild
+export const worded = (node: Element) => !node.firstElementChild
   || [...node.childNodes].some(each => each.nodeType === Node.TEXT_NODE && each.textContent!.trim());
 
 /**
