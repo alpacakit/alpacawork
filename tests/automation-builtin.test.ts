@@ -144,7 +144,19 @@ console.log('2.1.330');
   install();
   const localized = findGlobal();
   assert.equal(localized.name, instructionLessonsWords.ja.name);
-  assert.equal(builtinReasons().filter(({ action }) => action === 'updated').at(-1)!.body, 'builtin_language');
+  const lastUpdate = () => builtinReasons().filter(({ action }) => action === 'updated').at(-1)!.body;
+  assert.equal(lastUpdate(), 'builtin_language');
+
+  // A release that only renames a built-in is recorded as an update, not as a change of display language.
+  flow.store(store => store.write(() => {
+    const now = new Date();
+    saveBundleAutomation(store.connection, flow.root, localized, prepareAutomationVersion(flow.root, version().files, now, false), system, now,
+      systemChangeReason('synthetic_update'), undefined, { name: 'An earlier name', change: null });
+  }));
+  install();
+  assert.equal(findGlobal().name, instructionLessonsWords.ja.name);
+  assert.equal(findGlobal().latest, localized.latest);
+  assert.equal(lastUpdate(), 'builtin_update');
 
   // Disabling all agents turns the built-in off with ai_unavailable.
   configure(false, false);
