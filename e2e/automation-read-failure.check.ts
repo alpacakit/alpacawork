@@ -1,4 +1,4 @@
-import automations from "../packages/i18n/src/locales/en/automations.json" with { type: "json" };
+import translation from "../packages/i18n/src/locales/en/translation.json" with { type: "json" };
 import { expect, pinOverview, test } from "./fixtures.ts";
 
 test("an unreadable automation leaves room around both messages and keeps retry below the reason", async ({ page, runtime }) => {
@@ -12,7 +12,7 @@ test("an unreadable automation leaves room around both messages and keeps retry 
   for (const pane of ["[data-automation-content]", "[data-automation-overview]"]) {
     const alert = page.locator(pane).getByRole("alert");
     await expect(alert.getByRole("button")).toBeVisible();
-    await expect(alert).toContainText(automations.window.invalidData);
+    await expect(alert).toContainText(translation.read.invalidData);
     const fits = await alert.evaluate((box, selector) => {
       const text = document.createRange();
       text.selectNodeContents(box);

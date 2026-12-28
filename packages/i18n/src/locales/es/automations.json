@@ -674,7 +674,6 @@
   },
   "window": {
     "failed": "No se pudo cargar {{id}}",
-    "invalidData": "El formato de los datos no es válido.",
     "label": "Automatización {{id}}",
     "next": "Siguiente automatización",
     "previous": "Automatización anterior"

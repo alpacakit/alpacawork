@@ -1,3 +1,4 @@
+import { i18n } from "@alpacawork/i18n";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfflineShown } from "@/data/reach";
@@ -113,6 +114,9 @@ export function ReadFailure({ error, what, note, retry, disabled, className, siz
 
 /** Why a read failed, when serve said why (a reason, or what was wrong in what was asked); nothing when only "try again". */
 export function readFailureReason(error: unknown): string {
+  // A server-side validation fault concerns the data being read, not fields the reader can edit.
+  if (error instanceof ApiError && error.code === "unavailable" && error.reason?.kind === "validation_error")
+    return i18n.t("read.invalidData");
   const issues = error instanceof ApiError ? error.issues.map(issueText) : [];
   return issues.length ? issues.join(" ") : describeProblem(error).detail;
 }

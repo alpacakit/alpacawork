@@ -622,7 +622,6 @@
   },
   "window": {
     "failed": "{{id}} を読み込めませんでした",
-    "invalidData": "データの形式が不正です。",
     "label": "自動化 {{id}}",
     "next": "次の自動化",
     "previous": "前の自動化"

@@ -622,7 +622,6 @@
   },
   "window": {
     "failed": "无法加载 {{id}}",
-    "invalidData": "数据格式不正确。",
     "label": "自动化 {{id}}",
     "next": "下一个自动化",
     "previous": "上一个自动化"

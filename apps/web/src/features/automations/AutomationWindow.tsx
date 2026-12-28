@@ -43,7 +43,6 @@ import { useAutomationAct, useAutomationBusy, useAutomationRunResults, useAutoma
 import { clearFocusBeforeOn, useFocusBeforeOn, useOpenedResult } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { openAutomationCalendar } from "@/features/inbox/state";
-import { AutomationReadFailure } from "./AutomationReadFailure";
 import { DestinationRows } from "./Destinations";
 import { approvalChoices, type AutomationApprovalSettingInput } from "./approval-data";
 import { problemText } from "@/features/forms/problem-text";
@@ -131,7 +130,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
         {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} back={beside ? undefined : inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} parted={tab?.parted} onDeleted={onDeleted} />
-          : read.error ? <AutomationReadFailure id={id} error={read.error} retry={() => read.refetch()} />
+          : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
         <SheetScrollRoom />
