@@ -116,6 +116,25 @@ test('a shelved next page refused because the list changed is read again from it
     const check = page.locator('[data-toast] [data-toast-action]');
     await expect(check).toHaveText('Check');
     await expect(page.locator('[data-settings-column]')).toHaveCount(1);
+    // The action must remain readable once the hover transition settles on the inverted toast.
+    await check.hover();
+    const contrast = await check.evaluate(async button => {
+      const style = getComputedStyle(button);
+      await Promise.all(button.getAnimations().map(animation => animation.finished));
+      const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const luminance = (color: string) => {
+        pixel.fillStyle = color;
+        pixel.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(pixel.getImageData(0, 0, 1, 1).data, channel => {
+          const c = channel / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const ink = luminance(style.color), ground = luminance(style.backgroundColor);
+      return (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
     await check.click();
     await expect(page.locator('[data-settings-column]')).toHaveCount(0);
     expect(requests).toHaveLength(2);
