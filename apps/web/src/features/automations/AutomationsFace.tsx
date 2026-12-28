@@ -268,7 +268,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
   const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched /></>;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined} {...offRow(automation, open)}
-    className={cn(LIST_ROW, "flex items-center gap-2 py-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
+    className={cn(LIST_ROW, "flex items-center gap-3 py-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
     <div className={ROW_GRID}>
       <span className="flex"><AutomationScopeTile project={automation.project} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
@@ -289,7 +289,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
         {!compact && statsText && <span data-automation-row-stats className="flex-none whitespace-nowrap tabular-nums" title={statsTitle}>{statsText}</span>}
       </div>
     </div>
-    <div className="relative z-1 flex w-8 flex-none items-center justify-end">
+    <div className="relative z-1 flex flex-none items-center">
       <AutomationToggle automation={automation} variant="row" />
     </div>
   </li>;

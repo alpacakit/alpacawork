@@ -107,12 +107,12 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
-      <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:gap-y-3 pointer-coarse:[--touch-shift:--spacing(-1)]", !views && "pt-2")}>
+      <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:[--touch-shift:--spacing(-1)]", views ? "pt-1" : "pt-2")}>
         <Button variant="outline" data-calendar-today onClick={() => { go(today); askCalendar(); }}>{t("calendar.today")}</Button>
         {step("left", -1, before)}{step("right", 1, after)}
-        <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-10 min-w-0 flex-1 items-center text-sm font-normal tabular-nums @2xl:min-w-44"><Heading frame={wanted} /></h2>
-        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 pointer-coarse:gap-y-3 @2xl:basis-auto">
-          <Seg track label={t("calendar.period")} value={period} onChange={next => go(day, next)}
+        <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-(--control) min-w-0 flex-1 items-center text-sm font-normal tabular-nums @2xl:min-w-44"><Heading frame={wanted} /></h2>
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 @2xl:basis-auto">
+          <Seg track="control" label={t("calendar.period")} value={period} onChange={next => go(day, next)}
             items={[["day", t("calendar.day")], ["week", t("calendar.week")], ["month", t("calendar.month")]]} />
           <ScopeFilter of={all} current={place.scope} onChange={scope => onMove({ scope })} />
           <OffFilter of={all} current={place.off} onChange={off => onMove({ off })} />
@@ -199,10 +199,10 @@ function DayButton({ day, today, shown, failing, onPick }: { day: string; today:
   </button>;
 }
 
-/** Says that what stands here is of an automation that is off, whatever of it ran. */
+/** Says that what stands here is of an automation that is off, whatever of it ran. Its outline takes no height: the line it is in stays as tall as the others. */
 function OffTag({ id, within, className }: { id: string; within: Within; className?: string }) {
   const { t } = useTranslation("automations");
-  return within.off.has(id) && <Tag className={className}>{t("mark.off")}</Tag>;
+  return within.off.has(id) && <Tag className={cn("-my-px", className)}>{t("mark.off")}</Tag>;
 }
 /** What the look of a run is asked with where there is none. */
 const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null } };
@@ -346,7 +346,7 @@ function DayMarks({ day, today, shown, outside, rows, failing, within, onPick }:
 
 function MonthWeekRow({ week: { days, bars, lanes, cells }, month, day: chosen, today, within }: { week: MonthWeek; month: string; /** The one the calendar stands at. */ day: string; today: string; within: Within }) {
   const { t } = useTranslation("automations"), nameOf = useDayName();
-  return <div className="grid min-h-24 auto-rows-min grid-cols-7 content-start gap-y-0.5 border-t border-line pt-1 pb-2">
+  return <div className="grid min-h-24 auto-rows-min grid-cols-7 content-start gap-y-0.5 border-t border-line pt-1 pb-2 first:border-t-0">
     {days.map((day, column) => {
       const date = nameOf(day);
       return <button key={day} type="button" data-calendar-to-day={day} data-calendar-now={day === today ? "" : undefined} title={date} aria-label={date} aria-current={day === today ? "date" : undefined} onClick={() => within.onDay(day)} style={{ gridArea: `1 / ${column + 1}` }}
@@ -358,7 +358,7 @@ function MonthWeekRow({ week: { days, bars, lanes, cells }, month, day: chosen, 
     {cells.map(({ rows, more }, column) => (rows.length > 0 || more.length > 0) && <div key={days[column]} style={{ gridArea: `${lanes + 2} / ${column + 1}` }} className="grid min-w-0 content-start gap-0.5 px-0.5">
       {rows.map(row => <MonthEntry key={row.id} row={row} within={within} />)}
       {more.length > 0 && <button type="button" data-calendar-more={days[column]} onClick={() => within.onDay(days[column]!)}
-        className="flex min-h-6 cursor-pointer items-center gap-1 rounded-inner px-1.5 text-start text-xs text-muted hover:bg-hover active:bg-press">{more.some(isFailing) && <Icon name="error" aria-label={t("calendar.failing")} className="size-3.5 flex-none text-error" />}{t("calendar.more", { count: more.length })}</button>}
+        className="flex min-h-6 cursor-pointer items-center gap-1 rounded-control px-1.5 text-start text-xs text-muted hover:bg-hover active:bg-press">{more.some(isFailing) && <Icon name="error" aria-label={t("calendar.failing")} className="size-3.5 flex-none text-error" />}{t("calendar.more", { count: more.length })}</button>}
     </div>)}
   </div>;
 }
@@ -370,7 +370,7 @@ function MonthBar({ bar: { rows, from, to, ran, lane }, within }: { bar: Bar; wi
   const ground: PlanGround = ran === length ? "ran" : aheadOf(id, within), nameOf = useDayName(), dates = t("runs.range", { from: nameOf(rows[0]!.day), to: nameOf(rows.at(-1)!.day) });
   return <button type="button" data-calendar-bar={id} {...heldOn(id, day)} title={name} aria-label={[name, dates, within.off.has(id) && t("mark.off")].filter(Boolean).join(t("join"))} aria-current={open ? "true" : undefined}
     onClick={() => within.onOpen(id, viewOf(stands), day)} style={{ gridArea: `${lane + 2} / ${from + 1} / auto / ${to + 2}` }}
-    {...planOff(ground, open)} className={cn(planBox(ground, open), "relative mx-0.5 flex h-6 items-center gap-1.5 overflow-hidden rounded-inner px-1.5 text-xs")}>
+    {...planOff(ground, open)} className={cn(planBox(ground, open), "relative mx-0.5 flex h-6 items-center gap-1.5 overflow-hidden px-1.5 text-xs")}>
     {!open && ran > 0 && ran < length && <span aria-hidden="true" className="absolute inset-y-0 start-0 bg-well" style={{ width: `${ran / length * 100}%` }} />}
     <span dir="auto" className={cn("relative min-w-0 truncate", !ran && "text-muted")}>{name}</span>
     <span className="relative ms-auto flex flex-none items-center gap-1.5"><OffTag id={id} within={within} /><Tile id={id} within={within} /></span>
@@ -382,12 +382,12 @@ function MonthEntry({ row, within }: { row: DayRow; within: Within }) {
   const { id, name, day, entries, busy, lead, ran } = row;
   const { t } = useTranslation("automations"), date = useDayName()(day), { look, ground } = useLook(id, within, lead, busy), open = isOpened(id, entries, within.open);
   return <button type="button" data-calendar-entry={lead?.outcome ?? "counted"} data-automation={id} {...heldOn(id, day)} title={name} aria-label={[name, date, look.word, within.off.has(id) && t("mark.off")].filter(Boolean).join(t("join"))} aria-current={open ? "true" : undefined}
-    onClick={() => within.onOpen(id, viewOf(row), day)} {...planOff(ground, open)} className={cn(planBox(ground, open), "min-h-6 rounded-inner px-1.5 py-0.5 text-xs")}>
+    onClick={() => within.onOpen(id, viewOf(row), day)} {...planOff(ground, open)} className={cn(planBox(ground, open), "min-h-6 px-1.5 py-0.5 text-xs")}>
     <span className="flex gap-1">
       {(ground === "failed" || look.working) && <Icon name={look.icon} aria-hidden="true" className={cn("mt-0.5 size-3.5 flex-none", ground === "failed" ? "text-error" : "text-working")} />}
       <span dir="auto" className={cn("line-clamp-3 min-w-0 wrap-anywhere [word-break:auto-phrase]", !ran && "text-muted")}>{name}</span>
     </span>
     {/* A day of the month can be narrower than the word is in some languages. */}
-    <OffTag id={id} within={within} className="max-w-full flex-initial rounded-inner wrap-anywhere whitespace-normal hyphens-auto" />
+    <OffTag id={id} within={within} className="max-w-full flex-initial rounded-control wrap-anywhere whitespace-normal hyphens-auto" />
   </button>;
 }

@@ -35,8 +35,8 @@ function AutomationHelpMenu() {
   const japanese = isJapaneseLocale(i18n.language);
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" size="icon" aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
-        data-automation-help className="text-muted hover:text-ink">
+      <Button type="button" variant="quiet" size="icon" aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
+        data-automation-help>
         <Icon name="help" className="size-4" />
       </Button>
     </PopoverTrigger>
@@ -139,7 +139,6 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
   const search = inlineSearch && (!isCalendar || !!query) && (
     <SearchField
       scope="automations"
-      compact
       className="w-60 min-w-44 shrink narrow:w-full"
     />
   );

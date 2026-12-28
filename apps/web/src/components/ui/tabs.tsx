@@ -237,14 +237,15 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   disabled?: readonly K[];
   /** The chosen one is where you are (a list), not a filter. */
   place?: boolean;
-  /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. */
-  track?: boolean;
+  /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. It is
+      as tall as a small button; `control`: as tall as the controls it stands in a row with. On a phone the two are one. */
+  track?: boolean | "control";
   /** A single row of destinations with icons, in a `@container/band`. Keep the marker on one line even with long translations. */
   iconBand?: Record<K, React.ReactNode>;
   /** The icon band is as wide as its words. Otherwise it fills its row, in equal parts as far as every name stands whole. */
   hug?: boolean;
 }) {
-  const singleLine = track || !!iconBand;
+  const singleLine = !!track || !!iconBand;
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
@@ -256,7 +257,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
       className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left", !singleLine && "wrap-anywhere",
         "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft",
-        track ? "min-h-6 rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press"
+        track ? cn(track === "control" ? "min-h-7" : "min-h-6", "rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press")
           : "min-h-7 narrow:min-h-9",
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
         iconBand && [
