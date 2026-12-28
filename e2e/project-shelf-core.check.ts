@@ -121,7 +121,7 @@ test('a shelved next page refused because the list changed is read again from it
     const contrast = await check.evaluate(async button => {
       const style = getComputedStyle(button);
       await Promise.all(button.getAnimations().map(animation => animation.finished));
-      const pixel = document.createElement('canvas').getContext('2d')!;
+      const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
       const luminance = (color: string) => {
         pixel.fillStyle = color;
         pixel.fillRect(0, 0, 1, 1);
@@ -129,7 +129,7 @@ test('a shelved next page refused because the list changed is read again from it
           const c = channel / 255;
           return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
       };
       const ink = luminance(style.color), ground = luminance(style.backgroundColor);
       return (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05);
