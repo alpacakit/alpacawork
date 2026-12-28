@@ -125,7 +125,7 @@ test('an uncertain response is checked against the server before claiming succes
 });
 
 for (const outcome of ['saved', 'changed elsewhere'] as const)
-test(`an undelivered change can still be checked at its row once the notice is closed: ${outcome}`, async () => {
+test(`an undelivered change can be checked after reopening settings: ${outcome}`, async () => {
   const values = defaultSettings();
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
   let attempts = 0;
@@ -146,11 +146,17 @@ test(`an undelivered change can still be checked at its row once the notice is c
   expect(row().queryByRole('button', { name: 'Check' })).toBeNull();
   let uncover!: () => void;
   act(() => { uncover = notify.cover(document); });
-  try { expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy(); }
-  finally { act(uncover); }
-  fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
-  expect(dark().disabled).toBe(true);
-  fireEvent.click(row().getByRole('button', { name: 'Check' }));
+  try {
+    const check = screen.getByRole('button', { name: 'Check' });
+    if (outcome === 'saved') {
+      fireEvent.click(check);
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
+      expect(dark().disabled).toBe(true);
+      fireEvent.click(row().getByRole('button', { name: 'Check' }));
+    }
+    expect(screen.getByText(i18n.t('forms:draft.checking'))).toBeTruthy();
+  } finally { act(uncover); }
   await waitFor(() => expect(dark().disabled).toBe(false));
   expect(attempts).toBe(2);
   expect(await screen.findByText(outcome === 'saved' ? 'Theme: confirmed the operation is complete.' : i18n.t('panels:settings.personal.issue.conflict'))).toBeTruthy();

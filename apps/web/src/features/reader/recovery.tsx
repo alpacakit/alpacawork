@@ -158,6 +158,10 @@ export function recoverySubject(recovery: NonNullable<WriteIntent['recovery']>) 
 
 /** The notice a write's unknown result is said in. */
 export const writeNoticeId = (operationId: string) => `write-intent:${operationId}`;
+// Keep the same notice visible over reopened settings throughout the check.
+const recoveryNotice = (id: string, recovery: NonNullable<WriteIntent['recovery']>) => ({
+  id, ongoing: true, kept: recovery.response === 'personal',
+});
 let checkSaved: ((key: string) => void) | undefined;
 /** The notice's own Check, for a place that offers it once the notice is closed; the notice says what comes of it. */
 export const checkSavedWrite = (key: string) => checkSaved?.(key);
@@ -177,7 +181,7 @@ export function useDirectWriteRecovery() {
       const failure = writeCheckFailure(root, entry.operationId);
       // Only the write owner settles the operation; hiding its notification does not unlock submission.
       notify.error(i18n.t('forms:writeFailure.checkWhich', { subject }), {
-        id, ongoing: true, kept: recovery.response === 'personal',
+        ...recoveryNotice(id, recovery),
         detail: failure?.displayMessage ?? (recovery.response === 'personal'
           ? <span className="inline-block text-balance">{i18n.t('panels:settings.personal.checkHint')}</span> : i18n.t('forms:writeFailure.operationUnconfirmed')),
         action: !failure ? { label: i18n.t('reader:recovery.check'), run: () => check(key) } : undefined,
@@ -200,7 +204,7 @@ export function useDirectWriteRecovery() {
       checking.add(id);
       // Pressed where the notice was closed: it speaks again.
       if (useToasts.getState().hidden.has(id)) notify.dismiss(id);
-      notify.pending(i18n.t('forms:draft.checking'), { id, ongoing: true });
+      notify.pending(i18n.t('forms:draft.checking'), recoveryNotice(id, recovery));
       void checkDirectIntent(client, key).then(() => {
         if (!active) return;
         notify.success(i18n.t('forms:writeResult.confirmed', { subject }), { id });
