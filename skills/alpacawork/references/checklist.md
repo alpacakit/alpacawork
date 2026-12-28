@@ -96,15 +96,15 @@ Another round costs more than looking further in this one, so do the following w
 
 - **When you check.** The first fault does not end the check.
   - On a first check, go through everything the item or the request covers.
-  - On a re-check, go through what the fix changed or could affect, and the other places the earlier faults' causes can reach. Rely on the earlier checks for the rest.
+  - On a re-check, go through what the fix changed or could affect, and the other places the earlier faults' causes can reach. Rely on the earlier checks for what else they covered.
   - When a re-check finds a fault that the earlier checks missed and that fails the item or the request, go through everything in that same check, as on a first check, and say that you did.
   - For each fault, look for the same cause in the other places and situations it can reach.
   - Return all the faults together, grouped by cause with every case named; the `--note` gives the causes in one line. When the whole has to be rebuilt, give the reason instead of the details.
 - **When you fix.** An NG or a finding names examples, not the limits of the fix.
-  - For each cause, look yourself for the other places and situations it can reach, not through the whole result, and fix them together. When it reaches nothing else, one line saying so is enough.
-  - Try those cases and what the fix could affect before you check again or ask for the next check. Keep a wide and slow check for the final version.
-  - Say what you tried and how it came out where the next check will read it (the review request, the OK's note, or a member's final reply), and name any case you could not run or that needs an approval you do not have.
-  - When you ask for the next check, do not limit it to the fix: "When you check" above sets the least it covers.
+  1. For each cause, look yourself for the other places and situations it can reach, and fix them together. You need not go through the whole result.
+  2. Try those cases and what the fix could affect. Keep a wide and slow check for the final version.
+  3. Say what you tried and how it came out where the next check will read it (the review request, the OK's note, or a member's final reply), and name any case you could not run or that needs an approval you do not have. When a cause reaches nothing else, one line saying so is enough.
+  4. Check again, or ask for the next check, as [Send results](#send-results) says. Do not limit that check to the fix: "When you check" above sets the least it covers.
 
 ## After a send-back or a fault the user found
 
