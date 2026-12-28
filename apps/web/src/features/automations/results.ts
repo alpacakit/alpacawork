@@ -40,7 +40,7 @@ export const isAtWork = ({ outcome, run }: { outcome: Result["outcome"]; run: Pi
 
 /** What an automation last came to; a run under way (`running`) leaves it standing. */
 export type LatestResult = Result & { running: boolean };
-export type AutomationBeside = { automation: ListedAutomation; /** None where it failed without a run here. */ result?: LatestResult; /** It runs now, or the work its result started goes on. */ working: boolean; /** It, its last run or the work that run started failed; the run of one a person turned off since is left at that. */ failed: boolean };
+export type AutomationBeside = { automation: ListedAutomation; /** None where it failed without a run here. */ result?: LatestResult; /** It runs now, or the work its result started goes on. */ working: boolean; /** It failed and still asks for a look, or the work its result started ended in an error. */ failed: boolean };
 /**
  * What came of the automations beside a task, one row an automation: those that failed, those whose work asks for the
  * person, then the latest. One that nothing has come of has no row. `last` is in the order of the latest; `standing` is
@@ -51,7 +51,7 @@ export function cameBeside(automations: readonly ListedAutomation[], last: Reado
   return automations.flatMap(automation => {
     const result = last.get(automation.id), tone = standing.get(automation.id), failing = isFailing(automation);
     if (!failing && (!result || result.outcome === "active" || isQuiet(result))) return [];
-    const failed = failing || tone === "error" || automation.enabled && result?.outcome === "failed";
+    const failed = failing || tone === "error";
     return [{ row: { automation, result, working: !!result && (result.running || isAtWork(result, tone)), failed },
       rank: failed ? 0 : tone === "turn" ? 1 : 2, at: order.get(automation.id) ?? order.size }];
   }).sort((a, b) => a.rank - b.rank || a.at - b.at).map(({ row }) => row);

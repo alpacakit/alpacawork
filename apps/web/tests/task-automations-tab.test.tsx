@@ -30,9 +30,9 @@ test("the tab shows what the runs of every automation in view came to, or this t
 
 test("the card tells what came of the automations: failures, then what asks for the person, then the latest", () => {
   const data = screenData(tree({ tasks: [taskFixture({ id: "T1" }), taskFixture({ id: "T3", title: "Work broken", state: "error" }), taskFixture({ id: "T2", title: "Work asking", state: "waiting", ball: userBall("review", "K1", at(3)) })] }));
-  const ID = { never: "A1", quiet: "A2", found: "A3", working: "A4", off: "A5", failed: "A6", waiting: "A7", again: "A8", asking: "A9", first: "A10", broken: "A11" };
+  const ID = { never: "A1", quiet: "A2", found: "A3", working: "A4", off: "A5", failed: "A6", waiting: "A7", again: "A8", asking: "A9", first: "A10", broken: "A11", back: "A12" };
   seedAutomations(data, listOf([
-    ...(["never", "quiet", "found", "working", "waiting", "asking", "first", "broken"] as const).map(name => automation({ id: ID[name], name })), automation({ id: ID.off, name: "off", enabled: false, everEnabled: true, awaitingEnable: true }),
+    ...(["never", "quiet", "found", "working", "waiting", "asking", "first", "broken", "back"] as const).map(name => automation({ id: ID[name], name })), automation({ id: ID.off, name: "off", enabled: false, everEnabled: true, awaitingEnable: true }),
     automation({ id: ID.failed, name: "failed", enabled: false, disabledReason: "consecutive_failures", awaitingEnable: true,
       attention: [{ kind: "disabled", at: at(1), run: null, reasonKind: null, reasonText: null }] }),
     automation({ id: ID.again, name: "again", attention: [{ kind: "failed", at: at(2), run: 5, reasonKind: null, reasonText: "Synthetic failure" }] }),
@@ -42,6 +42,8 @@ test("the card tells what came of the automations: failures, then what asks for 
   seedLatest(data, {}, [cameOf("quiet", 40, { summary: "Nothing new" }), cameOf("off", 30, { tasks: [task("done")] }),
     { ...cameOf("found", 20, { summary: "Three found", notify: true }), running: true },
     cameOf("waiting", 15, { state: "waiting", summary: null }), { ...cameOf("first", 14, { state: "running", summary: null }), running: true },
+    // Turned on again since it failed: its attention is gone, so it is no failure here either.
+    cameOf("back", 12, { state: "failed", summary: null, reasonText: "Fixed since" }),
     cameOf("working", 10, { tasks: [task("doing")] }), { ...cameOf("again", 5, { state: "failed", summary: null, reasonText: "Synthetic failure" }), running: true },
     cameOf("asking", 3, { tasks: [{ id: "T2", title: "Work asking", state: "waiting" }] }), cameOf("broken", 2, { tasks: [{ id: "T3", title: "Work broken", state: "error" }] })]);
   render(<TestWorkspace data={data}><AutomationsCardBody task="T1" /></TestWorkspace>);
@@ -50,8 +52,8 @@ test("the card tells what came of the automations: failures, then what asks for 
   const title = (name: keyof typeof ID) => row(name).querySelector("[data-widget-row-title]")!.textContent;
   const states = (name: keyof typeof ID) => [...row(name).querySelectorAll("[data-result-state]")].map(state => state.textContent);
   expect(names()).toEqual(["again", "broken", "failed"]);
-  fireEvent.click(screen.getByRole("button", { name: "4 more" }));
-  expect(names()).toEqual(["again", "broken", "failed", "asking", "off", "found", "working"]);
+  fireEvent.click(screen.getByRole("button", { name: "5 more" }));
+  expect(names()).toEqual(["again", "broken", "failed", "asking", "off", "found", "back", "working"]);
   // Off is written pale; off after failures still asks for a look, so it is not.
   expect([...document.querySelectorAll("[data-off]")]).toEqual([row("off")]);
   expect(states("failed")).toEqual(["Off after failures"]);
