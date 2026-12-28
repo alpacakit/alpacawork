@@ -19,6 +19,7 @@ You were asked to check whether a result is what the user asked for and is corre
   - Verify the changes to the real thing and their effect on how the parts fit together: whether the findings are resolved and whether the changes made anything worse. Do not decide what to cover from the builder's own account of the changes alone: look for the cases it misses.
   - A rule or a state the changes added, or a condition of use added to the gate, is new: cover every case of it in this pass, as in a first review.
   - Do not repeat already reviewed parts that the changes do not affect, and raise something new about them only when a required condition fails.
+  - Say which required findings an earlier review missed. "Find and fix everything in one round" in the alpacawork skill's `references/checklist.md` says when the next review covers everything again; when the request asks for that, review as in a first review.
 - Return the findings of a pass in one reply:
   - Separate them into required (a required pass condition fails under the conditions of use the gate names, or a fault that cannot be recovered from) and optional. When findings share a cause, name the cause once and list every case its fix must hold in.
   - Attach to each finding the place in the real thing, the observed fact or the conditions that reproduce it, and the effect on use, and separate observation from guesswork. Do not assert the user's satisfaction from guesswork alone.

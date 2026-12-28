@@ -96,6 +96,7 @@ Another round costs more than looking further in this one. This holds whichever 
 
 - **When you check.** The first fault does not end the check.
   - On a first check, go through everything the item or the request covers. On a re-check, go through what the fix changed or could affect, and the other places the earlier faults' causes can reach.
+  - When a re-check limited this way finds a fault that an earlier check missed, say so with the finding. The next check, and only that one, goes through everything the item or the request covers, as a first check does; the request for it asks for that instead of limiting it to the fixes.
   - For each fault, look for the same cause in the other places and situations it can reach.
   - Return all the faults together, grouped by cause with every case named; the `--note` gives the causes in one line. When the whole has to be rebuilt, give the reason instead of the details.
 - **When you fix.** An NG or a finding names examples, not the limits of the fix.
