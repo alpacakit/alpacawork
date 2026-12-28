@@ -19,10 +19,6 @@
   },
   "face": {
     "analysis": "Análisis",
-    "automations": "Automatizaciones",
-    "automationsAttention_one": "{{count}} automatización requiere atención",
-    "automationsAttention_many": "{{count}} automatizaciones requieren atención",
-    "automationsAttention_other": "{{count}} automatizaciones requieren atención",
     "label": "Pantalla",
     "use": "Tareas",
     "changes": "Historial de cambios"

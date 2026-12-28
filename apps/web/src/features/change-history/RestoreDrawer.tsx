@@ -14,7 +14,7 @@ import { ChangeReasonField, changeReasonText } from "@/components/settings/Chang
 import { errorText } from "@/data/client";
 import { useWriteDisabled } from "@/data/queries";
 import { formatLogTime } from "@/domain/time";
-import { automationRunAddress } from "@/domain/viewer-target";
+import { automationAddress } from "@/domain/viewer-target";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { FieldDiffList } from "./FieldDiffList";
@@ -105,7 +105,7 @@ export function RestoreDrawer({
 
   const openAutomation = (entry: HistoryEntry) => {
     onClose();
-    onOpenView(automationRunAddress(entry.target.id));
+    onOpenView(automationAddress(entry.target.id));
   };
 
   const toggleItem = (seq: number) => {

@@ -6,7 +6,8 @@ import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { automationResults, type AutomationView } from "@/features/automations/place";
-import { openAutomation, openAutomations, showAutomationsTab } from "@/features/automations/open";
+import { showCalendarPlace } from "@/features/automations/calendar-place";
+import { openAutomation, showAutomationsTab } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
@@ -33,7 +34,7 @@ export function expandMobileSheetIfNarrow() {
 }
 
 
-export type InboxNavTarget = "inbox" | "analysis" | "automations" | "changes";
+export type InboxNavTarget = "inbox" | "analysis" | "changes";
 export type { InboxSectionKey };
 const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
   itemTab({ kind: "deliverable", deliverableId, ...deliverableViewOf(view) });
@@ -235,13 +236,13 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
 }
 
 /** Opens an automation, one of its runs or the runs that share a row, beside the task, or in the window over a face. */
-export function openInboxAutomationRun(taskId: string, automationId: string, { pane, runs, run }: AutomationView = automationResults) {
+export function openInboxAutomationRun(taskId: string, automationId: string, view: AutomationView = automationResults, options?: OpenItemOptions) {
   const { automations, changes } = useViewStore.getState();
   if (!isNarrow() && (automations !== null || changes !== null)) {
-    openAutomation(automationId, { pane, ...runs !== undefined && { runs }, ...run !== undefined && { run } });
+    openAutomation(automationId, view);
     return;
   }
-  openItem(taskId, itemTab({ kind: "automation", automationId, runs, run }));
+  openItem(taskId, itemTab({ kind: "automation", automationId, ...view }), null, undefined, options);
 }
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
@@ -374,14 +375,15 @@ export function openChangesBeside(place: ChangeHistoryPlace) {
 }
 
 /** Opens an automation beside what is on screen: as a tab of the task read, or else in the reader's window. */
-export function openAutomationBeside(id: string, options?: OpenItemOptions) {
+export function openAutomationBeside(id: string, { view = automationResults, ...options }: OpenItemOptions & { view?: AutomationView } = {}) {
   const task = hostTask();
-  if (task) openItem(task, itemTab({ kind: "automation", automationId: id }), null, undefined, options);
-  else openAutomation(id);
+  if (task) openInboxAutomationRun(task, id, view, options);
+  else openAutomation(id, view);
 }
 
-/** Opens the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face. */
-export function openAutomationCalendar() {
+/** Opens the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face. Left as it was unless `place` says whose and which day. */
+export function openAutomationCalendar(place?: { automation: string; day: string }) {
+  if (place) showCalendarPlace(place);
   const task = hostTask();
   if (task) addInboxTab(task, "app-automation-calendar");
   else showAutomationsTab("calendar");
@@ -394,10 +396,6 @@ export function showInboxHistory() {
 export function pickInboxTarget(target: InboxNavTarget) {
   if (target === "analysis") {
     openAnalysis();
-    return;
-  }
-  if (target === "automations") {
-    openAutomations();
     return;
   }
   if (target === "changes") {

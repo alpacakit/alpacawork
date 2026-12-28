@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pushSubscriptionSchema, pushSubscribeResponseSchema, pushUnsubscribeResponseSchema, type NotificationSubscription, type PushDevice } from "@alpacawork/contract";
 import { taskAtAddress } from "@/domain/tasks";
 import { openSettings, settingsAt, useDialogStore } from "@/state/dialog-store";
-import { openAutomation } from "@/features/automations/open";
+import { openAutomationBeside } from "@/features/inbox/state";
 import { readOpenAutomation } from "@/features/automations/place";
 import { useViewStore } from "@/state/view-store";
 import { api, taskIndex } from "./queries";
@@ -48,7 +48,8 @@ export function useOpenFromNotification() {
     const open = (taskAddress: unknown, settings: unknown, search: unknown) => {
       const url = new URLSearchParams(typeof search === "string" ? search : ""), automation = readOpenAutomation(url);
       if (automation) {
-        openAutomation(automation.id, automation);
+        const { id, ...view } = automation;
+        openAutomationBeside(id, { view });
         return;
       }
       openSettingsPage(settings);

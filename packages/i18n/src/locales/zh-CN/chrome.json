@@ -17,8 +17,6 @@
   },
   "face": {
     "analysis": "分析",
-    "automations": "自动化",
-    "automationsAttention_other": "{{count}} 个自动化需要处理",
     "label": "画面",
     "use": "任务",
     "changes": "变更历史"

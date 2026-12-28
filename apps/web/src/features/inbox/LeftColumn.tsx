@@ -5,8 +5,6 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
 import { Bar } from "@/components/ui/skeleton";
 import { analysisViewSurface } from "@/features/analysis/lazy";
-import { useAutomationsAttention } from "@/features/automations/home-data";
-import { automationsFaceSurface } from "@/features/automations/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { HEADER_CONTROL_SIZE, type HeaderLayout, type HeaderPopupHandle } from "@/features/chrome/header-layout";
 import { moveMenuFocus } from "@/components/ui/menu-move";
@@ -24,7 +22,7 @@ import { faceOf, useViewStore } from "@/state/view-store";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
-import { CountBadge, InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
+import { InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
 import { ListHeader, type HeaderTrailingControls } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
@@ -95,47 +93,32 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
 interface SecondaryViewItem {
   id: Exclude<InboxNavTarget, "inbox">;
   icon: IconName;
-  name: string;
   label: string;
   pressed: boolean;
-  badge?: number;
-  surface: typeof analysisViewSurface | typeof automationsFaceSurface | typeof changeHistoryFaceSurface;
+  surface: typeof analysisViewSurface | typeof changeHistoryFaceSurface;
 }
 
-function useSecondaryViewItems(): { items: SecondaryViewItem[]; attention: number; anyActive: boolean } {
+function useSecondaryViewItems(): { items: SecondaryViewItem[]; anyActive: boolean } {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
   const settingsOpen = useSettingsFaceKind() !== null;
-  const attention = useAutomationsAttention().length;
-  const automationsName = t("inbox.view.automations");
   const items: SecondaryViewItem[] = [
     {
       id: "analysis",
       icon: "activity",
-      name: t("inbox.view.analysis"),
       label: t("inbox.view.analysis"),
       pressed: face === "analysis" && !settingsOpen,
       surface: analysisViewSurface,
     },
     {
-      id: "automations",
-      icon: "automation",
-      name: automationsName,
-      label: attention ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : automationsName,
-      pressed: face === "automations" && !settingsOpen,
-      badge: attention,
-      surface: automationsFaceSurface,
-    },
-    {
       id: "changes",
       icon: "changeHistory",
-      name: t("inbox.view.changes"),
       label: t("inbox.view.changes"),
       pressed: face === "changes" && !settingsOpen,
       surface: changeHistoryFaceSurface,
     },
   ];
-  return { items, attention, anyActive: items.some((item) => item.pressed) };
+  return { items, anyActive: items.some((item) => item.pressed) };
 }
 
 const ListViewButtons = memo(function ListViewButtons({ showSecondary, showInbox }: {
@@ -154,7 +137,6 @@ const ListViewButtons = memo(function ListViewButtons({ showSecondary, showInbox
           icon={item.icon}
           label={item.label}
           pressed={item.pressed}
-          badge={item.badge ? <CountBadge count={item.badge} automationsAttention={item.id === "automations"} /> : undefined}
         />
       ))}
       {showInbox && <InboxWaitingButton />}
@@ -162,7 +144,7 @@ const ListViewButtons = memo(function ListViewButtons({ showSecondary, showInbox
   );
 });
 
-const OVERFLOW_VIEW_SURFACES = [analysisViewSurface, automationsFaceSurface, changeHistoryFaceSurface] as const;
+const OVERFLOW_VIEW_SURFACES = [analysisViewSurface, changeHistoryFaceSurface] as const;
 
 /**
  * Progressive desktop overflow menu (`⋯`): hosts only the actions folded off the single-row header by `resolveHeaderLayout`,
@@ -177,7 +159,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popupSurfaceRef = useRef<HTMLElement>(null);
   const { back, forward } = useHistoryReach();
-  const { items, attention, anyActive } = useSecondaryViewItems();
+  const { items, anyActive } = useSecondaryViewItems();
 
   const showHistory = !layout.showHistoryInline && (back || forward);
   const showViews = !layout.showSecondaryViewsInline;
@@ -209,9 +191,6 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
 
   const close = () => setOpen(false);
   const moreLabel = t("ui:inbox.moreActions");
-  const triggerLabel = showViews && attention > 0
-    ? `${moreLabel} · ${t("chrome:face.automationsAttention", { count: attention })}`
-    : moreLabel;
   const triggerActive = showViews && anyActive;
 
   return (
@@ -226,14 +205,13 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
         data-active={triggerActive || undefined}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        aria-label={triggerLabel}
+        aria-label={moreLabel}
         onClick={() => setOpen((was) => !was)}
         // Tinted while the view in sight is one of the menu's; held on the hover ground while only the menu is open.
         className={cn("relative data-active:bg-tint data-active:text-ink data-active:hover:bg-tint data-active:active:bg-tint not-data-active:aria-expanded:bg-hover not-data-active:aria-expanded:text-ink", HEADER_CONTROL_SIZE)}
-        {...inboxTip(triggerLabel)}
+        {...inboxTip(moreLabel)}
       >
         <Icon name="more" className="size-4" />
-        {showViews && <CountBadge count={attention} automationsAttention />}
       </Button>
       {isOpen && (
         <Popup
@@ -295,7 +273,6 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                     type="button"
                     role="menuitemradio"
                     aria-checked={item.pressed}
-                    aria-label={item.label}
                     data-header-overflow-face={item.id}
                     data-header-overflow-action={item.id}
                     {...preloadOnIntent(item.surface)}
@@ -306,16 +283,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                     className={menuRow(item.pressed)}
                   >
                     <Icon name={item.icon} className={cn("size-4", item.pressed ? "text-ink" : "text-muted")} />
-                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                    {item.badge !== undefined && item.badge > 0 && (
-                      <span
-                        data-automations-attention
-                        aria-hidden="true"
-                        className="flex h-4 min-w-4 flex-none items-center justify-center rounded-full bg-turn px-1 text-micro font-semibold text-white tabular-nums"
-                      >
-                        {item.badge}
-                      </span>
-                    )}
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.pressed && <Icon name="check" className="size-3.5 text-ink" />}
                   </button>
                 ))}

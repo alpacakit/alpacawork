@@ -1,5 +1,6 @@
 import { OpenedPlace } from "@/components/ui/opened-place";
 import type { OpenAutomation } from "@/features/automations/place";
+import { automationViewOf } from "@/domain/viewer-target";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
@@ -21,9 +22,9 @@ export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
 }
 
 function AutomationPreview({ automation, close }: { automation: OpenAutomation; close: () => void }) {
-  const { id, pane, runs, run } = automation;
-  return <LazyAutomationWindow id={id} mode="embedded" inTab onDeleted={close}
-    preview={{ view: { pane, runs, run }, show: next => navigate(() => {
+  const { id } = automation;
+  return <LazyAutomationWindow id={id} mode="embedded" onDeleted={close}
+    tab={{ headed: true, view: automationViewOf(automation), show: next => navigate(() => {
       const state = useViewStore.getState();
       if (state.automation?.id === id) state.setAutomationView(next);
       else state.openAutomation(id, next);

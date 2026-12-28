@@ -231,7 +231,6 @@ test("unread waiting notifications follow the current tree, other projects, both
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
   // All projects: unread waits show a dot on the inbox button and the exact count in its label; the menu shows both waiting and unread counts.
   expect(inboxDot()).not.toBeNull();
-  expect(document.querySelector('[data-face="inbox"] [data-inbox-view-count]')).toBeNull();
   expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(2)}`);
   expect(document.querySelector('[data-face="inbox"]')?.getAttribute("data-inbox-tip")).toBe(inboxLabel());
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);

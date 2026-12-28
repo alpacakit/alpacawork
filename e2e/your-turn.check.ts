@@ -66,7 +66,6 @@ test('inbox badge stays on the header button across scroll and views, and pressi
   const scroller = page.locator('[data-inbox-list-scroll]').first();
   await expect(page.locator('[data-inbox-section="review"] [data-row]').first()).toBeVisible();
   await expect(dot).toBeVisible();
-  await expect(inboxButton.locator('[data-inbox-view-count]')).toHaveCount(0);
   await expect(inboxButton).toHaveAttribute('aria-label', /19 unread to review/);
 
   await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
