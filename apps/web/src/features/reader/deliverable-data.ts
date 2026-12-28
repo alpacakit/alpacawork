@@ -317,7 +317,7 @@ export function useDeliverableReviews(
   const checks = useDeliverableRead(deliverableChecks, deliverableChecksParams(id), enabled && !!task, { task });
   const review = useMemo(() => versionEvidence(checks.data, id, version), [checks.data, id, version]);
   const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined, "final"), [checks.data, id, base]);
-  return { review, previous };
+  return { review, previous, ready: checks.data !== undefined };
 }
 
 type DeliverableOverviewData = z.infer<typeof deliverableOverview>;
