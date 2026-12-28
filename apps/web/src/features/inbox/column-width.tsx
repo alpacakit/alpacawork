@@ -1,15 +1,15 @@
 import { memo, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
-import { useWidthBucket } from "@/lib/element-width";
+import { contentWidth, useWidthBucket } from "@/lib/element-width";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { columnMeasures, fitColumns, sameFit, type ColumnsWanted } from "./column-fit";
+import { columnMeasures, fitColumns, readableRight, sameFit, splitsReadably, type ColumnsWanted } from "./column-fit";
 import { overviewPin, pixels } from "./preferences";
 
 /**
  * The inbox's column widths. The list (left), the desk's right column and the pinned Overview each have one width, the
- * person's once they move a border, else the default in workbench.css; the middle takes the rest. How many of them stand
+ * person's once they move a border, else the default in column-fit.ts; the middle takes the rest. How many of them stand
  * side by side is `fitColumns`'s.
  *
  * The width lives in a non-inheriting CSS variable on <main>, which the grid reads and clamps from its own inline size
@@ -57,6 +57,26 @@ export function useColumns(main: RefObject<HTMLElement | null>, wanted: Omit<Col
     return vars as CSSProperties;
   }, [left, right, overview]);
   return { ...fit, style };
+}
+
+/** The desk as the window stands now, with an Overview beside it or without. */
+function deskNow(overview: boolean): Parameters<typeof splitsReadably> {
+  const main = document.getElementById("main");
+  // A page opened at a link places its tab before the columns are drawn.
+  const room = (main && contentWidth(main)) || innerWidth;
+  return [room, { overview, pinned: overviewPin.get() }, { view: innerWidth, list: WIDTH.left.get(), overview: WIDTH.overview.get() }];
+}
+
+/** Whether something opened now has room for a new column. */
+export const roomForNewColumn = (overview: boolean) => splitsReadably(...deskNow(overview));
+
+/** As a second column appears for something opened, the border the person moved before leaves both columns readable. */
+export function startNewColumn(desk: string, overview: boolean) {
+  const preference = widthFor("right", desk);
+  const width = preference.get();
+  if (width === null) return;
+  const readable = readableRight(width, ...deskNow(overview));
+  if (readable !== width) preference.set(readable);
 }
 
 /** The column a border resizes. */

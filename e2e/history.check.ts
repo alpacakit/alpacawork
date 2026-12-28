@@ -60,7 +60,7 @@ const checklistTest = readOnlyTest(root => {
 });
 
 checklistTest('the checklist opens from task details and returns to History where it was when closed', async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 900 });
   await pinOverview(page);
   await open(page, runtime, '?task=T111&agent=1');
   const history = page.locator('[data-inbox-center-pane] [data-inbox-center] [data-reader-content]');
@@ -290,7 +290,7 @@ const checklistPlaceTest = readOnlyTest(root => {
 });
 
 checklistPlaceTest('the desktop checklist switches past verdicts, survives navigation, and opens the project catalog', async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 900 });
   await pinOverview(page);
   await open(page, runtime, '?task=T111&agent=1');
   const report = page.locator('[data-report-key="log:T111:checklist-viewer-file"]');
@@ -336,7 +336,7 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(page.locator('[data-check-stage="T111/C1"]')).toBeVisible();
 
   // The check catalog is opened from Overview in a window beside another face.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 900 });
   await open(page, runtime, '?face=analysis&task=T111&agent=1');
   const sideWindow = page.locator('aside[data-reader-mode="embedded"]');
   const center = page.locator('[data-desk-slot="center.top"]');

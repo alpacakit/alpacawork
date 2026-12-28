@@ -22,6 +22,8 @@ vi.mock("../src/lib/later", async (original) => ({ ...await original<typeof impo
   whenIdle: (work: () => void) => queueMicrotask(work) }));
 
 if (typeof window !== "undefined") {
+  // Wide enough for a desk of two columns (features/inbox/column-fit.ts); a test of a narrower window stubs its own.
+  window.innerWidth = 1920;
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null,
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
   })) as typeof window.matchMedia;

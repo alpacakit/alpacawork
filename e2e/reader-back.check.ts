@@ -14,7 +14,7 @@ const opening = (page: Page) => page.locator('[data-deliverable-stage]:visible')
 const length = (page: Page) => page.evaluate(() => history.length);
 
 test("folding a History record leaves a hidden deliverable closed", async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 900 });
   const title = "Review the synthetic records";
   patchTask(runtime.root, "T111", { logs: [{
     id: "L-history-sidebar", at: "2026-10-01T12:00:00.000Z", kind: "reported",
@@ -74,7 +74,7 @@ async function sameStep(page: Page, before: Awaited<ReturnType<typeof screen>>) 
 }
 
 for (const phone of [false, true]) test.describe(phone ? "phone history" : "desktop history", () => {
-  test.use({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+  test.use({ viewport: phone ? { width: 390, height: 844 } : { width: 1920, height: 900 },
     isMobile: phone, hasTouch: phone, reducedMotion: "reduce" });
 
   test("the fixed controls traverse the same list, task and deliverable entries as the browser", async ({ page, runtime }) => {
@@ -206,7 +206,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
 });
 
 test.describe("automation and change history tabs", () => {
-  test.use({ viewport: { width: 1440, height: 680 }, reducedMotion: "reduce" });
+  test.use({ viewport: { width: 1920, height: 680 }, reducedMotion: "reduce" });
 
   test("reuse the automation preview and keep linked changes beside the timeline", async ({ page, runtime }) => {
     // A list wide enough for the header to keep its screens beside the back button.
