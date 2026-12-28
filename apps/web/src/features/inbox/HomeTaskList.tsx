@@ -1,9 +1,6 @@
 import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
-import { NewDot } from "@/components/ui/new-mark";
-import { Icon } from "@/components/ui/icon";
-import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useTaskIndex, useWorkspaceInfo } from "@/data/queries";
@@ -38,6 +35,7 @@ import { type TaskList, useNarrow, useViewStore } from "@/state/view-store";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { openAutomationBeside } from "./state";
 import { HeadingArrival, useChatArrivals } from "./ChatArrival";
+import { ListModeBar } from "./ListModeBar";
 import { TaskGroupRow } from "./TaskGroupRow";
 import { TaskRow } from "./TaskRow";
 
@@ -76,10 +74,9 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   overlaid?: boolean;
   widthTier: ListWidthTier;
 }) {
-  const { t } = useTranslation("ui");
   const waitingCount = useWaitingCount();
   const setListMode = useViewStore((state) => state.setList);
-  const { unread: unreadResults, ...automations } = useAutomationColumn();
+  const { unread: unreadResults, order, ...automations } = useAutomationColumn();
 
   const stacked = widthTier === "stacked";
 
@@ -143,24 +140,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             onToggle={() => toggleSection("doing")}
             onToggleRest={() => toggleSection("doing/rest")}
           />
-          <div data-inbox-mode-bar className="mb-3 flex flex-none items-center">
-            <Seg
-              place
-              iconBand={{
-                inbox: <Icon name="empty" />,
-                automations: <Icon name="automation" />,
-                other: <Icon name="list" />,
-              }}
-              label={t("inbox.view.inbox")}
-              value={mode}
-              onChange={setListMode}
-              items={[
-                ["inbox", t("inbox.reviewHeading"), waitingCount],
-                ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" title={t("automations:results.unreadMark")} aria-label={t("automations:results.unreadMark")} /> : undefined],
-                ["other", t("inbox.otherHeading")],
-              ]}
-            />
-          </div>
+          <ListModeBar mode={mode} onChange={setListMode} waiting={waitingCount} unread={unreadResults}
+            order={order} sortable={automations.groups?.length !== 0} />
           <div
             key={mode}
             data-inbox-view={mode}

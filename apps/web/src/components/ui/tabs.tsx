@@ -51,10 +51,11 @@ export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nu
  * A tab's name, as wide as its bold self whether it is shown or not, so marking one never moves the tabs beside it:
  * the bold self is drawn unseen in the same place, as generated content with no words of its own for a screen reader
  * or a copy. A text's line box is centred by its font's ascent and descent, which differ by device: trimmed to the
- * capitals and the baseline, it is what the eye reads as the text, on any font. `cut`: a name longer than its tab ends in "…".
+ * capitals and the baseline, it is what the eye reads as the text, on any font; Han characters and kana add their own
+ * room over the capitals. `cut`: a name longer than its tab ends in "…".
  */
 export const TabLabel = React.memo(function TabLabel({ children, cut }: { children: string; cut?: boolean }) {
-  return <span data-text={children} className={cn("inline-grid after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1]",
+  return <span data-text={children} className={cn("inline-grid han-room after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1]",
     cut ? "min-w-0 grid-cols-[minmax(0,auto)] after:cap-truncate" : "after:cap-box")}>
     <span className={cn("[grid-area:1/1]", cut ? "cap-truncate" : "cap-box")}>{children}</span>
   </span>;
@@ -228,7 +229,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * Segmented switches share the tabs' look. A finger reaches 8px above and below a row of 28px choices; where the
  * choices wrap on a phone, the gap between lines is the room each one's reach has.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track, iconBand }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track, iconBand, hug }: {
   label: string; items: readonly (readonly [K, string] | readonly [K, string, React.ReactNode])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
@@ -238,15 +239,17 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   place?: boolean;
   /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. */
   track?: boolean;
-  /** A single row of destinations with icons. Keep the marker on one line even with long translations. */
+  /** A single row of destinations with icons, in a `@container/band`. Keep the marker on one line even with long translations. */
   iconBand?: Record<K, React.ReactNode>;
+  /** The icon band is as wide as its words. Otherwise it fills its row, in equal parts as far as every name stands whole. */
+  hug?: boolean;
 }) {
   const singleLine = track || !!iconBand;
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
     track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
-    iconBand && "@container/band frame-box-0.5 w-full flex-nowrap border border-line bg-well [&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press", className)}>
+    iconBand && "frame-box-0.5 flex-nowrap border border-line bg-well [&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press", iconBand && !hug && "w-full", className)}>
     {!track && <TabMarker place={place} current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)} title={singleLine ? name : undefined}
@@ -257,9 +260,12 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
           : "min-h-7 narrow:min-h-9",
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
         iconBand && [
-          "flex-auto justify-center rounded-inner px-1.5 narrow:min-h-8 pointer-coarse:min-h-8",
-          "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-0",
-          "@max-[18.5rem]/band:gap-0.5",
+          "justify-center rounded-inner narrow:min-h-8 pointer-coarse:min-h-8",
+          hug ? "flex-none px-2.5" : [
+            "flex-auto px-1.5 @min-[21.25rem]/band:min-w-max @min-[21.25rem]/band:basis-0",
+            "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-0",
+            "@max-[18.5rem]/band:gap-0.5",
+          ],
         ])}>
       {iconBand?.[key]}
       <TabLabel cut={singleLine}>{name}</TabLabel>
