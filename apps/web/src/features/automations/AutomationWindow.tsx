@@ -311,7 +311,7 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       </span>}
       <AutomationToggle automation={automation} variant="detail" brief={draft || given > 3} onNeedSetup={onRead} />
       {draft
-        ? <AutomationMark automation={automation} awaitingSaid={banded} />
+        ? <AutomationMark automation={automation} />
         : <>
           <ResultChoice automation={automation} brief={given > 2} />
           {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
@@ -595,9 +595,8 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const ai = aiPills(t, facts);
   const limits = limitItems(t, facts);
   const next = useUpcoming(automation, automation.enabled);
-  const asksAi = (items: string[]) => items.map(text => <p key={text} data-automation-ai className="m-0 mt-1 flex gap-x-2"><span className="flex-none text-muted">{t("about.ai")}</span><span className="min-w-0">{text}</span></p>);
 
-  const stages: { key: string; title: string; content: ReactNode; below?: ReactNode }[] = [
+  const stages: { key: string; title: string; content: ReactNode; ai?: string[]; below?: ReactNode }[] = [
     { key: "start", title: t("about.when"),
       content: <>
         <p className="m-0 font-medium">{whenText(t, facts.when, facts.limits.timezone)}</p>
@@ -611,11 +610,9 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
       </>,
       // Its commands need the whole width.
       below: isSignal && <DisclosureBody open={senders} release><div className="pt-2"><Sender automation={automation} /></div></DisclosureBody> },
-    ...(docs.condition || ai.condition.length > 0 ? [{ key: "condition", title: t("about.condition"), content: <>
-      {docs.condition && <ProgramText doc={docs.condition} />}
-      {asksAi(ai.condition)}
-    </> }] : []),
-    { key: "run", title: t("about.run"), content: <><ProgramText doc={docs.run} />{asksAi(ai.run)}</> },
+    ...(docs.condition || ai.condition.length > 0 ? [{ key: "condition", title: t("about.condition"),
+      content: docs.condition && <ProgramText doc={docs.condition} />, ai: ai.condition }] : []),
+    { key: "run", title: t("about.run"), content: <ProgramText doc={docs.run} />, ai: ai.run },
     ...(ai.other.length > 0 ? [{ key: "ai", title: t("about.ai"), content: ai.other.map(text => <p key={text} className="m-0">{text}</p>) }] : []),
     ...(automation.live && outsideEffects(version).length > 0 ? [{ key: "direct", title: t("band.direct"), content: <DirectEffects version={version} /> }] : []),
     ...(!destinationsAbove && facts.outside.length ? [{ key: "destinations", title: t("about.destinations"),
@@ -629,9 +626,10 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
     {/* One column of names for what it does and its limits, so every value starts at one line. */}
     <dl className="m-0 grid grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)] gap-x-4 text-sm">
       <div data-automation-flow className="col-span-2 grid grid-cols-subgrid">
-        {stages.map(({ key, title, content, below }, index) => <div key={key} data-automation-stage={key}
-          className={cn("col-span-2 grid grid-cols-subgrid items-baseline py-3", index === 0 ? "pt-0" : "border-t border-line")}>
+        {stages.map(({ key, title, content, ai, below }, index) => <div key={key} data-automation-stage={key}
+          className={cn("col-span-2 grid grid-cols-subgrid items-baseline py-3", !!ai?.length && "gap-y-2", index === 0 ? "pt-0" : "border-t border-line")}>
           <Fact name={title}>{content}</Fact>
+          {!!ai?.length && <Fact name={t("about.ai")}>{ai.map(text => <p key={text} className="m-0">{text}</p>)}</Fact>}
           {below && <dd className="col-span-2 m-0 min-w-0">{below}</dd>}
         </div>)}
       </div>
@@ -711,17 +709,11 @@ function DirectEffects({ version }: { version: Version }) {
   </>;
 }
 
-/** What a function does: its first sentence, and the rest of its author's words a press away. */
+/** What a function does, in its author's words: the first sentence says it, the rest is read under it. */
 function ProgramText({ doc }: { doc: Doc }) {
-  const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(false);
-  return <div className="text-sm">
-    <div dir="auto" className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={followTask} /></div>
-    {doc.body && <>
-      <DisclosureBody open={open}><div dir="auto" className="pt-1 text-muted"><MarkdownBody variant="note" text={doc.body} task={null} onFollow={followTask} /></div></DisclosureBody>
-      <Button variant="ref" size="note" data-automation-more aria-expanded={open} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
-        onClick={() => setOpen(!open)}>{t(open ? "ui:inbox.widgets.collapse" : "about.readOn")}<InlineDisclosureMark open={open} /></Button>
-    </>}
+  return <div dir="auto" className="flex flex-col gap-y-2 text-sm">
+    <div className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={followTask} /></div>
+    {doc.body && <MarkdownBody variant="note" text={doc.body} task={null} onFollow={followTask} />}
   </div>;
 }
 

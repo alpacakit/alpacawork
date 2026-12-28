@@ -3,21 +3,22 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { baseName, folderOf, type TaskFile } from "@/domain/task-files";
-import { formatLogTime } from "@/domain/time";
+import { formatNoticeTime } from "@/domain/time";
 import { closeView } from "@/state/history-step";
 import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
+import { iconForFile } from "../../inbox/side-preview";
 import { openReaderFile } from "../../inbox/state";
 import { SummaryCounts, useDiffNaming } from "../diff/DiffPages";
 import { DiffTitle } from "../diff/commits";
 
-/** The documents of a folder of `owner` (a Task or a project), a row each, named by their paths `under` the folder shown. */
+/** The documents of a folder of `owner` (a Task or a project), a row each as a deliverable's: the mark of its kind, its path `under` the folder shown, and when it was written. */
 export function DocumentList({ owner, files, under }: { owner: string; files: readonly TaskFile[]; under: string }) {
   const { t } = useTranslation("reader");
   const [shown, setShown] = useState(100);
   const relative = (name: string) => name.startsWith(under) ? name.slice(under.length) : name;
   return <>
-    <ul className="m-0 flex list-none flex-col border-t border-line p-0">
-      {files.slice(0, shown).map(file => <li key={file.name} className="border-b border-line">
+    <ul className="m-0 flex list-none flex-col p-0">
+      {files.slice(0, shown).map(file => <li key={file.name}>
         <DocumentRow taskId={owner} file={file} name={<><span className="text-muted">{folderOf(relative(file.name))}</span>{baseName(file.name)}</>} />
       </li>)}
     </ul>
@@ -44,11 +45,11 @@ function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; n
   const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "file" && ref.path === file.name ? true : undefined);
   const toggle = () => shown ? close() : openReaderFile(taskId, file.name, { sourcePane: "files" });
   return <button type="button" aria-current={shown || undefined} data-file-row={file.name}
-    className="row-press flex min-h-11 min-w-0 touch-manipulation items-center gap-2 py-1 text-left text-base [--row-inset:--spacing(1)] active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]"
+    className="row-press flex min-h-9 min-w-0 pointer-coarse:min-h-11 touch-manipulation items-center gap-2 py-1 text-left text-base [--row-inset:--spacing(1)] active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]"
     onClick={toggle}>
-    <Icon name="file" className="size-4 text-muted" />
+    <Icon name={iconForFile(file.name)} className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
-    <span className="text-sm text-muted"><FileMeta file={file} /></span>
+    <span className="flex-none text-xs text-muted tabular-nums"><FileMeta file={file} /></span>
   </button>;
 }
 
@@ -67,5 +68,5 @@ export function FileMeta({ file }: { file: TaskFile }) {
 /** A time a file was written, as the rows show it. */
 export function WrittenAt({ at }: { at: string }) {
   const { i18n } = useTranslation("reader");
-  return <time dateTime={at}>{formatLogTime(at, i18n.language)}</time>;
+  return <time dateTime={at}>{formatNoticeTime(at, i18n.language)}</time>;
 }

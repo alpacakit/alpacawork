@@ -11,6 +11,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TONE, taskLook, useTaskLook } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector } from "@/data/workspace-store";
+import { offRow } from "@/domain/automations";
 import { tokenText } from "@/domain/tokens";
 import { useReadAutomation } from "@/features/inbox/automation-tab";
 import { openAutomationBeside, openAutomationCalendar } from "@/features/inbox/state";
@@ -132,7 +133,7 @@ function AutomationColumnRow({ item }: { item: ColumnRow }) {
     : automation.enabled && stats && stats.calls > 0 && stats.durationMs > 0 && !takesCalls(item)
     ? [t("list.usually", { time: statsDurationText(stats.durationMs / stats.calls, t, treeT) }),
       stats.tokens > 0 && t("stats.tokenCount", { tokens: tokenText(Math.round(stats.tokens / stats.calls)) })].filter(Boolean).join(t("join")) : null;
-  return <li data-row={automation.id} data-motion-key={automation.id} data-picked={selected || undefined} className="relative isolate px-pane py-2">
+  return <li data-row={automation.id} data-motion-key={automation.id} data-picked={selected || undefined} {...offRow(automation, selected)} className="relative isolate px-pane py-2">
     <div className="flex min-w-0 items-baseline gap-3">
       <button type="button" data-inbox-line-open aria-current={selected || undefined} aria-describedby={`${metaId} ${timeId}`}
         {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomationBeside(automation.id)}

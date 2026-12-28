@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TONE } from "@/components/ui/tone";
+import { offRow } from "@/domain/automations";
 import { formatNoticeTime } from "@/domain/time";
 import { CardGuide } from "@/features/inbox/CardGuide";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
@@ -38,7 +39,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: readonly AutomationBeside[]) => <ul className="m-0 list-none p-0">{shown.map(({ automation, result, working }) => {
     const row: RowProps = { automation, active: open === automation.id, onOpen: () => openInboxAutomationRun(task, automation.id) };
-    return <li key={automation.id} data-automation-row={automation.id} data-motion-key={automation.id} data-motion-row="" className="flex">
+    return <li key={automation.id} data-automation-row={automation.id} data-motion-key={automation.id} data-motion-row="" {...offRow(automation, row.active)} className="flex">
       {isFailing(automation) ? <FailingRow {...row} result={result} working={working} /> : result ? <ResultRow {...row} result={result} /> : <UnrunRow {...row} />}
     </li>;
   })}</ul>;

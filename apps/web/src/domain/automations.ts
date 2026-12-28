@@ -130,6 +130,9 @@ type Grouped = Pick<Automation, "enabled" | "attention">;
 export const groupOf = (automation: Grouped): AutomationGroup =>
   automation.attention.length ? "attention" : automation.enabled ? "on" : "rest";
 
+/** What a list's row that is off, and asks for nothing, is written with (`[data-off]`, tokens.css); the row that is open keeps its ink. */
+export const offRow = (automation: Grouped, open: boolean) => ({ "data-off": !open && groupOf(automation) === "rest" || undefined });
+
 /** Whether what happens on tasks starts it, not a schedule or a signal. */
 export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event }) => event !== "schedule" && event !== "signal");
 
@@ -139,14 +142,12 @@ export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "
 
 /**
  * The marks beside an automation's name, when it is not simply on: off, or a draft (one the person made and never turned
- * on; a standard one is just off), and a new version waiting to be turned on.
+ * on; a standard one is just off), or a new version waiting to replace the running one.
  */
 export type NameMark = "draft" | "off" | "awaiting";
 export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "builtin" | "disabledReason">>): NameMark[] {
-  const marks: NameMark[] = [];
-  if (!automation.enabled) marks.push(automation.everEnabled || automation.disabledReason || automation.builtin ? "off" : "draft");
-  if (automation.awaitingEnable) marks.push("awaiting");
-  return marks;
+  if (automation.enabled) return automation.awaitingEnable ? ["awaiting"] : [];
+  return automation.everEnabled || automation.disabledReason || automation.builtin ? ["off"] : ["draft"];
 }
 
 /** Which day a time falls on, from `now`, in the screen's own time zone: today, tomorrow, or another date. */
