@@ -171,7 +171,8 @@ export function useDirectWriteRecovery() {
       // Only the write owner settles the operation; hiding its notification does not unlock submission.
       notify.error(i18n.t('forms:writeFailure.checkWhich', { subject }), {
         id, ongoing: true,
-        detail: failure?.displayMessage ?? i18n.t('forms:writeFailure.operationUnconfirmed'),
+        detail: failure?.displayMessage ?? (recovery.response === 'personal'
+          ? <span className="inline-block text-balance">{i18n.t('panels:settings.personal.checkHint')}</span> : i18n.t('forms:writeFailure.operationUnconfirmed')),
         action: !failure ? { label: i18n.t('reader:recovery.check'), run: () => {
           checking.add(id);
           notify.pending(i18n.t('forms:draft.checking'), { id, ongoing: true });

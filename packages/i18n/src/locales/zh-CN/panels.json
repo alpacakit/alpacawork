@@ -606,10 +606,10 @@
       "guideShow": "打开",
       "howItWorks": "菜单中显示使用方法",
       "howItWorksHelp": "在点击项目名称打开的菜单中显示“使用方法”。仅对此浏览器生效。",
+      "checkHint": "确认时，如果更改尚未保存，系统会自动保存。",
       "issue": {
         "conflict": "已在别处更改。请查看最新的值。",
-        "error": "无法保存。请重试。",
-        "unconfirmed": "无法确认是否已保存。请重新加载页面。"
+        "error": "无法保存。请重试。"
       },
       "language": "显示语言",
       "loadError": "无法加载设置。",
@@ -647,7 +647,6 @@
       "quietSeparator": "–",
       "quietTo": "结束时间",
       "reloadFailed": "无法重新加载设置。",
-      "retry": "重新加载",
       "saving": "正在保存…",
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",

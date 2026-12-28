@@ -37,13 +37,13 @@ export function DisplayStep({ onNext }: { onNext: () => void }) {
 function usePersonalChoice(key: string) {
   const settings = usePersonalSettings();
   const denied = useWriteDisabled(resources.personalSettings(settings.root ?? "").queryKey);
-  useWriteIntent(intentKey(settings.root ?? "", `personal-setting:${key}`, null));
+  const intent = useWriteIntent(intentKey(settings.root ?? "", `personal-setting:${key}`, null));
   const value = visibleSettingValue(key, settings);
   /** `show` puts what is shown in step with the setting when the choice did not stay (the language, applied before it saves). */
   const choose = async (next: string, show?: (value: unknown) => void) => {
     if (!await settings.save(key, next)) show?.(usePersonalSettings.getState().values[key]);
   };
-  return { value, locked: denied || settings.status !== "ready", choose };
+  return { value, locked: denied || settings.status !== "ready" || intent.status === "unconfirmed", choose };
 }
 
 /**

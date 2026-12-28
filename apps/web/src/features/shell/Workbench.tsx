@@ -1,7 +1,6 @@
 import { PhoneWorkbench } from "./PhoneWorkbench";
 import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
-import { useDirectWriteRecovery } from "@/features/reader/recovery";
 import { TelemetryReaskDialog } from "@/features/telemetry/ReaskDialog";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { memo, useRef, useEffect, type ReactNode, type RefCallback } from "react";
@@ -117,7 +116,6 @@ const MemoWorkspaceEffects = memo(function WorkspaceEffects() {
     }, { priority: 'background' });
     return () => { current = false; };
   }, [client, root]);
-  useDirectWriteRecovery();
   useProjectShortcuts();
   // A URL or a notice may name a task of any project by its ID; opening one outside the project in view widens the list
   // to every project (state/bootstrap.ts).

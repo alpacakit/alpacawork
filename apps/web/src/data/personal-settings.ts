@@ -13,7 +13,7 @@ import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRe
 import { canSendWrites, feedOutOfReach, useConnection } from './connection';
 import { notify, recordFailure } from '@/lib/notify';
 import { useReloadHolds } from '@/features/update/reload-holds';
-import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, resetWriteIntent, submitWriteIntent, useCheckedHere, useWriteIntentStore } from './write-intent';
+import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, resetWriteIntent, submitWriteIntent, useWriteIntentStore } from './write-intent';
 
 const api = createApi();
 async function readSettings(root: string, force = false) {
@@ -129,13 +129,8 @@ const controls = createStore<PersonControl>((set) => {
     const latestChoice = () => controls.getState().choices[key];
     // Made over a choice not saved yet, it was made against what that one was.
     choose({ value, from: waiting ? waiting.from : get().values[key], mark });
-    const unsaved = (issue: 'conflict' | 'error' | 'unconfirmed') => {
+    const unsaved = (issue: 'conflict' | 'error') => {
       if (latestChoice()?.mark !== mark) return false;
-      const writeKey = intentKey(get().root ?? '', noticeId, null);
-      // A mounted row explains a conflict or offers Reload. A choice refused before
-      // sending has no such entry and still needs its own notice.
-      if (issue !== 'error' && useCheckedHere.getState()[writeKey]
-        && useWriteIntentStore.getState().entries[writeKey]?.status === issue) return false;
       const label = definitions.find(item => item.key === key)?.labelKey;
       notify.error(i18n.t(`panels:settings.personal.issue.${issue}`),
         { id: noticeId, detail: label && i18n.t(label, { ns: 'panels' }) });
@@ -156,7 +151,8 @@ const controls = createStore<PersonControl>((set) => {
       const root = initial.root;
       const source = readIndex(queryClient);
       const writeKey = intentKey(root, noticeId, null);
-      if (isLiveWrite(useWriteIntentStore.getState().entries[writeKey]?.status)) return unsaved('unconfirmed');
+      const status = useWriteIntentStore.getState().entries[writeKey]?.status;
+      if (isLiveWrite(status)) return status === 'unconfirmed' ? false : unsaved('error');
       const previous = initial.values[key];
       if (previous === value) return true;
       // Changed elsewhere since it was chosen: what was saved there is not replaced unseen.
@@ -231,7 +227,7 @@ const controls = createStore<PersonControl>((set) => {
             conflictWriteIntent(writeKey);
             return unsaved('conflict');
           }
-        } catch { /* Keep the last confirmed value and require an explicit reload. */ }
+        } catch { /* The recovery notice still offers to check the original write. */ }
         return false;
       }
       return false;

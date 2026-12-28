@@ -612,10 +612,10 @@
       "guideShow": "Open",
       "howItWorks": "How to use in the menu",
       "howItWorksHelp": "Shows \"How to use\" in the menu that opens from the project name. Applies to this browser only.",
+      "checkHint": "Checking saves the change if needed.",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",
-        "error": "Could not save. Try again.",
-        "unconfirmed": "Could not confirm the save. Reload the page."
+        "error": "Could not save. Try again."
       },
       "language": "Display language",
       "loadError": "Could not load settings.",
@@ -653,7 +653,6 @@
       "quietSeparator": "–",
       "quietTo": "End time",
       "reloadFailed": "Could not reload settings.",
-      "retry": "Reload",
       "saving": "Saving…",
       "theme": "Theme",
       "themeHelp": "System follows this device's appearance",

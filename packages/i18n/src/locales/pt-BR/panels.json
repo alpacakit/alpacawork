@@ -618,10 +618,10 @@
       "guideShow": "Abrir",
       "howItWorks": "Como usar no menu",
       "howItWorksHelp": "Mostra “Como usar” no menu que abre pelo nome do projeto. Vale apenas para este navegador.",
+      "checkHint": "Ao verificar, a alteração será salva se necessário.",
       "issue": {
         "conflict": "Alterado em outra tela. Verifique o valor mais recente.",
-        "error": "Não foi possível salvar. Tente novamente.",
-        "unconfirmed": "Não foi possível confirmar se foi salvo. Recarregue a página."
+        "error": "Não foi possível salvar. Tente novamente."
       },
       "language": "Idioma de exibição",
       "loadError": "Não foi possível carregar as configurações.",
@@ -659,7 +659,6 @@
       "quietSeparator": "–",
       "quietTo": "Hora de término",
       "reloadFailed": "Não foi possível recarregar as configurações.",
-      "retry": "Recarregar",
       "saving": "Salvando…",
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",

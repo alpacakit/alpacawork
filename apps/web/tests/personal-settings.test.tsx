@@ -1,4 +1,5 @@
-import { rememberWriteIdentity } from "../src/data/write-identity";
+import { useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { Toaster } from '../src/components/ui/toaster';
 import { seedPersonal } from './read-fixtures';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -122,17 +123,28 @@ test('an uncertain response is checked against the server before claiming succes
   expect(useWriteIntentStore.getState().entries[intentKey('/fixture', 'personal-setting:theme', null)]?.status).toBe('unconfirmed');
 });
 
-test('an unconfirmed save keeps its control disabled and explains how to recover', () => {
-  rememberWriteIdentity('/fixture', 'op1', 'initial');
-  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
-  useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:theme', null)]: {
-    status: 'unconfirmed', operationId: 'op1', transport: 'receipt', payload: { key: 'theme', value: 'dark', expectedRevision: 'r1' },
-    attempt: 'attempt1', at: new Date().toISOString(),
-  } } });
-  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
-  expect(screen.getByText('Could not confirm the save. Reload the page.')).toBeTruthy();
-  expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').every(radio => (radio as HTMLInputElement).disabled)).toBe(true);
-  expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+test('an undelivered change can be checked without leaving settings', async () => {
+  const values = defaultSettings();
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
+  let attempts = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+    if (!String(url).endsWith('/settings/set')) return Response.json({ values, revision: 'r1' });
+    if (++attempts === 1) return problemResponse('unavailable');
+    return Response.json({ values: { ...values, theme: 'dark' }, revision: 'r2' });
+  });
+  function Settings() {
+    useDirectWriteRecovery();
+    return <><GeneralSettingsTab /><Toaster /></>;
+  }
+  render(<TestWorkspace><Settings /></TestWorkspace>);
+  const dark = () => screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement;
+  fireEvent.click(dark());
+  const check = await screen.findByRole('button', { name: 'Check' });
+  expect(dark().disabled).toBe(true);
+  fireEvent.click(check);
+  await waitFor(() => expect(dark().disabled).toBe(false));
+  expect(attempts).toBe(2);
+  expect(dark().checked).toBe(true);
 });
 
 test('a saved pick stays shown until a read newer than the one it was saved from arrives', () => {

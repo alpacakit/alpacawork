@@ -1,5 +1,4 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOpeningState } from '@/components/ui/opened-place';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +10,7 @@ import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingControl } from '@/components/settings/SettingControl';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
-import { intentKey, useCheckShownHere, useWriteIntent } from '@/data/write-intent';
+import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { PushSection } from './PushSection';
 import { TelemetrySection } from '@/features/telemetry/Telemetry';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -24,32 +23,13 @@ import { useConnection } from '@/data/connection';
 import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
 import { desktopShell } from '@/lib/desktop-shell';
 
-/**
- * What one row says and allows about its saved values, a row of three as a row of one. A save on the way says nothing and
- * holds nothing: the pick shows at once, a later one waits its turn (data/personal-settings.ts), and no line comes and goes
- * under the name. A change made elsewhere or a save not known is put right here, and a refused save is a toast. Settings
- * are sent only where the shared predicate admits them for the read they were made on.
- */
+// A new pick can follow a pending save. An unresolved save must be checked first,
+// using the same recovery notice even when the person has moved to another tab.
 function useSettingRow(keys: readonly string[]) {
-  const { t } = useTranslation('panels');
   const state = usePersonalSettings();
-  const intents = keys.map(key => {
-    const id = intentKey(state.root ?? '', `personal-setting:${key}`, null);
-    useCheckShownHere(id, !!state.root);
-    return useWriteIntent(id);
-  });
-  const unproven = intents.some(intent => intent.unproven);
-  const statuses = intents.map(intent => intent.status);
-  const issue = statuses.find(status => status === 'unconfirmed') ?? statuses.find(status => status === 'conflict');
-  const saving = statuses.includes('pending');
-  // While a newer pick is on its way, an earlier "changed elsewhere" is not said, so no line comes and goes under it.
-  const superseded = issue === 'conflict' && keys.some(key => state.choices[key]);
+  const intents = keys.map(key => useWriteIntent(intentKey(state.root ?? '', `personal-setting:${key}`, null)));
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
-  const held = denied || state.status !== 'ready' || issue === 'unconfirmed';
-  return { state, held,
-    error: unproven ? t('forms:writeFailure.unproven') : !saving && !superseded && issue ? t(`settings.personal.issue.${issue}`) : undefined,
-    retry: !unproven && issue === 'unconfirmed' && state.root && <Button variant="quiet"
-      onClick={() => void state.load(state.root!, true)}>{t('settings.personal.retry')}</Button> };
+  return { state, held: denied || state.status !== 'ready' || intents.some(intent => intent.status === 'unconfirmed') };
 }
 
 /** A setting of this person's: the theme from pictures of the page, every other one with its kind's control. */
@@ -58,37 +38,30 @@ const PersonalSettingRow = ({ definition }: { definition: SettingDefinition }) =
 
 function ControlRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, held, error, retry } = useSettingRow([definition.key]);
+  const { state, held } = useSettingRow([definition.key]);
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
   // A yes or no is a switch and stays beside the name; a choice can run long.
   const layout = definition.kind === 'select' || definition.kind === 'timeZone' ? 'drop' : 'control';
   return <SettingRow id={id} label={label} layout={layout}
-    hint={definition.helpKey ? t(definition.helpKey) : undefined} error={error}>
-    {/* On a phone the way to read again stands under the control. */}
-    <div className={cn('flex min-w-0 items-center gap-2 narrow:flex-col-reverse', layout === 'drop' ? 'narrow:items-stretch' : 'narrow:items-end')}>
-      {retry}
-      <SettingControl definition={definition} id={id} value={value} label={label}
-        disabled={held}
-        optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => void state.save(definition.key, next)} />
-    </div>
+    hint={definition.helpKey ? t(definition.helpKey) : undefined}>
+    <SettingControl definition={definition} id={id} value={value} label={label}
+      disabled={held}
+      optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => void state.save(definition.key, next)} />
   </SettingRow>;
 }
 
 /** The theme, chosen from pictures of the page as in setup. */
 function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, held, error, retry } = useSettingRow([definition.key]);
+  const { state, held } = useSettingRow([definition.key]);
   const id = 'setting-theme';
   const label = t(definition.labelKey);
   const hint = definition.helpKey ? t(definition.helpKey) : undefined;
-  return <SettingRow id={id} group label={label} hint={hint} error={error} layout="field" className="items-start">
-    <div className="flex flex-col-reverse items-end gap-2">
-      {retry}
-      <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
-        disabled={held} onPick={next => void state.save(definition.key, next)} className="w-full" />
-    </div>
+  return <SettingRow id={id} group label={label} hint={hint} layout="field" className="items-start">
+    <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
+      disabled={held} onPick={next => void state.save(definition.key, next)} className="w-full" />
   </SettingRow>;
 }
 
@@ -100,7 +73,7 @@ const quietTime = (key: string, state: Parameters<typeof visibleSettingValue>[1]
 
 function QuietHoursRow() {
   const { t } = useTranslation('panels');
-  const { state, held, error, retry } = useSettingRow(QUIET_KEYS);
+  const { state, held } = useSettingRow(QUIET_KEYS);
   const enabled = visibleSettingValue('push.quiet', state) === true;
   const save = (key: string, value: string | boolean) => state.save(key, value);
   // In a narrow list the switch stays beside the name and the two times stand under the words.
@@ -118,10 +91,8 @@ function QuietHoursRow() {
     </NativeSelect>
   </div>;
   return <SettingRow id="setting-push-quiet" label={t('settings.personal.quiet')}
-    hint={t('settings.personal.quietHelp')}
-    error={error}>
+    hint={t('settings.personal.quietHelp')}>
     <div className="flex items-center gap-4 @max-[32rem]/setting-list:contents">
-      {retry}
       {times}
       <Switch id="setting-push-quiet" aria-label={t('settings.personal.quiet')} checked={enabled}
         disabled={held} onCheckedChange={value => void save('push.quiet', value)}
