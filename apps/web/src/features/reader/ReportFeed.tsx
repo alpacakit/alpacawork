@@ -51,7 +51,7 @@ import { firstReportLine, previewWords, recordHeading } from "@/domain/report-la
 import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowGround, rowTargets, sameRow, sameValue, type HistoryRow, type NameEnd, type RowOutcome, type RowGround } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
 import { atWork, isWorking, type AtWork, type ChildWork } from "@/domain/working";
-import { isMedia, mediaKind } from "@/domain/task-files";
+import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
 import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
@@ -105,7 +105,7 @@ import { reviewReports } from '@/domain/review-reports';
 import { AttachmentCards } from "./Attachments";
 import { splitAttachments } from "@/domain/attachments";
 import { TaskAbout, type ContextTask } from "./TaskAbout";
-import { MediaThumb, VideoPoster } from "./TaskMedia";
+import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
@@ -133,7 +133,7 @@ const waitingCheckRecord = (turn: Pick<FeedTurn, "above">) =>
   turn.above.find(row => questionInBody(row.report) || isWaitingReview(row));
 
 /** Keep the preview under the chevron and leave the entire row clickable. */
-const FEED_THUMB = "pointer-events-none col-start-3 col-end-5 row-start-1 justify-self-end self-start";
+const FEED_THUMB = "pointer-events-none col-start-3 col-end-5 row-start-1 flex items-center gap-1.5 justify-self-end self-start";
 
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
@@ -1556,16 +1556,13 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const column = `${shownMedia ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 min-w-0`;
   // Keep the thumbnail's space so the title never rewraps as the image appears in the body.
   const fade = bodySaysIt ? "" : `transition-opacity duration-(--motion-base) motion-reduce:transition-none ${expanded ? "opacity-0" : ""}`;
-  const preview = shownMedia && taskFileUrl(home, shownMedia, held(shownMedia)?.revision);
-  const attachments = <>
-    {shownMedia && preview && (report.kind === "question" && mediaKind(shownMedia) === "video"
-      ? <span className={`${FEED_THUMB} ${fade} mt-1 flex items-center gap-1.5 pl-2`}>
-          <VideoPoster src={preview} badge="beside" className="h-6.5 w-11.5 rounded-control border border-line" />
-        </span>
-      : <MediaThumb name={shownMedia} src={preview} className={`${FEED_THUMB} ${fade} -mb-2 h-8 w-12 flex-none rounded-control border border-line`} />)}
-    {sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count aria-hidden={expanded || undefined} className={`pointer-events-none col-start-4 row-start-1 flex flex-none items-center gap-0.5 text-xs text-muted ${fade}`}>
-      <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
-  </>;
+  const fileCount = sent && sent.files.length > (shownMedia ? 1 : 0) ? sent.files.length : 0;
+  const attachments = (shownMedia || fileCount > 0) && <span aria-hidden="true" className={`${FEED_THUMB} ${fade}`}>
+    {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
+      badge="beside" className="-mb-2 h-8 w-12 flex-none rounded-control border border-line" />}
+    {fileCount > 0 && <span data-attachment-count className="flex items-center gap-0.5 text-xs text-muted">
+      <Icon name="file" className="size-3.5" />{fileCount}</span>}
+  </span>;
   const lineGrid = "col-span-4 col-start-1 grid grid-cols-subgrid";
   const line = hasLine && (bodySaysIt
     ? <HandedLine hand={hand} className={lineGrid}>

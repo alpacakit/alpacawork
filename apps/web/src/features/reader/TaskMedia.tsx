@@ -398,7 +398,8 @@ function VideoPosterSource({ src, className, badge = "overlay", onError }: Video
     video.load();
   };
   const time = !failed && duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null;
-  const poster = <span className={cn("relative block overflow-hidden bg-black", className)}>
+  const beside = badge === "beside";
+  const poster = <span className={cn("relative block overflow-hidden bg-black", beside ? "h-6.5 w-11.5 rounded-control border border-line" : className)}>
     {!captured && <TaskVideo src={src} controls={false} tabIndex={-1} aria-hidden="true" className={frameClassName}
       onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onLoadedData={capture} onSeeked={capture}
       onError={() => { setFailed(true); onError?.(); }} />}
@@ -406,11 +407,16 @@ function VideoPosterSource({ src, className, badge = "overlay", onError }: Video
     {badge === "overlay" && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded-mark bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
       <span>▶</span>{time}
     </span>}
-    {badge === "beside" && !failed && <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-scrim/25 text-white">
-      <Icon name="play" className="size-4" />
+    {beside && !failed && <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-scrim/40 text-white">
+      <Icon name="play" className="size-4 drop-shadow-[0_1px_2px_var(--scrim)]" />
     </span>}
   </span>;
-  return badge === "beside" ? <>{poster}{time && <span className="whitespace-nowrap text-xs tabular-nums text-muted">{time}</span>}</> : poster;
+  if (!beside) return poster;
+  // Reserve a frame and hh:mm:ss from the first paint. Reveal them together at the right edge.
+  return <span className={cn("mt-1 flex min-w-27 items-center justify-end gap-1.5 pl-2 text-xs tabular-nums text-muted",
+    duration === undefined && !failed && "invisible")}>
+    {poster}{time && <span className="whitespace-nowrap">{time}</span>}
+  </span>;
 }
 
 /** What a media file says when it cannot be shown or played here, by its kind. */
@@ -442,7 +448,7 @@ export function AudioTile({ className }: { className?: string }) {
 }
 
 /** A media file's still picture: a video's first frame, a sound's tile, or the image itself (a report row, a coordinator message). */
-export function MediaThumb({ name, src, className, badge }: { name: string; src: string; className?: string; badge?: false }) {
+export function MediaThumb({ name, src, className, badge }: { name: string; src: string; className?: string; badge?: VideoPosterProps["badge"] }) {
   const kind = mediaKind(name);
   return kind === "video"
     ? <VideoPoster src={src} className={className} badge={badge} />
