@@ -259,7 +259,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
         iconBand && [
           "flex-auto justify-center rounded-inner px-1.5 narrow:min-h-8 pointer-coarse:min-h-8",
           "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-1",
-          "@max-[20rem]/band:gap-0.5 @max-[20rem]/band:px-0",
+          "@max-[18.5rem]/band:gap-0.5 @max-[18.5rem]/band:px-0",
         ])}>
       {iconBand?.[key]}
       <TabLabel cut={singleLine}>{name}</TabLabel>
