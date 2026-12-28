@@ -1,14 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { deviceValue, jsonCodec } from "@/lib/device-storage";
-import type { AutomationPart } from "@/domain/viewer-target";
+import { automationParts, type AutomationPart } from "@/domain/viewer-target";
 
 /** The Overview's cards, in the order they stand until the reader moves one: what a task has made, then what runs for it, then the rest. */
 const OVERVIEW_CARDS = ["artifacts", "automations", "family", "checklist", "context", "changes", "stats", "dependencies", "policy"] as const;
 export type TaskCardKey = typeof OVERVIEW_CARDS[number];
 /** A task's own card, or the card of one group of the change history. */
 export type InboxSectionKey = TaskCardKey | `group-${number}`;
-/** What an automation has besides its results, a card of its Overview each. They stand in one order. */
-export const AUTOMATION_PARTS = ["about", "changes", "files", "code"] as const satisfies readonly AutomationPart[];
 /** Every card an Overview can draw: a task's, or an automation's. */
 export type OverviewCardKey = InboxSectionKey | `automation-${AutomationPart}`;
 
@@ -33,7 +31,7 @@ const cardsIn = (value: unknown): InboxSectionKey[] =>
   Array.isArray(value) ? [...new Set(value)].filter((key) => OVERVIEW_CARDS.includes(key) || typeof key === "string" && groupOfCard(key) !== undefined) : [];
 
 const foldedIn = (value: unknown): OverviewCardKey[] =>
-  [...cardsIn(value), ...AUTOMATION_PARTS.map((part) => `automation-${part}` as const).filter((key) => Array.isArray(value) && value.includes(key))];
+  [...cardsIn(value), ...automationParts.map((part) => `automation-${part}` as const).filter((key) => Array.isArray(value) && value.includes(key))];
 
 const choicesIn = (value: unknown): OverviewLayout["shown"] =>
   Object.fromEntries(Object.entries(value ?? {}).filter(([key, on]) => cardsIn([key]).length && typeof on === "boolean"));

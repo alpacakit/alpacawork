@@ -1,13 +1,11 @@
 import { useMemo, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { automationFolderPath } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useFolderFiles } from "@/data/queries";
-import type { AutomationPart } from "@/domain/viewer-target";
-import { useAutomation, useAutomationChangeVersion, useUpcoming } from "@/features/automations/data";
+import { automationParts, type AutomationPart } from "@/domain/viewer-target";
+import { useAutomation, useAutomationChangeVersion, useAutomationFiles, useUpcoming } from "@/features/automations/data";
 import type { Automation } from "@/features/automations/shape";
 import { aiPills, nextText, whenText } from "@/features/automations/words";
 import { useChangeHistoryList } from "@/features/change-history/data";
@@ -17,7 +15,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useNow } from "@/state/clock";
 import { DeskCardFrame } from "./DeskCard";
 import { useVisibleTaskTab } from "./desk-tabs";
-import { AUTOMATION_PARTS, type OverviewCardKey } from "./overview-layout";
+import type { OverviewCardKey } from "./overview-layout";
 import { openInboxAutomationRun } from "./state";
 import { inboxTip } from "./ui/tooltip";
 
@@ -34,7 +32,7 @@ export function AutomationOverview({ task, id }: { task: string; id: string }) {
   const { data: automation, error, refetch } = useAutomation(id);
   return <div ref={measureScrollGutter} data-widget-right data-automation-overview={id} className="pane-side scroll-gutter-bleed">
     {automation ? <ul data-overview-stack className="m-0 flex list-none flex-col p-0">
-      {AUTOMATION_PARTS.map((part) => {
+      {automationParts.map((part) => {
         const Part = CARDS[part];
         return <li key={part} data-overview-card><Part task={task} automation={automation} /></li>;
       })}
@@ -98,8 +96,7 @@ function FilesCard(props: PartProps) {
 }
 
 function FileCount({ project, automation }: { project: string; automation: string }) {
-  const { files } = useFolderFiles(project), folder = `${automationFolderPath(automation)}/`;
-  return files?.filter((file) => file.name.startsWith(folder)).length;
+  return useAutomationFiles(project, automation).files?.length;
 }
 
 function CodeCard(props: PartProps) {
@@ -110,7 +107,7 @@ function CodeCard(props: PartProps) {
 export function AutomationStrip({ peek, onOpen }: { peek: boolean; onOpen: (key: OverviewCardKey, event: MouseEvent<HTMLButtonElement>) => void }) {
   const { t } = useTranslation("automations");
   return <div data-inbox-right-strip-widgets>
-    {AUTOMATION_PARTS.map((part) => {
+    {automationParts.map((part) => {
       const label = t(`pane.${part}`);
       return <Button key={part} type="button" variant="quiet" size="icon" data-inbox-strip-card={`automation-${part}`} onClick={(event) => onOpen(`automation-${part}`, event)}
         aria-label={label} aria-expanded={peek} aria-controls="inbox-right-panel" tabIndex={peek ? -1 : undefined} {...inboxTip(label, "left")}><Icon name={AUTOMATION_PART_ICON[part]} /></Button>;

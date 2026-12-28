@@ -375,10 +375,10 @@ export function openChangesBeside(place: ChangeHistoryPlace) {
 }
 
 /** Opens an automation beside what is on screen: as a tab of the task read, or else in the reader's window. */
-export function openAutomationBeside(id: string, options?: OpenItemOptions) {
+export function openAutomationBeside(id: string, { view = automationResults, ...options }: OpenItemOptions & { view?: AutomationView } = {}) {
   const task = hostTask();
-  if (task) openItem(task, itemTab({ kind: "automation", automationId: id }), null, undefined, options);
-  else openAutomation(id);
+  if (task) openInboxAutomationRun(task, id, view, options);
+  else openAutomation(id, view);
 }
 
 /** Opens the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face. Left as it was unless `place` says whose and which day. */

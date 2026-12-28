@@ -53,7 +53,7 @@ import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { openAutomationInFace, useOpenedResult } from "@/features/automations/open";
-import { automationResults, underPage } from "@/features/automations/place";
+import { underPage } from "@/features/automations/place";
 import { AUTOMATION_PART_ICON } from "./AutomationOverview";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { InsertButton } from "@/features/reader/ReaderHeader";
@@ -242,7 +242,7 @@ export function useTabPresentation(
         icon = "automation";
         break;
       case "automation-part":
-        name = t(`automations:pane.${shown.pane}`);
+        name = `${shown.automationId} ${t(`automations:pane.${shown.pane}`)}`;
         icon = AUTOMATION_PART_ICON[shown.pane];
         break;
       case "stats":
@@ -558,10 +558,10 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
   const { t } = useTranslation("automations");
   const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
   const opened = useOpenedResult(id), name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
-  const { view, show } = shown, page = view.runs !== undefined || view.run !== undefined, part = tab.kind === "automation-part";
-  const back = part ? name ?? id : !page ? t("taskTab.title") : view.runChanges ? t("runs.record") : view.runs !== undefined && view.run !== undefined ? t("runs.times") : t("pane.log");
+  const { view, show, showResults } = shown, page = view.runs !== undefined || view.run !== undefined, part = tab.kind === "automation-part";
+  const back = !part && !page ? t("taskTab.title") : view.runChanges ? t("runs.record") : view.runs !== undefined && view.run !== undefined ? t("runs.times") : t("pane.log");
   return <>
-    <PaneBar className="pane-side"><DetailBar back={back} onBack={() => part ? show(automationResults) : page ? show(underPage(view)) : backToList(task, "app-automations")}>
+    <PaneBar className="pane-side"><DetailBar back={back} onBack={() => part ? showResults() : page ? show(underPage(view)) : backToList(task, "app-automations")}>
       <span className="flex flex-none items-center gap-1">
       {/* Over its tabs, the automation's own number carries this. */}
       {page && <InsertButton id={id} disabled={!name} onInsert={() => name ? automationInDraft({ id, name, run: opened }, { pressed: true }) : false} />}

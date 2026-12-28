@@ -84,3 +84,13 @@ test("opened with the keyboard from the Overview's panel, a part's tab takes the
   fireEvent.click(find(card)!);
   await waitFor(() => expect(document.activeElement?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab).toBe("automation:A2:files"));
 });
+
+test("a part's tab says whose it is and how it stands, and leads back to the run left open in the results", async () => {
+  await deskWith(automation({ id: "A2", name: "Morning" }));
+  act(() => openAutomationBeside("A2", { view: { pane: "log", run: 3 } }));
+  act(() => openAutomationBeside("A2", { view: { pane: "code" } }));
+  await waitFor(() => expect(find('[data-desk-tab="automation:A2:code"]')?.textContent).toContain("A2"));
+  await waitFor(() => expect(find('[data-automation-window="A2"] [data-head-title] [data-automation-toggle]')).toBeTruthy());
+  fireEvent.click(find("[data-detail-back]")!);
+  await waitFor(() => expect(useViewStore.getState().view).toBe(automationAddress("A2", { run: 3 })));
+});

@@ -53,7 +53,7 @@
   [data-inbox-views] {
     gap: var(--header-cluster-gap);
   }
-  /* The inbox button's unread dot, on the upper shoulder where the other views carry their counts. */
+  /* The inbox button's unread dot, on its upper shoulder. */
   [data-inbox-view-dot] {
     position: absolute;
     inset-block-start: 1px;

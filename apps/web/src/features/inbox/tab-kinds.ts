@@ -70,6 +70,8 @@ interface TabKind<K extends Kind> {
   /** What the next task's tab takes from this one, besides being open. */
   carries?: (tab: TabRef<K>, project: string | null) => Partial<TabRef<K>>;
   idOf?: (tab: TabRef<K>) => string;
+  /** The tab of the item this one shows a part of: they count as one among a slot's opened items. */
+  partOf?: (tab: TabRef<K>) => string;
   fromView?: (task: string, pane: ReaderPane, target: Target, destination: Destination) => TabRef<K> | null;
   address: (task: string, tab: TabRef<K>) => Address;
 }
@@ -138,6 +140,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   "automation-part": {
     scope: "item",
     idOf: (tab) => `automation:${tab.automationId}:${tab.pane}`,
+    partOf: (tab) => tabId({ kind: "automation", automationId: tab.automationId }),
     fromView: (_task, _pane, target, destination) => {
       const pane = destination === "desk" && target?.kind === "automation" ? automationPartOf(target) : null;
       return pane && target?.kind === "automation" ? { kind: "automation-part", automationId: target.automationId, pane } : null;
@@ -263,6 +266,11 @@ export function takeOverTabs<T>(before: readonly T[], own: readonly T[], refOf: 
 
 export function tabId<K extends Kind>(tab: TabRef<K>): string {
   return kinds[tab.kind as K].idOf?.(tab) ?? tab.kind;
+}
+
+/** The ID a tab counts by among a slot's opened items: its item's, or its own. */
+export function itemId<K extends Kind>(tab: TabRef<K>): string {
+  return kinds[tab.kind as K].partOf?.(tab) ?? tabId(tab);
 }
 
 export function tabAddress<K extends Kind>(task: string, tab: TabRef<K>): Address {

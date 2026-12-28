@@ -212,19 +212,18 @@ function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
   const failedBand = attention?.band && <FailedBand automation={automation} attention={attention}
     onRead={failedRun?.run ? () => show({ pane: "log", run: failedRun.run! }) : pane === "log" ? undefined : () => setPane("log")} />;
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
-  const headless = parted && pane !== "log";
   if (page) return <div ref={frame}>
     <RunPages automation={automation} view={view} show={show} onBack={back} />
   </div>;
   return <div ref={frame}>
-    {!headless && <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
+    <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
       {/* On a phone, the sheet a tab opens in is headed by the name already. */}
       <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
       <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
         banded={beforeOn || !!automation.live} />
       {!parted && <PaneTabs pane={pane} setPane={setPane} />}
-    </div>}
-    <div ref={body} className={cn(COLUMN.body, headless && "pt-3")}><OpenedPlace id={pane} within={automation.id}><div>
+    </div>
+    <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
       {pane === "log" ? <>
         {failedBand}
         {awaitingBand}

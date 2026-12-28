@@ -26,9 +26,8 @@ export function AutomationChanges({ automation, scope, empty }: {
     {openSeq !== null && <DetailBar back={t("list.back")} onBack={() => setOpenSeq(null)}>
       <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}><ChangeSteps dayGroups={dayGroups} narrowed seq={openSeq} onStep={setOpenSeq} /></div>
     </DetailBar>}
-    {/* The line of the tabs or of the page's head already gives the room the list keeps over its first day. */}
-    <div className="-mt-3"><ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={openSeq} onOpen={setOpenSeq}
+    <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={openSeq} onOpen={setOpenSeq}
     onOpenView={openViewBeside} shownTarget={scope.target} shownAutomation={automation}
-    narrowed empty={{ title: empty }} /></div>
+    narrowed empty={{ title: empty }} />
   </>;
 }

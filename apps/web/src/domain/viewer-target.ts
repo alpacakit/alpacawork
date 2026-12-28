@@ -35,10 +35,11 @@ export type ChecklistViewerTarget = {
   seq?: number;
 };
 /** What of an automation is shown: what its runs came to (`log`), what it does (`about`), the changes to it (`changes`), its program (`code`), the files it keeps (`files`). */
-export const automationPanes = ["log", "about", "changes", "code", "files"] as const;
+export const automationPanes = ["log", "about", "changes", "files", "code"] as const;
 export type AutomationPane = typeof automationPanes[number];
-/** What an automation has besides its results. */
+/** What an automation has besides its results, in the one order they stand in: as tabs, or as cards of its Overview. */
 export type AutomationPart = Exclude<AutomationPane, "log">;
+export const automationParts = automationPanes.filter((pane): pane is AutomationPart => pane !== "log");
 /**
  * How one automation is opened. Over its results (`log`) stand the runs that share the row of run `runs`, by their
  * times, over them one run (`run`), and over that what the tasks it created changed (`runChanges`).
