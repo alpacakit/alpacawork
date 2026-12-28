@@ -114,7 +114,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
       hint: value in actionHints ? actionHints[value as keyof typeof actionHints] : undefined,
     }];
   }));
-  const result = isRuns && <ResultFilters value={place.result ?? "all"} onChange={value => choose("result", value === "all" ? undefined : value)} />;
+  const result = isRuns && <ResultFilters height="control" value={place.result ?? "all"} onChange={value => choose("result", value === "all" ? undefined : value)} />;
   const stateMenu = (key: "from" | "to") => <FilterMenu name={key} label={t(`filter.${key}`)} title={t(`filter.${key}Menu`)}
     current={place[key] ?? ""} active={!!place[key]} onChange={value => choose(key, value || undefined)}
     choices={[{ value: "", name: t("filter.anyState"), count: countFor(key, undefined) }, ...states.map(value => ({
