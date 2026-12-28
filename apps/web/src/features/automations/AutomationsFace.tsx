@@ -2,7 +2,6 @@ import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState 
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { usePersonalSettings } from "@/data/personal-settings";
 import { useWriteDisabled } from "@/data/queries";
 import { Button } from "@/components/ui/button";
 import { FeatureEmpty } from "@/components/ui/feature-empty";
@@ -28,7 +27,7 @@ import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationLifecycle } from "./AutomationLifecycle";
-import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, isCompact, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, isCompact, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
@@ -62,7 +61,6 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   // A view opens at its top, whatever the one before was read down to.
   useLayoutEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [place.tab]);
   const empty = !!layout.automations && !layout.automations.length;
-  const noCustom = !!layout.automations && !empty && !layout.automations.some(automation => !automation.builtin);
   // Headings and rows stand on two left edges: their marks on the controls' edge, their words one mark column further.
   return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
     className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pb-(--list-foot)">
@@ -71,13 +69,13 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
         : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
         : place.tab === "lifecycle" ? <Lifecycle place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
-        : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} />}
+        : <AutomationDirectory place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} compact={compact} />}
     </div>
   </section>;
 }
 
-function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, compact }: {
-  place: AutomationsPlace; layout: Layout; empty: boolean; noCustom: boolean; inlineSearch: boolean; compact: boolean;
+function AutomationDirectory({ place, layout, empty, inlineSearch, compact }: {
+  place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean; compact: boolean;
 }) {
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
@@ -88,17 +86,12 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   return <div ref={list} data-automation-table className={cn("relative", FACE_TOP)}>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
     <AiLimitNotice />
-    {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="automations" />
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
-      : <>
-        {/* Over the list: under it, a phone would not show it without scrolling. */}
-        {noCustom && !isFiltering(place, query) && <AutomationsEmpty />}
-        <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />
-      </>}
+      : <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />}
   </div>;
 }
 
@@ -204,22 +197,6 @@ function AiLimitNotice() {
     description={t("aiLimit.body", { time })} />;
 }
 
-function BuiltinNotice() {
-  const { t } = useTranslation("automations");
-  const seen = usePersonalSettings(state => state.values["automations.builtinNoticeSeen"]);
-  const fresh = usePersonalSettings(state => state.fresh);
-  const save = usePersonalSettings(state => state.save);
-  return seen === false && <div data-automation-builtin-notice className="-mx-2 my-2 flex items-center gap-2 rounded-box bg-hover px-2 py-1 text-sm">
-    <Icon name="info" aria-hidden="true" className="size-4 flex-none text-muted" />
-    <p className="m-0 min-w-0 flex-1 wrap-break-word"><Sentences words={t("builtin.notice", { badge: t("builtin.badge") })} /></p>
-    <Button type="button" variant="quiet" size="icon" aria-label={t("builtin.dismiss")} title={t("builtin.dismiss")} disabled={!fresh}
-      data-automation-builtin-dismiss className="flex-none"
-      onClick={() => { void save("automations.builtinNoticeSeen", true); }}>
-      <Icon name="close" className="size-3.5" />
-    </Button>
-  </div>;
-}
-
 function AutomationRow({ item, trigger, open, compact, onOpen }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; compact: boolean; onOpen: (id: string) => void }) {
   const { t, i18n } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
@@ -261,8 +238,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const factsLine = [first, labeledSecond, compact && statsText].filter(Boolean).join(t("join"));
   const attention = trigger === "signal" ? null : automationAttention(automation);
   const recent = recentRuns(item, attention, trigger === "signal", t);
-  const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
-  const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched /></>;
+  const marks = shownMarks(automation, attention, true).length > 0 && <AutomationMark automation={automation} attention={attention} switched />;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined} {...offRow(automation, open)}
     className={cn(LIST_ROW, "flex items-center gap-3 py-2 narrow:gap-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
     <div className={ROW_GRID}>

@@ -16,12 +16,12 @@ function needsSetupBeforeEnable(error: unknown): boolean {
   return error.reason?.kind === "automation_destination_missing";
 }
 
-type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "disabledReason" | "needsBeforeEnable">;
+type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "needsBeforeEnable">;
 
 /**
  * Single owner of on/off toggling across the automation list (`row`) and detail meta row (`detail`). Every automation
- * has the switch, in every state. Where turning on needs something first (a first confirmation, a destination, an AI to
- * run it), pressing it opens the settings on the band that says what; whether it does comes from the server's
+ * has the switch, in every state. Where turning on needs something first (a first confirmation, a destination),
+ * pressing it opens the settings on the band that says what; whether it does comes from the server's
  * `needsBeforeEnable` flag (with typed error fallback if state changed concurrently).
  * Every manual switch asks for the change reason in a confirmation dialog; setup bands ask there instead.
  */
@@ -39,9 +39,8 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
   const [asking, setAsking] = useState<"enable" | "disable" | null>(null);
 
   const on = automation.enabled;
-  const unavailable = !on && automation.disabledReason === "ai_unavailable";
   const disabled = writeDisabled || act.isPending;
-  const title = unavailable ? t("reason.builtinAiUnavailable") : t(on ? "actions.disable" : "band.turnOn");
+  const title = t(on ? "actions.disable" : "band.turnOn");
 
   const routeToSetup = () => {
     if (onNeedSetup) onNeedSetup();
@@ -79,7 +78,7 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
       ask("disable");
       return;
     }
-    if (unavailable || automation.needsBeforeEnable) {
+    if (automation.needsBeforeEnable) {
       routeToSetup();
       return;
     }

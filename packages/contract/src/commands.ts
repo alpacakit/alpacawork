@@ -55,7 +55,7 @@ import {
   automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
+  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema, automationDeleteResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -743,7 +743,7 @@ const definitions = {
   'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
     [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest'), automationReason], { output: automationProgramViewResultSchema }),
   'automation/delete': command('write', 'Delete an automation', automationProgramInputs.delete,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation list or automation get'), automationReason], { output: automationDeleteResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
     [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),

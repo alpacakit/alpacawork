@@ -129,7 +129,6 @@
     "versions": "Switch version",
     "versionsFailed": "Could not load versions",
     "lead": "To change it, ask in the input.",
-    "change": "What changed: {{text}}",
     "switch": "Switch",
     "switchTitle": "Switch to version {{number}}?",
     "switchTo": "Switch to this version",
@@ -139,7 +138,7 @@
   "colon": ": ",
   "delete": "Delete",
   "deleteDialog": {
-    "final": "A deleted automation cannot be restored.",
+    "restore": "If you undo the deletion in Change history, the automation will be off.",
     "keeps": "Tasks created by this automation stay.",
     "section": "Delete this automation",
     "title": "Delete {{id}} \"{{name}}\"?"
@@ -377,8 +376,7 @@
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update.",
-    "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
+    "withDetail": "{{reason}} {{detail}}"
   },
   "runs": {
     "title": "Results",
@@ -660,20 +658,6 @@
   "sentenceEnd": ".",
   "scope": {
     "global": "Global"
-  },
-  "builtin": {
-    "savedBy": "Saved by alpacawork",
-    "badge": "Built-in",
-    "about": "This automation comes with alpacawork.",
-    "notice": "Automations marked “{{badge}}” come with alpacawork. Turn each one on or off with its switch.",
-    "dismiss": "Dismiss",
-    "changed": "This automation's code has been edited. New versions from alpacawork updates do not include your edits. The edited version stays under Code, where you can switch back to it.",
-    "edited": "Edited",
-    "configureAi": "Enable an agent in AI settings, then turn on this automation.",
-    "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist.",
-    "sendBackCheckAbout": "A built-in automation where AI registers a check from why you sent a result back.",
-    "weeklySnippetAbout": "A built-in automation where AI registers instructions you often send as snippets.",
-    "weeklySkillAbout": "A built-in automation where AI turns repeated procedures into skills."
   },
   "home": {
     "failedCount_one": "{{count}} failed",

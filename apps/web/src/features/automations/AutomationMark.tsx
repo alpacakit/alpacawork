@@ -3,7 +3,6 @@ import { Icon } from "@/components/ui/icon";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { Tag } from "@/components/ui/tag";
 import { CapCentred } from "@/components/ui/text-mark";
-import { Tip } from "@/components/ui/tip";
 import { useProjectMarks } from "@/data/project-marks";
 import { nameMarks, type NameMark } from "@/domain/automations";
 import { cn } from "@/lib/utils";
@@ -39,7 +38,7 @@ export function AutomationScopeTile({ project }: { project: string | null }) {
 }
 
 type Attention = ReturnType<typeof automationAttention>;
-type Marked = Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason" | "builtin">;
+type Marked = Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason">;
 
 /**
  * The tags beside a name, less what stands around them already says: the status next to it, or, on a row with a switch
@@ -54,16 +53,6 @@ export function AutomationMark({ automation, attention = null, switched }: { aut
   const { t } = useTranslation("automations");
   return shownMarks(automation, attention, switched).map(mark =>
     <Tag key={mark} data-automation-mark={mark} className={mark === "awaiting" ? "text-turn" : undefined}>{t(`mark.${mark}`)}</Tag>);
-}
-
-export function BuiltinMark() {
-  const { t } = useTranslation("automations");
-  return <Tip hover body={t("builtin.about")}>
-    <button type="button" data-automation-mark="builtin"
-      className="touch-target relative z-1 inline-flex flex-none cursor-pointer rounded-full hover:bg-hover [--touch-room-y:--spacing(3)]">
-      <Tag>{t("builtin.badge")}</Tag>
-    </button>
-  </Tip>;
 }
 
 /** What asks for a look, by a shape and a colour as well as a word, and when it arose. */

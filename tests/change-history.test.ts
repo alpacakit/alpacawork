@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { stringify } from 'yaml';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { PROBLEM_CODE } from '@alpacawork/core';
@@ -25,6 +26,7 @@ import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-tra
 import { insertHistoryEntry, systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
+import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { readPolicy } from '@alpacawork/backend/test-dist/control/policies.js';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -503,8 +505,9 @@ test('automation point restore reuses the saved version and preserves the live v
 test('automation history names the AI, destinations and coordinator access its code starts to use, and the zone each version runs in', async t => {
   const { root, project } = workspace(t);
   await createPersonSettings(root).save({ timezone: 'America/New_York' }, null);
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude') } }));
   const bundle = (extra: object) => prepareAutomationVersion(root, [{ path: 'main.ts',
-    source: `export const config = ${JSON.stringify({ on: { event: 'signal' }, limits: { perDay: 1 }, ...extra })};\n/** Handler */\nexport async function run() { return { summary: 'ok' }; }\n` }], undefined, false);
+    source: `export const config = ${JSON.stringify({ on: { event: 'signal' }, limits: { perDay: 1 }, ...extra })};\n/** Handler */\nexport async function run() { return { summary: 'ok' }; }\n` }]);
   const store = new ControlStore(root);
   t.after(() => store.close());
   const { automation } = store.write(db => createBundleAutomation(db, project, 'Handler', bundle({}), human,

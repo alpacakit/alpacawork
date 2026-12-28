@@ -502,9 +502,11 @@ export const bundleCommands = {
   },
   'automation/delete': {
     act: () => ({ action: { name: 'automation.delete' }, task: null }),
-    run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
-      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const { id } = bundleLifecycle(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
+        validateChangeReason(caller(context), input.reason), actor(context), new Date());
+      return { automation: { id } };
+    }),
   },
   'automation/hook/get': {
     run: (root, input, context) => bundleNowRead(root, db => {

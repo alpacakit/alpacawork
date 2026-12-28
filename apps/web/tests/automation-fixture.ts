@@ -25,7 +25,7 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
   const latest = extra.latest ?? version();
   const live = extra.live === undefined ? latest : extra.live;
   return {
-    id: "A2", project: "P1", name: "Morning", builtin: null,
+    id: "A2", project: "P1", name: "Morning",
     editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } },
     editStatus: { state: "applied", by: "person" },
     enabled: true, disabledReason: null, hash: "h".repeat(64),

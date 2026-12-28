@@ -2,18 +2,16 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import ts from 'typescript';
 import { stringify } from 'yaml';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { uiLocales } from '@alpacawork/core/ui-language';
-import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
-import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 
-test('the distributed examples and built-in program pass the save checks', t => {
+/** A root whose AI settings let a program name an AI and pass the save checks. */
+function rootWithAi(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-automation-examples-'));
   const path = process.env.PATH;
   t.after(() => {
@@ -25,6 +23,11 @@ test('the distributed examples and built-in program pass the save checks', t => 
   const worker = fixtureAgentSetting('claude');
   worker.params = Object.fromEntries(Object.keys(worker.params).map(key => [key, []]));
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude'), worker } }));
+  return root;
+}
+
+test('the distributed examples pass the save checks', t => {
+  const root = rootWithAi(t);
   const kinds = ['signal', 'request', 'report', 'task', 'run', 'schedule'].sort();
   const prepared = automationExamples.map(({ name, files }) => {
     try { return prepareAutomationVersion(root, [...files]); }
@@ -38,26 +41,6 @@ test('the distributed examples and built-in program pass the save checks', t => 
     for (const { path, source } of files) writeFileSync(join(dir, path), source);
     return join(dir, 'main.ts');
   });
-  const mainFiles = [
-    ...exampleMainFiles,
-    ...uiLocales.map(locale => {
-      const { files } = instructionLessons(locale);
-      const preparedBuiltin = prepareAutomationVersion(root, files);
-      assert.deepEqual(preparedBuiltin.config.on, { event: 'request', where: { by: ['user', 'coordinator'] } });
-      assert.equal(preparedBuiltin.config.uses?.ai, undefined);
-      assert.deepEqual(preparedBuiltin.aiUses, {
-        named: {},
-        default: [
-          { use: 'run.agent.run', purpose: instructionLessonsWords[locale].agentPurpose },
-          { use: 'tasks.createAndRequest', purpose: instructionLessonsWords[locale].taskPurpose },
-        ],
-      });
-      const dir = join(root, locale);
-      mkdirSync(dir);
-      for (const { path, source } of files) writeFileSync(join(dir, path), source);
-      return join(dir, 'main.ts');
-    }),
-  ];
   writeFileSync(join(root, 'package.json'), '{"type":"module"}');
   for (const index of [0, 1] as const) {
     const { path, source } = automationDeclarations[index];
@@ -113,7 +96,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
     export function run() { return { summary: 'ok' }; }
   `);
   const program = ts.createProgram([
-    ...mainFiles,
+    ...exampleMainFiles,
     join(specA1BasicDir, 'main.ts'),
     join(folderCheckDir, 'main.ts'),
     join(root, automationDeclarations[0].path),
@@ -126,16 +109,10 @@ test('the distributed examples and built-in program pass the save checks', t => 
     getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
   }));
 
-  assert.deepEqual(
-    prepareAutomationVersion(root, instructionLessons('en').files, new Date('2026-12-13T00:00:00Z'), false).aiUses,
-    { named: {}, default: [
-      { use: 'run.agent.run', purpose: instructionLessonsWords.en.agentPurpose },
-      { use: 'tasks.createAndRequest', purpose: instructionLessonsWords.en.taskPurpose },
-    ] },
-  );
 });
 
-test('both tasks.createAndRequest and agent.run AIs may omit model and effort and record their uses', () => {
+test('both tasks.createAndRequest and agent.run AIs may omit model and effort and record their uses', t => {
+  const root = rootWithAi(t);
   const taskOnly = [{ path: 'main.ts', source: `
     export const config = {
       on: { event: 'signal' },
@@ -154,7 +131,7 @@ test('both tasks.createAndRequest and agent.run AIs may omit model and effort an
       return { summary: 'done' };
     };
   ` }];
-  const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
+  const saved = prepareAutomationVersion(root, taskOnly, new Date('2026-12-13T00:00:00Z'));
   assert.deepEqual(saved.aiUses, {
     named: {
       worker: [{ use: 'tasks.createAndRequest', purpose: null }],
@@ -179,7 +156,7 @@ test('both tasks.createAndRequest and agent.run AIs may omit model and effort an
       return { summary: 'done' };
     };
   ` }];
-  const savedBoth = prepareAutomationVersion('/unused', alsoRuns, new Date('2026-12-13T00:00:00Z'), false);
+  const savedBoth = prepareAutomationVersion(root, alsoRuns, new Date('2026-12-13T00:00:00Z'));
   assert.deepEqual(savedBoth.aiUses, {
     named: { worker: [{ use: 'run.agent.run', purpose: null }, { use: 'tasks.createAndRequest', purpose: null }] },
     default: [],
@@ -207,7 +184,7 @@ test('a call records its literal purpose and ignores a variable, and an omitted 
       return { summary: 'done' };
     };
   ` }];
-  const saved = prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'), false);
+  const saved = prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'));
   assert.deepEqual(saved.aiUses, {
     named: {},
     default: [
@@ -237,7 +214,7 @@ test('a literal purpose that breaks the input rule is refused when saved, naming
       '};',
     ].join('\n');
     assert.throws(
-      () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false),
+      () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z')),
       (error: unknown) => {
         assert.ok(error instanceof Problem);
         assert.equal(error.code, PROBLEM_CODE.invalidInput);
@@ -365,7 +342,7 @@ test('typed writes, type-only declarations, duplicate declarations, and non-stri
     const files = fileList ?? [{ path: 'main.ts', source: source! }];
     if (outcome.error) {
       assert.throws(
-        () => prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'), false),
+        () => prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z')),
         (error: unknown) => {
           assert.ok(error instanceof Problem, name);
           assert.equal(error.code, PROBLEM_CODE.invalidInput, name);
@@ -376,7 +353,7 @@ test('typed writes, type-only declarations, duplicate declarations, and non-stri
         },
       );
     } else {
-      const saved = prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'), false);
+      const saved = prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'));
       if ('aiUses' in outcome) assert.deepEqual(saved.aiUses, outcome.aiUses, name);
       if ('directFetch' in outcome) assert.equal(saved.directFetch, outcome.directFetch, name);
     }
@@ -425,7 +402,7 @@ test('automation calls use the local binding: nested parameters, blocks, and wri
     },
   ];
   for (const { name, body, expected } of cases) {
-    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: program(body) }], new Date('2026-12-13T00:00:00Z'), false);
+    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: program(body) }], new Date('2026-12-13T00:00:00Z'));
     assert.deepEqual(saved.aiUses, { named: {}, default: expected }, name);
   }
 });
@@ -439,10 +416,10 @@ test('an entry with type parameters records its calls and checks their purposes'
     "  return { summary: 'done' };",
     '};',
   ].join('\n');
-  const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: source('Check the event') }], new Date('2026-12-13T00:00:00Z'), false);
+  const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: source('Check the event') }], new Date('2026-12-13T00:00:00Z'));
   assert.deepEqual(saved.aiUses, { named: {}, default: [{ use: 'run.agent.run', purpose: 'Check the event' }] });
   assert.throws(
-    () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source: source('x'.repeat(41)) }], new Date('2026-12-13T00:00:00Z'), false),
+    () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source: source('x'.repeat(41)) }], new Date('2026-12-13T00:00:00Z')),
     (error: unknown) => error instanceof Problem && error.issues?.some(item => item.path === 'main.ts:purpose' && item.params?.line === 4) === true,
   );
 });
@@ -464,12 +441,12 @@ test('a local function parameter does not hide the automation context from the s
     };
 
     const valid = sourceFor('Official');
-    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: valid.source }], new Date('2026-12-13T00:00:00Z'), false);
+    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: valid.source }], new Date('2026-12-13T00:00:00Z'));
     assert.deepEqual(saved.aiUses, { named: {}, default: [{ use: 'run.agent.run', purpose: 'Official' }] });
 
     const invalid = sourceFor(long);
     assert.throws(
-      () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source: invalid.source }], new Date('2026-12-13T00:00:00Z'), false),
+      () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source: invalid.source }], new Date('2026-12-13T00:00:00Z')),
       (error: unknown) => {
         assert.ok(error instanceof Problem);
         assert.equal(error.code, PROBLEM_CODE.invalidInput);
@@ -497,7 +474,7 @@ test('direct network calls resolve fetch bindings through Babel scopes', () => {
       "  return { summary: 'ok' };",
       '};',
     ].join('\n');
-    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false);
+    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'));
     assert.equal(saved.directFetch, true, name);
   }
 });

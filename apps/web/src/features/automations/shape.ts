@@ -141,7 +141,6 @@ export const automationSchema = z.object({
   enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),
-  builtin: z.string().nullable(),
   /** The hash a write to it is checked against: it moves with every change. */
   hash: z.string(),
   latest: versionSchema, live: versionSchema.nullable(),

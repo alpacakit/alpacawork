@@ -610,7 +610,6 @@
     },
     "personal": {
       "aiLanguage": "Idioma de las conversaciones con la IA",
-      "builtinNoticeSeen": "Aviso de automatización integrada descartado",
       "awayAfter": "Tiempo de inactividad para ausente",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
       "guide": "Cómo usarlo",

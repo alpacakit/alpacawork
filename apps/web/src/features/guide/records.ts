@@ -71,9 +71,8 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
     // A check once registered stays in settings, whatever becomes of the Task it was registered on.
     return kept && !found.some(each => each.id === kept.id) ? [...found, kept] : found;
   },
-  // One of the person's own automations (the standard ones are there already).
   automation: function useAutomationRecords() {
-    return useAutomationList().data?.automations.filter(each => !each.builtin).map(({ id, enabled }) => ({ key: id, id, enabled }));
+    return useAutomationList().data?.automations.map(({ id, enabled }) => ({ key: id, id, enabled }));
   },
   // A reply of the coordinator to what was sent since the walkthrough began.
   reply: function useReplyRecords({ since }) {

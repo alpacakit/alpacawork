@@ -141,13 +141,13 @@ export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "
   startsOnTasks((automation.live ?? automation.latest).when) && (automation.project === null || automation.project === project);
 
 /**
- * The marks beside an automation's name, when it is not simply on: off, or a draft (one the person made and never turned
- * on; a standard one is just off), or a new version waiting to replace the running one.
+ * The marks beside an automation's name, when it is not simply on: off, or a draft (never turned on), or a new version
+ * waiting to replace the running one.
  */
 export type NameMark = "draft" | "off" | "awaiting";
-export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "builtin" | "disabledReason">>): NameMark[] {
+export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "disabledReason">>): NameMark[] {
   if (automation.enabled) return automation.awaitingEnable ? ["awaiting"] : [];
-  return automation.everEnabled || automation.disabledReason || automation.builtin ? ["off"] : ["draft"];
+  return automation.everEnabled || automation.disabledReason ? ["off"] : ["draft"];
 }
 
 /** Which day a time falls on, from `now`, in the screen's own time zone: today, tomorrow, or another date. */
