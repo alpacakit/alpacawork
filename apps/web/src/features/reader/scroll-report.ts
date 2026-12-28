@@ -84,8 +84,20 @@ const growing = (area: HTMLElement) => (area.getAnimations?.({ subtree: true }) 
   each => each.playState === "running" && "transitionProperty" in each && each.transitionProperty === "height",
 );
 
+const ROW_LIGHT = "color-mix(in oklab, var(--ink) 14%, transparent)";
+const ROW_LIGHT_MS = 1800;
+
 /** A row reached inside a list is lit a moment, so the eye finds it. */
-export const lightRow = (row: HTMLElement) => { row.animate([{ background: "color-mix(in oklab, var(--ink) 14%, transparent)" }, { background: "transparent" }], { duration: 1800 }); };
+export const lightRow = (row: HTMLElement) => {
+  row.animate([{ background: ROW_LIGHT }, { background: "transparent" }], ROW_LIGHT_MS);
+};
+
+/** Start once per update. A CSS animation would restart when another verdict moves this row in the list. */
+export function fadeRowLight(layer: HTMLElement | null) {
+  if (!layer) return;
+  layer.style.backgroundColor = ROW_LIGHT;
+  layer.animate?.([{ opacity: 1 }, { opacity: 0 }], ROW_LIGHT_MS);
+}
 
 const pending = new WeakMap<HTMLElement, () => void>();
 /**

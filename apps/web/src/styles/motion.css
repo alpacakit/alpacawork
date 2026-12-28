@@ -162,8 +162,6 @@
   --default-transition-timing-function: var(--ease-in-out);
 
   --animate-*: initial;
-  /* A freshly updated row keeps its pointer and focus feedback while the tint fades. */
-  --animate-row-update: arrival-out 1800ms linear forwards;
   /* A hover card, a scrim: only its opacity. */
   --animate-fade: motion-fade var(--motion-fast) var(--ease-out) both;
   --animate-read-appearance: motion-read-appearance var(--motion-fast) var(--ease-out) backwards;

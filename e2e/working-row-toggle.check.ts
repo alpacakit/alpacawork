@@ -285,7 +285,10 @@ runningRunsTest('a live Work row header never overlaps its owner/agent with its 
 
 runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray and collapses cleanly without duplication', async ({ page, runtime, scene }) => {
   await scene.holdQueuedOnly();
-  scene.addNgCheck(scene.queuedOnly, 'Verify turn check collapses cleanly');
+  scene.checkEvent(scene.queuedOnly, 1, { added: 'Verify turn check collapses cleanly' });
+  scene.checkEvent(scene.queuedOnly, 1, { ng: 'Still failing' });
+  scene.checkEvent(scene.queuedOnly, 2, { added: 'Pending check' });
+  scene.checkEvent(scene.queuedOnly, 3, { added: 'Another pending check' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
   const workRow = page.locator('li[data-work-row]').first();
@@ -326,16 +329,24 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   await probe.dispose();
   expect(frames.filter(f => f.total !== f.unique || f.preview > 0), 'no duplicate rows or preview on any frame').toEqual([]);
 
-  // A check arriving while the tray is open lights just the rounded area used for hover.
-  scene.addNgCheck(scene.queuedOnly, 'A second check', 2);
-  const added = tray.locator('[data-turn-check-row="C2"]');
-  await expect.poll(() => added.evaluate(row => {
-    const hover = getComputedStyle(row, '::after');
-    const shape = (style: CSSStyleDeclaration) => [style.inset, style.width, style.height, style.borderRadius];
-    const expected = shape(hover);
-    return row.getAnimations({ subtree: true }).some(animation => {
-      const target = (animation.effect as KeyframeEffect).target;
-      return target && shape(getComputedStyle(target)).every((value, i) => value === expected[i]);
-    });
-  })).toBe(true);
+  // A new verdict lights the hover area. Another verdict moving that row must not restart its fade.
+  scene.checkEvent(scene.queuedOnly, 3, { ng: 'Check the new result' });
+  const changed = tray.locator('[data-turn-check-row="C3"]');
+  await expect(tray.locator('[data-turn-check-row]').last()).toHaveAttribute('data-turn-check-row', 'C2');
+  await expect.poll(() => changed.evaluate(row => row.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+  const fading = await changed.evaluateHandle(row => {
+    const animation = row.getAnimations({ subtree: true })[0]!;
+    animation.pause();
+    animation.currentTime = animation.effect!.getComputedTiming().endTime / 2;
+    return (animation.effect as KeyframeEffect).target!;
+  });
+  const box = (element: Element, pseudo?: string) => {
+    const { inset, width, height, borderRadius } = getComputedStyle(element, pseudo);
+    return { inset, width, height, borderRadius };
+  };
+  expect(await fading.evaluate(box)).toEqual(await changed.evaluate(box, '::after'));
+  scene.checkEvent(scene.queuedOnly, 2, { ng: 'Check the earlier item too' });
+  await expect(tray.locator('[data-turn-check-row]').last()).toHaveAttribute('data-turn-check-row', 'C3');
+  expect(await fading.evaluate(layer => Number(getComputedStyle(layer).opacity))).toBeCloseTo(0.5);
+  await fading.dispose();
 });

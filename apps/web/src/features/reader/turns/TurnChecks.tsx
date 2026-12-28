@@ -14,6 +14,7 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
+import { fadeRowLight } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
 import { CheckFolderTag, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
@@ -225,7 +226,7 @@ function CheckItemRow({
         onClick={onSelect}
         className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-3 text-left row-lit active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]")}
       >
-        {fresh && <span key={freshSeq} aria-hidden="true" className="row-ground-layer bg-ink/14 animate-row-update" />}
+        {fresh && <span key={freshSeq} ref={fadeRowLight} aria-hidden="true" className="row-ground-layer opacity-0" />}
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
             {status === "ok" || status === "ng"
