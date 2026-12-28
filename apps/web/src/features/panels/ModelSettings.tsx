@@ -300,7 +300,9 @@ export function ModelSettings({ project, actions, focus, request }: {
   const scopes: Scope[] = [];
   for (let current = scope; current; current = projects.find((item) => item.id === current)?.parentId ?? null) scopes.push(current);
   scopes.push(null);
-  const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents), [ruleViews, drafts, scope, projects, agents]);
+  const onScreen = useRef<ReturnType<typeof modelTable>>(undefined);
+  const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents, onScreen.current), [ruleViews, drafts, scope, projects, agents]);
+  useEffect(() => { onScreen.current = table; }, [table]);
   const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
   const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
   const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;

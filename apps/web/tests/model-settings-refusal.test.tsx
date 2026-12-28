@@ -217,6 +217,34 @@ test('a restoration conflict directs the user to the editable row with the same 
   expect(onSet).not.toHaveBeenCalled();
 });
 
+test("saving or discarding an edit leaves the AI's row on screen instead of bringing in a new one", async () => {
+  let saved = false;
+  mockModelsApi({
+    addedOrders: async () => saved ? [rowView(modelOrderKey(null), 9, {
+      prefix: [{ agent: "claude", values: { model: "sonnet", effort: "high" } }], exclude: [], preferTo: [],
+    })] : [],
+    onSet: () => { saved = true; return answer({ rows: [], hidden: [], changeId: "saved" }); },
+  });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole("button", { name: "Edit \"Default\"" }));
+  const row = () => document.querySelector<HTMLElement>("[data-ai-stack-row]")!;
+  const model = () => within(row()).getByRole<HTMLSelectElement>("combobox", { name: /model/i });
+  const shown = row();
+
+  fireEvent.change(model(), { target: { value: "sonnet" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  const discard = screen.getByRole<HTMLButtonElement>("button", { name: "Discard changes" });
+  await waitFor(() => expect(discard.disabled).toBe(true));
+  expect(model().value).toBe("sonnet");
+  expect(row()).toBe(shown);
+
+  fireEvent.change(model(), { target: { value: "opus" } });
+  fireEvent.click(discard);
+  expect(model().value).toBe("sonnet");
+  expect(row()).toBe(shown);
+});
+
 async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
