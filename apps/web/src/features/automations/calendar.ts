@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { automationCalendarSchema } from "@alpacawork/contract/automation-program";
 import { formatClock } from "@/domain/time";
-import type { CalendarPeriod } from "./place";
+import { automationResults, runsView, type AutomationView, type CalendarPeriod, type OpenAutomation } from "./place";
 import { dayTime, localDay } from "./results";
 
 /**
@@ -161,4 +161,23 @@ export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>):
     const left = LINES - lanes, room = held.length > left ? left - 1 : left;
     return { rows: held.slice(0, room), more: held.slice(room) };
   }) };
+}
+
+/** The automation open where the calendar stands, and which run or runs of it. */
+export type Opened = Pick<OpenAutomation, "id" | "runs" | "run"> | null;
+/** The runs and times ahead an entry stands for, and how many runs there were where only that is known. */
+export type Stands = Pick<DayRow, "entries" | "busy">;
+export const only = (entry: Entry): Stands => ({ entries: [entry], busy: null });
+/** Where an entry leads: its own run, or what the automation does while that is ahead; several lead to what the automation's runs came to. */
+export function viewOf({ entries, busy }: Stands): AutomationView {
+  const ran = entries.filter(entry => entry.run);
+  if (busy?.count) return automationResults;
+  if (!ran.length) return { pane: "about" };
+  return entries.length === 1 ? runsView(ran[0]!.run!.number, ran[0]!.count) : automationResults;
+}
+/** Whether what is open is this: a run that is among its own, or the automation where it leads to no single run. */
+export function isOpened(id: string, stands: Stands, open: Opened): boolean {
+  if (open?.id !== id) return false;
+  const holds = ({ run, runs }: Omit<AutomationView, "pane">) => run ?? runs, number = holds(open);
+  return number === undefined ? holds(viewOf(stands)) === undefined : stands.entries.some(({ run }) => run?.number === number);
 }

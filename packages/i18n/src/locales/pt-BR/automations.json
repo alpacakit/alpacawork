@@ -94,7 +94,7 @@
     "emptyPast": "Nenhuma execução neste dia",
     "days": "Dia",
     "failing": "com falhas",
-    "often": "Executam várias vezes ao dia",
+    "often": "Executam muitas vezes ao dia",
     "until": "até {{time}} · {{runs}}",
     "previousDay": "Dia anterior",
     "nextDay": "Próximo dia",

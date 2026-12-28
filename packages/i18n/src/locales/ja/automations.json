@@ -92,7 +92,7 @@
     "emptyPast": "この日の実行はありません",
     "days": "日",
     "failing": "失敗あり",
-    "often": "1日に何度も動く自動化",
+    "often": "高頻度で動く自動化",
     "until": "{{time}} までに {{runs}}",
     "previousDay": "前の日",
     "nextDay": "次の日",

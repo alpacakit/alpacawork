@@ -92,7 +92,7 @@
     "emptyPast": "这一天没有运行",
     "days": "日期",
     "failing": "有失败",
-    "often": "一天运行多次的自动化",
+    "often": "高频运行的自动化",
     "until": "至 {{time}}，{{runs}}",
     "previousDay": "前一天",
     "nextDay": "后一天",

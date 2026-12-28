@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { expect, test } from "vitest";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
-import { daysOf, laidOut, monthWeek, stepped, type Entry } from "../src/features/automations/calendar";
+import { daysOf, isOpened, laidOut, monthWeek, only, stepped, type Entry, type Opened } from "../src/features/automations/calendar";
 import { describeAutomation, matchesAutomation } from "../src/features/automations/filters";
 import { stageRows } from "../src/features/automations/lifecycle";
 import { automationsMoved, automationsStepped, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -51,6 +51,16 @@ test("what runs many times on most days has one row over them, which counts the 
   const { byDay, often } = laidOut({ entries: [entry("A2", week[5]!, "failed"), entry("A2", week[6]!, "scheduled")], busyDays }, week.slice(1));
   expect(often).toEqual([{ id: "A2", name: "A2", count: 121, failed: 5, unresolved: 1 }]);
   expect([...byDay.values()].flat()).toEqual([]);
+});
+
+test("a run that is open marks what holds it alone; the automation open without one marks what leads to no single run", () => {
+  const run = (day: string, hour: number, number: number) => ({ ...entry("A1", day, "quiet", hour), run: { number, state: "done" as const, tasks: [], recoveredAt: null } });
+  const several = { entries: [run(week[0]!, 8, 1), run(week[0]!, 9, 2)], busy: null }, one = only(run(week[1]!, 8, 3)), ahead = only(entry("A1", week[2]!, "scheduled"));
+  const marked = (open: Opened) => [several, one, ahead].map(stands => isOpened("A1", stands, open));
+  expect(marked({ id: "A1", run: 2 })).toEqual([true, false, false]);
+  expect(marked({ id: "A1", run: 3 })).toEqual([false, true, false]);
+  expect(marked({ id: "A1" })).toEqual([true, false, true]);
+  expect(marked({ id: "A2" })).toEqual([false, false, false]);
 });
 
 test("the address keeps where the calendar stands; moving it is a step that leaves what is open beside it", () => {
