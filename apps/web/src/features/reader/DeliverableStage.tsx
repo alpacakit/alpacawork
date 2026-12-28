@@ -837,6 +837,7 @@ function DeliverableStageContent({
   const version = current && ngVerdicts ? `${id}@${current.number}` : null;
   const drawnVersion = useRef<string | null>(null);
   useListMotion(readingColumn, [version, ngVerdicts], () => true, undefined, {
+    keepsReading: true,
     travels: () => !version || drawnVersion.current !== version,
   });
   useLayoutEffect(() => { drawnVersion.current = version; }, [version]);

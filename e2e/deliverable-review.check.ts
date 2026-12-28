@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { deliverablePartPath } from '@alpacawork/contract';
 import { formatReportDiff } from '@alpacawork/contract/report-diff';
 import { parse, stringify } from 'yaml';
+import { commandPost } from './command-post.ts';
 import { cliSync } from '../tests/helpers/http-cli.ts';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { seedReview } from './fixture/task-state.ts';
@@ -56,16 +57,18 @@ function seed(runtime: Runtime, repo: string) {
     copyFileSync(image, file);
     return ['--file', `${file}=${index === 21 ? last : `${number}・サンプル${number}`}`];
   }).flat();
-  const id = add(['--task', 'T112', '--new', name, '--file', `${image}=01・植物の一覧`,
+  const notes = join(repo, 'notes.md');
+  writeFileSync(notes, Array.from({ length: 40 }, (_, i) => `Entry ${i}`).join('\n\n'));
+  const id = add(['--task', 'T112', '--new', name, '--file', `${notes}=Notes`, '--file', `${image}=01・植物の一覧`,
     '--file', `${video}=02・操作録画`, ...items]);
   const revised = join(repo, 'revised.png');
   writeFileSync(revised, Buffer.concat([readFileSync(image), Buffer.from('revised catalog')]));
   add(['--id', id, '--file', `${revised}=${last}`, '--file', `${savedPr}=掲載項目のPR`, '--commit', head]);
-  seedReview(runtime.root, 'T112', { title: report, description: `[${name}](deliverable:${id}@2?show=whole)` });
+  seedReview(runtime.root, 'T112', { title: report, description: `[${name}](deliverable:${id}@2#Notes?show=whole)` });
   return id;
 }
 
-test.use({ isolated: true, locale: 'ja-JP', reducedMotion: 'reduce' });
+test.use({ isolated: true, fixedTime: false, locale: 'ja-JP', reducedMotion: 'reduce' });
 
 for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', () => {
   test.use({
@@ -77,16 +80,17 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
     const repo = mkdtempSync(join(tmpdir(), 'alpacawork-e2e-catalog-'));
     try {
       const id = seed(runtime, repo);
+      let arrived = false;
       const title = 'A long checklist item still identifies the exact finding when the deliverable opens in a narrow column on a phone';
       if (phone) {
         // Keep the tutorial balloon off the reader's expand button.
         await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
         await page.route(url => url.pathname.endsWith('/deliverable/get') && url.searchParams.get('checks') === 'true'
           && url.searchParams.get('id') === id, route => route.fulfill({ json: {
-            id, items: [{ task: 'T112', item: 'C5', text: title, path: 'Layout', verdicts: [{
+            id, items: arrived ? [{ task: 'T112', item: 'C5', text: title, path: 'Layout', verdicts: [{
               seq: 1, version: 2, kind: 'ng', at: '2026-10-10T12:00:00Z', run_id: null, note: 'The heading is cut off.',
               evidence: [], preview: null, addressedBy: [], final: true, inEffect: true,
-            }] }],
+            }] }] : [],
           } }));
       }
       await open(page, runtime, '?agent=1&task=T112');
@@ -105,8 +109,35 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const showItem = () => phone ? openOtherOnPhone(page, 'deliverable', name) : itemTab.click();
       await expect(itemTab).toHaveAttribute('aria-selected', 'true');
       if (phone) {
+        // A finding above the reading position must not make the text jump, even for one frame.
+        const paragraph = stage.getByText('Entry 10', { exact: true });
+        await expect(paragraph).toBeVisible();
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const scroll = stage.locator('[data-sheet-scroll]');
+        await scroll.evaluate(el => { el.scrollTop = 200; });
+        await settleMotion(page, stage);
+        const positions = await paragraph.evaluateHandle(el => {
+          const tops: number[] = [];
+          let frame: number;
+          const sample = () => {
+            tops.push(el.getBoundingClientRect().top);
+            frame = requestAnimationFrame(sample);
+          };
+          sample();
+          return () => { cancelAnimationFrame(frame); return Math.max(...tops) - Math.min(...tops); };
+        });
+        arrived = true;
+        const { task } = await (await page.request.get(runtime.origin + '/api/task/view?task=T112')).json();
+        const update = await commandPost(page.request, runtime.origin + '/api/commands/task/update', {
+          data: { task: 'T112', title: 'Catalog review', expectedTaskHash: task.hash },
+        });
+        expect(update.ok()).toBe(true);
         const heading = stage.getByText(title, { exact: true });
         await expect(heading).toBeVisible();
+        await settleMotion(page, stage);
+        expect(await positions.evaluate(stop => stop())).toBeLessThan(2);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await scroll.evaluate(el => { el.scrollTop = 0; });
         expect(await heading.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
       }
       await stage.getByRole('button', { name: '比較', exact: true }).click();
