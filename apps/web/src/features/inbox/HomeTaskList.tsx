@@ -77,7 +77,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   widthTier: ListWidthTier;
 }) {
   const { t } = useTranslation("ui");
-  const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useViewStore((state) => state.setList);
   const { unread: unreadResults, ...automations } = useAutomationColumn();
@@ -147,25 +146,19 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           <div data-inbox-mode-bar className="mb-3 flex flex-none items-center">
             <Seg
               place
-              leading={{
-                inbox: <Icon name="empty" className="size-4" />,
-                automations: <Icon name="automation" className="size-4" />,
-                other: <Icon name="list" className="size-4" />,
+              iconBand={{
+                inbox: <Icon name="empty" />,
+                automations: <Icon name="automation" />,
+                other: <Icon name="list" />,
               }}
               label={t("inbox.view.inbox")}
               value={mode}
               onChange={setListMode}
               items={[
-                ["inbox", sectionName(tt, "review"), waitingCount],
-                ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" aria-label={t("automations:results.unreadMark")} /> : undefined],
+                ["inbox", t("inbox.reviewHeading"), waitingCount],
+                ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" title={t("automations:results.unreadMark")} aria-label={t("automations:results.unreadMark")} /> : undefined],
                 ["other", t("inbox.otherHeading")],
               ]}
-              className={cn(
-                "frame-box-0.5 w-full gap-x-0.5 border border-line bg-well",
-                "[&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press",
-                "[&>button]:flex-auto [&>button]:justify-center [&>button]:rounded-inner [&>button]:px-1.5",
-                "narrow:[&>button]:min-h-8 pointer-coarse:[&>button]:min-h-8",
-              )}
             />
           </div>
           <div
