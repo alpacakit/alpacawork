@@ -133,7 +133,7 @@ const waitingCheckRecord = (turn: Pick<FeedTurn, "above">) =>
   turn.above.find(row => questionInBody(row.report) || isWaitingReview(row));
 
 /** Keep the preview under the chevron and leave the entire row clickable. */
-const FEED_THUMB = "pointer-events-none col-start-3 col-end-5 row-start-1 flex items-center gap-1.5 justify-self-end self-start";
+const FEED_THUMB = "pointer-events-none flex items-center gap-1.5 pl-2 self-start";
 
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
@@ -1553,25 +1553,27 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const text = <span id={wordsId} ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined}
     className={`min-w-0 text-base ${lineLimit} ${strong ? "font-semibold" : "font-normal"} ${
       faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span>;
-  const column = `${shownMedia ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 min-w-0`;
+  const column = "mt-0.5 min-w-0";
   // Keep the thumbnail's space so the title never rewraps as the image appears in the body.
   const fade = bodySaysIt ? "" : `transition-opacity duration-(--motion-base) motion-reduce:transition-none ${expanded ? "opacity-0" : ""}`;
   const fileCount = sent && sent.files.length > (shownMedia ? 1 : 0) ? sent.files.length : 0;
-  const attachments = (shownMedia || fileCount > 0) && <span aria-hidden="true" className={`${FEED_THUMB} ${fade}`}>
+  const attachments = (shownMedia || fileCount > 0) && <span data-row-attachments aria-hidden={expanded || undefined} className={`${FEED_THUMB} ${fade}`}>
     {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
       badge="beside" className="-mb-2 h-8 w-12 flex-none rounded-control border border-line" />}
     {fileCount > 0 && <span data-attachment-count className="flex items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{fileCount}</span>}
   </span>;
-  const lineGrid = "col-span-4 col-start-1 grid grid-cols-subgrid";
+  // Size the preview independently of the turn label and chevron above it.
+  const lineGrid = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline";
+  const lineSpan = "col-span-4 col-start-1 min-w-0";
   const line = hasLine && (bodySaysIt
-    ? <HandedLine hand={hand} className={lineGrid}>
-      <span ref={hand.line} className={`${lineGrid} items-baseline`}>
+    ? <HandedLine hand={hand} className={lineSpan}>
+      <span ref={hand.line} className={lineGrid}>
         <span data-row-said-lines className={`${column} block overflow-y-clip`}>{text}</span>
         {attachments}
       </span>
     </HandedLine>
-    : <div className={`${lineGrid} items-baseline`}>
+    : <div className={`${lineSpan} ${lineGrid}`}>
       {opens && !uncut
         ? <DisclosureBody open swap={open ? "open" : "closed"} className={column}>{text}</DisclosureBody>
         : <span className={column}>{text}</span>}

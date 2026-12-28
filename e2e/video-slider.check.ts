@@ -60,6 +60,16 @@ test.describe("phone video previews and the shared slider", () => {
     const time = await duration.boundingBox();
     expect(time!.x).toBeGreaterThan(frame!.x + frame!.width);
     expect(time!.height).toBeLessThan(frame!.height);
+
+    // A short title should keep the same row height and turn position with or without the preview.
+    const layout = await head.evaluate(row => {
+      const turn = row.querySelector("[data-turn-tag]")!;
+      const measure = () => [row.offsetHeight, turn.getBoundingClientRect().x];
+      const withPreview = measure();
+      row.querySelector<HTMLElement>("[data-row-attachments]")!.style.display = "none";
+      return { withPreview, withoutPreview: measure() };
+    });
+    expect(layout.withPreview).toEqual(layout.withoutPreview);
   });
 
   test("a sent report uses the shared gallery for video swipes and returns to the report on close", async ({ page, runtime }) => {
