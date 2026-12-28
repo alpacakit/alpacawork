@@ -1,11 +1,11 @@
 import { sizeObserver } from "@/lib/surface";
-import { viewTop } from "@/lib/reading-scroll";
+import { standAt } from "@/lib/scroll-away";
 import { cn } from "@/lib/utils";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
-import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, MoreLine, onArrival, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { HeldWords } from "@/components/ui/skeleton";
@@ -737,8 +737,12 @@ function measureTurnHead(head: HTMLElement | null) {
 
 /** Folded while its head stays over its rows, a turn is brought to where the head stands, so the head is not lost above. */
 function foldFromHead(head: HTMLElement) {
-  const turn = head.closest("[data-turn-index-row]"), area = head.closest("[data-widget-page]");
-  if (turn && area) area.scrollTop += Math.min(0, turn.getBoundingClientRect().top - viewTop(area));
+  const turn = head.closest("[data-turn-index-row]"), area = head.closest<HTMLElement>("[data-widget-page]");
+  const at = head.closest("[data-turn-row-head]")?.getBoundingClientRect().top;
+  if (!turn || !area || at === undefined || turn.getBoundingClientRect().top >= at) return;
+  standAt(area, turn, at);
+  // Its rows gone, the list may end here, where a phone's header comes back over it.
+  onArrival(turn, () => standAt(area, turn, turn.getBoundingClientRect().top));
 }
 
 function EarlierChecks({

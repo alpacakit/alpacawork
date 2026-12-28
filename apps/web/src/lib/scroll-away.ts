@@ -1,5 +1,5 @@
-import { followReading } from "./reading-scroll";
-import type { ScrollSource } from "./scroll-hub";
+import { atReadingEnd, followReading, viewTop } from "./reading-scroll";
+import { keepScroll, type ScrollSource } from "./scroll-hub";
 
 /** Keep the controls within reach when reading reaches the end. */
 export const SCROLL_AWAY_END_ROOM = 24;
@@ -35,6 +35,19 @@ function layoutHeight(box: HTMLElement) {
   if (style.boxSizing === "border-box") return height;
   const sides = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
   return sides.reduce((sum, side) => sum + Number.parseFloat(style[side]), height);
+}
+
+/**
+ * Puts `element` back at `y` on the screen after a press changed what is under it. The reader has not read on, so the
+ * header stays as it is, unless this leaves `area` at an end, where it comes back. It is never left under a header that
+ * stands or comes back there. `from` is where `area` stood at the press.
+ */
+export function standAt(area: HTMLElement, element: Element, y: number, from = area.scrollTop) {
+  keepScroll(area, area.scrollTop + element.getBoundingClientRect().top - y, from);
+  const top = viewTop(area), max = area.scrollHeight - area.clientHeight;
+  const away = area.closest('[data-panel-chrome-away="hidden"]') && !atReadingEnd(area.scrollTop, max, top - area.getBoundingClientRect().top, SCROLL_AWAY_END_ROOM);
+  const covered = top - element.getBoundingClientRect().top;
+  if (!away && covered > 0) keepScroll(area, area.scrollTop - covered);
 }
 
 type ControlRegion = ParentNode | readonly ParentNode[];

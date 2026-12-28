@@ -11,6 +11,7 @@ import { DayWords } from "@/features/reader/DayHead";
 import { useWidthBucket } from "@/lib/element-width";
 import { heldAs } from "@/lib/held-press";
 import { navigate } from "@/lib/history";
+import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { useNow, useToday } from "@/state/clock";
 import { AutomationScopeTile, isCompact } from "./AutomationMark";
@@ -76,7 +77,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     met.current = asked;
     // Come back to as it was left, it stays where it was read: its head stands still while the rest is scrolled up past it.
     if (first && !sought && box.firstElementChild!.getBoundingClientRect().top > box.getBoundingClientRect().top + 1) return;
-    box.scrollIntoView({ block: "start" });
+    bringToTop(box);
     const content = box.lastElementChild!, find = (what: string) => content.querySelector<HTMLElement>(what);
     const at = sought?.id && find(`[data-calendar-entry="scheduled"][data-automation="${sought.id}"]`) || find("[data-calendar-now]") || find('[aria-current="true"]');
     if (!at) return;

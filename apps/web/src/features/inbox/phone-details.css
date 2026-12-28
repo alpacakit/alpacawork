@@ -335,12 +335,9 @@
     padding-block-start: var(--phone-panel-header-h, 0px);
     overflow: clip;
   }
-  /* What a jump clears: the header and foot while they stand over the scroller. */
+  /* What a jump clears: the header and foot, also while they are away, since the jump may bring them back. */
   [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
     scroll-padding-block: var(--phone-panel-header-h, 0px) var(--phone-panel-footer-h, 0px);
-  }
-  [data-panel-chrome-away="hidden"] [data-phone-panel] [data-sheet-scroll] {
-    scroll-padding-block-start: 0px;
   }
   /* A row between the header and what scrolls: it goes up with the header and stays at the top of the sheet. */
   [data-phone-panel] [data-panel-bar] {

@@ -16,9 +16,32 @@ export function layoutTop(element: HTMLElement): number {
   return top;
 }
 
-/** Where a scroller's text starts to show: under the header laid over it, whose room is its scroll-padding. */
+/** Where a scroller's text starts to show under the header laid over it, whose room is its scroll-padding. */
 export function viewTop(area: Element): number {
   return area.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(area).scrollPaddingTop) || 0);
+}
+
+/** Scrollers a jump has just moved: the next sample shows the header, whichever way the jump went. */
+const jumped = new WeakSet<Element>();
+
+/**
+ * Jumps to `element`: it comes to the top of its scroller. In a phone's panel the header comes back over the room the
+ * jump leaves for it; hidden by the jump's own way down, it would leave what is before `element` showing there.
+ */
+export function bringToTop(element: Element): void {
+  const area = element.closest("[data-phone-panel]")?.querySelector("[data-sheet-scroll]"), was = area?.scrollTop;
+  element.scrollIntoView({ block: "start" });
+  if (area && area.scrollTop !== was) jumped.add(area);
+}
+
+/** Whether `top` is so near either end of what can be scrolled (`max`) that the header and foot stand there. */
+export function atReadingEnd(top: number, max: number, start: number, end?: number): boolean {
+  // Leave enough room for a full directional run and a sample inside each edge.
+  const readingRoom = READING_THRESHOLD + 2;
+  if (max < readingRoom) return true;
+  const total = start + (end ?? 0);
+  const scale = total > max - readingRoom ? (max - readingRoom) / total : 1;
+  return top <= start * scale || (end !== undefined && max - top <= end * scale);
 }
 
 /** `size`: the scroller's own observed dimensions; `room`: space reserved by a separate overlaid layer. */
@@ -54,15 +77,7 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
   };
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
-  const inRevealZone = (top: number, max: number) => {
-    // Leave enough room for a full directional run and a sample inside each edge.
-    const readingRoom = READING_THRESHOLD + 2;
-    if (max < readingRoom) return true;
-    const start = topRoom(), end = bottomRoom?.();
-    const total = start + (end ?? 0);
-    const scale = total > max - readingRoom ? (max - readingRoom) / total : 1;
-    return top <= start * scale || (end !== undefined && max - top <= end * scale);
-  };
+  const inRevealZone = (top: number, max: number) => atReadingEnd(top, max, topRoom(), bottomRoom?.());
   // A resize can move the baseline without a scroll event. Refresh it now, so the next real step is still counted.
   const resized = new ResizeObserver(entries => {
     for (const { target } of entries) {
@@ -86,7 +101,7 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
     const previous = last.get(list), layout = layoutSize(list, height);
     if (!previous) resized.observe(list);
     note(list, top, layout);
-    if (inRevealZone(top, max)) { run = 0; pendingTurn = "top"; return; }
+    if (jumped.delete(list) || inRevealZone(top, max)) { run = 0; pendingTurn = "top"; return; }
     if (!previous || changed(previous.layout, layout)) { run = 0; return; }
     const step = top - previous.top - (keptScroll(list) - previous.kept);
     if (step === 0) return;

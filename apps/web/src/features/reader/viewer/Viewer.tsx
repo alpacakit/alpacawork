@@ -20,6 +20,7 @@ import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useComposedRefs } from "radix-ui/internal";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { viewTop } from "@/lib/reading-scroll";
+import { standAt } from "@/lib/scroll-away";
 import { textClip } from "@/lib/clipboard";
 import { listenSheetGrip } from "@/lib/sheet-press";
 import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion";
@@ -567,18 +568,18 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
    * stuck at the top keeps that heading there, so the reading goes on where it was, not at a place above it left
    * unseen. `focus`: the heading the keys go to next (the Viewed mark they were on went with the page it closed).
    */
-  const [kept, keepHeading] = useState<{ key: string; top: number; focus?: string } | null>(null);
+  const [kept, keepHeading] = useState<{ key: string; top: number; from: number; focus?: string } | null>(null);
   useLayoutEffect(() => {
     const frame = body.current;
     if (!kept || !frame) return;
     const head = frame.querySelector<HTMLElement>(`[data-page-key="${CSS.escape(kept.key)}"] [data-page-head]`);
-    if (head) frame.scrollTop += head.getBoundingClientRect().top - frame.getBoundingClientRect().top - kept.top;
+    if (head) standAt(frame, head, frame.getBoundingClientRect().top + kept.top, kept.from);
     if (kept.focus) frame.querySelector<HTMLElement>(`[data-page-key="${CSS.escape(kept.focus)}"] [data-page-toggle]`)?.focus({ preventScroll: true });
   }, [kept]);
   const keep = (page: ViewerPage, card: HTMLElement, focus?: string) => {
     settled.current();
     const head = card.querySelector<HTMLElement>("[data-page-head]"), frame = body.current;
-    if (head && frame) keepHeading({ key: page.key, top: head.getBoundingClientRect().top - frame.getBoundingClientRect().top, focus });
+    if (head && frame) keepHeading({ key: page.key, top: head.getBoundingClientRect().top - frame.getBoundingClientRect().top, from: frame.scrollTop, focus });
   };
   const toggle = (page: ViewerPage, card: HTMLElement) => {
     const next = new Set(open);
