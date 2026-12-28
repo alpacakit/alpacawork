@@ -258,8 +258,8 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
         iconBand && [
           "flex-auto justify-center rounded-inner px-1.5 narrow:min-h-8 pointer-coarse:min-h-8",
-          "@max-[23rem]/band:gap-1 @max-[23rem]/band:px-1",
-          "@max-[21rem]/band:gap-0.5 @max-[21rem]/band:px-0.5 @max-[21rem]/band:text-xs @max-[21rem]/band:[&>svg]:size-3",
+          "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-1",
+          "@max-[20rem]/band:gap-0.5 @max-[20rem]/band:px-0",
         ])}>
       {iconBand?.[key]}
       <TabLabel cut={singleLine}>{name}</TabLabel>
