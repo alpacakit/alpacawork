@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { expect, test } from "vitest";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
-import { daysOf, isOpened, laidOut, monthWeek, only, stepped, type Entry, type Opened } from "../src/features/automations/calendar";
+import { daysOf, isOpened, laidOut, monthWeek, stepped, type Entry, type Opened } from "../src/features/automations/calendar";
 import { describeAutomation, matchesAutomation } from "../src/features/automations/filters";
 import { stageRows } from "../src/features/automations/lifecycle";
 import { automationsMoved, automationsStepped, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -53,13 +53,12 @@ test("what runs many times on most days has one row over them, which counts the 
   expect([...byDay.values()].flat()).toEqual([]);
 });
 
-test("a run that is open marks what holds it alone; the automation open without one marks what leads to no single run", () => {
-  const run = (day: string, hour: number, number: number) => ({ ...entry("A1", day, "quiet", hour), run: { number, state: "done" as const, tasks: [], recoveredAt: null } });
-  const several = { entries: [run(week[0]!, 8, 1), run(week[0]!, 9, 2)], busy: null }, one = only(run(week[1]!, 8, 3)), ahead = only(entry("A1", week[2]!, "scheduled"));
-  const marked = (open: Opened) => [several, one, ahead].map(stands => isOpened("A1", stands, open));
+test("a run that is open marks what holds it alone; the automation open as a whole marks all of it", () => {
+  const run = (hour: number, number: number) => ({ ...entry("A1", week[0]!, "quiet", hour), run: { number, state: "done" as const, tasks: [], recoveredAt: null } });
+  const marked = (open: Opened) => [[run(8, 1), run(9, 2)], [run(8, 3)], [entry("A1", week[2]!, "scheduled")]].map(entries => isOpened("A1", entries, open));
   expect(marked({ id: "A1", run: 2 })).toEqual([true, false, false]);
-  expect(marked({ id: "A1", run: 3 })).toEqual([false, true, false]);
-  expect(marked({ id: "A1" })).toEqual([true, false, true]);
+  expect(marked({ id: "A1", runs: 3 })).toEqual([false, true, false]);
+  expect(marked({ id: "A1" })).toEqual([true, true, true]);
   expect(marked({ id: "A2" })).toEqual([false, false, false]);
 });
 

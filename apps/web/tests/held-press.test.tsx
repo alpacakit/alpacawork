@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { useHeldPress } from "@/features/analysis/kept";
+import { useHeldPress } from "@/lib/held-press";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

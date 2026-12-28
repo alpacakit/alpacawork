@@ -175,9 +175,9 @@ export function viewOf({ entries, busy }: Stands): AutomationView {
   if (!ran.length) return { pane: "about" };
   return entries.length === 1 ? runsView(ran[0]!.run!.number, ran[0]!.count) : automationResults;
 }
-/** Whether what is open is this: a run that is among its own, or the automation where it leads to no single run. */
-export function isOpened(id: string, stands: Stands, open: Opened): boolean {
+/** Whether what is open is here: the run open is among its own, or the automation is open as a whole. */
+export function isOpened(id: string, entries: readonly Entry[], open: Opened): boolean {
   if (open?.id !== id) return false;
-  const holds = ({ run, runs }: Omit<AutomationView, "pane">) => run ?? runs, number = holds(open);
-  return number === undefined ? holds(viewOf(stands)) === undefined : stands.entries.some(({ run }) => run?.number === number);
+  const number = open.run ?? open.runs;
+  return number === undefined || entries.some(({ run }) => run?.number === number);
 }

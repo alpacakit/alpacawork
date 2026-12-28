@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -11,6 +11,7 @@ import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskId } from "@/components/ui/task-id";
 import { useWidthBucket } from "@/lib/element-width";
+import { useHeldPress } from "@/lib/held-press";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { formatLogTime } from "@/domain/time";
@@ -58,8 +59,9 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const { t } = useTranslation("automations");
   const layout = useAutomationListLayout(place);
   const narrow = useNarrow();
-  const paneRef = useRef<HTMLElement>(null);
-  const sectionRef = useComposedRefs<HTMLElement>(paneRef, measureScrollGutter);
+  const paneRef = useRef<HTMLElement>(null), [pane, setPane] = useState<HTMLElement | null>(null);
+  const sectionRef = useComposedRefs<HTMLElement>(paneRef, setPane, measureScrollGutter);
+  useHeldPress(pane);
   const compact = useWidthBucket(paneRef, isCompact, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
   // A view opens at its top, whatever the one before was read down to.
   useLayoutEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [place.tab]);
