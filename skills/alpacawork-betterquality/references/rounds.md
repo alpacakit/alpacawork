@@ -10,7 +10,7 @@ Every round goes to an AI in a conversation separate from the building; switchin
 |---|---|---|
 | Is given | A role, the result as the audience meets it, their task in their words, and questions — nothing about the intent | The user's words, the frame, the real thing at a version, and what the builder verified |
 | Who judges | The builder, from the answers and actions | The reviewer: Pass, Fix or Rebuild |
-| Next round | A new stand-in each round (being new is the point) | The same reviewer, in the same conversation, looking at what changed, or at everything once after a miss ([reviewer.md](reviewer.md)) |
+| Next round | A new stand-in each round (being new is the point) | The same reviewer, in the same conversation, looking at what changed |
 | How | [showing.md](showing.md) | [reviewer.md](reviewer.md), asked as in [alpacawork.md](alpacawork.md) |
 
 - **When a result has both kinds of checks**: audience stand-ins until their gate is met. Then send the final check ("Stop" below) and the reviewer on that same version, in the same wait cycle. If the final check fails, the reviewer looks at what the fixes changed, together with the new final check. If the reviewer's required fixes change anything the audience sees, show the changed version to one new stand-in within the same round.
