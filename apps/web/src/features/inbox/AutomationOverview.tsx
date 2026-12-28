@@ -37,7 +37,7 @@ export function AutomationOverview({ task, id }: { task: string; id: string }) {
         return <li key={part} data-overview-card><Part task={task} automation={automation} /></li>;
       })}
     </ul>
-      : error ? <ReadFailure what={t("window.failed", { id })} error={error} retry={() => void refetch()} />
+      : error ? <ReadFailure size="region" what={t("window.failed", { id })} error={error} retry={() => void refetch()} />
       : <RegionSkeleton shape="overviewPrimary" />}
   </div>;
 }

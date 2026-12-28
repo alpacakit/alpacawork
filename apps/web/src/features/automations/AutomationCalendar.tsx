@@ -120,8 +120,8 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
       {period === "month" && !compact && <Weekdays days={days} />}
     </div>
     {notice}
-    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
-      : !data ? read.error ? <ReadFailure what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} /> : <PendingRegion pending shape="rows" />
+    {failed && !automations ? <ReadFailure size="region" className="px-0" what={t("list.failed")} error={failed} retry={retry} />
+      : !data ? read.error ? <ReadFailure size="region" className="px-0" what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} /> : <PendingRegion pending shape="rows" />
       : <div className={dim}>{frame.period === "day" ? <Day data={data} day={frame.day} today={frame.today} within={within} />
         : <Stretch frame={frame} data={data} failing={failing} within={within} onPick={to => go(to)} />}</div>}
   </div>;

@@ -33,7 +33,7 @@ function ProjectFiles({ project, automation }: { project: string; automation: st
   const { t } = useTranslation("automations");
   const { files, folder, error, refetch } = useAutomationFiles(project, automation);
   const shelves = useFileShelves(files && { files });
-  if (!shelves) return error ? <ReadFailure what={t("files.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
+  if (!shelves) return error ? <ReadFailure size="region" className="px-0" what={t("files.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
   if (!shelves.folder.length) return <Message tone="empty" size="line" title={t("files.none")} />;
   return <FolderSheet project={project} root={folder} shelves={shelves} />;
 }
