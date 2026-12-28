@@ -22,8 +22,8 @@ export const ListModeBar = memo(function ListModeBar({ mode, onChange, waiting, 
   const row = useRef<HTMLDivElement>(null);
   const names = { inbox: t("inbox.reviewHeading"), automations: t("inbox.view.automations"), other: t("inbox.otherHeading") };
   const said = JSON.stringify([names, waiting, unread, t(`automations:list.order.${order}`)]);
-  // The sort's label goes first, then the shared row.
-  const given = useGivenUp(row, 2, said), shared = given < 2;
+  // The sort's label goes first, then the shared row, then the label again in the tools' own row.
+  const given = useGivenUp(row, 3, said), shared = given < 2, short = given % 2 === 1;
   const tools = mode === "automations";
   return <div ref={row} data-inbox-mode-bar className={cn("@container/band flex flex-none items-center gap-x-2 gap-y-3", !shared && "flex-wrap", tools && !shared ? "mb-2" : "mb-3")}>
     <Seg
@@ -44,13 +44,13 @@ export const ListModeBar = memo(function ListModeBar({ mode, onChange, waiting, 
       ]}
     />
     {shared ? <div className="ms-auto grid min-w-0 grid-cols-[minmax(0,1fr)] pe-1">
-      <AutomationListTools order={order} sortable={sortable} beside short={given > 0}
+      <AutomationListTools order={order} sortable={sortable} beside short={short}
         className={cn("justify-self-end [grid-area:1/1] max-w-full", tools ? "animate-read-appearance" : "invisible")} />
       <div className="flex min-w-0 items-center justify-end [grid-area:1/1]">
         {!unread && <span className="w-3 flex-none" />}
         {waiting < 10 && <span aria-hidden className="invisible flex-none text-xs tabular-nums">0</span>}
         <AutomationListToolsRoom />
       </div>
-    </div> : tools && <AutomationListTools order={order} sortable={sortable} beside={false} className="w-full animate-read-appearance px-pane" />}
+    </div> : tools && <AutomationListTools order={order} sortable={sortable} beside={false} short={short} className="w-full animate-read-appearance px-pane" />}
   </div>;
 });
