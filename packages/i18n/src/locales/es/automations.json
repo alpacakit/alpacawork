@@ -84,6 +84,11 @@
   },
   "cancel": "Cancelar",
   "calendar": {
+    "offFilter": "Activadas o no",
+    "onOnly": "Solo activadas",
+    "onOnlyHint": "Las ejecuciones pasadas se muestran también para las desactivadas",
+    "withOff": "Incluir desactivadas",
+    "withOffHint": "Muestra también cuándo se ejecutarían las desactivadas si se activaran",
     "empty": "No hay nada previsto este día",
     "failed": "No se pudo cargar el calendario",
     "next": "Semana siguiente",

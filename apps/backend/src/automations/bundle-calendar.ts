@@ -13,8 +13,8 @@ import { nextAutomationTimes } from './schedule.js';
 type Calendar = z.infer<typeof automationCalendarSchema>;
 type Entry = Calendar['entries'][number];
 
-/** What the runs came to and when the schedules run next. A day on which an automation runs many times is one row of it. */
-export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone, automation, scope, now, ...range }:
+/** What the runs came to and when the schedules run next; with `off`, also when those turned off would. A day on which an automation runs many times is one row of it. */
+export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone, automation, scope, now, off = false, ...range }:
   Omit<CommandInput<'automation/calendar'>, 'automation' | 'timezone'> & { automation?: BundleAutomation; timezone: string; scope: string | null; now: Date }): Calendar {
   // Times are kept, and so compared, with their milliseconds.
   const start = new Date(range.start).toISOString(), end = new Date(range.end).toISOString();
@@ -43,7 +43,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
     }
   }
   const automations = db.prepare(`SELECT a.external_id,a.name,a.enabled,v.config FROM automations a
-    LEFT JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.live_digest
+    LEFT JOIN automation_versions v ON v.automation_id=a.id AND v.digest=coalesce(a.live_digest,a.latest_digest)
     WHERE ${['a.deleted=0', ...filters.map(([sql]) => sql), ...automation ? ['a.id=?'] : []].join(' AND ')} ORDER BY a.number`)
     .all(...filters.flatMap(([, ...values]) => values), ...automation ? [automation.uuid] : []);
   const names = new Map(automations.map(row => [String(row.external_id), String(row.name)]));
@@ -60,7 +60,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
   const days = now >= last ? [] : [new Date(Math.max(Date.parse(start) - 1, now.getTime())), ...nextAutomationTimes('0 0 * * *', timezone, new Date(Math.max(Date.parse(start), now.getTime())), CALENDAR_DAYS + 1, last)
     .map(midnight => new Date(Date.parse(midnight) - 1))].filter(from => from < last);
   for (const row of automations) {
-    if (!row.enabled || row.config === null) continue;
+    if (!row.enabled && !off || row.config === null) continue;
     const saved = JSON.parse(String(row.config)) as AutomationConfig;
     if (Array.isArray(saved.on) || saved.on.event !== 'schedule') continue;
     const automationId = String(row.external_id), name = String(row.name);

@@ -82,6 +82,11 @@
   },
   "cancel": "取消",
   "calendar": {
+    "offFilter": "开启或关闭",
+    "onOnly": "仅开启的",
+    "onOnlyHint": "过去的运行也包括已关闭的自动化",
+    "withOff": "包括关闭的",
+    "withOffHint": "也显示已关闭的自动化在开启后会运行的时间",
     "empty": "这一天没有计划",
     "failed": "无法加载日历",
     "next": "下一周",

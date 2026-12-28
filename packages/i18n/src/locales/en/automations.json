@@ -83,6 +83,11 @@
   },
   "cancel": "Cancel",
   "calendar": {
+    "offFilter": "On or off",
+    "onOnly": "On only",
+    "onOnlyHint": "Past runs are shown for automations that are off, too",
+    "withOff": "Include off",
+    "withOffHint": "Also shows when automations that are off would run if turned on",
     "empty": "Nothing scheduled this day",
     "failed": "Could not load the calendar",
     "next": "Next week",
