@@ -83,26 +83,17 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   // A press leaves focus where it is (the person's, in the input, or none): on a phone the input losing it puts the
   // keyboard down under the press, as gaining it raises it. Keys and a computer's opened input are as before.
   const keepFocus = (event: MouseEvent) => event.preventDefault();
-  /**
-   * The question's choices, Stop when it offers one (with a cross: choosing it stops the task), then Other (dashed,
-   * with a pen: it brings the input up to write in); a question with no choices is answered by writing (Write an answer).
-   */
-  const offered = (question: Question) => offeredChoices(question,
-    { stop: t("answer.stop"), other: t(question.choices.length ? "answer.other" : "answer.write") });
-  // Recommended stands inside its button, after the choice's name: read with the name it belongs to, never between one
-  // choice's words and the next button. Outlined, it reads apart from what is chosen (filled).
-  const choices = (question: Question, className: string, onFollow: (id: string) => void, gallery?: ReadGallery, galleryReportKey?: string) => {
-    const offeredChoices = offered(question);
+  const renderChoice = (question: Question, choice: Choice, onFollow: (id: string) => void, gallery?: ReadGallery, galleryReportKey?: string) => {
     // An answer put back in the input after one was sent waits again.
     const given = selected.has(question.n) ? undefined : sent.get(question.n);
-    return offeredChoices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
-      question={question} choice={choice} selected={selected.get(question.n) === choice.answer} className={className}
+    return <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
+      question={question} choice={choice} selected={selected.get(question.n) === choice.answer} className={cn(CHOICE_BOX, "h-auto bg-surface")}
       sent={given === choice.answer} answered={given !== undefined}
       gallery={gallery} galleryReportKey={galleryReportKey}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")}
-      press={{ disabled, onMouseDown: keepFocus, onClick: answer(question, choice) }} />);
+      press={{ disabled, onMouseDown: keepFocus, onClick: answer(question, choice) }} />;
   };
-  return { asked, choices };
+  return { asked, renderChoice };
 }
 
 /** A choice's box, the same while it waits (a button) and once closed (a record of it). */
@@ -153,26 +144,31 @@ function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, 
  * something under them, then its note. The waiting question and a closed one read the same surface; only what their
  * choices are (pressable, or a record with what was picked) and what stands under them differ.
  */
-function QuestionPanel({ mode, framed = false, questions, task, onFollow, gallery, galleryReportKey, choices, under, after }: {
+function QuestionPanel({ mode, framed = false, questions, task, onFollow, gallery, galleryReportKey, renderChoice, under, after }: {
   /** Waiting questions and closed ones share the surface; `closed` says its own place in the record. */
   mode: "waiting" | "closed";
   /** Inside a framed History turn card: separate with a top hairline instead of nesting another boxed surface. */
   framed?: boolean;
   questions: readonly Question[]; task: MarkdownTask; onFollow: (id: string) => void;
   gallery?: ReadGallery; galleryReportKey?: string;
-  choices: (question: Question) => ReactNode; under?: (question: Question) => ReactNode; after?: ReactNode;
+  renderChoice: (question: Question, choice: Choice) => ReactNode; under?: (question: Question) => ReactNode; after?: ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const count = questions.length;
+  // Keep every offered item in the record so later questions and notes stay in place.
+  const choices = (question: Question) => offeredChoices(question,
+    { stop: t("answer.stop"), other: t(question.choices.length ? "answer.other" : "answer.write") });
   return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
     className={cn("scroll-my-20 mt-type-close", framed ? "border-t border-line pt-2" : "rounded-box bg-well px-4 py-3 narrow:px-3")}>
     {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-line pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
-      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("mt-type-close flex flex-wrap gap-1.5",
+      <div role="group" aria-label={question.ask} className={cn("mt-type-close flex flex-wrap gap-1.5",
         // Choices that carry their own words stand one under another: a line between them keeps each choice's words with it.
-        question.choices.some(choice => choice.text) && "gap-y-type-section")}>{choices(question)}</div>}
+        question.choices.some(choice => choice.text) && "gap-y-type-section")}>
+        {choices(question).map(choice => renderChoice(question, choice))}
+      </div>
       {under?.(question)}
       {question.note && <div className="mt-type-block"><MarkdownBody text={question.note} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey ? questionNoteKey(galleryReportKey, question.n) : undefined} /></div>}
     </section>)}
@@ -196,14 +192,14 @@ export function FeedWaitingActions({ question, framed, gallery, galleryReportKey
  */
 export function WaitingReportActions({ task, question, framed = false, gallery, galleryReportKey, onFollow }: { task: TaskDetail; question: string; framed?: boolean; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
-  const { asked, choices } = useWaitingAnswer(task, question);
+  const { asked, renderChoice } = useWaitingAnswer(task, question);
   const refused = useAskedChoice(state => state.asked);
   const unknown = useUnknownAnswer(task.id, asked?.id);
   if (!asked) return null;
   const { questions } = asked;
   return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
     after={unknown && <div className="mt-2 text-sm"><LocalOutcome turn={unknown} /></div>}
-    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-surface"), onFollow, gallery, galleryReportKey)}
+    renderChoice={(question, choice) => renderChoice(question, choice, onFollow, gallery, galleryReportKey)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
         ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
@@ -232,10 +228,10 @@ export function ClosedQuestion({ task, asked, answer, framed = false, gallery, g
   const said = useMemo(() => readAnswerTo(questions, answer ?? {}, asked.taskId), [questions, answer, asked.taskId]);
   const written = said.words;
   return <QuestionPanel mode="closed" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
-    choices={question => question.choices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
-      question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}
+    renderChoice={(question, choice) => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
+      question={question} choice={choice} selected={said.picks.get(question.n) === choice.name && question.choices.includes(choice)}
       gallery={gallery} galleryReportKey={galleryReportKey}
-      recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />)}
+      recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />}
     after={written && <div data-question-answer className="mt-3 flex flex-col gap-1 rounded-control border border-solid border-party-you/30 bg-you-ground px-4 py-2 narrow:px-3">
       <p className="m-0 flex items-center gap-1.5 text-xs text-soft"><TextMark><Icon name="human" className="size-3.5 text-party-you" /></TextMark>{t("answer.yourAnswer")}</p>
       <p className="m-0 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
