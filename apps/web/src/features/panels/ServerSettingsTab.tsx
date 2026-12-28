@@ -82,7 +82,7 @@ type ServerDraftContextValue = {
   changed: readonly string[];
   readFailure: ReactNode;
   saveNotice: string;
-  recovery: { failure: ReactNode; unconfirmed: boolean; unproven: boolean } | null;
+  recovery: { checkKey?: string; failure: ReactNode; unconfirmed: boolean; unproven: boolean } | null;
   actions: ReturnType<typeof serverDraftActions>;
   reload: () => Promise<void>;
   save: () => void;
@@ -246,7 +246,7 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
   const recoveringSave = ready && (form.blocked || unconfirmed);
   const readFailure = readError && <SettingFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
     retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
-  const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
+  const recovery = recoveringSave ? { checkKey: writes.checkKey, failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
   return <ServerDraftContext.Provider value={{ form, ready, changed, actions, reload,
     readFailure: recovery ? null : readFailure, recovery, saveNotice, save, discard, advancedOpen, setAdvancedOpen,
@@ -274,7 +274,7 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
     <SettingsActions status={status} issues={(hasIssues || saveNotice) && <>
       {/* Announced by the refusal's own alert where there is one. */}
       {saveNotice && <FieldHint role={errors.root?.server ? undefined : "status"}>{saveNotice}</FieldHint>}
-      <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
+      <SettingsSaveError checkKey={recovery?.checkKey} form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
       {recovery?.failure}
     </>}>
       <Button type="button" variant="outline" disabled={!actions.discard} onClick={discard}>{t("settings.discard")}</Button>

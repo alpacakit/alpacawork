@@ -198,7 +198,11 @@ const controls = createStore<PersonControl>((set) => {
                 resetWriteIntent(writeKey);
                 return saved();
               }
-              if (latest.values[key] !== previous || attempt === 1) return unsaved('conflict');
+              if (latest.values[key] !== previous) return unsaved('conflict');
+              if (attempt === 1) {
+                resetWriteIntent(writeKey);
+                return unsaved('error');
+              }
               expectedRevision = latest.revision;
               continue;
             }
@@ -286,11 +290,15 @@ export const visibleSettingValue = (key: string, state: PersonState) => {
 // Proof reception and index publication also notify through setState. Apply the
 // language synchronously after either, rather than only a Query success.
 const drawLanguage = () => {
-  const { appearance } = personalSnapshot();
-  if (appearance) applyLanguage(appearance);
+  // Setup already shows the chosen language. An earlier save must not switch it back while it waits.
+  const { appearance, choices } = personalSnapshot();
+  if (appearance && !choices.language) applyLanguage(appearance);
 };
 queryClient.getQueryCache().subscribe(event => {
   if (event.type !== 'updated' || !['person-settings', 'index'].includes(String(event.query.queryKey[0]))) return;
   drawLanguage();
 });
 useConnection.subscribe(drawLanguage);
+controls.subscribe((state, before) => {
+  if (before.choices.language && !state.choices.language) drawLanguage();
+});

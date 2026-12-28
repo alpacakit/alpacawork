@@ -193,5 +193,5 @@ export function useProjectSave(project: Project, options?: {
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason, policyProblem, setPolicyProblem };
+  return { checkKey: writes.checkKey, form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason, policyProblem, setPolicyProblem };
 }

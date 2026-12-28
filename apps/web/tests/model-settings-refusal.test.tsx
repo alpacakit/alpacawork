@@ -5,6 +5,7 @@ import { defaultUiLocale } from "@alpacawork/core/ui-language";
 import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
+import { useDirectWriteRecovery } from "../src/features/reader/recovery";
 import { Toaster } from "../src/components/ui/toaster";
 import { scopedAnswer } from "./scoped-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -245,10 +246,32 @@ test("saving or discarding an edit leaves the AI's row on screen instead of brin
   expect(row()).toBe(shown);
 });
 
+function Recovery() { useDirectWriteRecovery(); return null; }
+
+test("a lost model save has one check that settles the draft", async () => {
+  let lost = true;
+  mockModelsApi({ onSet: () => {
+    if (lost) { lost = false; throw new TypeError("No answer"); }
+    return answer({ rows: [], hidden: [], changeId: "saved" });
+  } });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole("button", { name: 'Edit "Default"' }));
+  const row = document.querySelector<HTMLElement>("[data-ai-stack-row]")!;
+  fireEvent.change(within(row).getByRole("combobox", { name: /model/i }), { target: { value: "sonnet" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  const check = await screen.findByRole("button", { name: "Check save result" });
+  expect(document.querySelector("[data-toast-action]")).toBeNull();
+  expect(successToasts()).toHaveLength(0);
+  fireEvent.click(check);
+  await waitFor(() => expect(successToasts()).toHaveLength(1));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Save$/ }).disabled).toBe(true);
+});
+
 async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
-  render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Recovery /><SettingsDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit \"Default\"" })).toBeTruthy());
 }
 
