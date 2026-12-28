@@ -25,10 +25,11 @@ const LOOK: Record<MessageTone, { icon: IconName; color: string }> = {
  * Where it stands; the words and the press are the same in each, only their arrangement changes:
  *   page    the whole page is this message, centred (the workspace could not be shown)
  *   region  in place of a panel's or a list's content, centred in it (nothing found, a panel that could not be read)
+ *   pane    a panel with its own gutters, with the action below the words on their leading edge
  *   line    one row among other content (the end of a list whose next page failed, what is not kept on this device)
  *   band    a note set apart in a square-cornered box beside what it is about (what a final button will do, a notice over the list)
  */
-export type MessageSize = "page" | "region" | "line" | "band";
+export type MessageSize = "page" | "region" | "pane" | "line" | "band";
 /** A press; what it returns, if a promise, keeps the button turning until it settles (else a moment, so the press is felt). */
 export type MessageAction = { label: string; run: () => unknown; icon?: IconName; disabled?: boolean;
   /** What it started is still under way elsewhere (an update's answer being sent): turning and not pressed, focus kept. */
@@ -80,11 +81,19 @@ export function Message({ tone, size = "region", title, description, action, sec
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
     className={cn("flex-none", look.color, tone === "waiting" && "animate-spin-slow", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
   // Narrow band actions stack below the text, indented by the icon (size-4) and the gap beside it (gap-x-2), 6 in all, to align with the text column.
-  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "band" && "narrow:ps-6")}>
+  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "pane" && "col-start-2", size === "band" && "narrow:ps-6")}>
     {action && <ActionButton action={action} size={size} variant={block ? "primary" : "outline"} />}
     {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;
   const common = { ...data, role, "aria-live": live ? "polite" as const : undefined, "data-message": tone, "data-message-size": size };
+  if (size === "pane") return <div {...common} className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-3 py-4 text-sm", className)}>
+    <TextMark>{mark}</TextMark>
+    <div className="[overflow-wrap:anywhere] [word-break:auto-phrase]">
+      <div className="font-medium text-ink">{title}</div>
+      {description && <div className="mt-1 text-balance text-muted">{description}</div>}
+    </div>
+    {buttons}
+  </div>;
   // The mark stands on the words' first line. On wide viewports (and line messages), presses sit beside and centered on the words; on narrow bands they stack below the text.
   if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 text-sm",
       size === "band" && "border border-line bg-[color:color-mix(in_oklab,var(--ink)_4%,transparent)] px-3 py-2 narrow:flex-col narrow:items-stretch", className)}>

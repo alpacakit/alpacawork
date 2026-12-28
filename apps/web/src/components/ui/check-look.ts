@@ -12,3 +12,8 @@ export const CHECK_MARK = { ok: "done", ng: "failed", unchecked: "todo", exclude
 export const CHECK_LINE = "flex min-w-0 items-start gap-2 py-[calc((--spacing(10)-1lh)/2)] text-left text-soft active:[--row-ground:var(--press)] narrow:py-[calc((--spacing(11)-1lh)/2)]";
 /** What is left to do first: NG, then still to check, then passed, then set aside; otherwise in the order they were added. */
 export const CHECK_RANK = { ng: 0, unchecked: 1, ok: 2, excluded: 3 } as const satisfies Record<CheckStatus, number>;
+
+/** A check's own words and the explanation of its verdict, in History and beside the work it judged. */
+export const CHECK_TITLE = "min-w-0 wrap-anywhere text-sm text-pretty";
+export const CHECK_REASON = "min-w-0 wrap-anywhere text-xs text-pretty";
+export const CHECK_ID = "font-mono text-soft tabular-nums";

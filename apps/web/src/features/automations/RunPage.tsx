@@ -104,7 +104,7 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
   const newest = row.run.number === number;
   const run: Run | RunDetail | undefined = read.data ?? (newest ? row.run : undefined), at = run?.at;
   useEffect(() => at === undefined ? undefined : noteOpenedRun(automation.id, number, at), [automation.id, number, at]);
-  if (!run) return read.error ? <div className={COLUMN.body}><ReadFailure what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></div> : WAITING;
+  if (!run) return read.error ? <div className={COLUMN.body}><ReadFailure size="pane" what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></div> : WAITING;
   const own: Result = newest && row.runs.length === 1 ? { ...row, run } : { ...row, run, received: null, ...!newest && { followed: [], reported: null, deliverables: [], usualMs: null } };
   const beside = view.runs === undefined ? [] : row.runs.map(([each]) => each), index = beside.indexOf(number);
   const facts = (automation.live ?? automation.latest).facts;
@@ -188,7 +188,7 @@ export function RunPages({ automation, view, show, onBack }: Omit<PageProps, "ro
   const { runs, run } = view, { data: row, error, refetch } = useRunRow(automation.id, runs ?? run!);
   if (!row) return row === undefined && !error ? WAITING : <div className={COLUMN.body}>
     {onBack && <Button variant="quiet" data-run-back className="-ms-2 mt-1 mb-3 text-muted" onClick={onBack}><Icon name="left" className="size-4" />{t("pane.log")}</Button>}
-    {error ? <ReadFailure what={t("runs.detailFailed")} error={error} retry={() => refetch()} />
+    {error ? <ReadFailure size="pane" what={t("runs.detailFailed")} error={error} retry={() => refetch()} />
       : <Message data-run-missing tone="empty" size="region" title={t("runTab.runMissing")} />}
   </div>;
   if (run === undefined && row.runs.length > 1) return <RunTimes automation={automation} result={row} onBack={onBack} onSettings={() => show({ pane: "about" })} onOpen={number => show({ pane: "log", runs, run: number })} />;

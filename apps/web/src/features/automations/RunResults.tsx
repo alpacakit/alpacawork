@@ -146,7 +146,7 @@ export function RunResults({ read, names, empty, isActive, onOpen }: {
   const { t } = useTranslation("automations");
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [read.days], undefined, undefined, { keepsReading: true });
-  if (!read.days) return read.error ? <ReadFailure what={t("runs.failed")} error={read.error} retry={() => void read.refetch()} /> : <PendingRegion pending shape="rows" />;
+  if (!read.days) return read.error ? <ReadFailure size="pane" what={t("runs.failed")} error={read.error} retry={() => void read.refetch()} /> : <PendingRegion pending shape="rows" />;
   if (!read.days.length) return empty;
   return <div ref={list} data-automation-results className="relative">
     {read.days.map(section => <DaySection key={section.from} section={section} row={(result, days) =>

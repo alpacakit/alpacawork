@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FieldHint } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { Loadable, ReadFailure } from "@/components/ui/loadable";
+import { Loadable } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
+import { problemText } from "@/features/forms/problem-text";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
@@ -116,7 +118,7 @@ function ShelvedProject({ id }: { id: string }) {
             <FieldHint className="[word-break:auto-phrase]">{own ? t("archive.restore.note") : t("archive.list.inside", { title: target.title })}</FieldHint>
             {own && <Button variant="outline" disabled={restoreDisabled || !!restoring} onClick={() => onRestore(target)}>
               {restoring === target.id ? t("archive.list.restoring") : t("archive.list.restore")}</Button>}
-            {restoreFailure && restoreFailure.id === target.id && <ReadFailure error={restoreFailure.error} className="mt-2" />}
+            {restoreFailure && restoreFailure.id === target.id && <Message tone="error" size="line" title={problemText(restoreFailure.error)} className="mt-2" />}
           </section>;
         }}
       </Loadable>
