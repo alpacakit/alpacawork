@@ -635,7 +635,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
               A pointer over any of it shades the whole heading, and its press shades the whole heading too (as the report's
               diff summary's rows do): it is one row, its press opening or closing the page. */}
           {/* It stays at the top of its page while that is read: the well is see-through, so it stands on the surface. */}
-          <div data-panel-sticky="" className="sticky top-0 z-1 bg-surface">
+          <div data-panel-sticky="" className="stick-top z-1 bg-surface">
             <div data-page-head="" className={cn(DIFF_FILE_HEAD, "flex items-center gap-1 pe-2 hover:bg-hover has-[[data-page-toggle]:active]:bg-press narrow:pe-1", !shown && "border-b-0")}>
               <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
                 className={cn("focus-inset flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-pane pe-2 text-left text-sm", read && "text-muted")}>

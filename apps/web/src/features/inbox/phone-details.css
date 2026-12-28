@@ -335,6 +335,13 @@
     padding-block-start: var(--phone-panel-header-h, 0px);
     overflow: clip;
   }
+  /* What a jump clears: the header and foot while they stand over the scroller. */
+  [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
+    scroll-padding-block: var(--phone-panel-header-h, 0px) var(--phone-panel-footer-h, 0px);
+  }
+  [data-panel-chrome-away="hidden"] [data-phone-panel] [data-sheet-scroll] {
+    scroll-padding-block-start: 0px;
+  }
   /* A row between the header and what scrolls: it goes up with the header and stays at the top of the sheet. */
   [data-phone-panel] [data-panel-bar] {
     position: relative;
@@ -554,13 +561,4 @@ html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card] {
   isolation: isolate;
   margin-block-start: calc(-1 * var(--phone-panel-header-h, 0px));
   padding-block: calc(var(--phone-panel-header-h, 0px) + var(--page-top, 0px)) calc(var(--phone-panel-footer-h, 0px) + --spacing(2));
-  scroll-padding-block: var(--phone-panel-header-h, 0px) var(--phone-panel-footer-h, 0px);
-}
-[data-panel-chrome-away="hidden"] [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
-  scroll-padding-block-start: 0px;
-}
-/* A head that stays while its rows scroll sticks under the scroller's top room: with the header away, it takes that
-   room back. sticky-heads.ts carries it there. */
-[data-panel-chrome-away="hidden"] [data-phone-panel] [data-panel-sticky] {
-  top: calc(-1 * (var(--phone-panel-header-h, 0px) + var(--page-top, 0px)));
 }

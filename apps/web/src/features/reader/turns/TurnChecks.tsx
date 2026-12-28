@@ -724,7 +724,7 @@ const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 ro
 const TURN_INDEX_DETAILS = "relative pb-3";
 
 /** An open turn's head stays while its checks scroll: they pass under a line as long as the ones between them. */
-const TURN_HEAD_STAYS = "sticky -top-(--page-top,0px) z-1 bg-surface after:absolute after:inset-x-2 after:bottom-0 after:h-px after:bg-line after:content-['']";
+const TURN_HEAD_STAYS = "stick-top z-1 bg-surface after:absolute after:inset-x-2 after:bottom-0 after:h-px after:bg-line after:content-['']";
 
 /** Says a turn's head's height on its row (--turn-head), so that a check focused from under the head comes out below it. */
 function measureTurnHead(head: HTMLElement | null) {
