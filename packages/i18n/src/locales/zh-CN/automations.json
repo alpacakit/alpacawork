@@ -134,7 +134,7 @@
   "colon": "：",
   "delete": "删除",
   "deleteDialog": {
-    "final": "删除的自动化无法恢复。",
+    "restore": "从变更历史恢复后，此自动化将处于停用状态。",
     "keeps": "该自动化创建的任务会保留。",
     "section": "删除此自动化",
     "title": "删除 {{id}}“{{name}}”？"

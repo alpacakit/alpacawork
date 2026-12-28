@@ -142,7 +142,7 @@
   "colon": ": ",
   "delete": "Excluir",
   "deleteDialog": {
-    "final": "Uma automação excluída não pode ser restaurada.",
+    "restore": "Se você restaurar a automação pelo Histórico de alterações, ela ficará desativada.",
     "keeps": "As tarefas criadas por esta automação são mantidas.",
     "section": "Excluir esta automação",
     "title": "Excluir {{id}} “{{name}}”?"
