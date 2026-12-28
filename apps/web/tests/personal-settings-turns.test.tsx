@@ -107,3 +107,23 @@ test('a waiting choice does not replace the same setting changed elsewhere, and 
  expect(visibleSettingValue('theme',usePersonalSettings.getState())).toBe('light');
  expect(useToasts.getState().toasts.map(toast=>toast.id)).toEqual(['personal-setting:theme']);
 });
+test('only the latest failed choice of each setting needs attention', async () => {
+  let refuse!: (response: Response) => void;
+  vi.spyOn(globalThis, 'fetch')
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { refuse = resolve; }))
+    .mockResolvedValueOnce(problemResponse('invalid_input'))
+    .mockResolvedValueOnce(problemResponse('invalid_input'))
+    .mockResolvedValueOnce(Response.json({ values: { ...defaultSettings(), theme: 'light' }, revision: 'r2' }));
+  const { save } = usePersonalSettings.getState();
+  const first = save('theme', 'dark');
+  const next = save('theme', 'light');
+  refuse(problemResponse('invalid_input'));
+  await first;
+  expect(useToasts.getState().toasts).toHaveLength(0);
+  await next;
+  await save('timeZone', 'Asia/Tokyo');
+  const notices = () => useToasts.getState().toasts.map(toast => toast.detail);
+  expect(new Set(notices()).size).toBe(2);
+  expect(await save('theme', 'light')).toBe(true);
+  expect(notices()).toHaveLength(1);
+});

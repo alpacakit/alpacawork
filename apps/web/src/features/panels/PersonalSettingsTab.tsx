@@ -11,7 +11,7 @@ import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingControl } from '@/components/settings/SettingControl';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
-import { intentKey, useWriteIntent } from '@/data/write-intent';
+import { intentKey, useCheckShownHere, useWriteIntent } from '@/data/write-intent';
 import { PushSection } from './PushSection';
 import { TelemetrySection } from '@/features/telemetry/Telemetry';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -33,7 +33,11 @@ import { desktopShell } from '@/lib/desktop-shell';
 function useSettingRow(keys: readonly string[]) {
   const { t } = useTranslation('panels');
   const state = usePersonalSettings();
-  const intents = keys.map(key => useWriteIntent(intentKey(state.root ?? '', `personal-setting:${key}`, null)));
+  const intents = keys.map(key => {
+    const id = intentKey(state.root ?? '', `personal-setting:${key}`, null);
+    useCheckShownHere(id, !!state.root);
+    return useWriteIntent(id);
+  });
   const unproven = intents.some(intent => intent.unproven);
   const statuses = intents.map(intent => intent.status);
   const issue = statuses.find(status => status === 'unconfirmed') ?? statuses.find(status => status === 'conflict');

@@ -735,9 +735,9 @@
       "rootsFailed": "The AI order could not be saved.",
       "bothFailed": "Neither agent and limit settings nor the AI order could be saved.",
       "version": "Version",
-      "saved": "Settings saved",
-      "aiSaved": "AI settings saved",
-      "advancedSaved": "Advanced options saved"
+      "saved": "Agent and limit settings saved",
+      "aiSaved": "Agent settings saved",
+      "advancedSaved": "Limit settings saved"
     },
     "skills": {
       "bulk": {

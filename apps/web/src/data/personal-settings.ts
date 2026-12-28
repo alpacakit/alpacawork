@@ -13,7 +13,7 @@ import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRe
 import { canSendWrites, feedOutOfReach, useConnection } from './connection';
 import { notify, recordFailure } from '@/lib/notify';
 import { useReloadHolds } from '@/features/update/reload-holds';
-import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, resetWriteIntent, submitWriteIntent, useWriteIntentStore } from './write-intent';
+import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, resetWriteIntent, submitWriteIntent, useCheckedHere, useWriteIntentStore } from './write-intent';
 
 const api = createApi();
 async function readSettings(root: string, force = false) {
@@ -121,6 +121,8 @@ const controls = createStore<PersonControl>((set) => {
   // rereads and resends included, and for the settings to be read again, then is compared and sent. A choice that ends
   // unsaved is said once.
   save: (key, value) => {
+    const noticeId = `personal-setting:${key}`;
+    notify.dismiss(noticeId);
     const waiting = controls.getState().choices[key];
     const mark = Symbol(key);
     const choose = (choice: Choice | undefined) => set(({ choices }) => ({ choices: { ...choices, [key]: choice } }));
@@ -128,9 +130,15 @@ const controls = createStore<PersonControl>((set) => {
     // Made over a choice not saved yet, it was made against what that one was.
     choose({ value, from: waiting ? waiting.from : get().values[key], mark });
     const unsaved = (issue: 'conflict' | 'error' | 'unconfirmed') => {
+      if (latestChoice()?.mark !== mark) return false;
+      const writeKey = intentKey(get().root ?? '', noticeId, null);
+      // A mounted row explains a conflict or offers Reload. A choice refused before
+      // sending has no such entry and still needs its own notice.
+      if (issue !== 'error' && useCheckedHere.getState()[writeKey]
+        && useWriteIntentStore.getState().entries[writeKey]?.status === issue) return false;
       const label = definitions.find(item => item.key === key)?.labelKey;
       notify.error(i18n.t(`panels:settings.personal.issue.${issue}`),
-        { id: `personal-setting:${key}`, detail: label && i18n.t(label, { ns: 'panels' }) });
+        { id: noticeId, detail: label && i18n.t(label, { ns: 'panels' }) });
       return false;
     };
     /** Now saved: a later choice of this setting, made while this one was on its way, goes on from this value. */
@@ -147,7 +155,7 @@ const controls = createStore<PersonControl>((set) => {
       if (!initial.root || initial.status !== 'ready' || !initial.fresh) return unsaved('error');
       const root = initial.root;
       const source = readIndex(queryClient);
-      const writeKey = intentKey(root, `personal-setting:${key}`, null);
+      const writeKey = intentKey(root, noticeId, null);
       if (isLiveWrite(useWriteIntentStore.getState().entries[writeKey]?.status)) return unsaved('unconfirmed');
       const previous = initial.values[key];
       if (previous === value) return true;
@@ -180,10 +188,9 @@ const controls = createStore<PersonControl>((set) => {
               api.request(commandRoute('settings/set'), personalSettingsResponseSchema, undefined, input, undefined, readWriteBasis(resources.personalSettings(root).queryKey, expectedRevision)), undefined, undefined, { path: 'settings/set', response: 'personal', label: key });
             if (!delivery) return unsaved('error');
             const next = await delivery;
-            saved();
             const accepted = accept(next, expectedRevision, started);
             if (!accepted) return false;
-            return accepted.values[key] === value;
+            return accepted.values[key] === value && saved();
           } catch (error) {
             if (retryOf(error) === 'reread') {
               recordFailure(error, `personal setting ${key}`);
@@ -211,24 +218,20 @@ const controls = createStore<PersonControl>((set) => {
         }
       } catch (error) {
         const unconfirmed = retryOf(error) === 'check';
-        // Not known to be saved: the row says it where it is checked (its Reload). Refused or failed: said as the app
-        // says any failure, once; the row keeps the last saved value.
-        if (unconfirmed) recordFailure(error, `personal setting ${key}`);
-        else notify.failure(error, { about: `personal setting ${key}`, text: i18n.t('panels:settings.personal.issue.error') });
-        if (unconfirmed) {
-          try {
-            const latest = await rereadAccepted();
-            if (!latest) return false;
-            if (latest.values[key] === value) {
-              confirmWriteIntent(writeKey);
-              return saved();
-            }
-            if (latest.values[key] !== previous) {
-              conflictWriteIntent(writeKey);
-              return unsaved('conflict');
-            }
-          } catch { /* Keep the last confirmed value and require an explicit reload. */ }
-        }
+        recordFailure(error, `personal setting ${key}`);
+        if (!unconfirmed) return unsaved('error');
+        try {
+          const latest = await rereadAccepted();
+          if (!latest) return false;
+          if (latest.values[key] === value) {
+            confirmWriteIntent(writeKey);
+            return saved();
+          }
+          if (latest.values[key] !== previous) {
+            conflictWriteIntent(writeKey);
+            return unsaved('conflict');
+          }
+        } catch { /* Keep the last confirmed value and require an explicit reload. */ }
         return false;
       }
       return false;

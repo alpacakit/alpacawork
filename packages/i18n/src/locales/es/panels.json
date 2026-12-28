@@ -741,9 +741,9 @@
       "rootsFailed": "No se pudo guardar el orden de las IA.",
       "bothFailed": "No se pudieron guardar la configuración de agentes y límites ni el orden de las IA.",
       "version": "Versión",
-      "saved": "Se guardó la configuración",
-      "aiSaved": "Se guardó la configuración de IA",
-      "advancedSaved": "Se guardaron las opciones avanzadas"
+      "saved": "Se guardó la configuración de agentes y límites",
+      "aiSaved": "Se guardó la configuración de agentes",
+      "advancedSaved": "Se guardó la configuración de límites"
     },
     "skills": {
       "bulk": {

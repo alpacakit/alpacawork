@@ -729,9 +729,9 @@
       "rootsFailed": "未能保存 AI 顺序。",
       "bothFailed": "未能保存智能体与上限设置及 AI 顺序。",
       "version": "版本",
-      "saved": "已保存设置",
-      "aiSaved": "已保存 AI 设置",
-      "advancedSaved": "已保存高级选项"
+      "saved": "已保存智能体与上限设置",
+      "aiSaved": "已保存智能体设置",
+      "advancedSaved": "已保存上限设置"
     },
     "skills": {
       "bulk": {

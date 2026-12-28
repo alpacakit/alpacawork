@@ -729,9 +729,9 @@
       "rootsFailed": "AI の並びを保存できませんでした。",
       "bothFailed": "エージェント・上限の設定と AI の並びを保存できませんでした。",
       "version": "バージョン",
-      "saved": "設定を保存しました",
-      "aiSaved": "AI の設定を保存しました",
-      "advancedSaved": "高度なオプションを保存しました"
+      "saved": "エージェント・上限の設定を保存しました",
+      "aiSaved": "エージェントの設定を保存しました",
+      "advancedSaved": "上限の設定を保存しました"
     },
     "skills": {
       "bulk": {

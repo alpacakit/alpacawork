@@ -210,13 +210,13 @@ test("a server save sends edited agent values with comments and limits, and the 
   expect(parse(first.config)).toMatchObject({ limits: { parallel: 4 } });
   expect(parse(first.config).agents).toBeUndefined();
   expect(updateCalls(fetcher)).toHaveLength(0);
-  expect(successToasts()).toEqual(["Settings saved"]);
+  expect(successToasts()).toEqual([i18n.t("panels:settings.server.saved")]);
   clearToasts();
   showTab("General");
   fireEvent.change(parallel(), { target: { value: "5" } });
   await waitFor(() => expect(savable()).toBe(true));
   fireEvent.click(save());
-  await waitFor(() => expect(successToasts()).toEqual(["Advanced options saved"]));
+  await waitFor(() => expect(successToasts()).toEqual([i18n.t("panels:settings.server.advancedSaved")]));
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
 });
 
@@ -381,7 +381,7 @@ test("a failed initial read can be retried while a prior save still needs confir
   await act(async () => checkAnswer.answer(answer(saved)));
   await waitFor(() => expect(shown().queryByRole("button", { name: "Check save result" })).toBeNull());
   // The page that checked no longer holds which part the save changed.
-  expect(successToasts()).toEqual(["Settings saved"]);
+  expect(successToasts()).toEqual([i18n.t("panels:settings.server.saved")]);
 });
 
 test("other server refusals appear in the form and can resend", async () => {

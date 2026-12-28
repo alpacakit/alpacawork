@@ -741,9 +741,9 @@
       "rootsFailed": "Não foi possível salvar a ordem das IAs.",
       "bothFailed": "Não foi possível salvar as configurações de agentes e limites nem a ordem das IAs.",
       "version": "Versão",
-      "saved": "Configurações salvas",
-      "aiSaved": "Configurações de IA salvas",
-      "advancedSaved": "Opções avançadas salvas"
+      "saved": "Configurações de agentes e limites salvas",
+      "aiSaved": "Configurações de agentes salvas",
+      "advancedSaved": "Configurações de limites salvas"
     },
     "skills": {
       "bulk": {
