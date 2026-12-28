@@ -436,7 +436,6 @@
     "waitingForPrevious": "正在等待上一次运行结束",
     "emptyFiltered": "没有符合条件的结果",
     "dayFailed_other": "失败 {{count}}",
-    "firstRun": "首次运行：{{time}}",
     "nextRun": "下次运行：{{time}}",
     "openSettings": "查看设置",
     "usually": "通常 {{time}}",
