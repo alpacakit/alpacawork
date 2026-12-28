@@ -90,18 +90,21 @@
      (1px), on presses only while the keyboard is in use (input-mode.ts writes data-input), 2px so it is found at a
      glance. A part says nothing of its own: where the ring would be cut (a row at an edge, inside a box that clips),
      it takes `focus-inset` (parts.css), which draws it inside. A press stretched over the band it stands in
-     (`data-ring-parent`) hands its ring to that band (`data-ring-band`). The :has() names its subject: with none, every
+     (`data-ring-parent`) hands its ring to that band's ground (`data-ring-band`, `band-ground`). The :has() names its subject: with none, every
      insertion restyles the whole page. So does what a :has() styles inside its subject when it names no attribute or
      class (`:has(…) > div`, `> :first-child`, a `group-has-*` utility): then a letter typed anywhere restyles it all. */
   :is(input, textarea, select):focus-visible,
-  :root[data-input="keyboard"] :is(button, summary, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"], [data-line-id][tabindex]):not([data-ring-parent]):focus-visible,
-  :root[data-input="keyboard"] [data-ring-band]:has(> [data-ring-parent]:focus-visible) {
+  :root[data-input="keyboard"] :is(button, summary, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"], [data-line-id][tabindex]):not([data-ring-parent]):focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-offset, var(--focus-ring-width));
     /* A scroller brings the focused one in with room for its ring, so the ring is not cut at the scroller's edge. */
     scroll-margin-block: calc(2 * var(--focus-ring-width));
   }
   :root[data-input="keyboard"] [data-ring-parent]:focus-visible { outline: none; }
+  :root[data-input="keyboard"] [data-ring-band]:has(> [data-ring-parent]:focus-visible)::after {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
   :is(input, textarea, select):focus-visible {
     outline-width: 1px;
     outline-offset: var(--focus-offset, 2px);

@@ -1850,8 +1850,8 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "
 /** A record's head grid. A band of its frame's stack, padded like every band below it. Its rows keep their own heights
  * from the top (content-start), and its first line with its padding makes the 44px a phone's press needs: a floor on
  * the band would leave room under that line once an open row's words have gone to its body, and it would shrink by less than they took.
- * Pointed at or pressed (through its press), the whole band takes the ground (reader.css). */
-const RECORD_HEAD_FRAME = "group/row focus-inset rounded-(--corner-inner) relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 transition-colors narrow:py-3";
+ * Pointed at or pressed (through its press), the band takes the ground, clear of its card's edges and lines (reader.css). */
+const RECORD_HEAD_FRAME = "group/row band-ground grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 narrow:py-3";
 /** Only row 1's phrasing content sits inside the trigger button; its ::after stretches across [data-record-head] so sibling
  * controls (HistoryTurnTrigger, CloseRun) and the title, preview and foot never nest inside a <button>.
  * The head band takes its hover and press (reader.css) and the press's ring (`data-ring-parent` on the press, `data-ring-band` on the band, base.css). */

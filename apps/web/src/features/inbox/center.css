@@ -90,11 +90,14 @@
   }
 
   /* The one inset for Files, Context, Stats and the turns list: the pane's, on the desktop and in the phone's sheet. */
+  /* --page-top is the room over it, which a head that stays while its rows scroll takes back to stand at the edge. */
   [data-inbox="columns"] [data-widget-page] {
-    padding: --spacing(5) var(--pane-inset);
+    --page-top: --spacing(5);
+    padding: var(--page-top) var(--pane-inset) --spacing(5);
   }
   [data-phone-panel] [data-widget-page] {
-    padding-block-start: --spacing(2);
+    --page-top: --spacing(2);
+    padding-block-start: var(--page-top);
     padding-inline: var(--pane-inset);
   }
   /* Stats and context — shared across desktop tabs and the phone sheet. */

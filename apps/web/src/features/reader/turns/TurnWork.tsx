@@ -300,8 +300,7 @@ function TurnWorkHeader({ embedded, inTray, open, onToggle, children }: {
   const end = <span className={`${TURN_HEADER_END}${onToggle ? "" : " opacity-40"}`}><DisclosureChevron open={open} /></span>;
   const line = <TurnHeaderLine end={end}>{children}</TurnHeaderLine>;
   const layout = embedded || inTray ? `${CARD_DISCLOSURE_ROW} stack-row py-2` : "block min-h-11 w-full px-card py-2 text-left";
-  const press = embedded ? `${CARD_PRESS} active:bg-press`
-    : "stack-row cursor-pointer not-active:hover:bg-(--hover) [[data-record][data-opens]:has([data-work-row-head]:hover)_&:not(:active)]:bg-(--hover) active:bg-press";
+  const press = embedded ? CARD_PRESS : `${CARD_PRESS} [[data-record][data-opens]:has([data-work-row-head]:hover)_&:not(:active)]:[--row-ground:var(--hover)]`;
   return onToggle
     ? <button type="button" data-turn-work-head aria-expanded={open} onClick={onToggle} className={`${layout} ${press}`}>{line}</button>
     : <div className={layout}>{line}</div>;
