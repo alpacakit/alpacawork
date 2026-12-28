@@ -24,11 +24,12 @@ const LOOK: Record<MessageTone, { icon: IconName; color: string }> = {
 /**
  * Where it stands; the words and the press are the same in each, only their arrangement changes:
  *   page    the whole page is this message, centred (the workspace could not be shown)
- *   region  in place of a panel's or a list's content, centred unless an error has to be read and retried
+ *   region  in place of a panel's or a list's content, centred in it (nothing found, a panel that could not be read)
+ *   pane    a panel with its own gutters, with the action below the words on their leading edge
  *   line    one row among other content (the end of a list whose next page failed, what is not kept on this device)
  *   band    a note set apart in a square-cornered box beside what it is about (what a final button will do, a notice over the list)
  */
-export type MessageSize = "page" | "region" | "line" | "band";
+export type MessageSize = "page" | "region" | "pane" | "line" | "band";
 /** A press; what it returns, if a promise, keeps the button turning until it settles (else a moment, so the press is felt). */
 export type MessageAction = { label: string; run: () => unknown; icon?: IconName; disabled?: boolean;
   /** What it started is still under way elsewhere (an update's answer being sent): turning and not pressed, focus kept. */
@@ -38,7 +39,7 @@ export type MessageAction = { label: string; run: () => unknown; icon?: IconName
 
 const FELT_MS = 800;
 /** A press, turning while what it started runs, and not pressed again meanwhile. */
-function ActionButton({ action, block, variant }: { action: MessageAction; block: boolean; variant: "primary" | "outline" }) {
+function ActionButton({ action, size, variant }: { action: MessageAction; size: MessageSize; variant: "primary" | "outline" }) {
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -54,7 +55,7 @@ function ActionButton({ action, block, variant }: { action: MessageAction; block
   };
   return <Button type="button" {...action.data} data-message-action={variant === "primary" ? "main" : "second"} variant={variant} disabled={action.disabled}
     aria-disabled={busy || action.busy || undefined} onClick={press}
-    className={cn("max-w-full whitespace-normal text-center [overflow-wrap:anywhere] aria-disabled:cursor-default", block && "px-4 text-base")}>
+    className={cn("max-w-full whitespace-normal text-center [overflow-wrap:anywhere] aria-disabled:cursor-default", (size === "page" || size === "region") && "px-4 text-base")}>
     {busy || action.busy ? <Icon name="pending" className="size-3.5 animate-spin" /> : action.icon && <Icon name={action.icon} className="size-3.5" />}{action.label}
   </Button>;
 }
@@ -76,17 +77,16 @@ export function Message({ tone, size = "region", title, description, action, sec
 } & { [key: `data-${string}`]: string | boolean | undefined }) {
   const look = LOOK[tone];
   const role = quiet ? undefined : live ? "status" : tone === "error" ? "alert" : size === "page" || size === "region" ? "status" : undefined;
-  const regionError = size === "region" && tone === "error";
-  const block = size === "page" || (size === "region" && !regionError);
+  const block = size === "page" || size === "region";
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
     className={cn("flex-none", look.color, tone === "waiting" && "animate-spin-slow", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
   // Narrow band actions stack below the text, indented by the icon (size-4) and the gap beside it (gap-x-2), 6 in all, to align with the text column.
-  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", regionError && "col-start-2", size === "band" && "narrow:ps-6")}>
-    {action && <ActionButton action={action} block={block} variant={block ? "primary" : "outline"} />}
-    {secondary && <ActionButton action={secondary} block={block} variant="outline" />}
+  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "pane" && "col-start-2", size === "band" && "narrow:ps-6")}>
+    {action && <ActionButton action={action} size={size} variant={block ? "primary" : "outline"} />}
+    {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;
   const common = { ...data, role, "aria-live": live ? "polite" as const : undefined, "data-message": tone, "data-message-size": size };
-  if (regionError) return <div {...common} className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-3 px-2 py-4 text-sm", className)}>
+  if (size === "pane") return <div {...common} className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-3 py-4 text-sm", className)}>
     <TextMark>{mark}</TextMark>
     <div className="[overflow-wrap:anywhere] [word-break:auto-phrase]">
       <div className="font-medium text-ink">{title}</div>

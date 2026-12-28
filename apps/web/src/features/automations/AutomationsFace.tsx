@@ -92,7 +92,7 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
     <AiLimitNotice />
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
-    {failed && !automations ? <ReadFailure size="region" className="px-0" what={t("list.failed")} error={failed} retry={retry} />
+    {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="automations" />
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
@@ -130,7 +130,7 @@ function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsP
   return <div className={FACE_TOP}>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     <AiLimitNotice />
-    {failed && !automations ? <ReadFailure size="region" className="px-0" what={t("list.failed")} error={failed} retry={retry} />
+    {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="rows" />
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t(filtering ? "list.noMatches" : "lifecycle.empty")}
@@ -328,7 +328,7 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
   return <div data-automation-runs-all className={FACE_TOP}>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     <AiLimitNotice />
-    {failed && !automations ? <ReadFailure size="region" className="px-0" what={t("list.failed")} error={failed} retry={retry} />
+    {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />
       : <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, resultView(result))}
         empty={<Message tone="empty" size="region" title={t(filtering ? "runs.emptyFiltered" : "runs.empty")}

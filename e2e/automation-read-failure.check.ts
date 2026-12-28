@@ -11,15 +11,16 @@ test("an unreadable automation leaves room around both messages and keeps retry 
   for (const pane of ["[data-automation-content]", "[data-automation-overview]"]) {
     const alert = page.locator(pane).getByRole("alert");
     await expect(alert.getByRole("button")).toBeVisible();
-    const fits = await alert.evaluate(box => {
+    const fits = await alert.evaluate((box, selector) => {
       const text = document.createRange();
       text.selectNodeContents(box);
       text.setEndBefore(box.querySelector("[data-message-actions]")!);
       const words = text.getBoundingClientRect();
       const retry = box.querySelector("button")!.getBoundingClientRect();
       const area = box.getBoundingClientRect();
-      return words.top > area.top && retry.top > words.bottom && retry.bottom < area.bottom;
-    });
+      const panel = box.closest(selector)!.getBoundingClientRect();
+      return words.left > panel.left && words.right < panel.right && words.top > area.top && retry.top > words.bottom && retry.bottom < area.bottom;
+    }, pane);
     expect(fits).toBe(true);
   }
 });
