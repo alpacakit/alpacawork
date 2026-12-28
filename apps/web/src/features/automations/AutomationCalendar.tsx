@@ -75,11 +75,11 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 py-2 pointer-coarse:gap-y-3 @3xl:flex-nowrap">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 py-2 pointer-coarse:gap-y-3 @2xl:flex-nowrap">
         <Button variant="outline" data-calendar-today onClick={() => go(today)}>{t("calendar.today")}</Button>
         {step("left", -1, before)}{step("right", 1, after)}
-        <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-10 min-w-0 flex-1 items-center text-sm font-semibold tabular-nums @3xl:flex-none @3xl:whitespace-nowrap">{headingOf(t, wanted, i18n.language)}</h2>
-        <div className="flex min-w-0 basis-full items-center gap-2 @3xl:ms-auto @3xl:basis-auto">
+        <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-10 min-w-0 flex-1 items-center text-sm font-semibold tabular-nums @2xl:min-w-44">{headingOf(t, wanted, i18n.language)}</h2>
+        <div className="flex min-w-0 basis-full items-center gap-2 @2xl:basis-auto">
           <Seg track label={t("calendar.period")} value={period} onChange={next => go(day, next)}
             items={[["day", t("calendar.day")], ["week", t("calendar.week")], ["month", t("calendar.month")]]} />
           <ScopeFilter of={all} current={place.scope} onChange={scope => onMove({ scope })} />
