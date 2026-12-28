@@ -3,21 +3,21 @@
 /* The right column: its panel and strip, sections, and the task tree standing in one. */
 
 @layer components {
-  /* Each section stands on a ground of its own, on the line the rows' grounds stand on. In the sheet, the details layout
-     sets the insets around its touch rows. */
-  [data-inbox="columns"] [data-widget-right] {
-    --card: var(--surface-hover);
-    padding-block: --spacing(2);
-  }
-  [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
+  /* The column and the phone sheet use the same card surface, including while loading. */
+  [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton], [data-phone-link], [data-phone-skeleton]) {
     --surface: var(--card);
     --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
     flex: none;
+    border-radius: var(--radius-box);
+    background: var(--surface);
+  }
+  [data-inbox="columns"] [data-widget-right] {
+    padding-block: --spacing(2);
+  }
+  [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
     margin: 0 calc(--theme(--spacing-pane) - var(--hang)) --spacing(2);
     padding: --spacing(1) --spacing(3);
     border: 0;
-    border-radius: var(--radius-box);
-    background: var(--surface);
   }
   [data-inbox="columns"] [data-inbox-widget="files"] {
     min-height: --spacing(9);
@@ -138,8 +138,7 @@
     }
   }
 
-  /* A section that is itself a button (the files link, and a phone's stats and context) answers like a row: its wash is a row-shaped box inside the section,
-     so every hover and selection in the column has one shape. */
+  /* A card that is one button answers on the whole of its own ground. */
   [data-inbox] :is(button[data-inbox-widget], [data-phone-link]) {
     position: relative;
     isolation: isolate;
@@ -148,15 +147,9 @@
     content: "";
     position: absolute;
     z-index: -1;
-    /* The line the rows' grounds stand on: the words' line, less what a row hangs out. */
-    inset: --spacing(1) calc(--theme(--spacing-pane) - var(--hang));
-    border-radius: var(--radius-control);
-    transition: background-color var(--motion-fast) var(--ease-out);
-  }
-  /* A card that is one button answers on the whole of its own ground. */
-  [data-inbox="columns"] button[data-inbox-widget]::before {
     inset: 0;
     border-radius: inherit;
+    transition: background-color var(--motion-fast) var(--ease-out);
   }
   @media (hover: hover) {
     [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):hover::before {
@@ -192,6 +185,7 @@
   }
 
   [data-inbox] [data-widget-right] {
+    --card: var(--surface-hover);
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -206,11 +200,6 @@
 
   [data-inbox] [data-inbox-widget-skeleton="secondary"] {
     min-height: calc(var(--layout-row-h) * 3);
-  }
-
-  [data-inbox="sheet"] [data-inbox-widget="context"] {
-    height: var(--header-h);
-    padding-block: 0;
   }
 
   [data-inbox="sheet"] [data-widget-caption] {

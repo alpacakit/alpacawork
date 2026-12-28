@@ -820,7 +820,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
         data-inbox-widget={card.key}
         data-widget-open={card.key}
         onClick={() => openInboxPage(task.id, "context")}
-        className="flex w-full cursor-pointer items-center text-left"
+        className="flex cursor-pointer items-center text-left"
       >
         <LinkLine icon={card.icon} label={label} note={t("inbox.widgets.contextOf")} />
       </button>
@@ -887,7 +887,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
         ? { "data-phone-link": true }
         : { "data-inbox-widget": "files", "data-active": active || undefined })}
       onClick={() => openInboxFiles(taskId)}
-      className={cn("flex cursor-pointer items-center text-left", phone && "w-full")}
+      className="flex cursor-pointer items-center text-left"
     >
       <LinkLine icon="folder" label={t("files.otherFiles")} />
     </button>
@@ -1484,14 +1484,14 @@ function PhoneSection({ card, label, count, unread, action, onPress, children }:
   const { gist } = card;
   if (!gist) {
     return (
-      <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
+      <section data-inbox-widget={card.key} data-motion-ground aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
         <Caption icon={card.icon} label={label} count={count} action={action} />
         {onPress ? <PressedBody label={label} onPress={onPress}>{children}</PressedBody> : children}
       </section>
     );
   }
   return (
-    <section data-inbox-widget={card.key} data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className="flex flex-col">
+    <section data-inbox-widget={card.key} data-motion-ground data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className="flex flex-col">
       <Caption
         icon={card.icon}
         label={label}
@@ -1897,7 +1897,7 @@ export const StatsCard = memo(function StatsCard({
         data-inbox-widget="stats"
         data-widget-open="stats"
         onClick={() => openInboxPage(taskId, "stats")}
-        className="flex w-full flex-none cursor-pointer flex-col text-left"
+        className="flex flex-none cursor-pointer flex-col text-left"
       >
         <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />} />
         {runs && (

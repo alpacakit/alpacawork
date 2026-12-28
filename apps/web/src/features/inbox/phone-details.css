@@ -109,34 +109,24 @@
     overflow: visible;
   }
 
-  /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. The dividers
-     are not `* + *`, for the reason at `row-lines` (styles/parts.css). */
-  [data-phone-details] :is([data-widget-right], [data-overview-list]) > :where(:not(:first-child)) {
-    border-top: 1px solid var(--line);
+  [data-phone-details] :is([data-widget-right], [data-overview-list]) {
+    gap: --spacing(2);
   }
 
-  [data-phone-details] [data-inbox-widget] {
+  /* The reader already pads the column to the words. Hang each card outside that line. */
+  [data-phone-details] :is([data-inbox-widget], [data-phone-link], [data-phone-skeleton]) {
+    --hang: --spacing(2.5);
+    @apply hang;
     padding-block: --spacing(3);
   }
 
-  /* Row-ending sections already carry 11px of touch-row breathing room below their last line; tighten bottom padding so dividers look 12px above and below. */
+  /* The last touch row brings its own room below the words. */
   [data-phone-details] section[data-inbox-widget] {
     padding-block-end: --spacing(1);
   }
 
   [data-phone-details] [data-inbox-widget="context"] {
     min-height: var(--header-h);
-    height: auto;
-    padding-block: --spacing(3);
-  }
-
-  /* Button-sections carry no horizontal padding inside the 12px sheet column, so bleed ::before outward like rows. */
-  [data-phone-details] :is(button[data-inbox-widget], [data-phone-link]) {
-    border-radius: 0;
-  }
-
-  [data-phone-details] :is(button[data-inbox-widget], [data-phone-link])::before {
-    inset-inline: calc(-1 * var(--hang));
   }
 
   [data-phone-details] [data-widget-caption] {
@@ -188,30 +178,30 @@
     padding-block: --spacing(1);
   }
 
-  /* The press: bled out by the row inset as the rows' presses are. */
+  /* A folded card takes the press across its whole surface. An open one takes it on the heading. */
   [data-phone-details] [data-widget-fold-head]::after {
     content: "";
     position: absolute;
     z-index: 1;
-    inset: 0 calc(-1 * var(--hang));
+    inset: 0;
   }
 
-  /* The press's wash, shaped as a button-section's: kept 4px off the dividers, and off the rows under an unfolded heading. */
   [data-phone-details] [data-widget-fold-head]::before {
     content: "";
     position: absolute;
-    inset: --spacing(1) calc(-1 * var(--hang));
-    border-radius: var(--radius-control);
+    inset: 0;
+    border-radius: var(--radius-box);
     pointer-events: none;
     transition: background-color var(--motion-fast) var(--ease-out);
   }
 
   [data-phone-details] [data-widget-fold="open"] > [data-widget-caption] {
     position: relative;
+    @apply hang;
   }
 
   [data-phone-details] [data-widget-fold="open"] [data-widget-fold-head]::before {
-    inset-block-end: 0;
+    border-radius: var(--radius-box) var(--radius-box) 0 0;
   }
 
   [data-phone-details] [data-widget-fold-head]:active::before {
@@ -392,17 +382,11 @@
   [data-phone-details] [data-widget-gist]:empty {
     padding-bottom: --spacing(1);
   }
-  /* One mark for a time an automation ran: the new dot's size, quiet unless that run failed. */
-  [data-phone-skeleton] {
-    padding-block: --spacing(3);
-  }
   [data-phone-link] {
     display: flex;
     align-items: center;
     gap: --spacing(2);
-    width: 100%;
     min-height: var(--header-h);
-    padding-block: --spacing(3);
     color: var(--ink);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
