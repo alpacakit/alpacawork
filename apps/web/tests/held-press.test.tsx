@@ -22,11 +22,12 @@ test("a chart pressed in the analysis stays where it was when a tab beside it ma
   mark.getBoundingClientRect = () => new DOMRect(0, above - box.scrollTop, 20, 20);
   const top = () => mark.getBoundingClientRect().top;
 
-  let content = 2000;
+  let content = 2000, width = 0;
   Object.defineProperty(box, "scrollHeight", { get: () => content });
+  Object.defineProperty(box, "clientWidth", { get: () => width });
 
   mark.click();
-  content = 2734;
+  [content, width] = [2734, 502];
   above = 1548;
   // The browser's own move for the new width is not the person's.
   box.scrollTop = 166;
@@ -36,10 +37,28 @@ test("a chart pressed in the analysis stays where it was when a tab beside it ma
   // Moved by the person since, it is held where they left it; the tab closed again brings the wide layout back.
   box.scrollTop -= 14;
   box.dispatchEvent(new Event("scroll"));
-  content = 2100;
+  [content, width] = [2100, 790];
   above = 914;
   resize();
   expect(top()).toBe(828);
+  // More shown over it in the same width is what the press asked for: what is read stays, and it goes down.
+  mark.click();
+  const read = box.scrollTop;
+  above += 700;
+  resize();
+  expect(box.scrollTop).toBe(read);
+  // Fewer again, it comes back to where it was pressed.
+  box.scrollTop += 700;
+  mark.click();
+  above -= 700;
+  resize();
+  expect(box.scrollTop).toBe(read);
+  // Put elsewhere by the screen itself, as a tab is where it was left, the box stays there.
+  mark.click();
+  box.scrollTop = 500;
+  content = 3000;
+  resize();
+  expect(box.scrollTop).toBe(500);
 });
 
 test("what stands for the same once the content is laid out anew takes the place of what was pressed, and gives it back", () => {
@@ -58,24 +77,28 @@ test("what stands for the same once the content is laid out anew takes the place
   const { rerender } = render(<Box narrow={false} />);
   box = document.querySelector<HTMLElement>("[data-box]")!;
   Object.defineProperty(box, "clientHeight", { value: 850 });
-  let scrolled = 200, room = 400;
+  let scrolled = 200, room = 400, width = 0;
+  Object.defineProperty(box, "clientWidth", { get: () => width });
   Object.defineProperty(box, "scrollHeight", { get: () => 850 + room });
   Object.defineProperty(box, "scrollTop", { get: () => scrolled, set: (to: number) => { scrolled = Math.max(0, Math.min(to, room)); } });
   const top = () => box.querySelector("button")!.getBoundingClientRect().top, moved = () => { resize(); box.dispatchEvent(new Event("scroll")); };
 
   box.querySelector("button")!.click();
-  room = 800;
+  [room, width] = [500, 500];
   rerender(<Box narrow />);
   moved();
-  expect(top()).toBe(500);
+  // At the end of the content, what stands for it is lower than what was pressed; the person moves on from there.
+  expect(top()).toBe(600);
+  scrolled -= 10;
+  box.dispatchEvent(new Event("scroll"));
   // Closed again, the content is too short to hold it before it is drawn anew: that is no move of the person's.
-  room = 0;
+  [room, width] = [0, 0];
   moved();
   expect(scrolled).toBe(0);
   room = 400;
   rerender(<Box narrow={false} />);
   moved();
-  expect([top(), scrolled]).toEqual([500, 200]);
+  expect([top(), scrolled]).toEqual([510, 190]);
 });
 
 test("a short column lends the room to hold what was pressed, and one whose reading is kept is moved once for a new width", () => {
@@ -92,6 +115,7 @@ test("a short column lends the room to hold what was pressed, and one whose read
   const room = () => Math.max(0, height + (above - 400) + Number.parseFloat(content.style.marginBottom || "0") - 850);
   Object.defineProperty(box, "clientHeight", { value: 850 });
   Object.defineProperty(box, "scrollTop", { get: () => scrolled, set: (to: number) => { scrolled = Math.max(0, Math.min(to, room())); } });
+  Object.defineProperty(box, "clientWidth", { get: () => above });
   box.getBoundingClientRect = () => new DOMRect(0, 0, 500, 850);
   content.getBoundingClientRect = () => new DOMRect(0, -scrolled, 500, height + above - 400);
   row.getBoundingClientRect = () => new DOMRect(0, above - scrolled, 20, 20);

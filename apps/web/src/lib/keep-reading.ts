@@ -5,6 +5,7 @@ import { keepScroll, subscribeScroll } from "./scroll-hub";
  * on the screen, whatever changes above it. It is told apart by where it is laid out, never by why it moved, so rows
  * coming or going, a picture loading, another width and a row on its way all read alike. The column is taken out of the
  * browser's scroll anchoring, which would be a second owner, and which stands down while a row is on its way anyway.
+ * What the hand pressed comes before what is read: `useHeldPress` calls `keep` and then puts that where it stood.
  */
 export type ReadingKeeper = {
   column: HTMLElement;
