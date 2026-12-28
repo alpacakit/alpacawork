@@ -97,9 +97,10 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 }
 
 /** A choice's box, the same while it waits (a button) and once closed (a record of it). */
-const CHOICE_BOX = "relative min-h-control-sm narrow:min-h-11 px-3 py-1 text-left text-sm whitespace-normal";
+// Reserve half the inline check and its gap on each side until the check takes that space.
+const CHOICE_BOX = "min-h-control-sm narrow:min-h-11 px-[calc(--spacing(3)+--spacing(5)/2)] py-1 text-left text-sm whitespace-normal";
 /** The choice that was given as the answer: sent and on its way, or the one that closed the question. */
-const GIVEN = "border-party-you bg-you-ground";
+const GIVEN = "px-3 border-party-you bg-you-ground";
 
 /**
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
@@ -126,7 +127,7 @@ function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, 
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
     {recommended && <Tag data-recommended tone={quiet ? undefined : "recommended"}>{recommendedWord}</Tag>}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="size-3.5 flex-none text-muted" />}
-    {given && <><Icon name="check" strokeWidth={2.5} className="absolute -right-[3px] -top-[5px] size-4 rounded-full bg-party-you p-px text-surface" /><span className="sr-only">{chosenWord}</span></>}
+    {given && <><Icon name="check" className="size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
   return <div className={cn("min-w-0", choice.text && "w-full")}>
     {press ? <Button variant="outline" aria-pressed={selected} className={cn(className,
