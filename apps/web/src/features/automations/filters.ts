@@ -1,5 +1,6 @@
+import { automationTaskEvents, type TaskEventKind } from "@alpacawork/contract/automation-program";
 import type { TFunction } from "i18next";
-import { automationPlace, type AutomationsPlace } from "./place";
+import { actors, automationPlace, GLOBAL_SCOPE, type AutomationsPlace } from "./place";
 import type { ListedAutomation } from "./shape";
 import { whenNotes, whenText } from "./words";
 
@@ -25,11 +26,30 @@ export function describeAutomation(t: TFunction<"automations">, automation: List
 
 export type AutomationFacts = ReturnType<typeof describeAutomation>;
 
+type Trigger = AutomationFacts["on"][number];
+/** Who can cause what one trigger starts on. */
+function causedBy({ event, where }: Trigger): readonly string[] {
+  if (where.role !== undefined) return ["ai"];
+  if (where.by !== undefined) return valuesOf(where.by);
+  const actions = valuesOf(where.action);
+  const rows: Record<string, { by: readonly string[] }> = automationTaskEvents[event as TaskEventKind] ?? {};
+  return Object.entries(rows).flatMap(([action, { by }]) => !actions.length || actions.includes(action) ? by : []);
+}
+
+/** The scope an automation is found under: its project, or none. */
+export const scopeOf = ({ project }: Pick<ListedAutomation, "project">): string => project ?? GLOBAL_SCOPE;
+
+const includes = (filter: unknown, value: string | undefined) => !value || filter === undefined || valuesOf(filter).includes(value);
+const isRole = (by: string) => actors.run.some(role => role === by);
+/** Whether one trigger is what the filters on what starts it ask for. */
+export const matchesTrigger = (trigger: Trigger, { trigger: event, from, to, by }: AutomationsPlace): boolean =>
+  (!event || event === trigger.event) && includes(trigger.where.from, from) && includes(trigger.where.action, to)
+  && (!by || (isRole(by) ? includes(trigger.where.role, by) : causedBy(trigger).includes(by)));
+
 export function matchesAutomation(facts: AutomationFacts, place: AutomationsPlace, query: string) {
   const { automation, on, withCondition, action, notes } = facts;
-  const includes = (filter: unknown, value: string | undefined) => !value || filter === undefined || valuesOf(filter).includes(value);
-  return on.some(({ event, where }) => (!place.trigger || place.trigger === event)
-      && includes(where.from, place.from) && includes(where.action, place.to) && includes(event === "run" ? where.role : where.by, place.by))
+  return (!place.scope || scopeOf(automation) === place.scope)
+    && on.some(trigger => matchesTrigger(trigger, place))
     && (!place.hook || facts.hook === place.hook)
     && (!place.condition || withCondition === (place.condition === "with"))
     && (!place.action || action.includes(place.action))

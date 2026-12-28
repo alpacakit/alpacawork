@@ -17,6 +17,8 @@ export const ROW_COVER = "focus-cover";
 const RULE = "before:absolute before:top-0 before:h-px before:bg-line before:content-[''] first:before:hidden";
 /** What is pressed of a row of the automations screen: a rounded box hanging past the text rail, clear of the rules between rows (`row-ground`). */
 export const LIST_GROUND = "hang row-ground hover:[--row-ground:var(--hover)]";
+/** Below this (phones and narrow split panes) a row's status and tags go under its name, so the name keeps the width. */
+export const isCompact = (width: number) => width < 544;
 /** A row of the automations screen pressed as a whole (the table, all runs). */
 export const LIST_ROW = `${LIST_GROUND} before:inset-x-(--hang) ${RULE}`;
 /** The box of a row that holds more than what is pressed (a run and what it opens), with `LIST_GROUND` on the press inside. */

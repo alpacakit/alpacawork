@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -11,6 +11,7 @@ import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskId } from "@/components/ui/task-id";
 import { useWidthBucket } from "@/lib/element-width";
+import { useHeldPress } from "@/lib/held-press";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { formatLogTime } from "@/domain/time";
@@ -20,27 +21,28 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { automationRequest } from "@/features/guide/guides";
 import { startGuide } from "@/features/guide/guide-state";
+import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
-import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
+import { AutomationLifecycle } from "./AutomationLifecycle";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, isCompact, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import type { AutomationFacts } from "./filters";
+import { hasStage } from "./lifecycle";
 import { toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
-import { clearAutomationFilters, openAutomation } from "./open";
-import type { AutomationsPlace } from "./place";
+import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
+import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { nextText, statsDurationText } from "./words";
 import { SECTION_MARK } from "@/components/ui/section-mark";
 import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-// Below 544px (phones and narrow split panes), a row's status and tags go under its name, so the name keeps the width.
-const isCompact = (width: number) => width < 544;
 type Layout = ReturnType<typeof useAutomationListLayout>;
 /** The mark column every row and heading starts with, and the room between it and the words. */
 const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
@@ -56,8 +58,9 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   const { t } = useTranslation("automations");
   const layout = useAutomationListLayout(place);
   const narrow = useNarrow();
-  const paneRef = useRef<HTMLElement>(null);
-  const sectionRef = useComposedRefs<HTMLElement>(paneRef, measureScrollGutter);
+  const paneRef = useRef<HTMLElement>(null), [pane, setPane] = useState<HTMLElement | null>(null);
+  const sectionRef = useComposedRefs<HTMLElement>(paneRef, setPane, measureScrollGutter);
+  useHeldPress(pane);
   const compact = useWidthBucket(paneRef, isCompact, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
   // A view opens at its top, whatever the one before was read down to.
   useLayoutEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [place.tab]);
@@ -69,7 +72,8 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
     <div className="max-w-[1180px] pb-8">
       {place.tab === "runs"
         ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
-        : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} />
+        : place.tab === "calendar" ? <Calendar place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
+        : place.tab === "lifecycle" ? <Lifecycle place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} />
         : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} />}
     </div>
   </section>;
@@ -101,20 +105,45 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
   </div>;
 }
 
-function Calendar({ place, layout, empty }: { place: AutomationsPlace; layout: Layout; empty: boolean }) {
-  const { t } = useTranslation("automations");
-  const { automations, facts, query, failed, retry } = layout;
+/** The automation open over the face, whose rows are marked: on the desk its tab outlives a move to another tab of the face. */
+function useOpenAutomation(): OpenAutomation | null {
+  const opened = useViewStore(state => state.automation);
+  const { value } = useVisibleTaskTab("automations", ref => ref.kind === "automation-preview" ? ref : undefined);
+  return value ?? opened;
+}
+
+function Calendar({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
+  const { facts, query } = layout, open = useOpenAutomation();
   if (empty) return <div className={FACE_TOP}><AiLimitNotice /><AutomationsEmpty /></div>;
-  const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} />;
-  if (failed && !automations) return <div className={FACE_TOP}>{views}<AiLimitNotice /><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>;
-  return <AutomationCalendar onOpen={openAutomation} views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
+  const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />;
+  return <AutomationCalendar place={place} onMove={moveCalendar} onClear={clearAutomationFilters} listed={layout} open={open} onOpen={openAutomation}
+    views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
+}
+
+function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
+  const { t } = useTranslation("automations");
+  const { automations, query, failed, retry } = layout;
+  const open = useOpenAutomation()?.id;
+  const facts = useMemo(() => layout.facts.filter(each => hasStage(each, { tab: "lifecycle" })), [layout.facts]);
+  const shown = useMemo(() => layout.shown.filter(each => hasStage(each, place)), [layout.shown, place]);
+  const filtering = isFiltering(place, query);
+  return <div className={FACE_TOP}>
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
+    <AiLimitNotice />
+    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
+      : !automations ? <PendingRegion pending shape="rows" />
+      : empty ? <AutomationsEmpty />
+      : !shown.length ? <Message tone="empty" size="region" title={t(filtering ? "list.noMatches" : "lifecycle.empty")}
+        secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
+      : <AutomationLifecycle place={place} shown={shown} open={open} onOpen={id => openAutomation(id, { pane: "about" })} />}
+  </div>;
 }
 
 function AutomationGroups({ groups, trigger, compact, onOpen }: {
   groups: Layout["groups"]; trigger?: AutomationsPlace["trigger"]; compact: boolean; onOpen: (id: string) => void;
 }) {
   const { t } = useTranslation("automations");
-  const selected = useViewStore(state => state.automation?.id ?? null);
+  const selected = useOpenAutomation()?.id;
   return groups.map(({ group, rows, open }, at) =>
     <section key={group} data-automation-group={group} className={cn("*:data-section:border-b-0", at === 0 && "mt-2 narrow:mt-0")}>
       <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}

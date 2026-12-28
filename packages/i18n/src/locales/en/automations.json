@@ -91,14 +91,26 @@
     "scheduled": "Scheduled",
     "title": "Calendar",
     "today": "Today",
-    "scope": "Automation shown",
     "emptyPast": "No runs this day",
-    "emptyOff": "Nothing scheduled while this automation is off",
-    "all": "All automations",
     "days": "Day",
     "failing": "failed runs",
+    "recovered_one": "{{count}} failed, since recovered",
+    "recovered_other": "{{count}} failed, since recovered",
     "often": "Runs many times a day",
-    "until": "until {{time}} · {{runs}}"
+    "until": "until {{time}} · {{runs}}",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "period": "Days shown",
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "emptyPeriod": "Nothing ran and nothing is scheduled in these days",
+    "emptyFiltered": "Nothing here matches these filters",
+    "oftenShort": "Many runs",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more"
   },
   "code": {
     "compare": "Compare",
@@ -741,7 +753,9 @@
       "result": "With outcome"
     },
     "count_one": "{{count}} automation",
-    "count_other": "{{count}} automations"
+    "count_other": "{{count}} automations",
+    "scope": "Project",
+    "causedBy": "Caused by"
   },
   "search": {
     "inputLabel": "Search automations by name, ID, or condition",
@@ -810,5 +824,20 @@
     "all": "All",
     "failed": "Could not load the files",
     "none": "This automation has not created any files"
+  },
+  "lifecycle": {
+    "title": "Lifecycle",
+    "beside": "Other triggers",
+    "created": "Created",
+    "request": "Request",
+    "work": "Work",
+    "question": "Question",
+    "report": "Report",
+    "review": "Review",
+    "end": "End",
+    "held": "On hold",
+    "comment": "Notes",
+    "signal": "External call",
+    "empty": "No enabled automation starts on what happens to a task or on an external call"
   }
 }

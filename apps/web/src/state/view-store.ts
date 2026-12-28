@@ -9,7 +9,7 @@ import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
-import { automationsHome, automationsMoved, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, sameView } from "@/features/automations/place";
+import { automationsHome, automationsMoved, automationsStepped, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, sameView } from "@/features/automations/place";
 import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { changeHistoryHome, changeHistoryMoved, changeHistoryValues, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
@@ -520,7 +520,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
 
 function faceMoved(before: Navigation, after: Navigation): boolean {
   return before.project !== after.project || before.list !== after.list
-    || automationsMoved(before.automations, after.automations)
+    || automationsStepped(before.automations, after.automations)
     || analysisMoved(before.analysis, after.analysis)
     || changeHistoryMoved(before.changes, after.changes)
     || !!after.beside && before.beside !== after.beside

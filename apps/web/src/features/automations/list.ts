@@ -41,7 +41,7 @@ function useGrouped(rows: readonly AutomationFacts[]) {
   }, [rows, closed, revealed]);
 }
 
-function useFacts() {
+export function useAutomationFacts() {
   const { t } = useTranslation("automations");
   const { automations, failed, retry } = useAutomationsInView();
   return { automations, failed, retry, facts: useMemo(() => (automations ?? []).map(automation => describeAutomation(t, automation)), [automations, t]) };
@@ -49,7 +49,7 @@ function useFacts() {
 
 /** Every automation in view, in the same groups wherever they are listed. */
 export function useAutomationGroups() {
-  const { facts, ...read } = useFacts();
+  const { facts, ...read } = useAutomationFacts();
   return { ...read, groups: useGrouped(facts) };
 }
 
@@ -58,7 +58,7 @@ export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
   const query = useViewStore(state => state.query.trim().toLowerCase());
   const place = explicitPlace ?? activePlace ?? automationsHome;
   const search = explicitPlace || activePlace ? query : "";
-  const { automations, failed, retry, facts } = useFacts();
+  const { automations, failed, retry, facts } = useAutomationFacts();
   const shown = useMemo(() => facts.filter(item => matchesAutomation(item, place, search)), [facts, place, search]);
   const groups = useGrouped(shown);
   const navigation = useMemo(() => ({

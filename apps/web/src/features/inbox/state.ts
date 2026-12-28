@@ -6,8 +6,7 @@ import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { automationResults, type AutomationView } from "@/features/automations/place";
-import { showCalendarPlace } from "@/features/automations/calendar-place";
-import { openAutomation, showAutomationsTab } from "@/features/automations/open";
+import { leaveCalendarAt, openAutomation, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
@@ -21,7 +20,7 @@ import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, u
 import { activateDeskTab, changeDeskTab, deskModel, showDeskHistoryFrom } from "./desk-tabs";
 import { activatePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { besideTab } from "./beside-tab";
-import { openBeside } from "./desk-reader-address";
+import { closeOpenedTab, openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
 import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
@@ -381,12 +380,19 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
   else openAutomation(id, view);
 }
 
-/** Opens the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face. Left as it was unless `place` says whose and which day. */
-export function openAutomationCalendar(place?: { automation: string; day: string }) {
-  if (place) showCalendarPlace(place);
+/** Shows the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face, before what is open there. Left as it was unless a run is sought. */
+export function openAutomationCalendar(sought?: SoughtRun) {
   const task = hostTask();
-  if (task) addInboxTab(task, "app-automation-calendar");
-  else showAutomationsTab("calendar");
+  navigate(() => {
+    // What is searched for beside a task is a task.
+    if (sought) leaveCalendarAt(sought, task ? "" : useViewStore.getState().query.trim().toLowerCase());
+    if (task) return addInboxTab(task, "app-automation-calendar");
+    showAutomationsTab("calendar");
+    const face = isNarrow() ? undefined : openedDeskTab("automations", "automations");
+    if (face) activateDeskTab("automations", face);
+    else closeOpenedTab();
+    // Back leads to what stood before it.
+  }, task ? undefined : { write: "open" });
 }
 
 export function showInboxHistory() {

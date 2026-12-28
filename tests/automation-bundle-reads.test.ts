@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationCalendarSchema, automationLatestResultsViewSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema, automationRunResultsViewSchema,
+  automationCalendarSchema, automationLatestResultsViewSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramInputs, automationProgramRunViewSchema, automationRunResultsViewSchema,
   automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
@@ -227,6 +227,12 @@ test('shared automation reads show only execution evidence from the caller’s p
   assert.ok(entries(person).some(entry => entry.outcome === 'quiet'));
   assert.ok(entries(scoped).length > 0);
   assert.ok(entries(scoped).every(entry => entry.outcome === 'scheduled'));
+  // A month in whole weeks is read to its last day, and nothing longer is.
+  const days = (count: number) => ({ start: window.start, end: new Date(Date.parse(window.start) + count * 86_400_000).toISOString() });
+  const month = automationCalendarSchema.parse(bundleCommands['automation/calendar'].run(root, days(42), person));
+  const last = [...month.entries.map(entry => entry.at.slice(0, 10)), ...month.busyDays.map(row => row.day)].sort().at(-1)!;
+  assert.ok(last >= new Date(Date.parse(days(42).end) - 86_400_000).toISOString().slice(0, 10), last);
+  assert.equal(automationProgramInputs.calendar.safeParse(days(43)).success, false);
 });
 
 test('weekly counts use local days and count runs independently of trials and folded signals', async t => {

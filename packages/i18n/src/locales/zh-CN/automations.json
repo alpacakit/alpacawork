@@ -90,14 +90,24 @@
     "scheduled": "计划",
     "title": "日历",
     "today": "今天",
-    "scope": "显示的自动化",
     "emptyPast": "这一天没有运行",
-    "emptyOff": "自动化已关闭，没有计划",
-    "all": "全部自动化",
     "days": "日期",
     "failing": "有失败",
-    "often": "一天运行多次的自动化",
-    "until": "至 {{time}}，{{runs}}"
+    "recovered_other": "失败 {{count}}（已恢复）",
+    "often": "高频运行的自动化",
+    "until": "至 {{time}}，{{runs}}",
+    "previousDay": "前一天",
+    "nextDay": "后一天",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "period": "显示的时段",
+    "day": "日",
+    "week": "周",
+    "month": "月",
+    "emptyPeriod": "这段时间没有运行，也没有计划",
+    "emptyFiltered": "没有符合条件的计划和运行",
+    "oftenShort": "高频",
+    "more_other": "另 {{count}} 个"
   },
   "code": {
     "compare": "比较",
@@ -711,7 +721,9 @@
       "all": "全部",
       "result": "有成果"
     },
-    "count_other": "{{count}} 个自动化"
+    "count_other": "{{count}} 个自动化",
+    "scope": "项目",
+    "causedBy": "操作者"
   },
   "search": {
     "inputLabel": "按名称、ID 或条件搜索自动化",
@@ -778,5 +790,20 @@
     "all": "全部",
     "failed": "无法加载文件列表",
     "none": "此自动化尚未创建任何文件"
+  },
+  "lifecycle": {
+    "title": "生命周期",
+    "beside": "其他触发器",
+    "created": "创建",
+    "request": "委托",
+    "work": "工作",
+    "question": "提问",
+    "report": "报告",
+    "review": "验收",
+    "end": "结束",
+    "held": "搁置",
+    "comment": "记录",
+    "signal": "外部调用",
+    "empty": "没有启用的自动化由任务的变化或外部调用触发"
   }
 }

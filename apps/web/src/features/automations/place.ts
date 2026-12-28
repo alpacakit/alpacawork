@@ -4,14 +4,22 @@ import { automationPanes, type AutomationView } from "@/domain/viewer-target";
 export { automationPanes, type AutomationPane, type AutomationView } from "@/domain/viewer-target";
 
 /**
- * Where the automations face stands, as the URL says it (`face=automations`): the table, calendar, or run history. One automation is not a place of the face: it opens in the reader's window
+ * Where the automations face stands, as the URL says it (`face=automations`): the table, run history, calendar, or lifecycle. One automation is not a place of the face: it opens in the reader's window
  * over whatever face is shown (`OpenAutomation`), as a task does.
  */
-export type AutomationsPane = "list" | "calendar" | "runs";
+export const tabs = ["list", "runs", "calendar", "lifecycle"] as const;
+export type AutomationsPane = typeof tabs[number];
+/** The stretches of days the calendar shows. */
+export const periods = ["day", "week", "month"] as const;
+export type CalendarPeriod = typeof periods[number];
+/** The scope of an automation that belongs to no project. */
+export const GLOBAL_SCOPE = "global";
 export const triggers = ["schedule", "request", "question", "report", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
-/** Who the two triggers narrowed by an actor can be narrowed to. */
-export const actors = { request: ["user", "coordinator", "ai"], run: ["owner", "member"] } as const;
-const allActors = [...actors.request, ...actors.run] as const;
+/** Who can be chosen as the one behind it: anyone over every trigger, and whose AI among runs. */
+export const actors = { any: ["user", "coordinator", "ai"], run: ["owner", "member"] } as const;
+const allActors = [...actors.any, ...actors.run] as const;
+export const actorsFor = (trigger: AutomationsPlace["trigger"]): readonly typeof allActors[number][] =>
+  trigger === "run" ? allActors : actors.any;
 export const states = ["todo", "doing", "waiting", "held", "done", "stopped"] as const;
 export const conditions = ["with", "without"] as const;
 export const actions = ["tasks", "ai", "send", "local", "report"] as const;
@@ -19,6 +27,13 @@ export const results = ["result", "failed"] as const;
 export const hooks = ["http", "cli"] as const;
 export type AutomationsPlace = {
   tab: AutomationsPane;
+  /** The calendar's stretch of days and the day it stands at; without them a day, and today, also tomorrow. */
+  period?: Exclude<CalendarPeriod, "day">;
+  day?: string;
+  /** The month shown (YYYY-MM), where the day is one of the month beside it that fills up its weeks. */
+  month?: string;
+  /** The one project shown (`GLOBAL_SCOPE`: those of none). */
+  scope?: string;
   trigger?: typeof triggers[number];
   from?: typeof states[number];
   to?: typeof states[number];
@@ -37,31 +52,38 @@ const choice = <T extends string>(values: readonly T[], value: string | null) =>
 /** Keep only refinements belonging to the selected trigger. */
 export function automationPlace(place: AutomationsPlace): AutomationsPlace {
   const { trigger } = place;
-  return { tab: place.tab, trigger, condition: place.condition, action: place.action,
+  return { tab: place.tab, period: place.period, day: place.day, month: place.month, scope: place.scope, trigger, condition: place.condition, action: place.action,
     result: place.result,
     from: trigger === "task" ? place.from : undefined, to: trigger === "task" ? place.to : undefined,
-    by: trigger === "request" || trigger === "run" ? choice<typeof allActors[number]>(actors[trigger], place.by ?? null) : undefined,
+    by: choice(actorsFor(trigger), place.by ?? null),
     hook: trigger === "signal" ? place.hook : undefined };
 }
 
 /** The automations face the URL names, or null on another face. */
 export function readAutomations(url: Values): AutomationsPlace | null {
   if (url.get("face") !== "automations") return null;
-  const tab = url.get("automations");
-  return automationPlace({ tab: tab === "calendar" || tab === "runs" ? tab : "list",
+  const tab = choice(tabs, url.get("automations")) ?? "list", day = url.get("day"), month = url.get("month");
+  return automationPlace({ tab,
+    period: tab === "calendar" ? choice(["week", "month"], url.get("period")) : undefined,
+    day: tab === "calendar" && day && isDay(day) ? day : undefined,
+    month: tab === "calendar" && url.get("period") === "month" && month && isDay(`${month}-01`) ? month : undefined, scope: url.get("scope") || undefined,
     trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
     by: choice(allActors, url.get("by")), hook: choice(hooks, url.get("hook")),
     condition: choice(conditions, url.get("condition")), action: choice(actions, url.get("action")),
     result: tab === "runs" ? choice(results, url.get("result")) : undefined });
 }
 
-const FILTER_KEYS = ["trigger", "from", "to", "by", "hook", "condition", "action", "result"] as const;
-export const AUTOMATIONS_KEYS = ["face", "automations", ...FILTER_KEYS] as const;
+const isDay = (value: string) => /^\d{4}-\d\d-\d\d$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value) === true;
+
+const CALENDAR_KEYS = ["period", "day", "month"] as const;
+const FILTER_KEYS = ["scope", "trigger", "from", "to", "by", "hook", "condition", "action", "result"] as const;
+export const AUTOMATIONS_KEYS = ["face", "automations", ...CALENDAR_KEYS, ...FILTER_KEYS] as const;
 /** The URL's values for a place, in one order. */
 export function automationsValues(place: AutomationsPlace | null): [typeof AUTOMATIONS_KEYS[number], string][] {
   if (!place) return [];
   const values: ReturnType<typeof automationsValues> = [["face", "automations"]];
   if (place.tab !== "list") values.push(["automations", place.tab]);
+  if (place.tab === "calendar") for (const key of CALENDAR_KEYS) if (place[key]) values.push([key, place[key]]);
   for (const key of FILTER_KEYS) {
     const value = place[key];
     if (value && (key !== "result" || place.tab === "runs")) values.push([key, value]);
@@ -69,11 +91,17 @@ export function automationsValues(place: AutomationsPlace | null): [typeof AUTOM
   return values;
 }
 
-/** Each tab is a step; a filter is not. */
+/** Each tab is a place of its own; a filter is not. */
 export function automationsMoved(before: AutomationsPlace | null, after: AutomationsPlace | null): boolean {
   if (!before || !after) return before !== after;
   return before.tab !== after.tab;
 }
+/** Each tab is a step, and so is each move of the calendar in time, which leaves what is open beside it. */
+export const automationsStepped = (before: AutomationsPlace | null, after: AutomationsPlace | null): boolean => automationsMoved(before, after)
+  || calendarStand(before) !== calendarStand(after);
+/** Where the calendar stands in time, or null on another tab. */
+export const calendarStand = (place: AutomationsPlace | null): string | null =>
+  place?.tab === "calendar" ? `${place.period ?? "day"}:${place.day ?? ""}:${place.month ?? ""}` : null;
 
 /** The automation open in the reader's window (`automation=A12` and its view), on any face. */
 export type OpenAutomation = { id: string } & AutomationView;

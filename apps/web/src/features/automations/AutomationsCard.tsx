@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
@@ -64,31 +64,36 @@ function Said({ words, children }: { words: readonly (false | { word: string; to
     {children && <span dir="auto">{children}</span>}</>;
 }
 
+/** The tags of an automation before what is said of it: beside its name they would take the width the name needs. */
+function Second({ tags, children }: { tags: ReactNode; children: ReactNode }) {
+  return <span className="flex min-w-0 items-center gap-1.5">{tags}<span className="min-w-0 truncate">{children}</span></span>;
+}
+
 /** One that failed and still asks for a look, though it is at work again. */
 function FailingRow({ automation, result, working, active, onOpen }: RowProps & Omit<AutomationBeside, "automation">) {
   const { t } = useTranslation("automations");
   const attention = automationAttention(automation)!, at = result?.outcome === "failed" ? result.run.at : attention.at;
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
     mark={<Icon name={attention.display.icon} className="size-4 text-error" />}
-    end={<><AutomationMark automation={automation} attention={automation.enabled ? null : attention} /><Time at={at} /></>}
-    second={<Said words={[{ word: t(attention.display.label), tone: TONE.error }, working && { word: t("ui:state.doing"), tone: TONE.working }]}>
-      {"run" in attention && attention.run ? reasonText(t, attention.run) : null}</Said>} />;
+    end={<Time at={at} />}
+    second={<Second tags={<AutomationMark automation={automation} attention={automation.enabled ? null : attention} />}><Said words={[{ word: t(attention.display.label), tone: TONE.error }, working && { word: t("ui:state.doing"), tone: TONE.working }]}>
+      {"run" in attention && attention.run ? reasonText(t, attention.run) : null}</Said></Second>} />;
 }
 
 function ResultRow({ automation, result, active, onOpen }: RowProps & { result: Result }) {
   const { t } = useTranslation("automations");
   const look = useResultLook(result), said = saysState(look, result), title = resultTitle(t, result);
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
-    mark={<ResultMark look={look} />} end={<><AutomationMark automation={automation} /><Time at={result.run.at} /></>}
-    second={<Said words={[result.run.kind === "trial" && { word: t("origin.trial") }, said && { word: look.word, tone: TONE[look.tone] }]}>
-      {said && title === outcomeWord(t, result.run) ? null : title}</Said>} />;
+    mark={<ResultMark look={look} />} end={<Time at={result.run.at} />}
+    second={<Second tags={<AutomationMark automation={automation} />}><Said words={[result.run.kind === "trial" && { word: t("origin.trial") }, said && { word: look.word, tone: TONE[look.tone] }]}>
+      {said && title === outcomeWord(t, result.run) ? null : title}</Said></Second>} />;
 }
 
 /** One that never ran here says what starts it. */
 function UnrunRow({ automation, active, onOpen }: RowProps) {
   const { t } = useTranslation("automations");
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
-    mark={<Icon name="automation" className="size-4 text-soft" />} end={<AutomationMark automation={automation} />} second={describeAutomation(t, automation).label} />;
+    mark={<Icon name="automation" className="size-4 text-soft" />} second={<Second tags={<AutomationMark automation={automation} />}>{describeAutomation(t, automation).label}</Second>} />;
 }
 
 export function AutomationsCardGear() {

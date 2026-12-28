@@ -92,14 +92,28 @@
     "scheduled": "Programada",
     "title": "Calendario",
     "today": "Hoy",
-    "scope": "Automatización mostrada",
     "emptyPast": "No hubo ejecuciones este día",
-    "emptyOff": "No hay nada previsto: la automatización está desactivada",
-    "all": "Todas las automatizaciones",
     "days": "Día",
     "failing": "con fallos",
+    "recovered_one": "{{count}} fallo, ya recuperado",
+    "recovered_many": "{{count}} fallos, ya recuperados",
+    "recovered_other": "{{count}} fallos, ya recuperados",
     "often": "Se ejecutan muchas veces al día",
-    "until": "hasta las {{time}} · {{runs}}"
+    "until": "hasta las {{time}} · {{runs}}",
+    "previousDay": "Día anterior",
+    "nextDay": "Día siguiente",
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "period": "Periodo mostrado",
+    "day": "Día",
+    "week": "Semana",
+    "month": "Mes",
+    "emptyPeriod": "No hay ejecuciones ni nada previsto en este periodo",
+    "emptyFiltered": "Nada coincide con los filtros",
+    "oftenShort": "Muchas veces",
+    "more_one": "{{count}} más",
+    "more_many": "{{count}} más",
+    "more_other": "{{count}} más"
   },
   "code": {
     "compare": "Comparar",
@@ -771,7 +785,9 @@
     },
     "count_one": "{{count}} automatización",
     "count_other": "{{count}} automatizaciones",
-    "count_many": "{{count}} automatizaciones"
+    "count_many": "{{count}} automatizaciones",
+    "scope": "Proyecto",
+    "causedBy": "Realizado por"
   },
   "search": {
     "inputLabel": "Buscar automatizaciones por nombre, ID o condición",
@@ -842,5 +858,20 @@
     "all": "Todos",
     "failed": "No se pudieron cargar los archivos",
     "none": "Esta automatización no ha creado archivos"
+  },
+  "lifecycle": {
+    "title": "Ciclo de vida",
+    "beside": "Otros disparadores",
+    "created": "Creación",
+    "request": "Solicitud",
+    "work": "Trabajo",
+    "question": "Pregunta",
+    "report": "Informe",
+    "review": "Revisión",
+    "end": "Fin",
+    "held": "En pausa",
+    "comment": "Registro",
+    "signal": "Llamada externa",
+    "empty": "Ninguna automatización activa se inicia con los cambios de una tarea ni con una llamada externa"
   }
 }

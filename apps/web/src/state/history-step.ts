@@ -4,7 +4,7 @@ import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
-import { readOpenAutomation, underPage } from "@/features/automations/place";
+import { calendarStand, readAutomations, readOpenAutomation, underPage } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { leaveDialog, settingsMoved, useDialogStore } from "./dialog-store";
@@ -111,10 +111,13 @@ export function surfacesOf(search: string): string[] {
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
   }).map(([kind, value]) => `${kind}:${value}`)];
 }
-/** The face's own surfaces, under the reader's window: analysis layers, and what is open beside the face's content. */
+/**
+ * The face's own surfaces, under the reader's window: analysis layers, where the calendar stands in time (nothing closes
+ * it, but a window kept open while it moves closes over the days then shown), and what is open beside the face's content.
+ */
 const faceSurfaces = (url: URLSearchParams): string[] => {
-  const beside = url.has("face") ? readBeside(url) : null;
-  return [...analysisSurfaces(readAnalysis(url)), ...beside ? [`beside:${beside}`] : []];
+  const beside = url.has("face") ? readBeside(url) : null, stand = calendarStand(readAutomations(url));
+  return [...analysisSurfaces(readAnalysis(url)), ...stand ? [`calendar:${stand}`] : [], ...beside ? [`beside:${beside}`] : []];
 };
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
