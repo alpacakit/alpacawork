@@ -412,8 +412,8 @@ function VideoPosterSource({ src, className, badge = "overlay", onError }: Video
     </span>}
   </span>;
   if (!beside) return poster;
-  // Reserve the frame and hh:mm:ss before metadata loads. Use the padding below a single line for the overhang.
-  return <span className={cn("mt-1 -mb-1.5 flex min-w-25 items-center justify-end gap-1.5 text-xs tabular-nums text-muted",
+  // Reserve the frame and hh:mm:ss before metadata loads.
+  return <span className={cn("flex min-w-25 items-center justify-end gap-1.5 text-xs tabular-nums text-muted",
     duration === undefined && !failed && "invisible")}>
     {poster}{time && <span className="whitespace-nowrap">{time}</span>}
   </span>;

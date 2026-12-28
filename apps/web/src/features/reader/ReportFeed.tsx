@@ -1,6 +1,7 @@
 import { openReaderFile } from "../inbox/state";
 import { ReaderCardFrame } from "./ReaderCardFrame";
 import { DayHead } from "./DayHead";
+import { cn } from "@/lib/utils";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
@@ -132,8 +133,8 @@ const questionInBody = (report: ReportEvent) => report.note?.description ? undef
 const waitingCheckRecord = (turn: Pick<FeedTurn, "above">) =>
   turn.above.find(row => questionInBody(row.report) || isWaitingReview(row));
 
-/** Keep the preview under the chevron and leave the entire row clickable. */
-const FEED_THUMB = "pointer-events-none flex items-center gap-1.5 pl-2 self-start";
+/** Reserve one text line. The preview can use the head's bottom padding without making short rows taller. */
+const FEED_THUMB = "block h-6 self-start pl-2";
 
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
@@ -1553,15 +1554,18 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const text = <span id={wordsId} ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined}
     className={`min-w-0 text-base ${lineLimit} ${strong ? "font-semibold" : "font-normal"} ${
       faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span>;
-  const column = "mt-0.5 min-w-0";
+  const column = cn("mt-0.5 min-w-0", !shownMedia && "col-span-full");
   // Keep the thumbnail's space so the title never rewraps as the image appears in the body.
   const fade = bodySaysIt ? "" : `transition-opacity duration-(--motion-base) motion-reduce:transition-none ${expanded ? "opacity-0" : ""}`;
   const fileCount = sent && sent.files.length > (shownMedia ? 1 : 0) ? sent.files.length : 0;
-  const attachments = (shownMedia || fileCount > 0) && <span data-row-attachments aria-hidden={expanded || undefined} className={`${FEED_THUMB} ${fade}`}>
-    {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
-      badge="beside" className="-mb-2 h-8 w-12 flex-none rounded-control border border-line" />}
-    {fileCount > 0 && <span data-attachment-count className="flex items-center gap-0.5 text-xs text-muted">
-      <Icon name="file" className="size-3.5" />{fileCount}</span>}
+  const attachments = (shownMedia || fileCount > 0) && <span data-row-attachments aria-hidden={expanded || undefined}
+    className={cn("pointer-events-none col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB, fade)}>
+    <span className={cn("flex items-center gap-1.5", shownMedia && "h-8")}>
+      {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
+        badge="beside" className="h-full w-12 flex-none rounded-control border border-line" />}
+      {fileCount > 0 && <span data-attachment-count className="flex items-center gap-0.5 text-xs text-muted">
+        <Icon name="file" className="size-3.5" />{fileCount}</span>}
+    </span>
   </span>;
   // Size the preview independently of the turn label and chevron above it.
   const lineGrid = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline";
