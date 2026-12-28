@@ -13,7 +13,6 @@
     "cliDetails": "CLI 调用方法",
     "hookDetails": "接收 URL 和调用方法",
     "ai": "AI",
-    "readOn": "继续阅读",
     "seeCalendar": "在日历中查看",
     "specsNote": "程序接收的值和返回的值。"
   },
