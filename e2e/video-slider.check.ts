@@ -67,5 +67,13 @@ test.describe("phone video gestures through the shared slider", () => {
     await expect(page.getByRole("button", { name: /Video review/ })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("image")).toBeNull();
     await stopped(page);
+
+    // A narrow report must keep the expand button on the same line as play, even when the time needs two lines.
+    const player = page.locator("[data-video-frame]").first();
+    await player.evaluate(element => { element.style.maxWidth = "204px"; });
+    await expect(player.locator("[data-video-time]")).toContainText("/");
+    const play = await player.locator("[data-video-play]").boundingBox();
+    const expand = await player.locator("[data-video-grow]").boundingBox();
+    expect(expand!.y).toBeCloseTo(play!.y, 0);
   });
 });

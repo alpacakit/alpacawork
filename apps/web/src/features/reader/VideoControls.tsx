@@ -142,8 +142,8 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
       {look.waiting && <span data-video-waiting aria-hidden="true" className="absolute inset-0 grid animate-fade place-items-center [animation-delay:var(--motion-slow)]">
         <Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span>}</Button>
     {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). */}
-    <span data-video-time className="flex-none px-1 whitespace-nowrap font-medium tabular-nums">
-      {timeWords}{known && <span className="font-normal opacity-70"> / {durationWords}</span>}
+    <span data-video-time className="flex-none px-1 font-medium tabular-nums tightrow:flex-1 tightrow:leading-4">
+      {timeWords}{known && <> <span className="inline-block whitespace-nowrap font-normal opacity-70">/ {durationWords}</span></>}
     </span>
     <input type="range" name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       min={0} max={known ? look.duration : 0} step="any" value={known ? time : 0} disabled={!known}
@@ -151,7 +151,7 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
       onPointerDown={focusRange} onChange={event => act.seek(Number(event.currentTarget.value))} className={cn("media-range mx-1.5 min-w-0 flex-1 tightrow:order-first tightrow:basis-full",
         !viewer && "tightrow:h-6 tightrow:pointer-coarse:h-9")} />
     <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
-      onClick={act.toggleMute} className={cn("tightrow:ml-auto", face)}>
+      onClick={act.toggleMute} className={face}>
       <Icon name={quiet ? "muted" : "sound"} /></Button>
     {/* The level is the viewer's; a phone's width keeps the mute button alone, as the device sets the level. */}
     {viewer && look.volumeSettable && <input type="range" name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
