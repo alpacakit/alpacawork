@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { FILTER_TAB } from "@/components/ui/tabs";
+import { Seg } from "@/components/ui/tabs";
 import { TONE, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
 import { dayClock } from "@/domain/day-clock";
 import { formatCalendarDate, formatClock, formatWeekday } from "@/domain/time";
@@ -161,12 +161,8 @@ export function ResultFilters({ counts, value, onChange }: { counts?: Record<Res
   const { t, i18n } = useTranslation("automations");
   const offered = counts === undefined ? resultFilters : offeredFilters(counts, value);
   if (!offered.length) return null;
-  return <div role="group" aria-label={t("filter.stage.result")} data-result-filters className="flex flex-none items-center gap-0.5">
-    {offered.map(filter => <button key={filter} type="button" data-result-filter={filter} aria-pressed={filter === value} data-active={filter === value || undefined}
-      onClick={() => onChange(filter)} className={FILTER_TAB}>
-      {t(`filter.result.${filter}`)}{counts && <span className="text-xs font-normal tabular-nums text-muted">{counts[filter].toLocaleString(i18n.language)}</span>}
-    </button>)}
-  </div>;
+  return <Seg height="control" label={t("filter.stage.result")} value={value} onChange={onChange}
+    items={offered.map(filter => [filter, t(`filter.result.${filter}`), counts?.[filter].toLocaleString(i18n.language)] as const)} />;
 }
 
 export const resultView = ({ runs }: Result): AutomationView => runsView(runs[0]![0], runs.length);

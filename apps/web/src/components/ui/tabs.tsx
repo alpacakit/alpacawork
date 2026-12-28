@@ -229,7 +229,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * Segmented switches share the tabs' look. A finger reaches 8px above and below a row of 28px choices; where the
  * choices wrap on a phone, the gap between lines is the room each one's reach has.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track, iconBand, hug }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track, height, iconBand, hug }: {
   label: string; items: readonly (readonly [K, string] | readonly [K, string, React.ReactNode])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
@@ -237,9 +237,10 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   disabled?: readonly K[];
   /** The chosen one is where you are (a list), not a filter. */
   place?: boolean;
-  /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. It is
-      as tall as a small button; `control`: as tall as the controls it stands in a row with. On a phone the two are one. */
-  track?: boolean | "control";
+  /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. */
+  track?: boolean;
+  /** `control`: as tall as the buttons and menus it stands in a row with; otherwise as a small button. A phone has one height. */
+  height?: "control";
   /** A single row of destinations with icons, in a `@container/band`. Keep the marker on one line even with long translations. */
   iconBand?: Record<K, React.ReactNode>;
   /** The icon band is as wide as its words. Otherwise it fills its row, in equal parts as far as every name stands whole. */
@@ -257,8 +258,8 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
       className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left", !singleLine && "wrap-anywhere",
         "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft",
-        track ? cn(track === "control" ? "min-h-7" : "min-h-6", "rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press")
-          : "min-h-7 narrow:min-h-9",
+        track ? cn(height === "control" ? "min-h-7" : "min-h-6", "rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press")
+          : height === "control" ? "min-h-(--control)" : "min-h-7 narrow:min-h-9",
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
         iconBand && [
           "justify-center rounded-inner narrow:min-h-8 pointer-coarse:min-h-8",

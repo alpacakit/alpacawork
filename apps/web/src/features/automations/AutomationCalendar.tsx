@@ -112,7 +112,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
         {step("left", -1, before)}{step("right", 1, after)}
         <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-(--control) min-w-0 flex-1 items-center text-sm font-normal tabular-nums @2xl:min-w-44"><Heading frame={wanted} /></h2>
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 @2xl:basis-auto">
-          <Seg track="control" label={t("calendar.period")} value={period} onChange={next => go(day, next)}
+          <Seg track height="control" label={t("calendar.period")} value={period} onChange={next => go(day, next)}
             items={[["day", t("calendar.day")], ["week", t("calendar.week")], ["month", t("calendar.month")]]} />
           <ScopeFilter of={all} current={place.scope} onChange={scope => onMove({ scope })} />
           <OffFilter of={all} current={place.off} onChange={off => onMove({ off })} />
