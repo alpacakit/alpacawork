@@ -84,7 +84,6 @@ import { selectWorkspace } from './workspace.js';
 export interface Context {
   agentInspection?: import('./agents/availability.js').InspectionEnvironment;
   automationLanguage?: () => UiLocale;
-  installBuiltins?: () => void;
   /** Every change to the person's settings: saves them, then lets what depends on them follow. */
   saveSettings?: ReturnType<typeof createPersonSettings>['save'];
   afterCommit?: (effect: () => void) => void;

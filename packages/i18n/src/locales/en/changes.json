@@ -267,7 +267,6 @@
     "pointInTask": "To go back to this point, choose a scope other than “{{only}}”",
     "blocked": {
       "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
-      "builtin-automation": "A built-in automation cannot be deleted, so this cannot be undone here. If you do not use it, open the automation and turn it off",
       "live-automation": "This automation is running, so it cannot be deleted here. Open the automation, turn it off, then delete it",
       "live-version": "Switching the running version cannot be undone here. Open the automation to turn it off or switch versions",
       "project-gone": "This project is no longer in use, so this change cannot be undone",

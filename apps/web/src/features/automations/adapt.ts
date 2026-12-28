@@ -143,7 +143,7 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 export function toAutomation(view: AutomationProgramView): Automation {
   const lastRun = view.lastRun;
   return { id: view.id, project: view.project, name: view.name, editApproval: view.editApproval, editStatus: view.editStatus,
-    builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
+    enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabled: view.lastEnabled, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, folderProjects: view.folderProjects, hook: view.hook, pendingSignal: view.pendingSignal,
     lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), results: view.results, day: view.day, week: toWeek(view.week), stats: view.stats };

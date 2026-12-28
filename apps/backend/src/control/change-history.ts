@@ -619,8 +619,7 @@ function planAutomation(db: DatabaseSync, root: string, mode: 'undo' | 'point', 
     changes.push(change);
     status = 'live-version';
   }
-  if (wantedDeleted && current.builtin !== null) status = 'builtin-automation';
-  else if (wantedDeleted && current.live !== null) status = 'live-automation';
+  if (wantedDeleted && current.live !== null) status = 'live-automation';
   if (status === 'ready' && mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
   const { name, latest } = targetState ?? current;
   const target = { name, latest, deleted: wantedDeleted };

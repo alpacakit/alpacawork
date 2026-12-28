@@ -598,7 +598,6 @@
     },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
-      "builtinNoticeSeen": "已关闭内置自动化通知",
       "awayAfter": "判定离开的无操作时间",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "使用方法",

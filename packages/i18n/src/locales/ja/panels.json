@@ -598,7 +598,6 @@
     },
     "personal": {
       "aiLanguage": "AI とのやり取りの言語",
-      "builtinNoticeSeen": "標準の自動化の通知を非表示",
       "awayAfter": "離席判定までの無操作時間",
       "awayAfterHelp": "離席中にだけ通知を送ります。",
       "guide": "使い方",

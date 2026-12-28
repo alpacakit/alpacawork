@@ -13,7 +13,6 @@ import { readControlDatabase } from '@alpacawork/db';
 import { coordinatorModelScope, ModelRules, selectDefaultModels } from '../control/model-rules.js';
 import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { AlpacaworkError } from './bundle-ipc.js';
-import type { RecordedAiUses } from './bundle-source.js';
 
 export type ResolvedBundleAi = {
   agent: string;
@@ -198,16 +197,4 @@ export function resolvePreviewAiChoice(
   const first = coordinator ? resolveCoordinatorBundleAiStack(root, db, null)[0] : resolveDefaultBundleAi(root, db, project);
   if (first) return { agent: first.agent, model: first.model, effort: first.effort };
   return { agent: 'default', model: null, effort: null };
-}
-
-export function checkBuiltinAi(root: string, config: AutomationConfig, aiUses: RecordedAiUses): void {
-  const selections = Object.values(config.uses?.ai ?? {});
-  const needsDefault = aiUses.default.length > 0;
-  try {
-    const namedReady = selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand);
-    const defaultReady = !needsDefault || resolveDefaultBundleAi(root) !== null;
-    if (namedReady && defaultReady) return;
-  } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
-  throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
-    undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
 }

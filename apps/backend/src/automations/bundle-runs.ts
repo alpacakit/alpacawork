@@ -761,7 +761,7 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string, read: 
   if (a.enabled && awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
   if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
   return {
-    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash,
+    id: a.id, project: a.project, name: a.name, hash: a.hash,
     enabled: a.enabled, disabledReason,
     awaitingEnable, everEnabled: Boolean(row.ever_enabled), nextAt: a.enabled ? a.nextAt : null,
     hook: { exists: Boolean(row.hook_exists) }, pendingSignal: json<AutomationProgramView['pendingSignal']>(row.waiting, null), attention,

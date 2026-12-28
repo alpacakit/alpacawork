@@ -133,7 +133,6 @@
     "versions": "Trocar versão",
     "versionsFailed": "Não foi possível carregar as versões",
     "lead": "Para mudá-la, peça no campo de mensagem.",
-    "change": "O que mudou: {{text}}",
     "switch": "Trocar",
     "switchTitle": "Trocar para a versão {{number}}?",
     "switchTo": "Trocar para esta versão",
@@ -392,8 +391,7 @@
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
     "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork.",
-    "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
+    "withDetail": "{{reason}} {{detail}}"
   },
   "runs": {
     "title": "Resultados",
@@ -687,20 +685,6 @@
   "sentenceEnd": ".",
   "scope": {
     "global": "Global"
-  },
-  "builtin": {
-    "savedBy": "Salva pelo alpacawork",
-    "badge": "Integrada",
-    "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "As automações marcadas como “{{badge}}” já vêm incluídas. Use o interruptor para ativar ou desativar.",
-    "dismiss": "Fechar",
-    "changed": "O código desta automação foi editado. As novas versões das atualizações do alpacawork não incluem suas alterações. A versão editada continua em “Código”, onde você pode voltar a ela.",
-    "edited": "Editada",
-    "configureAi": "Ative um agente nas configurações de IA e depois ative esta automação.",
-    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificação.",
-    "sendBackCheckAbout": "Automação integrada em que a IA registra uma verificação a partir do motivo pelo qual você devolveu um resultado.",
-    "weeklySnippetAbout": "Automação integrada em que a IA salva como trechos as instruções que você envia com frequência.",
-    "weeklySkillAbout": "Automação integrada em que a IA transforma em skills os procedimentos que se repetem."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",

@@ -218,9 +218,9 @@ export async function run(event, context) {
       files: files.map(file => ({ ...file, source: file.source.replace('Synthetic evidence', 'Updated synthetic evidence') })),
       reason: 'Synthetic save',
     }, context()));
-    await step('save a new name with an automation version', () => write(db => {
+    await step('save an earlier automation version again', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      saveBundleAutomation(db, root, automation, prepared, human, date(), 'Synthetic rename', undefined, 'Renamed audit automation');
+      saveBundleAutomation(db, root, automation, prepared, human, date(), 'Synthetic save');
     }));
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);

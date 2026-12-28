@@ -280,7 +280,6 @@
     "pointInTask": "Para volver a este punto, elige otra opción que no sea «{{only}}»",
     "blocked": {
       "changed-later": "Hay un cambio más reciente, por lo que este no se puede deshacer por separado",
-      "builtin-automation": "Una automatización integrada no se puede eliminar, por lo que esto no se puede deshacer aquí. Si no la usas, abre la automatización y desactívala",
       "live-automation": "Esta automatización está activa, por lo que no se puede eliminar aquí. Abre la automatización, desactívala y luego elimínala",
       "live-version": "El cambio de versión activa no se puede deshacer aquí. Abre la automatización para desactivarla o cambiar de versión",
       "project-gone": "Este proyecto ya no se usa, por lo que este cambio no se puede deshacer",

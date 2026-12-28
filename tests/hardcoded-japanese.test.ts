@@ -41,7 +41,6 @@ const ALLOWED: { file: string; why: string; texts?: string[]; tables?: string[] 
   { file: 'apps/web/src/features/coordinator/editor/wire.ts', why: 'Wire delimiters and full-width input recognition are protocol syntax; screen labels use i18n.', texts: ["（","＃","／","|[1-9]d*-[^s]+)(?=（|s|$)"] },
   { file: 'apps/web/src/features/coordinator/editor/LabelEditor.tsx', why: 'Full-width Task IDs and the full-width snippet mark are input grammar, not display copy.', texts: ["/[TtＴｔPpＰｐ][0-9０-９]+[\\s\\S]$/", '；'] },
   { file: 'packages/contract/src/report-diff.ts', why: 'commitTitle strips task IDs in half- or full-width brackets from commit subjects; the brackets are input syntax, not display copy.', texts: ['s*[(（]', '[)）]', '([(（])'] },
-  { file: 'apps/backend/src/automations/builtin/instruction-lessons/words.ts', why: 'The words are chosen by the display language.', tables: ['ja', 'zhCN'] },
   { file: 'apps/backend/src/control/recommended-model-rows.ts', why: 'The rows are named in the display language.', tables: ['words'] },
   { file: 'apps/backend/src/receiver/history-turn-words.ts', why: 'Regular expressions that read replies written in Japanese.',
     texts: [String.raw`/^(?:[-*+・]\s*|\d+[.．)]\s*|[①-⑳]\s*)/u`, String.raw`/^(?:題|title)\s*[:：]\s*/iu`,

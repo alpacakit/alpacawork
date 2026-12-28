@@ -96,7 +96,6 @@ export function unlockAutomationCache(root: string): void {
 
 export type AutomationServerFixtureOptions = {
   automationTiming?: AutomationTimingOptions;
-  installBuiltinAutomations?: boolean;
   mcp?: boolean;
   stub?: AutomationAiStubOptions;
   /** Override the initial `config.yaml` written before starting the server. */
@@ -164,8 +163,6 @@ export async function automationServerFixture(
 
   server = await startServer(flow.root, 0, {
     hostSource: { supported: false, platform: 'test' },
-    ...(options.installBuiltinAutomations !== undefined
-      ? { installBuiltinAutomations: options.installBuiltinAutomations } : {}),
     ...(options.automationTiming ? { automationTiming: options.automationTiming } : {}),
     ...(options.mcp ? { mcp: true } : {}),
   });
@@ -306,7 +303,7 @@ export async function automationOperatorFixture(
     const prepared = prepareAutomationVersion(flow.root, [{
       path: 'main.ts',
       source: `export const config = ${JSON.stringify(config)};\n/** Run handler. */\nexport function run() { return { summary: 'ok' }; }\n`,
-    }], new Date(), false);
+    }]);
     return flow.store(store => store.write(() => {
       const db = store.connection;
       const now = new Date();

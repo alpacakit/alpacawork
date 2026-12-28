@@ -200,7 +200,7 @@ export const historyGitSchema = z.object({
 });
 
 /** Whether a planned restore can put a setting back, or what stands in its way. */
-export const historyRestoreStateSchema = z.enum(['ready', 'changed-later', 'builtin-automation', 'live-automation', 'live-version',
+export const historyRestoreStateSchema = z.enum(['ready', 'changed-later', 'live-automation', 'live-version',
   'project-gone', 'catalog-conflict']);
 
 /** The same for one change alone, which can also be of a kind never restored here, or leave nothing to put back. */

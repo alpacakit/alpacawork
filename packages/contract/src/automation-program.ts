@@ -1447,8 +1447,7 @@ export const automationVersionSchema = z.strictObject({
   preview: automationSavedPreviewSchema.nullable().describe('Latest saved preview intent summary, or null if none.'),
 }).describe('One saved automation version.');
 export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
-  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ number: positive, timeoutMinutes: positive,
-    change: z.string().nullable().describe('What an alpacawork update changed in this built-in version, in one line, or null if none.') }),
+  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ number: positive, timeoutMinutes: positive }),
 ) });
 export type AutomationVersion = z.infer<typeof automationVersionSchema>;
 
@@ -1676,7 +1675,6 @@ export const automationEditStatusSchema = z.discriminatedUnion('state', [
 ]).describe('How the latest edit version stands relative to the live version.');
 export type AutomationEditStatus = z.infer<typeof automationEditStatusSchema>;
 export const automationProgramViewSchema = z.strictObject({
-  builtin: name.nullable().describe('Built-in automation identifier, or null for user automations.'),
   id: automationIdSchema.describe('Automation ID (for example, A1).'),
   project: taskIdSchema.nullable().describe('Project ID that owns this automation, or null for a project-less automation.'),
   name: name.describe('Display name of the automation.'),
@@ -1720,6 +1718,9 @@ export type AutomationProgramView = z.infer<typeof automationProgramViewSchema>;
 export const automationProgramViewResultSchema = z.strictObject({
   automation: automationProgramViewSchema.describe('The requested automation.'),
 }).describe('Result returned by automation/get.');
+export const automationDeleteResultSchema = z.strictObject({
+  automation: z.strictObject({ id: automationIdSchema.describe('ID of the deleted automation.') }),
+}).describe('Result returned by automation/delete.');
 export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({
   saved: automationVersionSchema.describe('The version saved by this operation.'),
 }).describe('Automation and saved version returned by automation/new and automation/save.');
@@ -1737,7 +1738,7 @@ export const automationApprovalSetResultSchema = z.strictObject({
   automation: automationProgramViewSchema.describe('The updated automation.'),
 }).describe('Result returned by automation/approval/set.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
-  builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
+  id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
   awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true, results: true,
 }).extend({
   latest: listedVersion.describe('Summary of the latest saved version.'),

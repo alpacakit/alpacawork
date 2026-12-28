@@ -4,7 +4,7 @@ import { postScopedSettings } from './helpers/scoped-settings.ts';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
-  automationProgramSaveResultSchema, automationProgramViewResultSchema, type AutomationConfig,
+  automationDeleteResultSchema, automationProgramSaveResultSchema, automationProgramViewResultSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
 import { automationMessageChangeSchema } from '@alpacawork/contract/automation';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
@@ -181,11 +181,11 @@ test('automation configuration requires reasons from AI callers and records supp
   await refused('delete', { automation: id, expectedHash: view.hash });
   assert.deepEqual({ counts: counts(), automation: automationRow(id) }, beforeDelete);
 
-  const removed = automationProgramViewResultSchema.parse(await optional('delete', {
+  const removed = automationDeleteResultSchema.parse(await optional('delete', {
     automation: id, expectedHash: view.hash,
   }, 'removed')).automation;
-  assert.equal(removed.enabled, false);
-  assert.deepEqual(automationRow(id).deleted, 1);
+  assert.deepEqual(removed, { id });
+  assert.deepEqual([automationRow(id).deleted, automationRow(id).live_digest], [1, null]);
   assert.equal(enabled.id, id);
 
   assert.deepEqual(reasonRows(f, id), [
@@ -279,11 +279,13 @@ test('screen automation changes follow the message, including badge mismatches b
   const screen = w.screenRun({ words: 'Update the signal', session: 'screen', about: { automation: 'A99999' } });
   const url = await w.start();
   w.journal(screen);
-  const write = async (command: string, input: Record<string, unknown>) => {
+  const send = async (command: string, input: Record<string, unknown>) => {
     const { status, body } = await post(url, '/api/commands/automation/' + command, input, screen.headers);
     assert.equal(status, 200, JSON.stringify(body));
-    return automationProgramViewResultSchema.strip().parse(body).automation;
+    return body;
   };
+  const write = async (command: string, input: Record<string, unknown>) =>
+    automationProgramViewResultSchema.strip().parse(await send(command, input)).automation;
   const reason = 'Configure the signal';
   const created = await write('new', { under: w.project, name: 'Signal', files: files('v1'), reason });
   const automation = created.id;
@@ -307,7 +309,7 @@ test('screen automation changes follow the message, including badge mismatches b
   await edit('enable', { reason });
   await write('disable', { automation, reason });
   current = await write('disable', { automation, reason });
-  await edit('delete', { reason });
+  await send('delete', { automation, expectedHash: current.hash, reason });
   w.end(screen);
   const turn = new CoordinatorConversation(w.root).read().turns.find(row => row.id === screen.requestId)!;
   const changes = automationMessageChangeSchema.array().parse(turn.result!.automations);

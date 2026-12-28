@@ -44,7 +44,6 @@ One set of personal settings is shared by all devices connected to the server. R
 | `push.host` | `true` or `false` for notifications about this PC's resources; Settings → Notifications |
 | `push.awayAfter` | `2`, `5`, `10`, or `15` minutes; Settings → Notifications, the time before you are considered away |
 | `push.quiet`, `push.quietFrom`, `push.quietTo` | `true` or `false` to turn quiet hours on or off, and half-hour times from `00:00` to `23:30` for their start and end; Settings → Notifications → Quiet hours |
-| `automations.builtinNoticeSeen` | `true` if the built-in automations notice has been seen, `false` to show it again; no setting on the screen |
 
 `push.mutedUntil` and `push.quietResumedUntil` are returned by `settings get` and maintained by the server. Temporary pause and resume are available in the notification menu.
 

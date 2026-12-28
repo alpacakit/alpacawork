@@ -133,7 +133,6 @@
     "versions": "Cambiar versión",
     "versionsFailed": "No se pudieron cargar las versiones",
     "lead": "Para cambiarla, pídelo en el cuadro de texto.",
-    "change": "Qué cambió: {{text}}",
     "switch": "Cambiar",
     "switchTitle": "¿Cambiar a la versión {{number}}?",
     "switchTo": "Cambiar a esta versión",
@@ -392,8 +391,7 @@
   "reason": {
     "consecutive_failures": "Falló 3 veces seguidas.",
     "program_contract_changed": "Esta versión ya no puede ejecutarse tras una actualización de alpacawork.",
-    "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Se necesita una IA activada para extraer reglas de las instrucciones."
+    "withDetail": "{{reason}} {{detail}}"
   },
   "runs": {
     "title": "Resultados",
@@ -687,20 +685,6 @@
   "sentenceEnd": ".",
   "scope": {
     "global": "Global"
-  },
-  "builtin": {
-    "savedBy": "Guardada por alpacawork",
-    "badge": "Integrada",
-    "about": "Esta automatización está integrada en alpacawork.",
-    "notice": "Las automatizaciones marcadas como «{{badge}}» ya vienen incluidas. Con el interruptor eliges activarlas o desactivarlas.",
-    "dismiss": "Cerrar",
-    "changed": "El código de esta automatización se ha editado. Las versiones nuevas de las actualizaciones de alpacawork no incluyen tus cambios. La versión editada se conserva en «Código», donde puedes volver a ella.",
-    "edited": "Editada",
-    "configureAi": "Activa un agente en la configuración de IA y luego activa esta automatización.",
-    "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobación.",
-    "sendBackCheckAbout": "Automatización integrada en la que la IA registra una comprobación a partir del motivo por el que devolviste un resultado.",
-    "weeklySnippetAbout": "Automatización integrada en la que la IA guarda como fragmentos las instrucciones que envías a menudo.",
-    "weeklySkillAbout": "Automatización integrada en la que la IA convierte en skills los procedimientos que se repiten."
   },
   "home": {
     "failedCount_many": "{{count}} fallidas",

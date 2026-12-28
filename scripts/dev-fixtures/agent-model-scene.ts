@@ -71,7 +71,6 @@ try {
   });
 } finally { store.close(); }
 const server = await startServer(root, 0, {
-  installBuiltinAutomations: false,
   scheduleModelRefresh: false,
   agentInspection: environment,
 });

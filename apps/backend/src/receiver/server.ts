@@ -5,7 +5,6 @@ import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
 import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
-import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
@@ -133,7 +132,7 @@ import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
   /** Watches the files the change groups name, with the skills under this home; a receiver without it records none of them. */ changeWatch?: { home: string };
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean; scheduleModelRefresh?: boolean;
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; scheduleModelRefresh?: boolean;
   automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
@@ -473,14 +472,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let pushNoticesError = false, automationPushDirty = true;
   let publishedPresence: PresenceStatus = { state: 'away', until: null };
   context.presenceSettings = () => latestSettings;
-  if (options.installBuiltinAutomations) context.installBuiltins = () => installBuiltins(root);
   context.automationLanguage = () => uiLocaleOrDefault(latestSettings.language);
   let pushSettingsError = false;
   const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };
   context.personSettings = personSettings;
   context.saveSettings = async (choices, expectedRevision) => {
     const result = await personSettings.save(choices, expectedRevision);
-    if ('language' in choices) context.installBuiltins?.();
     context.personChanged?.('settings', result.revision);
     return result;
   };
@@ -1391,10 +1388,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (!migrationVerifying && language && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting') {
           try {
             const revision = await lifecycle.run(() => personSettings.initializeLanguage(language));
-            if (revision) {
-              context.installBuiltins?.();
-              context.personChanged?.('settings', revision);
-            }
+            if (revision) context.personChanged?.('settings', revision);
           } catch { /* An unreadable settings file is reported by the settings read. */ }
         }
         // Both addresses are the one packaged page; any other address has no page of its own.
@@ -1501,7 +1495,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
       new RunEventImporter(runStore()).pass();
     }
     bundleNowWrite(root, settleRecoveredFolderWrites);
-    context.installBuiltins?.();
   }
   function activateWritableServices() {
     if (writableServicesStarted) return;

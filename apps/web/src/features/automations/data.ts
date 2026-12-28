@@ -1,7 +1,7 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
 import { automationApprovalSetResultSchema, automationFolderPath, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
-  automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema } from "@alpacawork/contract/automation-program";
+  automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema, automationDeleteResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo, useRef } from "react";
@@ -253,8 +253,8 @@ export function useAutomationVersions({ id, hash }: Automation) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ["automation-versions", root, id, hash], enabled: !!root, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/versions")}?automation=${encodeURIComponent(id)}`, automationVersionsResultSchema, signal)
-      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, number, timeoutMinutes, change }) => ({
-        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number, timeoutMinutes, change,
+      .then(({ versions }) => versions.map(({ digest, savedAt, number, timeoutMinutes }) => ({
+        digest, savedAt, number, timeoutMinutes,
       }))) });
 }
 
@@ -384,14 +384,15 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
         ...(act === "approval" ? { approval } : {}),
         ...(changing ? { reason: trimmedReason } : {}),
       };
-    const schema = act === "approval" ? automationApprovalSetResultSchema : automationProgramViewResultSchema;
-    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), schema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
+    const send = <T,>(schema: z.ZodType<T>) =>
+      api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), schema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
     // Deleted, it leaves the list.
     if (act === "delete") {
+      await send(automationDeleteResultSchema);
       client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list, automations: list.automations.filter(item => item.id !== automation.id) });
       return null;
     }
-    return storeSaved(answer);
+    return storeSaved(await send(act === "approval" ? automationApprovalSetResultSchema : automationProgramViewResultSchema));
   } });
 }
 

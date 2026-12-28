@@ -125,7 +125,6 @@
     "versions": "版の切り替え",
     "versionsFailed": "版の一覧を読み込めませんでした",
     "lead": "変えるときは、入力欄で頼みます。",
-    "change": "変わった点: {{text}}",
     "switch": "切り替える",
     "switchTitle": "第{{number}}版に切り替えますか？",
     "switchTo": "この版に切り替える",
@@ -362,8 +361,7 @@
   "reason": {
     "consecutive_failures": "3回連続で失敗しました。",
     "program_contract_changed": "alpacawork のアップデートにより、この版は実行できなくなりました。",
-    "withDetail": "{{reason}}{{detail}}",
-    "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
+    "withDetail": "{{reason}}{{detail}}"
   },
   "runs": {
     "title": "実行結果",
@@ -633,20 +631,6 @@
   "sentenceEnd": "。",
   "scope": {
     "global": "グローバル"
-  },
-  "builtin": {
-    "savedBy": "alpacawork が保存",
-    "badge": "標準",
-    "about": "alpacawork の標準の自動化です。",
-    "notice": "「{{badge}}」と付いた自動化は、はじめから入っています。スイッチで有効・無効を選べます。",
-    "dismiss": "閉じる",
-    "changed": "この自動化のコードは変更されています。alpacawork のアップデートで新しい版が出たとき、変更した内容は新しい版に引き継がれません。変更した版は「コード」に残り、いつでも戻せます。",
-    "edited": "変更した版",
-    "configureAi": "AI の設定でエージェントを有効にしてから、この自動化を有効にしてください。",
-    "instructionLessonsAbout": "繰り返される指示からルールを見つけ、プロジェクト方針やチェックリストへの追加を提案する標準の自動化です。",
-    "sendBackCheckAbout": "直しに出した理由から、次に止めるチェックを AI が登録する標準の自動化です。",
-    "weeklySnippetAbout": "よく送っている指示を、AI がスニペットに登録する標準の自動化です。",
-    "weeklySkillAbout": "繰り返した手順を、AI がスキルにまとめる標準の自動化です。"
   },
   "home": {
     "failedCount_other": "失敗 {{count}}",

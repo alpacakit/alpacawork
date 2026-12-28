@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
-import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
@@ -57,7 +56,7 @@ import { localDay, type Result, type ResultFilter } from "./results";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
-import { aiName, aiPills, builtinAbout, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
@@ -67,7 +66,7 @@ import { readDiff } from "@/features/reader/diff/diff-files";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
-import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
+import { AutomationMark, AutomationScopeTile } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { ResultChoice } from "./ResultChoice";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
@@ -184,20 +183,18 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
     setReading({ digest: automation.latest.digest });
     clearFocusBeforeOn();
   }, [focusBeforeOn, pane, automation.latest.digest]);
-  // Never on, or off with a new version waiting: what turning on would do is said before it is asked for. With no AI to
-  // run it, turning on is not offered.
-  const aiOff = automation.disabledReason === "ai_unavailable";
+  // Never on, or off with a new version waiting: what turning on would do is said before it is asked for.
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
-  const standing = draft || !automation.enabled && automation.awaitingEnable && !aiOff;
-  const asked = reading?.digest === automation.latest.digest && (aiOff || missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
-  const beforeOn = standing || asked !== null && !aiOff;
+  const standing = draft || !automation.enabled && automation.awaitingEnable;
+  const asked = reading?.digest === automation.latest.digest && (missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
+  const beforeOn = standing || asked !== null;
   // Each press that asks to turn it on brings the band into sight, ringed, with the focus on what turning on waits for:
-  // a destination to enter, an AI to set up, else the button. It stands here, not in the band, so coming back to the tab is no press.
+  // a destination to enter, else the button. It stands here, not in the band, so coming back to the tab is no press.
   useEffect(() => {
     if (!asked || !shown) return;
     // After a dialog that led here has given its focus back.
     const frame = requestAnimationFrame(() => {
-      const band = body.current?.querySelector<HTMLElement>(`[data-automation-band="${aiOff ? "ai-off" : "before-on"}"]`);
+      const band = body.current?.querySelector<HTMLElement>('[data-automation-band="before-on"]');
       if (!band) return;
       const missing = band.querySelector("[data-automation-destination-missing]")?.closest("[data-automation-destination]");
       const next = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]") ?? band.querySelector<HTMLElement>("[data-automation-band-act]");
@@ -235,10 +232,6 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
         : pane === "files" ? <FilesPane automation={automation} />
         : pane === "changes" ? <AutomationChanges automation={automation.id} scope={{ kind: "automation", target: automation.id }} empty={t("changes.emptySettings")} /> : <>
         {failedBand}
-        {aiOff && <BandFrame data-automation-band="ai-off" tone="quiet" title={t("reason.builtinAiUnavailable")}
-          action={<Button variant="outline" data-automation-band-act="" onClick={() => openSettings("ai")}>{t("ui:coordinatorCard.ai.settings")}</Button>}>
-          <p className="m-0 text-sm text-muted">{t("builtin.configureAi")}</p>
-        </BandFrame>}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={asked && !standing ? () => setReading(null) : undefined} />
           : awaitingBand}
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
@@ -318,8 +311,6 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
         </>}
       {/* The number's globe says it already. */}
       {automation.project === null && !numbered && <Tag data-automation-mark="global" className="flex-none">{t("scope.global")}</Tag>}
-      {/* The first tab opens with the same words. */}
-      {automation.builtin && given < 2 && <span className="flex flex-none"><BuiltinMark /></span>}
     </div>
     {/* A trial needs no turning on: it keeps this corner in every state. */}
     <Button variant="outline" size="small" data-automation-try className="touch-target flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
@@ -350,9 +341,8 @@ function DeleteSection({ automation, onDeleted }: { automation: Automation; onDe
     else closeReaderStep();
   } });
   return <section data-automation-delete-section className={SECTION}>
-    <BlockedButton type="button" variant="outline" className="text-error" data-automation-delete disabled={writeDisabled}
-      align="start" blocked={automation.builtin ? t("translation:problem.reason.automation_builtin_delete") : undefined}
-      onClick={() => { remove.reset(); setAsking(true); }}>{t("deleteDialog.section")}</BlockedButton>
+    <Button type="button" variant="outline" className="text-error" data-automation-delete disabled={writeDisabled}
+      onClick={() => { remove.reset(); setAsking(true); }}>{t("deleteDialog.section")}</Button>
     {asking && <DeleteAutomationDialog automation={automation} onOpenChange={setAsking} onDelete={confirm} pending={remove.isPending} failure={remove.error} />}
   </section>;
 }
@@ -619,10 +609,6 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
       content: <DestinationRows automation={automation} names={facts.outside} /> }] : []),
   ];
   return <div data-automation-about>
-    {automation.builtin && <div className="mb-3 space-y-1 text-sm text-muted">
-      <p className="m-0">{builtinAbout(t, automation.builtin)}</p>
-      {[automation.live, automation.latest].some(each => each && each.savedBy.kind !== "system") && <p className="m-0">{t("builtin.changed")}</p>}
-    </div>}
     {/* One column of names for what it does and its limits, so every value starts at one line. */}
     <dl className="m-0 grid grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)] gap-x-4 text-sm">
       <div data-automation-flow className="col-span-2 grid grid-cols-subgrid">
@@ -806,17 +792,15 @@ function CodePane({ automation }: { automation: Automation }) {
             </option>;
           })}
         </NativeSelect>
-        {shown && <span data-version-saved className="text-xs text-muted tabular-nums">{[
-          `${formatCalendarDate(Date.parse(shown.savedAt), now, i18n.language)} ${formatClock(shown.savedAt)}`,
-          ...shown.builtin ? [t("builtin.savedBy")] : automation.builtin ? [t("builtin.edited")] : [],
-        ].join(t("join"))}</span>}
+        {shown && <span data-version-saved className="text-xs text-muted tabular-nums">
+          {`${formatCalendarDate(Date.parse(shown.savedAt), now, i18n.language)} ${formatClock(shown.savedAt)}`}
+        </span>}
         {(baseline || switchable) && <div className="ml-auto flex flex-none gap-2">
           {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
             onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
           {switchable && <Button variant="outline" data-automation-switch
             disabled={writeDisabled || busy} onClick={() => { act.reset(); setSwitching(true); }}>{t("code.switchTo")}</Button>}
         </div>}
-        {shown?.change && <p data-version-change className="m-0 basis-full text-sm text-muted">{t("code.change", { text: shown.change })}</p>}
         {switching && shown && <ChangeReasonDialog title={t("code.switchTitle", { number: shown.number })} confirmLabel={t("code.switch")}
           cancelLabel={t("cancel")} pending={busy} error={act.error ? problemText(act.error) : undefined}
           confirmData={{ "data-automation-switch-yes": "" }} onCancel={() => setSwitching(false)}

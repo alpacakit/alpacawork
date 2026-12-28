@@ -45,8 +45,6 @@ export const personalSettings = [
   { key: 'theme', group: 'display', owner: 'person', kind: 'select', defaultValue: 'system', labelKey: 'settings.personal.theme', helpKey: 'settings.personal.themeHelp', options: [
     { value: 'system', labelKey: 'settings.personal.option.system' }, { value: 'light', labelKey: 'settings.personal.option.light' }, { value: 'dark', labelKey: 'settings.personal.option.dark' },
   ] },
-  { key: 'automations.builtinNoticeSeen', group: 'display', owner: 'person', kind: 'checkbox', defaultValue: false,
-    labelKey: 'settings.personal.builtinNoticeSeen', hidden: true },
   { key: 'push.host', group: 'notifications', owner: 'person', kind: 'checkbox', defaultValue: true,
     labelKey: 'settings.personal.pushHost', helpKey: 'settings.personal.pushHostHelp' },
   { key: 'push.awayAfter', group: 'notifications', owner: 'person', kind: 'select', defaultValue: '5',

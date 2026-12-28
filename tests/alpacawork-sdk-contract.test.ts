@@ -42,7 +42,7 @@ const version = {
 } as const;
 
 const view = {
-  builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest,
+  id: 'A1', project, name: 'Synthetic', hash: digest,
   editApproval: {
     setting: null,
     effective: 'manual',
@@ -61,7 +61,7 @@ const view = {
 } as const;
 
 const entry = {
-  builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest,
+  id: 'A1', project, name: 'Synthetic', hash: digest,
   enabled: true, disabledReason: null,
   awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null, day: view.day, stats: null, hook: { exists: false },
   pendingSignal: null, attention: [], results: { choice: 'urgent', unread: 0, latest: null },
