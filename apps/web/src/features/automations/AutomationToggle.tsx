@@ -16,17 +16,13 @@ function needsSetupBeforeEnable(error: unknown): boolean {
   return error.reason?.kind === "automation_destination_missing";
 }
 
-type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "everEnabled" | "disabledReason" | "needsBeforeEnable">;
-
-/** Whether a directory row shows the inline on/off switch (never-enabled drafts activate through the before-on band instead). */
-export const canToggleInRow = (automation: Pick<Automation, "enabled" | "everEnabled" | "disabledReason">) =>
-  automation.enabled || automation.everEnabled || Boolean(automation.disabledReason);
+type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "disabledReason" | "needsBeforeEnable">;
 
 /**
- * Single owner of on/off toggling across the automation list (`row`) and detail meta row (`detail`).
- * Never-enabled drafts omit the row switch so first-time activation always goes through the before-on band;
- * whether enabling the latest version needs setup or first-time confirmation of a newer version
- * comes from the server's `needsBeforeEnable` flag (with typed error fallback if state changed concurrently).
+ * Single owner of on/off toggling across the automation list (`row`) and detail meta row (`detail`). Every automation
+ * has the switch, in every state. Where turning on needs something first (a first confirmation, a destination, an AI to
+ * run it), pressing it opens the settings on the band that says what; whether it does comes from the server's
+ * `needsBeforeEnable` flag (with typed error fallback if state changed concurrently).
  * Every manual switch asks for the change reason in a confirmation dialog; setup bands ask there instead.
  */
 export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
@@ -43,10 +39,8 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
   const [asking, setAsking] = useState<"enable" | "disable" | null>(null);
 
   const on = automation.enabled;
-  if (variant === "row" && !canToggleInRow(automation)) return null;
-
   const unavailable = !on && automation.disabledReason === "ai_unavailable";
-  const disabled = writeDisabled || act.isPending || unavailable;
+  const disabled = writeDisabled || act.isPending;
   const title = unavailable ? t("reason.builtinAiUnavailable") : t(on ? "actions.disable" : "band.turnOn");
 
   const routeToSetup = () => {
@@ -85,7 +79,7 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
       ask("disable");
       return;
     }
-    if (automation.needsBeforeEnable) {
+    if (unavailable || automation.needsBeforeEnable) {
       routeToSetup();
       return;
     }

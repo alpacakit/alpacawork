@@ -184,7 +184,7 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
   // run it, turning on is not offered.
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const standing = draft || !automation.enabled && automation.awaitingEnable && automation.disabledReason !== "ai_unavailable";
-  const asked = reading?.digest === automation.latest.digest && (missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
+  const asked = reading?.digest === automation.latest.digest && automation.disabledReason !== "ai_unavailable" && (missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
   const beforeOn = standing || asked !== null;
   // Each press that asks to turn it on brings the band into sight, ringed, with the focus on what turning on waits for:
   // a destination to enter, else the button. It stands here, not in the band, so coming back to the tab is no press.
@@ -275,7 +275,7 @@ function usePageOverResults(page: boolean, { runs, run, runChanges }: Automation
 /**
  * How it stands. `banded`: a band of the first tab says a new version waits. No tag says it again, on any tab: one
  * that came and went with the tabs would move them. `numbered`: no head
- * above says its number. A draft has no switch: it is turned on from its band. One line at every width and in every
+ * above says its number. One line at every width and in every
  * language, so the tabs under it stand still from one automation to the next. Where not all of it fits, words that are
  * said elsewhere too are given up one at a time, and only then is the choice of results cut.
  */
@@ -291,10 +291,10 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       {numbered && <span data-automation-id className="flex flex-none items-center gap-1.5 text-xs font-medium text-ink tabular-nums">
         <AutomationNumber id={automation.id} automation={automation} />
       </span>}
+      <AutomationToggle automation={automation} variant="detail" brief={draft || given > 3} onNeedSetup={onRead} />
       {draft
         ? <AutomationMark automation={automation} awaitingSaid={banded} />
         : <>
-          <AutomationToggle automation={automation} variant="detail" brief={given > 3} onNeedSetup={onRead} />
           <ResultChoice automation={automation} brief={given > 2} />
           {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
         </>}

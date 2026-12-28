@@ -40,7 +40,7 @@ const failing = automation({ id: "A7", name: "Weekly fixes",
   attention: [{ kind: "failed", at: "2026-11-27T00:33:00.000Z", run: 4, reasonKind: "ai_unavailable", reasonText: null }],
   lastRun: run(5, { automationId: "A7", state: "skipped", reasonKind: "daily_limit", summary: null, at: "2026-11-27T00:40:00.000Z" }) });
 const fine = automation({ id: "A2", name: "Morning" });
-const draft = automation({ id: "A9", name: "Findings", enabled: false, everEnabled: false, live: null });
+const draft = automation({ id: "A9", name: "Findings", enabled: false, everEnabled: false, needsBeforeEnable: true, live: null });
 const switchedOff = automation({ id: "A10", name: "Paused", enabled: false, everEnabled: true });
 
 test("the table puts those asking for a look first, shows the run that failed, and marks a draft by its name", () => {
@@ -107,7 +107,7 @@ test("a failure is explained in the settings and by its run, which reads its rec
   expect(useViewStore.getState().automation).toEqual({ id: one.id, pane: "log", run: 4 });
 });
 
-test("a draft is turned on from its before-on band instead of the header toggle", async () => {
+test("a draft is turned on from its before-on band, and the switch in the head leads there without turning it on", async () => {
   const data = screenData();
   seedAutomations(data, listOf([draft]));
   const sent: { path: string; body?: unknown }[] = [];
@@ -118,7 +118,10 @@ test("a draft is turned on from its before-on band instead of the header toggle"
   });
   opened("A9");
   windowOn(data, "A9");
-  expect(document.querySelector("[data-automation-toggle]")).toBeNull();
+  fireEvent.click(document.querySelector("[data-automation-toggle]")!);
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-automation-band-act]")));
+  expect(document.querySelector("[data-automation-toggle-confirm]")).toBeNull();
+  expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "" }));
 });
@@ -928,7 +931,7 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared", 
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).toBeNull();
 });
 
-test("list rows toggle on/off without opening detail, omit switches for drafts, and disable when AI is unavailable", async () => {
+test("every list row has the switch: it toggles without opening detail, or leads to what turning on needs first", async () => {
   const paused = automation({ id: "A4", name: "Paused job", enabled: false, everEnabled: true, live: null });
   const unavailable = automation({ id: "A5", name: "Builtin off", enabled: false, everEnabled: false, live: null, builtin: "extract-rules", disabledReason: "ai_unavailable" });
   const data = screenData();
@@ -941,10 +944,14 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   useViewStore.getState().showAutomations({ tab: "list" });
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
 
-  expect(document.querySelector('[data-automation-row-toggle="A9"]')).toBeNull();
-  const unavailableSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A5"]')!;
-  expect(unavailableSwitch.disabled).toBe(true);
-  expect(unavailableSwitch.title).not.toBe(document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A4"]')!.title);
+  expect(document.querySelectorAll("[data-automation-row]")).toHaveLength(document.querySelectorAll("[data-automation-row-toggle]").length);
+  for (const id of ["A9", "A5"]) {
+    fireEvent.click(document.querySelector(`[data-automation-row-toggle="${id}"]`)!);
+    await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id, pane: "about" }));
+    act(() => useViewStore.setState({ automation: null }));
+  }
+  expect(document.querySelector("[data-automation-toggle-confirm]")).toBeNull();
+  expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
 
   const onSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A2"]')!;
   expect(onSwitch.getAttribute("aria-checked")).toBe("true");
