@@ -133,7 +133,7 @@ export const TabMarker = React.memo(function TabMarker({ current, scope, place }
       const to = { x: next.offsetLeft, y: next.offsetTop, width: next.offsetWidth, height: next.offsetHeight };
       const sameScope = shownScope === scopeRef.current;
       if (sameScope && shown === next && to.x === at.x && to.y === at.y && to.width === at.width && to.height === at.height) return;
-      const from = sameScope && shouldSlide && shown && shown !== next && !reducedMotion() ? drawn() : null;
+      const from = sameScope && at.y === to.y && shouldSlide && shown && shown !== next && !reducedMotion() ? drawn() : null;
       if (immediate) apply(next, to, from);
       else cancelWrite = scheduleFrame(writeKey, "write", () => { cancelWrite = null; apply(next, to, from); });
     };
@@ -228,7 +228,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * Segmented switches share the tabs' look. A finger reaches 8px above and below a row of 28px choices; where the
  * choices wrap on a phone, the gap between lines is the room each one's reach has.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track, leading }: {
   label: string; items: readonly (readonly [K, string] | readonly [K, string, React.ReactNode])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
@@ -238,6 +238,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   place?: boolean;
   /** A few ways to show one thing, in a sunk track (ViewToggle's words), each on one line: a longer name is cut and told by its title. */
   track?: boolean;
+  leading?: Partial<Record<K, React.ReactNode>>;
 }) {
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
@@ -252,8 +253,9 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
         track ? "min-h-6 rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press"
           : "min-h-7 narrow:min-h-9",
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press")}>
+      {leading?.[key]}
       <TabLabel cut={track}>{name}</TabLabel>
-      {count !== undefined && <span className={cn("shrink-0 text-xs font-normal tabular-nums text-soft", place && "group-aria-[current=true]:text-muted")}>{count}</span>}
+      {count !== undefined && <span className={cn("inline-flex shrink-0 items-center text-xs font-normal tabular-nums text-soft", place && "group-aria-[current=true]:text-muted")}>{count}</span>}
     </button>)}
   </div>;
 }

@@ -2,6 +2,7 @@ import { type DependencyList, Fragment, useLayoutEffect, useMemo, useRef, type R
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { NewDot } from "@/components/ui/new-mark";
+import { Icon } from "@/components/ui/icon";
 import { Seg } from "@/components/ui/tabs";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
@@ -83,7 +84,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
 
   const stacked = widthTier === "stacked";
 
-  const { home, index, closedCounts, reviewDays, openRows, toggleRow, openSections, toggleSection, bySection, finished, finishedRead } =
+  const { index, closedCounts, reviewDays, openRows, toggleRow, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks(mode);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -114,9 +115,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, automations.groups]);
   useListNavigationSource(navigation);
-
-  const otherCount =
-    home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
 
   return (
     <div
@@ -149,15 +147,25 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           <div data-inbox-mode-bar className="mb-3 flex flex-none items-center">
             <Seg
               place
+              leading={{
+                inbox: <Icon name="empty" className="size-4" />,
+                automations: <Icon name="automation" className="size-4" />,
+                other: <Icon name="list" className="size-4" />,
+              }}
               label={t("inbox.view.inbox")}
               value={mode}
               onChange={setListMode}
               items={[
                 ["inbox", sectionName(tt, "review"), waitingCount],
                 ["automations", t("inbox.view.automations"), unreadResults ? <NewDot role="img" aria-label={t("automations:results.unreadMark")} /> : undefined],
-                ["other", t("inbox.otherHeading"), otherCount],
+                ["other", t("inbox.otherHeading")],
               ]}
-              className="gap-1"
+              className={cn(
+                "frame-box-0.5 w-full gap-x-0.5 border border-line bg-well",
+                "[&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press",
+                "[&>button]:flex-auto [&>button]:justify-center [&>button]:rounded-inner [&>button]:px-1.5",
+                "narrow:[&>button]:min-h-8 pointer-coarse:[&>button]:min-h-8",
+              )}
             />
           </div>
           <div
@@ -221,7 +229,7 @@ function DoingSection({
   const shown = held.current;
   return (
     <DisclosureBody open={rows.length > 0} release>
-      <section data-inbox-section="doing" className="pb-4">
+      <section data-inbox-section="doing" className="pb-3">
         <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
           <div
             data-section="doing"
