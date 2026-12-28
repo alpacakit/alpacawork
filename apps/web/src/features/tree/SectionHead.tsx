@@ -26,8 +26,10 @@ export function DisclosureLabel({
 }) {
   return (
     <span data-disclosure-title className={cn("flex max-w-full min-w-0 items-baseline", quiet ? "gap-1" : "gap-1.5")}>
+      {/* A quiet head has no lead column: its square stands at the rows' edge, before the name. */}
+      {mark && quiet && <TextMark className="me-1"><i className={cn("size-2 flex-none rounded-mark", mark)} /></TextMark>}
       {/* The square hangs in the lead column in front of the name, which starts where the rows' words do. */}
-      {mark && (
+      {mark && !quiet && (
         <TextMark className="-me-1.5 w-0">
           <i className={cn("relative -left-4 size-2 flex-none -translate-x-1/2 rounded-mark", mark)} />
         </TextMark>
@@ -114,10 +116,10 @@ export function SectionHead({
           <h2 className="m-0 flex min-w-0 flex-1 items-center">
             {onToggle ? (
               // A finger reaches a section's name from the gap above it, so the name can stay on its rule.
-              <DisclosureButton name={name} count={count} open={Boolean(open)} onToggle={onToggle} quiet
+              <DisclosureButton name={name} count={count} open={Boolean(open)} onToggle={onToggle} mark={mark} quiet
                 className="touch-target-y [--touch-room-y:--spacing(3)] pointer-coarse:[--touch-shift:--spacing(-1.75)]" />
             ) : (
-              <DisclosureLabel name={name} count={count} quiet />
+              <DisclosureLabel name={name} count={count} mark={mark} quiet />
             )}
             {children}
           </h2>
