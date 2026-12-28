@@ -187,17 +187,18 @@ function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
   }, [focusBeforeOn, pane, automation.latest.digest]);
   // Never on, or off with a new version waiting: what turning on would do is said before it is asked for. With no AI to
   // run it, turning on is not offered.
+  const aiOff = automation.disabledReason === "ai_unavailable";
   const draft = !automation.everEnabled && !automation.enabled && !automation.disabledReason;
-  const standing = draft || !automation.enabled && automation.awaitingEnable && automation.disabledReason !== "ai_unavailable";
-  const asked = reading?.digest === automation.latest.digest && automation.disabledReason !== "ai_unavailable" && (missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
-  const beforeOn = standing || asked !== null;
+  const standing = draft || !automation.enabled && automation.awaitingEnable && !aiOff;
+  const asked = reading?.digest === automation.latest.digest && (aiOff || missingDestination(automation.latest) || automation.needsBeforeEnable) ? reading : null;
+  const beforeOn = standing || asked !== null && !aiOff;
   // Each press that asks to turn it on brings the band into sight, ringed, with the focus on what turning on waits for:
-  // a destination to enter, else the button. It stands here, not in the band, so coming back to the tab is no press.
+  // a destination to enter, an AI to set up, else the button. It stands here, not in the band, so coming back to the tab is no press.
   useEffect(() => {
     if (!asked || !shown) return;
     // After a dialog that led here has given its focus back.
     const frame = requestAnimationFrame(() => {
-      const band = body.current?.querySelector<HTMLElement>('[data-automation-band="before-on"]');
+      const band = body.current?.querySelector<HTMLElement>(`[data-automation-band="${aiOff ? "ai-off" : "before-on"}"]`);
       if (!band) return;
       const missing = band.querySelector("[data-automation-destination-missing]")?.closest("[data-automation-destination]");
       const next = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]") ?? band.querySelector<HTMLElement>("[data-automation-band-act]");
@@ -234,8 +235,8 @@ function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
         : pane === "files" ? <FilesPane automation={automation} />
         : pane === "changes" ? <AutomationChanges automation={automation.id} scope={{ kind: "automation", target: automation.id }} empty={t("changes.emptySettings")} /> : <>
         {failedBand}
-        {automation.disabledReason === "ai_unavailable" && <BandFrame data-automation-builtin-off="" tone="quiet" title={t("reason.builtinAiUnavailable")}
-          action={<Button variant="outline" onClick={() => openSettings("ai")}>{t("ui:coordinatorCard.ai.settings")}</Button>}>
+        {aiOff && <BandFrame data-automation-band="ai-off" tone="quiet" title={t("reason.builtinAiUnavailable")}
+          action={<Button variant="outline" data-automation-band-act="" onClick={() => openSettings("ai")}>{t("ui:coordinatorCard.ai.settings")}</Button>}>
           <p className="m-0 text-sm text-muted">{t("builtin.configureAi")}</p>
         </BandFrame>}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={asked && !standing ? () => setReading(null) : undefined} />

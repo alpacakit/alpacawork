@@ -94,3 +94,14 @@ test("a part's tab says whose it is and how it stands, and leads back to the run
   fireEvent.click(find("[data-detail-back]")!);
   await waitFor(() => expect(useViewStore.getState().view).toBe(automationAddress("A2", { run: 3 })));
 });
+
+test("with no AI to run it, the switch pressed over the settings leads to what sets one up", async () => {
+  await deskWith(automation({ id: "A5", name: "Rules", enabled: false, everEnabled: false, live: null, builtin: "extract-rules", disabledReason: "ai_unavailable" }));
+  act(() => openAutomationBeside("A5", { view: { pane: "about" } }));
+  const band = () => find('[data-automation-band="ai-off"]');
+  await waitFor(() => expect(band()).toBeTruthy());
+  expect(band()!.dataset.asked).toBeUndefined();
+  fireEvent.click(find("[data-automation-toggle]")!);
+  await waitFor(() => expect(document.activeElement).toBe(band()!.querySelector("[data-automation-band-act]")));
+  expect(band()!.dataset.asked).toBe("");
+});
