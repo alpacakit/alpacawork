@@ -45,7 +45,7 @@ This file is for coordinators and owners, who create tasks and send requests. Me
   - If the main target is a task checklist item added from a reusable check in a folder, pass its task checklist ID (`C<number>`) as `--item` with `--work`. A check-specific order applies only when every `--review` item belongs to that same folder; otherwise selection falls back to the row order with `target: null`.
   - A request with neither `--work` nor `--item` inherits the row and target from the placement. If neither sets one, selection starts from **Default**.
   - To check the resolved order, its `key`, and which model and effort can start now, use `model rules preview` with `--project <P>` or `--task <T>` and `--work <ID or path>`. For a checklist item, use `--task <T> --work <ID or path> --item <C>` (`--item` requires `--task`, not `--project`).
-- Pass a model the user names with `--placed-as user` and `--ai-stack` or `--selected`. Use `--placed-as exception` and give a one-line `--placed-note` for a one-off exception. A placement's explicit order applies to later requests too. To make an override for one request, pass it on `task request`.
+- Pass a model the user names for this work with `--placed-as user` and `--ai-stack` or `--selected`. One they name for later work as well is a lasting rule ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)). Use `--placed-as exception` and give a one-line `--placed-note` for a one-off exception. A placement's explicit order applies to later requests too. To make an override for one request, pass it on `task request`.
 - Pass model choices from project policy with `--placed-as policy --policy-candidates` and a JSON array of entries in this form:
 
   ```json

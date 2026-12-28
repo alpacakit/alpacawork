@@ -14,6 +14,7 @@
     "hookDetails": "受信 URL と呼び出し方法",
     "ai": "AI",
     "readOn": "続きを読む",
+    "seeCalendar": "予定表で見る",
     "specsNote": "プログラムが受け取る値と、返す値です。"
   },
   "actions": {
@@ -108,7 +109,7 @@
     "versionNumber": "第{{number}}版",
     "versions": "版の切り替え",
     "versionsFailed": "版の一覧を読み込めませんでした",
-    "lead": "この自動化の本体です。中身を確かめたい人向けの表示で、変えるときは入力欄で頼みます。",
+    "lead": "変えるときは、入力欄で頼みます。",
     "change": "変わった点: {{text}}",
     "switch": "切り替える",
     "switchTitle": "第{{number}}版に切り替えますか？",
@@ -758,11 +759,7 @@
     "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
   },
   "changes": {
-    "made": "作ったタスクの変更",
-    "settings": "設定の変更",
     "run": "{{number}}回目の変更",
-    "allRuns": "すべての回を表示",
-    "emptyMade": "この自動化が作ったタスクの変更はありません",
     "emptyRun": "この回が作ったタスクの変更はありません",
     "emptySettings": "設定の変更はありません",
     "ofRun_other": "この回の変更 {{count}}件"

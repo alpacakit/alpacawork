@@ -35,11 +35,12 @@ If a change is outside your authority, report the target and the change needed t
 
 ## Register a check to reuse
 
-Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
+Register a check only when the user asks you to register one or to keep a rule from now on that a result can be checked against. Any other check stays task-only, and items already added stay as they are. Where a rule that is not a check goes is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
 - Register it with `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> --source instruction --expected-revision <your project's revision> --reason "<why>"`.
-  - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one only when none fits. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks.
+  - `--path`: the narrowest folder in `checklist list` whose "when" fits. Create one only when none fits. The check is stored in your project (the coordinator names it with `--project`), also when the folder exists only in an ancestor or among the global checks.
+  - `--source-tasks`: at least one task of the project the check is stored in. When the user stated the rule outside a task, give one it applies to.
   - `--when`: the kind of work the check fits, written so that a later owner can decide from it alone; not "every turn" or "every change". When the check is due at a point other than before the result is final, name that point too (for example "before it is published").
   - `--source instruction`: always pass it, to record that the user asked for the check; without it, the list marks the check as registered on an AI's own judgment.
 
@@ -47,6 +48,7 @@ Register a check only when the user asks you to register one or to keep a rule f
 
 The global checks act as the topmost parent of every project: `checklist list` reads your project, its ancestors and the global checks, not other projects. A check becomes global only by promotion. Only a person, the coordinator or an owner can promote checks, and only when the user asks for a global check. Only a person or the coordinator can edit or delete a global check. The global revision is the `revision` for `project: null` in `checklist list`.
 
+- **When the user wants a check for every project** and no global check says the same, register it in each project it fits where you may and that has a task to give as its source, then promote those checks as below. A child project already gets its parent's check. While the checks cannot be promoted yet, tell the user which projects have the check and what is missing.
 - **The reply of `checklist set`.** `similar` lists matches you can read. If one is the same check: make yours follow it when it is global (below); when it is in your project or an ancestor, use its ID and delete your duplicate once approved. `promotionCandidates` lists matches in other projects.
 - **Promote** checks that are the same: `checklist promote K12 K31 --text … --when … --pass … --fit K12@3="…" --fit K31@5="…" [--how …] [--path …] --source instruction --expected-revision <global revision> --reason "<why>"`.
   - Sources: one check per project, from two or more projects including yours, and not only a parent and its child (the child uses the parent's ID).
@@ -113,7 +115,7 @@ A send-back is a `fix` or `redo` decision on your result, or an instruction that
    - The check was on the task, but its OK note and evidence show it was not really checked: change its way to verify (`self` to `review` or `test`).
    - The check was checked, but the pass condition missed the fault: fix its pass condition.
 
-   Change a check of your own project with `checklist set --check`, giving the reason with `--reason`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. Put into your report as a proposal a change to an ancestor project's or a global check, to a skill or request text that let a check be skipped, or to the project policy ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
+   Change a check of your own project with `checklist set --check`, giving the reason with `--reason`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. Put into your report as a proposal a change to an ancestor project's or a global check, to a skill or request text that let a check be skipped, or to the project policy or another place for lasting rules ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
 3. **Tie the fault to an item of your task**, also in a new task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`. When no item covers it, add the check (`task checklist add K12`), or a task-only item when no check fits, and send its NG. An item keeps the way to verify it was added with; when you changed the check's way to verify, also check the changed way and say so in the note.
 4. **Fix the result** as [Find and fix everything in one round](#find-and-fix-everything-in-one-round) says, then check the item again.
 

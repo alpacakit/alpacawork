@@ -1,6 +1,6 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationFolderPath, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
@@ -17,7 +17,7 @@ import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-
 import { inProject, startsOnTasksOf } from "@/domain/automations";
 import type { BesideScope } from "@/features/inbox/beside-scope";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { taskIndex, useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { taskIndex, useFolderFiles, useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
@@ -506,4 +506,11 @@ export function useHookUrl(automation: Pick<Automation, "id" | "hash" | "hook">)
   return useQuery({ queryKey: ["automation-hook", root, automation.id, automation.hash], enabled: !!root && automation.hook.exists,
     staleTime: 0, gcTime: 0, retry: false, meta: { errorToast: false },
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/hook/get")}?automation=${encodeURIComponent(automation.id)}`, automationHookResultSchema, signal).then(answer => answer.url) });
+}
+
+/** The files automation `id` keeps in `project`, and the folder they are under. */
+export function useAutomationFiles(project: string, id: string) {
+  const { files: held, error, refetch } = useFolderFiles(project), folder = `${automationFolderPath(id)}/`;
+  const files = useMemo(() => held?.filter(file => file.name.startsWith(folder)), [held, folder]);
+  return { files, folder, error, refetch };
 }

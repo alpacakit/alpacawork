@@ -228,7 +228,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * Segmented switches share the tabs' look. A finger reaches 8px above and below a row of 28px choices; where the
  * choices wrap on a phone, the gap between lines is the room each one's reach has.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, place, track, iconBand }: {
   label: string; items: readonly (readonly [K, string] | readonly [K, string, React.ReactNode])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
@@ -238,22 +238,32 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   place?: boolean;
   /** A few ways to show one thing, in a sunk track (ViewToggle's words), each on one line: a longer name is cut and told by its title. */
   track?: boolean;
+  /** A single row of destinations with icons. Keep the marker on one line even with long translations. */
+  iconBand?: Record<K, React.ReactNode>;
 }) {
+  const singleLine = track || !!iconBand;
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
-    track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]", className)}>
+    track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
+    iconBand && "@container/band frame-box-0.5 w-full flex-nowrap border border-line bg-well [&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press", className)}>
     {!track && <TabMarker place={place} current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
-      disabled={disabled?.includes(key)} title={track ? name : undefined}
+      disabled={disabled?.includes(key)} title={singleLine ? name : undefined}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left", !track && "wrap-anywhere",
+      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-0.5 text-left", !singleLine && "wrap-anywhere",
         "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft",
         track ? "min-h-6 rounded-inner narrow:min-h-8 pointer-coarse:min-h-8 aria-[current=true]:bg-tint aria-[current=true]:active:bg-tint-strong not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press"
           : "min-h-7 narrow:min-h-9",
-        place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press")}>
-      <TabLabel cut={track}>{name}</TabLabel>
-      {count !== undefined && <span className={cn("shrink-0 text-xs font-normal tabular-nums text-soft", place && "group-aria-[current=true]:text-muted")}>{count}</span>}
+        place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
+        iconBand && [
+          "flex-auto justify-center rounded-inner px-1.5 narrow:min-h-8 pointer-coarse:min-h-8",
+          "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-0",
+          "@max-[18.5rem]/band:gap-0.5",
+        ])}>
+      {iconBand?.[key]}
+      <TabLabel cut={singleLine}>{name}</TabLabel>
+      {count !== undefined && <span className={cn("inline-flex shrink-0 items-center text-xs font-normal tabular-nums text-soft", place && "group-aria-[current=true]:text-muted")}>{count}</span>}
     </button>)}
   </div>;
 }

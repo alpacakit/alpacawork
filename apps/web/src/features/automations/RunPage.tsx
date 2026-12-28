@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { failureRecovery } from "./attention";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
+import { AutomationChanges } from "./AutomationChanges";
 import { useMadeTaskLook, useRunDetail, useRunRow, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
 import type { AutomationView } from "./place";
@@ -107,6 +108,13 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
   const own: Result = newest && row.runs.length === 1 ? { ...row, run } : { ...row, run, received: null, ...!newest && { followed: [], reported: null, deliverables: [], usualMs: null } };
   const beside = view.runs === undefined ? [] : row.runs.map(([each]) => each), index = beside.indexOf(number);
   const facts = (automation.live ?? automation.latest).facts;
+  if (view.runChanges) return <div data-run-changes-page={number}>
+    <PageHead automation={automation} back={onBack && { label: resultTitle(t, own), run: onBack }} title={t("changes.run", { number })} state={null}>
+      <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
+      <Button variant="ref" data-run-automation onClick={() => show({ pane: "log" })}>{automation.name}</Button>
+    </PageHead>
+    <div className={COLUMN.body}><AutomationChanges automation={automation.id} scope={{ madeBy: automation.id, madeByRun: number }} empty={t("changes.emptyRun")} /></div>
+  </div>;
   const step = (to: number | undefined, icon: "up" | "down", label: string) => <Button variant="quiet" size="icon" disabled={to === undefined} aria-label={label} title={label}
     data-run-step={icon} onClick={() => { if (to !== undefined) show({ ...view, run: to }); }}><Icon name={icon} className="size-4" /></Button>;
   return <div data-run-page={number}>
@@ -125,7 +133,7 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
       {run.tasks.length > 0 && <section>
         <h3 className={cn(SECTION_HEAD, "first:mt-0")}>{t("runs.tasks")}</h3>
         <ul className="isolate m-0 list-none p-0">{run.tasks.map((task, index) => <MadeTask key={task.id} task={task} files={index === 0 ? own.deliverables : []} />)}</ul>
-        <RunChanges automation={automation.id} run={number} onShow={() => show({ pane: "changes", run: number })} />
+        <RunChanges automation={automation.id} run={number} onShow={() => show({ ...view, run: number, runChanges: true })} />
       </section>}
       <h3 className={cn(SECTION_HEAD, "mb-3")}>{t("runs.record")}</h3>
       {read.data ? <RunFacts run={read.data} facts={facts} />

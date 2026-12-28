@@ -249,6 +249,12 @@ test('Antigravity reads the quota of its Gemini models and the account its log n
   writeFileSync(join(area, 'without-gemini'), '');
   assert.equal(read().status, 2);
   rmSync(join(area, 'without-gemini'));
+  // Signed out, the CLI asks for a sign-in and waits: the bridge answers then, so the other agents' limits are not held up.
+  writeFileSync(join(area, 'signed-out'), '');
+  const signedOut = read();
+  assert.equal(signedOut.status, 2);
+  assert.match(signedOut.stderr, /waits for a person/);
+  rmSync(join(area, 'signed-out'));
   // A CLI that hangs is stopped in time for the bridge to answer, and remove the log naming the account, before the server stops it.
   writeFileSync(join(area, 'hang'), '');
   const hung = read();

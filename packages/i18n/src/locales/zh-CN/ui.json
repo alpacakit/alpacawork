@@ -520,7 +520,8 @@
       "automations": "自动化",
       "changes": "变更历史"
     },
-    "otherHeading": "其他任务",
+    "reviewHeading": "待验收",
+    "otherHeading": "其他",
     "searchClose": "关闭搜索",
     "moreActions": "更多操作",
     "right": {

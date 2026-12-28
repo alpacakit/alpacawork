@@ -4,8 +4,10 @@ import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { CheckCatalogPanel } from "@/features/checks/CheckCatalogPanel";
 import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
+import { useAutomationTab } from "./automation-tab";
 import type { BesideTab } from "./beside-tab";
 import { OpenTaskTabBody } from "./TaskTabs";
+import type { TabRef } from "./tab-kinds";
 
 /** What belongs to no task, read in a tab over the face `desk`. */
 export function BesidePane({ desk, tab, inPanel, onClose }: {
@@ -24,9 +26,13 @@ export function BesidePane({ desk, tab, inPanel, onClose }: {
       )}
     />;
   } else if (tab.kind === "automation") {
-    body = <LazyAutomationWindow key={tab.automationId} id={tab.automationId} mode="embedded" inTab onDeleted={onClose} />;
+    body = <BesideAutomation key={tab.automationId} desk={desk} tab={tab} inPanel={inPanel} onClose={onClose} />;
   } else {
     body = <OpenTaskTabBody task={desk} project="" activeTab={tab} inPanel={inPanel} showSource={source} onShowSource={setSource} />;
   }
   return <div data-beside-tab={tab.kind} className="flex min-h-0 flex-1 flex-col">{body}</div>;
+}
+
+function BesideAutomation({ desk, tab, inPanel, onClose }: { desk: string; tab: TabRef<"automation">; inPanel?: boolean; onClose: () => void }) {
+  return <LazyAutomationWindow id={tab.automationId} mode="embedded" tab={useAutomationTab(desk, tab, inPanel)} onDeleted={onClose} />;
 }
