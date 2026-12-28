@@ -34,12 +34,12 @@
 
   /* The list, the desk's one or two columns and the Overview, inset by --layout-gutter. The list and a pinned Overview
      each keep one width; the desk takes the rest, in halves until its border is moved. Which of them stand side by side
-     is column-fit.ts's, which also gives the least widths, the strip's and the gutter. */
+     is column-fit.ts's, which also gives the default and least widths, the strip's and the gutter. A change of a track here
+     changes `splitsReadably` there. */
   [data-page][data-inbox="columns"] main#main {
     container-type: inline-size;
-    /* Default list width leaves the desk room for two columns (374 at 1440). */
-    --layout-left-w: clamp(344px, 26vw, 564px);
-    --layout-overview-w: clamp(280px, 22vw, 360px);
+    --layout-left-w: var(--layout-left-default);
+    --layout-overview-w: var(--layout-overview-default);
     --layout-stage-w: 100%;
     --layout-mid-min: var(--layout-column-min);
     --layout-side-min: 0px;

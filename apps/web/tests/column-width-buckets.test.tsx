@@ -50,6 +50,7 @@ test("InboxWorkbench re-renders only when the window crosses a width that change
   };
 
   let mainWidth = 1400;
+  vi.stubGlobal("innerWidth", 1424);
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const width = this.id === "main" ? mainWidth : 0;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 800, width, height: 800, toJSON: () => ({}) } as DOMRect;
@@ -115,19 +116,24 @@ test("InboxWorkbench re-renders only when the window crosses a width that change
     expect(main.querySelector('[data-desk-slot="right.top"]')).toBeNull();
     expect(main.querySelector('[data-desk-slot="center.top"]')).toBeTruthy();
 
+    mainWidth = 1400;
+    resize(main, mainWidth);
     act(() => {
       useViewStore.getState().showAutomations(automationsHome);
       openDeskTab("automations", { kind: "automation-preview", id: "A16", pane: "about" });
     });
+    expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
+    mainWidth = 1000;
+    resize(main, mainWidth);
     expect(main.querySelector('[data-desk-slot="right.top"]')).toBeNull();
     mainWidth = 1200;
     resize(main, mainWidth);
     expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
-
   } finally {
     view.unmount();
     globalThis.ResizeObserver = OriginalRO;
     rectSpy.mockRestore();
+    vi.unstubAllGlobals();
     overviewPin.remove();
     useViewStore.setState(useViewStore.getInitialState());
     const analysis = deskModel(ANALYSIS_DESK).store;

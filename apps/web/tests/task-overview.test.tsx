@@ -25,7 +25,7 @@ beforeAll(() => startI18n());
 beforeEach(async () => {
   // Room for both columns of a desk: jsdom draws nothing, and no room is one column.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    return this.matches("main") ? new DOMRect(0, 0, 1440, 900) : new DOMRect();
+    return this.matches("main") ? new DOMRect(0, 0, innerWidth - 24, 900) : new DOMRect();
   });
   await i18n.changeLanguage("en");
   localStorage.removeItem("alpacawork.navigation.v2");

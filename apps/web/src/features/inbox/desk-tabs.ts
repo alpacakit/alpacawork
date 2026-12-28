@@ -11,6 +11,7 @@ import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Naviga
 import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs } from "./analysis-desk-address";
+import { roomForNewColumn } from "./column-width";
 import { openedFaceTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
 import { isFaceDeskKind, isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
@@ -37,6 +38,10 @@ function deskInView(key: string) {
   const { tasks, oneColumn } = store.getState();
   return drawnDesk(preferences.get(), tasks[key] ?? emptyTabs, oneColumn);
 }
+
+/** What the window has room for as something opens on a desk: a task's has the Overview beside it. */
+const deskRoom = (key: string) =>
+  ({ oneColumn: deskModel(key).store.getState().oneColumn, newColumn: roomForNewColumn(!isFaceDeskKind(key)) });
 
 /** The place a tab drawn at `at` has: the column a narrow window folded away, or the one it is drawn in. */
 function placeOf(layout: DeskArrangement, tabs: TaskTabs, id: string | undefined, at: Slot): Slot {
@@ -158,7 +163,7 @@ export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boo
   const current = state.tasks[task] ?? emptyTabs;
   const opened = openTab(layout, current, ref, {
     from: sourceOf(task, options.from),
-    oneColumn: state.oneColumn,
+    ...deskRoom(task),
     now: ++tick,
     maximize: options.maximize,
   });
@@ -437,7 +442,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
     return;
   }
   const { store, preferences } = deskModel(task);
-  const { tasks, oneColumn } = store.getState();
+  const { tasks } = store.getState();
   store.setState({ last: task });
   const layout = preferences.get();
   const addressed = deskAddress(navigation, task);
@@ -449,7 +454,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
     ? saved.maximized : null;
   const nextLayout = layout.maximized === desiredMax ? layout : { ...layout, maximized: desiredMax };
   const layers = !hasStep && navigation.analysis ? analysisLayerTabs(navigation.analysis) : [];
-  const options = { oneColumn };
+  const options = deskRoom(task);
   syncTick(saved.items);
   const restored = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, layers.length ? null : ref, { ...options, now: tick });
   syncTick(restored.open);
@@ -476,9 +481,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
   if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs, after.project);
+  const room = deskRoom(task);
   // What was read where no desk stood comes along as a tab of the face opened from it, which would close it otherwise.
   const read = opening && !previous && isFaceDeskKind(task) ? openedFaceTab(before) : null;
-  const readFrom = read ? openTab(layout, tabs, read, { oneColumn, now: ++tick }) : null;
+  const readFrom = read ? openTab(layout, tabs, read, { ...room, now: ++tick }) : null;
   if (readFrom) ({ layout, tabs } = readFrom);
   const destination = deskAddress(after, task);
   // Navigation can update one pane's reading position while the address still names a tab in another pane.
@@ -488,7 +494,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   if (ref && (isFaceDeskKind(task) || sameTask || !previous || linked || after.view !== null || after.event)) {
     // Tabs opened over a face use their source, as a task's do. A face's own layers use their layout homes.
     const source = readFrom?.at ?? (sameTask && (!isFaceDeskKind(task) || openedFaceTab(after)) ? sourceOf(task, fromSlot) : undefined);
-    const options = { from: source, at: opening?.at, oneColumn };
+    const options = { from: source, at: opening?.at, ...room };
     const id = tabId(ref);
     const view = drawnDesk(layout, tabs, oneColumn);
     const selected = showingTab(view.layout, view.tabs, tab => tabId(tab) === id);

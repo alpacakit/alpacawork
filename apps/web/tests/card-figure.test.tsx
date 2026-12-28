@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { fitColumns } from "@/features/inbox/column-fit";
+import { fitColumns, splitsReadably } from "@/features/inbox/column-fit";
 import { automationFigure, checkFigure, childFigure, shortWorkTime, unreadFigure, waitFigure } from "@/features/inbox/card-figure";
 
 test("the strip says what needs the reader, and only without any how far a card is", () => {
@@ -41,4 +41,17 @@ test("as the window narrows a pinned Overview goes back to its strip first, then
   // With nothing opened beside History, the Overview stays pinned in a narrower window.
   expect(at(992, false).placement).toBe("pinned");
   expect(fitColumns(1112, { two: true, overview: false, pinned: false }).oneColumn).toBe(false);
+});
+
+test("a new column needs room for two of 500 px beside the list and the Overview as they are drawn", () => {
+  // The page's gutters take 24 px of the window.
+  const at = (view: number, pinned: boolean, own: { list?: number; overview?: number } = {}) =>
+    splitsReadably(view - 24, { overview: true, pinned }, { view, list: own.list ?? null, overview: own.overview ?? null });
+  expect([1440, 1684, 1920].map(view => at(view, false))).toEqual([false, true, true]);
+  expect([1440, 1684, 1920].map(view => at(view, true))).toEqual([false, false, true]);
+  // The widths the person gave the list and the Overview count.
+  expect(at(1684, false, { list: 700 })).toBe(false);
+  expect(at(1684, true, { list: 296, overview: 280 })).toBe(true);
+  // A desk without an Overview.
+  expect([1280, 1440].map(view => splitsReadably(view - 24, { overview: false, pinned: true }, { view, list: null, overview: null }))).toEqual([false, true]);
 });

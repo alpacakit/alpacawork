@@ -897,3 +897,13 @@ test("closing the tabs beside one leaves its History and the other pane, and sho
   expect(tabsAt(layout, desk(), "right.top").map(tab => tab.id)).toEqual(["deliverable:D2"]);
   expect(new URL(location.href).searchParams.get("view")).not.toBe("T1/notes.md");
 });
+
+test("without room for a new column a tab opens over what was pressed, and goes beside it where two already stand", () => {
+  const layout = defaultLayout();
+  const room = { from: "center.top", newColumn: false } as const;
+  const over = openTab(layout, emptyTabs, deliverable, { ...room, now: 1 }).tabs;
+  expect(tabsAt(layout, over, "center.top").map(tab => tab.id)).toEqual(["history", "deliverable:D1"]);
+  expect(shownAt(layout, over, "center.top")?.id).toBe("deliverable:D1");
+  const beside = openTab(layout, emptyTabs, deliverable, { from: "center.top", now: 1 }).tabs;
+  expect(placeFor(layout, beside, file, room)).toBe("right.top");
+});
