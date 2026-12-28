@@ -22,9 +22,11 @@ test("a chart pressed in the analysis stays where it was when a tab beside it ma
   mark.getBoundingClientRect = () => new DOMRect(0, above - box.scrollTop, 20, 20);
   const top = () => mark.getBoundingClientRect().top;
 
+  let content = 2000;
+  Object.defineProperty(box, "scrollHeight", { get: () => content });
+
   mark.click();
-  let width = 502;
-  Object.defineProperty(box, "clientWidth", { get: () => width });
+  content = 2734;
   above = 1548;
   // The browser's own move for the new width is not the person's.
   box.scrollTop = 166;
@@ -34,7 +36,7 @@ test("a chart pressed in the analysis stays where it was when a tab beside it ma
   // Moved by the person since, it is held where they left it; the tab closed again brings the wide layout back.
   box.scrollTop -= 14;
   box.dispatchEvent(new Event("scroll"));
-  width = 790;
+  content = 2100;
   above = 914;
   resize();
   expect(top()).toBe(828);
@@ -56,19 +58,27 @@ test("what stands for the same once the content is laid out anew takes the place
   const { rerender } = render(<Box narrow={false} />);
   box = document.querySelector<HTMLElement>("[data-box]")!;
   Object.defineProperty(box, "clientHeight", { value: 850 });
+  let scrolled = 200, room = 400;
+  Object.defineProperty(box, "scrollHeight", { get: () => 850 + room });
+  Object.defineProperty(box, "scrollTop", { get: () => scrolled, set: (to: number) => { scrolled = Math.max(0, Math.min(to, room)); } });
   const top = () => box.querySelector("button")!.getBoundingClientRect().top, moved = () => { resize(); box.dispatchEvent(new Event("scroll")); };
 
   box.querySelector("button")!.click();
+  room = 800;
   rerender(<Box narrow />);
   moved();
-  expect(top()).toBe(700);
+  expect(top()).toBe(500);
+  // Closed again, the content is too short to hold it before it is drawn anew: that is no move of the person's.
+  room = 0;
+  moved();
+  expect(scrolled).toBe(0);
+  room = 400;
   rerender(<Box narrow={false} />);
   moved();
-  expect(top()).toBe(700);
-  expect(box.scrollTop).toBe(0);
+  expect([top(), scrolled]).toEqual([500, 200]);
 });
 
-test("a column whose reading is kept is moved once for a new width, and a short one lends the room to hold what was pressed", () => {
+test("a short column lends the room to hold what was pressed, and one whose reading is kept is moved once for a new width", () => {
   const resizes = new Set<() => void>();
   vi.stubGlobal("ResizeObserver", class { run: () => void; constructor(run: () => void) { this.run = run; } observe() { resizes.add(this.run); } disconnect() { resizes.delete(this.run); } });
   function Box() {
@@ -78,12 +88,12 @@ test("a column whose reading is kept is moved once for a new width, and a short 
   }
   render(<Box />);
   const box = document.querySelector<HTMLElement>("[data-box]")!, content = box.querySelector("div")!, row = box.querySelector("button")!;
-  let above = 400, scrolled = 0;
-  const room = () => Math.max(0, 700 + (above - 400) + Number.parseFloat(content.style.marginBottom || "0") - 850);
+  let above = 400, scrolled = 0, height = 700;
+  const room = () => Math.max(0, height + (above - 400) + Number.parseFloat(content.style.marginBottom || "0") - 850);
   Object.defineProperty(box, "clientHeight", { value: 850 });
   Object.defineProperty(box, "scrollTop", { get: () => scrolled, set: (to: number) => { scrolled = Math.max(0, Math.min(to, room())); } });
   box.getBoundingClientRect = () => new DOMRect(0, 0, 500, 850);
-  content.getBoundingClientRect = () => new DOMRect(0, -scrolled, 500, 700 + above - 400);
+  content.getBoundingClientRect = () => new DOMRect(0, -scrolled, 500, height + above - 400);
   row.getBoundingClientRect = () => new DOMRect(0, above - scrolled, 20, 20);
   const resize = () => { for (const run of resizes) run(); };
 
@@ -95,13 +105,18 @@ test("a column whose reading is kept is moved once for a new width, and a short 
   resize();
   expect([row.getBoundingClientRect().top, content.style.marginBottom]).toEqual([400, ""]);
 
-  // Below its top the keeper holds what is read, and nothing else moves the column.
-  content.style.marginBottom = "400px";
+  // Below its top the keeper answers the same new width, by what is read first; what was pressed stands all the same.
+  const read = document.createElement("p");
+  read.textContent = "first";
+  read.getBoundingClientRect = () => new DOMRect(0, 120 + (above - 400) / 2 - scrolled, 500, 20);
+  content.prepend(read);
+  box.getClientRects = () => [box.getBoundingClientRect()] as unknown as DOMRectList;
+  height = 1700;
   scrolled = 100;
   const keeper = keepReading(box);
   row.click();
   above = 476;
   resize();
-  expect(scrolled).toBe(100);
+  expect(row.getBoundingClientRect().top).toBe(300);
   keeper.release();
 });
