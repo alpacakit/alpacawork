@@ -657,6 +657,7 @@
     "withNext": "{{reason}} {{next}}"
   },
   "read": {
+    "invalidDataStandalone": "Não foi possível carregar os dados. O formato é inválido.",
     "invalidData": "O formato dos dados é inválido.",
     "absent": "Não está salvo neste dispositivo. Será carregado quando a conexão voltar."
   },

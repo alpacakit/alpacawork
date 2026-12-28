@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProjectShelfInfo } from "@alpacawork/contract/control";
 import { Message } from "@/components/ui/message";
-import { ReadFailure } from "@/components/ui/loadable";
+import { problemText } from "@/features/forms/problem-text";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/components/ui/tag";
@@ -41,7 +41,7 @@ export function ArchivedNotice({ title, shelf, placement, onRestore, onOpenArchi
       : t(shelf.shelvedBy.length > 1 ? "archive.notice.restoreFirst" : "archive.notice.restore", { title: target.title }),
     run: () => onRestore(target), disabled: restoring || restoreDisabled, data: { "data-archive-restore": target.id } } : undefined;
   const open = { label: t("archive.notice.open"), run: onOpenArchive };
-  const failed = failure !== undefined && failure !== null && <ReadFailure error={failure} className="mt-3" />;
+  const failed = failure !== undefined && failure !== null && <Message tone="error" size="line" title={problemText(failure)} className="mt-3" />;
   if (placement === "list") return <section data-archive-notice="list" className="px-4 pt-16 narrow:pt-10">
     <Message tone="info" icon="archive" title={t(target ? "archive.notice.projectTitle" : "archive.notice.projectDeleted", { title })}
       description={path} action={restore ?? open} secondary={restore && open} />

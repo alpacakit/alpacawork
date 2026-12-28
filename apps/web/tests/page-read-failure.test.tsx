@@ -35,5 +35,5 @@ test("a page with invalid server data reports the format problem without asking 
   const error = new ApiError("Invalid data", "unavailable", "later", undefined,
     [{ path: "name", code: "invalid_type", message: "Missing name" }], { kind: "validation_error" });
   render(<PageReadFailure page={failedNextPage(error)} read={read} />);
-  expect(screen.getByRole("alert").textContent).toContain(i18n.t("read.invalidData"));
+  expect(screen.getByRole("alert").textContent).toContain(i18n.t("read.invalidDataStandalone"));
 });

@@ -657,6 +657,7 @@
     "withNext": "{{reason}}{{next}}"
   },
   "read": {
+    "invalidDataStandalone": "无法加载数据。数据格式不正确。",
     "invalidData": "数据格式不正确。",
     "absent": "此设备上未保存。恢复联网后会加载。"
   },

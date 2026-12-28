@@ -657,6 +657,7 @@
     "withNext": "{{reason}}{{next}}"
   },
   "read": {
+    "invalidDataStandalone": "読み込めませんでした。データの形式が不正です。",
     "invalidData": "データの形式が不正です。",
     "absent": "この端末には保存されていません。接続が戻ると読み込みます。"
   },
