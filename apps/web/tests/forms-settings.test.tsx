@@ -16,7 +16,7 @@ import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, viewsOf, PROJECT_TASK } from "./fixtures";
-import { setupForms, errorToasts, refusal, answer, deferred } from "./forms-fixture";
+import { setupForms, errorToasts, successToasts, clearToasts, refusal, answer, deferred } from "./forms-fixture";
 
 setupForms();
 
@@ -210,11 +210,13 @@ test("a server save sends edited agent values with comments and limits, and the 
   expect(parse(first.config)).toMatchObject({ limits: { parallel: 4 } });
   expect(parse(first.config).agents).toBeUndefined();
   expect(updateCalls(fetcher)).toHaveLength(0);
+  expect(successToasts()).toEqual(["Settings saved"]);
+  clearToasts();
   showTab("General");
   fireEvent.change(parallel(), { target: { value: "5" } });
   await waitFor(() => expect(savable()).toBe(true));
   fireEvent.click(save());
-  await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
+  await waitFor(() => expect(successToasts()).toEqual(["Advanced options saved"]));
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
 });
 
@@ -335,6 +337,7 @@ test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keep
   fireEvent.click(save());
   expect(saveCalls(fetcher)).toHaveLength(1);
   expect(errorToasts()).toEqual([]);
+  expect(successToasts()).toEqual([]);
 });
 
 test("a failed initial read can be retried while a prior save still needs confirmation", async () => {
@@ -374,8 +377,11 @@ test("a failed initial read can be retried while a prior save still needs confir
   expect(check.matches(":disabled")).toBe(true);
   const saved = { ...serverSettings(SAVED_1), limits: { ...DEFAULT_LIMITS, parallel: 3 } };
   reads[0] = answer(saved);
+  expect(successToasts()).toEqual([]);
   await act(async () => checkAnswer.answer(answer(saved)));
   await waitFor(() => expect(shown().queryByRole("button", { name: "Check save result" })).toBeNull());
+  // The page that checked no longer holds which part the save changed.
+  expect(successToasts()).toEqual(["Settings saved"]);
 });
 
 test("other server refusals appear in the form and can resend", async () => {

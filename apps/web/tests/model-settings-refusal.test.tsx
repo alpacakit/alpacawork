@@ -9,7 +9,7 @@ import { Toaster } from "../src/components/ui/toaster";
 import { scopedAnswer } from "./scoped-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, PROJECT_TASK } from "./fixtures";
-import { answer, setupForms } from "./forms-fixture";
+import { answer, setupForms, successToasts } from "./forms-fixture";
 import { problemResponse } from "./problem";
 import { modelOrderKey } from "@alpacawork/contract";
 const buildRow = { kind: "row", project: null, work: "W1" } as const;
@@ -357,12 +357,15 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   });
   expect(screen.getByRole("button", { name: "Go to the row" })).toBeTruthy();
 
+  expect(successToasts()).toEqual([]);
+
   // Let other AIs take over again and re-save with the kept reason.
   fireEvent.change(after, { target: { value: "continue" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
-  await waitFor(() => expect(bodies).toHaveLength(2));
-  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(successToasts()).toEqual(["Models saved"]));
+  expect(bodies).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("the model order controls show availability and mark only the order being edited as unsaved", async () => {

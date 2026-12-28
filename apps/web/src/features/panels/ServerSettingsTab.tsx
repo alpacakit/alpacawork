@@ -11,6 +11,7 @@ import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
 import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
+import { notify } from "@/lib/notify";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -145,7 +146,10 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
         applySettings(result.settings);
       }
       const first = result.failed.find(part => part.error instanceof ApiError && part.error.retry === 'check') ?? result.failed[0];
-      if (!first) return;
+      if (!first) {
+        saySaved();
+        return;
+      }
       const notice = serverSettingsFailureNotice(result, t);
       if (notice && (!result.saved.length || answer.sameDraft())) setSaveNotice(notice);
       const { error } = first;
@@ -164,12 +168,16 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
   const [reloadKind, setReloadKind] = useState<"read" | "check" | null>(null);
   const { isSubmitting, defaultValues } = useFormState({ control: form.control });
   const values = useWatch({ control: form.control }) as ConfigDraft;
-  const changed = useMemo(() => {
+  const [agentChanges, limitChanges] = useMemo(() => {
     const was = defaultValues as ConfigDraft | undefined;
-    return was?.agents && values.agents ? [...changedAgents(was.agents, values.agents),
-      ...LIMIT_KEYS.filter(name => !Object.is(values.limits[name], was.limits[name])).map(name => t(`settings.server.limit.${name}`))] : [];
+    return was?.agents && values.agents ? [changedAgents(was.agents, values.agents),
+      LIMIT_KEYS.filter(name => !Object.is(values.limits[name], was.limits[name])).map(name => t(`settings.server.limit.${name}`))] : [[], []];
   }, [defaultValues, values, t]);
+  const changed = [...agentChanges, ...limitChanges];
   const dirty = changed.length > 0;
+  // A save checked after the page was loaded again no longer holds which part it changed.
+  const saySaved = () => void notify.success(agentChanges.length && !limitChanges.length ? t('settings.server.aiSaved')
+    : limitChanges.length && !agentChanges.length ? t('settings.server.advancedSaved') : t('settings.server.saved'));
   const { reset } = form;
   const applySettings = useCallback((settings: ServerSettings) => {
     reset(serverConfigDraft(settings));
@@ -221,7 +229,9 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
     setReloadKind(writes.unconfirmed ? "check" : "read");
     try {
       const answer = capture();
-      if (writes.unconfirmed && await writes.check(form) === "retained") return;
+      const checked = writes.unconfirmed ? await writes.check(form) : undefined;
+      if (checked === "retained") return;
+      if (checked === "complete") saySaved();
       const latest = await server.refetch();
       if (!latest.isSuccess || !readableSettings(latest.data) || !answer.sameDraft()) return;
       writes.clear(form);

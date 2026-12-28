@@ -12,6 +12,7 @@ import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { notify } from "@/lib/notify";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
@@ -52,7 +53,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
 }) {
   const { t } = useTranslation("panels");
   const settingName = useScopedSettingName();
-  const { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true });
+  const { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true, onSaved: () => void notify.success(t("project.saved")) });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, submitCount, errors } = useFormState({ control: form.control });

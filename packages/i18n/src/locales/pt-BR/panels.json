@@ -420,7 +420,8 @@
       "fixHere": "Corrija “{{name}}” para salvar"
     },
     "within": "Em {{title}}",
-    "parentHint": "Peça ao coordenador para movê-lo."
+    "parentHint": "Peça ao coordenador para movê-lo.",
+    "saved": "Projeto salvo"
   },
   "push": {
     "unsupportedDesktop": "As notificações não estão disponíveis neste PC.",
@@ -677,7 +678,8 @@
       "savedEmpty": "Não há nada escrito",
       "savedNow": "Política salva atualmente",
       "takeSaved": "Descartar o que digitei e usar a política salva",
-      "unconfirmed": "Não foi possível confirmar se a política foi salva. O que você digitou continua aqui. Salve novamente."
+      "unconfirmed": "Não foi possível confirmar se a política foi salva. O que você digitou continua aqui. Salve novamente.",
+      "saved": "Política salva"
     },
     "scope": {
       "server": "As alterações de idioma de exibição, fuso horário ou tema são salvas automaticamente e aplicadas a todos neste servidor."
@@ -738,7 +740,10 @@
       "configFailed": "Não foi possível salvar as configurações de agentes e limites.",
       "rootsFailed": "Não foi possível salvar a ordem das IAs.",
       "bothFailed": "Não foi possível salvar as configurações de agentes e limites nem a ordem das IAs.",
-      "version": "Versão"
+      "version": "Versão",
+      "saved": "Configurações salvas",
+      "aiSaved": "Configurações de IA salvas",
+      "advancedSaved": "Opções avançadas salvas"
     },
     "skills": {
       "bulk": {
@@ -870,7 +875,8 @@
       "uncategorized": "Sem categoria",
       "undo": "Desfazer",
       "addShort": "Adicionar",
-      "loadError": "Não foi possível carregar os trechos."
+      "loadError": "Não foi possível carregar os trechos.",
+      "saved": "Trecho salvo"
     },
     "status": {
       "dirty": "Não salvo: {{places}}",
@@ -1328,6 +1334,7 @@
     "olderVersions_many": "Mostrar {{count}} versões anteriores",
     "lead": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Modelos.",
     "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas.",
-    "worksHint": "Escolha os modelos que cada tipo de trabalho usa."
+    "worksHint": "Escolha os modelos que cada tipo de trabalho usa.",
+    "saved": "Modelos salvos"
   }
 }

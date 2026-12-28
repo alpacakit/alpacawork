@@ -15,7 +15,7 @@ import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, fieldList, headOf, narrowScreen, indexOf, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
-import { setupForms, refusal, answer, written } from "./forms-fixture";
+import { setupForms, refusal, answer, written, successToasts } from "./forms-fixture";
 import { policyServer } from "./policy-fixture";
 import { scopedAnswer, scopedServer } from "./scoped-fixture";
 
@@ -307,8 +307,10 @@ test("an unconfirmed save is checked by sending the same operation again", async
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
   fireEvent.click(save());
   await waitFor(() => expect(useWriteIntentStore.getState().entries[intentKey("/fixture", "project-settings", PROJECT_TASK)]?.status).toBe("unconfirmed"));
+  expect(successToasts()).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Check save result" }));
-  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
+  await waitFor(() => expect(successToasts()).toEqual(["Project saved"]));
+  expect(updateCalls(fetcher)).toHaveLength(2);
   const posts = updateCalls(fetcher);
   expect((posts[0]![1] as RequestInit).body).toBe((posts[1]![1] as RequestInit).body);
   expect(new Headers((posts[0]![1] as RequestInit).headers).get("X-Alpacawork-Op-Id"))
@@ -497,6 +499,8 @@ test("confirming a lost Task save keeps the refused location as typed, and its n
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]).toBeUndefined());
   expect(body().value).toBe("# New\n");
   expect((document.getElementById("project-location") as HTMLInputElement).value).toBe("/work/app");
+  // The location was refused: the check found only a part saved.
+  expect(successToasts()).toEqual([]);
   const posts = updateCalls(fetcher);
   expect(new Headers((posts[1]![1] as RequestInit).headers).get("X-Alpacawork-Op-Id"))
     .toBe(new Headers((posts[2]![1] as RequestInit).headers).get("X-Alpacawork-Op-Id"));

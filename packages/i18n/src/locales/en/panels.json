@@ -414,7 +414,8 @@
     },
     "title": "New project",
     "within": "In {{title}}",
-    "parentHint": "Ask the coordinator to move it."
+    "parentHint": "Ask the coordinator to move it.",
+    "saved": "Project saved"
   },
   "push": {
     "unsupportedDesktop": "Notifications are unavailable on this PC.",
@@ -671,7 +672,8 @@
       "savedEmpty": "Nothing is written",
       "savedNow": "The policy as saved now",
       "takeSaved": "Discard what I typed and use the saved policy",
-      "unconfirmed": "It could not be confirmed whether the policy was saved. What you typed is still here. Save it again."
+      "unconfirmed": "It could not be confirmed whether the policy was saved. What you typed is still here. Save it again.",
+      "saved": "Policy saved"
     },
     "scope": {
       "server": "Changes to the display language, time zone, or theme are saved automatically and apply to everyone on this server."
@@ -732,7 +734,10 @@
       "configFailed": "Agent and limit settings could not be saved.",
       "rootsFailed": "The AI order could not be saved.",
       "bothFailed": "Neither agent and limit settings nor the AI order could be saved.",
-      "version": "Version"
+      "version": "Version",
+      "saved": "Settings saved",
+      "aiSaved": "AI settings saved",
+      "advancedSaved": "Advanced options saved"
     },
     "skills": {
       "bulk": {
@@ -861,7 +866,8 @@
       "uncategorized": "No category",
       "undo": "Undo",
       "addShort": "Add",
-      "loadError": "Could not load the snippets."
+      "loadError": "Could not load the snippets.",
+      "saved": "Snippet saved"
     },
     "status": {
       "dirty": "Unsaved: {{places}}",
@@ -1306,6 +1312,7 @@
     "olderVersions_other": "Show {{count}} older versions",
     "lead": "Defaults for all projects. Each project can change them under its settings → Models.",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
-    "worksHint": "Choose the models each kind of work uses."
+    "worksHint": "Choose the models each kind of work uses.",
+    "saved": "Models saved"
   }
 }

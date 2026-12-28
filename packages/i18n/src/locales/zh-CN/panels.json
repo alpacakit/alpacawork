@@ -408,7 +408,8 @@
       "fixHere": "修改“{{name}}”后即可保存"
     },
     "within": "位于 {{title}} 下",
-    "parentHint": "可以让协调员移动它。"
+    "parentHint": "可以让协调员移动它。",
+    "saved": "已保存项目"
   },
   "push": {
     "unsupportedDesktop": "这台电脑无法接收通知。",
@@ -665,7 +666,8 @@
       "savedEmpty": "没有内容",
       "savedNow": "当前已保存的准则",
       "takeSaved": "放弃输入，恢复为已保存的准则",
-      "unconfirmed": "无法确认准则是否已保存。你输入的内容仍在这里，请再次保存。"
+      "unconfirmed": "无法确认准则是否已保存。你输入的内容仍在这里，请再次保存。",
+      "saved": "已保存准则"
     },
     "scope": {
       "server": "显示语言、时区或主题的更改会自动保存，并对使用此服务器的所有人生效。"
@@ -726,7 +728,10 @@
       "configFailed": "未能保存智能体与上限设置。",
       "rootsFailed": "未能保存 AI 顺序。",
       "bothFailed": "未能保存智能体与上限设置及 AI 顺序。",
-      "version": "版本"
+      "version": "版本",
+      "saved": "已保存设置",
+      "aiSaved": "已保存 AI 设置",
+      "advancedSaved": "已保存高级选项"
     },
     "skills": {
       "bulk": {
@@ -852,7 +857,8 @@
       "uncategorized": "无分类",
       "undo": "撤销",
       "addShort": "添加",
-      "loadError": "无法加载快捷短语。"
+      "loadError": "无法加载快捷短语。",
+      "saved": "已保存快捷短语"
     },
     "status": {
       "dirty": "未保存：{{places}}",
@@ -1284,6 +1290,7 @@
     "olderVersions_other": "显示更早的 {{count}} 个版本",
     "lead": "这是所有项目的默认设置。可在各项目的设置 → 模型中单独更改。",
     "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。",
-    "worksHint": "决定各项工作使用的模型。"
+    "worksHint": "决定各项工作使用的模型。",
+    "saved": "已保存模型"
   }
 }

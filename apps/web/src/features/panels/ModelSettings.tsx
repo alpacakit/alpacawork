@@ -54,6 +54,7 @@ import { moveMenuFocus } from '@/components/ui/menu-move';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
+import { notify } from '@/lib/notify';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { agentModelName, modelLabel, type ModelLabel } from '@/domain/agent-label';
 import { formatCalendarDate } from '@/domain/time';
@@ -507,6 +508,7 @@ export function ModelSettings({ project, actions, focus, request }: {
       }
       await operation;
       discard();
+      notify.success(t('models.saved'));
     } catch (error) {
       if (error instanceof ApiError && modelRowAllocationConflictSchema.safeParse(error.detail).success) {
         fail({ kind: 'allocation' });
