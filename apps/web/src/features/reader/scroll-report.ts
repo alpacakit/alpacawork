@@ -92,11 +92,11 @@ export const lightRow = (row: HTMLElement) => {
   row.animate([{ background: ROW_LIGHT }, { background: "transparent" }], ROW_LIGHT_MS);
 };
 
-/** Start once per update. A CSS animation would restart when another verdict moves this row in the list. */
-export function fadeRowLight(layer: HTMLElement | null) {
-  if (!layer) return;
+/** Resume the same fade even when a list rebuilds the row. */
+export function fadeRowLight(layer: HTMLElement, startedAt: number) {
   layer.style.backgroundColor = ROW_LIGHT;
-  layer.animate?.([{ opacity: 1 }, { opacity: 0 }], ROW_LIGHT_MS);
+  const fade = layer.animate?.([{ opacity: 1 }, { opacity: 0 }], ROW_LIGHT_MS);
+  if (fade) fade.startTime = startedAt;
 }
 
 const pending = new WeakMap<HTMLElement, () => void>();

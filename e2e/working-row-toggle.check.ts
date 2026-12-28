@@ -287,8 +287,7 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   await scene.holdQueuedOnly();
   scene.checkEvent(scene.queuedOnly, 1, { added: 'Verify turn check collapses cleanly' });
   scene.checkEvent(scene.queuedOnly, 1, { ng: 'Still failing' });
-  scene.checkEvent(scene.queuedOnly, 2, { added: 'Pending check' });
-  scene.checkEvent(scene.queuedOnly, 3, { added: 'Another pending check' });
+  for (let id = 2; id <= 7; id++) scene.checkEvent(scene.queuedOnly, id, { added: `Pending check ${id}` });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
   const workRow = page.locator('li[data-work-row]').first();
@@ -312,7 +311,7 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
     let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
     return { stop: () => { cancelAnimationFrame(next); return [...frames, sample()]; } };
   });
-  const body = tray.locator('[data-working-turn-checks] [data-disclosure-body]');
+  const body = tray.locator('[data-working-turn-checks] [data-disclosure-body]').first();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(body).toHaveAttribute('data-open', 'false');
@@ -329,24 +328,26 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   await probe.dispose();
   expect(frames.filter(f => f.total !== f.unique || f.preview > 0), 'no duplicate rows or preview on any frame').toEqual([]);
 
-  // A new verdict lights the hover area. Another verdict moving that row must not restart its fade.
-  scene.checkEvent(scene.queuedOnly, 3, { ng: 'Check the new result' });
-  const changed = tray.locator('[data-turn-check-row="C3"]');
-  await expect(tray.locator('[data-turn-check-row]').last()).toHaveAttribute('data-turn-check-row', 'C2');
-  await expect.poll(() => changed.evaluate(row => row.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
-  const fading = await changed.evaluateHandle(row => {
-    const animation = row.getAnimations({ subtree: true })[0]!;
-    animation.pause();
-    animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2;
-    return (animation.effect as KeyframeEffect).target!;
+  // Move a fading check across the boundary between the initial rows and the expanded list.
+  await tray.locator('[data-turn-check-more]').click();
+  const rows = tray.locator('[data-turn-check-row]');
+  const changed = tray.locator('[data-turn-check-row="C7"]');
+  await expect(changed).toBeVisible();
+  scene.checkEvent(scene.queuedOnly, 7, { ng: 'Check the new result' });
+  await expect(rows.nth(1)).toHaveAttribute('data-turn-check-row', 'C7');
+  const fadeStart = () => changed.evaluate(row => row.getAnimations({ subtree: true })[0]?.startTime);
+  await expect.poll(fadeStart).toEqual(expect.any(Number));
+  const start = await fadeStart();
+  const matchesHover = await changed.evaluate(row => {
+    const box = (element: Element, pseudo?: string) => {
+      const { inset, width, height, borderRadius } = getComputedStyle(element, pseudo);
+      return [inset, width, height, borderRadius];
+    };
+    const target = (row.getAnimations({ subtree: true })[0]!.effect as KeyframeEffect).target!;
+    return { fade: box(target), hover: box(row, '::after') };
   });
-  const box = (element: Element, pseudo?: string) => {
-    const { inset, width, height, borderRadius } = getComputedStyle(element, pseudo);
-    return { inset, width, height, borderRadius };
-  };
-  expect(await fading.evaluate(box, '')).toEqual(await changed.evaluate(box, '::after'));
-  scene.checkEvent(scene.queuedOnly, 2, { ng: 'Check the earlier item too' });
-  await expect(tray.locator('[data-turn-check-row]').last()).toHaveAttribute('data-turn-check-row', 'C3');
-  expect(await fading.evaluate(layer => Number(getComputedStyle(layer).opacity))).toBeCloseTo(0.5);
-  await fading.dispose();
+  expect(matchesHover.fade).toEqual(matchesHover.hover);
+  for (let id = 2; id <= 6; id++) scene.checkEvent(scene.queuedOnly, id, { ng: 'Check the earlier item too' });
+  await expect(rows.last()).toHaveAttribute('data-turn-check-row', 'C7');
+  expect(await fadeStart()).toBe(start);
 });

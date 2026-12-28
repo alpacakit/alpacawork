@@ -179,6 +179,8 @@ function turnHeading(number: number, total: number, t: ReturnType<typeof useTurn
   return t("turns.checklist.turnView.turnLabel", { n: number, k: total });
 }
 
+type FreshCheck = { seq: number; startedAt: number };
+
 function CheckItemRow({
   id,
   text,
@@ -188,7 +190,7 @@ function CheckItemRow({
   tag,
   sender,
   tookMs,
-  freshSeq,
+  highlight,
   unread,
   reason,
   current,
@@ -203,7 +205,7 @@ function CheckItemRow({
   sender?: CheckSender | null;
   /** How long its results took; null says none was recorded, undefined shows nothing. */
   tookMs?: number | null;
-  freshSeq?: number;
+  highlight?: FreshCheck;
   /** Undefined where the list does not say it. */
   unread?: boolean;
   /** What failed, where the list says it. */
@@ -213,20 +215,22 @@ function CheckItemRow({
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
-  const fresh = freshSeq !== undefined;
+  const light = useCallback((layer: HTMLSpanElement | null) => {
+    if (layer && highlight) fadeRowLight(layer, highlight.startedAt);
+  }, [highlight]);
   return (
     <li>
       <button
         type="button"
         data-turn-check-row={id}
-        data-turn-check-fresh={fresh || undefined}
-        data-turn-check-fresh-seq={freshSeq}
+        data-turn-check-fresh={highlight && true}
+        data-turn-check-fresh-seq={highlight?.seq}
         aria-current={current || undefined}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
         className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-3 text-left row-lit active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]")}
       >
-        {fresh && <span key={freshSeq} ref={fadeRowLight} aria-hidden="true" className="row-ground-layer opacity-0" />}
+        {highlight && <span key={highlight.seq} ref={light} aria-hidden="true" className="row-ground-layer opacity-0" />}
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
             {status === "ok" || status === "ng"
@@ -275,7 +279,7 @@ function TurnEntryRow({
   showTook = false,
   showReason = false,
   openCheck,
-  freshSeq,
+  highlight,
   unread,
   onSelectItem,
 }: {
@@ -283,7 +287,7 @@ function TurnEntryRow({
   showTook?: boolean;
   showReason?: boolean;
   openCheck?: string;
-  freshSeq?: number;
+  highlight?: FreshCheck;
   unread?: Unread;
   onSelectItem: OpenCheck;
 }) {
@@ -298,7 +302,7 @@ function TurnEntryRow({
       tag={tag ?? undefined}
       sender={entry.sender}
       tookMs={showTook ? entry.tookMs : undefined}
-      freshSeq={freshSeq}
+      highlight={highlight}
       unread={unread && entryUnread(entry, unread)}
       reason={showReason ? reasonOf(entry.result?.event ?? null) : undefined}
       current={rowOpen(entry.item, entry.latestSeq, openCheck)}
@@ -336,7 +340,7 @@ export function TurnCheckList({
   /** The check open beside the list (`openCheckKey`). */
   openCheck?: string;
   onSelectItem: OpenCheck;
-  fresh?: ReadonlyMap<string, number>;
+  fresh?: ReadonlyMap<string, FreshCheck>;
   unread?: Unread;
 }) {
   const { t } = useTurnWords();
@@ -359,7 +363,7 @@ export function TurnCheckList({
           showTook={showTook}
           showReason={showReasons}
           openCheck={openCheck}
-          freshSeq={fresh?.get(entry.item.id)}
+          highlight={fresh?.get(entry.item.id)}
           unread={unread}
           onSelectItem={onSelectItem}
         />
@@ -479,10 +483,10 @@ function TurnHeader({
  * the first paint is never highlighted, each item's timer survives unchanged refetches, and back-to-back
  * verdicts on the same item advance the sequence number so the highlight fires again.
  */
-function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> {
+function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, FreshCheck> {
   const previous = useRef<{ from: string; values: Map<string, number> } | null>(null);
   const timers = useRef<Map<string, number>>(new Map());
-  const [fresh, setFresh] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [fresh, setFresh] = useState<ReadonlyMap<string, FreshCheck>>(() => new Map());
 
   const clearAllTimers = useCallback(() => {
     for (const timer of timers.current.values()) window.clearTimeout(timer);
@@ -510,9 +514,11 @@ function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> 
     const changed: Array<[string, number]> = [];
     for (const [id, seq] of next) if (before.values.get(id) !== seq) changed.push([id, seq]);
     if (!changed.length) return;
+    // Rows can remount when they cross the disclosure boundary. The update owns the clock.
+    const startedAt = Number(document.timeline?.currentTime ?? performance.now());
     setFresh(current => {
       const merged = new Map(current);
-      for (const [id, seq] of changed) merged.set(id, seq);
+      for (const [id, seq] of changed) merged.set(id, { seq, startedAt });
       return merged;
     });
     for (const [id, seq] of changed) {
@@ -521,7 +527,7 @@ function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> 
       const timer = window.setTimeout(() => {
         timers.current.delete(id);
         setFresh(current => {
-          if (current.get(id) !== seq) return current;
+          if (current.get(id)?.seq !== seq) return current;
           const rest = new Map(current);
           rest.delete(id);
           return rest;
