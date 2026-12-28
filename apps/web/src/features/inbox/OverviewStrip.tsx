@@ -6,8 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { NewDot } from "@/components/ui/new-mark";
 import { workTimeWords } from "@/domain/work-time-words";
 import { isFailing } from "@/features/automations/attention";
-import { useAutomationsBeside } from "@/features/automations/data";
-import { isWorking } from "@/features/automations/results";
+import { useAutomationsBeside, useWorkingCount } from "@/features/automations/data";
 import { useChangeHistorySummary, useTaskChangeVersion } from "@/features/change-history/data";
 import { historyLines, isUnread } from "@/features/change-history/grouping";
 import { useGroupDay } from "@/features/change-history/GroupRows";
@@ -49,9 +48,8 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations } = useAutomationsBeside(props.task);
-  return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length,
-    automations.filter(({ result }) => result && isWorking(result)).length)} />;
+  const { automations } = useAutomationsBeside(props.task), working = useWorkingCount(automations ?? []);
+  return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length, working)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {

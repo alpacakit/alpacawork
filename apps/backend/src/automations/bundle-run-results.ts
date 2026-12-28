@@ -194,30 +194,27 @@ export function bundleRunResults(db: DatabaseSync, { timezone, now, show, days: 
 }
 
 /**
- * What each automation last came to, the one that ran last first: a live run before a trial, then the latest one that
- * something came of, that failed with nothing working since, or that is under way. With none of those it is the latest
- * run, a skipped one last. Order and choice are apart: a check that found nothing moves its automation up and leaves
- * the last result standing.
+ * What each automation last came to, the latest first: a live run before a trial, then the latest one that something
+ * came of, that failed with nothing working since, or that is under way. With none of those it is the latest run, a
+ * skipped one last. So a check that found nothing leaves the last result standing.
  */
 export function bundleLatestResults(db: DatabaseSync, of: RunsOf): AutomationResultRow[] {
   const found = runFilters(db, of);
   if (!found) return [];
   const read = bundleRunScope(of.scope), gained = gains(db);
-  const matching = ['r.automation_id=a.id', read.owned('r'), ...found.runs.map(([sql]) => sql)].join(' AND ');
-  const values = found.runs.flatMap(([, ...rest]) => rest);
-  const lastAt = (also: string) => `(SELECT r.at FROM automation_runs r WHERE ${matching}${also} ORDER BY r.at DESC LIMIT 1)`;
-  const ran = db.prepare(`SELECT uuid,id FROM (SELECT a.id AS uuid,a.external_id AS id,a.number,coalesce(${lastAt(" AND r.state<>'skipped'")},${lastAt('')}) AS at
-      FROM automations a ${found.owners.length ? `WHERE ${found.owners.map(([sql]) => sql).join(' AND ')}` : ''})
-    WHERE at IS NOT NULL ORDER BY at DESC,number DESC`).all(read.params, ...values, ...values, ...found.owners.flatMap(([, ...rest]) => rest));
-  const last = db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS} FROM automations a JOIN automation_runs r ON ${matching} WHERE a.id=?
+  const last = db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS} FROM automations a JOIN automation_runs r ON ${['r.automation_id=a.id', read.owned('r'), ...found.runs.map(([sql]) => sql)].join(' AND ')} WHERE a.id=?
     ORDER BY r.mode='live' DESC,
       (r.state IN ('waiting','running') OR r.state='failed' AND r.resolved_at IS NULL OR r.state='done' AND r.number IN (SELECT value FROM json_each(?))) DESC,
       r.state<>'skipped' DESC,r.at DESC,r.number DESC LIMIT 1`);
-  return describeResults(db, ran.map(({ uuid, id }) => {
+  const values = found.runs.flatMap(([, ...rest]) => rest);
+  const groups: Pick<RunGroup, 'uuid' | 'automationId' | 'outcome' | 'rows'>[] = [];
+  for (const { uuid, id } of db.prepare(`SELECT a.id AS uuid,a.external_id AS id FROM automations a ${found.owners.length ? `WHERE ${found.owners.map(([sql]) => sql).join(' AND ')}` : ''} ORDER BY a.number DESC`)
+    .all(...found.owners.flatMap(([, ...rest]) => rest))) {
     const automationId = String(id), { any } = gained(uuid!, automationId);
-    const row = last.get(read.params, ...values, uuid!, JSON.stringify([...any]))!;
-    return { uuid: uuid!, automationId, outcome: outcomeOf(row, any), rows: [row] };
-  }), read);
+    const row = last.get(read.params, ...values, uuid!, JSON.stringify([...any]));
+    if (row) groups.push({ uuid: uuid!, automationId, outcome: outcomeOf(row, any), rows: [row] });
+  }
+  return describeResults(db, groups, read).sort((a, b) => Date.parse(b.run.at) - Date.parse(a.run.at));
 }
 
 function countRuns(db: DatabaseSync, automation: NonNullable<RunsOf['automation']>, read: RunScope): NonNullable<Results['counts']> {

@@ -23,7 +23,7 @@ import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail } from "./adapt";
-import { inOrderBeside, type Result, type ResultDay, type ResultFilter } from "./results";
+import { inOrderBeside, type AutomationBeside, type Result, type ResultDay, type ResultFilter } from "./results";
 import { screenZone } from "./words";
 import { missingDestination, type Automation, type AutomationList, type Run } from "./shape";
 import {
@@ -68,13 +68,24 @@ const rankOf = (task: LookTask) => {
 };
 const NONE: Run["tasks"][number] = { id: "", title: "", state: null };
 /** The one of the tasks a run handed work to that says how the run stands: it is over only once all of them are. */
+const leadingOf = (byId: ReadonlyMap<string, LookTask>, tasks: Run["tasks"]) => {
+  const ranks = tasks.map(task => { const look = lookOf(byId.get(task.id), task); return look ? rankOf(look) : Infinity; });
+  return tasks[ranks.indexOf(Math.min(...ranks))] ?? NONE;
+};
 export function useLeadingTask(tasks: Run["tasks"]): LookTask | null {
-  const leading = useWorkspaceSelector(data => {
+  const leading = useWorkspaceSelector(data => leadingOf(taskIndex(data.tasks).byId, tasks).id);
+  return useMadeTaskLook(tasks.find(task => task.id === leading) ?? NONE);
+}
+/** How many of the automations are at work now, as the marks of their rows turn (useResultLook): one that waits is not. */
+export function useWorkingCount(automations: readonly AutomationBeside[]): number {
+  return useWorkspaceSelector(data => {
     const { byId } = taskIndex(data.tasks);
-    const ranks = tasks.map(task => { const look = lookOf(byId.get(task.id), task); return look ? rankOf(look) : Infinity; });
-    return ranks.indexOf(Math.min(...ranks));
+    return automations.filter(({ result }) => {
+      if (!result || result.outcome !== "result" && result.outcome !== "quiet") return result?.run.state === "running";
+      const leading = leadingOf(byId, result.run.tasks.filter(task => result.followed.includes(task.id))), look = lookOf(byId.get(leading.id), leading);
+      return !!look && taskLook(look).tone === "working";
+    }).length;
   });
-  return useMadeTaskLook(tasks[leading] ?? NONE);
 }
 
 /** The automation shown in its window, read whole (the list holds only what the table draws). */
@@ -158,7 +169,7 @@ export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope
   return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
 }
 
-/** What each automation last came to, the one that ran last first; those of the last ask stay shown until the answer is here. */
+/** What each automation last came to, the latest first; those of the last ask stay shown until the answer is here. */
 function useLatestResults(ask: Record<string, string>) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);

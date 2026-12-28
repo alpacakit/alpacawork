@@ -363,7 +363,7 @@ test('each automation answers what it last came to, however long ago and whateve
   });
   const read = (input: { under?: string }) => automationLatestResultsViewSchema.parse(
     bundleCommands['automation/run/latest'].run(root, input, { actor: human, caller: () => human })).results.map(row => [row.automationId, row.run.number, row.outcome]);
-  const expected = [[skipping.id, 1, 'skipped'], [checking.id, 1, 'result'], [quiet.id, 2, 'quiet'], [failing.id, 1, 'failed']];
+  const expected = [[skipping.id, 1, 'skipped'], [quiet.id, 2, 'quiet'], [failing.id, 1, 'failed'], [checking.id, 1, 'result']];
   assert.deepEqual(read({}), expected);
   assert.deepEqual(read({ under: project }), expected);
 });

@@ -20,6 +20,7 @@ import { openAutomations } from "./open";
 import { ResultMark, resultTitle, saysState, useResultLook } from "./RunResults";
 import type { AutomationBeside, Result } from "./results";
 import type { ListedAutomation } from "./shape";
+import { outcomeWord } from "./words";
 
 /** How many automations the card lists until it is unfolded. */
 const SHOWN = 3;
@@ -57,9 +58,9 @@ function Time({ at }: { at: string }) {
   return <time data-widget-meta dateTime={at} className="flex-none tabular-nums">{formatNoticeTime(at, i18n.language)}</time>;
 }
 
-/** What it says of itself first, in its colour, as what does not fit is cut at the end. */
+/** Its state first, in its colour, as what does not fit is cut at the end. */
 function Said({ word, tone, children }: { word?: string | false; tone: string; children?: string }) {
-  return <>{word && <span data-result-state className={cn("font-medium", tone, children && "me-2")}>{word}</span>}{children && <span dir="auto">{children}</span>}</>;
+  return <>{word && <span data-result-state className={cn("font-medium", tone, children && "me-2")}>{word}</span>}{word && children && " "}{children && <span dir="auto">{children}</span>}</>;
 }
 
 /** One that failed and still asks for a look, whatever it came to since; why, where the failure is what it last came to. */
@@ -69,15 +70,15 @@ function FailingRow({ automation, result, active, onOpen }: RowProps & { result?
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
     mark={<Icon name={attention.display.icon} className="size-4 text-error" />}
     end={<><AutomationMark automation={automation} attention={automation.enabled ? null : attention} /><Time at={failed?.run.at ?? attention.at} /></>}
-    second={<Said word={t(attention.display.label)} tone="text-error">{failed ? resultTitle(t, failed) : undefined}</Said>} />;
+    second={<Said word={t(attention.display.label)} tone="text-error">{failed && resultTitle(t, failed) !== outcomeWord(t, failed.run) ? resultTitle(t, failed) : undefined}</Said>} />;
 }
 
 function ResultRow({ automation, result, active, onOpen }: RowProps & { result: Result }) {
   const { t } = useTranslation("automations");
-  const look = useResultLook(result);
+  const look = useResultLook(result), state = saysState(look, result) && look.word, title = resultTitle(t, result);
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
     mark={<ResultMark look={look} />} end={<><AutomationMark automation={automation} /><Time at={result.run.at} /></>}
-    second={<Said word={saysState(look, result) && look.word} tone={TONE[look.tone]}>{resultTitle(t, result)}</Said>} />;
+    second={<Said word={state} tone={TONE[look.tone]}>{state && title === outcomeWord(t, result.run) ? undefined : title}</Said>} />;
 }
 
 /** One that never ran here says what starts it. */
