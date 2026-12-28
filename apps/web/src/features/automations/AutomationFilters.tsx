@@ -145,7 +145,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
   // the filters and the views over them each have the space above to themselves.
   return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-2">
     <div className="flex min-w-0 flex-wrap items-center gap-2 narrow:items-start">
-      <Seg place className="narrow:flex-1 pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
+      <Seg place className="narrow:flex-1 narrow:[&>button]:px-2 pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
         items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")], ["lifecycle", t("lifecycle.title")]]} onChange={showAutomationsTab} />
       <div className="ms-auto flex min-w-0 items-center gap-2">
         {!narrow && search}
