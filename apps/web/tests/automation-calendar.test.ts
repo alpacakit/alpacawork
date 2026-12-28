@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { expect, test } from "vitest";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
-import { daysOf, monthWeek, oftenRows, rowsByDay, stepped, type Entry } from "../src/features/automations/calendar";
+import { daysOf, laidOut, monthWeek, stepped, type Entry } from "../src/features/automations/calendar";
 import { describeAutomation, matchesAutomation } from "../src/features/automations/filters";
 import { stageRows } from "../src/features/automations/lifecycle";
 import { automationsMoved, automationsStepped, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -12,7 +12,7 @@ const entry = (id: string, day: string, outcome: Entry["outcome"] = "quiet", hou
   run: outcome === "scheduled" ? null : { number: 1, state: outcome === "failed" ? "failed" : "done", tasks: [], recoveredAt: null },
 });
 const week = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"];
-const laid = (entries: Entry[]) => monthWeek(week, rowsByDay({ entries, busyDays: [] }));
+const laid = (entries: Entry[]) => monthWeek(week, laidOut({ entries, busyDays: [] }, week).byDay);
 
 test("a month is read in whole weeks from the day the language starts one on, and steps to a day the next month has", () => {
   const month = (locale: string) => { const days = daysOf("month", "2026-08-31", "2026-12-28", locale); return [days[0], days.at(-1), days.length]; };
@@ -39,12 +39,18 @@ test("a full day of a month says how many it leaves out, never of one that would
   expect([cells[2]!.rows.map(row => row.id), cells[2]!.more.length]).toEqual([["A4", "A5"], 0]);
 });
 
-test("a day is read by its open failure over later runs, and what runs many times that day has its one row over the days", () => {
-  const busyDays = [{ automationId: "A2", name: "A2", day: week[0]!, count: 40, failed: 2, unresolved: 1 }, { automationId: "A2", name: "A2", day: week[1]!, count: 30, failed: 0, unresolved: 0 }];
-  const days = rowsByDay({ entries: [entry("A1", week[0]!, "failed", 8), entry("A1", week[0]!, "quiet", 9), entry("A2", week[0]!, "failed"), entry("A2", week[3]!)], busyDays });
-  expect(days.get(week[0]!)!.map(row => [row.id, row.lead.outcome, row.entries.length])).toEqual([["A1", "failed", 2]]);
-  expect(days.get(week[3]!)!.map(row => row.id)).toEqual(["A2"]);
-  expect(oftenRows(busyDays, week)).toEqual([{ id: "A2", name: "A2", count: 70, failed: 2, unresolved: 1 }]);
+test("a day is read by its open failure over later runs, and a day of many runs by how many", () => {
+  const busyDays = [{ automationId: "A2", name: "A2", day: week[0]!, count: 12, failed: 0, unresolved: 0 }];
+  const { byDay, often } = laidOut({ entries: [entry("A1", week[0]!, "failed", 8), entry("A1", week[0]!, "quiet", 9), entry("A2", week[3]!)], busyDays }, week);
+  expect(byDay.get(week[0]!)!.map(row => [row.id, row.lead?.outcome, row.entries.length, row.busy?.count])).toEqual([["A1", "failed", 2, undefined], ["A2", undefined, 0, 12]]);
+  expect([byDay.get(week[3]!)!.map(row => row.id), often]).toEqual([["A2"], []]);
+});
+
+test("what runs many times on most days has one row over them, which counts the days looked at alone", () => {
+  const busyDays = week.slice(0, 5).map(day => ({ automationId: "A2", name: "A2", day, count: 30, failed: 1, unresolved: 0 }));
+  const { byDay, often } = laidOut({ entries: [entry("A2", week[5]!, "failed"), entry("A2", week[6]!, "scheduled")], busyDays }, week.slice(1));
+  expect(often).toEqual([{ id: "A2", name: "A2", count: 121, failed: 5, unresolved: 1 }]);
+  expect([...byDay.values()].flat()).toEqual([]);
 });
 
 test("the address keeps where the calendar stands; moving it is a step that leaves what is open beside it", () => {
@@ -56,6 +62,8 @@ test("the address keeps where the calendar stands; moving it is a step that leav
   const [today, later, narrowed] = [parse("automations=calendar"), parse("automations=calendar&day=2026-12-31"), parse("automations=calendar&scope=P2")];
   expect([automationsStepped(today, later), automationsMoved(today, later)]).toEqual([true, false]);
   expect(automationsStepped(today, narrowed)).toBe(false);
+  // Who is behind it is asked of every trigger: choosing one leaves it.
+  expect(address("trigger=task&by=user")).toBe("face=automations&trigger=task&by=user");
 });
 
 const t = ((key: string) => key) as unknown as TFunction<"automations">;

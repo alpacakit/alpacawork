@@ -103,7 +103,8 @@
     "week": "周",
     "month": "月",
     "emptyPeriod": "这段时间没有运行，也没有计划",
-    "oftenShort": "多次",
+    "emptyFiltered": "没有符合条件的计划和运行",
+    "oftenShort": "高频",
     "more_other": "另 {{count}} 个"
   },
   "code": {
@@ -794,7 +795,7 @@
   },
   "lifecycle": {
     "title": "生命周期",
-    "beside": "其他触发",
+    "beside": "其他触发器",
     "created": "创建",
     "request": "委托",
     "work": "工作",
@@ -804,7 +805,7 @@
     "end": "结束",
     "held": "搁置",
     "comment": "记录",
-    "signal": "外部",
+    "signal": "外部调用",
     "empty": "没有启用的自动化由任务的变化或外部调用触发"
   }
 }

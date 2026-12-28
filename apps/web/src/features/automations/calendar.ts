@@ -54,6 +54,9 @@ export const inMonth = (day: string, of: string) => monthOf(day) === monthOf(of)
 
 export const unresolved = ({ outcome, run }: { outcome: Entry["outcome"]; run: { recoveredAt: string | null } | null }) => outcome === "failed" && run?.recoveredAt === null;
 
+/** Whether a day of an automation holds a failure nothing has worked since. */
+export const isFailing = ({ lead }: Pick<DayRow, "lead">) => lead !== null && unresolved(lead);
+
 /** What stands at one minute. */
 export function slotsOf(entries: readonly Entry[]) {
   const slots: { clock: string; at: number; entries: Entry[] }[] = [];
@@ -65,39 +68,50 @@ export function slotsOf(entries: readonly Entry[]) {
   return slots;
 }
 
-/** One automation on one day: its runs and the times ahead of it, and the one of them it is read by. */
-export type DayRow = { id: string; name: string; day: string; entries: Entry[]; lead: Entry; ran: boolean };
+/** Runs told by how many they are. */
+export type Count = { count: number; failed: number; unresolved: number };
 /**
- * What stands on each day, one row an automation, by the time it first runs. It is read by a failure nothing has worked
- * since, else by its latest run, else by what is ahead. An automation that runs many times on a day has its row over the days instead (`oftenRows`).
+ * One automation on one day: its runs and the times ahead of it. It is read by `lead`: a failure nothing has worked
+ * since, else its latest run, else what is ahead. Where it runs many times (`busy`), only a failure or a run still going leads, and the count speaks otherwise.
  */
-export function rowsByDay({ entries, busyDays }: Calendar): ReadonlyMap<string, DayRow[]> {
-  const busy = new Set(busyDays.map(({ automationId, day }) => `${automationId} ${day}`));
-  const days = new Map<string, Map<string, Entry[]>>();
-  for (const entry of entries) {
-    const day = dayOf(entry), id = entry.automationId;
-    if (busy.has(`${id} ${day}`)) continue;
-    const rows = days.get(day) ?? days.set(day, new Map()).get(day)!;
-    const own = rows.get(id);
-    if (own) own.push(entry); else rows.set(id, [entry]);
-  }
-  return new Map([...days].map(([day, rows]) => [day, [...rows].map(([id, own]): DayRow => {
-    const newest = [...own].reverse(), latest = newest.find(({ run }) => run !== null);
-    return { id, name: own[0]!.name, day, entries: own, lead: newest.find(unresolved) ?? latest ?? own[0]!, ran: latest !== undefined };
-  })]));
-}
-
+export type DayRow = { id: string; name: string; day: string; entries: Entry[]; busy: Count | null; lead: Entry | null; ran: boolean };
 /** An automation that runs many times a day, over the days shown. */
-export type OftenRow = { id: string; name: string; count: number; failed: number; unresolved: number };
-export function oftenRows(busyDays: readonly BusyDay[], days: readonly string[]): OftenRow[] {
-  const shown = new Set(days), rows = new Map<string, OftenRow>();
+export type OftenRow = { id: string; name: string } & Count;
+
+function dayRow(id: string, name: string, day: string, entries: Entry[], busy: Count | null): DayRow {
+  const newest = [...entries].reverse(), latest = newest.find(({ run }) => run !== null), failure = newest.find(unresolved);
+  return { id, name, day, entries, busy, ran: busy ? busy.count > 0 : latest !== undefined,
+    lead: failure ?? (busy ? newest.find(({ outcome }) => outcome === "active") : latest ?? entries[0]) ?? null };
+}
+const countOf = ({ entries, busy }: DayRow): Count => busy ?? entries.reduce((sum, entry) => entry.run ? {
+  count: sum.count + entry.count, failed: sum.failed + (entry.outcome === "failed" ? entry.count : 0), unresolved: sum.unresolved + (unresolved(entry) ? entry.count : 0),
+} : sum, { count: 0, failed: 0, unresolved: 0 });
+
+/**
+ * What stands on each day, one row an automation, by the time it first runs. An automation that runs many times on
+ * most of `days`, the stretch looked at, has one row over them instead, which counts those days alone: each automation is in one place, with all it did.
+ */
+export function laidOut({ entries, busyDays }: Calendar, days: readonly string[]): { byDay: ReadonlyMap<string, DayRow[]>; often: OftenRow[] } {
+  const stretch = new Set(days), stands = new Map<string, Map<string, { name: string; entries: Entry[]; busy: Count | null }>>(), busyOn = new Map<string, number>();
+  const at = (day: string, id: string, name: string) => {
+    const rows = stands.get(day) ?? stands.set(day, new Map()).get(day)!;
+    return rows.get(id) ?? rows.set(id, { name, entries: [], busy: null }).get(id)!;
+  };
+  for (const entry of entries) at(dayOf(entry), entry.automationId, entry.name).entries.push(entry);
   for (const { automationId: id, name, day, count, failed, unresolved: open } of busyDays) {
-    if (!shown.has(day)) continue;
-    const row = rows.get(id);
-    if (row) { row.count += count; row.failed += failed; row.unresolved += open; }
-    else rows.set(id, { id, name, count, failed, unresolved: open });
+    at(day, id, name).busy = { count, failed, unresolved: open };
+    if (stretch.has(day)) busyOn.set(id, (busyOn.get(id) ?? 0) + 1);
   }
-  return [...rows.values()];
+  const often = new Map<string, OftenRow>(), byDay = new Map<string, DayRow[]>();
+  for (const [day, rows] of stands) for (const [id, { name, entries: own, busy }] of rows) {
+    const row = dayRow(id, name, day, own, busy);
+    if ((busyOn.get(id) ?? 0) * 2 <= days.length) byDay.set(day, [...byDay.get(day) ?? [], row]);
+    else if (stretch.has(day)) {
+      const sum = often.get(id) ?? { id, name, count: 0, failed: 0, unresolved: 0 }, { count, failed, unresolved: open } = countOf(row);
+      often.set(id, { ...sum, count: sum.count + count, failed: sum.failed + failed, unresolved: sum.unresolved + open });
+    }
+  }
+  return { byDay, often: [...often.values()] };
 }
 
 /** An automation on days in a row (`from` and `to`: columns), of which it ran on the first `ran`. */
@@ -121,7 +135,7 @@ export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>):
     const from = days.indexOf(own[0]!.day);
     if (own.length === 1) { alone[from]!.push(own[0]!); return; }
     bars.push({ rows: own, from, to: from + own.length - 1, ran: own.filter(row => row.ran).length });
-    for (const row of own) if (unresolved(row.lead)) alone[days.indexOf(row.day)]!.push(row);
+    for (const row of own) if (isFailing(row)) alone[days.indexOf(row.day)]!.push(row);
   };
   rows.forEach((each, column) => {
     for (const row of each) {
@@ -143,7 +157,7 @@ export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>):
   return { days, lanes, bars: laid.filter(bar => bar.lane < lanes), cells: alone.map((own, column) => {
     const hidden = laid.filter(bar => bar.lane >= lanes && bar.from <= column && column <= bar.to).map(bar => bar.rows[column - bar.from]!);
     // A failed day of a bar with no lane is in both.
-    const held = [...new Set([...own, ...hidden])].sort((a, b) => Number(unresolved(b.lead)) - Number(unresolved(a.lead)));
+    const held = [...new Set([...own, ...hidden])].sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)));
     const left = LINES - lanes, room = held.length > left ? left - 1 : left;
     return { rows: held.slice(0, room), more: held.slice(room) };
   }) };

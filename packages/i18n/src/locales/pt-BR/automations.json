@@ -105,7 +105,8 @@
     "week": "Semana",
     "month": "Mês",
     "emptyPeriod": "Nenhuma execução nem nada agendado neste período",
-    "oftenShort": "Várias",
+    "emptyFiltered": "Nada corresponde aos filtros",
+    "oftenShort": "Muitas vezes",
     "more_one": "mais {{count}}",
     "more_many": "mais {{count}}",
     "more_other": "mais {{count}}"
@@ -782,7 +783,7 @@
     "count_other": "{{count}} automações",
     "count_many": "{{count}} automações",
     "scope": "Projeto",
-    "causedBy": "Ação de"
+    "causedBy": "Realizado por"
   },
   "search": {
     "inputLabel": "Buscar automações por nome, ID ou condição",
@@ -870,7 +871,7 @@
     "end": "Fim",
     "held": "Adiada",
     "comment": "Registro",
-    "signal": "Externa",
+    "signal": "Chamada externa",
     "empty": "Nenhuma automação ativa começa com as mudanças de uma tarefa nem com uma chamada externa"
   }
 }

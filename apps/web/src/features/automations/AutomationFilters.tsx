@@ -14,7 +14,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
 import { filterChoice, matchesAutomation, type AutomationFacts } from "./filters";
 import { clearAutomationFilters, showAutomationsTab } from "./open";
-import { actions, actors, actorsFor, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
+import { actions, actors, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
 import { ResultFilters } from "./RunResults";
 import { ScopeFilter } from "./ScopeFilter";
 import { taskStateText } from "./words";
@@ -118,11 +118,13 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
     items={[["", all], ...hooks.map(value => [value, `${value.toUpperCase()} ${countFor("hook", value)}`] as const)]}
     disabled={hooks.filter(value => value !== place.hook && !countFor("hook", value))}
     onChange={value => choose("hook", value || undefined)} />;
-  if (!place.trigger && (place.tab === "lifecycle" || place.by)) refinement = <FilterMenu name="by" label={t("filter.causedBy")} current={place.by ?? ""} active={!!place.by}
+  // Requests and runs offer who is behind them below; anyone chosen over another trigger stays there to be seen and let go.
+  const own = place.trigger === "request" ? actors.any : place.trigger === "run" ? actors.run : null;
+  const by = (own ? !!place.by && !own.some(value => value === place.by) : !!place.by || (place.tab === "lifecycle" && !place.trigger)) && <FilterMenu name="by" label={t("filter.causedBy")} current={place.by ?? ""} active={!!place.by}
     choices={[{ value: "", name: all, count: countFor("by", undefined) }, ...actors.any.map(value => ({ value, name: t(`filter.actor.${value}`), count: countFor("by", value) }))]}
     onChange={value => choose("by", value || undefined)} />;
-  if (place.trigger === "request" || place.trigger === "run") {
-    const choices = actorsFor(place.trigger).map(value => ({ value, count: countFor("by", value) }));
+  if (own) {
+    const choices = own.map(value => ({ value, count: countFor("by", value) }));
     refinement = <Seg label={t(place.trigger === "request" ? "filter.by" : "filter.whose")} value={place.by ?? ""}
       items={[["", `${all} ${countFor("by", undefined)}`],
         ...choices.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
@@ -155,7 +157,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
     </div>
     {/* The calendar holds the project among its own controls, which stand beside a task as well. */}
     <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden pointer-coarse:[--touch-shift:--spacing(-1)]">
-      {scope}{trigger}{refinement}{condition}{action}{result}{narrow && summary}
+      {scope}{trigger}{refinement}{by}{condition}{action}{result}{narrow && summary}
     </div>
     {narrow && search}
   </div>;

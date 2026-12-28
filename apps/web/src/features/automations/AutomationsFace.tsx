@@ -105,13 +105,10 @@ function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, com
 }
 
 function Calendar({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
-  const { t } = useTranslation("automations");
-  const { automations, facts, shown, query, failed, retry } = layout;
-  const open = useViewStore(state => state.automation?.id);
+  const { facts, query } = layout, open = useViewStore(state => state.automation);
   if (empty) return <div className={FACE_TOP}><AiLimitNotice /><AutomationsEmpty /></div>;
   const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />;
-  if (failed && !automations) return <div className={FACE_TOP}>{views}<AiLimitNotice /><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>;
-  return <AutomationCalendar place={place} onMove={moveCalendar} all={facts} shown={shown} open={open} onOpen={openAutomation}
+  return <AutomationCalendar place={place} onMove={moveCalendar} onClear={clearAutomationFilters} listed={layout} open={open} onOpen={openAutomation}
     views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
 }
 
@@ -119,7 +116,8 @@ function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsP
   const { t } = useTranslation("automations");
   const { automations, query, failed, retry } = layout;
   const open = useViewStore(state => state.automation?.id);
-  const facts = useMemo(() => layout.facts.filter(hasStage), [layout.facts]), shown = useMemo(() => layout.shown.filter(hasStage), [layout.shown]);
+  const facts = useMemo(() => layout.facts.filter(each => hasStage(each, { tab: "lifecycle" })), [layout.facts]);
+  const shown = useMemo(() => layout.shown.filter(each => hasStage(each, place)), [layout.shown, place]);
   const filtering = isFiltering(place, query);
   return <div className={FACE_TOP}>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
@@ -129,7 +127,7 @@ function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsP
       : empty ? <AutomationsEmpty />
       : !shown.length ? <Message tone="empty" size="region" title={t(filtering ? "list.noMatches" : "lifecycle.empty")}
         secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
-      : <AutomationLifecycle place={place} shown={shown} open={open} onOpen={openAutomation} />}
+      : <AutomationLifecycle place={place} shown={shown} open={open} onOpen={id => openAutomation(id, { pane: "about" })} />}
   </div>;
 }
 

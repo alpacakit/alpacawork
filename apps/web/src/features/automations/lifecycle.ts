@@ -35,8 +35,9 @@ function staged(trigger: Trigger): [Stage, Trigger][] {
   return [...at].map(([stage, action]) => [stage, { ...trigger, where: { ...trigger.where, action } }]);
 }
 
-/** Whether it stands at a stage: it is on, and something other than a time starts it. */
-export const hasStage = ({ automation, on }: AutomationFacts) => automation.enabled && on.some(({ event }) => event !== "schedule");
+/** Whether it stands at a stage: it is on, and something other than a time starts it, of what `place` asks for. */
+export const hasStage = ({ automation, on }: AutomationFacts, place: AutomationsPlace) =>
+  automation.enabled && on.some(trigger => trigger.event !== "schedule" && matchesTrigger(trigger, place));
 
 /** The automations at each stage; one that several things start stands at each of them. `place` leaves out what its filters do. */
 export function stageRows(facts: readonly AutomationFacts[], place: AutomationsPlace): ReadonlyMap<Stage, StageRow[]> {

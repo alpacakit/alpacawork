@@ -105,7 +105,8 @@
     "week": "Semana",
     "month": "Mes",
     "emptyPeriod": "No hay ejecuciones ni nada previsto en este periodo",
-    "oftenShort": "Varias",
+    "emptyFiltered": "Nada coincide con los filtros",
+    "oftenShort": "Muchas veces",
     "more_one": "{{count}} más",
     "more_many": "{{count}} más",
     "more_other": "{{count}} más"
@@ -782,7 +783,7 @@
     "count_other": "{{count}} automatizaciones",
     "count_many": "{{count}} automatizaciones",
     "scope": "Proyecto",
-    "causedBy": "Acción de"
+    "causedBy": "Realizado por"
   },
   "search": {
     "inputLabel": "Buscar automatizaciones por nombre, ID o condición",
@@ -860,7 +861,7 @@
   },
   "lifecycle": {
     "title": "Ciclo de vida",
-    "beside": "Otros desencadenantes",
+    "beside": "Otros disparadores",
     "created": "Creación",
     "request": "Solicitud",
     "work": "Trabajo",
@@ -870,7 +871,7 @@
     "end": "Fin",
     "held": "En pausa",
     "comment": "Registro",
-    "signal": "Externa",
+    "signal": "Llamada externa",
     "empty": "Ninguna automatización activa se inicia con los cambios de una tarea ni con una llamada externa"
   }
 }

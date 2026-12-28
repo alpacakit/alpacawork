@@ -103,7 +103,8 @@
     "week": "週",
     "month": "月",
     "emptyPeriod": "この期間の予定と実行はありません",
-    "oftenShort": "何度も",
+    "emptyFiltered": "条件に合う予定と実行はありません",
+    "oftenShort": "高頻度",
     "more_other": "ほか {{count}}件"
   },
   "code": {
@@ -720,7 +721,7 @@
     },
     "count_other": "{{count}}件",
     "scope": "プロジェクト",
-    "causedBy": "だれの操作"
+    "causedBy": "操作元"
   },
   "search": {
     "inputLabel": "自動化を名前・ID・条件で検索",
@@ -794,7 +795,7 @@
   },
   "lifecycle": {
     "title": "ライフサイクル",
-    "beside": "そのほかのきっかけ",
+    "beside": "そのほかのトリガー",
     "created": "作成",
     "request": "依頼",
     "work": "作業",
@@ -804,7 +805,7 @@
     "end": "終了",
     "held": "保留",
     "comment": "記録",
-    "signal": "外部",
+    "signal": "外部呼び出し",
     "empty": "タスクの節目や外部からの呼び出しで動く、有効な自動化はありません"
   }
 }

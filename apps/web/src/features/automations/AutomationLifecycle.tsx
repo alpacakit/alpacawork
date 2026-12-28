@@ -21,7 +21,7 @@ export function AutomationLifecycle({ place, shown, open, onOpen }: {
   };
   const mixed = !place.scope && scopeChoices(shown).length > 1, beside = asides.filter(stage => rows.has(stage));
   const stage = (at: Stage, step: boolean) => <StageLine key={at} stage={at} name={names[at]} step={step} rows={rows.get(at) ?? []} mixed={mixed} open={open} onOpen={onOpen} />;
-  return <div data-automation-lifecycle className="grid grid-cols-[max-content_0.5625rem_minmax(0,1fr)] gap-x-3 pt-2">
+  return <div data-automation-lifecycle className="grid grid-cols-[fit-content(3.75rem)_0.5625rem_minmax(0,1fr)] gap-x-3 pt-2">
     {stages.map(at => stage(at, true))}
     {beside.length > 0 && <>
       <h3 className="col-span-full m-0 mt-4 border-t border-line pt-3 pb-1 text-xs font-semibold">{t("lifecycle.beside")}</h3>
@@ -35,7 +35,7 @@ function StageLine({ stage, name, step, rows, mixed, open, onOpen }: {
 }) {
   const { t } = useTranslation("automations"), none = !rows.length;
   return <section data-automation-stage={stage} aria-label={name} className="group col-span-full grid grid-cols-subgrid">
-    <h3 className={cn("m-0 mt-1 pt-1.5 text-end text-sm", none ? "font-normal text-soft" : "font-medium")}>{name}</h3>
+    <h3 className={cn("m-0 mt-1 pt-1.5 text-end text-sm [word-break:auto-phrase]", none ? "font-normal text-soft" : "font-medium")}>{name}</h3>
     <span aria-hidden="true" className="relative">
       {step && <>
         <span className={cn("absolute inset-y-0 start-1 w-px bg-line", stage === stages[0] && "top-5", stage === stages.at(-1) && "bottom-auto h-5")} />
@@ -45,7 +45,7 @@ function StageLine({ stage, name, step, rows, mixed, open, onOpen }: {
     <div className="grid min-h-10 content-start gap-1 py-1">
       {rows.map(({ facts: { automation }, on }) => {
         const { when, timezone } = automation.live ?? automation.latest, own = { ...when, on };
-        return <PlanRow key={automation.id} data-automation={automation.id} ground="ran" open={open === automation.id} name={automation.name}
+        return <PlanRow key={automation.id} data-automation={automation.id} ground="ran" open={open === automation.id} name={automation.name} wraps
           onOpen={() => onOpen(automation.id)} end={mixed && <AutomationScopeTile project={automation.project} />}
           second={<span className="min-w-0 wrap-anywhere">{[whenText(t, own, timezone), ...whenNotes(t, own)].join(t("join"))}</span>} />;
       })}
