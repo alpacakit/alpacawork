@@ -97,8 +97,19 @@ test('a shelved next page refused because the list changed is read again from it
     await page.goto(runtime.origin + '/?agent=1&project=' + project.id);
     await page.locator('[data-project-trigger]').click();
     await page.locator('[data-project-settings]').click();
-    await expect(page.locator('[data-project-archive] button')).toBeEnabled();
-    await page.locator('[data-project-archive] button').click();
+    const archive = page.locator('[data-project-archive] button');
+    await expect(archive).toBeEnabled();
+    // The extra guidance while editing must not move the action relative to its label.
+    const offset = () => archive.evaluate(button =>
+      button.getBoundingClientRect().top - document.getElementById('project-archive-label')!.getBoundingClientRect().top);
+    const original = await offset();
+    const alias = page.locator('#project-alias');
+    await alias.fill('Draft');
+    await expect(archive).toBeDisabled();
+    expect(await offset()).toBe(original);
+    await alias.fill('');
+    await expect(archive).toBeEnabled();
+    await archive.click();
     const requests: { body: string | null; operationId?: string }[] = [];
     const receipts: { status: number; body: any }[] = [];
     await page.route('**/api/commands/task/archive', async route => {

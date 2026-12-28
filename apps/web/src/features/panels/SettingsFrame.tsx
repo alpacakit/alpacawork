@@ -146,10 +146,12 @@ const ACTS = ["pointerdown", "keydown", "wheel", "focusin"] as const;
 function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog | null) {
   const { read } = useContext(Surface);
   const page = settingsAddress(opening);
+  const body = useRef<HTMLDivElement>(null);
   const toPart = !!opening && "focus" in opening && !!opening.focus;
   useLayoutEffect(() => {
     const area = box.current;
-    if (!area || !page) return;
+    const content = body.current;
+    if (!area || !page || !content) return;
     const top = read.get(page) ?? 0;
     const sizes = new ResizeObserver(() => { area.scrollTop = top; });
     let held = !toPart;
@@ -157,21 +159,32 @@ function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog |
       area.scrollTop = top;
       for (const child of area.children) sizes.observe(child);
     }
-    const note = () => { if (!held) read.set(page, area.scrollTop); };
+    const note = () => {
+      if (held) return;
+      const position = area.scrollTop;
+      read.set(page, position);
+      // Saving may shorten the content or the footer. Keep the page long enough
+      // to show this viewport, releasing the extra room as the reader scrolls up.
+      content.style.minHeight = position > 0 ? `calc(100% + ${position}px)` : "";
+    };
     const release = (event: Event) => {
       // Focus on the box itself is no act in the page.
       if (event.type === "focusin" && event.target === area) return;
+      if (!held) return;
       held = false;
       sizes.disconnect();
+      note();
     };
     area.addEventListener("scroll", note, { passive: true });
     for (const act of ACTS) area.addEventListener(act, release, { capture: true, passive: true });
     return () => {
       sizes.disconnect();
+      content.style.minHeight = "";
       area.removeEventListener("scroll", note);
       for (const act of ACTS) area.removeEventListener(act, release, true);
     };
   }, [box, page, read, toPart]);
+  return body;
 }
 
 /**
@@ -189,10 +202,10 @@ export function SettingsBody({ children, heading, description, examples, page, .
   const guidance = useSettingsGuidance(opening);
   const hasExamples = Boolean(examples && guidance?.examples.length);
   const box = useRef<HTMLDivElement>(null);
-  usePageScroll(box, opening);
+  const body = usePageScroll(box, opening);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-hang:--spacing(2)] [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
-    <div className={cn(COLUMN.body, "py-6 narrow:py-5")}>
+    <div ref={body} className={cn(COLUMN.body, "py-6 narrow:py-5")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
       {hasExamples && <SettingsPromptChips guidance={guidance} className={heading || description ? "mt-3" : "mt-0"} />}

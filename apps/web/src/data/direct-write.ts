@@ -54,14 +54,14 @@ export function admitDirectIntent<K extends keyof Results>(client: QueryClient, 
 }
 
 /** Resume this page's unresolved attempts once; report whether any deferred checks were consumed. */
-export function resumeDirectIntents(client: QueryClient, root: string) {
+export function resumeDirectIntents(client: QueryClient, root: string, failed?: (key: string, error: unknown) => void) {
   let resumed = false;
   for (const [key, entry] of Object.entries(useWriteIntentStore.getState().entries)) {
     if (intentKeyParts(key).root !== root || !entry.recovery || !reloadedWaiting.has(key) && !reloadedWrites.has(key)) continue;
     reloadedWrites.delete(key); reloadedWaiting.delete(key);
     resumed = true;
     const recovery = entry.recovery;
-    void checkWriteIntent<Record<string, unknown>, unknown>(key, (input, opId, basis, keepalive) => deliver(client, recovery, input, opId, basis!, keepalive), true)?.catch(() => {});
+    void checkWriteIntent<Record<string, unknown>, unknown>(key, (input, opId, basis, keepalive) => deliver(client, recovery, input, opId, basis!, keepalive), true)?.catch(error => failed?.(key, error));
   }
   return resumed;
 }

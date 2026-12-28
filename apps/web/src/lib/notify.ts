@@ -22,10 +22,8 @@ import { ApiError } from "@/data/client";
  * time it takes to read (see lifeOf), and shows the time it has left as a line at its foot that stops while it is
  * pointed at, focused or its window hidden.
  *
- * One toast is its owner's to keep (`kept`): a way back open only until a time the owner holds (an undo offer).
- * Nothing here takes it away (its owner republishes and dismisses it), nothing crowds it out, holds it back under a
- * dialog or keeps it out of a hold, and its line (`line`) runs out at its owner's time, which nothing here stops: the
- * same line as a clock's, run by another time.
+ * A kept toast remains visible over dialogs and during holds. Its owner manages the ongoing event, such as
+ * a time-limited undo offer or a personal setting awaiting confirmation. An optional line runs on the owner's clock.
  */
 export type ToastKind = "success" | "error" | "info" | "pending";
 type ToastAction = { label: string; run: () => void };
@@ -42,7 +40,7 @@ export type ToastOptions = {
    * part that can move between windows (`coordinator`): the window it is drawn in now.
    */
   from?: Document | Window | Element | string | null;
-  /** Its owner keeps it and takes it away (with `ongoing`), see above. */
+  /** Keep an ongoing event visible across dialogs and holds until dismissed or settled. */
   kept?: boolean;
   /** The time its owner's way back has left, drawn as its line: from `at` to `until` (epoch ms). */
   line?: ToastLine;
@@ -123,7 +121,7 @@ export function surfaceOf(from: ToastOptions["from"]): Document {
  * was shown when the hold began is shown still (what it says may be replaced in place), nothing is taken away, and
  * nothing else comes in until it is let go, whatever it is and wherever it stood (a toast coming in would move the one
  * under the pointer, and a press meant for it would land on another). What its owner keeps is shown however it stands:
- * its way back is open only until its owner's time (while held, it comes in under the rest, so nothing there moves).
+ * while held, it comes in under the rest, so nothing there moves.
  * The clocks run only for what is shown, and what would go by itself and is not shown goes once the window is not
  * held (see tick).
  */

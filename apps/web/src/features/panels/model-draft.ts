@@ -73,20 +73,23 @@ export type OrderDraft = Common & {
 export type RowDraft = Common & { key: ModelRowKey; definition: ModelRuleRow; localParent?: string };
 export type Draft = OrderDraft | RowDraft;
 
-export function draftOf(key: ModelOrderKey, base?: ModelRuleView, version: Pick<ModelRuleVersion, 'content' | 'state' | 'expiresAt' | 'trial'> | null | undefined = base?.active): OrderDraft {
+/** `shown`: this order as it stands on screen, whose rows the ones read now take over. */
+export function draftOf(key: ModelOrderKey, base?: ModelRuleView, version: Pick<ModelRuleVersion, 'content' | 'state' | 'expiresAt' | 'trial'> | null | undefined = base?.active, shown?: OrderDraft): OrderDraft {
   const order = modelRuleOrderSchema.parse(version?.content ?? { prefix: [] });
   return {
-    key, base, order, rows: readStack(order.prefix), fixed: order.prefix.includes('stop'),
+    key, base, order, rows: readStack(order.prefix, shown?.rows), fixed: order.prefix.includes('stop'),
     state: version?.state ?? 'normal', until: version?.expiresAt ?? '',
-    reviewer: readStack(version?.trial ? [version.trial.reviewer] : []),
+    reviewer: readStack(version?.trial ? [version.trial.reviewer] : [], shown?.reviewer),
   };
 }
 
-export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scopes: Scope[], agents: AgentDraft[]) {
+/** `previous`: the table on screen until now. */
+export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scopes: Scope[], agents: AgentDraft[],
+  previous?: { read: (key: ModelOrderKey) => OrderDraft }) {
   const table = new Map<string, Draft>();
   for (const row of rows) {
     const { key } = row;
-    if (key.kind === 'order') table.set(modelRuleId(key), draftOf(key, row));
+    if (key.kind === 'order') table.set(modelRuleId(key), draftOf(key, row, row.active, previous?.read(key)));
     else if (row.active) table.set(modelRuleId(key), { key, base: row, definition: modelRuleRowSchema.parse(row.active.content) });
   }
   for (const [key, draft] of drafts) table.set(key, draft);
@@ -215,8 +218,8 @@ export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: Mod
   return null;
 }
 
-export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined, version: ModelRuleVersion): OrderDraft {
-  return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }), restore: version.version, dropsExpiry: version.state !== 'normal', state: 'normal', until: '', reviewer: [] };
+export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined, version: ModelRuleVersion, shown?: OrderDraft): OrderDraft {
+  return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }, shown), restore: version.version, dropsExpiry: version.state !== 'normal', state: 'normal', until: '', reviewer: [] };
 }
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

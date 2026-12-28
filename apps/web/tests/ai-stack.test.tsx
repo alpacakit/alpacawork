@@ -65,3 +65,14 @@ test('a dragged row lands past each row whose middle it has crossed, whatever th
   // Taller than those after it, it still reaches the end.
   expect(landing([{ top: 0, height: 300 }, { top: 300, height: 100 }, { top: 400, height: 40 }], 0, 140)).toBe(2);
 });
+
+test('a reread keeps each row on its line, among repeated and moved rows too', () => {
+  const opus = { agent: 'claude', values: { model: 'opus' } }, sonnet = { agent: 'claude', values: { model: 'sonnet' } };
+  const ids = (rows: StackRowDraft[]) => rows.map(row => row.id);
+  const shown = readStack([opus, sonnet]);
+  const [first, second] = ids(shown);
+  expect(ids(readStack([sonnet, opus], shown))).toEqual([second, first]);
+  // The first row edited into a copy of the second, then discarded: neither trades places with the other.
+  const edited = [{ ...shown[0]!, values: sonnet.values }, shown[1]!];
+  expect(ids(readStack([opus, sonnet], edited))).toEqual([first, second]);
+});

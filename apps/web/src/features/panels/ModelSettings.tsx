@@ -30,7 +30,7 @@ import {
   type RootSettingsEdit,
   type RootSettingsResult,
 } from '@/data/queries';
-import { intentKey, useWriteIntent } from '@/data/write-intent';
+import { intentKey, useCheckShownHere, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
 import { useOpeningState } from '@/components/ui/opened-place';
 import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
@@ -54,6 +54,7 @@ import { moveMenuFocus } from '@/components/ui/menu-move';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
+import { notify } from '@/lib/notify';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { agentModelName, modelLabel, type ModelLabel } from '@/domain/agent-label';
 import { formatCalendarDate } from '@/domain/time';
@@ -186,12 +187,13 @@ function ModelChildren({ children, id, hidden, headed }: { children: ReactNode; 
 }
 
 /** What a row runs on. A row with an order of its own reads in ink; one that follows another stays quiet and says whom. */
-function ModelOrderButton({ label, open, onClick, preview, inherited, notes, ruleKey }: {
+function ModelOrderButton({ label, open, onClick, preview, inherited, status, notes, ruleKey }: {
   label: string;
   open: boolean;
   onClick: () => void;
   preview?: { agent: string; model: ModelLabel };
   inherited?: string;
+  status?: string;
   notes: { text: string; warning?: boolean }[];
   ruleKey: string;
 }) {
@@ -202,11 +204,12 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes, rul
     <button type="button" data-model-order={ruleKey}
       className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
-      <span id={description} className="grid min-w-0">
+      <span id={description} className="flex min-w-0 flex-wrap items-center gap-x-2">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
         </span>
-        {!!lines.length && <span className="text-sm text-muted wrap-anywhere [text-spacing-trim:trim-start] [word-break:auto-phrase]">
+        {status && <span className="text-sm text-muted">{status}</span>}
+        {!!lines.length && <span className="basis-full text-sm text-muted wrap-anywhere [text-spacing-trim:trim-start] [word-break:auto-phrase]">
           {lines.map(({ text, warning }, index) => (
             <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
           ))}
@@ -300,7 +303,9 @@ export function ModelSettings({ project, actions, focus, request }: {
   const scopes: Scope[] = [];
   for (let current = scope; current; current = projects.find((item) => item.id === current)?.parentId ?? null) scopes.push(current);
   scopes.push(null);
-  const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents), [ruleViews, drafts, scope, projects, agents]);
+  const onScreen = useRef<ReturnType<typeof modelTable>>(undefined);
+  const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents, onScreen.current), [ruleViews, drafts, scope, projects, agents]);
+  useEffect(() => { onScreen.current = table; }, [table]);
   const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
   const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
   const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;
@@ -319,6 +324,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   }));
   const pending = intent.status === 'pending';
   const uncertain = intent.status === 'unconfirmed';
+  useCheckShownHere(intent.key, uncertain && !!actions && !!editor && !!profiles?.ok);
   const dirty = drafts.size > 0;
   // A row being named is a change too, unless the row it goes under is to be deleted. Save goes to its field, as to any
   // field to put right, since only Add makes it one that is written.
@@ -505,6 +511,7 @@ export function ModelSettings({ project, actions, focus, request }: {
       }
       await operation;
       discard();
+      notify.success(t('models.saved'));
     } catch (error) {
       if (error instanceof ApiError && modelRowAllocationConflictSchema.safeParse(error.detail).success) {
         fail({ kind: 'allocation' });
@@ -643,13 +650,12 @@ export function ModelSettings({ project, actions, focus, request }: {
     const fallback = current && activeStackRows(current.rows, agents).filter(each => !excludes(current.order.exclude, each, agents)).slice(1)
       .map(candidate => launched(agents, candidate)?.model || candidate.values.model || candidate.agent).join(' → ');
     const notes = [
-      ...(status ? [{ text: status }] : []),
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
       ...(fallback && !inherited ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
       ...(current?.fixed && !inherited ? [{ text: t('models.fixed') }] : []),
       ...(deadline ? [{ text: deadline }] : []),
     ];
-    return <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
+    return <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} inherited={inherited} status={status} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => (

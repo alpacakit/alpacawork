@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { desktopShell } from "@/lib/desktop-shell";
 import type { DesktopAppearance } from "@alpacawork/contract/desktop-workspace";
 import { usePersonalSettings } from "@/data/personal-settings";
+import { FieldError } from "@/components/ui/field";
+import { usePersonalSaveCheck } from "@/features/panels/PersonalSaveCheck";
 import { useFirstRun, useFirstRunChange } from "@/data/first-run";
 import { useFrameSelector } from "@/data/workspace-store";
 import { useInputMode } from "@/state/input-mode";
@@ -96,6 +98,7 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
   const { t } = useTranslation("setup");
   const settings = usePersonalSettings();
   const ready = settings.status === "ready" && settings.fresh;
+  const check = usePersonalSaveCheck(["language", "theme"]);
   const started = useRef(false);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
 
@@ -121,6 +124,7 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
   </Frame>;
   if (failure) return <Frame>
     <ReadFailure what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
+    {check && <FieldError className="mt-3">{check}</FieldError>}
   </Frame>;
   return <Frame><Loading /></Frame>;
 }

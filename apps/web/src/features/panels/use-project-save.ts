@@ -28,7 +28,11 @@ type Base = { hash: string; policyRevision: number; revision: number; draft: Pro
  * (title, colour, summary), then its policy, then the settings it decides in place of the workspace's (`scoped`:
  * read and written only where they are shown). Each says its own failure, so one may be saved while another is not.
  */
-export function useProjectSave(project: Project, options?: { scoped?: boolean }) {
+export function useProjectSave(project: Project, options?: {
+  scoped?: boolean;
+  /** Everything typed is saved: by this save, or as a check of a lost one found. */
+  onSaved?: () => void;
+}) {
   const includeScoped = options?.scoped ?? false;
   const { t } = useTranslation("panels");
   const client = useQueryClient();
@@ -51,11 +55,17 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
   const placeIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-location", project.id), body => ({ path: 'task/update', response: 'task', body }));
   // In the order they are written: the location first.
   const writes = settingsWrites([placeIntent, taskIntent], send);
+  /** The draft as a save sends it. */
+  const sentDraft = (typed: ProjectDraft): ProjectDraft => ({ ...typed, title: typed.title.trim(), alias: typed.alias.trim(), cwd: typed.cwd.trim() });
+  /** Whether any part of `sent` is still to be written over `was`. */
+  const unsaved = (was: ProjectDraft, sent: ProjectDraft) => sent.cwd !== was.cwd || schemaChanged(was, sent)
+    || Object.keys(projectChange(was, sent)).length > 0 || policyChanged(was.policy, sent.policy)
+    || includeScoped && Object.keys(scopedChanges(was.scoped, sent.scoped)).length > 0;
   const form = useServerForm<ProjectDraft>({ schema: projectDraftSchema,
     submit: async (valid) => {
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
-      const was = base.draft, sent = { ...valid, title: valid.title.trim(), alias: valid.alias.trim(), cwd: valid.cwd.trim() };
+      const was = base.draft, sent = sentDraft(valid);
       if (unreadableLimits(sent.scoped).length) return false;
       const scoped = includeScoped ? scopedChanges(was.scoped, sent.scoped) : {};
       const change = projectChange(was, sent);
@@ -127,6 +137,7 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
       setBase(saved);
       form.reset(saved.draft);
       setReason("");
+      options?.onSaved?.();
     },
   });
   const capture = useAnswerGuard(form);
@@ -170,7 +181,11 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
     }) : undefined;
     if (checked === "retained" || !answer.sameOpening()) return;
     writes.clear(form);
-    if (checked === "complete") { keep(next, typed); return; }
+    if (checked === "complete") {
+      keep(next, typed);
+      if (!unsaved(next.draft, sentDraft(typed))) options?.onSaved?.();
+      return;
+    }
     // The draft starts again from all reads: the Task, the fields its Tasks use, its policy, and (when shown) the settings it decides.
     await Promise.all([query.refetch(), tasksSchema.refetch(), policiesQuery.refetch(), ...(includeScoped ? [scopedQuery.refetch()] : [])]);
     if (!answer.sameOpening()) return;
@@ -178,5 +193,5 @@ export function useProjectSave(project: Project, options?: { scoped?: boolean })
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason, policyProblem, setPolicyProblem };
+  return { checkKey: writes.checkKey, form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason, policyProblem, setPolicyProblem };
 }

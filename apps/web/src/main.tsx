@@ -13,6 +13,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { queryClient } from "@/data/query-client";
 import { Workspace } from "@/data/Workspace";
 import { Workbench } from "@/features/shell/Workbench";
+import { useFrameSelector } from "@/data/workspace-store";
+import { useDirectWriteRecovery } from "@/features/reader/recovery";
 import { CrashBoundary } from "@/features/shell/CrashBoundary";
 import { useEntrance } from "@/features/setup/entrance";
 import { registerServiceWorker } from "@/data/push";
@@ -62,5 +64,11 @@ createRoot(document.getElementById("root")!).render(
 /** The setup until it is finished, then the page, in the same document. */
 function Entrance({ Setup }: { Setup: ComponentType | null }) {
   const setup = useEntrance(state => state.setup);
-  return setup && Setup ? <Setup /> : <Workbench />;
+  const ready = useFrameSelector(data => data !== null);
+  return <>{ready && <WriteRecovery />}{setup && Setup ? <Setup /> : <Workbench />}</>;
+}
+
+function WriteRecovery() {
+  useDirectWriteRecovery();
+  return null;
 }

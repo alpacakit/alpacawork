@@ -32,6 +32,9 @@ export const unconfirmed = () => i18n.t("forms:writeFailure.unconfirmed");
 /** The error toasts on screen now (notify.error and notify.failure both end here). */
 export const errorToasts = () => useToasts.getState().toasts.filter(toast => toast.kind === "error");
 
+/** What the success toasts on screen say. */
+export const successToasts = () => useToasts.getState().toasts.filter(toast => toast.kind === "success").map(toast => toast.text);
+
 /** Every toast goes, through notify (so its clock goes too): one test's toasts are not the next one's. */
 export const clearToasts = () => { for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); };
 

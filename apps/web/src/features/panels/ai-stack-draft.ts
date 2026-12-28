@@ -22,14 +22,27 @@ type Values = Record<string, string | null>;
 const sameValues = (a: Values | null, b: Values) => !!a && Object.keys(a).length === Object.keys(b).length
   && Object.entries(a).every(([key, value]) => Object.hasOwn(b, key) && b[key] === value);
 
-/** A reread keeps the identity of each unchanged configured row, including repeated rows in their order. */
+/**
+ * Saved rows carry no identity, so a reread takes each from the rows shown before: first an unchanged row still in its
+ * place, then an unchanged one that moved (repeated rows in their order), then whatever row stood in its place.
+ */
 export function readStack(rows: Readonly<AiStackPrefix> | undefined, previous: readonly StackRowDraft[] = []): StackRowDraft[] {
-  const unmatched = savedStackRows(previous);
-  return (rows ?? []).filter(row => row !== 'stop').map(row => {
-    const index = unmatched.findIndex(was => was.agent === row.agent && sameValues(was.values, row.values ?? {}));
-    const id = index < 0 ? nextId() : unmatched.splice(index, 1)[0]!.id;
-    return { id, agent: row.agent, values: { ...row.values } };
+  const before = savedStackRows(previous);
+  const read = (rows ?? []).filter(row => row !== 'stop');
+  const taken = new Set<StackRowDraft>(), found: (StackRowDraft | undefined)[] = [];
+  const match = (candidate: (index: number) => StackRowDraft | undefined) => read.forEach((_, index) => {
+    if (found[index]) return;
+    const was = candidate(index);
+    if (!was || taken.has(was)) return;
+    found[index] = was;
+    taken.add(was);
   });
+  const unchanged = (was: StackRowDraft | undefined, index: number) =>
+    !!was && was.agent === read[index]!.agent && sameValues(was.values, read[index]!.values ?? {});
+  match(index => unchanged(before[index], index) ? before[index] : undefined);
+  match(index => before.find(was => !taken.has(was) && unchanged(was, index)));
+  match(index => before[index]);
+  return read.map((row, index) => ({ id: found[index]?.id ?? nextId(), agent: row.agent, values: { ...row.values } }));
 }
 
 /**

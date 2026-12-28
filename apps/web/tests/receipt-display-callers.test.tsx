@@ -1,4 +1,6 @@
 import { Workbench } from "../src/features/shell/Workbench";
+import { useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { useFrameSelector } from '../src/data/workspace-store';
 import * as directWrites from '../src/data/direct-write';
 import { snapshotJson,SERVED } from './conversation-fixture';
 /**
@@ -150,10 +152,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); stopRequired?.(); vi.restoreAllMocks(); });
 afterAll(() => { vi.doUnmock('@microsoft/fetch-event-source'); vi.resetModules(); });
 
+/** The app mounts the write recovery beside its page once the workspace is read (main.tsx). */
+function Recovery() { return useFrameSelector(data => data !== null) ? <RecoveryHook /> : null; }
+function RecoveryHook() { useDirectWriteRecovery(); return null; }
+
 async function mount(task: string) {
   serve();
   history.replaceState(null, '', `/?task=${task}`);
-  render(<QueryClientProvider client={queryClient}><Workspace><Workbench /></Workspace></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><Workspace><Recovery /><Workbench /></Workspace></QueryClientProvider>);
   await waitFor(() => expect(fetchEventSource).toHaveBeenCalled());
   await sendIndex(current, 1);
   await screen.findAllByText('Known B');
@@ -251,15 +257,15 @@ test('M6: a complete live GET started before the unique protection loss cannot b
 test('connection idempotence retains live generation/root write recovery and notice freshness through actual Workspace', async () => {
   const resume = vi.spyOn(directWrites, 'resumeDirectIntents');
   await mount('T2');
-  await waitFor(() => expect(resume).toHaveBeenCalledWith(queryClient, root));
+  await waitFor(() => expect(resume).toHaveBeenCalledWith(queryClient, root, expect.any(Function)));
   resume.mockClear();
   await sendIndex(current, 2, 'generation-replaced-live');
-  await waitFor(() => expect(resume).toHaveBeenCalledWith(queryClient, root));
+  await waitFor(() => expect(resume).toHaveBeenCalledWith(queryClient, root, expect.any(Function)));
   expect(canSendWrites()).toBe(true);
   resume.mockClear();
   const other = { ...served(), root: '/other-live-root' };
   await sendIndex(other, 1, 'other-root-generation');
-  await waitFor(() => expect(resume).toHaveBeenCalledWith(queryClient, other.root));
+  await waitFor(() => expect(resume).toHaveBeenCalledWith(queryClient, other.root, expect.any(Function)));
   await waitFor(() => expect(useReadStore.getState()).toMatchObject({ root: other.root, fresh: true, status: 'ready' }));
   expect(canSendWrites()).toBe(true);
   expect(canSendWrites({ kind: 'workspace', root, generation: 'generation-replaced-live' })).toBe(false);
