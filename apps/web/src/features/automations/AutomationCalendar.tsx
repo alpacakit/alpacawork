@@ -17,7 +17,7 @@ import { AutomationScopeTile, isCompact } from "./AutomationMark";
 import { dayOf, daysOf, inMonth, isFailing, isOpened, laidOut, monthWeek, only, slotsOf, startOf, stepped, unresolved, viewOf, type Bar, type Calendar, type Count, type DayRow, type Entry, type MonthWeek, type OftenRow, type Opened, type Stands } from "./calendar";
 import { useAutomationCalendar } from "./data";
 import type { AutomationFacts } from "./filters";
-import type { CalendarMove } from "./open";
+import { answerCalendar, askCalendar, useCalendarAsked, type CalendarMove } from "./open";
 import { automationResults, type AutomationsPlace, type AutomationView, type CalendarPeriod } from "./place";
 import { planBox, PlanRow, type PlanGround } from "./PlanRow";
 import { dayTime, localDay } from "./results";
@@ -48,7 +48,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
 }) {
   const { t, i18n } = useTranslation("automations");
   // Below that the month has no room for names: it shows marks, and the day chosen under it.
-  const root = useRef<HTMLDivElement>(null), compact = useWidthBucket(root, isCompact, { initialWidth: 960, ignoreZero: true });
+  const root = useRef<HTMLDivElement>(null), width = useWidthBucket(root, width => width > 0 ? isCompact(width) : null, { ignoreZero: true }), compact = width ?? false;
   const today = localDay(useToday()), day = place.day ?? today, period: CalendarPeriod = place.period ?? "day", month = place.month ?? day.slice(0, 7);
   const wanted = useMemo<Frame>(() => ({ period, day, month, today, days: daysOf(period, period === "month" ? month : day, today, i18n.language) }), [period, day, month, today, i18n.language]);
   const { days } = wanted, read = useAutomationCalendar(startOf(days[0]!), startOf(stepped("day", days.at(-1)!, 1)));
@@ -67,19 +67,29 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
   }, [read.data, all, facts]);
   const failing = useMemo(() => new Set([...data?.entries.filter(unresolved).map(dayOf) ?? [], ...data?.busyDays.filter(row => row.unresolved).map(row => row.day) ?? []]), [data]);
   const go = (to: string, as = period, of?: string) => onMove({ day: to === today ? undefined : to, period: as === "day" ? undefined : as, month: of });
-  // Another stretch opens at its top, and so does this one when today is asked for: or further down, where now is, or else what is open.
-  const stand = data && frame === wanted ? `${period}:${period === "day" ? day : days[0]}` : null, [asked, setAsked] = useState(0), stood = useRef(false);
+  // Another stretch opens at its top, and so does this one when a day is asked for: or further down, at the run looked for, where now is, or else what is open.
+  const stand = data && frame === wanted && width !== null ? `${period}:${period === "day" ? day : days[0]}` : null, asked = useCalendarAsked(), met = useRef<typeof asked | undefined>(undefined);
   useEffect(() => {
     const box = root.current;
     if (!box || !stand) return;
-    const first = !stood.current;
-    stood.current = true;
+    const first = met.current === undefined, sought = asked === met.current ? null : asked;
+    met.current = asked;
     // Come back to as it was left, it stays where it was read: its head stands still while the rest is scrolled up past it.
-    if (first && box.firstElementChild!.getBoundingClientRect().top > box.getBoundingClientRect().top + 1) return;
+    if (first && !sought && box.firstElementChild!.getBoundingClientRect().top > box.getBoundingClientRect().top + 1) return;
     box.scrollIntoView({ block: "start" });
-    const content = box.lastElementChild!, at = content.querySelector("[data-calendar-now]") ?? content.querySelector('[aria-current="true"]');
-    if (at && at.getBoundingClientRect().bottom > window.innerHeight - 40) at.scrollIntoView({ block: "center" });
+    const content = box.lastElementChild!, find = (what: string) => content.querySelector<HTMLElement>(what);
+    const at = sought?.id && find(`[data-calendar-entry="scheduled"][data-automation="${sought.id}"]`) || find("[data-calendar-now]") || find('[aria-current="true"]');
+    if (!at) return;
+    // The room it is to be seen in begins under the head.
+    at.style.scrollMarginTop = `${box.firstElementChild!.getBoundingClientRect().height}px`;
+    const { top } = box.getBoundingClientRect();
+    // Where it is seen with what comes after it, the top stays.
+    (at.nextElementSibling ?? at).scrollIntoView({ block: "nearest" });
+    if (box.getBoundingClientRect().top === top) return;
+    at.scrollIntoView({ block: "center" });
+    at.scrollIntoView({ block: "nearest" });
   }, [stand, asked]);
+  useEffect(() => answerCalendar, []);
   const step = (icon: "left" | "right", by: 1 | -1, label: string) => <Button variant="quiet" size="icon" aria-label={label} title={label}
     data-calendar-step={icon} onClick={() => go(stepped(period, period === "month" ? month + day.slice(7) : day, by))}><Icon name={icon} className="size-3.5" /></Button>;
   const [before, after] = {
@@ -94,7 +104,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
       <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:gap-y-3 pointer-coarse:[--touch-shift:--spacing(-1)] @2xl:flex-nowrap", !views && "pt-2")}>
-        <Button variant="outline" data-calendar-today onClick={() => { go(today); setAsked(asked + 1); }}>{t("calendar.today")}</Button>
+        <Button variant="outline" data-calendar-today onClick={() => { go(today); askCalendar(); }}>{t("calendar.today")}</Button>
         {step("left", -1, before)}{step("right", 1, after)}
         <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-10 min-w-0 flex-1 items-center text-sm font-normal tabular-nums @2xl:min-w-44"><Heading frame={wanted} /></h2>
         <div className="flex min-w-0 basis-full items-center gap-2 @2xl:basis-auto">
@@ -249,7 +259,7 @@ function EntryRow({ entry, within }: { entry: Entry; within: Within }) {
       {state && <span className={cn("flex-none", ground === "failed" && "font-medium text-error")}>{look.word}</span>}
       {recovered && <span className="flex-none">{recovered}</span>}
       {until !== null && <span className="flex-none">{t("calendar.until", { time: formatClock(until), runs: t("list.runs", { count }) })}</span>}
-      {text && <span dir="auto" className="min-w-0 truncate">{text}</span>}
+      {text && <span dir="auto" title={text} className="min-w-0 truncate">{text}</span>}
     </>} />;
 }
 
@@ -276,7 +286,7 @@ function WeekRow({ row, within }: { row: DayRow; within: Within }) {
     onOpen={() => within.onOpen(id, viewOf(row))} end={<>{!below && times}<Tile id={id} within={within} /></>}
     second={(below || ground === "failed") && <span className="flex min-w-0 flex-1 flex-col">
       {below && times}
-      {ground === "failed" && <span className="truncate"><span className="me-2 font-medium text-error">{look.word}</span><span dir="auto">{lead?.text}</span></span>}
+      {ground === "failed" && <span title={lead?.text ?? undefined} className="truncate"><span className="me-2 font-medium text-error">{look.word}</span><span dir="auto">{lead?.text}</span></span>}
     </span>} />;
 }
 

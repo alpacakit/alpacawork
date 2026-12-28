@@ -16,12 +16,19 @@ export function useCalendarBeside(): [AutomationsPlace, (move: CalendarMove) => 
 }
 export type CalendarMove = Partial<Pick<AutomationsPlace, "period" | "day" | "month" | "scope">>;
 const keepCalendarMove = (move: CalendarMove) => usePlaceLeft.setState(move);
-/** Leaves the calendar at `day`, where it is opened next. What the face is narrowed by, `query` too where one applies, stays, unless it leaves out what is looked for there. */
-export const leaveCalendarAt = (day: string, query: string, holds: (place: AutomationsPlace, query: string) => boolean) => {
+/** What is looked for in the calendar: an automation at its next time. `holds`: what the face is narrowed by leaves it in. */
+export type SoughtRun = { id: string; day: string; holds: (place: AutomationsPlace, query: string) => boolean };
+/** Leaves the calendar where `sought` is, which it opens at next. What the face is narrowed by, `query` too where one applies, stays, unless it leaves that out. */
+export const leaveCalendarAt = ({ id, day, holds }: SoughtRun, query: string) => {
   const left = usePlaceLeft.getState(), kept = holds(left, query);
   if (!kept && query) useViewStore.getState().clearSearch();
   usePlaceLeft.setState({ ...kept ? left : automationsHome, tab: "calendar", period: undefined, month: undefined, day: day === localDay(Date.now()) ? undefined : day }, true);
+  askCalendar(id);
 };
+/** What a calendar was last asked for, today or the next run of an automation, until it is left: it opens there anew, be it shown already or left further down. */
+export const useCalendarAsked = create<{ id?: string } | null>(() => null);
+export const askCalendar = (id?: string) => useCalendarAsked.setState({ id }, true);
+export const answerCalendar = () => useCalendarAsked.setState(null, true);
 /** Moves the calendar of the face. */
 export const moveCalendar = (move: CalendarMove) => {
   const { automations, showAutomations } = useViewStore.getState();

@@ -592,7 +592,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
         {automation.enabled && next && <p data-automation-next className="m-0 flex flex-wrap items-baseline gap-x-3">
           <span>{t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}</span>
           <Button variant="ref" data-automation-see-calendar className="touch-target [--touch-room-y:--spacing(3)]"
-            onClick={() => openAutomationCalendar({ day: localDay(Date.parse(next)), holds: (place, query) => !!listed && matchesAutomation(listed, place, query) })}>{t("about.seeCalendar")}</Button>
+            onClick={() => openAutomationCalendar({ id: automation.id, day: localDay(Date.parse(next)), holds: (place, query) => !!listed && matchesAutomation(listed, place, query) })}>{t("about.seeCalendar")}</Button>
         </p>}
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
         {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"

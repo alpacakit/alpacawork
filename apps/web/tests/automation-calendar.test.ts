@@ -5,7 +5,7 @@ import { daysOf, isOpened, laidOut, monthWeek, stepped, type Entry, type Opened 
 import { describeAutomation, matchesAutomation } from "../src/features/automations/filters";
 import { stageRows } from "../src/features/automations/lifecycle";
 import { automationsMoved, automationsStepped, automationsValues, readAutomations } from "../src/features/automations/place";
-import { leaveCalendarAt, openAutomations } from "../src/features/automations/open";
+import { leaveCalendarAt, openAutomations, useCalendarAsked } from "../src/features/automations/open";
 import { useViewStore } from "../src/state/view-store";
 import { automation, version } from "./automation-fixture";
 
@@ -108,8 +108,9 @@ test("leaving the calendar at an automation's next time keeps what the face is n
   for (const [holds, scope, query] of [[true, "P1", "a"], [false, undefined, ""]] as const) {
     showAutomations({ tab: "list", scope: "P1" });
     useViewStore.setState({ query: "a" });
-    leaveCalendarAt("2027-01-05", "a", () => holds);
+    leaveCalendarAt({ id: "A1", day: "2027-01-05", holds: () => holds }, "a");
     openAutomations();
+    expect(useCalendarAsked.getState()).toEqual({ id: "A1" });
     expect([left()?.tab, left()?.day, left()?.scope, useViewStore.getState().query]).toEqual(["calendar", "2027-01-05", scope, query]);
   }
 });
