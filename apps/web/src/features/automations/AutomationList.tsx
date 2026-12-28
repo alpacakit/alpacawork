@@ -100,7 +100,7 @@ export function AutomationList({ groups, failed, retry }: Pick<ReturnType<typeof
   const { t } = useTranslation("automations");
   const list = useRef<HTMLElement>(null);
   useListMotion(list, [groups]);
-  if (!groups) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
+  if (!groups) return failed ? <ReadFailure size="pane" className="px-pane" what={t("list.failed")} error={failed} retry={retry} />
     : <RegionSkeleton shape="rows" />;
   return <section ref={list} data-inbox-section="automations" className="relative">
     {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
