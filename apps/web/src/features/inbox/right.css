@@ -7,6 +7,8 @@
   [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton], [data-phone-link], [data-phone-skeleton]) {
     --surface: var(--card);
     --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
+    /* Paint the card above the temporary extension of its background while it shrinks. */
+    position: relative;
     flex: none;
     border-radius: var(--radius-box);
     background: var(--surface);
@@ -144,7 +146,6 @@
 
   /* A card that is one button answers on the whole of its own ground. */
   [data-inbox] :is(button[data-inbox-widget], [data-phone-link]) {
-    position: relative;
     isolation: isolate;
   }
   [data-inbox] :is(button[data-inbox-widget], [data-phone-link])::before {

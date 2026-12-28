@@ -152,7 +152,6 @@
      pressing anywhere unfolds it in place. Unfolded, the press is the heading's own box: the room above its line (the
      section's top padding) and under it are the heading's padding, so the rows under it keep the whole of their own. */
   [data-phone-details] section[data-widget-fold] {
-    position: relative;
     padding-block-start: 0;
   }
 
