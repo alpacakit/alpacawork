@@ -67,7 +67,7 @@ const perProject = ({ title, instruction, summary, idle }: WeeklyWords) => `  co
 const weekly = `{ event: 'schedule', where: { cron: '0 9 * * 1' } }`;
 
 export const sendBackCheck = sample({
-  en: { name: 'Register checks', about: 'Registers a check that would catch the failure when you send a result back.',
+  en: { name: 'Register checks', about: 'Reads a result you sent back and registers a check that catches that failure.',
     aboutDetail: 'An AI writes the check and registers it, then reports in a task that comes back for your review. When an existing check already covers the failure, it changes nothing.',
     title: 'Register a check from a send-back',
     instruction: 'The attached data is a result the user sent back. Write one check that would have caught the failure and register it with alpacawork checklist set. If an existing check already covers it, change nothing and say so.',
@@ -82,12 +82,12 @@ export const sendBackCheck = sample({
     title: '根据退回原因登记检查',
     instruction: '附带的参考数据是用户退回的结果。请写一项能在下次拦住该失误的检查，并用 alpacawork checklist set 登记。如果现有检查已经覆盖，就不要做任何改动，并如实报告。',
     summary: '已请求登记检查：' },
-  es: { name: 'Registrar comprobaciones', about: 'Registra una comprobación que evita repetir el fallo que devolviste.',
+  es: { name: 'Registrar comprobaciones', about: 'Registra una comprobación que evita repetir el fallo del resultado devuelto.',
     aboutDetail: 'La IA escribe la comprobación, la registra e informa en una tarea que vuelve para tu revisión. Si una comprobación existente ya cubre el fallo, no cambia nada.',
     title: 'Registrar una comprobación a partir de una devolución',
     instruction: 'Los datos adjuntos son un resultado que el usuario devolvió. Escribe una comprobación que habría detectado el fallo y regístrala con alpacawork checklist set. Si una comprobación existente ya lo cubre, no cambies nada y dilo.',
     summary: 'Comprobación pedida en' },
-  'pt-BR': { name: 'Registrar verificações', about: 'Registra uma verificação que evita repetir a falha que você devolveu.',
+  'pt-BR': { name: 'Registrar verificações', about: 'Registra uma verificação que evita repetir a falha do resultado devolvido.',
     aboutDetail: 'A IA escreve a verificação, registra-a e informa em uma tarefa que volta para sua revisão. Se uma verificação existente já cobre a falha, não muda nada.',
     title: 'Registrar uma verificação a partir de uma devolução',
     instruction: 'Os dados anexados são um resultado que o usuário devolveu. Escreva uma verificação que teria pegado a falha e registre-a com alpacawork checklist set. Se uma verificação existente já cobre o caso, não mude nada e diga isso.',

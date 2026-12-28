@@ -16,8 +16,8 @@ When something asked for is beyond your role, tell the requester who can do it.
 
 1. Run `alpacawork automation types --dir <directory>` with an absolute path in a working or temporary folder outside the workspace root (see ["Guardrails" in the main skill](../SKILL.md#guardrails)). This writes `alpacawork.d.ts`, `alpacawork-zod.d.ts`, and six complete examples. Read `alpacawork.d.ts` for the automation API (`Config`, event types, `ConditionHandler`, `RunHandler`, `ConditionContext`, and `RunContext`). For an edit, read the automation with `automation get --automation <id>` and unpack its latest version into another, empty directory with `automation pull --automation <id> --dir <directory>` (for an earlier one, add `--version <digest>` from `automation versions --automation <id>`).
 2. Write `main.ts`. Export a static `config` (plain literals only, optionally with `satisfies Config`, because save evaluates it statically without running the file), a `run` function, and a `condition` function only when `config.on.where` (see `Config` in `alpacawork.d.ts`) is not enough on its own. Follow the closest example and `alpacawork.d.ts`.
-   - Write the name (`--name` in step 4) and the JSDoc in the user's language, for someone deciding whether to use the automation without reading its code. The screen shows them beside the trigger and limits from `config`, so do not repeat those.
-     - **Name:** a short heading that says only what the automation does, such as "Improve performance". Add a detail only to tell it apart from another automation in the project.
+   - Write the name (`--name` in step 4) and the JSDoc in the user's language, for a person who learns what the automation does from the screen alone, without reading its code. The screen shows them beside the trigger and limits from `config`, so do not repeat those.
+     - **Name:** a heading of a few words, the action and what it acts on, such as "Improve performance". Add a detail only to tell it apart from another automation in the project.
      - **Summary** (the first line of the JSDoc, up to 80 characters): one sentence on what it works on, what it does with it and what comes of it: "Reads the week's finished tasks and turns repeated steps into skills", not "Improves skills". For `condition`, say which events go ahead.
      - **Body:** a few short sentences on what the person still needs to know: what it reads, changes or sends, what it does on its own and what it asks them first, and when it does nothing. Leave out how the program works.
    - When a program calls an AI (`agent.run`, `coordinator.run`, `tasks.request`, or `tasks.createAndRequest`), write a short literal `purpose` (up to 40 characters) saying what that call does. It appears on the automation screen's AI pills; omit it and the screen shows a default label for the call instead. Write `ai` and `purpose` directly in the call object as literal strings (including backtick strings without interpolation); a call with spread properties or a variable `ai` gets no pill, and a variable `purpose` shows that default label instead.
@@ -72,7 +72,7 @@ When the user or the request you are working on asks for it, `alpacawork automat
 | --- | --- |
 | Automation | 自動化 |
 | Enabled / Disabled / Draft | 有効 / 無効 / 下書き |
-| Trigger / Condition / Action / Limits | トリガー / 条件 / 実行 / 制限 |
+| Trigger / Condition / What it does / Limits | トリガー / 条件 / 実行内容 / 制限 |
 | Schedule trigger / its times | 定期実行（トリガーの種類） / スケジュール（時刻の列） |
 | Signal / Destination | 外部呼び出し / 送信先 |
 | Test run / Planned actions (preview) | テスト実行 / 実行予定の処理 |
