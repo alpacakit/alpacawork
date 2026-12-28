@@ -26,9 +26,21 @@
 | `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <inherit\|manual\|auto>` | `--reason <text>` | 人 | `{ project, editApproval, automation }` | 自動化 1 つの新しい版への切り替え設定を変更する（`inherit` はプロジェクトまたは全体の設定に従う。全体の既定は `auto`（自動）で、稼働中の自動化は保存と同時に切り替わる。`manual`（確認してから）は人が有効にするまで切り替わらない）。全体とプロジェクトの設定は `settings get`・`settings set --key automations.edit_approval`（プロジェクトは `--project <projectId>`）で読み書きする |
 | `automation disable` | `--automation <id>` | `--reason <text>` | 人・コーディネーター・AI（※） | `{ automation }` | 自動化を無効にする（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 表示名を変更する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
-| `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
+| `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | `--reason <text>` | 人・コーディネーター | `{ automation }` | 登録中の自動化を過去の版に戻す（`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation delete` | `--automation <id>`・`--expected-hash <hash>` | `--reason <text>` | 人・コーディネーター | `{ automation: { id } }` | 自動化を削除する（`hash` は `automation list` または `automation get` で取得。`--reason` は変更履歴に残す理由で人は任意・AI/プログラムは必須） |
 | `automation calendar` | `--start <iso>`・`--end <iso>` | `--under <projectId>`・`--automation <id>`・`--timezone <tz>`・`--disabled` | 人・コーディネーター・AI | `{ entries, busyDays }` | 指定期間（最大 42 日間）の定期実行予定と実行結果を取得する。`--disabled` を付けると、無効の自動化が有効なら動く予定も含める（1 日に 8 回以上動く自動化は、その日を `busyDays` の 1 行にまとめ、`entries` には失敗などだけを載せる） |
+
+### 端末から自動化を削除する
+
+1. `alpacawork automation list` を実行します。
+2. 結果の `automations` から、削除する自動化を名前（`name`）で探します。同じ項目の `id`（例：`A1`）と `hash` を確認します。
+3. 次の例の `A1` と `<hash>` を確認した値に置き換えて実行します。
+
+```sh
+alpacawork automation delete --automation A1 --expected-hash <hash>
+```
+
+削除を取り消すには、画面の[変更履歴から自動化を戻します](../tutorial.md#削除した自動化を戻す)。
 
 ## テスト・実行・履歴
 

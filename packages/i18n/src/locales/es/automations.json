@@ -142,7 +142,7 @@
   "colon": ": ",
   "delete": "Eliminar",
   "deleteDialog": {
-    "restore": "Si restauras la automatización desde el Historial de cambios, quedará desactivada.",
+    "restore": "Si deshaces la eliminación en el Historial de cambios, la automatización quedará desactivada.",
     "keeps": "Las tareas creadas por esta automatización se conservan.",
     "section": "Eliminar esta automatización",
     "title": "¿Eliminar {{id}} «{{name}}»?"

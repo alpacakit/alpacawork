@@ -138,7 +138,7 @@
   "colon": ": ",
   "delete": "Delete",
   "deleteDialog": {
-    "restore": "If you restore the automation from Change history, it will be off.",
+    "restore": "If you undo the deletion in Change history, the automation will be off.",
     "keeps": "Tasks created by this automation stay.",
     "section": "Delete this automation",
     "title": "Delete {{id}} \"{{name}}\"?"
