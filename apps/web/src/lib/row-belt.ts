@@ -32,9 +32,10 @@ const down = (px: number) => `translateY(${px}px)`;
  * under the row over it, the rows that stay close up, and what comes follows from below, so that the window is never
  * empty and no words cross. useListMotion, which moves whole lists, fades the rows it replaces in and out in place.
  * The list stands `relative isolate` in a box that clips it and moves its height (`DisclosureBody` with `swap` and `BELT_STEP`); its rows
- * are its children with `data-belt-row`.
+ * are its children with `data-belt-row`. Within a list useListMotion moves, it says `data-motion-own` while it is `on`;
+ * otherwise its rows are left to that one.
  */
-export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly string[]) {
+export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly string[], on: boolean) {
   const drawn = useRef(new Map<string, HTMLElement>());
   const stop = useRef<(() => void) | null>(null);
   const keys = order.join("\n");
@@ -44,7 +45,7 @@ export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly 
     stop.current?.();
     const was = drawn.current, now = rowsOf(box);
     drawn.current = now;
-    if (!was.size || !now.size || !box.offsetHeight || !canAnimate(box) || reducedMotion()) return;
+    if (!on || !was.size || !now.size || !box.offsetHeight || !canAnimate(box) || reducedMotion()) return;
     const before = [...was.keys()], after = [...now.keys()], kept = keptRows(before, after);
     if (kept.size === before.length && kept.size === after.length) return;
 
@@ -68,8 +69,9 @@ export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly 
         layer.append(pane);
         runs.set(over, run);
       }
-      const row = was.get(key)!;
-      run.append(row.isConnected ? pictureOf(row) : row);
+      const picture = pictureOf(was.get(key)!);
+      picture.removeAttribute("data-motion-key");
+      run.append(picture);
     }
     box.append(layer);
 
@@ -110,6 +112,6 @@ export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly 
     const finish = () => { for (const move of moves) move.cancel(); layer.remove(); stop.current = null; };
     stop.current = finish;
     void Promise.all(moves.map((move) => move.finished)).then(finish, () => {});
-  }, [list, keys]);
+  }, [list, keys, on]);
   useLayoutEffect(() => () => stop.current?.(), []);
 }

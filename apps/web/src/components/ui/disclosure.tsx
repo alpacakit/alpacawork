@@ -42,10 +42,10 @@ export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFold
  * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn
  * (with `least`, drawn from its top).
  * With `takes`, it takes over the words of a line above it (`useHandOver`): it unfolds from that line's room and folds back
- * into it.
+ * into it. With `unclipped`, open, it does not clip: its rows and those around it are one list, whose moves cross its edges.
  * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
-export function DisclosureBody({ open, least, swap, swapStep, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; swapStep?: Step; release?: boolean;
+export function DisclosureBody({ open, least, swap, swapStep, unclipped, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; swapStep?: Step; unclipped?: boolean; release?: boolean;
   eager?: boolean; scrollBack?: (body: HTMLElement) => number; takes?: HandOver; id?: string; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
@@ -284,9 +284,9 @@ export function DisclosureBody({ open, least, swap, swapStep, release, eager, sc
   // the reader's scroller). Callers that need horizontal corner clipping (such as a rounded footer tray) can override
   // this with `overflow-clip` in `className`. Open, it does not clip while a list's rows glide up into it from past its
   // foot (`CLOSING_UP`); closed again, it does at once.
-  return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
-    className={cn("overflow-x-visible overflow-y-clip data-[open=true]:data-rows-closing-up:overflow-y-visible", className)}>
-    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip [[data-open=true][data-rows-closing-up]>&]:overflow-y-visible">
+  return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden} data-disclosure-unclipped={unclipped && open || undefined}
+    className={cn("overflow-x-visible overflow-y-clip data-disclosure-unclipped:overflow-y-visible data-[open=true]:data-rows-closing-up:overflow-y-visible", className)}>
+    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip [:is([data-open=true][data-rows-closing-up],[data-disclosure-unclipped])>&]:overflow-y-visible">
       <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
     </div>
   </div>;

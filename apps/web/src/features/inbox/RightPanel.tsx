@@ -1181,12 +1181,16 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
   );
 }
 
-/** Lines that trade places as one belt (`useRowBelt`), in a body that moves its height as one that swaps what it holds. */
-function BeltList({ lines, row }: { lines: readonly Line[]; row: (line: Line) => ReactNode }) {
+/**
+ * Lines that trade places as one belt (`useRowBelt`), in a body that moves its height as one that swaps what it holds.
+ * With the rest of the list shown under them (`whole`), a line may go from the one to the other, so all of them move as
+ * one list, by the column's own motion (`useListMotion`), across this body's edge.
+ */
+function BeltList({ lines, row, whole }: { lines: readonly Line[]; row: (line: Line) => ReactNode; whole: boolean }) {
   const list = useRef<HTMLUListElement>(null);
   const keys = lines.map(({ item }) => item.key);
-  useRowBelt(list, keys);
-  return <DisclosureBody open swap={keys.join("\n")} swapStep={BELT_STEP}><ul ref={list} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
+  useRowBelt(list, keys, !whole);
+  return <DisclosureBody open swap={whole ? undefined : keys.join("\n")} swapStep={whole ? undefined : BELT_STEP} unclipped={whole}><ul ref={list} data-motion-own={!whole || undefined} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
 }
 
 function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: { taskId: string; summary: Summary; arrived?: (itemKey: string) => boolean; /** Given for a card that plays its changes: its first rows then move as one belt. */ turn?: Turn }) {
@@ -1196,7 +1200,7 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: 
   return (
     <>
       {bar && <ShareBar parts={bar} />}
-      {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
+      {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} whole={more} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
       {rest.length > 0 && (
         <>
           <DisclosureBody open={more} release><ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul></DisclosureBody>
@@ -1245,7 +1249,7 @@ function SummaryLine({ taskId, item, quiet, fresh, turn, belt }: Line & { taskId
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
   const sentence = item.kind === "check", turned = !!turn?.keys.has(item.key);
   return (
-    <li {...belt ? { "data-belt-row": item.key } : { "data-motion-key": rowKey(item.key) }}>
+    <li data-motion-key={rowKey(item.key)} data-belt-row={belt ? item.key : undefined}>
       <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
         mark={turned ? <TurnedMark at={turn!.at}>{mark}</TurnedMark> : mark}
         // Lit, a row says which one of the list changed. Where many did at once there is none to point out.

@@ -2267,11 +2267,11 @@ const isFolding = (body: HTMLElement) => !!body.querySelector(":scope > [data-di
   .some(each => each.id === FOLD_CLIP_ID);
 /**
  * Whether an item drawn from `top` (on the screen) would be wholly outside the disclosure it stands in, which cuts away
- * what is outside it: an item coming from there cannot be seen on the way.
+ * what is outside it: an item coming from there cannot be seen on the way. One that does not clip (`unclipped`) shows it.
  */
 const cutAway = (scope: HTMLElement, item: HTMLElement, top: number, height: number) => {
   const body = disclosureAround(scope, item);
-  if (!body) return false;
+  if (!body || body.hasAttribute("data-disclosure-unclipped")) return false;
   const box = body.getBoundingClientRect();
   return top + height <= box.top + 1 || top >= box.bottom - 1;
 };
@@ -2614,7 +2614,7 @@ export type Put = { scrolled: number };
 /** Where an item stands, from the list's top and left side, and its size; stuck when it is held to the top (sticky);
  * `within` names the items it stands in, nearest first; `begun` is how far a fold not yet seen (`flowsIn`) draws it
  * from there. */
-type Spot = { begun: number; top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number; within: readonly string[] };
+type Spot = { begun: number; top: number; height: number; stuck: boolean; own: boolean; item: HTMLElement; left: number; width: number; within: readonly string[] };
 /** Where an item is drawn as the frame's change is made, before the list moves it. */
 const seenAt = ({ top, begun }: Spot) => top + begun;
 /**
@@ -2803,6 +2803,8 @@ export function newsAbove(item: Element, { stayed }: { stayed: readonly Element[
  * go and trade places in it.
  * An item marked `data-motion-sticky` (a day's heading) is placed by the element around it, and does not
  * move while it is stuck to the top: there it stands still whatever moves under it.
+ * Items in an element marked `data-motion-own` are moved by it (`useRowBelt`): they are measured and otherwise left alone,
+ * so that once it lets go of them, they move from where they stand.
  * Items a hand drags (`data-dragged`) are left to it, and the list with them, until it lets go (`letGo`).
  * Places are read against `box`, so `box` is what the items stand on and move with as one: when something moves the
  * whole list (a pull drawing its sheet down), `box` is that sheet, not the scroller around it, and the move is no change.
@@ -3164,7 +3166,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       const laid = item.hasAttribute("data-motion-sticky")
         ? (rectCache.get(item.parentElement!) ?? item.parentElement!.getBoundingClientRect()).top - flow.by - drawnOff(offs, "", within)
         : drawn;
-      const spot: Spot = { top: laid - base, height, stuck: Math.abs(drawn - laid) >= 1, item, left: left - place.left, width, within, begun: flow.begun };
+      const spot: Spot = { top: laid - base, height, stuck: Math.abs(drawn - laid) >= 1, own: !!item.closest("[data-motion-own]"), item, left: left - place.left, width, within, begun: flow.begun };
       const keep = keepTargets.has(item);
       for (const key of keys) {
         now.set(key, spot);
@@ -3452,7 +3454,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // while still allowing genuinely new arriving items above to animate in.
         // When the column holds an opened reading target inside this row (e.g. WorkingCard -> WorkRow handoff), keep the
         // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
-        const moves = !hadDirtyHeight && !(item === still && internalHold) && !to.stuck && !from.stuck && Math.abs(by) >= 1, anew = from.item !== item;
+        const moves = !hadDirtyHeight && !to.own && !from.own && !(item === still && internalHold) && !to.stuck && !from.stuck && Math.abs(by) >= 1, anew = from.item !== item;
         const cut = moves && anew && cutAway(holderOf(item) ?? root, item, to.top + screen + by, to.height);
         // Further than a screen it fades where it was seen, unless one item standing above it is most of the way it was
         // pushed down: that one opens as what is under it goes, so the two move together rather than one over the other.
@@ -3478,6 +3480,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         const holder = holderOf(item);
         if (holder && whole.has(holder)) { whole.add(item); continue; }
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
+        if (to.own) continue;
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) {
           // Existing offscreen row gaining its first measured coordinates is not an arrival.
@@ -3529,7 +3532,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     }));
     const gone = new Map<HTMLElement, Spot>(), viewTop = findScrollContainer(root)?.getBoundingClientRect().top ?? 0;
     for (const [key, spot] of was) {
-      if (spot.item.isConnected || taken.has(spot.item) || spot.stuck || gone.has(spot.item)) continue;
+      if (spot.item.isConnected || taken.has(spot.item) || spot.stuck || spot.own || gone.has(spot.item)) continue;
       // Gone on its way, or while its move waits, it is drawn where it was seen, not where it was to land. One scrolled
       // past above the column's view is not drawn going: what comes in above the view would carry it back into sight.
       const top = spot.top + drawnOff(offsets, key, spot.within);

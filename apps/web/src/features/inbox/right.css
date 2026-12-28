@@ -253,10 +253,8 @@
   }
 
   [data-inbox] [data-widget-share] {
-    --share-gap: --spacing(0.5);
     position: relative;
     display: flex;
-    gap: var(--share-gap);
     height: --spacing(1);
     margin-block: --spacing(2);
     border-radius: var(--radius-full);
@@ -272,12 +270,13 @@
     min-width: --spacing(1);
     transform-origin: 0 0;
   }
-  /* A part with no share takes no room, its gap included. It is drawn only as it shrinks away or first grows (ShareBar). */
+  [data-inbox] [data-widget-share] [data-part]:not([data-none]) ~ [data-part]:not([data-none]) {
+    margin-inline-start: --spacing(0.5);
+  }
+  /* A part with no share takes no room. It is drawn only as it shrinks away or first grows (ShareBar). */
   [data-inbox] [data-widget-share] [data-part][data-none] {
-    flex: none;
-    width: 1px;
-    min-width: 0;
-    margin-inline-end: calc(-1px - var(--share-gap));
+    position: absolute;
+    inset: 0;
     transform: scaleX(0);
   }
 
