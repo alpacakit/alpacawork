@@ -1555,11 +1555,11 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     className={`min-w-0 text-base ${lineLimit} ${strong ? "font-semibold" : "font-normal"} ${
       faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span>;
   const column = cn("mt-0.5 min-w-0", !shownMedia && "col-span-full");
-  // Keep the thumbnail's space so the title never rewraps as the image appears in the body.
-  const fade = bodySaysIt ? "" : `transition-opacity duration-(--motion-base) motion-reduce:transition-none ${expanded ? "opacity-0" : ""}`;
+  // Remove the preview from grid sizing when the body shows it. Fade it back into its own column on close.
+  const preview = expanded ? "hidden" : !bodySaysIt && "starting:opacity-0 transition-opacity duration-(--motion-base) motion-reduce:transition-none";
   const fileCount = sent && sent.files.length > (shownMedia ? 1 : 0) ? sent.files.length : 0;
-  const attachments = (shownMedia || fileCount > 0) && <span data-row-attachments aria-hidden={expanded || undefined}
-    className={cn("pointer-events-none col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB, fade)}>
+  const attachments = (shownMedia || fileCount > 0) && <span data-row-attachments
+    className={cn("pointer-events-none col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB, preview)}>
     <span className={cn("flex items-center gap-1.5", shownMedia && "h-8")}>
       {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
         badge="beside" className="h-full w-12 flex-none rounded-control border border-line" />}

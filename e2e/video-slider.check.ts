@@ -46,12 +46,16 @@ test.describe.configure({ timeout: 45_000 });
 test.describe("phone video previews and the shared slider", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("a folded question keeps the video duration beside its preview on one line", async ({ page, runtime }) => {
+  test("a question gives its title the full width when open and shows the video duration beside the folded preview", async ({ page, runtime }) => {
     await seed(runtime, "T112");
     patchTask(runtime.root, "T112", { state: "doing", values: decideValues(["Use this clip?", ["Yes", "Use it"], ["No", "Skip it"]]) });
-    seedQuestion(runtime.root, "T112", { to: "user", title: "Video choice", description: "![Clip](media/a.webm)" });
+    seedQuestion(runtime.root, "T112", { to: "user", title: "Video choice", description: "Choose a clip.\n\n![Clip](media/a.webm)" });
     await open(page, runtime, "?agent=1&task=T112");
     const head = page.locator("[data-record-head]").filter({ hasText: "Video choice" });
+    const body = page.getByText("Choose a clip.", { exact: true });
+    await expect(body).toBeVisible();
+    const title = await head.locator("[data-row-words]").boundingBox();
+    expect(title!.width).toBeCloseTo((await body.boundingBox())!.width, 0);
     await head.locator('[data-record-toggle][aria-expanded="true"]').tap();
     const duration = head.getByText("0:08", { exact: true });
     await expect(duration).toBeVisible();
