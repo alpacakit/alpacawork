@@ -62,9 +62,8 @@ export const countFigure = (n: number): Figure => ({ value: capCount(n), says: c
 export const waitFigure = (waitsFor: number): Figure | undefined =>
   waitsFor > 0 ? { value: capCount(waitsFor), says: counted("waitsFor", waitsFor) } : undefined;
 
-/** The automations that failed, else the runs going on now. */
-export function runFigure(runs: readonly { state: string }[], failed: number): Figure | undefined {
-  const running = runs.filter((run) => run.state === "running").length;
+/** The automations that failed, else those at work now. */
+export function automationFigure(failed: number, running: number): Figure | undefined {
   if (failed > 0) return { value: capCount(failed), tone: "ng", says: counted("failed", failed) };
   return running > 0 ? { value: capCount(running), tone: "working", says: counted("running", running) } : undefined;
 }

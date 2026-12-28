@@ -4,8 +4,7 @@
  */
 export {
   automationProgramListResultSchema,
-  automationProgramRunsViewSchema,
   automationProgramViewResultSchema,
   automationTrialReceiptSchema,
 } from "@alpacawork/contract/automation-program";
-export { toAutomation, toList, toRunSummary } from "./adapt";
+export { toAutomation, toList } from "./adapt";

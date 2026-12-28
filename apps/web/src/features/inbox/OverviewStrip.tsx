@@ -19,7 +19,7 @@ import { useBesideScope } from "./use-beside-scope";
 import { groupOfCard } from "./overview-layout";
 import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";
-import { runFigure, shortWorkTime, unreadFigure, type Figure } from "./card-figure";
+import { automationFigure, shortWorkTime, unreadFigure, type Figure } from "./card-figure";
 import { inboxTip } from "./ui/tooltip";
 
 const NEVER: readonly number[] = [];
@@ -48,8 +48,9 @@ function StatsButton(props: StripButtonProps) {
 }
 
 function AutomationsButton(props: StripButtonProps) {
-  const { automations, latestRuns } = useAutomationsBeside(props.task);
-  return <StripButton {...props} figure={automations && latestRuns && runFigure(latestRuns, automations.filter(isFailing).length)} />;
+  const { automations } = useAutomationsBeside(props.task);
+  return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length,
+    automations.filter(({ working }) => working).length)} />;
 }
 
 function ChangesButton(props: StripButtonProps) {

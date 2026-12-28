@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { fitColumns } from "@/features/inbox/column-fit";
-import { checkFigure, childFigure, runFigure, shortWorkTime, unreadFigure, waitFigure } from "@/features/inbox/card-figure";
+import { automationFigure, checkFigure, childFigure, shortWorkTime, unreadFigure, waitFigure } from "@/features/inbox/card-figure";
 
 test("the strip says what needs the reader, and only without any how far a card is", () => {
   expect(checkFigure({ ok: 3, ng: 2, unchecked: 1 })).toMatchObject({ value: "2", tone: "ng" });
@@ -14,9 +14,9 @@ test("the strip says what needs the reader, and only without any how far a card 
   expect(childFigure(progress, 0, 2)).toMatchObject({ value: "2", tone: "turn" });
   expect(childFigure(progress, 0, 0)).toMatchObject({ value: "1/5" });
 
-  expect(runFigure([{ state: "running" }], 1)).toMatchObject({ value: "1", tone: "ng" });
-  expect(runFigure([{ state: "running" }, { state: "failed" }], 0)).toMatchObject({ value: "1", tone: "working" });
-  expect(runFigure([{ state: "done" }], 0)).toBeUndefined();
+  expect(automationFigure(1, 1)).toMatchObject({ value: "1", tone: "ng" });
+  expect(automationFigure(0, 1)).toMatchObject({ value: "1", tone: "working" });
+  expect(automationFigure(0, 0)).toBeUndefined();
   expect(waitFigure(0)).toBeUndefined();
   expect(unreadFigure(0, true)).toBeUndefined();
   expect(unreadFigure(3, true)?.value).toBe("3+");

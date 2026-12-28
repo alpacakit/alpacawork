@@ -19,7 +19,7 @@ import { ResultFilters } from "./RunResults";
 import { taskStateText } from "./words";
 
 type Trigger = AutomationsPlace["trigger"];
-export function TriggerFilter({ current, countFor, onChange }: { current: Trigger; countFor: (value: Trigger) => number; onChange: (value: Trigger) => void }) {
+function TriggerFilter({ current, countFor, onChange }: { current: Trigger; countFor: (value: Trigger) => number; onChange: (value: Trigger) => void }) {
   const { t } = useTranslation("automations");
   return <FilterMenu<NonNullable<Trigger> | ""> name="trigger" label={t("filter.stage.trigger")} current={current ?? ""} active={!!current}
     choices={[{ value: "", name: t("filter.all"), count: countFor(undefined) }, ...triggers.flatMap(value => {
