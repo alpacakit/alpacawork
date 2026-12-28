@@ -50,10 +50,9 @@ export function shownMarks(automation: Marked, attention: Attention, switched = 
   return nameMarks(automation).filter(mark => !said[mark]);
 }
 
-/** `awaitingSaid`: a band below already says a new version waits. */
-export function AutomationMark({ automation, attention = null, switched, awaitingSaid }: { automation: Marked; attention?: Attention; switched?: boolean; awaitingSaid?: boolean }) {
+export function AutomationMark({ automation, attention = null, switched }: { automation: Marked; attention?: Attention; switched?: boolean }) {
   const { t } = useTranslation("automations");
-  return shownMarks(automation, attention, switched).filter(mark => !(awaitingSaid && mark === "awaiting")).map(mark =>
+  return shownMarks(automation, attention, switched).map(mark =>
     <Tag key={mark} data-automation-mark={mark} className={mark === "awaiting" ? "text-turn" : undefined}>{t(`mark.${mark}`)}</Tag>);
 }
 
