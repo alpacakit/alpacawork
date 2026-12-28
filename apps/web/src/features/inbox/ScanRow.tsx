@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { DataAttributes } from "@/lib/data-attributes";
 import { readInk, UnreadWord } from "@/components/ui/new-mark";
+import { formatNoticeTime } from "@/domain/time";
 import { RowLight } from "@/features/reader/RowLight";
 import { cn } from "@/lib/utils";
 
@@ -38,4 +40,10 @@ export function ScanRow({ mark, title, hint, second, end, lit, fresh, active, wr
       {second != null && <span className="truncate text-xs text-muted">{second}</span>}
     </span>
   </button>;
+}
+
+/** The time that ends a row. */
+export function RowTime({ at }: { at: string }) {
+  const { i18n } = useTranslation("ui");
+  return <span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(at, i18n.language)}</span>;
 }

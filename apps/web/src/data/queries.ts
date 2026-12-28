@@ -774,6 +774,15 @@ export function useFolderFiles(id: string) {
   const files = useCacheSnapshot(() => heldTaskFiles(client, root, id), Object.is, [root, id]);
   return { files, error, refetch };
 }
+/** The files of several folders, in the order asked (useFolderFiles); none until every one of them is here. */
+export function useFoldersFiles(ids: readonly string[]) {
+  const root = useWorkspaceInfo(info => info.root);
+  const client = useQueryClient();
+  const reads = useQueries({ queries: ids.map(id => resources.taskFiles(root, id)) });
+  const held = useCacheSnapshot(() => ids.map(id => heldTaskFiles(client, root, id)), sameItems, [root, ...ids]);
+  const files = useMemo(() => held.every(each => each !== undefined) ? held : undefined, [held]);
+  return { files, error: reads.find(read => read.error)?.error ?? null, refetch: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };
+}
 /** What a Task's files read says of one of its files: there, not there, not known yet, or not readable now. */
 export type ListedFile = { state: "found"; file: TaskDetail["files"][number] } | { state: "missing" } | { state: "pending" }
   | { state: "failed"; error: unknown; retry: () => void };

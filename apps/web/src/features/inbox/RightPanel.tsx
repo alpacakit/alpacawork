@@ -53,7 +53,7 @@ import { FILTER_TAB } from "@/components/ui/tabs";
 import { deskModel, useLookedTab, useVisibleTaskTab } from "./desk-tabs";
 import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { BesideScopeSwitch } from "./BesideScopeSwitch";
-import { FIRST_LINE_MARK, ScanRow } from "./ScanRow";
+import { FIRST_LINE_MARK, RowTime, ScanRow } from "./ScanRow";
 import { RightDock } from "./RightDock";
 import { useAutomation } from "@/features/automations/data";
 import { AutomationOverview, AutomationStrip } from "./AutomationOverview";
@@ -68,7 +68,7 @@ import { turnOf, useCheckPlayback, type Turn } from "@/features/reader/turns/che
 import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
 import { checkShares, ShareBar, type BarPart, type PartTone } from "@/features/reader/ShareBar";
 import { TurnedMark } from "@/features/reader/TurnedMark";
-import type { Kind, TabRef } from "./tab-kinds";
+import { automationOfTab, type Kind, type TabRef } from "./tab-kinds";
 import {
   addInboxTab,
   closeOpenedChange,
@@ -84,7 +84,7 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { groupCard, groupOfCard, orderWith, overviewLayout, showCard, type TaskCardKey } from "./overview-layout";
+import { groupCard, groupOfCard, orderWith, overviewLayout, showCard, type OverviewCardKey, type TaskCardKey } from "./overview-layout";
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { Button } from "@/components/ui/button";
@@ -377,7 +377,7 @@ export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 const EMPTY_WIDGETS: Widget[] = [];
 
 /** The cards a task has nothing for, the same objects each time so that none is drawn again. */
-const EMPTY_CARD = Object.fromEntries((Object.keys(CARD_ICON) as TaskCardKey[]).map((key) => [key, { ...widget(key, []), empty: true }])) as Partial<Record<InboxSectionKey, Widget>>;
+const EMPTY_CARD = Object.fromEntries((Object.keys(CARD_ICON) as TaskCardKey[]).map((key) => [key, { ...widget(key, []), empty: true }])) as Partial<Record<OverviewCardKey, Widget>>;
 
 /** One task's cards and everything they draw from. */
 type OverviewContent = Pick<OpenTaskData, "task" | "detail" | "shelves" | "index" | "lists"> & {
@@ -615,7 +615,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
   // The strip's icons keep their places while the task is read, without the figures of the task left (its `busy`).
   const widgets = held?.widgets ?? EMPTY_WIDGETS;
   const interaction = useRightPeek(placement === "pinned", opened);
-  const looked = useLookedTab(id, (ref) => ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : null);
+  const looked = useLookedTab(id, automationOfTab);
   const next = useAutomation(looked);
   // What it was of stays until the next can be drawn, as from one task to another.
   const { kept } = useKeptWhileWaiting(!looked ? id : next.data || next.isError ? looked : null, looked ?? id, (each) => each);
@@ -623,7 +623,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
   const { data: read } = useAutomation(automation);
   const arrivals = useArrivals(shown?.task, widgets, !automation && interaction.mode !== "closed");
   if (automation) return <RightDock placement={placement} interaction={interaction} of={read?.name}
-    strip={<AutomationStrip peek={interaction.peek} onOpen={interaction.openSection} />}>
+    strip={<AutomationStrip id={automation} peek={interaction.peek} onOpen={interaction.openSection} />}>
     <AutomationOverview key={automation} task={id} id={automation} />
   </RightDock>;
   return <RightDock placement={placement} interaction={interaction}
@@ -636,8 +636,9 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
 
 type Words = ReturnType<typeof useTranslation<"ui">>["t"];
 
-/** A card's name. The tree and the dependencies keep the names main gives them (reader). */
-export function cardLabel({ key, name }: Pick<Widget, "key" | "name">, t: Words): string {
+type NamedCard = { key: OverviewCardKey; name?: string };
+/** A card's name: a group's and an automation's cards bring theirs. The tree and the dependencies keep the names main gives them (reader). */
+export function cardLabel({ key, name }: NamedCard, t: Words): string {
   switch (key) {
     case "family":
       return t("family.entry", { ns: "reader" });
@@ -664,7 +665,7 @@ export function cardLabel({ key, name }: Pick<Widget, "key" | "name">, t: Words)
 
 /** "Children 1/2 done", for the tree's heading and its strip button; nothing for a task without children. */
 /** A card's name with all it counts: its strip button's, and the phone's summary read out. */
-export function countedLabel(card: Pick<Widget, "key" | "name">, figure: Figure | undefined, t: Words): string {
+export function countedLabel(card: NamedCard, figure: Figure | undefined, t: Words): string {
   return [cardLabel(card, t), figure?.says.map((word) => figureWord(word, t)).join(" · ")].filter(Boolean).join(" ");
 }
 
@@ -1360,7 +1361,6 @@ function ScanFileRow({
   fresh: boolean;
   onClick: () => void;
 }) {
-  const { i18n } = useTranslation("ui");
   const active = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
   const mark = isMedia(file.name) ? (
     <span className="block size-4 flex-none overflow-hidden rounded-mark border border-line bg-well">
@@ -1368,7 +1368,7 @@ function ScanFileRow({
     </span>
   ) : <Icon name={iconForFile(file.name)} className="text-muted" />;
   return <ScanRow mark={mark} title={title} lit={fresh} fresh={fresh} active={active} onOpen={onClick}
-    end={<span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(file.at, i18n.language)}</span>} />;
+    end={<RowTime at={file.at} />} />;
 }
 
 type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
@@ -1515,11 +1515,10 @@ function GistBody({ gist, unread }: { gist: Gist; unread?: readonly string[] }) 
 
 /** What a line says of a record: its mark, its name, and what ends the line. */
 function useRecordLine(item: Item, quiet: boolean) {
-  const { t, i18n } = useTranslation("ui");
+  const { t } = useTranslation("ui");
   // A record that asks for attention carries the failed verdict's mark; a task says it by its own look.
   const marked = (calm: ReactNode) => (quiet ? calm : <VerdictSquare kind="ng" size="sm" />);
   const icon = (name: IconName, tone = "text-muted") => <Icon name={name} className={tone} />;
-  const time = (at: string) => <span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(at, i18n.language)}</span>;
   let mark: ReactNode;
   let name: ReactNode;
   let end: ReactNode = null;
@@ -1536,7 +1535,7 @@ function useRecordLine(item: Item, quiet: boolean) {
       end = (
         <>
           {!!ng && <span data-widget-ng className="flex-none tabular-nums">{t("inbox.right.ng", { n: ng })}</span>}
-          {item.item.updated_at && time(item.item.updated_at)}
+          {item.item.updated_at && <RowTime at={item.item.updated_at} />}
         </>
       );
       break;
@@ -1544,7 +1543,7 @@ function useRecordLine(item: Item, quiet: boolean) {
     case "file":
       mark = marked(icon(iconForFile(item.file.name)));
       name = item.label;
-      end = time(item.file.at);
+      end = <RowTime at={item.file.at} />;
       break;
     case "task":
     case "relative":

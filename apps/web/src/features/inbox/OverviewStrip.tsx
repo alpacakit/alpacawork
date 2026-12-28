@@ -2,7 +2,7 @@ import { memo, useMemo, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CHECK_MARK } from "@/components/ui/check-look";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { NewDot } from "@/components/ui/new-mark";
 import { workTimeWords } from "@/domain/work-time-words";
 import { isFailing } from "@/features/automations/attention";
@@ -16,7 +16,7 @@ import { useLiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { formatBadgeCount } from "./badge-count";
 import { cn } from "@/lib/utils";
 import { useBesideScope } from "./use-beside-scope";
-import { groupOfCard } from "./overview-layout";
+import { groupOfCard, type OverviewCardKey } from "./overview-layout";
 import { countedLabel, type Widget } from "./RightPanel";
 import type { InboxSectionKey } from "./state";
 import { automationFigure, shortWorkTime, unreadFigure, type Figure } from "./card-figure";
@@ -25,12 +25,13 @@ import { inboxTip } from "./ui/tooltip";
 const NEVER: readonly number[] = [];
 
 type StripButtonProps = {
-  task: string; card: Widget; fresh: number; peek: boolean; busy: boolean;
-  onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
+  card: { key: OverviewCardKey; icon: IconName; name?: string }; fresh?: number; peek: boolean; busy?: boolean;
+  onOpen: (key: OverviewCardKey, event: MouseEvent<HTMLButtonElement>) => void;
 };
+type StripCardProps = StripButtonProps & { task: string; card: Widget };
 
 /** Most cards' figures come with their records; what a card reads itself, its button reads the same way. */
-const StripCard = memo(function StripCard(props: StripButtonProps) {
+const StripCard = memo(function StripCard(props: StripCardProps) {
   if (groupOfCard(props.card.key) !== undefined) return <GroupButton {...props} />;
   switch (props.card.key) {
     case "stats": return <StatsButton {...props} />;
@@ -40,20 +41,20 @@ const StripCard = memo(function StripCard(props: StripButtonProps) {
   }
 });
 
-function StatsButton(props: StripButtonProps) {
+function StatsButton(props: StripCardProps) {
   const { t } = useTranslation("tree"), { t: ui, i18n } = useTranslation("ui");
   const stats = useTaskRunStats(props.task, "self").query.data?.stats;
   const ms = useLiveWorkTime(stats?.ms ?? 0, stats?.runningSince ?? NEVER);
   return <StripButton {...props} figure={stats && { value: shortWorkTime(ms, i18n.language, ui), says: [{ of: "text", text: workTimeWords(ms, t) }] }} />;
 }
 
-function AutomationsButton(props: StripButtonProps) {
+function AutomationsButton(props: StripCardProps) {
   const { automations } = useAutomationsBeside(props.task);
   return <StripButton {...props} figure={automations && automationFigure(automations.filter(({ automation }) => isFailing(automation)).length,
     automations.filter(({ working }) => working).length)} />;
 }
 
-function ChangesButton(props: StripButtonProps) {
+function ChangesButton(props: StripCardProps) {
   const { task } = props;
   const { taskTree, project: taskProject } = useBesideScope(task, CHANGES_TAB);
   const { data } = useChangeHistorySummary({ taskTree, taskProject }, useTaskChangeVersion(task));
@@ -61,7 +62,7 @@ function ChangesButton(props: StripButtonProps) {
   return <StripButton {...props} figure={data && unreadFigure(unread, unread === lines.length && data.settings > lines.length)} />;
 }
 
-function GroupButton(props: StripButtonProps) {
+function GroupButton(props: StripCardProps) {
   const { lines, unread, more, before } = useGroupDay(props.task, groupOfCard(props.card.key)!);
   return <StripButton {...props} figure={lines && unreadFigure(unread, more, before.data?.unread)} />;
 }
@@ -75,7 +76,7 @@ export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
   peek: boolean;
   /** While another task is read, a figure keeps its room and says nothing: it is the task left's. */
   busy: boolean;
-  onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
+  onOpen: (key: OverviewCardKey, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
     {task && widgets.map((card) => <StripCard key={`${task} ${card.key}`} task={task} card={card}
@@ -90,7 +91,7 @@ const TONE = {
 /** A button that carries a figure: the icon over it, from the top of a taller cell. */
 const FIGURE_CELL = "h-(--layout-strip-cell-h) flex-col justify-start gap-0.5 pt-1.5";
 
-function StripButton({ card, figure, fresh, peek, busy, onOpen }: StripButtonProps & { figure: Figure | undefined }) {
+export function StripButton({ card, figure, fresh = 0, peek, busy, onOpen }: StripButtonProps & { figure?: Figure }) {
   const { t } = useTranslation("ui");
   const shown = busy ? undefined : figure, arrived = formatBadgeCount(fresh);
   const label = [countedLabel(card, shown, t), arrived && t("inbox.strip.fresh", { n: arrived })].filter(Boolean).join(shown ? " · " : " ");

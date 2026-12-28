@@ -857,6 +857,7 @@
   "files": {
     "all": "Todos",
     "failed": "No se pudieron cargar los archivos",
+    "guide": "Archivos que crea esta automatización.\nLos que guarden sus ejecuciones aparecerán aquí.",
     "none": "Esta automatización no ha creado archivos"
   },
   "lifecycle": {

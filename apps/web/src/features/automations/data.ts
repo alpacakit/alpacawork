@@ -17,7 +17,8 @@ import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-
 import { inProject, startsOnTasksOf } from "@/domain/automations";
 import type { BesideScope } from "@/features/inbox/beside-scope";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { taskIndex, useFolderFiles, useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { taskIndex, useFolderFiles, useFoldersFiles, useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { newestFirst } from "@/domain/task-files";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
@@ -512,4 +513,12 @@ export function useAutomationFiles(project: string, id: string) {
   const { files: held, error, refetch } = useFolderFiles(project), folder = `${automationFolderPath(id)}/`;
   const files = useMemo(() => held?.filter(file => file.name.startsWith(folder)), [held, folder]);
   return { files, folder, error, refetch };
+}
+/** All the files an automation keeps, whichever project's folder they are in, the newest first. `label` is its path in the automation's folder. */
+export function useAutomationFilesNewest({ id, folderProjects }: Automation) {
+  const { files: held, error, refetch } = useFoldersFiles(folderProjects), folder = `${automationFolderPath(id)}/`;
+  const files = useMemo(() => held?.flatMap((each, index) => each.filter(file => file.name.startsWith(folder))
+    .map(file => ({ project: folderProjects[index]!, file, label: file.name.slice(folder.length) })))
+    .sort((a, b) => newestFirst(a.file, b.file)), [held, folder, folderProjects]);
+  return { files, error, refetch };
 }

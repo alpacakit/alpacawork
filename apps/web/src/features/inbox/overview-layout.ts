@@ -2,13 +2,18 @@ import { useSyncExternalStore } from "react";
 import { deviceValue, jsonCodec } from "@/lib/device-storage";
 import { automationParts, type AutomationPart } from "@/domain/viewer-target";
 
-/** The Overview's cards, in the order they stand until the reader moves one: what a task has made, then what runs for it, then the rest. */
-const OVERVIEW_CARDS = ["artifacts", "automations", "family", "checklist", "context", "changes", "stats", "dependencies", "policy"] as const;
-export type TaskCardKey = typeof OVERVIEW_CARDS[number];
+/** A task's cards, in the order they stand until the reader moves one: what a task has made, then what runs for it, then the rest. */
+const TASK_CARDS = ["artifacts", "automations", "family", "checklist", "context", "changes", "stats", "dependencies", "policy"] as const;
+export type TaskCardKey = typeof TASK_CARDS[number];
 /** A task's own card, or the card of one group of the change history. */
 export type InboxSectionKey = TaskCardKey | `group-${number}`;
+export type AutomationCardKey = `automation-${AutomationPart}`;
 /** Every card an Overview can draw: a task's, or an automation's. */
-export type OverviewCardKey = InboxSectionKey | `automation-${AutomationPart}`;
+export type OverviewCardKey = InboxSectionKey | AutomationCardKey;
+
+export const automationCard = (part: AutomationPart) => `automation-${part}` as const;
+const AUTOMATION_CARDS: readonly AutomationCardKey[] = automationParts.map(automationCard);
+const OVERVIEW_CARDS: readonly OverviewCardKey[] = [...TASK_CARDS, ...AUTOMATION_CARDS];
 
 export const groupCard = (group: number) => `group-${group}` as const;
 /** The group a card is of. */
@@ -19,19 +24,16 @@ export function groupOfCard(key: string): number | undefined {
 
 /** How the reader arranged the Overview on this device, the same for every task and every automation. */
 export type OverviewLayout = {
-  /** Every card, those a task has nothing for included. */
-  order: readonly InboxSectionKey[];
+  /** Every card, of a task and of an automation, those a task has nothing for included. */
+  order: readonly OverviewCardKey[];
   /** Cards folded to their heading's line. */
   folded: readonly OverviewCardKey[];
   /** Cards the reader added (true) or removed (false). The others stand where the task has something for them. */
-  shown: Readonly<Partial<Record<InboxSectionKey, boolean>>>;
+  shown: Readonly<Partial<Record<OverviewCardKey, boolean>>>;
 };
 
-const cardsIn = (value: unknown): InboxSectionKey[] =>
+const cardsIn = (value: unknown): OverviewCardKey[] =>
   Array.isArray(value) ? [...new Set(value)].filter((key) => OVERVIEW_CARDS.includes(key) || typeof key === "string" && groupOfCard(key) !== undefined) : [];
-
-const foldedIn = (value: unknown): OverviewCardKey[] =>
-  [...cardsIn(value), ...automationParts.map((part) => `automation-${part}` as const).filter((key) => Array.isArray(value) && value.includes(key))];
 
 const choicesIn = (value: unknown): OverviewLayout["shown"] =>
   Object.fromEntries(Object.entries(value ?? {}).filter(([key, on]) => cardsIn([key]).length && typeof on === "boolean"));
@@ -40,18 +42,18 @@ export const overviewLayout = deviceValue<OverviewLayout>("alpacawork.inbox.over
   if (!value || typeof value !== "object") return null;
   const { order, folded, shown } = value as Record<keyof OverviewLayout, unknown>;
   // A card added since the order was saved stands after the ones it names.
-  return { order: cardsIn([...cardsIn(order), ...OVERVIEW_CARDS]), folded: foldedIn(folded), shown: choicesIn(shown) };
+  return { order: cardsIn([...cardsIn(order), ...OVERVIEW_CARDS]), folded: cardsIn(folded), shown: choicesIn(shown) };
 }), { order: OVERVIEW_CARDS, folded: [], shown: {} });
 
 /** The saved order with the cards it does not name in front: a group's card stands first until it is moved. */
-export const orderWith = (layout: OverviewLayout, cards: readonly InboxSectionKey[]): readonly InboxSectionKey[] =>
+export const orderWith = (layout: OverviewLayout, cards: readonly OverviewCardKey[]): readonly OverviewCardKey[] =>
   [...cards.filter((key) => !layout.order.includes(key)), ...layout.order];
 
 /**
  * Moves a card to the place `to` among the cards in view. Those take the places they had in the whole order between
  * them, so a card this task does not show keeps its own.
  */
-export function moveCard(layout: OverviewLayout, inView: readonly InboxSectionKey[], card: InboxSectionKey, to: number): OverviewLayout {
+export function moveCard(layout: OverviewLayout, inView: readonly OverviewCardKey[], card: OverviewCardKey, to: number): OverviewLayout {
   const moved = inView.filter((key) => key !== card);
   moved.splice(to, 0, card);
   let next = 0;
@@ -61,7 +63,7 @@ export function moveCard(layout: OverviewLayout, inView: readonly InboxSectionKe
 export const foldCard = (layout: OverviewLayout, card: OverviewCardKey): OverviewLayout =>
   ({ ...layout, folded: layout.folded.includes(card) ? layout.folded.filter((key) => key !== card) : [...layout.folded, card] });
 
-export const showCard = (layout: OverviewLayout, card: InboxSectionKey, on: boolean): OverviewLayout =>
+export const showCard = (layout: OverviewLayout, card: OverviewCardKey, on: boolean): OverviewLayout =>
   ({ ...layout, shown: { ...layout.shown, [card]: on } });
 
 /** Only the card that folds is drawn again: the others read the same answer. */

@@ -823,6 +823,7 @@
   "files": {
     "all": "All",
     "failed": "Could not load the files",
+    "guide": "Files this automation makes.\nThose its runs save are listed here.",
     "none": "This automation has not created any files"
   },
   "lifecycle": {

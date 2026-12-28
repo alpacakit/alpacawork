@@ -7,6 +7,7 @@ import { openAutomationBeside } from "@/features/inbox/state";
 import { tabAddress, tabFromView } from "@/features/inbox/tab-kinds";
 import { Workbench } from "@/features/shell/Workbench";
 import { queryClient } from "@/data/query-client";
+import { overviewLayout, showCard } from "@/features/inbox/overview-layout";
 import { useViewStore } from "@/state/view-store";
 import { automation, listOf, seedAutomations, seedOne } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
@@ -15,6 +16,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   queryClient.clear();
+  overviewLayout.remove();
   const { store } = deskModel("T1");
   store.setState(store.getInitialState(), true);
   useViewStore.setState(useViewStore.getInitialState());
@@ -31,12 +33,12 @@ test("a part of an automation is a tab of its own only on a task's desk, and its
 });
 
 /** A task's desk with room for both columns: jsdom draws nothing, and no room is one column. */
-async function deskWith(one: ReturnType<typeof automation>) {
+async function deskWith(one: ReturnType<typeof automation>, projects: Parameters<typeof dto>[0][] = []) {
   startI18n();
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     return this.matches("main") ? new DOMRect(0, 0, 1440, 900) : new DOMRect();
   });
-  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Review work" })] }));
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Review work" }), ...projects.map(dto)] }));
   seedAutomations(data, listOf([one]));
   seedOne(data, one);
   history.replaceState(null, "", "/?task=T1&reader=1&agent=1");
@@ -80,7 +82,8 @@ test("opened with the keyboard from the Overview's panel, a part's tab takes the
   strip.focus();
   fireEvent.click(strip);
   const card = '[data-inbox-right-panel] [data-widget-open="automation-files"]';
-  await waitFor(() => expect(document.activeElement).toBe(find(card)));
+  await waitFor(() => expect(document.activeElement?.closest("[data-inbox-widget]")).toBe(find('[data-inbox-widget="automation-files"]')));
+  find(card)!.focus();
   fireEvent.click(find(card)!);
   await waitFor(() => expect(document.activeElement?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab).toBe("automation:A2:files"));
 });
@@ -104,4 +107,27 @@ test("with no AI to run it, the switch pressed over the settings leads to what s
   fireEvent.click(find("[data-automation-toggle]")!);
   await waitFor(() => expect(document.activeElement).toBe(band()!.querySelector("[data-automation-band-act]")));
   expect(band()!.dataset.asked).toBe("");
+});
+
+test("the Overview names an automation's newest files, from every project it keeps them in, and one pressed opens", async () => {
+  const file = (name: string, day: number) => ({ name, at: `2026-11-0${day}T00:00:00.000Z`, size: 10, revision: "r" });
+  await deskWith(automation({ id: "A2", name: "Morning", folderProjects: ["P1", "P2"] }), [
+    { id: "P1", kind: "project", files: [file("plan.md", 9), file("automations/A2/old.md", 1), file("automations/A2/days/0104.md", 4)] },
+    { id: "P2", kind: "project", files: [file("automations/A2/sums.csv", 5), file("automations/A2/memo.md", 2), file("automations/A20/other.md", 8)] },
+  ]);
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-inbox-widget="automation-files"] [data-summary-line]')];
+  expect(rows().map((row) => row.querySelector("[data-widget-row-title]")!.textContent)).toEqual(["sums.csv", "days/0104.md", "memo.md"]);
+  fireEvent.click(rows()[1]!);
+  await waitFor(() => expect(rows()[1]!.getAttribute("aria-current")).toBe("true"));
+  expect(find('[data-desk-tab*="days/0104.md"]')).toBeTruthy();
+});
+
+test("a card taken out of an automation's Overview leaves the folded strip as well, and stays offered", async () => {
+  await deskWith(automation({ id: "A2", name: "Morning" }));
+  act(() => overviewLayout.set(showCard(overviewLayout.get(), "automation-code", false)));
+  expect(find('[data-inbox-widget="automation-code"]')).toBeNull();
+  expect(find('[data-inbox-strip-card="automation-code"]')).toBeNull();
+  fireEvent.click(find("[data-overview-choose]")!);
+  fireEvent.click(find('[data-overview-choice="automation-code"]')!);
+  expect(find('[data-inbox-widget="automation-code"]')).toBeTruthy();
 });

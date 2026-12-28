@@ -58,6 +58,12 @@ export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
 /** Whether what a tab or an address names is owned by a project (its files, its checks), which belongs to no task. */
 export const ofProject = (owner: string | undefined): owner is string => !!owner?.startsWith("P");
+
+/** The automation a tab is about: a tab of the automation itself or of a part of it, or a file in the folder it keeps in a project. */
+export function automationOfTab(ref: TabRef): string | null {
+  if (ref.kind === "automation" || ref.kind === "automation-part") return ref.automationId;
+  return ref.kind === "file" && ofProject(ref.owner) ? /^automations\/(A[1-9]\d*)\//.exec(ref.path)?.[1] ?? null : null;
+}
 type Target = ReturnType<typeof viewerTarget>;
 type Address = { pane: ReaderPane; view: string | null; path?: string; summary?: boolean };
 /** `analysis`: a face's tab of a task's own content. `beside`: a face's tab of what belongs to no task (`beside-tab.ts`). */

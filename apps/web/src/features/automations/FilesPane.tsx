@@ -11,16 +11,18 @@ import { AutomationScopeTile } from "./AutomationMark";
 import { useAutomationFiles } from "./data";
 import type { Automation } from "./shape";
 
+/** Whether an automation's files are kept in more than one project, so that each is said with its own. */
+export const filesApart = ({ project, folderProjects }: Automation) => project === null || folderProjects.length > 1;
+
 /** The files an automation keeps in its folder, read as a task's are. One for every project keeps them in each project apart. */
 export function FilesPane({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const { folderProjects: projects } = automation;
   const marks = useProjectMarks();
   if (!projects.length) return <Message tone="empty" size="line" title={t("files.none")} />;
-  const named = automation.project === null || projects.length > 1;
   return <div data-automation-files className="flex flex-col gap-5">
     {projects.map(project => <section key={project}>
-      {named && <h3 className="m-0 mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
+      {filesApart(automation) && <h3 className="m-0 mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
         <AutomationScopeTile project={project} />
         <span className="min-w-0 wrap-anywhere">{marks.get(project)?.name ?? project}</span>
       </h3>}

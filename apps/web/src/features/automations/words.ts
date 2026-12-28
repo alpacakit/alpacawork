@@ -6,7 +6,7 @@ import { clockText, dayFrom, scheduleShape, type ScheduleDays, type ScheduleTime
 import { launchName } from "@/domain/agent-label";
 import { formatLogDay } from "@/domain/time";
 import { workTimeWords } from "@/domain/work-time-words";
-import type { Facts, Operation, Run } from "./shape";
+import type { Automation, Facts, Operation, Run } from "./shape";
 import { outcomeWord } from "./home-data";
 
 export { outcomeWord };
@@ -392,3 +392,10 @@ export const signalCommand = (id: string) => `alpacawork automation signal --aut
  */
 export const hookCall = (id: string) =>
   `curl -X POST --retry 5 --retry-connrefused "$ALPACA_${id}_URL" -H 'Content-Type: application/json' -H 'Idempotency-Key: <KEY>' --data @<FILE>`;
+
+/** How a version of an automation's code stands; one that neither runs nor is about to has nothing to say. */
+export type VersionStatus = "live" | "next" | "pending";
+export const versionStatus = ({ live, latest, awaitingEnable }: Pick<Automation, "live" | "latest" | "awaitingEnable">, digest: string): VersionStatus | undefined =>
+  digest === live?.digest ? "live" : digest !== latest.digest ? undefined : !live ? "next" : awaitingEnable ? "pending" : undefined;
+export const versionStatusText = (t: T, status: VersionStatus): string =>
+  t(({ live: "code.running", next: "code.next", pending: "mark.awaiting" } as const)[status]);
