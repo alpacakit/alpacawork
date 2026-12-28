@@ -19,7 +19,7 @@ import {
   syncFoldsToPinnedRow,
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
-import { findScrollContainer, reducedMotion, shrinkOwners } from "@/lib/motion";
+import { findScrollContainer, reducedMotion, shrinkOwners, type Step } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
 import type { DataAttributes } from "@/lib/data-attributes";
 import { cn } from "@/lib/utils";
@@ -34,17 +34,18 @@ export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFold
  * (the Working row's lines, LeadNote). A preview that needs its DOM to measure can supply that measurement for the
  * first layout. With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was
  * read), and so does what arrives later into an open body at rest (a picture decoding, a lazy block), gliding from the
- * height drawn last to the height it now holds on the same compositor rule. With `release`, what it held is
+ * height drawn last to the height it now holds on the same compositor rule, over `swapStep` where what it holds moves
+ * by itself over that time. With `release`, what it held is
  * unmounted during idle time once the closing fold finishes (a long list, drawn only while it is looked at), never
  * while it folds. What it holds is first mounted as it opens; with `eager`, from the start, closed and out of reach
  * (fields a draft registers, places a jump looks for). With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
  * list back and returns by how much, and the body folds from the height still seen, its content staying where it is drawn
  * (with `least`, drawn from its top).
  * With `takes`, it takes over the words of a line above it (`useHandOver`): it unfolds from that line's room and folds back
- * into it.
+ * into it. With `unclipped`, open, it does not clip: its rows and those around it are one list, whose moves cross its edges.
  * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
-export function DisclosureBody({ open, least, swap, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
+export function DisclosureBody({ open, least, swap, swapStep, unclipped, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; swapStep?: Step; unclipped?: boolean; release?: boolean;
   eager?: boolean; scrollBack?: (body: HTMLElement) => number; takes?: HandOver; id?: string; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
@@ -99,7 +100,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       // From where it is drawn: one still folding goes on from there.
       const from = isFolding(box) ? currentFoldHeight(box) : drawn.current, to = whole();
       if (from === null || from - to < 1) return false;
-      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, taken, swapped: true, finalHeight: "" })) return false;
+      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, taken, swapped: true, swapStep, finalHeight: "" })) return false;
       target.current = steady.current = to;
       return true;
     });
@@ -113,14 +114,18 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     // A swap can coincide with the last frame of our fold, before ResizeObserver can see it.
     // Take over that fold now, leaving a nested disclosure's own motion alone.
     const moving = isFolding(box);
-    if (!moving && isDisclosureMoving(box)) return;
+    // Kept as tall as it was drawn until the fold keeps it so: laid out shorter first, a column at its end would be scrolled at once.
+    if (!moving && drawn.current !== null) box.style.height = `${drawn.current}px`;
     const to = whole(), from = moving ? currentFoldHeight(box) : drawn.current;
     const destination = moving ? target.current : from;
-    if (from === null || destination !== null && Math.abs(to - destination) < 1) return;
+    if (!moving && isDisclosureMoving(box) || from === null || destination !== null && Math.abs(to - destination) < 1) {
+      if (!moving) box.style.height = "";
+      return;
+    }
     cancelRetarget.current?.();
     cancelRetarget.current = null;
     target.current = to;
-    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
+    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, swapStep, finalHeight: "" });
     if (!session) { target.current = null; steady.current = to; }
   }, [swap, open]);
   // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
@@ -176,7 +181,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       if (from === null || Math.abs(to - from) < 0.5) { steady.current = to; return; }
       steady.current = to;
       target.current = to;
-      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
+      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, swapStep, finalHeight: "" });
       if (!session) target.current = null;
     };
     const sizes = new ResizeObserver(follow);
@@ -279,9 +284,9 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
   // the reader's scroller). Callers that need horizontal corner clipping (such as a rounded footer tray) can override
   // this with `overflow-clip` in `className`. Open, it does not clip while a list's rows glide up into it from past its
   // foot (`CLOSING_UP`); closed again, it does at once.
-  return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
-    className={cn("overflow-x-visible overflow-y-clip data-[open=true]:data-rows-closing-up:overflow-y-visible", className)}>
-    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip [[data-open=true][data-rows-closing-up]>&]:overflow-y-visible">
+  return <div ref={body} id={id} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden} data-disclosure-unclipped={unclipped && open || undefined}
+    className={cn("overflow-x-visible overflow-y-clip data-disclosure-unclipped:overflow-y-visible data-[open=true]:data-rows-closing-up:overflow-y-visible", className)}>
+    <div ref={clip} data-disclosure-clip className="h-full overflow-x-visible overflow-y-clip [:is([data-open=true][data-rows-closing-up],[data-disclosure-unclipped])>&]:overflow-y-visible">
       <div ref={held} className="flow-root">{open || seen || peeks || eager ? children : null}</div>
     </div>
   </div>;

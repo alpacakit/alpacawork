@@ -326,7 +326,8 @@ test("switching tasks keeps the overview shown until the next task's turns and f
   const page = (id: string) => ({ turns: { [`${id}-turn`]: { from: at, to: null, live: false, number: 1, seats: 0, version: "v1", ask: null } }, nextBefore: null });
   for (const [ok, id] of ["T1", "T2"].entries()) {
     queryClient.setQueryData(["task-history", root, id], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
-    queryClient.setQueryData(["history-checklist", root, id], { of: "c1", checklist: { summary: { unchecked: 0, ok: ok + 1, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+    queryClient.setQueryData(["history-checklist", root, id], { of: "c1", checklist: { summary: { unchecked: 0, ok: ok + 1, ng: 0, excluded: 0 }, senders: {}, groups: [{ path: null, summary: { unchecked: 0, ok: ok + 1, ng: 0, excluded: 0 },
+      items: Array.from({ length: ok + 1 }, (_, n) => ({ id: `C${n + 1}`, text: `Check ${n + 1}`, pass: "Pass", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1, status: "ok", ngs: 0, events: [] })) }] } });
   }
   queryClient.setQueryData(["task-history", root, "T2"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], figures: { self: "f1", subtree: "f1" } }] }));
   queryClient.setQueryData(["history-turn-index", root, "T1"], { pages: [page("T1")], pageParams: [null] });

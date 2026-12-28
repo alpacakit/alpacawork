@@ -253,12 +253,8 @@
   }
 
   [data-inbox] [data-widget-share] {
-    display: flex;
-    gap: --spacing(0.5);
     height: --spacing(1);
     margin-block: --spacing(2);
-    border-radius: var(--radius-full);
-    overflow: hidden;
   }
 
   [data-inbox] [data-widget-share]:empty {
@@ -266,8 +262,10 @@
   }
 
   [data-inbox] [data-widget-share] [data-part] {
-    flex-basis: 0;
     min-width: --spacing(1);
+  }
+  [data-inbox] [data-widget-share] [data-part]:not([data-none]) ~ [data-part]:not([data-none]) {
+    margin-inline-start: --spacing(0.5);
   }
 
   /* These semantic colours already describe the same task and check states throughout the app. */

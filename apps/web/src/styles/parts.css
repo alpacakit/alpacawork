@@ -119,7 +119,7 @@
 @property --row-ground { syntax: "*"; inherits: false; }
 @property --row-side { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --row-corner { syntax: "*"; inherits: false; }
-/* A temporary tint and the pointer's ground occupy the same box, even when both are visible. */
+/* The box of a row's ground, which a temporary tint (`RowLight`) takes too. */
 @utility row-ground-layer {
   --row-side: inherit;
   --row-corner: inherit;

@@ -58,7 +58,7 @@ export async function runningRuns() {
     askBusy: () => report(busy, { state: 'waiting', askTo: 'user', title: 'Which one should it be?', description: 'A or B.' }),
     queueMemberFollowUp: (run: string) => askMember(busy, store.write(tx => tx.getPlacement(tx.get(run)!.placementId)!), 'Check one more thing'),
     /** Let a check arrive or change verdict while the turn is being read. */
-    checkEvent: (taskId: string, item: number, event: { added: string } | { ng: string }) => {
+    checkEvent: (taskId: string, item: number, event: { added: string } | { ng: string } | { ok: string }) => {
       const control = new ControlStore(root);
       try {
         control.write(db => {
@@ -66,7 +66,9 @@ export async function runningRuns() {
           const base = { item, at: new Date().toISOString(), run: null, because: null };
           appendChecklistEvent(db, String(row.id), 'added' in event
             ? { ...base, kind: 'added', detail: { text: event.added, pass: 'Check passes cleanly', how: 'self', path: null, source: { kind: 'none' } } }
-            : { ...base, kind: 'ng', detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: event.ng } });
+            : 'ng' in event
+              ? { ...base, kind: 'ng', detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: event.ng } }
+              : { ...base, kind: 'ok', detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ok', note: event.ok } });
         });
       } finally { control.close(); }
     },

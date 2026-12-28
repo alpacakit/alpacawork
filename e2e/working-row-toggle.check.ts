@@ -287,7 +287,7 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   await scene.holdQueuedOnly();
   scene.checkEvent(scene.queuedOnly, 1, { added: 'Verify turn check collapses cleanly' });
   scene.checkEvent(scene.queuedOnly, 1, { ng: 'Still failing' });
-  for (let id = 2; id <= 7; id++) scene.checkEvent(scene.queuedOnly, id, { added: `Pending check ${id}` });
+  for (let id = 2; id <= 8; id++) scene.checkEvent(scene.queuedOnly, id, { added: `Pending check ${id}` });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.queuedOnly}`);
   const workRow = page.locator('li[data-work-row]').first();
@@ -328,26 +328,40 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   await probe.dispose();
   expect(frames.filter(f => f.total !== f.unique || f.preview > 0), 'no duplicate rows or preview on any frame').toEqual([]);
 
-  // Move a fading check across the boundary between the initial rows and the expanded list.
-  await tray.locator('[data-turn-check-more]').click();
-  const rows = tray.locator('[data-turn-check-row]');
-  const changed = tray.locator('[data-turn-check-row="C7"]');
-  await expect(changed).toBeVisible();
-  scene.checkEvent(scene.queuedOnly, 7, { ng: 'Check the new result' });
-  await expect(rows.nth(1)).toHaveAttribute('data-turn-check-row', 'C7');
-  const fadeStart = () => changed.evaluate(row => row.getAnimations({ subtree: true })[0]?.startTime);
-  await expect.poll(fadeStart).toEqual(expect.any(Number));
-  const start = await fadeStart();
-  const matchesHover = await changed.evaluate(row => {
+  // The steps are slowed to be read.
+  await page.addStyleTag({ content: ':root { --motion-sweep: 2000ms !important; }' });
+
+  // With one passed, the list folds in its middle: the hidden rows stand before the last shown one, which passed.
+  scene.checkEvent(scene.queuedOnly, 8, { ok: 'Passes' });
+  await expect(tray.locator('[data-turn-check-row]').last()).toHaveAttribute('data-turn-check-row', 'C8');
+  await expect(tray.locator('[data-motion-gone]')).toHaveCount(0);
+  // A row on its way is drawn once more while it leaves.
+  const more = tray.locator('[data-turn-check-more]');
+  const rows = tray.locator('[data-turn-check-row]:not([data-motion-gone] *)');
+  await expect(rows).toHaveCount(6);
+  const shown = await rows.evaluateAll(seen => seen.map(row => (row as HTMLElement).dataset.turnCheckRow));
+
+  // Opened and folded again, the rows behind "more" are none of the list's: the next verdict draws none of them leaving.
+  await more.click();
+  await expect(rows).toHaveCount(8);
+  await settleMotion(page, workRow, true);
+  await more.click();
+  await expect(rows).toHaveCount(6);
+  scene.checkEvent(scene.queuedOnly, 4, { ng: 'Check the new result' });
+
+  // The verdict lights its row on the ground a hover takes, before the row takes its place.
+  const lit = rows.filter({ has: page.locator('[data-row-light]') });
+  await expect(lit).toHaveAttribute('data-turn-check-row', 'C4');
+  const grounds = await lit.evaluate(row => {
     const box = (element: Element, pseudo?: string) => {
       const { inset, width, height, borderRadius } = getComputedStyle(element, pseudo);
       return [inset, width, height, borderRadius];
     };
-    const target = (row.getAnimations({ subtree: true })[0]!.effect as KeyframeEffect).target!;
-    return { fade: box(target), hover: box(row, '::after') };
+    return { light: box(row.querySelector('[data-row-light]')!), hover: box(row, '::after') };
   });
-  expect(matchesHover.fade).toEqual(matchesHover.hover);
-  for (let id = 2; id <= 6; id++) scene.checkEvent(scene.queuedOnly, id, { ng: 'Check the earlier item too' });
-  await expect(rows.last()).toHaveAttribute('data-turn-check-row', 'C7');
-  expect(await fadeStart()).toBe(start);
+  expect(grounds.light).toEqual(grounds.hover);
+  const leaving = tray.locator('[data-motion-gone] [data-turn-check-row]');
+  await expect(leaving.first()).toBeAttached();
+  for (const id of await leaving.evaluateAll(gone => gone.map(row => (row as HTMLElement).dataset.turnCheckRow))) expect(shown).toContain(id);
+  await expect(rows.nth(1)).toHaveAttribute('data-turn-check-row', 'C4');
 });
