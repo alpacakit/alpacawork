@@ -5,9 +5,9 @@ import { Icon } from "@/components/ui/icon";
 import { menuRow, MenuTick } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
 import { useRowDrag } from "@/lib/row-drag";
-import { moveCard, overviewLayout, type OverviewCardKey } from "./overview-layout";
+import { moveCard, overviewLayout, type InboxSectionKey } from "./overview-layout";
 
-export type StackedCard = { key: OverviewCardKey; label: string; node: ReactNode };
+export type StackedCard = { key: InboxSectionKey; label: string; node: ReactNode };
 
 const onHeading = (target: EventTarget) => target instanceof Element && !!target.closest("[data-widget-caption]");
 
@@ -52,8 +52,8 @@ export function OverviewStack({ list, cards }: { list: RefObject<HTMLUListElemen
 }
 
 /** The end of the stack: which of the cards stand in the Overview. */
-export function CardChooser<Key extends OverviewCardKey>({ cards, shown, onShow }: {
-  cards: readonly { key: Key; label: string }[]; shown: ReadonlySet<Key>; onShow: (key: Key, on: boolean) => void;
+export function CardChooser({ cards, shown, onShow }: {
+  cards: readonly { key: InboxSectionKey; label: string }[]; shown: ReadonlySet<InboxSectionKey>; onShow: (key: InboxSectionKey, on: boolean) => void;
 }) {
   const { t } = useTranslation("ui");
   const [open, setOpen] = useState(false);

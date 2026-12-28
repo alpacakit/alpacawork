@@ -57,7 +57,7 @@ import { localDay, type Result, type ResultFilter } from "./results";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
-import { aiName, aiPills, builtinAbout, limitItems, nextText, programFailed, reasonText, statsDurationText, versionStatus, versionStatusText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, builtinAbout, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
@@ -788,10 +788,11 @@ function CodePane({ automation }: { automation: Automation }) {
           className="min-w-0 text-sm"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
-            const status = versionStatus(automation, each.digest);
+            const status = each.digest === live?.digest ? "live" : each.digest !== latest.digest ? undefined
+              : !live ? "next" : automation.awaitingEnable ? "pending" : undefined;
             const number = t("code.versionNumber", { number: each.number });
             return <option key={each.digest} value={each.digest} data-version-status={status}>
-              {status ? t("code.versionStatus", { version: number, status: versionStatusText(t, status) }) : number}
+              {status ? t("code.versionStatus", { version: number, status: t(({ live: "code.running", next: "code.next", pending: "mark.awaiting" } as const)[status]) }) : number}
             </option>;
           })}
         </NativeSelect>
