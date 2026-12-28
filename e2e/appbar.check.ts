@@ -93,6 +93,21 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectSingleRow(`single-row height with history at ${width}px`);
   }
 
+  // The tabs over the list stand alike whichever list is open; what acts on the automations shares their row where there is room.
+  const modes = page.locator("[data-inbox-mode-bar] [data-seg]"), gear = page.locator("[data-inbox-mode-bar] [data-automations-open-screen]");
+  const places = () => modes.evaluateAll(all => all.map(each => { const { x, y, width } = each.getBoundingClientRect(); return [x, y, width]; }));
+  for (const [width, shared] of [[640, true], [360, false]] as const) {
+    await setWidth(width);
+    await expect(gear).toHaveCount(shared ? 1 : 0); // its place is kept in a shared row
+    const resting = await places();
+    await page.locator('[data-inbox-mode-bar] [data-seg="automations"]').click();
+    await expect(gear).toBeVisible();
+    expect(await places(), `tabs at ${width}px`).toEqual(resting);
+    const tab = (await modes.first().boundingBox())!, tool = (await gear.boundingBox())!;
+    expect(tool.y < tab.y + tab.height, `tools beside the tabs at ${width}px`).toBe(shared);
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+  }
+
   // At 240px with history + 2 rings, history folds into the overflow menu and remains operable.
   await setWidth(240);
   await expect(header.locator("[data-history-buttons]")).toHaveCount(0);
