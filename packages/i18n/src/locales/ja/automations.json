@@ -87,6 +87,7 @@
     "onOnlyHint": "終わった実行は、無効の自動化の分も表示",
     "withOff": "無効も含む",
     "withOffHint": "無効の自動化が、有効なら動く予定も表示",
+    "offCount_other": "無効 {{count}}件",
     "empty": "この日の予定はありません",
     "failed": "予定表を読み込めませんでした",
     "next": "次の週",

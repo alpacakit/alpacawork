@@ -107,11 +107,11 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
-      <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:gap-y-3 pointer-coarse:[--touch-shift:--spacing(-1)] @2xl:flex-nowrap", !views && "pt-2")}>
+      <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:gap-y-3 pointer-coarse:[--touch-shift:--spacing(-1)]", !views && "pt-2")}>
         <Button variant="outline" data-calendar-today onClick={() => { go(today); askCalendar(); }}>{t("calendar.today")}</Button>
         {step("left", -1, before)}{step("right", 1, after)}
         <h2 aria-live="polite" data-calendar-heading className="m-0 ms-1 flex min-h-10 min-w-0 flex-1 items-center text-sm font-normal tabular-nums @2xl:min-w-44"><Heading frame={wanted} /></h2>
-        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 pointer-coarse:gap-y-3 @2xl:basis-auto @2xl:flex-nowrap">
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 pointer-coarse:gap-y-3 @2xl:basis-auto">
           <Seg track label={t("calendar.period")} value={period} onChange={next => go(day, next)}
             items={[["day", t("calendar.day")], ["week", t("calendar.week")], ["month", t("calendar.month")]]} />
           <ScopeFilter of={all} current={place.scope} onChange={scope => onMove({ scope })} />
@@ -200,9 +200,9 @@ function DayButton({ day, today, shown, failing, onPick }: { day: string; today:
 }
 
 /** Says that what stands here is of an automation that is off, whatever of it ran. */
-function OffTag({ id, within }: { id: string; within: Within }) {
+function OffTag({ id, within, className }: { id: string; within: Within; className?: string }) {
   const { t } = useTranslation("automations");
-  return within.off.has(id) && <Tag>{t("mark.off")}</Tag>;
+  return within.off.has(id) && <Tag className={className}>{t("mark.off")}</Tag>;
 }
 /** What the look of a run is asked with where there is none. */
 const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null } };
@@ -336,7 +336,7 @@ function DayMarks({ day, today, shown, outside, rows, failing, within, onPick }:
   const { t } = useTranslation("automations"), date = useDayName()(day), off = rows.filter(row => within.off.has(row.id)).length;
   const ran = rows.filter(row => row.ran && !isFailing(row)).length, marks = [...failing ? ["failed"] : [], ...Array<string>(ran).fill("ran"), ...rows.filter(row => !row.ran).map(row => aheadOf(row.id, within)).sort()].slice(0, 3);
   return <button type="button" data-calendar-pick={day} data-calendar-now={today ? "" : undefined} aria-pressed={shown} aria-current={today ? "date" : undefined} onClick={onPick}
-    aria-label={[date, rows.length > 0 && t("filter.count", { count: rows.length }), off > 0 && `${t("mark.off")} ${t("filter.count", { count: off })}`, failing && t("calendar.failing")].filter(Boolean).join(t("join"))}
+    aria-label={[date, rows.length > 0 && t("filter.count", { count: rows.length }), off > 0 && t("calendar.offCount", { count: off }), failing && t("calendar.failing")].filter(Boolean).join(t("join"))}
     className={cn("flex h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-sm tabular-nums hover:bg-hover active:bg-press aria-pressed:bg-tint aria-pressed:font-semibold", today ? "font-semibold text-working" : outside && "text-soft")}>
     {new Date(dayTime(day)).getDate()}
     <span aria-hidden="true" className="flex h-2 items-center gap-0.5">{marks.map((mark, index) => mark === "failed" ? <Icon key={index} name="error" className="size-2.5 text-error" />
@@ -387,6 +387,7 @@ function MonthEntry({ row, within }: { row: DayRow; within: Within }) {
       {(ground === "failed" || look.working) && <Icon name={look.icon} aria-hidden="true" className={cn("mt-0.5 size-3.5 flex-none", ground === "failed" ? "text-error" : "text-working")} />}
       <span dir="auto" className={cn("line-clamp-3 min-w-0 wrap-anywhere [word-break:auto-phrase]", !ran && "text-muted")}>{name}</span>
     </span>
-    <OffTag id={id} within={within} />
+    {/* A day of the month can be narrower than the word is in some languages. */}
+    <OffTag id={id} within={within} className="max-w-full flex-initial rounded-inner wrap-anywhere whitespace-normal hyphens-auto" />
   </button>;
 }
