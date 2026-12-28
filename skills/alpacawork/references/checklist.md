@@ -96,13 +96,14 @@ Another round costs more than looking further in this one. This holds whichever 
 
 - **When you check.** The first fault does not end the check.
   - On a first check, go through everything the item or the request covers.
-  - On a re-check, go through what the fix changed or could affect, and the other places the earlier faults' causes can reach; rely on the earlier checks for the rest. When you find a fault that fails the item or the request and that an earlier check missed, stop relying on them: in the same check, go through everything as on a first check, and say that you did.
+  - On a re-check, go through what the fix changed or could affect, and the other places the earlier faults' causes can reach. Rely on the earlier checks for the rest until you find a fault they missed that fails the item or the request; then go through everything in the same check, as on a first check, and say that you did.
   - For each fault, look for the same cause in the other places and situations it can reach.
   - Return all the faults together, grouped by cause with every case named; the `--note` gives the causes in one line. When the whole has to be rebuilt, give the reason instead of the details.
 - **When you fix.** An NG or a finding names examples, not the limits of the fix.
   - For each cause, look yourself for the other places and situations it can reach, and fix them together.
   - Try those cases and what the fix could affect before you check again or ask for the next check. Keep a wide and slow check for the final version.
-  - Say what you tried and how it came out where the next check will read it (the review request, the OK's note, or a member's final reply), and name any case you could not run or that needs an approval you do not have. Do not limit that check to the fix: "When you check" above sets the least it covers.
+  - Say what you tried and how it came out where the next check will read it (the review request, the OK's note, or a member's final reply), and name any case you could not run or that needs an approval you do not have.
+  - When you ask for the next check, do not limit it to the fix: "When you check" above sets the least it covers.
 - **How far to follow a cause.** To the places it can reach, not through the whole result. For a fix that reaches nothing else, one line saying so is enough.
 
 ## After a send-back or a fault the user found
