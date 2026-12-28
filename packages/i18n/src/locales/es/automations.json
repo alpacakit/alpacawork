@@ -6,7 +6,7 @@
     "nearLimit_one": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecución)",
     "nearLimit_other": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecuciones)",
     "returns": "Devuelve",
-    "run": "Ejecución",
+    "run": "Qué hace",
     "takes": "Recibe",
     "throws": "Falla cuando",
     "condition": "Condición",

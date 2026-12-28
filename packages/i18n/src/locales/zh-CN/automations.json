@@ -4,7 +4,7 @@
     "limits": "限制",
     "nearLimit_other": "接近每日上限（过去 7 天最多 {{count}} 次）",
     "returns": "返回",
-    "run": "执行",
+    "run": "执行内容",
     "takes": "接收",
     "throws": "失败时",
     "condition": "条件",

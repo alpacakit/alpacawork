@@ -4,7 +4,7 @@
     "limits": "制限",
     "nearLimit_other": "1日の上限に近づいています（過去7日の最多 {{count}}回）",
     "returns": "戻り値",
-    "run": "実行",
+    "run": "実行内容",
     "takes": "入力",
     "throws": "エラー",
     "condition": "条件",
