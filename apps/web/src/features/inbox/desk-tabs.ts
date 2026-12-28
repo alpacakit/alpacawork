@@ -43,9 +43,16 @@ function deskInView(key: string) {
 const deskRoom = (key: string) =>
   ({ oneColumn: deskModel(key).store.getState().oneColumn, newColumn: roomForNewColumn(!isFaceDeskKind(key)) });
 
-/** After an opening on the desk that stood as `before`: a second column it brought starts at a width that reads well. */
+/** Every opening and choice of a tab on a desk, with the room its window has. */
+const openOn = (key: string, layout: DeskArrangement, tabs: TaskTabs, ref: TabRef, options: Omit<Parameters<typeof openTab>[3], "now" | keyof ReturnType<typeof deskRoom>>) =>
+  openTab(layout, tabs, ref, { ...options, ...deskRoom(key), now: ++tick });
+
+/**
+ * After an opening on the desk that stood as `before`: a second column it brought starts at a width that reads well,
+ * also one that a maximized pane covers for now.
+ */
 function settleColumns(key: string, before: DrawnDesk, after: DrawnDesk) {
-  const count = ({ layout, tabs }: DrawnDesk) => new Set(visibleSlots(layout, tabs).map(columnOf)).size;
+  const count = ({ layout, tabs }: DrawnDesk) => new Set(visibleSlots(restoreMaximize(layout), tabs).map(columnOf)).size;
   if (count(before) < 2 && count(after) === 2) startNewColumn(key, !isFaceDeskKind(key));
 }
 
@@ -158,7 +165,7 @@ function selectDeskTab(task: string, tab: Entry) {
   // The pane stays maximized as its other tab comes forward, wherever that tab has its place.
   const maximized = saved.maximized && drawnAt(saved.maximized, state.oneColumn) === drawnAt(at, state.oneColumn) ? at : saved.maximized;
   const layout = maximized === saved.maximized ? saved : { ...saved, maximized };
-  const opened = openTab(layout, current, tab.ref, { from: at, at, now: ++tick });
+  const opened = openOn(task, layout, current, tab.ref, { from: at, at });
   applyLayout(task, { layout: opened.layout, tasks: state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs } });
 }
 
@@ -167,10 +174,8 @@ export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boo
   const state = store.getState();
   const layout = preferences.get();
   const current = state.tasks[task] ?? emptyTabs;
-  const opened = openTab(layout, current, ref, {
+  const opened = openOn(task, layout, current, ref, {
     from: sourceOf(task, options.from),
-    ...deskRoom(task),
-    now: ++tick,
     maximize: options.maximize,
   });
   settleColumns(task, { layout, tabs: current }, opened);
@@ -461,13 +466,12 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
     ? saved.maximized : null;
   const nextLayout = layout.maximized === desiredMax ? layout : { ...layout, maximized: desiredMax };
   const layers = !hasStep && navigation.analysis ? analysisLayerTabs(navigation.analysis) : [];
-  const options = deskRoom(task);
   syncTick(saved.items);
-  const restored = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, layers.length ? null : ref, { ...options, now: tick });
+  const restored = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, layers.length ? null : ref, { ...deskRoom(task), now: tick });
   syncTick(restored.open);
   const tabs = layers.length
     ? [...layers, ...(ref && openedFaceTab(navigation) ? [ref] : [])]
-      .reduce((current, layer) => openTab(nextLayout, current, layer, { ...options, now: ++tick }).tabs, restored)
+      .reduce((current, layer) => openOn(task, nextLayout, current, layer, {}).tabs, restored)
     : restored;
   if (!hasStep) settleColumns(task, { layout: nextLayout, tabs: emptyTabs }, { layout: nextLayout, tabs });
   const at = !hasStep && ref ? tabs.open.find(tab => tab.id === tabId(ref))?.at : undefined;
@@ -489,11 +493,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
   if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs, after.project);
-  const room = deskRoom(task);
   const stood = { layout, tabs };
   // What was read where no desk stood comes along as a tab of the face opened from it, which would close it otherwise.
   const read = opening && !previous && isFaceDeskKind(task) ? openedFaceTab(before) : null;
-  const readFrom = read ? openTab(layout, tabs, read, { ...room, now: ++tick }) : null;
+  const readFrom = read ? openOn(task, layout, tabs, read, {}) : null;
   if (readFrom) ({ layout, tabs } = readFrom);
   const destination = deskAddress(after, task);
   // Navigation can update one pane's reading position while the address still names a tab in another pane.
@@ -503,7 +506,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   if (ref && (isFaceDeskKind(task) || sameTask || !previous || linked || after.view !== null || after.event)) {
     // Tabs opened over a face use their source, as a task's do. A face's own layers use their layout homes.
     const source = readFrom?.at ?? (sameTask && (!isFaceDeskKind(task) || openedFaceTab(after)) ? sourceOf(task, fromSlot) : undefined);
-    const options = { from: source, at: opening?.at, ...room };
+    const options = { from: source, at: opening?.at };
     const id = tabId(ref);
     const view = drawnDesk(layout, tabs, oneColumn);
     const selected = showingTab(view.layout, view.tabs, tab => tabId(tab) === id);
@@ -512,7 +515,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     const differs = isFaceDeskKind(task) ? !selected || JSON.stringify(ref) !== JSON.stringify(selected.ref)
       : !shown || shown.pane !== desired.pane || shown.view !== desired.view || shown.path !== desired.path;
     if (differs || opening?.maximize) {
-      const opened = openTab(layout, tabs, ref, { ...options, now: ++tick, maximize: opening?.maximize });
+      const opened = openOn(task, layout, tabs, ref, { ...options, maximize: opening?.maximize });
       at = opened.at;
       layout = opened.layout;
       tabs = opened.tabs;

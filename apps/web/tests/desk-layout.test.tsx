@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepOf, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
-import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
+import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, openDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
@@ -923,4 +923,41 @@ test("closing a tab brings back the one it covered, also a History that was neve
   const folded = openTab(layout, beside, file, { from: "right.top", at: "center.top", oneColumn: true, now: 2 }).tabs;
   const view = drawnDesk(layout, closeTab(layout, { T1: folded }, "T1", "file:notes.md").tasks.T1!, true);
   expect(shownAt(view.layout, view.tabs, "center.top")?.id).toBe("deliverable:D1");
+});
+
+function deskOf(oneColumn: boolean) {
+  history.replaceState(null, "", "/?task=T1");
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", oneColumn);
+    return null;
+  }
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1" })] }))}><DeskHost /></TestWorkspace>);
+}
+
+test("in one column, closing a chosen tab brings back what was in view, not a tab of the column folded away", () => {
+  deskOf(true);
+  const layout = defaultLayout();
+  const first = openTab(layout, emptyTabs, file, { at: "right.top", now: 1 }).tabs;
+  useDeskTabs.setState({ tasks: { T1: openTab(layout, first, deliverable, { at: "right.top", now: 2 }).tabs } });
+  const desk = () => drawnDesk(deskLayout.get(), useDeskTabs.getState().tasks.T1!, true);
+  const tab = (id: string) => tabsAt(desk().layout, desk().tabs, "center.top").find(tab => tab.id === id)!;
+  act(() => activateDeskTab("T1", tab("history")));
+  act(() => activateDeskTab("T1", tab("file:notes.md")));
+  act(() => closeDeskTab("T1", tab("file:notes.md")));
+  expect(shownAt(desk().layout, desk().tabs, "center.top")?.id).toBe("history");
+});
+
+test("a column that a link brings starts readable, also under a tab opened maximized", () => {
+  deskOf(false);
+  const key = "alpacawork.inbox.deskRightWidth";
+  try {
+    for (const maximize of [false, true]) {
+      localStorage.setItem(key, "400");
+      useDeskTabs.setState({ tasks: {} });
+      act(() => openDeskTab("T1", deliverable, { from: "center.top", maximize }));
+      expect(localStorage.getItem(key)).toBe("500");
+      deskLayout.set(defaultLayout());
+    }
+  } finally { localStorage.removeItem(key); }
 });
