@@ -21,10 +21,12 @@ import { hasSnapshot, slipKey, toldSlip, type Handoff, type HandoffSlip } from "
  * see-through). Its words sit midway in it by their capitals and baseline, and its mark stays level with their first line
  * when they wrap. A pressed slip keeps its face on a phone and only its reach grows to a finger's height. Beside a handed
  * slip, apart from it, a plain link in ink (hover · focus ring · pressed). Slips and these stand in two
- * columns, so one slip's width moves no other's.
+ * columns. The longest label sizes the first, and the link starts the flexible column. Details span both without
+ * widening the labels when opened.
  */
 /** A slip: History's box, its mark inset from the words' edge. Filled when handed; outlined when nothing was handed. */
 const SLIP = "inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-control bg-well px-2 py-1.5 text-start text-xs";
+const SLIP_BODY = "mt-1 rounded-control bg-well px-3 py-2 text-ink";
 const BARE_SLIP = "inline-flex max-w-full items-center gap-1.5 text-xs";
 const OUTLINED = "grid min-h-7 max-w-full grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-1.5 rounded-control border px-2 py-1.5 text-left text-xs";
 const MARK = "size-3.5 flex-none";
@@ -47,7 +49,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
-    "@container grid grid-cols-[minmax(0,1fr)_auto] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3 narrow:gap-x-1")}>
+    "@container grid grid-cols-[minmax(0,max-content)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3 narrow:gap-x-1")}>
     {handoff.slips.length
       ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
@@ -110,12 +112,12 @@ const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<Hand
     {body
       ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className={cn(SLIP, "min-w-0 text-muted narrow:gap-0.5 narrow:px-1", REACH, "group/row hover:text-ink")}>
-        {say}<span className="ms-auto flex-none"><DisclosureChevron open={open} /></span></button>
+        {say}<DisclosureChevron open={open} /></button>
       : <span className={cn(SLIP, "min-w-0 text-muted narrow:gap-0.5 narrow:px-1")}>{say}</span>}
     {link}
     {warning && <span className="col-span-full mt-1 text-xs text-warn">{warning}</span>}
     {body && <DisclosureBody open={open} className="col-span-full min-w-0">
-      <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">{body}</div>
+      <div className={SLIP_BODY}>{body}</div>
     </DisclosureBody>}
   </div>;
 });
@@ -138,7 +140,7 @@ export function ReplySlip({ task, answer, own, open, onToggle, onOpen, children 
       {onOpen && <OpenTask task={task} onOpen={onOpen} />}
     </div>
     {children && <DisclosureBody open={open} className="w-full">
-      <div className="mt-1 rounded-control bg-well px-3 py-2 text-sm text-ink">{children}</div>
+      <div className={SLIP_BODY}>{children}</div>
     </DisclosureBody>}
   </div>;
 }

@@ -83,7 +83,7 @@ function Summary({ line: { change, subject } }: { line: ChangeLine }) {
 /** Only mounted by DisclosureBody. Do not look up current values to fill gaps in a receipt. */
 export function ChangeSummary({ lines }: { lines: ChangeLine[] }) {
   // The face already names the latest action. Read back from there, keeping each comparison with its action.
-  return <div className="grid gap-3">
+  return <div className="grid gap-3 text-sm">
     <Summary line={lines.at(-1)!} />
     {lines.slice(0, -1).reverse().map((line, index) =>
       <div key={index} className="grid min-w-0 gap-1.5">
