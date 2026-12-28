@@ -77,10 +77,10 @@ import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { ringAsked } from "@/lib/asked-ring";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-/** `tab`: what the tab it stands in shows of it. `headed`: with the window's own head, for a tab without a bar over it. `parted`: its parts stand in tabs of their own, so this one shows its own alone. */
+/** `tab`: what the tab it stands in shows of it. `headed`: with the window's own head, for a tab without a bar over it. */
 export function AutomationWindow({ id, mode, tab, onDeleted }: {
   id: string; mode: ReaderMode;
-  tab?: { view: AutomationView; show: (view: AutomationView) => void; headed?: boolean; parted?: boolean };
+  tab?: { view: AutomationView; show: (view: AutomationView) => void; headed?: boolean };
   onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
@@ -129,7 +129,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} back={beside ? undefined : inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} parted={tab?.parted} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} back={beside ? undefined : inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
@@ -151,8 +151,8 @@ function AutomationNumber({ id, automation }: { id: string; automation: Pick<Aut
   </>;
 }
 
-function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
-  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** None where the bar over it has the way back. */ back?: () => void; inTab: boolean; parted?: boolean; onDeleted?: () => void;
+function Opened({ automation, view, show, back, inTab, onDeleted }: {
+  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** None where the bar over it has the way back. */ back?: () => void; inTab: boolean; onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const { pane, runs, run } = view;
@@ -171,7 +171,6 @@ function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
   // Opened to turn it on, the band takes the focus instead.
   useEffect(() => { if (!inTab && pressed && shown && !focusBeforeOn && !reading) title.current?.focus({ preventScroll: true }); },
     [automation.id, pressed, inTab, shown, focusBeforeOn, reading]);
-  // The settings take it up wherever they stand: here, or in a tab of their own.
   const read = () => {
     setPane("about");
     useFocusBeforeOn.setState(automation.id, true);
@@ -179,7 +178,7 @@ function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
   useEffect(() => {
     if (!focusBeforeOn) return;
     if (pane !== "about") {
-      if (!parted) setPane("about");
+      setPane("about");
       return;
     }
     setReading({ digest: automation.latest.digest });
@@ -220,9 +219,10 @@ function Opened({ automation, view, show, back, inTab, parted, onDeleted }: {
     <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
       {/* On a phone, the sheet a tab opens in is headed by the name already. */}
       <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
+      <StartsLine automation={automation} />
       <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
         banded={beforeOn || !!automation.live} />
-      {!parted && <PaneTabs pane={pane} setPane={setPane} />}
+      <PaneTabs pane={pane} setPane={setPane} />
     </div>
     <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
       {pane === "log" ? <>
@@ -276,6 +276,18 @@ function usePageOverResults(page: boolean, { runs, run, runChanges }: Automation
     }
   }, [place, page]);
   return { frame, open };
+}
+
+/** When it starts, under its name whichever pane is read. The next run keeps its place where the rest is cut. */
+function StartsLine({ automation }: { automation: Automation }) {
+  const { t, i18n } = useTranslation("automations");
+  const { when, limits } = (automation.live ?? automation.latest).facts;
+  const next = useUpcoming(automation, automation.enabled), now = useNow();
+  const starts = whenText(t, when, limits.timezone);
+  return <p data-automation-starts className="m-0 mb-1 flex gap-x-3 text-sm text-muted narrow:pt-2">
+    <span className="min-w-0 truncate" title={starts}>{starts}</span>
+    {automation.enabled && next && <span data-automation-next className="flex-none">{t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}</span>}
+  </p>;
 }
 
 /**
@@ -573,7 +585,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
 function AboutPane({ automation, destinationsAbove, onDeleted }: {
   automation: Automation; destinationsAbove: boolean; onDeleted?: () => void;
 }) {
-  const { t, i18n } = useTranslation("automations");
+  const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
   const [senders, setSenders] = useState(false), listed = useAutomationFacts().facts.find(each => each.automation.id === automation.id);
@@ -582,14 +594,13 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
   const ai = aiPills(t, facts);
   const limits = limitItems(t, facts);
-  const next = useUpcoming(automation, automation.enabled), now = useNow();
+  const next = useUpcoming(automation, automation.enabled);
 
   const stages: { key: string; title: string; content: ReactNode; ai?: string[]; below?: ReactNode }[] = [
     { key: "start", title: t("about.when"),
       content: <>
         <p className="m-0 font-medium">{whenText(t, facts.when, facts.limits.timezone)}</p>
-        {automation.enabled && next && <p data-automation-next className="m-0 flex flex-wrap items-baseline gap-x-3">
-          <span>{t("list.nextAt", { time: nextText(t, next, new Date(now), i18n.language) })}</span>
+        {automation.enabled && next && <p className="m-0">
           <Button variant="ref" data-automation-see-calendar className="touch-target [--touch-room-y:--spacing(3)]"
             onClick={() => openAutomationCalendar({ id: automation.id, day: localDay(Date.parse(next)), holds: (place, query) => !!listed && matchesAutomation(listed, place, query) })}>{t("about.seeCalendar")}</Button>
         </p>}
@@ -738,12 +749,11 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
 function LogPane({ automation, filter, onFilter, onOpen, onTurnOn }: {
   automation: Automation; filter: ResultFilter; onFilter: (filter: ResultFilter) => void; onOpen: (result: Result) => void; onTurnOn?: () => void;
 }) {
-  const { t, i18n } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
+  const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
   const read = useAutomationRunResults(automation.id, filter);
   const { counts } = useAutomationRunResults(automation.id);
   useReadResults(automation);
   const { stats } = automation;
-  const next = useUpcoming(automation, automation.enabled), now = useNow();
   const cost = stats && stats.calls > 0 && stats.durationMs > 0;
   return <div data-automation-runs>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 empty:hidden">
@@ -756,7 +766,7 @@ function LogPane({ automation, filter, onFilter, onOpen, onTurnOn }: {
       </p>}
     </div>
     <RunResults read={read} onOpen={onOpen} empty={filter !== "all" ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <Message tone="empty" size="line" title={t("runs.empty")} description={next && t("runs.firstRun", { time: nextText(t, next, new Date(now), i18n.language) })} action={onTurnOn && { label: t("runs.openSettings"), run: onTurnOn, data: { "data-automation-turn-on": "" } }} />} />
+      : <Message tone="empty" size="line" title={t("runs.empty")} action={onTurnOn && { label: t("runs.openSettings"), run: onTurnOn, data: { "data-automation-turn-on": "" } }} />} />
   </div>;
 }
 

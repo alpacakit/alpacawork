@@ -50,13 +50,11 @@ import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { OverviewPlacement } from "./column-fit";
 import { FILTER_TAB } from "@/components/ui/tabs";
-import { deskModel, useLookedTab, useVisibleTaskTab } from "./desk-tabs";
+import { deskModel, useVisibleTaskTab } from "./desk-tabs";
 import { emptyTabs, maxLastUsed } from "./desk-layout";
 import { BesideScopeSwitch } from "./BesideScopeSwitch";
 import { FIRST_LINE_MARK, ScanRow } from "./ScanRow";
 import { RightDock } from "./RightDock";
-import { useAutomation } from "@/features/automations/data";
-import { AutomationOverview, AutomationStrip } from "./AutomationOverview";
 import { DeskCardFrame, GEAR_GIVES_WAY, PressedBody } from "./DeskCard";
 import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
@@ -607,7 +605,6 @@ export function OverviewCards({ shown, arrived, phone, waited }: {
   return <TurnWordsScope><Widgets key={shown.task.id} {...shown} arrived={arrived} phone={phone} /></TurnWordsScope>;
 }
 
-/** Of the task, or of the automation read beside it while its side of the desk is the one looked at. */
 function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: OverviewPlacement }) {
   const { shown, held, busy, waited } = useShownOverview(useWidgets(data));
   const { id } = data.task, { store } = deskModel(id);
@@ -615,17 +612,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
   // The strip's icons keep their places while the task is read, without the figures of the task left (its `busy`).
   const widgets = held?.widgets ?? EMPTY_WIDGETS;
   const interaction = useRightPeek(placement === "pinned", opened);
-  const looked = useLookedTab(id, (ref) => ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : null);
-  const next = useAutomation(looked);
-  // What it was of stays until the next can be drawn, as from one task to another.
-  const { kept } = useKeptWhileWaiting(!looked ? id : next.data || next.isError ? looked : null, looked ?? id, (each) => each);
-  const automation = kept === id ? null : kept ?? looked;
-  const { data: read } = useAutomation(automation);
-  const arrivals = useArrivals(shown?.task, widgets, !automation && interaction.mode !== "closed");
-  if (automation) return <RightDock placement={placement} interaction={interaction} of={read?.name}
-    strip={<AutomationStrip peek={interaction.peek} onOpen={interaction.openSection} />}>
-    <AutomationOverview key={automation} task={id} id={automation} />
-  </RightDock>;
+  const arrivals = useArrivals(shown?.task, widgets, interaction.mode !== "closed");
   return <RightDock placement={placement} interaction={interaction}
     strip={<OverviewStrip task={held?.task.id} widgets={widgets} fresh={arrivals.fresh} peek={interaction.peek} busy={busy} onOpen={interaction.openSection} />}>
     <div ref={measureScrollGutter} data-widget-right className="pane-side scroll-gutter-bleed" aria-busy={busy || undefined} inert={busy}>

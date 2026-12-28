@@ -131,16 +131,6 @@ test("shared tabs do not use up the places kept for opened items", () => {
   expect(tabsAt(layout, tabs, "right.top")).toHaveLength(5);
 });
 
-test("an automation and its parts are one of the items a slot keeps, and leave it together", () => {
-  const layout = defaultLayout();
-  const parts = (id: string) => [{ kind: "automation", automationId: id } as const,
-    ...(["about", "changes", "files", "code"] as const).map(pane => ({ kind: "automation-part", automationId: id, pane }) as const)];
-  const kept = (...refs: Parameters<typeof openTab>[2][]) => tabsAt(layout, refs.reduce((tabs, ref, now) =>
-    openTab(layout, tabs, ref, { at: "right.top", now }).tabs, emptyTabs), "right.top").map(tab => tab.id);
-  expect(kept(deliverable, ...parts("A1"), ...parts("A2"))).toHaveLength(11);
-  expect(kept(...parts("A1"), deliverable, ...parts("A2"), file).filter(id => id.startsWith("automation:A1"))).toEqual([]);
-});
-
 test("a tab in view takes keys while the address names it or no tab that closes", () => {
   const { result } = renderHook(() => [useDeskTabTakesKeys("T2", file), useDeskTabTakesKeys("T2", deliverable)]);
   expect(result.current, "the next task's address names its History alone").toEqual([true, true]);

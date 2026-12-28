@@ -71,12 +71,7 @@ export function useDeskTabReading(desk: string | null, id: string) {
 }
 
 let tick = 0;
-/**
- * What a press or the focus last told of the panes. `source`: the pane it was in, none outside them; what it opens
- * opens beside that one. `looked`: the pane last pressed, kept through a press outside the panes, and `tick`, how far
- * the tabs' own order had come then.
- */
-const useDeskPress = create<{ source?: Slot; looked?: Slot; tick: number }>(() => ({ tick: 0 }));
+let focusedSlot: Slot | undefined;
 
 function syncTick(items: readonly { lastUsed?: number }[]) {
   tick = Math.max(tick, maxLastUsed(items));
@@ -87,7 +82,7 @@ const slotOf = (target: EventTarget | null) =>
 
 /** The slot at the source of an opening, before any asynchronous lookup or navigation. */
 export const deskSourceSlot = (target?: EventTarget | null): Slot | null =>
-  (target === undefined ? useDeskPress.getState().source : slotOf(target)) ?? null;
+  (target === undefined ? focusedSlot : slotOf(target)) ?? null;
 
 /** `held` had the focus as the tab was closed. */
 function focusSlot(at: Slot | undefined, held: Element | null) {
@@ -363,14 +358,10 @@ export function useDeskPlacement(task: string | null, oneColumn: boolean) {
   useLayoutEffect(() => {
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
-    const note = (event: Event) => {
-      const source = slotOf(event.target);
-      // Outside the panes (the Overview, the input) the one last pressed stays the one looked at.
-      useDeskPress.setState({ source, ...source && { looked: source, tick } });
-    };
+    const note = (event: Event) => { focusedSlot = slotOf(event.target); };
     document.addEventListener("pointerdown", note, options);
     document.addEventListener("focusin", note, options);
-    return () => { listeners.abort(); useDeskPress.setState({ source: undefined }); };
+    return () => { listeners.abort(); focusedSlot = undefined; };
   }, []);
 }
 
@@ -428,13 +419,6 @@ export function closeFaceReaderTab(): boolean {
   if (!key || !isFaceDeskKind(key)) return false;
   const ref = deskAddress(navigation, key);
   return !!ref && closeDeskTabById(key, tabId(ref));
-}
-
-/** Closes every tab a deleted automation has on the desk. */
-export function closeAutomationTabs(desk: string, id: string) {
-  for (const { id: tab, ref } of deskModel(desk).store.getState().tasks[desk]?.open ?? []) {
-    if ((ref.kind === "automation" || ref.kind === "automation-part") && ref.automationId === id) closeDeskTabById(desk, tab);
-  }
 }
 
 /** Closes an opened tab by its id; false when it is not open there or never closes. */
@@ -517,27 +501,12 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
       at = opened.at;
       layout = opened.layout;
       tabs = opened.tabs;
-    } else if (opening && selected) useDeskPress.setState({ looked: selected.at, tick });
+    }
   }
   if (tabs !== tasks[task] || layout !== preferences.get()) {
     const next = { ...tasks, [task]: tabs };
     applyLayout(task, { layout: trimSplits(layout, next), tasks: next }, at);
   }
-}
-
-/** What `select` makes of the tab looked at on a task's desk: the last one opened or chosen, until another pane is pressed. */
-export function useLookedTab<T extends string | null>(task: string, select: (ref: TabRef) => T): T | null {
-  const { store, preferences } = deskModel(task);
-  const subscribe = useCallback((notify: () => void) => {
-    const stops = [store.subscribe(notify), preferences.subscribe(notify), useDeskPress.subscribe(notify)];
-    return () => { for (const stop of stops) stop(); };
-  }, [store, preferences]);
-  return useSyncExternalStore(subscribe, () => {
-    const { layout, tabs } = deskInView(task), { looked: at, tick: pressed } = useDeskPress.getState();
-    const last = maxLastUsed(tabs.open);
-    const looked = at && pressed >= last && visibleSlots(layout, tabs).includes(at) ? shownAt(layout, tabs, at) : tabs.open.find(tab => tab.lastUsed === last);
-    return looked ? select(looked.ref) : null;
-  });
 }
 
 /** Use the selected desk tabs, or the URL for content drawn by the reader itself. */

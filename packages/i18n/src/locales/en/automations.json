@@ -452,7 +452,6 @@
     "emptyFiltered": "No results match",
     "dayFailed_one": "{{count}} failed",
     "dayFailed_other": "{{count}} failed",
-    "firstRun": "First run: {{time}}",
     "nextRun": "Next run: {{time}}",
     "openSettings": "Open setup",
     "usually": "usually {{time}}",

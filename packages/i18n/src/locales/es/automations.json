@@ -469,7 +469,6 @@
     "dayFailed_many": "{{count}} fallos",
     "dayFailed_one": "{{count}} fallo",
     "dayFailed_other": "{{count}} fallos",
-    "firstRun": "Primera ejecución: {{time}}",
     "nextRun": "Próxima ejecución: {{time}}",
     "openSettings": "Ver configuración",
     "usually": "normalmente {{time}}",

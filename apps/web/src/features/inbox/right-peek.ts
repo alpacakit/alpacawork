@@ -5,7 +5,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
 import { scrollMotion } from "@/lib/motion";
 import { scrollToward } from "@/lib/scroll-hub";
-import type { OverviewCardKey } from "./overview-layout";
+import type { InboxSectionKey } from "./overview-layout";
 
 const PEEK_OPEN_DELAY_MS = 120;
 const PEEK_CLOSE_DELAY_MS = 300;
@@ -254,7 +254,7 @@ export function useRightPeek(pinned: boolean, opened: string) {
     });
   }
 
-  function openSection(key: OverviewCardKey, event: MouseEvent<HTMLButtonElement>) {
+  function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) {
     const byKeyboard = event.detail === 0;
     // Over a panel already in sight the cards scroll past to the one asked for; one just opening starts at it.
     const behavior = peek ? scrollMotion() : "instant";

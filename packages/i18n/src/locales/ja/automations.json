@@ -435,7 +435,6 @@
     "waitingForPrevious": "前回の実行の完了を待機中です",
     "emptyFiltered": "条件に合う結果はありません",
     "dayFailed_other": "失敗 {{count}}",
-    "firstRun": "最初の実行は {{time}}",
     "nextRun": "次の実行は {{time}}",
     "openSettings": "設定を見る",
     "usually": "いつもは{{time}}",
