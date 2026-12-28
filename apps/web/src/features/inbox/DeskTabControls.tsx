@@ -1,28 +1,33 @@
+import { Icon, type IconName } from "@/components/ui/icon";
+import { moveMenuFocus } from "@/components/ui/menu-move";
 import { menuRow } from "@/components/ui/menu-rows";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
-import { closeDeskTab, deskModel, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
+import { columnOf, opposite, planSplit, tabsAt, topOf, visibleSlots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
+import { closeDeskTab, closeDeskTabsBeside, deskModel, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
 import { startDeskDrag, type Caption } from "./desk-tab-drag";
 
-type Menu = { entry: Entry; x: number; y: number };
-type MenuAction = { label: string; run: () => void; disabled?: boolean };
+/** The tab the menu is about. */
+type Menu = { entry: Entry; tab: HTMLElement };
+type MenuAction = { label: string; icon?: IconName; run: () => void; disabled?: boolean };
 const tabButton = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLButtonElement>('[data-desk-tab] [role="tab"]') : null;
 
 export function useDeskTabControls(task: string | null, entries: Entry[], layout: DeskArrangement, tabs: TaskTabs) {
   const { t } = useTranslation("ui");
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState(false);
   const drag = useRef<ReturnType<typeof startDeskDrag>>(undefined);
-  const menuNode = useRef<HTMLDivElement>(null);
+  const menuPoint = useRef<{ getBoundingClientRect: () => DOMRect } | null>(null);
   const suppressClick = useRef(false);
   const live = useRef<{ start: (event: PointerEvent) => void; showMenu: (event: MouseEvent | KeyboardEvent) => void }>(null);
   live.current = { start, showMenu };
   useEffect(() => () => drag.current?.dispose(), [task]);
-  useEffect(() => setMenu(null), [task]);
+  useEffect(() => setMenuOpen(false), [task]);
 
   function start(event: PointerEvent) {
     const source = tabButton(event.target)?.closest<HTMLElement>("[data-desk-tab]");
@@ -38,41 +43,26 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
   }
 
   function showMenu(event: MouseEvent | KeyboardEvent) {
-    const button = tabButton(event.target);
-    const id = button?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab;
-    const entry = entries.find((tab) => tab.id === id);
-    if (!button || !entry || !task) return;
+    const tab = tabButton(event.target)?.closest<HTMLElement>("[data-desk-tab]");
+    const entry = entries.find(({ id }) => id === tab?.dataset.deskTab);
+    if (!tab || !entry || !task) return;
     event.preventDefault();
-    const rect = button.getBoundingClientRect();
-    const x = "clientX" in event && event.clientX ? event.clientX : rect.left;
-    const y = "clientY" in event && event.clientY ? event.clientY : rect.bottom;
-    setMenu({ entry, x, y });
+    // Under the tab, whose name stays readable, at the pointer's side.
+    const { left, bottom } = tab.getBoundingClientRect();
+    const x = "clientX" in event && event.clientX ? event.clientX : left;
+    menuPoint.current = { getBoundingClientRect: () => new DOMRect(x, bottom, 0, 0) };
+    setMenu({ entry, tab });
+    setMenuOpen(true);
   }
 
-  function dismiss(restore: boolean) {
-    if (menu && restore) focusDeskTab(menu.entry.id);
-    setMenu(null);
-  }
-
+  // The tab the menu is about stays marked while the pointer is in the menu.
   useLayoutEffect(() => {
-    if (!menu) return;
-    const node = menuNode.current;
-    if (!node) return;
-    const rect = node.getBoundingClientRect();
-    node.style.left = `${Math.max(4, Math.min(menu.x, innerWidth - rect.width - 4))}px`;
-    node.style.top = `${Math.max(4, Math.min(menu.y, innerHeight - rect.height - 4))}px`;
-    node.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
-    const outside = (event: globalThis.PointerEvent) => {
-      if (event.target instanceof Node && !node.contains(event.target)) setMenu(null);
-    };
-    window.addEventListener("pointerdown", outside, true);
-    return () => window.removeEventListener("pointerdown", outside, true);
-  }, [menu]);
+    if (!menu || !menuOpen) return;
+    menu.tab.dataset.deskMenu = "";
+    return () => { delete menu.tab.dataset.deskMenu; };
+  }, [menu, menuOpen]);
 
-  useEscapeLayer(active || !!menu, ESCAPE_LAYER.popup, () => {
-    if (active) drag.current?.cancel();
-    if (menu) dismiss(true);
-  });
+  useEscapeLayer(active, ESCAPE_LAYER.popup, () => drag.current?.cancel());
 
   const tabBar = useMemo(() => ({
     onPointerDown: (event: PointerEvent) => {
@@ -92,42 +82,48 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
     },
   }), []);
 
-  const menuItems: MenuAction[] = [];
-  if (task && menu) {
+  const groups: MenuAction[][] = [];
+  if (task && menu && menuOpen) {
     const { entry } = menu;
     const column = columnOf(entry.at);
     const other = opposite(column);
     const target = entries.find((tab) => columnOf(tab.at) === other)?.at ?? topOf(other);
+    const beside = tabsAt(layout, tabs, entry.at);
+    const closable = (among: Entry[]) => among.filter((tab) => tab.id !== entry.id && !kinds[tab.ref.kind].fixed);
+    const others = closable(beside);
+    const after = closable(beside.slice(beside.findIndex((tab) => tab.id === entry.id)));
+    const place: MenuAction[] = [];
     // A window with room for one column has no other to move to.
-    if (!deskModel(task).store.getState().oneColumn) menuItems.push(
-      { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), run: () => moveDeskTab(task, entry.id, { at: target }) });
-    menuItems.push(
-      { label: t("inbox.tabs.splitDown"), disabled: !planSplit(layout, tabs, entry.id, { column, split: "bottom" }),
-        run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) },
-    );
-    if (visibleSlots(layout, tabs).filter(at => columnOf(at) === column).length === 2) menuItems.push({
-      label: t("inbox.tabs.mergeSplit"), run: () => moveDeskTab(task, entry.id, { column, merge: true }),
-    });
-    menuItems.push({ label: t("inbox.tabs.resetLayout"), run: () => resetDeskLayout(entry.id) });
-    if (!kinds[entry.ref.kind].fixed) menuItems.push({ label: t("inbox.tabs.closeTab"), run: () => closeDeskTab(task, entry) });
+    if (!deskModel(task).store.getState().oneColumn) place.push(
+      { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), icon: "columns", run: () => moveDeskTab(task, entry.id, { at: target }) });
+    place.push(visibleSlots(layout, tabs).filter(at => columnOf(at) === column).length === 2
+      ? { label: t("inbox.tabs.mergeSplit"), icon: "rows", run: () => moveDeskTab(task, entry.id, { column, merge: true }) }
+      : { label: t("inbox.tabs.dropDown"), icon: "rows", disabled: !planSplit(layout, tabs, entry.id, { column, split: "bottom" }),
+        run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) });
+    place.push({ label: t("inbox.tabs.resetLayout"), icon: "reload", run: () => resetDeskLayout(entry.id) });
+    groups.push(place, [
+      { label: t("inbox.tabs.closeTab"), icon: "close", disabled: !!kinds[entry.ref.kind].fixed, run: () => closeDeskTab(task, entry) },
+      { label: t("inbox.tabs.closeOthers"), disabled: !others.length, run: () => closeDeskTabsBeside(task, entry, others) },
+      { label: t("inbox.tabs.closeAfter"), disabled: !after.length, run: () => closeDeskTabsBeside(task, entry, after) },
+    ]);
   }
 
-  const popup = menu && createPortal(
-    <div ref={menuNode} role="menu" className="fixed z-(--layer-dialog) flex w-60 flex-col frame-box-1 frame-lined border-lit-line surface-raised text-ink shadow-float" aria-label={t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label")}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(false); }}
-      onKeyDown={(event) => {
-        const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled")];
-        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        const next = event.key === "ArrowDown" ? (index + 1) % buttons.length
-          : event.key === "ArrowUp" ? (index + buttons.length - 1) % buttons.length
-          : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : null;
-        if (next === null) return;
+  const popup = <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+    <PopoverAnchor virtualRef={menuPoint} />
+    <PopoverContent role="menu" pad="menu" className="w-auto min-w-48" onKeyDown={moveMenuFocus}
+      aria-label={menu ? t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label") : undefined}
+      onCloseAutoFocus={(event) => {
         event.preventDefault();
-        buttons[next]?.focus();
+        if (menu && document.activeElement === document.body) focusDeskTab(menu.entry.id);
       }}>
-      {menuItems.map((item) => <button type="button" role="menuitem" key={item.label} disabled={item.disabled} className={menuRow(false)}
-        onClick={() => { dismiss(false); item.run(); }}>{item.label}</button>)}
-    </div>, document.body,
-  );
+      {groups.map((items, index) => <div key={index} role="group" className={cn(index > 0 && "mt-1 border-t border-line pt-1")}>
+        {items.map(({ label, icon, disabled, run }) => <button key={label} type="button" role="menuitem" disabled={disabled} className={menuRow(false)}
+          onClick={() => { setMenuOpen(false); run(); }}>
+          {icon ? <Icon name={icon} className="size-4 text-muted" /> : <span className="size-4 flex-none" />}
+          <span className="whitespace-nowrap">{label}</span>
+        </button>)}
+      </div>)}
+    </PopoverContent>
+  </Popover>;
   return { tabBar, popup };
 }

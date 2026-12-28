@@ -556,8 +556,9 @@
     },
     "tabs": {
       "closeTab": "Cerrar",
+      "closeOthers": "Cerrar las demás pestañas",
+      "closeAfter": "Cerrar las pestañas de la derecha",
       "rightLabel": "Pestañas de la derecha",
-      "splitDown": "Dividir debajo",
       "reopen_one": "Volver a abrir {{name}} ({{count}} pestaña)",
       "reopen_other": "Volver a abrir {{name}} ({{count}} pestañas)",
       "showHidden_one": "{{count}} pestaña oculta. Ir a la más cercana",

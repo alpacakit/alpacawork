@@ -529,8 +529,9 @@
     },
     "tabs": {
       "closeTab": "閉じる",
+      "closeOthers": "他のタブを閉じる",
+      "closeAfter": "右側のタブを閉じる",
       "rightLabel": "右のタブ",
-      "splitDown": "同じ列の下に分けて置く",
       "reopen_other": "{{name}}を開き直す（{{count}}件）",
       "showHidden_other": "隠れているタブ{{count}}件。最も近いタブまで移動",
       "tucked_other": "隠れているタブ{{count}}件",

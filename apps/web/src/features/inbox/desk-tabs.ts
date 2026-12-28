@@ -222,6 +222,24 @@ export function closeDeskTab(task: string, tab: Entry) {
   }, { bound: true, write: tab.ref.kind === "task" || tab.maximizedFrom !== undefined ? "close" : "over" });
 }
 
+/** Closes the tabs beside `keep` in its pane, in one step. `keep` comes forward where one of them was shown. */
+export function closeDeskTabsBeside(task: string, keep: Entry, closing: readonly Entry[]) {
+  navigate(() => {
+    const { store, preferences } = deskModel(task);
+    const closes = (id: string | null | undefined) => closing.some(tab => tab.id === id);
+    const addressed = closes(urlTabId(task));
+    const at = drawnAt(keep.at, store.getState().oneColumn);
+    const before = deskInView(task);
+    if (closes(shownAt(before.layout, before.tabs, at)?.id)) selectDeskTab(task, keep);
+    applyLayout(task, closing.reduce<ReturnType<typeof resetLayout>>(({ layout, tasks }, tab) => closeTab(layout, tasks, task, tab.id),
+      { layout: preferences.get(), tasks: store.getState().tasks }));
+    for (const { ref } of closing) if ("place" in ref) forgetLayer(layerName(ref.place));
+    const after = deskInView(task);
+    if (addressed) addressTab(task, shownAt(after.layout, after.tabs, at));
+    focusDeskTab(keep.id);
+  }, { bound: true, write: "over" });
+}
+
 function urlTabId(task: string) {
   if (isFaceDeskKind(task)) {
     const ref = deskAddress(screenNavigation(), task);
