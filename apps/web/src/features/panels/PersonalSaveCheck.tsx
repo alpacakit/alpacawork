@@ -23,8 +23,8 @@ export function usePersonalSaveCheck(keys: readonly string[]) {
     const failure = writeCheckFailure(root, entry.operationId);
     return [<span key={key} className="flex flex-wrap items-center gap-3">
       <span>
-        <span className="block">{t('forms:writeFailure.checkWhich', { subject: t(label) })}</span>
-        <span className="block">{failure?.displayMessage ?? t('settings.personal.checkHint')}</span>
+        <span className="block text-balance">{t('forms:writeFailure.checkWhich', { subject: t(label) })}</span>
+        <span className="block text-balance">{failure?.displayMessage ?? t('settings.personal.checkHint')}</span>
       </span>
       {!failure && <Button type="button" variant="outline" onClick={() => checkSavedWrite(writeKey)}>
         {t('reader:recovery.check')}</Button>}
