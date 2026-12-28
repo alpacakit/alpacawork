@@ -614,7 +614,7 @@
       "howItWorksHelp": "Shows \"How to use\" in the menu that opens from the project name. Applies to this browser only.",
       "checkHint": "Checking saves the change if needed.",
       "issue": {
-        "conflict": "Changed in another view. Check the latest value.",
+        "conflict": "Settings changed. Check the latest value.",
         "error": "Could not save. Try again.",
         "unsent": "Your later choice was not saved. Choose it again after checking."
       },

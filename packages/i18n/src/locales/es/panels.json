@@ -620,7 +620,7 @@
       "howItWorksHelp": "Muestra «Cómo usarlo» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "checkHint": "Al comprobar, se guardará el cambio si hace falta.",
       "issue": {
-        "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
+        "conflict": "La configuración cambió. Comprueba el valor más reciente.",
         "error": "No se pudo guardar. Vuelve a intentarlo.",
         "unsent": "No se guardó tu elección posterior. Vuelve a elegirla después de comprobar."
       },
