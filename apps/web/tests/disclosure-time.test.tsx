@@ -226,7 +226,7 @@ test("a move turned back goes on along the last one for as long as that one took
 
 // Unfolding, rows giving way to shorter ones (laid out once in sight): the move goes on from where it was drawn rather
 // than pulling its edge, and the rows after it, back up the screen. The page, busy, last read the move a frame ago.
-test("unfolding, a disclosure whose body shrinks on the way goes on from where it was drawn", () => {
+test.each([500, 50])("a disclosure shrinking to %ipx during opening continues from the moving edge", next => {
   let now = 0, height = 700;
   const { recorded } = installWaapiHarness(() => now, { lag: 17 });
   let resized = () => {};
@@ -244,13 +244,17 @@ test("unfolding, a disclosure whose body shrinks on the way goes on from where i
   view.rerender(shown(true));
   const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
 
-  // Drawn part of the way down as the body shrinks by 200.
+  // The new bottom can be ahead of the moving edge or behind it.
   now = Number(clipMoves()[0]!.options.duration) * 0.1;
   const drawn = 700 * carried(clipMoves()[0]!, now);
-  height = 500;
+  height = next;
   act(() => { resized(); drawFrame(); });
   expect(clipMoves()).toHaveLength(2);
-  expect(verticalSpan(clipMoves()[1]!).startY).toBeCloseTo(drawn - 500);
+  const move = clipMoves()[1]!;
+  const { startY, endY } = verticalSpan(move);
+  const laidOut = view.container.querySelector("[data-disclosure-body]")!.getBoundingClientRect().height;
+  expect(laidOut + startY + (endY - startY) * carried(move, 0)).toBeCloseTo(drawn, 0);
+  expect(laidOut + endY).toBeCloseTo(next);
 });
 
 // Open, what it holds gives way to less (a placeholder to a short read): the box, still taller than its body, goes on
