@@ -30,6 +30,7 @@ import { openScreenLink, type FollowLink } from "@/state/bootstrap";
 import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { useSurfaceDocument } from "@/lib/surface";
+import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { CONTAINERS, decodeEntities, htmlPieces, headingAnchor, htmlNodes, inlineNodes, nodeWords, type InlineNode } from "@/domain/markdown";
 /** Where a Markdown text's blocks go inside an HTML block that leaves folds or sections open: one list per open one, outermost first. */
@@ -539,7 +540,8 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       if (!plainPress(event)) return;
       event.preventDefault();
       const name = headingAnchor(safeDecode(href.slice(1)));
-      event.currentTarget.closest("[data-markdown-body]")?.querySelector(`[data-anchor="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
+      const heading = event.currentTarget.closest("[data-markdown-body]")?.querySelector(`[data-anchor="${CSS.escape(name)}"]`);
+      if (heading) bringToTop(heading);
     }}>{label || href}</a>;
     const target = writtenTarget(href, scope);
     if (target) return place(target, label || null, false, mediaId);

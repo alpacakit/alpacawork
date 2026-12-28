@@ -567,6 +567,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
         current && (
           <div
             data-deliverable-modebar=""
+            data-panel-bar=""
             className={cn(
               "flex flex-none flex-col gap-2 border-b border-line bg-surface px-pane pt-2 text-xs",
               restartAction ? "pb-3" : "pb-2",

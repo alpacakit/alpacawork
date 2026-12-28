@@ -10,6 +10,7 @@ import { publishFixtureFiles, writeFixtureConfig } from './fixture-writes.ts';
 import { parse, stringify } from 'yaml';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { seedReview, taskFolder } from './fixture/task-state.ts';
+import type { Locator } from '@playwright/test';
 import { test, expect, open, settleMotion, swipe } from './fixtures.ts';
 
 test.use({ isolated: true, locale: 'ja-JP' });
@@ -373,6 +374,57 @@ test.describe('on a phone', () => {
     await swipe(page, { x: 200, y: 400 }, { x: 200, y: 700 });
     await expect(viewer).toHaveCount(0);
     expect(new URL(page.url()).searchParams.has('view')).toBe(false);
+  });
+
+  /** The header hides and comes back over the text, so where a press or a jump leaves a file's heading has to allow for it. */
+  test('a file heading folded or jumped to on a phone stands right under the header, not behind it', async ({ page, runtime }) => {
+    const paths = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
+    const lines = Array.from({ length: 60 }, (_, i) => `export const value${i} = ${i};`);
+    const text = formatReportDiff({ source: source('sample/long'), commits: null, files: paths.map(path => file(path, 'added', lines.length, 0)),
+      patch: paths.map(path => created(path, lines)).join('') });
+    const folder = join(taskFolder(runtime.root, 'T112'), 'diffs');
+    mkdirSync(folder);
+    writeFileSync(join(folder, '1111111111111111.diff'), text);
+    publishFixtureFiles(runtime.root);
+    const sheet = page.locator('[data-panel-chrome-away]'), scroller = page.locator('[data-phone-panel] [data-sheet-scroll]').first();
+    /** How far the heading's top is from what stands over the text, and whether a finger on it reaches it. */
+    const stands = (heading: Locator) => heading.evaluate(head => {
+      const sheet = head.closest('[data-panel-chrome-away]')!, { left, top, height } = head.getBoundingClientRect();
+      const over = [...sheet.querySelectorAll('[data-viewer-dock-grip], [data-panel-bar]')].map(each => each.getBoundingClientRect().bottom);
+      return { gap: Math.abs(top - Math.max(sheet.getBoundingClientRect().top, ...over)) <= 2, reached: head.contains(document.elementFromPoint(left + 60, top + height / 2)) };
+    });
+
+    await open(page, runtime, `?agent=1&task=T112&view=${encodeURIComponent('T112/diffs/1111111111111111.diff')}`);
+    await settleMotion(page);
+    const headings = page.locator('[data-phone-panel="file"] [data-page-toggle]');
+    for (const read of [1, 0]) {
+      // Read into the file until the header is away, and press the heading where it is drawn (tap() would scroll first).
+      await scroller.evaluate(async (area, read) => {
+        area.scrollTop = area.querySelectorAll<HTMLElement>('[data-page-key]')[read]!.offsetTop + 200;
+        for (let step = 0; step < 6; step++) { await new Promise(done => requestAnimationFrame(done)); area.scrollTop += 40; }
+      }, read);
+      await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'hidden');
+      await settleMotion(page);
+      const box = (await headings.nth(read).boundingBox())!;
+      await page.touchscreen.tap(box.x + 60, box.y + box.height / 2);
+      await expect(headings.nth(read)).toHaveAttribute('aria-expanded', 'false');
+      await settleMotion(page);
+      // The first file folded, the reading is back at its start, where the header stands.
+      if (!read) await expect(sheet).toHaveAttribute('data-panel-chrome-away', 'shown');
+      await expect.poll(() => stands(headings.nth(read))).toEqual({ gap: true, reached: true });
+    }
+
+    const patch = join(runtime.root, 'long.diff');
+    writeFileSync(patch, text);
+    const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Patch', '--file', patch]);
+    expect(added.code, added.stderr).toBe(0);
+    await open(page, runtime, `?agent=1&task=T112&view=${encodeURIComponent(`deliverable:${JSON.parse(added.stdout).id}`)}`);
+    await settleMotion(page);
+    await scroller.locator('[data-diff-header] [aria-expanded="false"]').tap();
+    await scroller.getByRole('button', { name: /b\.ts/ }).first().tap();
+    await expect.poll(() => stands(scroller.locator('button[data-diff-file-head]').nth(1))).toEqual({ gap: true, reached: true });
+    await settleMotion(page);
+    expect(await stands(scroller.locator('button[data-diff-file-head]').nth(1))).toEqual({ gap: true, reached: true });
   });
 });
 

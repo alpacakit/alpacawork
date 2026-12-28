@@ -169,6 +169,7 @@ export function CheckStage({
       {showHeader && (
         <header
           data-check-header=""
+          data-panel-bar=""
           className={cn(
             "flex-none border-b border-line bg-surface px-pane",
             showTitle ? "py-2" : "py-1.5",

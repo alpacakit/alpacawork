@@ -1,10 +1,11 @@
 import { sizeObserver } from "@/lib/surface";
+import { standAt } from "@/lib/scroll-away";
 import { cn } from "@/lib/utils";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
-import { DisclosureBody, DisclosureChevron, MoreLine, WidgetDisclosure } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, MoreLine, onArrival, WidgetDisclosure } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { HeldWords } from "@/components/ui/skeleton";
@@ -723,7 +724,7 @@ const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 ro
 const TURN_INDEX_DETAILS = "relative pb-3";
 
 /** An open turn's head stays while its checks scroll: they pass under a line as long as the ones between them. */
-const TURN_HEAD_STAYS = "sticky -top-(--page-top,0px) z-1 bg-surface after:absolute after:inset-x-2 after:bottom-0 after:h-px after:bg-line after:content-['']";
+const TURN_HEAD_STAYS = "stick-top z-1 bg-surface after:absolute after:inset-x-2 after:bottom-0 after:h-px after:bg-line after:content-['']";
 
 /** Says a turn's head's height on its row (--turn-head), so that a check focused from under the head comes out below it. */
 function measureTurnHead(head: HTMLElement | null) {
@@ -736,8 +737,12 @@ function measureTurnHead(head: HTMLElement | null) {
 
 /** Folded while its head stays over its rows, a turn is brought to where the head stands, so the head is not lost above. */
 function foldFromHead(head: HTMLElement) {
-  const turn = head.closest("[data-turn-index-row]"), area = head.closest("[data-widget-page]");
-  if (turn && area) area.scrollTop += Math.min(0, turn.getBoundingClientRect().top - area.getBoundingClientRect().top);
+  const turn = head.closest("[data-turn-index-row]"), area = head.closest<HTMLElement>("[data-widget-page]");
+  const at = head.closest("[data-turn-row-head]")?.getBoundingClientRect().top;
+  if (!turn || !area || at === undefined || turn.getBoundingClientRect().top >= at) return;
+  standAt(area, turn, at);
+  // Its rows gone, the list may end here, where a phone's header comes back over it.
+  onArrival(turn, () => standAt(area, turn, turn.getBoundingClientRect().top));
 }
 
 function EarlierChecks({
@@ -950,7 +955,7 @@ export function TurnCheckIndexList({
     const open = !!next.open?.has(row.key);
     return (
       <li data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="">
-        <div ref={mode === "tab" && open ? measureTurnHead : undefined} data-turn-row-head className={cn("py-1", mode === "tab" && open ? TURN_HEAD_STAYS : "relative")}>
+        <div ref={mode === "tab" && open ? measureTurnHead : undefined} data-turn-row-head data-panel-sticky={mode === "tab" && open ? "" : undefined} className={cn("py-1", mode === "tab" && open ? TURN_HEAD_STAYS : "relative")}>
           <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
             fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
           {onJumpTurn && <TurnJump onClick={() => onJumpTurn(row.key)} />}

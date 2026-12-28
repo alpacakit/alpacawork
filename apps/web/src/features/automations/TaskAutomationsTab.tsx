@@ -35,7 +35,7 @@ export function TaskAutomationsTab({ task }: { task: string }) {
       </div>
     </PaneBar>
     {/* Another scope's results are read from their own top, once they are here. */}
-    <div key={scope} ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 pb-8 scroll-gutter">
+    <div key={scope} ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-(--page-top) pb-8 scroll-gutter [--page-top:--spacing(2)]">
       <div className={cn("mx-auto", DETAIL_WIDTH.column, dim)}>
         <div className="mb-2 flex flex-wrap items-center gap-2"><ResultFilters value={result} onChange={show} /></div>
         <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, resultView(each))}

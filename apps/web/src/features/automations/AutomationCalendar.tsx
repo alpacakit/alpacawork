@@ -13,6 +13,7 @@ import { DayWords } from "@/features/reader/DayHead";
 import { useWidthBucket } from "@/lib/element-width";
 import { heldAs } from "@/lib/held-press";
 import { navigate } from "@/lib/history";
+import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { useNow, useToday } from "@/state/clock";
 import { AutomationScopeTile, isCompact } from "./AutomationMark";
@@ -80,7 +81,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     met.current = asked;
     // Come back to as it was left, it stays where it was read: its head stands still while the rest is scrolled up past it.
     if (first && !sought && box.firstElementChild!.getBoundingClientRect().top > box.getBoundingClientRect().top + 1) return;
-    box.scrollIntoView({ block: "start" });
+    bringToTop(box);
     const content = box.lastElementChild!, find = (what: string) => content.querySelector<HTMLElement>(what);
     const at = sought?.id && find(`[data-calendar-entry="scheduled"][data-automation="${sought.id}"]`) || find("[data-calendar-now]") || find('[aria-current="true"]');
     if (!at) return;
@@ -104,7 +105,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     // in the month shown though it be of the one beside it. Both are one step of the history.
     onOpen: (id, view, on = day) => navigate(() => { if (on !== day) go(on, period, inMonth(on, month) ? undefined : month); onOpen(id, view); }) };
   return <div ref={root} data-automation-calendar={period} className="@container">
-    <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
+    <div data-panel-sticky="" className="stick-top z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
       <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:[--touch-shift:--spacing(-1)]", views ? "pt-1" : "pt-2")}>

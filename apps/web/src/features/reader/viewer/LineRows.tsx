@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { findScrollContainer } from "@/lib/motion";
+import { viewTop } from "@/lib/reading-scroll";
 import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
@@ -55,7 +56,7 @@ const layOut = (part: HTMLElement) => { if (!part.style.contentVisibility) part.
  */
 export function layOutLines(area: HTMLElement, below: number) {
   const parts = [...area.querySelectorAll<HTMLElement>("[data-line-part]")];
-  const top = area.getBoundingClientRect().top;
+  const top = viewTop(area);
   const held = parts.find(part => part.getBoundingClientRect().bottom > top);
   // With every part above the edge, what stands there follows the last one.
   const edge = () => held ? held.getBoundingClientRect().top : parts.at(-1)?.getBoundingClientRect().bottom ?? 0;
@@ -121,7 +122,7 @@ export function LineRows({
     const next = () => {
       const part = unlaid();
       if (!part) return;
-      layOutLines(area, part.getBoundingClientRect().top - area.getBoundingClientRect().top + 1);
+      layOutLines(area, part.getBoundingClientRect().top - viewTop(area) + 1);
       frame = requestAnimationFrame(next);
     };
     // Two frames first: the run's first paint holds only the first part.

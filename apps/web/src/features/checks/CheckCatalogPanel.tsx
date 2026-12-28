@@ -21,6 +21,7 @@ import { CheckRegistration } from "./CheckRegistration";
 import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { viewTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
 import { openChangesBeside } from "@/features/inbox/state";
@@ -91,10 +92,10 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
   return <section aria-label={t("checkCatalog.title")} data-check-catalog
     className={cn(inPage ? "[--hang:--spacing(2)]" : "pane-side flex min-h-0 flex-1 flex-col", className)}>
-    {focus === "pending" && failure.failed && <div className={inPage ? "pb-3" : "px-pane pt-3"}>
+    {focus === "pending" && failure.failed && <div data-panel-bar={inPage ? undefined : ""} className={inPage ? "pb-3" : "px-pane pt-3"}>
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
-    <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-3 pb-6 scroll-gutter" }}>
+    <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-(--page-top) pb-6 scroll-gutter [--page-top:--spacing(3)]" }}>
       <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
@@ -223,7 +224,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
     queueMicrotask(() => {
       // Only the list's own scroll moves: scrolling into view would move the window, or a phone's sheet, under the list too.
       const box = at.closest("[data-sheet-scroll]");
-      if (box) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+      if (box) box.scrollTop += at.getBoundingClientRect().top - viewTop(box) - box.clientHeight / 3;
       at.focus({ preventScroll: true });
       state.clearFocus();
     });

@@ -49,7 +49,7 @@ export function DeliverableGitDiff({ target, onFollow, inPanel }: {
         <h2 className="text-sm font-semibold">{heading}{reference && ` ${reference.ref}`}</h2>
         <span className="text-xs text-muted">{t("deliverable.version", { n: version })}</span>
       </header>}
-      <div ref={scroller} data-sheet-scroll="" className="min-h-0 flex-1 overflow-y-auto py-3 scroll-gutter">
+      <div ref={scroller} data-sheet-scroll="" className="min-h-0 flex-1 overflow-y-auto pt-(--page-top) pb-3 scroll-gutter [--page-top:--spacing(3)]">
         {query.isError ? (
           <ReadFailure error={query.error} retry={() => query.refetch()} size="region" />
         ) : query.isPending ? (
