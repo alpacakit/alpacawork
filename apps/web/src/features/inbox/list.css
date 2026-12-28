@@ -79,7 +79,7 @@
     color: var(--soft);
   }
   /* These sit flush against the scroller's clipped edges, so their focus ring is drawn inside them. */
-  :root[data-input="keyboard"] [data-inbox-task-list] :is([data-disclosure-button], [data-inbox-mode-bar] [data-seg]):focus-visible {
+  :root[data-input="keyboard"] [data-inbox-task-list] :is([data-disclosure-button], [data-inbox-mode-bar] [data-seg], [data-automation-calendar-open]):focus-visible {
     @apply focus-inset;
   }
 

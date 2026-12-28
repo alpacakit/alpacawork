@@ -93,6 +93,38 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectSingleRow(`single-row height with history at ${width}px`);
   }
 
+  // The tabs over the list stand alike whichever list is open; what acts on the automations shares their row where there is room.
+  const modes = page.locator("[data-inbox-mode-bar] [data-seg]"), gear = page.locator("[data-inbox-mode-bar] [data-automations-open-screen]");
+  const places = () => modes.evaluateAll(all => all.map(each => { const { x, y, width } = each.getBoundingClientRect(); return [x, y, width]; }));
+  for (const [width, shared] of [[640, true], [360, false]] as const) {
+    await setWidth(width);
+    await expect(gear).toHaveCount(shared ? 1 : 0); // its place is kept in a shared row
+    const resting = await places();
+    await page.locator('[data-inbox-mode-bar] [data-seg="automations"]').click();
+    await expect(gear).toBeVisible();
+    expect(await places(), `tabs at ${width}px`).toEqual(resting);
+    const tab = (await modes.first().boundingBox())!, tool = (await gear.boundingBox())!;
+    expect(tool.y < tab.y + tab.height, `tools beside the tabs at ${width}px`).toBe(shared);
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+  }
+
+  // Which order the automations stand in never moves the tools between the tabs' row and the next.
+  const arrangements = async () => {
+    const found: boolean[] = [];
+    for (let width = 440; width <= 640; width += 10) {
+      await setWidth(width);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      found.push(await gear.count() > 0);
+    }
+    return found;
+  };
+  const byId = await arrangements();
+  expect(new Set(byId).size).toBe(2);
+  await page.evaluate(() => localStorage.setItem("alpacawork.automationOrder", "working"));
+  await page.reload();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+  expect(await arrangements()).toEqual(byId);
+
   // At 240px with history + 2 rings, history folds into the overflow menu and remains operable.
   await setWidth(240);
   await expect(header.locator("[data-history-buttons]")).toHaveCount(0);

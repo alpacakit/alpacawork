@@ -2,6 +2,7 @@ import { useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
+import { FilterButton } from "@/components/ui/filter-button";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
@@ -13,6 +14,7 @@ import { useWorkspaceSelector } from "@/data/workspace-store";
 import { tokenText } from "@/domain/tokens";
 import { useReadAutomation } from "@/features/inbox/automation-tab";
 import { openAutomationBeside, openAutomationCalendar } from "@/features/inbox/state";
+import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { preloadOnIntent } from "@/lib/lazy-surface";
@@ -33,7 +35,7 @@ import { statsDurationText } from "./words";
 
 const DAY = 86_400_000;
 const orders = ["id", "working"] as const;
-type Order = typeof orders[number];
+export type Order = typeof orders[number];
 const orderKept = deviceValue<Order>("alpacawork.automationOrder", { read: raw => orders.find(order => order === raw) ?? null, write: order => order }, "id");
 
 /** An automation is at work while its run goes, and on until the task that run handed the work to is over. */
@@ -59,24 +61,48 @@ export function useAutomationColumn() {
   return { groups: automations && ordered, order, unread: !!automations?.some(automation => automation.results.unread > 0), failed, retry };
 }
 
+/** What acts on the whole list of automations: its calendar, its order and its own screen. `beside` the list's tabs, the calendar is its icon alone and the order gives way. */
+export function AutomationListTools({ order, sortable, beside, short, className }: {
+  order: Order; sortable: boolean;
+  /** In a row with other things: the calendar is its icon alone. */
+  beside: boolean;
+  /** The sort says only what is chosen. */
+  short?: boolean; className?: string;
+}) {
+  const { t } = useTranslation("automations");
+  const calendar = t("calendar.title");
+  return <div data-automation-list-tools className={cn("flex min-w-0 items-center gap-1", className)}>
+    <Button variant="quiet" size={beside ? "icon" : undefined} data-automation-calendar-open className={beside ? undefined : "-ms-3 me-auto"}
+      onClick={() => openAutomationCalendar()} {...beside && { "aria-label": calendar, ...inboxTip(calendar) }}>
+      <Icon name="calendar" className="size-4" />{!beside && calendar}
+    </Button>
+    {/* Nothing to sort keeps its place, so the row is laid out alike before and after the automations are read. */}
+    <FilterMenu name="automation-order" label={t("list.order.label")} current={order} active={false} short={short} className={cn("flex-initial", !sortable && "invisible")}
+      choices={orders.map(value => ({ value, name: t(`list.order.${value}`), whole: true }))} onChange={value => orderKept.set(value)} />
+    <GearButton data-automations-open-screen label={t("openScreen")} {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomations} />
+  </div>;
+}
+
+/** The room the tools take in a shared row whichever order is chosen, unseen: choosing one never moves the row's parts to other lines. */
+export function AutomationListToolsRoom({ className }: { className?: string }) {
+  const { t } = useTranslation("automations");
+  return <div aria-hidden className={cn("invisible flex min-w-0 items-center gap-1", className)}>
+    <Button variant="quiet" size="icon" />
+    <div className="grid min-w-0 grid-cols-[minmax(0,auto)]">
+      {orders.map(value => <FilterButton key={value} active={false} value={t(`list.order.${value}`)} className="min-w-0 [grid-area:1/1]" />)}
+    </div>
+    <Button variant="quiet" size="icon" />
+  </div>;
+}
+
 /** The automations in the task list's column: what each is doing now, when it moves next and how its last runs went. */
-export function AutomationList({ groups, order, failed, retry }: Omit<ReturnType<typeof useAutomationColumn>, "unread">) {
+export function AutomationList({ groups, failed, retry }: Pick<ReturnType<typeof useAutomationColumn>, "groups" | "failed" | "retry">) {
   const { t } = useTranslation("automations");
   const list = useRef<HTMLElement>(null);
   useListMotion(list, [groups]);
   if (!groups) return failed ? <div className="px-pane py-2"><ReadFailure what={t("list.failed")} error={failed} retry={retry} /></div>
     : <RegionSkeleton shape="rows" />;
-  return <section ref={list} data-inbox-section="automations" className="relative flex flex-col gap-2">
-    <div className="flex items-center justify-between gap-2 px-pane">
-      <Button variant="quiet" data-automation-calendar-open className="-ms-3" onClick={() => openAutomationCalendar()}>
-        <Icon name="calendar" className="size-4" />{t("calendar.title")}
-      </Button>
-      <div className="flex flex-none items-center gap-1">
-        {groups.length > 0 && <FilterMenu name="automation-order" label={t("list.order.label")} current={order} active={false}
-          choices={orders.map(value => ({ value, name: t(`list.order.${value}`), whole: true }))} onChange={value => orderKept.set(value)} />}
-        <GearButton data-automations-open-screen label={t("openScreen")} {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomations} />
-      </div>
-    </div>
+  return <section ref={list} data-inbox-section="automations" className="relative">
     {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
     <div className="flex flex-col gap-6">
       {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>

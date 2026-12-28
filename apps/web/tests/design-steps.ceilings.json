@@ -55,9 +55,10 @@
     }
   },
   "components/ui/tabs.tsx": {
-    "why": "No duration, so a press shows at once.",
+    "why": "No duration, so a press shows at once. Tabs as wide as their words in the icon band take 10px at the sides: 8 crowds the icon, and 12 leaves the longer languages no room for a shared row.",
     "counts": {
-      "raw-duration": 1
+      "raw-duration": 1,
+      "off-scale-spacing": 1
     }
   },
   "domain/agent-mark.ts": {
