@@ -3,7 +3,7 @@ import { watchNearRows } from '@/features/reader/near-rows';
 import { onReadingMove } from '@/features/reader/reading-move';
 import { isDisclosureClosing, isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
 import { glideReading, reducedMotion } from '@/lib/motion';
-import { worded } from '@/lib/keep-reading';
+import { firstRead } from '@/lib/keep-reading';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
@@ -170,18 +170,6 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       // Following, the words in sight are kept only when the reading is already past where following stops.
       if (!pending && (!following || pastFollow())) findAnchor();
     };
-    // What is first in sight inside `within`, whatever it is: anything passed over here would leave something further
-    // down to be kept in place, and what grows between the two would push what is read up out of sight.
-    const readFirst = (within: HTMLElement, edge: number): HTMLElement => {
-      for (const child of within.children) {
-        if (!(child instanceof HTMLElement) || !child.offsetHeight) continue;
-        const top = topIn(child);
-        // Out of the flow (the rail beside the thread), it is not read.
-        if (top + child.offsetHeight <= edge || /absolute|fixed/.test(getComputedStyle(child).position)) continue;
-        return top >= edge || child.matches(blocks) || worded(child) ? child : readFirst(child, edge);
-      }
-      return within;
-    };
     const findAnchor = () => {
       const edge = area.scrollTop + headHeight();
       // Thread rows do not overlap. Find the first visible row without measuring all earlier opened history.
@@ -194,7 +182,10 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       }
       const row = candidates[low];
       if (!row) return;
-      const block = readFirst(row, edge);
+      // What is first in sight, whatever it is: anything passed over would leave something further down to be kept in
+      // place, and what grows between the two would push what is read out of sight. The edge is taken to where the row
+      // is drawn, which a glide moves from where it is laid out.
+      const block = firstRead(row, row.getBoundingClientRect().top + edge - topIn(row), blocks) ?? row;
       anchor = { block, offset: at(block) };
       // A tall paragraph can contain an inline image above the line in sight. Remember the actual text there too.
       const box = area.getBoundingClientRect(), line = block.getBoundingClientRect();
@@ -367,19 +358,17 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     changes.observe(body, { childList: true, subtree: true, characterData: true });
     sizes.observe(area); sizes.observe(body);
     watchIn(body);
-    // A press that opens or folds something in the thread is the person's own move: what is read stays where it is as
-    // that grows or shrinks, as after a scroll, rather than being followed to the last thing said.
-    const turned = ({ target }: Event) => {
-      if (!(target instanceof Element) || !target.closest(TURNS)) return;
-      takeOver(); following = false; if (!anchor) findAnchor();
-    };
+    // What is read stays where it is, rather than the end being followed.
+    const stay = () => { takeOver(); following = false; if (!anchor) findAnchor(); };
+    // A press that opens or folds something in the thread is the person's own move, as a scroll is.
+    const turned = ({ target }: Event) => { if (target instanceof Element && target.closest(TURNS)) stay(); };
     body.addEventListener('click', turned, { capture: true, passive: true });
     const controller: Position = { update, end, retain: () => {
       // A short thread already has blank space below it. Keep that space scrollable when history is inserted above;
       // otherwise the browser clamps the requested position before the old message can stay at its original height.
       const room = area.clientHeight - below(body.getBoundingClientRect().bottom);
       if (room > 0) { bottomRoom += room; body.style.paddingBottom = `${bottomRoom}px`; }
-      takeOver(); following = false; if (!anchor) findAnchor();
+      stay();
     }, back: closing => {
       if (at(closing) >= headHeight()) return 0;
       const from = area.scrollTop;
