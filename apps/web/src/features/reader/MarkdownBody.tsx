@@ -143,14 +143,15 @@ const FLOW = {
     code: "",
     codeFrame: "",
     caption: "mt-type-close text-xs text-muted",
-    figure: "w-fit max-w-full rounded-box border border-line bg-well p-2",
+    figure: "w-fit max-w-full",
+    mediaFrame: "rounded-box border border-line bg-well p-2",
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
     imageFrame: "w-full max-w-[min(100%,80vh)]",
     image: "block size-full object-contain",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
-    video: "block max-h-[60vh] max-w-full object-contain object-left",
+    video: "block max-h-[60vh] max-w-full rounded-control object-contain object-left",
     audio: "min-w-64",
   },
   note: {
@@ -166,6 +167,7 @@ const FLOW = {
     codeFrame: "p-2",
     caption: "mt-type-close text-xs text-muted",
     figure: "",
+    mediaFrame: "",
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
@@ -425,11 +427,13 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
     : <button ref={trigger} type="button" className="block aspect-[4/3] w-full cursor-zoom-in" {...triggerProps} onClick={open}>
         <ViewportImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
       </button>;
-  const frame = cn(flow.figure, kind === "image" && flow.imageFrame);
+  const player = kind === "video" && variant !== "note";
+  const frame = cn(flow.figure, !player && flow.mediaFrame, kind === "image" && flow.imageFrame);
+  const caption = cn(inline ? "mt-1 text-xs text-muted" : flow.caption, player && "mx-1.5");
   return <>
     {inline ? <span className={cn(flow.inlineFigure, frame)}>{preview}
-      {alt && <span className="mt-1 text-xs text-muted">{alt}</span>}</span>
-      : <figure className={cn(space, frame)}>{preview}{alt && <figcaption className={flow.caption}>{alt}</figcaption>}</figure>}
+      {alt && <span className={caption}>{alt}</span>}</span>
+      : <figure className={cn(space, frame)}>{preview}{alt && <figcaption className={caption}>{alt}</figcaption>}</figure>}
   </>;
 }
 
