@@ -6,9 +6,10 @@ import { FilterMenu, type FilterChoice } from "@/components/ui/filter-menu";
 import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchInput } from "@/components/ui/search-input";
 import { Seg } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/components/ui/menu-move";
-import { SearchField } from "@/features/chrome/SearchField";
+import { registerSearchClose } from "@/features/chrome/search-ref";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
@@ -35,8 +36,8 @@ function AutomationHelpMenu() {
   const japanese = isJapaneseLocale(i18n.language);
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" size="icon" aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
-        data-automation-help className="text-muted hover:text-ink">
+      <Button type="button" variant="quiet" size="icon" aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
+        data-automation-help>
         <Icon name="help" className="size-4" />
       </Button>
     </PopoverTrigger>
@@ -67,6 +68,15 @@ function AutomationHelpMenu() {
       </p>}
     </PopoverContent>
   </Popover>;
+}
+
+/** The words the automations are narrowed by. Closing the search (Escape) draws the field anew, letting go of words not yet applied. */
+function AutomationSearch({ query, className }: { query: string; className: string }) {
+  const { t } = useTranslation("automations");
+  const [closed, setClosed] = useState(0);
+  return <SearchInput key={closed} paused name="q" value={query} onSearch={useViewStore.getState().setQuery}
+    label={t("search.inputLabel")} placeholder={t("search.placeholder")} className={className}
+    ref={input => registerSearchClose(input, () => setClosed(times => times + 1))} data-search-input data-search-scope="automations" />;
 }
 
 export function isFiltering(place: AutomationsPlace, query: string) {
@@ -104,7 +114,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
       hint: value in actionHints ? actionHints[value as keyof typeof actionHints] : undefined,
     }];
   }));
-  const result = isRuns && <ResultFilters value={place.result ?? "all"} onChange={value => choose("result", value === "all" ? undefined : value)} />;
+  const result = isRuns && <ResultFilters height="control" value={place.result ?? "all"} onChange={value => choose("result", value === "all" ? undefined : value)} />;
   const stateMenu = (key: "from" | "to") => <FilterMenu name={key} label={t(`filter.${key}`)} title={t(`filter.${key}Menu`)}
     current={place[key] ?? ""} active={!!place[key]} onChange={value => choose(key, value || undefined)}
     choices={[{ value: "", name: t("filter.anyState"), count: countFor(key, undefined) }, ...states.map(value => ({
@@ -114,7 +124,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
   if (place.trigger === "task") refinement = <div className="flex flex-none items-center gap-0.5">
     {stateMenu("from")}<span aria-hidden className="text-sm text-muted">→</span>{stateMenu("to")}
   </div>;
-  if (place.trigger === "signal") refinement = <Seg label={t("list.col.hook")} value={place.hook ?? ""}
+  if (place.trigger === "signal") refinement = <Seg height="control" label={t("list.col.hook")} value={place.hook ?? ""}
     items={[["", all], ...hooks.map(value => [value, `${value.toUpperCase()} ${countFor("hook", value)}`] as const)]}
     disabled={hooks.filter(value => value !== place.hook && !countFor("hook", value))}
     onChange={value => choose("hook", value || undefined)} />;
@@ -125,7 +135,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
     onChange={value => choose("by", value || undefined)} />;
   if (own) {
     const choices = own.map(value => ({ value, count: countFor("by", value) }));
-    refinement = <Seg label={t(place.trigger === "request" ? "filter.by" : "filter.whose")} value={place.by ?? ""}
+    refinement = <Seg height="control" label={t(place.trigger === "request" ? "filter.by" : "filter.whose")} value={place.by ?? ""}
       items={[["", `${all} ${countFor("by", undefined)}`],
         ...choices.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
       disabled={choices.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
@@ -137,11 +147,7 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
       onClick={clearAutomationFilters}>{t("list.clearFilters")}</Button>}
   </div>;
   const search = inlineSearch && (!isCalendar || !!query) && (
-    <SearchField
-      scope="automations"
-      compact
-      className="w-60 min-w-44 shrink narrow:w-full"
-    />
+    <AutomationSearch query={query} className="w-60 min-w-44 shrink narrow:w-full" />
   );
   // The rows stand 8px apart and the list's presses reach up from under the second: a finger's reach leans upward, so
   // the filters and the views over them each have the space above to themselves.

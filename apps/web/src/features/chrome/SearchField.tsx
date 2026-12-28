@@ -23,10 +23,9 @@ function useSearchWords(scope: SearchScope = "auto") {
     : { label: t("toolbar.searchInputLabel"), placeholder: t("toolbar.searchPlaceholder") };
 }
 
-export function SearchField({ className, scope = "auto", compact = false }: {
+export function SearchField({ className, scope = "auto" }: {
   className?: string;
   scope?: SearchScope;
-  compact?: boolean;
 }) {
   const { label, placeholder } = useSearchWords(scope);
   const face = useViewStore(faceOf);
@@ -59,7 +58,7 @@ export function SearchField({ className, scope = "auto", compact = false }: {
   }), [scope]);
   return (
     <label className={cn(toolbarField, HEADER_CONTROL_H, "flex min-w-0 items-center gap-(--header-search-gap,--spacing(2)) px-(--header-search-pad,--spacing(3)) text-muted", className)}>
-      <Icon name="search" className={cn("[[data-inbox-search-field]_&]:size-(--header-search-icon)", compact && "size-3.5 flex-none")} />
+      <Icon name="search" className="[[data-inbox-search-field]_&]:size-(--header-search-icon)" />
       <input
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}
         data-search-input
@@ -79,7 +78,7 @@ export function SearchField({ className, scope = "auto", compact = false }: {
         }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn("h-full w-full min-w-0 border-0 bg-transparent px-0 text-sm text-ink outline-none narrow:text-md [&::-webkit-search-cancel-button]:appearance-none", compact && "text-xs")}
+        className="h-full w-full min-w-0 border-0 bg-transparent px-0 text-sm text-ink outline-none narrow:text-md [&::-webkit-search-cancel-button]:appearance-none"
       />
     </label>
   );

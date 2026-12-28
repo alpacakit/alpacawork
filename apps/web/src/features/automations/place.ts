@@ -32,6 +32,8 @@ export type AutomationsPlace = {
   day?: string;
   /** The month shown (YYYY-MM), where the day is one of the month beside it that fills up its weeks. */
   month?: string;
+  /** The calendar also shows when the automations that are off would run. */
+  off?: "shown";
   /** The one project shown (`GLOBAL_SCOPE`: those of none). */
   scope?: string;
   trigger?: typeof triggers[number];
@@ -52,7 +54,7 @@ const choice = <T extends string>(values: readonly T[], value: string | null) =>
 /** Keep only refinements belonging to the selected trigger. */
 export function automationPlace(place: AutomationsPlace): AutomationsPlace {
   const { trigger } = place;
-  return { tab: place.tab, period: place.period, day: place.day, month: place.month, scope: place.scope, trigger, condition: place.condition, action: place.action,
+  return { tab: place.tab, period: place.period, day: place.day, month: place.month, off: place.off, scope: place.scope, trigger, condition: place.condition, action: place.action,
     result: place.result,
     from: trigger === "task" ? place.from : undefined, to: trigger === "task" ? place.to : undefined,
     by: choice(actorsFor(trigger), place.by ?? null),
@@ -66,7 +68,8 @@ export function readAutomations(url: Values): AutomationsPlace | null {
   return automationPlace({ tab,
     period: tab === "calendar" ? choice(["week", "month"], url.get("period")) : undefined,
     day: tab === "calendar" && day && isDay(day) ? day : undefined,
-    month: tab === "calendar" && url.get("period") === "month" && month && isDay(`${month}-01`) ? month : undefined, scope: url.get("scope") || undefined,
+    month: tab === "calendar" && url.get("period") === "month" && month && isDay(`${month}-01`) ? month : undefined,
+    off: tab === "calendar" ? choice(["shown"], url.get("off")) : undefined, scope: url.get("scope") || undefined,
     trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
     by: choice(allActors, url.get("by")), hook: choice(hooks, url.get("hook")),
     condition: choice(conditions, url.get("condition")), action: choice(actions, url.get("action")),
@@ -75,7 +78,7 @@ export function readAutomations(url: Values): AutomationsPlace | null {
 
 const isDay = (value: string) => /^\d{4}-\d\d-\d\d$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value) === true;
 
-const CALENDAR_KEYS = ["period", "day", "month"] as const;
+const CALENDAR_KEYS = ["period", "day", "month", "off"] as const;
 const FILTER_KEYS = ["scope", "trigger", "from", "to", "by", "hook", "condition", "action", "result"] as const;
 export const AUTOMATIONS_KEYS = ["face", "automations", ...CALENDAR_KEYS, ...FILTER_KEYS] as const;
 /** The URL's values for a place, in one order. */

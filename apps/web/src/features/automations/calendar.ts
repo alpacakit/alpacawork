@@ -126,9 +126,10 @@ const LINES = 5;
 
 /**
  * One week of the month. An automation on two days in a row or more is one bar through them, so that what runs every
- * day is read once; a failure nothing has worked since stands on its own day besides. A day with more than its lines says how many are left.
+ * day is read once; a failure nothing has worked since stands on its own day besides. A day with more than its lines says how many are left:
+ * those of `off`, the automations that are off, stand under the rest and take no place from it.
  */
-export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>): MonthWeek {
+export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>, off: ReadonlySet<string>): MonthWeek {
   const rows = days.map(day => byDay.get(day) ?? []);
   const bars: Omit<Bar, "lane">[] = [], alone: DayRow[][] = days.map(() => []), last = new Map<string, DayRow[]>();
   const close = (own: DayRow[]) => {
@@ -146,20 +147,28 @@ export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>):
   });
   last.forEach(close);
   bars.sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.from - b.from);
-  const ends: Omit<Bar, "lane">[][] = [];
-  const laid = bars.map((bar): Bar => {
-    let lane = ends.findIndex(own => own.every(({ from, to }) => to < bar.from || from > bar.to));
-    if (lane < 0) lane = ends.push([]) - 1;
-    ends[lane]!.push(bar);
-    return { ...bar, lane };
-  });
-  const lanes = ends.length < LINES ? ends.length : LINES - 2;
-  return { days, lanes, bars: laid.filter(bar => bar.lane < lanes), cells: alone.map((own, column) => {
-    const hidden = laid.filter(bar => bar.lane >= lanes && bar.from <= column && column <= bar.to).map(bar => bar.rows[column - bar.from]!);
+  const isOff = ({ id }: DayRow) => off.has(id);
+  const lay = (own: Omit<Bar, "lane">[], above: number) => {
+    const ends: Omit<Bar, "lane">[][] = [];
+    const laid = own.map((bar): Bar => {
+      let lane = ends.findIndex(each => each.every(({ from, to }) => to < bar.from || from > bar.to));
+      if (lane < 0) lane = ends.push([]) - 1;
+      ends[lane]!.push(bar);
+      return { ...bar, lane: above + lane };
+    });
+    return { laid, lanes: above + (ends.length < LINES ? ends.length : LINES - 2) };
+  };
+  const on = lay(bars.filter(({ rows }) => !isOff(rows[0]!)), 0), under = lay(bars.filter(({ rows }) => isOff(rows[0]!)), on.lanes);
+  const hiddenBars = [...on.laid.filter(bar => bar.lane >= on.lanes), ...under.laid.filter(bar => bar.lane >= under.lanes)];
+  return { days, lanes: under.lanes, bars: [...on.laid, ...under.laid].filter(bar => !hiddenBars.includes(bar)), cells: alone.map((own, column) => {
+    const hidden = hiddenBars.filter(bar => bar.from <= column && column <= bar.to).map(bar => bar.rows[column - bar.from]!);
     // A failed day of a bar with no lane is in both.
     const held = [...new Set([...own, ...hidden])].sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)));
-    const left = LINES - lanes, room = held.length > left ? left - 1 : left;
-    return { rows: held.slice(0, room), more: held.slice(room) };
+    const fitting = (rows: DayRow[], left: number) => rows.slice(0, rows.length > left ? Math.max(left - 1, 0) : left);
+    // A failure keeps its place, off or not.
+    const first = held.filter(row => !isOff(row) || isFailing(row)), left = LINES - on.lanes, shown = fitting(first, left);
+    const rows = [...shown, ...fitting(held.filter(row => !first.includes(row)), first.length > left ? 0 : left - shown.length)];
+    return { rows, more: held.filter(row => !rows.includes(row)) };
   }) };
 }
 
