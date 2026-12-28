@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { canAnimate, duration, easing, pictureOf, reducedMotion } from "./motion";
+import { canAnimate, listPace, pictureOf, reducedMotion } from "./motion";
 
 /**
  * The rows that keep their order between two lists, as the longest run common to both: what stands still while the
@@ -21,6 +21,9 @@ export function keptRows(before: readonly string[], now: readonly string[]): Set
   return kept;
 }
 
+/** The time a belt moves over. The box around it moves its height over the same (`swapStep`). */
+export const BELT_STEP = "sweep";
+
 const rowsOf = (list: HTMLElement) => new Map([...list.querySelectorAll<HTMLElement>(":scope > [data-belt-row]")].map((row) => [row.dataset.beltRow!, row]));
 const down = (px: number) => `translateY(${px}px)`;
 
@@ -28,7 +31,7 @@ const down = (px: number) => `translateY(${px}px)`;
  * Moves a short window of a longer list (its first rows) as one belt when other rows come into it: what leaves rolls up
  * under the row over it, the rows that stay close up, and what comes follows from below, so that the window is never
  * empty and no words cross. useListMotion, which moves whole lists, fades the rows it replaces in and out in place.
- * The list stands `relative isolate` in a box that clips it and moves its height (`DisclosureBody` with `swap`); its rows
+ * The list stands `relative isolate` in a box that clips it and moves its height (`DisclosureBody` with `swap` and `BELT_STEP`); its rows
  * are its children with `data-belt-row`.
  */
 export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly string[]) {
@@ -81,7 +84,7 @@ export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly 
       end += heights.get(key)! + (runHeights.get(key) ?? 0);
     }
 
-    const moves: Animation[] = [], pace = { duration: duration("sweep"), easing: easing("move"), fill: "backwards" } as const;
+    const moves: Animation[] = [], pace = { ...listPace(BELT_STEP), fill: "backwards" } as const;
     const glide = (row: HTMLElement, from: number, to = 0) => {
       if (from !== to) moves.push(row.animate([{ transform: down(from) }, { transform: down(to) }], { ...pace, fill: "both" }));
     };

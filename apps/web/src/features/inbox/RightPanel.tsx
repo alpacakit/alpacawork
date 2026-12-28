@@ -65,7 +65,7 @@ import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
 import { useCheckPlayback } from "./check-playback";
-import { useRowBelt } from "@/lib/row-belt";
+import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
 import { ShareBar, type BarPart, type PartTone } from "./ShareBar";
 import type { Kind, TabRef } from "./tab-kinds";
 import {
@@ -1186,7 +1186,7 @@ function BeltList({ lines, row }: { lines: readonly Line[]; row: (line: Line) =>
   const list = useRef<HTMLUListElement>(null);
   const keys = lines.map(({ item }) => item.key);
   useRowBelt(list, keys);
-  return <DisclosureBody open swap={keys.join("\n")}><ul ref={list} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
+  return <DisclosureBody open swap={keys.join("\n")} swapStep={BELT_STEP}><ul ref={list} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
 }
 
 function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: { taskId: string; summary: Summary; arrived?: (itemKey: string) => boolean; /** Given for a card that plays its changes: its first rows then move as one belt. */ turn?: Turn }) {

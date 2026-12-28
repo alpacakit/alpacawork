@@ -9,7 +9,7 @@ import { keepReading, type ReadingKeeper } from "./keep-reading";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "sweep" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "fling" | "rise" | "beat" | "notice";
+export type Step = "fast" | "base" | "sweep" | "slow" | "unfold" | "tint" | "flash" | "travel" | "read" | "stamp" | "fling" | "rise" | "beat" | "notice";
 type Curve = "out" | "sweep" | "in" | "in-out" | "pop" | "fling" | "rise" | "move" | "unfold";
 
 /**
@@ -38,8 +38,9 @@ export function duration(step: Step) {
   return value.endsWith("ms") || !value.endsWith("s") ? amount : amount * 1000;
 }
 export const easing = (curve: Curve) => token(`--ease-${curve}`) || "ease";
-/** Items of a list changing places, and the room they stand in growing or shrinking with them: one length and curve. */
-export const listPace = () => ({ duration: duration("base"), easing: easing("move") });
+/** Items of a list changing places, and the room they stand in growing or shrinking with them: one length and curve.
+ *  A list whose items travel most of its height in one move takes a longer step. */
+export const listPace = (step: Step = "base") => ({ duration: duration(step), easing: easing("move") });
 /** Something coming into its place or going from it, as it fades: one length and curve. */
 export const appearPace = () => ({ duration: duration("base"), easing: easing("out") });
 /** A distance things travel, none under reduced motion (said here too: a script cannot wait for the sheet's rule). */

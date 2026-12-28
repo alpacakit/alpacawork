@@ -9,6 +9,7 @@ import {
   elapsed,
   glideFlowAround,
   listPace,
+  type Step,
   reducedMotion,
   syncStartTimes,
   trackOwnHeight,
@@ -297,6 +298,7 @@ export function startFold({
   carries = false,
   since = performance.now(),
   swapped = false,
+  swapStep,
   taken = 0,
   finalHeight,
 }: {
@@ -311,6 +313,8 @@ export function startFold({
   since?: number;
   /** What an open body holds changed (`swap`), with no press: it grows or shrinks as a list's items move (`listPace`). */
   swapped?: boolean;
+  /** The step of time a `swapped` body moves over, when what it holds moves over another than a list's (`listPace`). */
+  swapStep?: Step;
   /** How far in px the scroller went back as a close started, taken off its content's place (`scrollBack`). */
   contentShift?: number;
   /** While it moves, how far in px `body` is drawn up over what stands above it (a line it folds back into, `useHandOver`). */
@@ -386,7 +390,7 @@ export function startFold({
   }
   // With the height it had laid out again, the scroller stands where it was seen.
   if (scrolled !== null) moveTo(scrolled);
-  const pace = swapped ? listPace() : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
+  const pace = swapped ? listPace(swapStep) : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
   const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
     : { time: pace.duration, curve: pace.easing, ease: easeOf(pace.easing) };
 

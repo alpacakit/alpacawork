@@ -19,7 +19,7 @@ import {
   syncFoldsToPinnedRow,
 } from "./fold-motion";
 import type { HandOver } from "./hand-over";
-import { findScrollContainer, reducedMotion, shrinkOwners } from "@/lib/motion";
+import { findScrollContainer, reducedMotion, shrinkOwners, type Step } from "@/lib/motion";
 import { afterDrawn } from "@/lib/scroll-hub";
 import type { DataAttributes } from "@/lib/data-attributes";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,8 @@ export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFold
  * (the Working row's lines, LeadNote). A preview that needs its DOM to measure can supply that measurement for the
  * first layout. With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was
  * read), and so does what arrives later into an open body at rest (a picture decoding, a lazy block), gliding from the
- * height drawn last to the height it now holds on the same compositor rule. With `release`, what it held is
+ * height drawn last to the height it now holds on the same compositor rule, over `swapStep` where what it holds moves
+ * by itself over that time. With `release`, what it held is
  * unmounted during idle time once the closing fold finishes (a long list, drawn only while it is looked at), never
  * while it folds. What it holds is first mounted as it opens; with `eager`, from the start, closed and out of reach
  * (fields a draft registers, places a jump looks for). With `scrollBack`, a close whose top is scrolled out of sight ends in sight: as it starts, it scrolls the
@@ -44,7 +45,7 @@ export { isDisclosureClosing, isDisclosureMoving, onArrival, onFoldFrame, onFold
  * into it.
  * What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
-export function DisclosureBody({ open, least, swap, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean;
+export function DisclosureBody({ open, least, swap, swapStep, release, eager, scrollBack, takes, id, className, children }: { open: boolean; least?: number | (() => number); swap?: string; swapStep?: Step; release?: boolean;
   eager?: boolean; scrollBack?: (body: HTMLElement) => number; takes?: HandOver; id?: string; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
@@ -99,7 +100,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       // From where it is drawn: one still folding goes on from there.
       const from = isFolding(box) ? currentFoldHeight(box) : drawn.current, to = whole();
       if (from === null || from - to < 1) return false;
-      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, taken, swapped: true, finalHeight: "" })) return false;
+      if (!startFold({ body: box, clip: innerClip, held: inside, from, to, taken, swapped: true, swapStep, finalHeight: "" })) return false;
       target.current = steady.current = to;
       return true;
     });
@@ -124,7 +125,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     cancelRetarget.current?.();
     cancelRetarget.current = null;
     target.current = to;
-    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
+    const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, swapStep, finalHeight: "" });
     if (!session) { target.current = null; steady.current = to; }
   }, [swap, open]);
   // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
@@ -180,7 +181,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       if (from === null || Math.abs(to - from) < 0.5) { steady.current = to; return; }
       steady.current = to;
       target.current = to;
-      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
+      const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, swapStep, finalHeight: "" });
       if (!session) target.current = null;
     };
     const sizes = new ResizeObserver(follow);
