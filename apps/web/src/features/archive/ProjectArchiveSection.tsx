@@ -39,7 +39,7 @@ export function ProjectArchiveSection({ project, dirty, saving, onArchived }: Pr
     <SettingSection id="project-archive-heading" title={t('archive.section.heading')}>
       <SettingRow id="project-archive" group label={t('archive.section.title')}
         hint={<>{t('archive.section.note')}{dirty && <span className="block">{t('archive.section.dirty')}</span>}</>}>
-        <Button variant="outline" disabled={blocked} onClick={() => { archive.reset(); setOpen(true); }}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>
+        <Button variant="outline" className="self-start" disabled={blocked} onClick={() => { archive.reset(); setOpen(true); }}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>
       </SettingRow>
     </SettingSection>
     {open && <ArchiveProjectDialog title={project.title} onOpenChange={setOpen}
