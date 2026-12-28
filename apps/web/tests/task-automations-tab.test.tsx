@@ -30,25 +30,29 @@ test("the tab shows what the runs of every automation in view came to, or this t
 
 test("the card has one row an automation: what failed, what is at work, then what each last came to", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  const ID: Record<string, string> = { never: "A1", quiet: "A2", found: "A3", working: "A4", off: "A5", failed: "A6" };
+  const ID: Record<string, string> = { never: "A1", quiet: "A2", found: "A3", working: "A4", off: "A5", failed: "A6", waiting: "A7", again: "A8" };
   seedAutomations(data, listOf([
-    ...["never", "quiet", "found", "working"].map(name => automation({ id: ID[name], name })), automation({ id: ID.off, name: "off", enabled: false, everEnabled: true }),
+    ...["never", "quiet", "found", "working", "waiting"].map(name => automation({ id: ID[name], name })), automation({ id: ID.off, name: "off", enabled: false, everEnabled: true }),
     automation({ id: ID.failed, name: "failed", enabled: false, disabledReason: "consecutive_failures", awaitingEnable: true,
       attention: [{ kind: "disabled", at: at(1), run: null, reasonKind: null, reasonText: null }] }),
+    automation({ id: ID.again, name: "again", attention: [{ kind: "failed", at: at(2), run: 5, reasonKind: null, reasonText: "Synthetic failure" }] }),
   ]));
   const task = (state: "doing" | "done") => ({ id: `T-${state}`, title: `Work ${state}`, state });
   seedLatest(data, {}, [result(run(9, { automationId: ID.quiet, at: at(40), summary: "Nothing new" })), result(run(8, { automationId: ID.off, at: at(30), tasks: [task("done")] })),
-    result(run(3, { automationId: ID.found, at: at(20), tasks: [task("done")] })), result(run(2, { automationId: ID.working, at: at(10), tasks: [task("doing")] })),
-    result(run(1, { automationId: ID.failed, at: at(1), state: "failed", summary: null, reasonText: "Synthetic failure" }))]);
+    result(run(3, { automationId: ID.found, at: at(20), tasks: [task("done")] })), result(run(4, { automationId: ID.waiting, at: at(15), state: "waiting", summary: null })), result(run(2, { automationId: ID.working, at: at(10), tasks: [task("doing")] })),
+    result(run(6, { automationId: ID.again, at: at(5), state: "running", summary: null })), result(run(1, { automationId: ID.failed, at: at(1), state: "failed", summary: null, reasonText: "Synthetic failure" }))]);
   render(<TestWorkspace data={data}><AutomationsCardBody task="T1" /></TestWorkspace>);
   const row = (name: string) => document.querySelector(`[data-automation-row="${ID[name]}"]`)!;
   const names = () => [...document.querySelectorAll("[data-automation-row]")].map(each => each.querySelector("[data-widget-row-title]")!.textContent);
-  expect(names()).toEqual(["failed", "working", "found"]);
-  fireEvent.click(screen.getByRole("button", { name: "3 more" }));
-  expect(names()).toEqual(["failed", "working", "found", "off", "quiet", "never"]);
+  expect(names()).toEqual(["again", "failed", "working"]);
+  fireEvent.click(screen.getByRole("button", { name: "5 more" }));
+  expect(names()).toEqual(["again", "failed", "working", "found", "waiting", "off", "quiet", "never"]);
   // A version waiting to be turned on may mend it, so its tag stands beside the failure, which says it is off.
   expect(row("failed").textContent).toContain("Off after failures");
   expect([...row("failed").querySelectorAll("[data-automation-mark]")].map(mark => mark.getAttribute("data-automation-mark"))).toEqual(["awaiting"]);
+  // One at work again after a failure says both, and why it failed.
+  expect([...row("again").querySelectorAll("[data-result-state]")].map(state => state.textContent)).toEqual(["Failed", "In progress"]);
+  expect(row("again").textContent).toContain("Synthetic failure");
   expect(row("found").textContent).toContain("Work done");
   expect(row("quiet").textContent).toContain("Nothing new");
   // Any view of an automation keeps its row marked.

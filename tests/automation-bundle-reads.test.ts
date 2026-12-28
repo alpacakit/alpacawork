@@ -343,9 +343,10 @@ test('the runs of a task are those its events started and those that made or ask
 
 test('each automation answers what it last came to, however long ago and whatever quiet checks came after', async t => {
   const { root, project, write, create } = await fixture(t);
-  const [checking, quiet, skipping, failing] = await write(db => {
+  const [checking, quiet, skipping, failing, mended] = await write(db => {
     const checking = create(db, 'Checking automation'), quiet = create(db, 'Quiet automation'), skipping = create(db, 'Skipping automation'),
-      failing = create(db, 'Failing automation');
+      failing = create(db, 'Failing automation'),
+      mended = bundleLifecycle(db, root, create(db, 'Automation turned on anew after a failure'), { kind: 'enabled' }, 'Turn on', human, when('2026-01-03T00:00:00Z'));
     create(db, 'Automation that never ran');
     const ran = (automation: BundleAutomation, at: string, settled: Parameters<typeof settleBundleRun>[4]) => {
       const run = admit(db, root, automation, at, at);
@@ -359,11 +360,15 @@ test('each automation answers what it last came to, however long ago and whateve
     ran(quiet, '2026-01-08T03:00:00Z', { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
     ran(skipping, '2026-01-08T06:00:00Z', { state: 'skipped', kind: 'condition_rejected', reason: 'No match' });
     ran(failing, '2026-01-06T01:00:00Z', { state: 'failed', kind: 'program_failed', reason: 'Synthetic failure' });
-    return [checking, quiet, skipping, failing];
+    ran(mended, '2026-01-04T01:00:00Z', { state: 'failed', kind: 'program_failed', reason: 'Synthetic failure' });
+    bundleLifecycle(db, root, mended, { kind: 'disabled' }, 'Turn off', human, when('2026-01-04T02:00:00Z'));
+    const again = bundleLifecycle(db, root, readBundleAutomation(db, mended.id), { kind: 'enabled' }, 'Turn on again', human, when('2026-01-04T03:00:00Z'));
+    ran(again, '2026-01-05T01:00:00Z', { state: 'done' });
+    return [checking, quiet, skipping, failing, mended];
   });
   const read = (input: { under?: string }) => automationLatestResultsViewSchema.parse(
     bundleCommands['automation/run/latest'].run(root, input, { actor: human, caller: () => human })).results.map(row => [row.automationId, row.run.number, row.outcome]);
-  const expected = [[skipping.id, 1, 'skipped'], [quiet.id, 2, 'quiet'], [failing.id, 1, 'failed'], [checking.id, 1, 'result']];
+  const expected = [[skipping.id, 1, 'skipped'], [quiet.id, 2, 'quiet'], [failing.id, 1, 'failed'], [mended.id, 2, 'quiet'], [checking.id, 1, 'result']];
   assert.deepEqual(read({}), expected);
   assert.deepEqual(read({ under: project }), expected);
 });

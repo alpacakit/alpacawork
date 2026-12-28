@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { AutomationRunOutcome, AutomationResultRow, automationRunResultsViewSchema } from '@alpacawork/contract/automation-program';
 import { automationRunsWithTasks, lastRunAsking, taskOriginForRun, taskRequestForRun } from './automation-task-records.js';
 import { bundleRunScope, sqlOperationList, type RunScope } from './bundle-run-scope.js';
-import { resolveBundleRunNumber, RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
+import { FAILURE_STANDS_SQL, resolveBundleRunNumber, RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
 import { dayIn } from './recent-marks.js';
 
 /**
@@ -195,7 +195,7 @@ export function bundleRunResults(db: DatabaseSync, { timezone, now, show, days: 
 
 /**
  * What each automation last came to, the latest first: a live run before a trial, then the latest one that something
- * came of, that failed with nothing working since, or that is under way. With none of those it is the latest run, a
+ * came of, whose failure still stands, or that is under way. With none of those it is the latest run, a
  * skipped one last. So a check that found nothing leaves the last result standing.
  */
 export function bundleLatestResults(db: DatabaseSync, of: RunsOf): AutomationResultRow[] {
@@ -204,7 +204,7 @@ export function bundleLatestResults(db: DatabaseSync, of: RunsOf): AutomationRes
   const read = bundleRunScope(of.scope), gained = gains(db);
   const last = db.prepare(`SELECT ${RUN_SUMMARY_COLUMNS} FROM automations a JOIN automation_runs r ON ${['r.automation_id=a.id', read.owned('r'), ...found.runs.map(([sql]) => sql)].join(' AND ')} WHERE a.id=?
     ORDER BY r.mode='live' DESC,
-      (r.state IN ('waiting','running') OR r.state='failed' AND r.resolved_at IS NULL OR r.state='done' AND r.number IN (SELECT value FROM json_each(?))) DESC,
+      (r.state IN ('waiting','running') OR ${FAILURE_STANDS_SQL} OR r.state='done' AND r.number IN (SELECT value FROM json_each(?))) DESC,
       r.state<>'skipped' DESC,r.at DESC,r.number DESC LIMIT 1`);
   const values = found.runs.flatMap(([, ...rest]) => rest);
   const groups: Pick<RunGroup, 'uuid' | 'automationId' | 'outcome' | 'rows'>[] = [];

@@ -23,7 +23,7 @@ import { isAgentView } from "@/lib/agent-view";
 import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail } from "./adapt";
-import { inOrderBeside, type AutomationBeside, type Result, type ResultDay, type ResultFilter } from "./results";
+import { inOrderBeside, isAtWork, type Result, type ResultDay, type ResultFilter } from "./results";
 import { screenZone } from "./words";
 import { missingDestination, type Automation, type AutomationList, type Run } from "./shape";
 import {
@@ -72,20 +72,23 @@ const leadingOf = (byId: ReadonlyMap<string, LookTask>, tasks: Run["tasks"]) => 
   const ranks = tasks.map(task => { const look = lookOf(byId.get(task.id), task); return look ? rankOf(look) : Infinity; });
   return tasks[ranks.indexOf(Math.min(...ranks))] ?? NONE;
 };
-export function useLeadingTask(tasks: Run["tasks"]): LookTask | null {
+/** The tasks whose standing is this run's: a task a later run asked again says how that run stands. */
+const followedTasks = ({ run, followed }: Pick<Result, "followed"> & { run: Pick<Run, "tasks"> }) => run.tasks.filter(task => followed.includes(task.id));
+export function useLeadingTask(result: Parameters<typeof followedTasks>[0]): LookTask | null {
+  const tasks = followedTasks(result);
   const leading = useWorkspaceSelector(data => leadingOf(taskIndex(data.tasks).byId, tasks).id);
   return useMadeTaskLook(tasks.find(task => task.id === leading) ?? NONE);
 }
-/** How many of the automations are at work now, as the marks of their rows turn (useResultLook): one that waits is not. */
-export function useWorkingCount(automations: readonly AutomationBeside[]): number {
-  return useWorkspaceSelector(data => {
+/** The automations whose last result is at work now. */
+function useAtWork(results: readonly Result[]): ReadonlySet<string> {
+  const ids = useWorkspaceSelector(data => {
     const { byId } = taskIndex(data.tasks);
-    return automations.filter(({ result }) => {
-      if (!result || result.outcome !== "result" && result.outcome !== "quiet") return result?.run.state === "running";
-      const leading = leadingOf(byId, result.run.tasks.filter(task => result.followed.includes(task.id))), look = lookOf(byId.get(leading.id), leading);
-      return !!look && taskLook(look).tone === "working";
-    }).length;
+    return results.filter(result => {
+      const leading = leadingOf(byId, followedTasks(result)), look = lookOf(byId.get(leading.id), leading);
+      return isAtWork(result, look ? taskLook(look).tone : undefined);
+    }).map(result => result.automationId).join();
   });
+  return useMemo(() => new Set(ids.split(",")), [ids]);
 }
 
 /** The automation shown in its window, read whole (the list holds only what the table draws). */
@@ -181,6 +184,7 @@ function useLatestResults(ask: Record<string, string>) {
       .then(({ results }) => ({ results: results.map(toResult), asked: ask })),
   });
 }
+const NO_RESULTS: readonly Result[] = [];
 export type LatestResults = { results: Result[]; asked: Record<string, string> };
 
 /** What the runs of the automations named came to, or of every one of the project. */
@@ -222,12 +226,12 @@ export function useAutomationsBeside(task: string) {
   const list = useAutomationList();
   const beside = useBesideScope(task, "automations");
   const latest = useLatestResults(runsOfScope(beside)), { scope, project, waiting } = shownScope(latest.data?.asked, beside), ofTask = scope === "task";
-  const reads = [list, latest];
+  const reads = [list, latest], working = useAtWork(latest.data?.results ?? NO_RESULTS);
   const automations = useMemo(() => {
     if (!latest.data || !list.data) return undefined;
     const last = new Map(latest.data.results.map(result => [result.automationId, result]));
-    return inOrderBeside(list.data.automations.filter(item => ofTask ? last.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects)), last);
-  }, [list.data, latest.data, ofTask, project, projects, taskProject]);
+    return inOrderBeside(list.data.automations.filter(item => ofTask ? last.has(item.id) || startsOnTasksOf(item, taskProject) : inProject(item.project, project, projects)), last, working);
+  }, [list.data, latest.data, working, ofTask, project, projects, taskProject]);
   return { automations, scope, waiting, error: reads.find(read => read.error)?.error ?? null,
     retry: () => Promise.all(reads.filter(read => read.error).map(read => read.refetch())) };
 }

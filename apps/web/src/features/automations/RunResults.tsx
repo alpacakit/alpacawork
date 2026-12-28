@@ -16,7 +16,7 @@ import { useNow } from "@/state/clock";
 import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { useLeadingTask, type ResultsRead } from "./data";
 import { runsView, type AutomationView } from "./place";
-import { dayTime, isQuiet, offeredFilters, resultFilters, resultKey, shownOfDay, type Result, type ResultDay, type ResultFilter } from "./results";
+import { dayTime, isAtWork, isQuiet, offeredFilters, resultFilters, resultKey, shownOfDay, type Result, type ResultDay, type ResultFilter } from "./results";
 import { outcomeWord, runWords, statsDurationText } from "./words";
 
 /** What the row is read as: what its work last asked or reported, else the task it handed the work to, else what the run said of itself. */
@@ -34,22 +34,18 @@ export const NO_TASK: LookTask = { state: "done", ball: null, rowFacts: null };
 
 /**
  * One state a row, whatever started it: that of the tasks its run handed the work to, while the run itself went
- * through. So a row turns until the work it started is over, and asks for the person where a task does. A task a later
- * run asked again says how that run stands, not this one.
+ * through. So a row turns until the work it started is over, and asks for the person where a task does.
  */
 export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome" | "followed"> & { run: Pick<Result["run"], "state" | "tasks" | "recoveredAt"> }): ResultLook {
   const { t } = useTranslation("automations");
-  const own = useLeadingTask(run.tasks.filter(task => followed.includes(task.id)));
-  const look = useTaskLook(own ?? NO_TASK);
-  if (outcome === "active") return run.state === "waiting" ? { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working: false, said: true }
-    : { icon: "pending", tone: "working", word: t("ui:state.doing"), working: true, said: true };
+  const own = useLeadingTask({ run, followed });
+  const look = useTaskLook(own ?? NO_TASK), working = isAtWork({ outcome, run }, own ? look.tone : undefined);
+  if (working) return { icon: "pending", tone: "working", word: outcome === "active" ? t("ui:state.doing") : look.word, working, said: true };
+  if (outcome === "active") return { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working, said: true };
   if (outcome === "failed") return { icon: "error", tone: run.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true };
   if (outcome === "stopped") return { icon: "stopped", tone: "quiet", word: outcomeWord(t, run), working: false, said: true };
   if (outcome === "skipped") return { icon: "setAside", tone: "quiet", word: outcomeWord(t, run), working: false, said: false };
-  if (own) {
-    const working = look.tone === "working";
-    return { icon: working ? "pending" : look.icon, tone: look.tone, word: look.word, working, said: look.icon !== "done" };
-  }
+  if (own) return { icon: look.icon, tone: look.tone, word: look.word, working, said: look.icon !== "done" };
   return { icon: "done", tone: outcome === "quiet" ? "quiet" : "done", word: outcomeWord(t, run), working: false, said: false };
 }
 

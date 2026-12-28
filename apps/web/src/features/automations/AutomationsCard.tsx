@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
@@ -20,7 +20,7 @@ import { openAutomations } from "./open";
 import { ResultMark, resultTitle, saysState, useResultLook } from "./RunResults";
 import type { AutomationBeside, Result } from "./results";
 import type { ListedAutomation } from "./shape";
-import { outcomeWord } from "./words";
+import { outcomeWord, reasonText } from "./words";
 
 /** How many automations the card lists until it is unfolded. */
 const SHOWN = 3;
@@ -36,10 +36,10 @@ export function AutomationsCardBody({ task }: { task: string }) {
   if (!automations) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={SHOWN} />;
   if (!automations.length) return scope !== "all" ? <CardGuide say={t(scope === "task" ? "taskTab.empty" : "taskTab.emptyProject")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
-  const rows = (shown: readonly AutomationBeside[]) => <ul className="m-0 list-none p-0">{shown.map(({ automation, result }) => {
+  const rows = (shown: readonly AutomationBeside[]) => <ul className="m-0 list-none p-0">{shown.map(({ automation, result, working }) => {
     const row: RowProps = { automation, active: open === automation.id, onOpen: () => openInboxAutomationRun(task, automation.id) };
     return <li key={automation.id} data-automation-row={automation.id} data-motion-key={automation.id} data-motion-row="" className="flex">
-      {isFailing(automation) ? <FailingRow {...row} result={result} /> : result ? <ResultRow {...row} result={result} /> : <UnrunRow {...row} />}
+      {isFailing(automation) ? <FailingRow {...row} result={result} working={working} /> : result ? <ResultRow {...row} result={result} /> : <UnrunRow {...row} />}
     </li>;
   })}</ul>;
   const hidden = automations.slice(SHOWN), n = hidden.length, failed = hidden.filter(({ automation }) => isFailing(automation)).length;
@@ -58,27 +58,30 @@ function Time({ at }: { at: string }) {
   return <time data-widget-meta dateTime={at} className="flex-none tabular-nums">{formatNoticeTime(at, i18n.language)}</time>;
 }
 
-/** Its state first, in its colour, as what does not fit is cut at the end. */
-function Said({ word, tone, children }: { word?: string | false; tone: string; children?: string }) {
-  return <>{word && <span data-result-state className={cn("font-medium", tone, children && "me-2")}>{word}</span>}{word && children && " "}{children && <span dir="auto">{children}</span>}</>;
+/** Its state first, each word in its colour, as what does not fit is cut at the end. */
+function Said({ words, children }: { words: readonly (false | { word: string; tone?: string })[]; children?: string | null }) {
+  return <>{words.map(said => said && <Fragment key={said.word}><span data-result-state className={cn("me-2", said.tone && "font-medium", said.tone)}>{said.word}</span>{" "}</Fragment>)}
+    {children && <span dir="auto">{children}</span>}</>;
 }
 
-/** One that failed and still asks for a look, whatever it came to since; why, where the failure is what it last came to. */
-function FailingRow({ automation, result, active, onOpen }: RowProps & { result?: Result }) {
+/** One that failed and still asks for a look, though it is at work again. */
+function FailingRow({ automation, result, working, active, onOpen }: RowProps & Omit<AutomationBeside, "automation">) {
   const { t } = useTranslation("automations");
-  const attention = automationAttention(automation)!, failed = result?.outcome === "failed" ? result : null;
+  const attention = automationAttention(automation)!, at = result?.outcome === "failed" ? result.run.at : attention.at;
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
     mark={<Icon name={attention.display.icon} className="size-4 text-error" />}
-    end={<><AutomationMark automation={automation} attention={automation.enabled ? null : attention} /><Time at={failed?.run.at ?? attention.at} /></>}
-    second={<Said word={t(attention.display.label)} tone="text-error">{failed && resultTitle(t, failed) !== outcomeWord(t, failed.run) ? resultTitle(t, failed) : undefined}</Said>} />;
+    end={<><AutomationMark automation={automation} attention={automation.enabled ? null : attention} /><Time at={at} /></>}
+    second={<Said words={[{ word: t(attention.display.label), tone: TONE.error }, working && { word: t("ui:state.doing"), tone: TONE.working }]}>
+      {"run" in attention && attention.run ? reasonText(t, attention.run) : null}</Said>} />;
 }
 
 function ResultRow({ automation, result, active, onOpen }: RowProps & { result: Result }) {
   const { t } = useTranslation("automations");
-  const look = useResultLook(result), state = saysState(look, result) && look.word, title = resultTitle(t, result);
+  const look = useResultLook(result), said = saysState(look, result), title = resultTitle(t, result);
   return <ScanRow className="flex-1" active={active} onOpen={onOpen} title={automation.name} hint={automation.name}
     mark={<ResultMark look={look} />} end={<><AutomationMark automation={automation} /><Time at={result.run.at} /></>}
-    second={<Said word={state} tone={TONE[look.tone]}>{state && title === outcomeWord(t, result.run) ? undefined : title}</Said>} />;
+    second={<Said words={[result.run.kind === "trial" && { word: t("origin.trial") }, said && { word: look.word, tone: TONE[look.tone] }]}>
+      {said && title === outcomeWord(t, result.run) ? null : title}</Said>} />;
 }
 
 /** One that never ran here says what starts it. */
