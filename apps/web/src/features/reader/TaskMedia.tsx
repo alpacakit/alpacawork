@@ -368,14 +368,14 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   </span>;
 }
 
-type VideoPosterProps = { src: string; className?: string; badge?: boolean; onError?: () => void };
+type VideoPosterProps = { src: string; className?: string; badge?: false | "overlay" | "beside"; onError?: () => void };
 
 /** A still first frame for the file sheet, attachment card, and neighbouring slide. */
 export function VideoPoster(props: VideoPosterProps) {
   return <VideoPosterSource key={props.src} {...props} />;
 }
 
-function VideoPosterSource({ src, className, badge = true, onError }: VideoPosterProps) {
+function VideoPosterSource({ src, className, badge = "overlay", onError }: VideoPosterProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [captured, setCaptured] = useState(false);
   const [duration, setDuration] = useState<number>();
@@ -397,15 +397,20 @@ function VideoPosterSource({ src, className, badge = true, onError }: VideoPoste
     video.removeAttribute("src");
     video.load();
   };
-  return <span className={cn("relative block overflow-hidden bg-black", className)}>
+  const time = !failed && duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null;
+  const poster = <span className={cn("relative block overflow-hidden bg-black", className)}>
     {!captured && <TaskVideo src={src} controls={false} tabIndex={-1} aria-hidden="true" className={frameClassName}
       onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onLoadedData={capture} onSeeked={capture}
       onError={() => { setFailed(true); onError?.(); }} />}
     <canvas ref={canvas} hidden={!captured} aria-hidden="true" className={frameClassName} />
-    {badge && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded-mark bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
-      <span>▶</span>{duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null}
+    {badge === "overlay" && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded-mark bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
+      <span>▶</span>{time}
+    </span>}
+    {badge === "beside" && !failed && <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-scrim/25 text-white">
+      <Icon name="play" className="size-4" />
     </span>}
   </span>;
+  return badge === "beside" ? <>{poster}{time && <span className="whitespace-nowrap text-xs tabular-nums text-muted">{time}</span>}</> : poster;
 }
 
 /** What a media file says when it cannot be shown or played here, by its kind. */
@@ -437,7 +442,7 @@ export function AudioTile({ className }: { className?: string }) {
 }
 
 /** A media file's still picture: a video's first frame, a sound's tile, or the image itself (a report row, a coordinator message). */
-export function MediaThumb({ name, src, className, badge }: { name: string; src: string; className?: string; badge?: boolean }) {
+export function MediaThumb({ name, src, className, badge }: { name: string; src: string; className?: string; badge?: false }) {
   const kind = mediaKind(name);
   return kind === "video"
     ? <VideoPoster src={src} className={className} badge={badge} />
