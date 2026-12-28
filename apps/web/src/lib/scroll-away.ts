@@ -39,13 +39,15 @@ function layoutHeight(box: HTMLElement) {
 
 /**
  * Puts `element` back at `y` on the screen after a press changed what is under it. The reader has not read on, so the
- * header stays as it is, unless this leaves `area` at an end, where it comes back. It is never left under a header that
- * stands or comes back there. `from` is where `area` stood at the press.
+ * phone panel's header stays as it is, unless this leaves `area` at an end, where it comes back. It is never left under
+ * a header that stands or comes back there. `from` is where `area` stood at the press.
  */
 export function standAt(area: HTMLElement, element: Element, y: number, from = area.scrollTop) {
   keepScroll(area, area.scrollTop + element.getBoundingClientRect().top - y, from);
+  const sheet = area.closest<HTMLElement>("[data-panel-chrome-away]");
+  if (!sheet) return;
   const top = viewTop(area), max = area.scrollHeight - area.clientHeight;
-  const away = area.closest('[data-panel-chrome-away="hidden"]') && !atReadingEnd(area.scrollTop, max, top - area.getBoundingClientRect().top, SCROLL_AWAY_END_ROOM);
+  const away = sheet.dataset.panelChromeAway === "hidden" && !atReadingEnd(area.scrollTop, max, top - area.getBoundingClientRect().top, SCROLL_AWAY_END_ROOM);
   const covered = top - element.getBoundingClientRect().top;
   if (!away && covered > 0) keepScroll(area, area.scrollTop - covered);
 }
