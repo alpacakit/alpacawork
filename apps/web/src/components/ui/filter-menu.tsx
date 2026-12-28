@@ -49,9 +49,9 @@ export function FilterMenu<K extends string>({ name: filter, label, title = labe
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="min-w-0 truncate">{name}</span>
-              {count !== undefined && <span className="ms-auto flex-none text-xs font-normal tabular-nums text-muted">{count}</span>}
+              {count !== undefined && <span className="ms-auto flex-none text-xs font-normal tabular-nums text-muted in-disabled:text-inherit">{count}</span>}
             </span>
-            {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
+            {hint && <span className="text-xs font-normal text-muted in-disabled:text-inherit">{hint}</span>}
           </span>
         </button>
       </Fragment>)}
