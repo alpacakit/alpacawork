@@ -3,12 +3,16 @@ import { useTranslation } from "react-i18next";
 import { useViewStore } from "@/state/view-store";
 import { useMemo } from "react";
 import { create } from "zustand";
+import { SECTION_MARK } from "@/components/ui/section-mark";
 import { groupOf, type AutomationGroup } from "@/domain/automations";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 import { openAutomation } from "./open";
 import { useAutomationsInView } from "./data";
 import { describeAutomation, matchesAutomation, type AutomationFacts } from "./filters";
 import { automationsHome, type AutomationsPlace } from "./place";
+
+/** The square before a group's name. The group asking for a look is the person's turn; its rows say which of them failed. */
+export const GROUP_MARK: Record<AutomationGroup, string> = { attention: "bg-turn", on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 
 const closedGroups = deviceValue<AutomationGroup[]>("alpacawork.automationGroups",
   jsonCodec(value => Array.isArray(value) ? value.filter(group => group === "attention" || group === "on" || group === "rest") : null), []);

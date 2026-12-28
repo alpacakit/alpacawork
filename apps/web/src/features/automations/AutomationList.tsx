@@ -27,7 +27,7 @@ import { ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useUpcoming } from "./data";
 import type { AutomationFacts } from "./filters";
 import { automationsFaceSurface, automationWindowSurface } from "./lazy";
-import { toggleAutomationGroup, useAutomationGroups, takesCalls } from "./list";
+import { GROUP_MARK, toggleAutomationGroup, useAutomationGroups, takesCalls } from "./list";
 import { openAutomations } from "./open";
 import type { ListedAutomation } from "./shape";
 import { shownMarks, type RecentMark } from "./results";
@@ -107,7 +107,7 @@ export function AutomationList({ groups, failed, retry }: Pick<ReturnType<typeof
     {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
     <div className="flex flex-col gap-6">
       {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>
-        <SectionHead id={group} variant="quiet" name={t(`group.${group}`)} count={rows.length} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
+        <SectionHead id={group} variant="quiet" name={t(`group.${group}`)} mark={GROUP_MARK[group]} count={rows.length} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
         <DisclosureBody open={open} release>
           <ul data-inbox-rows="automations" className="flex list-none flex-col gap-0.5 p-0 pt-0.5">
             {rows.map(item => <AutomationColumnRow key={item.automation.id} item={item} />)}

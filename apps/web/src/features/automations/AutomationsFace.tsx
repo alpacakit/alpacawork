@@ -35,12 +35,11 @@ import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import type { AutomationFacts } from "./filters";
 import { hasStage } from "./lifecycle";
-import { toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
+import { GROUP_MARK, toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
 import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { nextText, statsDurationText } from "./words";
-import { SECTION_MARK } from "@/components/ui/section-mark";
 import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
@@ -51,9 +50,6 @@ const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] item
  *  The views come first in all of them and any notice under them, so that going from one to the next leaves them in place. */
 const FACE_TOP = "pt-3 narrow:pt-2";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
-
-// The group asking for a look is the person's turn; its rows say which of them failed.
-const GROUP_MARK = { attention: "bg-turn", on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const { t } = useTranslation("automations");
