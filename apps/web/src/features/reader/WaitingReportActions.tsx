@@ -106,7 +106,7 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 }
 
 /** A choice's box, the same while it waits (a button) and once closed (a record of it). */
-const CHOICE_BOX = "min-h-control-sm px-3 py-1 text-left text-sm whitespace-normal";
+const CHOICE_BOX = "min-h-control-sm narrow:min-h-11 px-3 py-1 text-left text-sm whitespace-normal";
 /** The choice that was given as the answer: sent and on its way, or the one that closed the question. */
 const GIVEN = "border-party-you bg-you-ground";
 
@@ -165,13 +165,12 @@ function QuestionPanel({ mode, framed = false, questions, task, onFollow, galler
   const { t } = useTranslation("reader");
   const count = questions.length;
   return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
-    className={cn("scroll-my-20", framed ? "border-t border-line pt-2" : "rounded-box bg-well px-4 py-3 narrow:px-3",
-      mode === "waiting" ? "mt-type-close" : framed ? "mt-3" : "mt-4")}>
+    className={cn("scroll-my-20 mt-type-close", framed ? "border-t border-line pt-2" : "rounded-box bg-well px-4 py-3 narrow:px-3")}>
     {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-line pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
-      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("flex flex-wrap gap-1.5", mode === "waiting" ? "mt-type-close" : "mt-type-block",
+      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("mt-type-close flex flex-wrap gap-1.5",
         // Choices that carry their own words stand one under another: a line between them keeps each choice's words with it.
         question.choices.some(choice => choice.text) && "gap-y-type-section")}>{choices(question)}</div>}
       {under?.(question)}
@@ -204,7 +203,7 @@ export function WaitingReportActions({ task, question, framed = false, gallery, 
   const { questions } = asked;
   return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
     after={unknown && <div className="mt-2 text-sm"><LocalOutcome turn={unknown} /></div>}
-    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-surface narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
+    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-surface"), onFollow, gallery, galleryReportKey)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
         ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>

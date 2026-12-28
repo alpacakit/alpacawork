@@ -213,3 +213,25 @@ test.describe('phone report gestures', () => {
     await expect.poll(async () => (await current(page, runtime, nextId!)).state).toBe('held');
   });
 });
+
+test('answer spacing in History keeps the question and its choices anchored to the report', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const description = 'Check the proposed change.';
+  const task = await prepare(page, runtime, { description });
+  const report = reader(page).getByText(description, { exact: true });
+  const question = reader(page).locator('[data-question="1"]');
+  // New entries may move the entire report. Compare the parts that stay inside it.
+  const positions = async () => {
+    const top = (await report.boundingBox())!.y;
+    const ask = (await question.locator('h3').boundingBox())!;
+    const choice = (await question.getByText('Option1 Send current input', { exact: true }).boundingBox())!;
+    return [Math.round(ask.y - top), Math.round(choice.y - top)];
+  };
+  await settleMotion(page, reader(page));
+  const waiting = await positions();
+  const { questions } = await (await page.request.get(runtime.origin + '/api/task/view?task=' + task.id)).json();
+  await poster(page, runtime)('task/answer', { task: task.id, question: questions[0].id, instruction: '1-Option1' });
+  await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
+  await settleMotion(page, reader(page));
+  expect(await positions()).toEqual(waiting);
+});
