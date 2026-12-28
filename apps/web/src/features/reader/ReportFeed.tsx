@@ -1521,7 +1521,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
   // narrower column); one that is cut is measured on while closed, and stops opening once it fits.
   const measured = all && !uncut && !open;
+  const titleBox = useRef<HTMLSpanElement>(null);
   const wordsBox = useCallback((box: HTMLSpanElement | null) => {
+    titleBox.current = box;
     if (measured && box) return watchCut(box, cut => setFits(!cut));
   }, [measured, words]);
   // The commit the first measure comes in is no move of the row: what it opens then is drawn open at once.
@@ -1545,14 +1547,19 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const wordsId = useId();
   const expanded = open && !bodySaysIt;
   const labelled = hasLine && !hand.handed ? wordsId : null;
-  // Keep the title and its wrapping beside the thumbnail in both states. Only the two-line limit lifts.
+  // The fold measures two lines on close but keeps clipping the full text as its edge moves.
+  // Apply the ellipsis only when that edge has arrived.
+  const clamped = useFolded(expanded, titleBox);
+  const lineLimit = uncut || expanded ? "block" : clamped ? "line-clamp-2" : "block max-h-[2lh]";
   const text = <span id={wordsId} ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined}
-    className={`min-w-0 text-base ${uncut || expanded ? "block" : "line-clamp-2"} ${strong ? "font-semibold" : "font-normal"} ${
+    className={`min-w-0 text-base ${lineLimit} ${strong ? "font-semibold" : "font-normal"} ${
       faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span>;
   const column = `${shownMedia ? "col-span-2" : "col-span-4"} col-start-1 mt-0.5 min-w-0`;
-  const attachments = !expanded && <>
-    {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
-    {sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="pointer-events-none col-start-4 row-start-1 flex flex-none items-center gap-0.5 text-xs text-muted">
+  // Keep the thumbnail's space so the title never rewraps as the image appears in the body.
+  const fade = bodySaysIt ? "" : `transition-opacity duration-(--motion-base) motion-reduce:transition-none ${expanded ? "opacity-0" : ""}`;
+  const attachments = <>
+    {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={`${FEED_THUMB} ${fade}`} />}
+    {sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count aria-hidden={expanded || undefined} className={`pointer-events-none col-start-4 row-start-1 flex flex-none items-center gap-0.5 text-xs text-muted ${fade}`}>
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
   </>;
   const lineGrid = "col-span-4 col-start-1 grid grid-cols-subgrid";
@@ -1846,7 +1853,7 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "
  * Pointed at or pressed (through its press), the whole band takes the ground (reader.css). */
 const RECORD_HEAD_FRAME = "group/row focus-inset rounded-(--corner-inner) relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 transition-colors narrow:py-3";
 /** Only row 1's phrasing content sits inside the trigger button; its ::after stretches across [data-record-head] so sibling
- * controls (HistoryTurnTrigger, CloseRun) and what folds (the closed line, the heading, the foot) never nest inside a <button>.
+ * controls (HistoryTurnTrigger, CloseRun) and the title, preview and foot never nest inside a <button>.
  * The head band takes its hover and press (reader.css) and the press's ring (`data-ring-parent` on the press, `data-ring-band` on the band, base.css). */
 const RECORD_PRESS_BASE = "col-start-1 col-end-5 row-start-1 grid min-w-0 grid-cols-subgrid items-baseline text-left narrow:min-h-5";
 const RECORD_PRESS = `${RECORD_PRESS_BASE} after:absolute after:inset-0 after:content-['']`;
@@ -2230,19 +2237,25 @@ const WorkingLead = memo(function WorkingLead({ placementId, run, part, open, wa
 
 const NOTE = "min-w-0 text-sm text-ink [overflow-wrap:anywhere] [&>div]:text-inherit";
 
+/** A preview can clamp its text once the closing fold has reached the last visible line. */
+function useFolded(open: boolean, clip: { current: HTMLElement | null }) {
+  const [shut, setShut] = useState(!open);
+  if (open && shut) setShut(false);
+  useEffect(() => {
+    if (open || shut) return;
+    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
+  }, [open, shut, clip]);
+  return shut;
+}
+
 /**
  * The lead's words, one copy open or folded: folded, its DisclosureBody keeps their first whole lines shown (up to
  * two), and opening unfolds the rest under them on the same curve as every History
  * disclosure, so no line is drawn twice on the way. The "…" goes as it opens and comes back once it has folded.
  */
 function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: string; task: TaskDetail; onFollow: (id: string) => void; /** Told whether the words are more than the lines shown folded. */ cut: (more: boolean) => void }) {
-  const [shut, setShut] = useState(!open);
-  if (open && shut) setShut(false);
   const clip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open || shut) return;
-    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
-  }, [open, shut, clip]);
+  const shut = useFolded(open, clip);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
   const [least, setLeast] = useState<number>();
