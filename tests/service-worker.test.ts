@@ -48,7 +48,7 @@ function wire(url: string, headers: IncomingHttpHeaders) {
 test('packaged text compression preserves decoded bytes and keeps a validator for each encoding', async () => {
   await serve(async base => {
     const html = await (await fetch(base)).text();
-    const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
+    const script = html.match(/type="module"[^>]* src="(\/assets\/[^" ]+\.js)"/)![1]!;
     const identity = await wire(base + script, { 'accept-encoding': 'identity' });
     const compressed = await wire(base + script, { 'accept-encoding': 'br;q=0, gzip' });
     const brotli = await wire(base + script, { 'accept-encoding': 'br, gzip' });
@@ -206,7 +206,7 @@ test('hashed build files are kept for good; the screen and other files are reval
     assert.equal(await unchanged.text(), '');
     assert.equal(await httpStatus(base, { headers: { 'If-None-Match': '"other"' } }), 200);
 
-    const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
+    const script = html.match(/type="module"[^>]* src="(\/assets\/[^" ]+\.js)"/)![1]!;
     const asset = await fetch(base + script);
     assert.equal(asset.headers.get('cache-control'), 'max-age=31536000, immutable');
     await asset.arrayBuffer();
@@ -290,7 +290,7 @@ test('an incomplete Vite startup graph is rejected before a worker can replace t
 test('the Service Worker keeps this build, drops earlier builds, and leaves the API and the feed to the network', async () => {
   await serve(async base => {
     const html = await (await fetch(base)).text();
-    const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
+    const script = html.match(/type="module"[^>]* src="(\/assets\/[^" ]+\.js)"/)![1]!;
     const source = await (await fetch(base + '/sw.js')).text();
     assert.ok(!source.includes('__PWA_BUILD__'), 'serve writes the build into sw.js');
     const sw = worker(base, source);
@@ -302,6 +302,11 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
     const [name] = [...sw.stores.keys()].filter(key => key.startsWith('alpacawork-') && key !== 'alpacawork-earlier');
     assert.ok(name);
     const kept = sw.stores.get(name)!;
+    // A script the page asks the server about would hold back the first paint by a round trip, on every start.
+    for (const [, src] of html.matchAll(/<script\b[^>]* src="([^"]+)"/g)) {
+      assert.match((await fetch(base + src!)).headers.get('cache-control')!, /immutable/, src);
+      assert.ok(kept.has(src!), src);
+    }
     for (const path of ['/', script, '/icons/icon-192-2c.png', '/icons/badge-96-2c.png']) assert.ok(kept.has(path), path);
     assert.ok(![...kept.keys()].some(path => path.startsWith('/api/')));
     await sw.lifecycle('activate');
@@ -358,7 +363,7 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
 test('installation reuses immutable HTTP-cached startup files and still requires the current shell', async () => {
   await serve(async base => {
     const html = await (await fetch(base)).text();
-    const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
+    const script = html.match(/type="module"[^>]* src="(\/assets\/[^" ]+\.js)"/)![1]!;
     const priorAsset = await fetch(base + script);
     const source = await (await fetch(base + '/sw.js')).text();
     const headers = new Headers(priorAsset.headers);

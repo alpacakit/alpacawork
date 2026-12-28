@@ -4,6 +4,7 @@ import tailwind from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { devPerformance } from './dev/performance-plugin.ts';
+import { BOOT_SCRIPT_ENTRIES, hashedBootScripts } from './dev/boot-scripts.ts';
 import { motionStyleAttributes } from './dev/motion-style-attributes.ts';
 import { thirdPartyRecord } from '../../scripts/third-party-record.ts';
 import { precompressWebAssets } from '../backend/src/receiver/web-asset-policy.ts';
@@ -76,7 +77,7 @@ const offlineSurfaces = (() => {
       const entry = manifest["index.html"];
       if (!entry) throw new Error("Missing index.html entry in asset-manifest.json");
       const discovered = collectOfflineSurfaces(manifest, "index.html");
-      entry.startup = [...new Set([...(entry.startup ?? []), ...discovered])];
+      entry.startup = [...new Set([...(entry.startup ?? []), ...BOOT_SCRIPT_ENTRIES, ...discovered])];
       writeFileSync(path, JSON.stringify(manifest, null, 2));
     },
   };
@@ -163,7 +164,7 @@ export function webConfig(optimized = true): UserConfig {
   // Force React's optimized conditions even when invoked from a development shell.
   define: { __APP_VERSION__: JSON.stringify(appVersion), ...optimized ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {} },
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [devPerformance(), react(), tailwind(), pwaColors, motionStyleAttributes(), offlineSurfaces, precompressAssets, thirdParty.plugin],
+  plugins: [devPerformance(), react(), tailwind(), pwaColors, hashedBootScripts(), motionStyleAttributes(), offlineSurfaces, precompressAssets, thirdParty.plugin],
   resolve: { alias: [
     { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
   ] },

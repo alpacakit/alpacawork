@@ -48,7 +48,7 @@ test("production assets are served, RAW files are not, and browser snapshots mat
       assert.deepEqual(await response.json(), absent, 'voice has the ordinary absent-endpoint response');
       assert.equal(response.headers.get('cache-control'), unknown.headers.get('cache-control'));
     }
-    const asset = html.match(/src="(\/assets\/[^" ]+\.js)"/)?.[1];
+    const asset = html.match(/type="module"[^>]* src="(\/assets\/[^" ]+\.js)"/)?.[1];
     assert.ok(asset, "production HTML must load the React build");
     assert.equal((await fetch(base + asset)).status, 200);
     // Only the packaged build is served: workspace files and paths that try to
