@@ -44,9 +44,12 @@ type CatalogState = {
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
-/** The panel stands on the right column's text line unless its caller passes the pane it sits in. */
-export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className }: {
-  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string;
+/**
+ * The panel stands on the right column's text line unless its caller passes the pane it sits in. With `inPage` it is part
+ * of a page that scrolls and keeps its own side room (settings), so it adds neither, only how far a heading's ground hangs.
+ */
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
@@ -87,11 +90,11 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   }), []);
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
   return <section aria-label={t("checkCatalog.title")} data-check-catalog
-    className={cn("pane-side flex min-h-0 flex-1 flex-col", className)}>
-    {focus === "pending" && failure.failed && <div className="px-pane pt-3">
+    className={cn(inPage ? "[--hang:--spacing(2)]" : "pane-side flex min-h-0 flex-1 flex-col", className)}>
+    {focus === "pending" && failure.failed && <div className={inPage ? "pb-3" : "px-pane pt-3"}>
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
-    <div ref={measureScrollGutter} data-sheet-scroll data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto pt-3 pb-6 scroll-gutter">
+    <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-3 pb-6 scroll-gutter" }}>
       <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
@@ -189,7 +192,8 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
         <span className="flex min-w-0 items-baseline gap-2"><span className={cn("min-w-0 truncate font-semibold text-ink", heading && "text-read")}>{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
-      <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
+      {/* A heading's chevron stands over its rows' own: in by the frame's line and room (`row-frame`). */}
+      <span className={cn("flex h-lh flex-none items-center", heading && "me-[calc(--spacing(3)+1px)]")}>{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
       <div className={heading ? "pt-1 pb-3" : "ms-3 pb-2"}>
         <FolderContents read={read} failure={failure} project={project} scope={scope} state={state}
@@ -203,7 +207,6 @@ function CheckRow({ project, check, state, flat, when, shown }: {
 }) {
   const { t } = useTranslation("reader");
   const follows = followingGlobal(check.project, check.id, check.global);
-  const local = check.project === project;
   const open = state.checks.has(check.id);
   const visible = open && shown;
   const read = useCatalogCheck(project, check.id, visible);
@@ -220,7 +223,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
     // folder unfolding in it takes its height only after its rows are in, and until then the list cannot scroll that far.
     queueMicrotask(() => {
       // Only the list's own scroll moves: scrolling into view would move the window, or a phone's sheet, under the list too.
-      const box = at.closest("[data-check-catalog-scroll]");
+      const box = at.closest("[data-sheet-scroll]");
       if (box) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
       at.focus({ preventScroll: true });
       state.clearFocus();
@@ -231,15 +234,13 @@ function CheckRow({ project, check, state, flat, when, shown }: {
       onClick={() => state.toggleCheck(check.id)} className={cn(CHECK_LINE, "row-press")}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="wrap-anywhere text-ink">{check.text}</span>
-        {(flat || !local) && <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-          {flat && <CheckFolderTag path={check.path} />}
-          {!local && <CheckRegistration owner={check.project} current={project} />}
-        </span>}
+        {flat && <span className="flex min-w-0 text-xs"><CheckFolderTag path={check.path} /></span>}
         {follows && <span data-check-follows className="min-w-0 wrap-anywhere text-xs">
           {t("turns.checklist.follows", { check: follows })}
         </span>}
       </span>
       <span className="flex h-lh flex-none items-center gap-1.5">
+        {check.project !== project && <CheckRegistration owner={check.project} current={project} mark className="flex-none text-soft" />}
         {check.auto && <AiAddedMark />}
         <span className="font-mono text-xs tabular-nums">{check.id}</span>
       </span>

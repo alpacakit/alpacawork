@@ -40,7 +40,7 @@ function ProjectChecks({ project, check, scope, onScopeChange }: { project: stri
   const all = useCheckFolder(project, "", "", "all");
   const none = all.data && !all.data.folders.length && !all.data.checks.length;
   if (none) return <ChecksEmpty />;
-  return <CheckCatalogPanel project={project} view={{ scope, check }} onScopeChange={onScopeChange} />;
+  return <CheckCatalogPanel project={project} view={{ scope, check }} onScopeChange={onScopeChange} inPage />;
 }
 
 function ChecksEmpty() {
