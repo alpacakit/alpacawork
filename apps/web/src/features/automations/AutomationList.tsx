@@ -2,6 +2,7 @@ import { useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
+import { FilterButton } from "@/components/ui/filter-button";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
@@ -61,7 +62,13 @@ export function useAutomationColumn() {
 }
 
 /** What acts on the whole list of automations: its calendar, its order and its own screen. `beside` the list's tabs, the calendar is its icon alone and the order gives way. */
-export function AutomationListTools({ order, sortable, beside, className }: { order: Order; sortable: boolean; beside: boolean; className?: string }) {
+export function AutomationListTools({ order, sortable, beside, short, className }: {
+  order: Order; sortable: boolean;
+  /** In a row with other things: the calendar is its icon alone. */
+  beside: boolean;
+  /** The sort says only what is chosen. */
+  short?: boolean; className?: string;
+}) {
   const { t } = useTranslation("automations");
   const calendar = t("calendar.title");
   return <div data-automation-list-tools className={cn("flex min-w-0 items-center gap-1", className)}>
@@ -70,9 +77,21 @@ export function AutomationListTools({ order, sortable, beside, className }: { or
       <Icon name="calendar" className="size-4" />{!beside && calendar}
     </Button>
     {/* Nothing to sort keeps its place, so the row is laid out alike before and after the automations are read. */}
-    <FilterMenu name="automation-order" label={t("list.order.label")} current={order} active={false} className={cn("flex-initial", !sortable && "invisible")}
+    <FilterMenu name="automation-order" label={t("list.order.label")} current={order} active={false} short={short} className={cn("flex-initial", !sortable && "invisible")}
       choices={orders.map(value => ({ value, name: t(`list.order.${value}`), whole: true }))} onChange={value => orderKept.set(value)} />
     <GearButton data-automations-open-screen label={t("openScreen")} {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomations} />
+  </div>;
+}
+
+/** The room the tools take in a shared row whichever order is chosen, unseen: choosing one never moves the row's parts to other lines. */
+export function AutomationListToolsRoom({ className }: { className?: string }) {
+  const { t } = useTranslation("automations");
+  return <div aria-hidden className={cn("invisible flex min-w-0 items-center gap-1", className)}>
+    <Button variant="quiet" size="icon" />
+    <div className="grid min-w-0 grid-cols-[minmax(0,auto)]">
+      {orders.map(value => <FilterButton key={value} active={false} value={t(`list.order.${value}`)} className="min-w-0 [grid-area:1/1]" />)}
+    </div>
+    <Button variant="quiet" size="icon" />
   </div>;
 }
 

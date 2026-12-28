@@ -261,8 +261,8 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
         iconBand && [
           "justify-center rounded-inner narrow:min-h-8 pointer-coarse:min-h-8",
-          hug ? "flex-none px-2" : [
-            "flex-auto px-1.5 @min-[22rem]/band:min-w-max @min-[22rem]/band:basis-0",
+          hug ? "flex-none px-2.5" : [
+            "flex-auto px-1.5 @min-[21.25rem]/band:min-w-max @min-[21.25rem]/band:basis-0",
             "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-0",
             "@max-[18.5rem]/band:gap-0.5",
           ],
