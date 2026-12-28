@@ -97,10 +97,9 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 }
 
 /** A choice's box, the same while it waits (a button) and once closed (a record of it). */
-// Reserve half the inline check and its gap on each side until the check takes that space.
-const CHOICE_BOX = "min-h-control-sm narrow:min-h-11 px-[calc(--spacing(3)+--spacing(5)/2)] py-1 text-left text-sm whitespace-normal";
+const CHOICE_BOX = "min-h-control-sm narrow:min-h-11 px-3 py-1 text-left text-sm whitespace-normal";
 /** The choice that was given as the answer: sent and on its way, or the one that closed the question. */
-const GIVEN = "px-3 border-party-you bg-you-ground";
+const GIVEN = "border-party-you bg-you-ground";
 
 /**
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what

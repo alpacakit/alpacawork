@@ -226,13 +226,17 @@ test('answer spacing in History keeps the question and its choices anchored to t
     const ask = (await question.locator('h3').boundingBox())!;
     const choice = (await question.getByText('Option1 Send current input', { exact: true }).locator('..').boundingBox())!;
     const next = (await reader(page).getByRole('heading', { name: 'Additional review' }).boundingBox())!;
-    return { offsets: [ask, choice, next].map(box => Math.round(box.y - top)), width: choice.width, height: choice.height };
+    const other = (await question.getByText('Option2 Decide later', { exact: true }).locator('..').boundingBox())!;
+    return { offsets: [ask, choice, next].map(box => Math.round(box.y - top)), height: choice.height,
+      chosenWidth: choice.width, otherWidth: other.width };
   };
   await settleMotion(page, reader(page));
-  const waiting = await positions();
+  const { chosenWidth, ...waiting } = await positions();
   const { questions } = await (await page.request.get(runtime.origin + '/api/task/view?task=' + task.id)).json();
   await poster(page, runtime)('task/answer', { task: task.id, question: questions[0].id, instruction: '1-Option1 2-Option1' });
   await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
   await settleMotion(page, reader(page));
-  expect(await positions()).toEqual(waiting);
+  const { chosenWidth: answeredWidth, ...answered } = await positions();
+  expect(answeredWidth).toBeGreaterThan(chosenWidth);
+  expect(answered).toEqual(waiting);
 });
