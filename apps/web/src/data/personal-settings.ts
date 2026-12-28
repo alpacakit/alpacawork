@@ -51,7 +51,7 @@ const noticeSlot = (key: string) => `personal-setting:${key}`;
 /** Says by the setting's name that a choice of it is not saved, in the setting's one slot, whoever found that out. */
 export function notifyUnsaved(key: string, issue: 'conflict' | 'error' | 'unsent') {
   const label = definitions.find(item => item.key === key)?.labelKey;
-  notify.error(i18n.t(`panels:settings.personal.issue.${issue}`), { id: noticeSlot(key), detail: label && i18n.t(label, { ns: 'panels' }) });
+  notify.error(i18n.t(`panels:settings.personal.issue.${issue}`), { id: noticeSlot(key), kept: true, detail: label && i18n.t(label, { ns: 'panels' }) });
 }
 /** The last save asked for. Every setting is saved against one revision, so they go one at a time, in the order chosen. */
 let last: Promise<unknown> | undefined;

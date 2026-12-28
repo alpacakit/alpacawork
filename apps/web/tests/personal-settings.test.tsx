@@ -1,8 +1,9 @@
+import { notify } from '../src/lib/notify';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { Toaster } from '../src/components/ui/toaster';
 import { seedPersonal } from './read-fixtures';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { defaultSettings, personalSettings } from '@alpacawork/contract';
 import { GeneralSettingsTab, NotificationSettingsTab } from '../src/features/panels/PersonalSettingsTab';
@@ -143,12 +144,16 @@ test(`an undelivered change can still be checked at its row once the notice is c
   fireEvent.click(dark());
   await screen.findByRole('button', { name: 'Check' });
   expect(row().queryByRole('button', { name: 'Check' })).toBeNull();
+  let uncover!: () => void;
+  act(() => { uncover = notify.cover(document); });
+  try { expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy(); }
+  finally { act(uncover); }
   fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
   expect(dark().disabled).toBe(true);
   fireEvent.click(row().getByRole('button', { name: 'Check' }));
   await waitFor(() => expect(dark().disabled).toBe(false));
   expect(attempts).toBe(2);
-  expect(await screen.findByText(outcome === 'saved' ? 'Theme: confirmed the operation is complete.' : 'Changed in another view. Check the latest value.')).toBeTruthy();
+  expect(await screen.findByText(outcome === 'saved' ? 'Theme: confirmed the operation is complete.' : i18n.t('panels:settings.personal.issue.conflict'))).toBeTruthy();
 });
 
 test('a saved pick stays shown until a read newer than the one it was saved from arrives', () => {
