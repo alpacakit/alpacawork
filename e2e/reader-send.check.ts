@@ -224,9 +224,9 @@ test('answer spacing in History keeps the question and its choices anchored to t
   const positions = async () => {
     const top = (await report.boundingBox())!.y;
     const ask = (await question.locator('h3').boundingBox())!;
-    const choice = (await question.getByText('Option1 Send current input', { exact: true }).boundingBox())!;
+    const choice = (await question.getByText('Option1 Send current input', { exact: true }).locator('..').boundingBox())!;
     const next = (await reader(page).getByRole('heading', { name: 'Additional review' }).boundingBox())!;
-    return [ask, choice, next].map(box => Math.round(box.y - top));
+    return { offsets: [ask, choice, next].map(box => Math.round(box.y - top)), width: choice.width, height: choice.height };
   };
   await settleMotion(page, reader(page));
   const waiting = await positions();

@@ -97,7 +97,7 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 }
 
 /** A choice's box, the same while it waits (a button) and once closed (a record of it). */
-const CHOICE_BOX = "min-h-control-sm narrow:min-h-11 px-3 py-1 text-left text-sm whitespace-normal";
+const CHOICE_BOX = "relative min-h-control-sm narrow:min-h-11 px-3 py-1 text-left text-sm whitespace-normal";
 /** The choice that was given as the answer: sent and on its way, or the one that closed the question. */
 const GIVEN = "border-party-you bg-you-ground";
 
@@ -122,11 +122,11 @@ function ChoiceItem({ task, onFollow, question, choice, selected, sent = false, 
   const given = press ? sent : selected, quiet = !press || answered;
   const choiceGalleryKey = galleryReportKey ? questionChoiceKey(galleryReportKey, question.n, choice.answer) : undefined;
   const face = <>
-    {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
+    {other && <Icon name="edit" strokeWidth={1.75} className="size-3.5 flex-none text-muted" />}
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
     {recommended && <Tag data-recommended tone={quiet ? undefined : "recommended"}>{recommendedWord}</Tag>}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="size-3.5 flex-none text-muted" />}
-    {given && <><Icon name="check" className="size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
+    {given && <><Icon name="check" strokeWidth={2.5} className="absolute -right-[3px] -top-[5px] size-4 rounded-full bg-party-you p-px text-surface" /><span className="sr-only">{chosenWord}</span></>}
   </>;
   return <div className={cn("min-w-0", choice.text && "w-full")}>
     {press ? <Button variant="outline" aria-pressed={selected} className={cn(className,
@@ -229,7 +229,7 @@ export function ClosedQuestion({ task, asked, answer, framed = false, gallery, g
   const written = said.words;
   return <QuestionPanel mode="closed" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
     renderChoice={(question, choice) => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
-      question={question} choice={choice} selected={said.picks.get(question.n) === choice.name && question.choices.includes(choice)}
+      question={question} choice={choice} selected={said.picks.get(question.n) === choice.answer}
       gallery={gallery} galleryReportKey={galleryReportKey}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />}
     after={written && <div data-question-answer className="mt-3 flex flex-col gap-1 rounded-control border border-solid border-party-you/30 bg-you-ground px-4 py-2 narrow:px-3">

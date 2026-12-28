@@ -57,7 +57,7 @@ export function offeredChoices(question: Question, names: { stop: string; other:
  * choices the answer named when it came (HistoryEvent `picks`).
  */
 export type ReadAnswerTo = {
-  /** The choice's name in the question, by the question's number, for each pick the question still offers. */
+  /** The same answer keys the waiting choices use, including Other and Stop. */
   picks: ReadonlyMap<string, string>;
   /** The words the answer wrote after its Task and labels; null when it wrote none (`1-B` alone says nothing more). */
   words: string | null;
@@ -111,24 +111,32 @@ const askedChoices = (questions: readonly Question[]) => questions.map(question 
   decide_choices: question.choices.map(choice => ({ decide_choice: choice.name, decide_choice_recommended: choice.recommended ?? "" })),
 }));
 export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string; quote?: string }, taskId: string): ReadAnswerTo {
-  const byNumber = new Map(questions.map(question => [question.n, question.choices]));
+  const byNumber = new Map(questions.map(question => [question.n, question]));
   const picks = new Map<string, string>();
+  const resolved: { n: number; choice: string }[] = [];
+  const record = (n: string, choice: Choice) => {
+    picks.set(n, choice.answer);
+    resolved.push({ n: Number(n), choice: choice.name });
+  };
   for (const pick of answer.picks ?? []) {
-    const n = String(pick.n), choice = byNumber.get(n)?.find(each => each.name.trim() === pick.choice);
-    if (choice) picks.set(n, choice.name);
+    const n = String(pick.n), choice = byNumber.get(n)?.choices.find(each => each.name.trim() === pick.choice);
+    if (choice) record(n, choice);
   }
   // The Coordinator may carry the user's words with a supplement of its own; the quote is what the person said.
   const text = (answer.quote?.trim() || answer.answerText?.trim()) ?? null;
-  // Old answers (and relayed ones) carry no picks. Their words name the choices the same way the server reads them, so
-  // read that same text once and let it back both the marks and the words after them. An empty answer read is no
-  // answer: every label then stays as the person wrote it.
-  const labels = text && picks.size === 0 ? readAnswerParts(askedChoices(questions), text) : null;
-  const resolved: { n: number; choice: string }[] = [...picks].map(([n, choice]) => ({ n: Number(n), choice }));
+  // History records named choices in picks. Other and Stop live in the labels, even alongside recorded picks.
+  // Only infer named choices from the labels when the answer carried no usable picks.
+  const inferChoices = !picks.size;
+  const labels = text ? readAnswerParts(askedChoices(questions), text) : null;
   for (const item of labels?.items ?? []) {
-    const choice = item.kind === "choice" ? byNumber.get(String(item.n))?.[item.choice - 1] : undefined;
-    if (!choice) continue;
-    picks.set(String(item.n), choice.name);
-    resolved.push({ n: item.n, choice: choice.name });
+    const n = String(item.n), question = byNumber.get(n);
+    if (!question || picks.has(n)) continue;
+    if (item.kind === "other") picks.set(n, answerKey(n, OTHER_WORD));
+    if (item.kind === "stop" && question.stop !== null) picks.set(n, answerKey(n, STOP_WORD));
+    if (inferChoices && item.kind === "choice") {
+      const choice = question.choices[item.choice - 1];
+      if (choice) record(n, choice);
+    }
   }
   return { picks, words: text ? answerWords(text, taskId, resolved, true) : null };
 }
