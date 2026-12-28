@@ -777,7 +777,9 @@
   "taskTab": {
     "empty": "没有与此任务相关的自动化。",
     "emptyProject": "没有与此项目相关的自动化。",
-    "noResults": "还没有自动化结果。",
+    "noResults": "还没有与此任务相关的结果。",
+    "noResultsProject": "还没有与此项目相关的结果。",
+    "noResultsAll": "还没有自动化结果。",
     "title": "自动化运行结果",
     "noRuns": "没有与此任务相关的运行记录。",
     "noRunsProject": "没有与此项目相关的运行记录。",

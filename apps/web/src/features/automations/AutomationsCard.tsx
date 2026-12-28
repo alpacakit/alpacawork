@@ -24,7 +24,9 @@ import { reasonText } from "./words";
 /** How many rows the card lists until it is unfolded. */
 const SHOWN = 3;
 
-type RowProps = Omit<AutomationBeside, "result"> & { active: boolean; onOpen: () => void };
+const NO_RESULTS = { task: "taskTab.noResults", project: "taskTab.noResultsProject", all: "taskTab.noResultsAll" } as const;
+
+type RowProps = Omit<AutomationBeside, "result" | "failed"> & { active: boolean; onOpen: () => void };
 
 /** What an Overview card says of the automations: what each last came to, and under it whose that is. */
 export function AutomationsCardBody({ task }: { task: string }) {
@@ -33,7 +35,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
   const { came, linked, scope, waiting, error, retry } = useAutomationsBeside(task), dim = useDimmed(waiting);
   const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.automationId : undefined);
   if (!came) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={SHOWN} />;
-  if (!came.length) return linked ? <CardGuide say={t("taskTab.noResults")} /> : scope !== "all" ? <CardGuide say={t(scope === "task" ? "taskTab.empty" : "taskTab.emptyProject")} />
+  if (!came.length) return linked ? <CardGuide say={t(NO_RESULTS[scope])} /> : scope !== "all" ? <CardGuide say={t(scope === "task" ? "taskTab.empty" : "taskTab.emptyProject")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: readonly AutomationBeside[]) => <ul className="m-0 list-none p-0">{shown.map(({ automation, result, working }) => {
     const row: RowProps = { automation, working, active: open === automation.id, onOpen: () => openInboxAutomationRun(task, automation.id) };
@@ -41,7 +43,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
       {isFailing(automation) ? <FailingRow {...row} result={result} /> : <ResultRow {...row} result={result!} />}
     </li>;
   })}</ul>;
-  const hidden = came.slice(SHOWN), n = hidden.length, failed = hidden.filter(({ automation }) => isFailing(automation)).length;
+  const hidden = came.slice(SHOWN), n = hidden.length, failed = hidden.filter(row => row.failed).length;
   return <div className={dim}>
     {rows(came.slice(0, SHOWN))}
     {n > 0 && <>

@@ -845,7 +845,9 @@
   "taskTab": {
     "empty": "Nenhuma automação vinculada a esta tarefa.",
     "emptyProject": "Nenhuma automação vinculada a este projeto.",
-    "noResults": "Ainda não há resultados de automações.",
+    "noResults": "Ainda não há resultados vinculados a esta tarefa.",
+    "noResultsProject": "Ainda não há resultados vinculados a este projeto.",
+    "noResultsAll": "Ainda não há resultados de automações.",
     "title": "Resultados das automações",
     "noRuns": "Nenhuma execução vinculada a esta tarefa.",
     "noRunsProject": "Nenhuma execução vinculada a este projeto.",
