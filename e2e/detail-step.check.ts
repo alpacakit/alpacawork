@@ -194,6 +194,16 @@ test.describe('summary tab on a phone', () => {
     await page.locator('[data-viewer-dock-sheet][data-open] [data-inbox-tab="context"] [data-inbox-tab-close]').click();
     await expect(summary).toHaveAttribute('aria-current', 'page');
     await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+
+    // The whole card body should be a target, without a dead strip at the bottom.
+    const changes = reader(page).locator('[data-inbox-widget="changes"]');
+    await changes.evaluate(card => card.scrollIntoView({ block: 'center' }));
+    await settleMotion(page, reader(page), true);
+    expect(await changes.evaluate(card => {
+      const { x, width, bottom } = card.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, bottom - 2);
+      return card.contains(hit?.closest('button') ?? null);
+    })).toBe(true);
   });
 });
 

@@ -56,6 +56,10 @@
   [data-overview-card] [data-widget-heading][data-active] {
     background: var(--tint);
   }
+  [data-inbox="columns"] [data-widget-body] > button {
+    inset: 0 calc(-1 * --spacing(2));
+    border-radius: var(--radius-control);
+  }
   /* A card has two lines: the marks' column, and the words' line its name starts on. Only marks stand in the column. */
   [data-inbox] :is([data-widget-body], [data-widget-gist], button[data-inbox-widget]) {
     --words: calc(var(--lead) + --spacing(2));

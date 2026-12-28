@@ -109,8 +109,13 @@
     overflow: visible;
   }
 
-  [data-phone-details] :is([data-widget-right], [data-overview-list]) {
+  [data-phone-details] [data-widget-right] {
     gap: --spacing(2);
+  }
+
+  /* List motion measures each holder to the next one. Include the gap in that room, outside the card. */
+  [data-phone-details] [data-overview-list] > [data-motion-holder]:not(:last-child) {
+    padding-bottom: --spacing(2);
   }
 
   /* The reader already pads the column to the words. Hang each card outside that line. */
@@ -200,8 +205,9 @@
     @apply hang;
   }
 
-  [data-phone-details] [data-widget-fold="open"] [data-widget-fold-head]::before {
-    border-radius: var(--radius-box) var(--radius-box) 0 0;
+  [data-phone-details] [data-widget-body] > button {
+    inset: 0 calc(-1 * var(--hang)) calc(-1 * --spacing(1));
+    border-radius: var(--radius-box);
   }
 
   [data-phone-details] [data-widget-fold-head]:active::before {
