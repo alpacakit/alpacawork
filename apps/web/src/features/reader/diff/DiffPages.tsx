@@ -221,7 +221,13 @@ const UnifiedFiles = memo(function UnifiedFiles({
   const offersSource = showSource === undefined && looks.source;
   const anyOpen = files.some(file => !closed.has(file.key));
 
+  // A file opened by itself, from its heading or the list, is laid out whole: its fold goes straight to the height it
+  // has, not first to a guessed one. So is every file of a panel that folds as a whole.
+  const [whole, setWhole] = useState<ReadonlySet<string>>(() => new Set());
+  const layOutWhole = useCallback((key: string) => setWhole(previous => previous.has(key) ? previous : new Set(previous).add(key)), []);
+
   const jump = useCallback((key: string) => {
+    layOutWhole(key);
     pendingJump.current = key;
     setOpen(true);
     setNavigation(previous => {
@@ -229,7 +235,7 @@ const UnifiedFiles = memo(function UnifiedFiles({
       closed.delete(key);
       return { ...previous, closed, listed: false };
     });
-  }, []);
+  }, [layOutWhole]);
 
   // Move focus after the file opens, and bring it up once the list and the file are where they end.
   useLayoutEffect(() => {
@@ -255,16 +261,14 @@ const UnifiedFiles = memo(function UnifiedFiles({
     if (body.current) settleFolds(body.current);
   }, [navigation]);
 
-  // A file pressed open is laid out whole, so its fold goes straight to the height it has, not first to a guessed one.
-  const [pressed, setPressed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = useCallback((key: string) => {
-    setPressed(previous => previous.has(key) ? previous : new Set(previous).add(key));
+    layOutWhole(key);
     setNavigation(previous => {
       const closed = new Set(previous.closed);
       if (!closed.delete(key)) closed.add(key);
       return { ...previous, closed };
     });
-  }, []);
+  }, [layOutWhole]);
   const counts = <SummaryCounts summary={summary} className="shrink-0 text-xs font-medium text-muted" />;
 
   if (files.length === 0) {
@@ -347,8 +351,8 @@ const UnifiedFiles = memo(function UnifiedFiles({
           "[&>section:has(~section>[data-diff-file-head]:focus)]:[overflow-anchor:none]",
           !full && "max-h-[min(70vh,32rem)] overflow-auto",
         )}>
-          <DiffFileSections files={files} closed={closed} pressed={pressed} multiple={multiple} toggle={toggle}
-            renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
+          <DiffFileSections files={files} closed={closed} whole={whole} multiple={multiple} toggle={toggle}
+            allWhole={collapsible} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
             marks={showHeader ? undefined : marks} renderFileBody={renderFileBody} renderFileActions={renderFileActions} />
         </div>
       </DisclosureBody>
@@ -375,14 +379,15 @@ const FileJumpList = memo(function FileJumpList({ id, files, jump }: {
  * Every file of an open diff. A long one makes thousands of rows: the first files come as it opens, the rest in a render
  * that gives way to input.
  */
-function DiffFileSections({ files, closed, pressed, ...section }: {
+function DiffFileSections({ files, closed, whole, allWhole, ...section }: {
   files: readonly DiffEntry[];
   closed: ReadonlySet<string>;
-  pressed: ReadonlySet<string>;
+  whole: ReadonlySet<string>;
+  allWhole: boolean;
 } & Omit<ComponentProps<typeof DiffFileSection>, "file" | "expanded" | "drawn" | "whole">) {
   const first = useMemo(() => firstFiles(files), [files]);
   const drawn = useDeferredValue(files.length, first);
-  return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} whole={pressed.has(file.key)} {...section} />);
+  return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} whole={allWhole || whole.has(file.key)} {...section} />);
 }
 
 const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, whole, toggle, renderProse, look, textHighlight, needles, marks, renderFileBody, renderFileActions }: {

@@ -97,15 +97,21 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await expect(firstRows).toBeInViewport();
   await expect(diff.locator(':scope > section')).toHaveCount(60);
 
-  // Opened, a short file goes straight to its own height: the heading after it never passes its place and comes back.
-  const [notesHead, nextHead] = [notes, paths[0]!].map(name => diff.locator('button[data-diff-file-head]').filter({ hasText: name.split('/')[1]! }));
-  const rest = (await nextHead!.boundingBox())!.y;
-  for (const press of [notesHead!, page.locator('[data-diff-header] [data-view-mark=fold]')]) {
-    await press.click();
-    await expect.poll(async () => (await nextHead!.boundingBox())!.y).toBeLessThan(rest);
-    await expect(notesHead!).toHaveAttribute('aria-expanded', 'false');
-    const lowest = await press.evaluate(async (button, next) => {
-      const tops: number[] = [];
+  const list = page.locator('[data-diff-header] [aria-expanded]');
+  // Opened from the list, its heading or with every file, a short file goes straight to its own height, never past it and back.
+  const heads = diff.locator('button[data-diff-file-head]');
+  const roomOf = () => heads.evaluateAll(([notes, next]) => next!.getBoundingClientRect().top - notes!.getBoundingClientRect().top);
+  const whole = await roomOf();
+  const everyFile = page.locator('[data-diff-header] [data-view-mark=fold]');
+  const fromList = page.getByRole('listitem').getByRole('button', { name: /notes\.md/ });
+  for (const [close, open] of [[everyFile, fromList], [heads.first(), heads.first()], [everyFile, everyFile]] as const) {
+    await close.click();
+    await expect(heads.first()).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(roomOf).toBeLessThan(whole - 20);
+    if (open === fromList) await list.click();
+    const tallest = await open.evaluate(async button => {
+      const [notes, next] = document.querySelectorAll('[data-unified-diff] button[data-diff-file-head]');
+      const rooms: number[] = [];
       (button as HTMLElement).click();
       for (const start = performance.now(); performance.now() - start < 700;) {
         // After the frame is drawn: rows out of sight get their height in it.
@@ -114,14 +120,13 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
           drawn.port1.onmessage = () => done();
           drawn.port2.postMessage(null);
         }));
-        tops.push(next!.getBoundingClientRect().top);
+        rooms.push(next!.getBoundingClientRect().top - notes!.getBoundingClientRect().top);
       }
-      return Math.max(...tops);
-    }, await nextHead!.elementHandle());
-    expect(Math.abs(lowest - rest)).toBeLessThan(2);
+      return Math.max(...rooms);
+    });
+    expect(Math.abs(tallest - whole)).toBeLessThan(2);
   }
 
-  const list = page.locator('[data-diff-header] [aria-expanded]');
   const openFiles = async () => {
     await list.click();
     await expect(list).toHaveAttribute('aria-expanded', 'true');

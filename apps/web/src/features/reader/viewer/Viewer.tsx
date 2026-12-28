@@ -424,7 +424,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     {named && <div className="min-w-0">{title}</div>}
     {/* What opens under the row hangs from it, so closed it takes no gap of its own. */}
     <div>
-      <div className={cn("flex min-w-0 flex-wrap items-center", HEAD_MARK_GAP, "gap-y-0")}>{below}{taken}{actions}</div>
+      <div className={cn("flex min-w-0 flex-wrap items-center", HEAD_MARK_GAP)}>{below}{taken}{actions}</div>
       {under}
     </div>
   </div>;
