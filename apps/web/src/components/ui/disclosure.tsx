@@ -109,10 +109,16 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!box || !innerClip || !inside || swapped.current === swap) return;
     swapped.current = swap;
-    // Still unfolding, the move already goes on to the new height (below).
-    if (!open || shown.current !== open || reducedMotion() || isDisclosureMoving(box)) return;
-    const from = drawn.current, to = whole();
-    if (from === null || Math.abs(to - from) < 1) return;
+    if (!open || shown.current !== open || reducedMotion() || cancelTurn.current) return;
+    // A swap can coincide with the last frame of our fold, before ResizeObserver can see it.
+    // Take over that fold now, leaving a nested disclosure's own motion alone.
+    const moving = isFolding(box);
+    if (!moving && isDisclosureMoving(box)) return;
+    const to = whole(), from = moving ? currentFoldHeight(box) : drawn.current;
+    const destination = moving ? target.current : from;
+    if (from === null || destination !== null && Math.abs(to - destination) < 1) return;
+    cancelRetarget.current?.();
+    cancelRetarget.current = null;
     target.current = to;
     const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
     if (!session) { target.current = null; steady.current = to; }

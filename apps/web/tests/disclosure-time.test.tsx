@@ -805,8 +805,10 @@ test("a fold that ends while it waits to turn stands at its end, and settles whe
   await vi.waitFor(() => expect(body.textContent).toBe(""));
 });
 
-test("an open swapping disclosure records its settled height after a compositor fold and animates the next swap, on a list's pace", async () => {
-  const { recorded } = installWaapiHarness();
+test("an open disclosure follows swaps through the end of a fold, even before a resize notification", async () => {
+  let now = 0;
+  const { recorded } = installWaapiHarness(() => now);
+  vi.spyOn(performance, "now").mockImplementation(() => now);
   const style = document.documentElement.style;
   for (const [step, ms] of [["base", 200], ["unfold", 240], ["slow", 320]]) style.setProperty(`--motion-${step}`, `${ms}ms`);
   onTestFinished(() => { for (const step of ["base", "unfold", "slow"]) style.removeProperty(`--motion-${step}`); });
@@ -844,6 +846,14 @@ test("an open swapping disclosure records its settled height after a compositor 
   expect(swapClip).toBeDefined();
   expect(verticalSpan(swapClip!)).toEqual({ startY: -100, endY: 0, distance: 100 });
   expect(swapClip!.options.duration).toBe(200);
+
+  // The preview returns one frame before the swap settles, before a resize can be observed.
+  now = 190;
+  height = 40;
+  view.rerender(<DisclosureBody open swap="preview"><p>preview</p></DisclosureBody>);
+  const reversed = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+  const { startY, endY } = verticalSpan(reversed);
+  expect(startY - endY).toBeCloseTo(100 * carried(swapClip!, now), 0);
 });
 
 test("a data-fold-surface's ground follows the fold's edge by transform alone, opening and closing", async () => {
