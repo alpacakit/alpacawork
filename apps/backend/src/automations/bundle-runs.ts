@@ -727,16 +727,13 @@ function recentBundleDays(db: DatabaseSync, uuids: string, now: Date, read: RunS
   }]));
 }
 
-/** Whether the run `r` failed and its automation `a` still asks for a look for it: nothing worked since, nor was it turned on anew. */
-export const FAILURE_STANDS_SQL = `r.mode='live' AND r.state='failed' AND r.resolved_at IS NULL
-  AND (r.activation_epoch=a.activation_epoch OR a.disabled_reason='consecutive_failures')`;
-
 function bundleReadStates(db: DatabaseSync, uuids: string, read: RunScope) {
   const rows = db.prepare(`SELECT a.id, a.total_calls, a.total_duration_ms, a.total_tokens,
     (SELECT json_object('count',r.count,'firstAt',r.at,'lastAt',r.last_at)
       FROM automation_runs r WHERE r.automation_id=a.id AND r.state='waiting' AND ${read.owned('r')}) AS waiting,
     (SELECT json_object('kind','failed','at',r.finished_at,'run',r.number,'reason',r.reason,'reasonKind',r.reason_kind)
-      FROM automation_runs r WHERE r.automation_id=a.id AND ${FAILURE_STANDS_SQL} AND ${read.owned('r')}
+      FROM automation_runs r WHERE r.automation_id=a.id AND r.mode='live' AND r.state='failed' AND r.resolved_at IS NULL
+      AND (r.activation_epoch=a.activation_epoch OR a.disabled_reason='consecutive_failures') AND ${read.owned('r')}
       ORDER BY r.finished_at DESC,r.number DESC LIMIT 1) AS failure,
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled,
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' AND c.digest=a.latest_digest) AS latest_ever_enabled,
