@@ -1,7 +1,7 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
-import { automationCalendarAddress, automationRunAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
+import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 import { followsTask } from "./beside-scope";
 
@@ -25,7 +25,7 @@ type TabFields = {
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
   "deliverable-diff": DeliverableDiffView & { owner?: string };
   "deliverable-html": DeliverablePartAddress & { owner?: string };
-  automation: { automationId: string; runs?: number; run?: number; owner?: string };
+  automation: { automationId: string; owner?: string } & AutomationViewFields;
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
   turns: { turnKey?: string; owner?: string };
@@ -128,8 +128,8 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   automation: {
     scope: "item",
     idOf: (tab) => `automation:${tab.automationId}`,
-    fromView: (task, _, target, destination) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, runs: target.runs, run: target.run, ...(destination === "analysis" && { owner: task }) } : null,
-    address: (_, tab) => itemAddress(automationRunAddress(tab.automationId, tab)),
+    fromView: (task, _, target, destination) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, ...automationViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
+    address: (_, tab) => itemAddress(automationAddress(tab.automationId, tab)),
   },
   "check-catalog": {
     scope: "task",

@@ -13,7 +13,6 @@ import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { completionTaken } from "@/features/coordinator/sent-mark";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { AutomationList, useAutomationColumn } from "@/features/automations/AutomationList";
-import { openAutomation } from "@/features/automations/open";
 import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
@@ -36,6 +35,7 @@ import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useNarrow, useViewStore } from "@/state/view-store";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
+import { openAutomationBeside } from "./state";
 import { HeadingArrival, useChatArrivals } from "./ChatArrival";
 import { TaskGroupRow } from "./TaskGroupRow";
 import { TaskRow } from "./TaskRow";
@@ -103,7 +103,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     if (openSections.doing) nodes.push(...openSections["doing/rest"] ? bySection.doing : bySection.doing.slice(0, FIRST_DOING));
     if (mode === "automations") {
       const drawn = new Set(automations.groups?.flatMap(({ open, rows }) => open ? rows.map(({ automation }) => automation.id) : []));
-      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomation(id); else openListedTask(id); } };
+      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomationBeside(id); else openListedTask(id); } };
     }
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);

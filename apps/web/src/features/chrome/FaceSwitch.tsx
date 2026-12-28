@@ -7,19 +7,15 @@ import { closeAnalysisLayer, closeBeside } from "@/state/history-step";
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { openAnalysis } from "@/features/analysis/open";
 import { analysisSurfaces } from "@/features/analysis/place";
-import { automationsFaceSurface } from "@/features/automations/lazy";
-import { openAutomations } from "@/features/automations/open";
-import { useAutomationsAttention } from "@/features/automations/home-data";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { openChangeHistory } from "@/features/change-history/open";
 import { returnToTasks } from "@/features/inbox/task-face";
 
 /**
  * The bar's faces, beside the project's name: the list of tasks to work with (Use), what the records count (Analysis),
- * what runs by itself (Automations), and the unified Change History. Each face is the whole screen; the switch stays in
- * one place on every face, and every face is shown through the store's one move of the face (`showAutomations`,
- * `showAnalysis`, `showChanges`). Coming back finds each face as it was left. Automations carries a dot while one asks
- * for a look (a run that failed, one that went off by itself). `onChose` follows a choice (the folded bar's menu closes).
+ * and the unified Change History. Each face is the whole screen; the switch stays in one place on every face. Coming back
+ * finds each face as it was left. The automations are opened from their own list, among the tasks. `onChose` follows a
+ * choice (the folded bar's menu closes).
  */
 export function FaceSwitch({ className, onChose }: { className?: string; onChose?: () => void }) {
   const { t } = useTranslation("chrome");
@@ -28,13 +24,10 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
   const changes = useViewStore(state => state.changes);
   const beside = useViewStore(state => state.beside);
   const face = faceOf({ automations, analysis, changes });
-  const attention = useAutomationsAttention().length;
-  const automationsTip = attention > 0 ? `${t("face.automations")} · ${t("face.automationsAttention", { count: attention })}` : t("face.automations");
-  const show = (next: FaceName) => next === "automations" ? openAutomations()
-    : next === "analysis" ? openAnalysis()
+  const show = (next: Exclude<FaceName, "automations">) => next === "analysis" ? openAnalysis()
     : next === "changes" ? openChangeHistory()
     : returnToTasks();
-  const press = (next: FaceName) => {
+  const press = (next: Exclude<FaceName, "automations">) => {
     if (next !== face) show(next);
     // Analysis pressed while something is open over it (a list, the card, a tab beside it, a task): they close as × closes them.
     else if (face === "analysis" && (analysisSurfaces(analysis).length || beside || currentReader().address)) closeAnalysisLayer(0);
@@ -49,12 +42,6 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
       className={item}><TabLabel>{t("face.use")}</TabLabel></button>
     <button type="button" data-face="analysis" aria-current={face === "analysis" ? "true" : undefined} {...preloadOnIntent(analysisViewSurface)} onClick={() => press("analysis")}
       className={item}><TabLabel>{t("face.analysis")}</TabLabel></button>
-    <button type="button" data-face="automations" aria-current={face === "automations" ? "true" : undefined}
-      // Pointed at, it says what its dot means, as a screen reader hears it.
-      aria-label={automationsTip} title={automationsTip} {...preloadOnIntent(automationsFaceSurface)} onClick={() => press("automations")} className={item}>
-      <TabLabel>{t("face.automations")}</TabLabel>
-      {attention > 0 && <span data-automations-attention aria-hidden="true" className="size-2 flex-none rounded-full bg-warn" />}
-    </button>
     <button type="button" data-face="changes" aria-current={face === "changes" ? "true" : undefined} {...preloadOnIntent(changeHistoryFaceSurface)} onClick={() => press("changes")}
       className={item}><TabLabel>{t("face.changes")}</TabLabel></button>
   </div>;

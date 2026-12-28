@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { automationResults } from "../src/features/automations/place";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { guideStage } from "../src/features/guide/guide-state";
 import { GUIDES } from "../src/features/guide/guides";
@@ -23,6 +25,12 @@ import { automation, listOf, run, result, seedAutomations, seedOne, seedResults,
 import { dto, logEntry, pointerCanHover, run as taskRun, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
+/** The window as a tab beside a task holds it. */
+function TabbedWindow({ id }: { id: string }) {
+  const [view, show] = useState(automationResults);
+  return <AutomationWindow id={id} mode="embedded" tab={{ view, show }} />;
+}
+
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
 const text = (selector: string) => document.querySelector(selector)?.textContent ?? null;
 const rows = (group: string) => [...document.querySelectorAll(`[data-automation-group="${group}"] [data-automation-row]`)].map(row => row.getAttribute("data-automation-row"));
@@ -432,7 +440,7 @@ test.each([
 ])("%s opened as a tab offers its trial, which leaves it off", (_state, off) => {
   const data = screenData();
   seedAutomations(data, listOf([off]));
-  render(<TestWorkspace data={data}><AutomationWindow id={off.id} mode="embedded" inTab /></TestWorkspace>);
+  render(<TestWorkspace data={data}><TabbedWindow id={off.id} /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   expect(document.querySelector("[data-automation-try-dialog] [data-automation-try-stays-off]")).not.toBeNull();
 });
@@ -1199,7 +1207,7 @@ test("an automation's changes open what they are about, never the automation alr
     const seq = Number(path.split("/")[1]);
     return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], exists: true };
   });
-  const shown = (on: typeof data) => <TestWorkspace data={on}><AutomationWindow id={fine.id} mode="embedded" inTab /></TestWorkspace>;
+  const shown = (on: typeof data) => <TestWorkspace data={on}><TabbedWindow id={fine.id} /></TestWorkspace>;
   const view = render(shown(data));
   fireEvent.click(document.querySelector('[data-automation-pane="changes"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-line="1"]')).not.toBeNull());

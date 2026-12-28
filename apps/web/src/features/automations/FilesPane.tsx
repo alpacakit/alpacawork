@@ -17,7 +17,7 @@ export function FilesPane({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const { folderProjects: projects } = automation;
   const marks = useProjectMarks();
-  if (!projects.length) return <Message tone="empty" icon="file" title={t("files.none")} />;
+  if (!projects.length) return <Message tone="empty" size="line" title={t("files.none")} />;
   const named = automation.project === null || projects.length > 1;
   return <div data-automation-files className="flex flex-col gap-5">
     {projects.map(project => <section key={project}>
@@ -36,7 +36,7 @@ function ProjectFiles({ project, folder }: { project: string; folder: string }) 
   const files = useMemo(() => held?.filter(file => file.name.startsWith(folder)), [held, folder]);
   const shelves = useFileShelves(files && { files });
   if (!shelves) return error ? <ReadFailure what={t("files.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
-  if (!shelves.folder.length) return <Message tone="empty" icon="file" title={t("files.none")} />;
+  if (!shelves.folder.length) return <Message tone="empty" size="line" title={t("files.none")} />;
   return <FolderSheet project={project} root={folder} shelves={shelves} />;
 }
 

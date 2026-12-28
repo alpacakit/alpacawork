@@ -5,7 +5,6 @@ import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
 import { useFrameSelector } from "@/data/workspace-store";
 import { FaceSwitch } from "./FaceSwitch";
 import { analysisViewSurface } from "@/features/analysis/lazy";
-import { automationsFaceSurface } from "@/features/automations/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
 import { countUse } from "@/features/telemetry/count";
@@ -17,7 +16,7 @@ import { useMenuUtilities } from "./MenuUtilities";
 import { ProjectChoices } from "./ProjectMenu";
 import { openSearchAndFocus } from "./search-ref";
 
-const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, changeHistoryFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
+const BAR_MENU_SURFACES = [analysisViewSurface, changeHistoryFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
 export function BarMenu({ open, onOpenChange, present, triggerRef }: {
   open: boolean;
@@ -52,7 +51,7 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
             data-bar-menu-faces-skeleton
             className="animate-placeholder flex flex-none items-center gap-2 px-3 pb-2"
           >
-            {["w-10", "w-12", "w-14", "w-14"].map((width, index) => (
+            {["w-10", "w-12", "w-14"].map((width, index) => (
               <span key={index} className="flex h-9 items-center px-1.5">
                 <SkeletonBar className={cn("h-3.5", width)} />
               </span>

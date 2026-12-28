@@ -91,7 +91,7 @@
       "automationAbout": "This is read from the code. Check when it runs and what it does.",
       "automationOn": "If it looks right, turn it on here. You can also go on without turning it on.",
       "automationTurnedOn": "It is on now. Urgent results are sent to your phone.",
-      "automationEnd": "You no longer need to remember to ask every morning. <b>The results arrive under “{{view}}” in the task list.</b> To change the automation, open it on the “{{view}}” screen and ask in the input.",
+      "automationEnd": "You no longer need to remember to ask every morning. <b>The results arrive under “{{view}}” in the task list.</b> To change the automation, open it there and ask in the input.",
       "automationEndOff": "Turn it on and it starts every morning at 9:00.",
       "analysisIntro": "AI can read the records and settings you see on screen. <b>You can have it work out what to improve.</b>",
       "analysisAsk": "You will ask the AI to read the analysis records and settings, and propose one thing to fix. Put the request in with the button below.",

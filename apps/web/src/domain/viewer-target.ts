@@ -13,7 +13,8 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `deliverable-html:<D#>@<ver>?part=<label>`: one version’s interactive HTML part.
  * - `deliverable-diff:<D#>@<ver>?kind=pr|commit&part=<label>`: one version’s Git diff.
- * - `automation:<A#>[/runs/<run>][/<run>]`: one automation run, the runs that share a row with `runs`, or both; an automation's overview when none is named.
+ * - `automation:<A#>[/runs/<run>][/<run>][?pane=<pane>|changes=1]`: an automation on what its runs came to or another pane; over its
+ *   results the runs that share a row with `runs`, one run, and what the tasks that run created changed (`changes`).
  * - `change-list[?<filters>]`: the change history, narrowed as the filters say (`change-history/place.ts` reads them).
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
@@ -33,12 +34,19 @@ export type ChecklistViewerTarget = {
   item?: string;
   seq?: number;
 };
-export type AutomationViewerTarget = {
-  kind: "automation";
-  automationId: string;
-  runs?: number;
-  run?: number;
-};
+/** What of an automation is shown: what its runs came to (`log`), what it does (`about`), the changes to it (`changes`), its program (`code`), the files it keeps (`files`). */
+export const automationPanes = ["log", "about", "changes", "code", "files"] as const;
+export type AutomationPane = typeof automationPanes[number];
+/**
+ * How one automation is opened. Over its results (`log`) stand the runs that share the row of run `runs`, by their
+ * times, over them one run (`run`), and over that what the tasks it created changed (`runChanges`).
+ */
+export type AutomationView = { pane: AutomationPane; runs?: number; run?: number; runChanges?: true };
+/** The view as a target or a tab carries it among other fields: its results unless a pane is named. */
+export type AutomationViewFields = Partial<AutomationView>;
+export const automationViewOf = ({ pane = "log", runs, run, runChanges }: AutomationViewFields): AutomationView =>
+  ({ pane, ...runs !== undefined && { runs }, ...run !== undefined && { run }, ...runChanges && { runChanges } });
+export type AutomationViewerTarget = { kind: "automation"; automationId: string } & AutomationViewFields;
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
 export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
@@ -52,11 +60,15 @@ const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')
 export function viewerTarget(value: string): ViewerTarget | null {
   const changes = /^change-list(?:\?(\S*))?$/.exec(value);
   if (changes) return { kind: "change-list", query: changes[1] ?? "" };
-  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/runs\/([1-9]\d*))?(?:\/([1-9]\d*))?$/.exec(value);
+  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/runs\/([1-9]\d*))?(?:\/([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
   if (automation) {
     const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
+    const params = new URLSearchParams(automation[4]);
+    const pane = automationPanes.find(each => each !== "log" && each === params.get("pane"));
+    if (pane) return { ...target, pane };
     if (automation[2]) target.runs = Number(automation[2]);
     if (automation[3]) target.run = Number(automation[3]);
+    if (target.run !== undefined && params.get("changes") === "1") target.runChanges = true;
     return target;
   }
   const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
@@ -124,8 +136,10 @@ export function viewerTarget(value: string): ViewerTarget | null {
 
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
 
-export function automationRunAddress(automationId: string, { runs, run }: { runs?: number; run?: number } = {}): string {
-  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}`;
+export function automationAddress(automationId: string, view: AutomationViewFields = {}): string {
+  const { pane, runs, run, runChanges } = automationViewOf(view);
+  if (pane !== "log") return `automation:${automationId}?pane=${pane}`;
+  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}${runChanges ? "?changes=1" : ""}`;
 }
 
 export function checklistAddress(task: string, item?: string, seq?: number): string {

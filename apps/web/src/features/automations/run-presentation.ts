@@ -36,8 +36,7 @@ export type RunPresentation = {
 };
 
 /**
- * Single owner for how one automation run is partitioned and summarized across both the AutomationWindow
- * history drawer (`RunFacts`) and the task center tab (`AutomationRunStage`).
+ * Single owner for how one automation run is partitioned and summarized (`RunFacts`).
  * Pass `options.headline` when the caller already renders a summary line above the detail so duplicate
  * failure text is not repeated inside the error row.
  */

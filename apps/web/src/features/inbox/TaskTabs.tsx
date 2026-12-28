@@ -52,11 +52,11 @@ import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
-import type { AutomationView } from "@/features/automations/place";
 import { openAutomationInFace, useOpenedResult } from "@/features/automations/open";
+import { underPage } from "@/features/automations/place";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { InsertButton } from "@/features/reader/ReaderHeader";
-import { AutomationRunStage } from "@/features/automations/AutomationRunStage";
+import { useAutomationTab } from "./automation-tab";
 import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
@@ -467,20 +467,8 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "automation") {
-    const { runs, run } = activeTab, view: AutomationView = { pane: "log", ...runs !== undefined && { runs }, ...run !== undefined && { run } };
-    const bar = <AutomationTabBar task={task} automation={activeTab.automationId} view={view} />;
-    if (runs === undefined && run === undefined)
-      return <>{bar}<LazyAutomationWindow key={activeTab.automationId} id={activeTab.automationId} mode="embedded" inTab
-        onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} /></>;
-    return <>
-      {bar}
-      <AutomationRunStage
-        key={`${activeTab.automationId}:${runs}:${run}`}
-        taskId={task}
-        automationId={activeTab.automationId}
-        view={view}
-      />
-    </>;
+    return <AutomationTab key={activeTab.automationId} task={task} tab={activeTab} inPanel={inPanel}
+      onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} />;
   }
 
   if (activeTab.kind === "files") {
@@ -559,14 +547,23 @@ const TabBody = memo(function TabBody({
 /** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
 const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
 
-/** Over one automation, or one of its runs, beside a task: back to what they all came to, and on to its own screen. */
-function AutomationTabBar({ task, automation, view }: { task: string; automation: string; view: AutomationView }) {
+/** One automation beside a task: over it, the way back by one step (from a page to its results, from those to what they all came to), and on to its own screen. */
+function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation">; inPanel: boolean; onDeleted: () => void }) {
   const { t } = useTranslation("automations");
-  const opened = useOpenedResult(automation), name = useCachedAutomationList().data?.automations.find(each => each.id === automation)?.name;
-  return <PaneBar className="pane-side"><DetailBar back={t("taskTab.title")} onBack={() => backToList(task, "app-automations")}>
-    <InsertButton id={automation} disabled={!name} onInsert={() => name ? automationInDraft({ id: automation, name, run: opened }, { pressed: true }) : false} />
-    <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(automation, view)} />
-  </DetailBar></PaneBar>;
+  const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
+  const opened = useOpenedResult(id), name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
+  const { view, show } = shown, page = view.runs !== undefined || view.run !== undefined;
+  const back = !page ? t("taskTab.title") : view.runChanges ? t("runs.record") : view.runs !== undefined && view.run !== undefined ? t("runs.times") : t("pane.log");
+  return <>
+    <PaneBar className="pane-side"><DetailBar back={back} onBack={() => page ? show(underPage(view)) : backToList(task, "app-automations")}>
+      <span className="flex flex-none items-center gap-1">
+      {/* Over its tabs, the automation's own number carries this. */}
+      {page && <InsertButton id={id} disabled={!name} onInsert={() => name ? automationInDraft({ id, name, run: opened }, { pressed: true }) : false} />}
+      <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(id, view)} />
+      </span>
+    </DetailBar></PaneBar>
+    <LazyAutomationWindow id={id} mode="embedded" tab={shown} onDeleted={onDeleted} />
+  </>;
 }
 
 /** Over one check beside a task: back to the list its checks stand in, and on to the checks to reuse. */

@@ -5,30 +5,12 @@ import { HEADER_CONTROL_SIZE } from "@/features/chrome/header-layout";
 import { useUnreadWaitingInView } from "@/features/inbox/use-unread-waiting";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { faceOf, gathering, useViewStore } from "@/state/view-store";
-import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/** Upper-right count badge shared by header icon buttons (automations attention, overflow trigger). */
-export function CountBadge({ count, automationsAttention }: { count: number; automationsAttention?: boolean }) {
-  const text = formatBadgeCount(count);
-  if (!text) return null;
-  return (
-    <span
-      data-automations-attention={automationsAttention || undefined}
-      data-inbox-view-count
-      data-badge-capped={Math.floor(count) > BADGE_COUNT_MAX || undefined}
-      aria-hidden="true"
-      className="flex items-center justify-center tabular-nums"
-    >
-      {text}
-    </span>
-  );
-}
-
-/** One view-switch icon button for the header bar (shared by inbox, analysis, and automations). */
+/** One view-switch icon button for the header bar (shared by the inbox, the analysis and the change history). */
 export function InboxViewButton({
   target,
   icon,
