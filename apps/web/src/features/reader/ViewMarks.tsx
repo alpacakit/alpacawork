@@ -16,10 +16,10 @@ function ViewMark({ mark, icon, label, onPress, disabled, className }: {
   </Button>;
 }
 
-/** Whether long lines fold at their frame's edge or run on past it. What it folds owns the state. */
+/** Whether long lines wrap at their frame's edge or run on past it. What holds the lines owns the state. */
 export function WrapToggle({ wrapped, onWrap, disabled, className }: {
   wrapped: boolean; onWrap: (wrapped: boolean) => void;
-  /** Nothing shown now has lines to fold: it keeps its place. */
+  /** Nothing shown now has lines to wrap: it keeps its place. */
   disabled?: boolean; className?: string;
 }) {
   const { t } = useTranslation("reader");
@@ -27,34 +27,39 @@ export function WrapToggle({ wrapped, onWrap, disabled, className }: {
     onPress={() => onWrap(!wrapped)} disabled={disabled} className={className} />;
 }
 
-/** A row's faces: 28px 4px apart, a phone's or a finger's 36px 8px apart, each reach ending halfway to the next. */
+/** The marks' faces in a diff's own row: 28px, a phone's or a finger's 36px. What stands in line with them takes their height or width. */
 export const VIEW_MARK_HEIGHT = "min-h-7 narrow:min-h-9 pointer-coarse:min-h-9";
+export const VIEW_MARK_WIDTH = "w-7 narrow:w-9 pointer-coarse:w-9";
 const FACE = "size-7 narrow:size-9 pointer-coarse:size-9";
+/** 4px apart, 8px for a finger, whose 44px reach ends halfway to the next 36px face (HEAD_MARK_GAP is for 32px ones). */
+const ROW = "flex shrink-0 items-center gap-1 narrow:gap-2 pointer-coarse:gap-2 [--touch-room-x:--spacing(1)]";
 
 type Choice<T> = { value: T; onChange: (next: T) => void };
 
 /**
  * How a diff or a document is read, as one row of marks in one order wherever it stands: side by side or in one column,
- * a document as it reads or as written, long lines folded or whole, every file open or closed. A place gives only the
- * choices it has.
+ * a document as it reads or as written, long lines wrapped or whole, every file open or closed. A place gives only the
+ * choices it has. `among`: they stand in a head's row of icon buttons, at those buttons' size and gaps.
  */
-export function ViewMarks({ split, source, wrap, open, className }: {
+export function ViewMarks({ split, source, wrap, open, among, className }: {
   split?: Choice<boolean> | false;
   source?: Choice<boolean> | false;
   wrap?: Choice<boolean> & { disabled?: boolean } | false;
   /** Whether any file is open: a press closes them all, else opens them all. */
   open?: Choice<boolean> | false;
+  among?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation("reader");
   if (!split && !source && !wrap && !open) return null;
-  return <span data-view-marks="" className={cn("flex shrink-0 items-center gap-1 narrow:gap-2 pointer-coarse:gap-2 [--touch-room-x:--spacing(1)]", className)}>
+  const face = among ? undefined : FACE;
+  return <span data-view-marks="" className={cn(among ? "contents" : ROW, className)}>
     {split && <ViewMark mark="layout" icon={split.value ? "columns" : "rows"} label={split.value ? t("viewMarks.unified") : t("viewMarks.split")}
-      onPress={() => split.onChange(!split.value)} className={FACE} />}
+      onPress={() => split.onChange(!split.value)} className={face} />}
     {source && <ViewMark mark="source" icon={source.value ? "code" : "preview"} label={source.value ? t("viewMarks.rendered") : t("viewMarks.source")}
-      onPress={() => source.onChange(!source.value)} className={FACE} />}
-    {wrap && <WrapToggle wrapped={wrap.value} onWrap={wrap.onChange} disabled={wrap.disabled} className={FACE} />}
+      onPress={() => source.onChange(!source.value)} className={face} />}
+    {wrap && <WrapToggle wrapped={wrap.value} onWrap={wrap.onChange} disabled={wrap.disabled} className={face} />}
     {open && <ViewMark mark="fold" icon={open.value ? "fold" : "unfold"} label={open.value ? t("viewMarks.foldAll") : t("viewMarks.unfoldAll")}
-      onPress={() => open.onChange(!open.value)} className={FACE} />}
+      onPress={() => open.onChange(!open.value)} className={face} />}
   </span>;
 }

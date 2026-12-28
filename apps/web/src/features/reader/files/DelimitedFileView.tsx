@@ -10,7 +10,7 @@ import { CELL_FLOOR, TableFrame } from "../TableFrame";
 import { ViewMarks } from "../ViewMarks";
 
 /**
- * The table and the reader's choices over it: whether the first record is the header, whether long cells fold, and which
+ * The table and the reader's choices over it: whether the first record is the header, whether long cells wrap, and which
  * page of DELIMITED_PAGE_ROWS records is shown. The encoding is the file's (parseDelimited), never the reader's to pick.
  * Each choice reads again only what is in hand; they last while the file is open (FilesTab keys it by name and
  * revision). Every cell is its text as read, a line break or a leading 0 kept; a record's number is its place among
@@ -41,7 +41,7 @@ export function DelimitedTableView({ bytes, name, url }: { bytes: Uint8Array; na
   return <section ref={top} data-delimited={wrapped ? "wrapped" : "whole"}
     className="flex min-w-0 flex-col gap-2 scroll-mt-3 narrow:scroll-mt-[calc(var(--reader-header-h,0px)+0.75rem)]">
     {/* One line over the table: how many records there are, then the block's own marks at its top end, as a diff has
-        them: the header switch, then the fold, a diff's own mark, as close as the
+        them: the header switch, then the wrapping, a diff's own mark, as close as the
         reader head's marks (HEAD_MARK_GAP). The file itself is saved from the viewer's head. Only over a table: with none,
         there is nothing for them to change, and the notice links the original. */}
     {rows.length > 0 && <div data-delimited-head="" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">

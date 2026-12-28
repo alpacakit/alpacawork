@@ -324,7 +324,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
     : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length));
 
   const viewMarks = (canToggleSplit || canToggleSource) && (
-    <ViewMarks
+    <ViewMarks among
       split={canToggleSplit && { value: splitDiff, onChange: setSplitDiff }}
       source={canToggleSource && { value: showSource, onChange: setShowSource }}
     />

@@ -162,12 +162,6 @@
       "raw-duration": 1
     }
   },
-  "features/reader/diff/DiffPages.tsx": {
-    "why": "Where a file's fold mark stands is a position, not a gap between parts: centred under the last of the marks above it, 18px in, 22px on a phone or for a finger.",
-    "counts": {
-      "off-scale-spacing": 3
-    }
-  },
   "features/reader/scroll-report.ts": {
     "why": "How long a reached row stays lit for the eye to find it, not a transition step.",
     "counts": {

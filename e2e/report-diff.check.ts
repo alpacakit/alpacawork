@@ -97,6 +97,30 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await expect(firstRows).toBeInViewport();
   await expect(diff.locator(':scope > section')).toHaveCount(60);
 
+  // Opened, a short file goes straight to its own height: the heading after it never passes its place and comes back.
+  const [notesHead, nextHead] = [notes, paths[0]!].map(name => diff.locator('button[data-diff-file-head]').filter({ hasText: name.split('/')[1]! }));
+  const rest = (await nextHead!.boundingBox())!.y;
+  for (const press of [notesHead!, page.locator('[data-diff-header] [data-view-mark=fold]')]) {
+    await press.click();
+    await expect.poll(async () => (await nextHead!.boundingBox())!.y).toBeLessThan(rest);
+    await expect(notesHead!).toHaveAttribute('aria-expanded', 'false');
+    const lowest = await press.evaluate(async (button, next) => {
+      const tops: number[] = [];
+      (button as HTMLElement).click();
+      for (const start = performance.now(); performance.now() - start < 700;) {
+        // After the frame is drawn: rows out of sight get their height in it.
+        await new Promise<void>(done => requestAnimationFrame(() => {
+          const drawn = new MessageChannel();
+          drawn.port1.onmessage = () => done();
+          drawn.port2.postMessage(null);
+        }));
+        tops.push(next!.getBoundingClientRect().top);
+      }
+      return Math.max(...tops);
+    }, await nextHead!.elementHandle());
+    expect(Math.abs(lowest - rest)).toBeLessThan(2);
+  }
+
   const list = page.locator('[data-diff-header] [aria-expanded]');
   const openFiles = async () => {
     await list.click();

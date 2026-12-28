@@ -375,7 +375,11 @@ test("a diff's marks fold every file or none, keep lines whole on both sides, an
   expect(sides.map(side => side.textContent)).toEqual([expect.stringContaining("const a = 1;"), expect.stringContaining(long)]);
   cleanup();
 
-  // A document has lines to fold only as written.
+  // A rename alone has no lines at all.
+  expect(mark(show("diff --git a/a.ts b/b.ts\nsimilarity index 100%\nrename from a.ts\nrename to b.ts\n"), "wrap")).toBeNull();
+  cleanup();
+
+  // A document has lines to wrap only as written.
   const doc = show(patchOf("notes.md", ["-" + BEFORE, "+" + AFTER]));
   expect(mark(doc, "wrap")!.disabled).toBe(true);
   try {

@@ -39,7 +39,7 @@ import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, pageUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
-import { groupFiles } from "../diff/diff-files";
+import { groupFiles, wrapOffer } from "../diff/diff-files";
 import { useWidthBucket } from "@/lib/element-width";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { ViewMarks } from "../ViewMarks";
@@ -67,7 +67,7 @@ export type ViewerPage = {
 };
 /**
  * How a page is read: side by side (else one above the other), the same for every page of a diff, its code and its
- * documents alike (readsSideBySide); a document by its lines as written (else by its words); lines folded at the edge
+ * documents alike (readsSideBySide); a document by its lines as written (else by its words); lines wrapped at the edge
  * (else whole, scrolling sideways).
  */
 export type Look = { split: boolean; source: boolean; wrap: boolean };
@@ -75,7 +75,7 @@ export type ViewerDocument =
   /**
    * `looks`: which looks change anything in it (none for a file), so only those are offered: `split` where a file both
    * removes and adds lines, `code` where such a file is code (read side by side from a wider frame), `source` where one
-   * is a document, `lines` where one is read by its lines without that (null: folding them is not offered).
+   * is a document, `lines` where one is read by its lines without that (null: wrapping them is not offered).
    */
   | { kind: "pages"; pages: ViewerPage[]; counts: ReactNode | null; lines: number; looks: { split: boolean; code: boolean; source: boolean; lines: boolean | null } }
   /** A text the viewer cannot cut into pages (a diff too large, or no patch): shown whole. */
@@ -424,7 +424,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     {named && <div className="min-w-0">{title}</div>}
     {/* What opens under the row hangs from it, so closed it takes no gap of its own. */}
     <div>
-      <div className={`flex min-w-0 flex-wrap items-center ${HEAD_MARK_GAP}`}>{below}{taken}{actions}</div>
+      <div className={cn("flex min-w-0 flex-wrap items-center", HEAD_MARK_GAP, "gap-y-0")}>{below}{taken}{actions}</div>
       {under}
     </div>
   </div>;
@@ -615,10 +615,11 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const only = layout.heads ? null : pages[0]!;
   // How it is read: on a computer at the end of the head's tools, under the marks above it; on a phone at the end of its
   // second line. Side by side is a computer's only, a phone's frame being too narrow for two columns.
+  const wraps = wrapOffer(doc.looks, look.source);
   const marks = <ViewMarks
     split={desktop && doc.looks.split && { value: look.split, onChange: split => chooseLook({ split }) }}
     source={doc.looks.source && { value: look.source, onChange: source => chooseLook({ source }) }}
-    wrap={doc.looks.lines !== null && { value: wrap, onChange: setWrap, disabled: !doc.looks.lines && !look.source }}
+    wrap={wraps && { value: wrap, onChange: setWrap, ...wraps }}
     open={layout.heads && { value: anyOpen, onChange: toggleAll }}
     className={desktop ? undefined : "ms-auto"} />;
   const deskMarks = desktop && marks, phoneMarks = !desktop && marks;
@@ -666,14 +667,17 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     {viewed.size === pages.length && <Icon name="check" className="size-3.5" />}{t("viewer.viewedCount", { read: viewed.size, total: pages.length })}</span>;
   // A diff named by its commits leads with their title; under it how much it changes (or its one file) and its commits,
   // folded until pressed. Its versions are only copied.
+  const commitsToggle = range && <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1"} />;
   if (range?.title) return <div data-viewer-pages="" className="pane-sheet relative flex h-full min-h-0 flex-col">
     <ViewerHead desktop={desktop} takes={takes} named
       title={<DiffTitle title={range.title} className={cn("line-clamp-2", desktop ? "text-lg font-semibold" : "text-base")} />}
       nav={viewedCount} actions={deskMarks}
       below={<>
-        <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted")}>
+        {/* On a phone its commits stand on the line of its marks, so the counts have a line to themselves and stay whole. */}
+        <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted", !desktop && range.commits && "basis-full")}>
           {only ? <>{only.name(false)}{only.stats}<PathCopy path={only.path} className={desktop ? undefined : "-me-2"} /></> : doc.counts}
-          <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1"} /></span>
+          {desktop && commitsToggle}</span>
+        {!desktop && commitsToggle}
         {desktop && <CommandCopy command={range.command} />}{phoneMarks}</>}
       under={range.commits && <DisclosureBody open={commitsOpen} release>
         <div className={desktop ? undefined : "pt-1"}><CommitList commits={range.commits} /></div></DisclosureBody>} />
