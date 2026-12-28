@@ -75,10 +75,10 @@ export type LiveTurn = ReturnType<typeof useLiveTurn>;
 
 /** Every row of a framed card has the card's one inset (px-card). */
 export const CARD_ROW = "flex w-full min-w-0 flex-col px-card py-3 text-left";
-/** A row that opens or leads somewhere lights whole as it is pointed at. */
-export const CARD_HOVER = "group/row cursor-pointer hover:bg-(--hover)";
-/** A row that is itself the press: it lights whole, and is ringed inside its edges where the keys reach it. */
-export const CARD_PRESS = `${CARD_HOVER} focus-inset focus-visible:rounded-inner`;
+/** A row that opens or leads somewhere is lit as it is pointed at, clear of the card's edges and lines (`band-lit`). */
+export const CARD_HOVER = "group/row band-lit";
+/** A row that is itself the press: pressed, its ground goes a step deeper. */
+export const CARD_PRESS = `${CARD_HOVER} active:[--row-ground:var(--press)]`;
 /** The one-line press that shows the rest of a list, edge to edge: the working card's and a History card's footers'. */
 export const CARD_DISCLOSURE_ROW = "flex min-h-10 w-full items-center gap-2 px-card text-left narrow:min-h-11";
 const CARD_MORE = `${CARD_PRESS} ${CARD_DISCLOSURE_ROW} text-xs text-soft hover:text-ink`;

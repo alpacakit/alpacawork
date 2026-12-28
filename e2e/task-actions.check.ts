@@ -41,7 +41,7 @@ test('folded over the input, the tools are marks where their words do not fit an
   expect(inside).toBe(true);
   await listWidth(700);
   await open(page, runtime, '?task=T112&agent=1');
-  await expect(state).toContainText('Change state');
+  await expect(state).toHaveText('Change state');
 });
 
 // Behind work and other waiting messages, in a long language on a narrow phone, a message's grace keeps its Undo whole

@@ -632,14 +632,14 @@ test("embedded and standalone work keep their totals when opened and label the s
   expect(flow.previousElementSibling?.hasAttribute("data-turn-seats")).toBe(true);
   expect(flow.querySelectorAll("[data-turn-job]").length).toBeGreaterThan(0);
   // Embedded in a result card, its head line opens and closes it, and lights when pointed at.
-  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--hover)");
+  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("band-lit");
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
   // Where no result has come to embed it in, it stands on its own and folds the same until a press opens it.
   const loose = render(ui(null, false));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
-  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--hover)");
+  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("band-lit");
   const looseSummary = () => loose.container.querySelector("[data-turn-work-head]")?.textContent;
   const folded = looseSummary();
   expect(folded).toContain("turns.untilResult");

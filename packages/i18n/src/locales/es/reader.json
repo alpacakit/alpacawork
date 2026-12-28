@@ -626,7 +626,7 @@
         "showMore": "Mostrar {{n}} más",
         "collapse": "Mostrar menos",
         "resolved": "Resueltas {{n}}",
-        "toResolve": "Pendientes de antes: quedan {{n}} de {{total}}",
+        "toResolve": "Por resolver {{n}}",
         "newCount": "Nuevas {{n}}",
         "noneInTurn": "Ninguna añadida ni resuelta",
         "tagNgOk": "NG→OK",
