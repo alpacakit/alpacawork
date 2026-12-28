@@ -109,19 +109,24 @@
 }
 /* The ground of a row between lines, lit by --row-ground. It keeps as far from the lines over and under the row as a
    settings list's frame keeps it from its sides, so its corners follow the frame's (`rounded-inner`) in the first and
-   the last row and clear the straight lines in every other. The press is still the whole row. */
+   the last row and clear the straight lines in every other. The press is still the whole row. --row-side is the room it
+   keeps at its sides where those are lines too, --row-corner its corners where no frame's corner is beside it. */
 @property --row-ground { syntax: "*"; inherits: false; }
+@property --row-side { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --row-corner { syntax: "*"; inherits: false; }
 @utility row-ground {
   --row-room: --spacing(1);
   :where(&) { position: relative; }
   isolation: isolate;
   &::after {
     --row-ground: inherit;
+    --row-side: inherit;
+    --row-corner: inherit;
     content: "";
     position: absolute;
-    inset: var(--row-room) 0;
+    inset: var(--row-room) var(--row-side);
     z-index: -1;
-    @apply rounded-inner;
+    border-radius: var(--row-corner, --theme(--radius-inner inline));
     background-color: var(--row-ground, transparent);
     pointer-events: none;
     @apply transition-hover;
@@ -137,6 +142,16 @@
   }
   &:focus-visible { outline-style: none; }
   :root[data-input="keyboard"] &:focus-visible::after { @apply ring-within; }
+}
+/* The same for a band that runs from edge to edge of a card, whose sides are lines too: the one room on every side,
+   and a control's corners in every card, as the check rows inside one have. */
+@utility band-ground {
+  @apply row-ground;
+  --row-side: var(--row-room);
+  --row-corner: var(--radius-control);
+}
+@utility band-lit {
+  @apply row-lit band-ground;
 }
 /* A row of a settings list pressed as a whole: the row's own room at its sides, lit as every such row is. */
 @utility row-press {

@@ -262,7 +262,8 @@ test('working words that shrink at the end let the words above down from where t
   say(1, 'Reading the files one by one and checking how the screen moves. '.repeat(8));
   const words = scroller(page).locator('[data-working-words]');
   await expect(words).toContainText('one by one');
-  await expect(scroller(page).locator('[data-coordinator-turn]').last().locator('[data-coordinator-handoff]')).toBeVisible();
+  const slips = scroller(page).locator('[data-coordinator-turn]').last().locator('[data-coordinator-handoff]');
+  await expect(slips).toBeVisible();
   const box = (await scroller(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 20_000);
@@ -287,6 +288,17 @@ test('working words that shrink at the end let the words above down from where t
   expect(shrunk.by).toBeGreaterThan(20);
   expect(Math.abs(shrunk.moved)).toBeLessThan(2);
   await expect.poll(() => endGap(page)).toBeLessThan(2);
+  const textStyle = (paragraph: Locator) => paragraph.evaluate(element => {
+    const { fontSize, lineHeight } = getComputedStyle(element);
+    return { fontSize, lineHeight };
+  });
+  const toggle = slips.locator('button[aria-expanded]');
+  const closedWidth = await toggle.evaluate(button => button.clientWidth);
+  const rightEdge = (item: Locator) => item.evaluate(element => element.getBoundingClientRect().right);
+  expect(await rightEdge(slips.locator('[data-handoff-open-task]'))).toBeLessThan(await rightEdge(slips));
+  await toggle.click();
+  expect(await textStyle(slips.locator('p'))).toEqual(await textStyle(words.locator('p')));
+  expect(await toggle.evaluate(button => button.clientWidth)).toBe(closedWidth);
   writeFileSync(join(folder, 'done'), '');
   // A read still on its way through the route when the server stops would fail the test as it ends.
   await page.unrouteAll({ behavior: 'ignoreErrors' });

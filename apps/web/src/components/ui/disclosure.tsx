@@ -55,7 +55,7 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
   const shown = useRef(open);
   const target = useRef<number | null>(null);
   const cancelRelease = useRef<(() => void) | null>(null), cancelTurn = useRef<(() => void) | null>(null);
-  const cancelGrowth = useRef<(() => void) | null>(null);
+  const cancelRetarget = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     cancelTurn.current?.();
     cancelRelease.current?.();
@@ -109,10 +109,16 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!box || !innerClip || !inside || swapped.current === swap) return;
     swapped.current = swap;
-    // Still unfolding, the move already goes on to the new height (below).
-    if (!open || shown.current !== open || reducedMotion() || isDisclosureMoving(box)) return;
-    const from = drawn.current, to = whole();
-    if (from === null || Math.abs(to - from) < 1) return;
+    if (!open || shown.current !== open || reducedMotion() || cancelTurn.current) return;
+    // A swap can coincide with the last frame of our fold, before ResizeObserver can see it.
+    // Take over that fold now, leaving a nested disclosure's own motion alone.
+    const moving = isFolding(box);
+    if (!moving && isDisclosureMoving(box)) return;
+    const to = whole(), from = moving ? currentFoldHeight(box) : drawn.current;
+    const destination = moving ? target.current : from;
+    if (from === null || destination !== null && Math.abs(to - destination) < 1) return;
+    cancelRetarget.current?.();
+    cancelRetarget.current = null;
     target.current = to;
     const session = startFold({ body: box, clip: innerClip, held: inside, from, to, swapped: true, finalHeight: "" });
     if (!session) { target.current = null; steady.current = to; }
@@ -125,13 +131,13 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!open || !box || !innerClip || !inside || typeof ResizeObserver === "undefined") return;
     restWidth.current = null;
-    const grow = (lead: number) => {
-      cancelGrowth.current = null;
+    const retarget = (lead: number) => {
+      cancelRetarget.current = null;
       // Measured first: the move goes on while a long body is laid out.
       const to = whole(), from = currentFoldHeight(box);
       target.current = to;
-      // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
-      if (to <= from + 1) {
+      // Settle only at the new edge. A target behind the moving edge reverses the fold.
+      if (Math.abs(to - from) < 1) {
         cancelFold(box);
         box.style.height = "";
         target.current = null;
@@ -147,10 +153,10 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
       const to = whole();
       if (isFolding(box)) {
         restWidth.current = width;
-        if (cancelTurn.current || cancelGrowth.current || target.current !== null && Math.abs(to - target.current) < 1) return;
+        if (cancelTurn.current || cancelRetarget.current || target.current !== null && Math.abs(to - target.current) < 1) return;
         // What came in is drawn first, as a press is (below): the move goes on meanwhile.
         holdFold(box);
-        cancelGrowth.current = afterDrawn(grow, foldMoves(box));
+        cancelRetarget.current = afterDrawn(retarget, foldMoves(box));
         return;
       }
       // Open and settled, what it holds can still change height later: pictures decoding, a lazy block arriving, a
@@ -181,8 +187,8 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     return () => {
       sizes.disconnect();
       stopSettled();
-      cancelGrowth.current?.();
-      cancelGrowth.current = null;
+      cancelRetarget.current?.();
+      cancelRetarget.current = null;
       restWidth.current = null;
     };
   }, [open]);

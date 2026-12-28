@@ -49,12 +49,12 @@
     padding-top: var(--ground-room);
   }
   /* A History record's head is one press drawn as a band (ReportFeed RECORD_PRESS, stretched over it): pointed at or
-   * pressed, the whole band takes the ground, not the card round it or the press's first line. Its ring is the band's too
-   * (base.css, data-ring-parent). */
+   * pressed, the band takes the ground, clear of its card's edges and lines (`band-ground`), not the card round it or the
+   * press's first line. Its ring is the band's too (base.css, data-ring-parent). */
   @media (hover: hover) {
-    [data-record-head]:has(> button[data-record-toggle]:hover) { background: var(--hover); }
+    [data-record-head]:has(> button[data-record-toggle]:hover) { --row-ground: var(--hover); }
   }
-  [data-record-head]:has(> button[data-record-toggle]:active) { background: var(--press); }
+  [data-record-head]:has(> button[data-record-toggle]:active) { --row-ground: var(--press); }
   /* Shared footer rows for History turn checks and embedded work details:
    * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
    * .history-footer-title owns the embedded title style. */

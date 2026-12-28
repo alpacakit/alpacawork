@@ -6,7 +6,7 @@ import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
 import { ChecklistOf, EMPTY_CHECKLIST, turnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
-import { PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, TurnCheckIndexList, WorkingTurnChecks } from "@/features/reader/turns/TurnChecks";
+import { openCheckKey, PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, TurnCheckIndexList, WorkingTurnChecks } from "@/features/reader/turns/TurnChecks";
 
 afterEach(cleanup);
 
@@ -66,6 +66,34 @@ test("the turn list tab opens the newest turn that checked anything, all of it, 
   // A turn that checked nothing can still be gone to.
   fireEvent.click(container.querySelector('[data-turn-index-row="T3"] [data-turn-jump]')!);
   expect(jumped).toEqual(["T3"]);
+});
+
+test("the turn list tab says why a check failed and marks the one open beside it", () => {
+  const failed = sent("ng", t(20));
+  Object.assign(failed.detail, { note: "Cut off at 390px" });
+  const list = checklist([item("C1", "One", [added(t(10)), failed]), item("C2", "Two", [added(t(10)), sent("ok", t(20))])]);
+  const view = (mode: "tab" | "overview", openCheck?: string) => wrap(<TurnCheckIndexList checklist={list} turns={[boundary("T1", t(0), t(60), 1)]} mode={mode}
+    openCheck={openCheck} onSelectItem={() => {}} />);
+  const { container, rerender } = render(view("tab", openCheckKey("C1")));
+  const reasons = () => [...container.querySelectorAll("[data-turn-check-reason]")].map(reason => reason.textContent);
+  const current = () => [...container.querySelectorAll('[data-turn-check-row][aria-current="true"]')].map(row => row.getAttribute("data-turn-check-row"));
+  expect(reasons()).toEqual(["Cut off at 390px"]);
+  expect(current()).toEqual(["C1"]);
+  rerender(view("tab", openCheckKey("C1", failed.seq)));
+  expect(current()).toEqual(["C1"]);
+  // An earlier result of it is what is open, which this turn's row is not.
+  rerender(view("tab", openCheckKey("C1", failed.seq - 1)));
+  expect(current()).toEqual([]);
+  rerender(view("overview"));
+  expect(reasons()).toEqual([]);
+  // Under Earlier checks, which no turn listed here holds, the same: opened at its latest result or as it stands now.
+  const earlier = (openCheck: string) => wrap(<TurnCheckIndexList checklist={list} turns={[boundary("T2", t(60), t(120), 2)]} mode="tab"
+    openCheck={openCheck} onSelectItem={() => {}} />);
+  rerender(earlier(openCheckKey("C1", failed.seq)));
+  for (const fold of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(fold);
+  expect(current()).toEqual(["C1"]);
+  rerender(earlier(openCheckKey("C1")));
+  expect(current()).toEqual(["C1"]);
 });
 
 test("a turn that comes in while the turn list is read stays folded", () => {

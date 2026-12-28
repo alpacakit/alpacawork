@@ -66,6 +66,24 @@ test("a row whose closed words are all it has to show does not open: no toggle, 
   expect(row("log:T1:E2").querySelector("[data-row-chevron]")?.className).not.toContain("invisible");
 });
 
+test("opening and closing a report keeps its title visible in place while the body unfolds", async () => {
+  const title = "The catalog is ready";
+  const { row, toggle } = await feed([
+    { id: "E2", kind: "report", at: "2026-09-24T12:00:00Z", title: "Later report", summary: "Another body." },
+    { id: "E1", kind: "report", at: "2026-09-24T10:00:00Z", title, summary: "All entries were checked." }]);
+  const key = "log:T1:E1", button = toggle(key)!;
+  const heading = row(key).querySelector("[data-row-words]")!;
+  const range = document.createRange();
+  range.selectNodeContents(heading);
+  for (const expanded of ["true", "false"]) {
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe(expanded);
+    // A reading position in the title must survive both turns, even if another copy would say the same words.
+    expect(range.toString()).toBe(title);
+    expect(heading.closest('[aria-hidden="true"]')).toBeNull();
+  }
+});
+
 test("the same row opens while its words are cut at the width it is drawn in", async () => {
   fitting(words => words !== LONG);
   const { row, toggle } = await feed([
