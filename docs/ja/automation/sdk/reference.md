@@ -211,6 +211,8 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 | `startedBy` | `{ kind: 'user' } \| { kind: 'coordinator'; runId: string \| null } \| { kind: 'ai'; runId: string; taskId: string; role: 'owner' \| 'member' } \| null` | テスト実行や「今すぐ 1 回実行」を始めた相手。AI なら、作業していたタスク・役割・Run の ID。コーディネーターなら、画面で返答していた Run の ID（外部の会話では `null`）。トリガーで始まった回は `null` |
 | `count` | `number` | まとまった回数（通常 `1`、同じ理由のスキップなどがまとまると増える） |
 | `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` および停止処理中（`state: 'running'`・`phase: 'stopping'`）の理由の種類と説明 |
+| `triggerTask` | `string \| null` | きっかけになったタスクの ID（タスクがきっかけでない回は `null`） |
+| `recoveredAt` | `string \| null` | 失敗した回のあとに、別の回が成功して復旧した時刻（復旧していない回と、失敗していない回は `null`） |
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
 | `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と急ぎの指定 |
 | `delivery` | `'list' \| 'urgent' \| 'task' \| null` | 結果の届き方。`list` は「自動化」タブ、`urgent` は「自動化」タブと通知、`task` は確認待ちのタスク、`null` は「実行結果」タブだけ |

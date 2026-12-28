@@ -51,7 +51,7 @@ alpacawork automation delete --automation A1 --expected-hash "<hash>"
 | `automation run now` | `--automation <id>` | `--event <ref>`・`--event-file <path>` | 人・コーディネーター・AI（※） | `{ automation, run }` | 有効な自動化を上限の範囲内で今すぐ 1 回実行する（`schedule` 以外は `--event` か `--event-file` のどちらか一方が必須） |
 | `automation run list` | なし | `--automation <id>`・`--task <taskId>`・`--under <projectId>`・`--limit <1..200>`・`--cursor <token>`・`--before <number>` | 人・コーディネーター・AI | `{ runs, nextCursor }` | 実行履歴を新しい順に取得する（既定 `limit` 50。`--before` は `--automation` が必須で `--cursor` と併用不可） |
 | `automation run get` | `--automation <id>`・`--number <n>` | なし | 人・コーディネーター・AI | `{ run, event }` | 1 回分の実行詳細とイベントを取得する。テスト実行や「今すぐ 1 回実行」を誰が始めたかは `run.startedBy` に入る（[項目](../sdk/reference.md#automationrunsummaryrunslist-の各要素)） |
-| `automation result set` | `--automation <id>`・`--choice <urgent\|list\|history>` | なし | 人・コーディネーター | `{ automation }` | 結果の知らせ方を選ぶ（`urgent`: 一覧に出し、急ぎは通知する。`list`: 一覧に出すだけ。`history`: 「実行履歴」タブに残すだけ） |
+| `automation result set` | `--automation <id>`・`--choice <urgent\|list\|history>` | なし | 人・コーディネーター | `{ automation }` | 結果の知らせ方を選ぶ（`urgent`: 一覧に出し、急ぎは通知する。`list`: 一覧に出すだけ。`history`: 「実行結果」タブに残すだけ） |
 | `automation run stop` | `--automation <id>`・`--number <n>`・`--expected-run-version <v>` | なし | 人・コーディネーター | `{ automation, run }` | 待機中または実行中の回を中止する |
 | `automation signal` | `--automation <id>` | `--key <1..512文字>`・`--data <json>` | 人・コーディネーター・AI（※） | `{ automation, receipt, duplicate }` | 有効な `signal` 自動化を呼び出す |
 | `automation input` | `--task <taskId>` | `--request <requestId>` | 人・コーディネーター・同じプロジェクトの AI | `{ automation, run, data }` | タスクの依頼に添付された参考資料（`data`）を読む（`--request` 省略時は自分のタスク Run なら自分の依頼を優先し、それ以外は 1 つに特定できるときのみ解決。直接 SDK で付いた資料では `automation`・`run` が `null` になり得る） |
