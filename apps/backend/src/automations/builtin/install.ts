@@ -77,8 +77,8 @@ function installBuiltin(root: string, { key, source, enabled }: Builtin, now: Da
         let automation: BundleAutomation = current;
         if (needsUpdate(current)) {
           const bundle = prepareAutomationVersion(root, files, now, false);
-          // The same program under another name is a release's renaming: a display language brings its own program.
-          const byRelease = isNew(current) || current.latest === shipped.digest;
+          // With the language of the last update and its program still the latest, only the release's name can differ.
+          const byRelease = isNew(current) || current.shipped === shipped.digest && current.latest === shipped.digest;
           ({ automation } = saveBundleAutomation(db, root, current, bundle, system, now,
             systemChangeReason(byRelease ? AUTOMATION_SYSTEM_REASONS.builtinUpdate : AUTOMATION_SYSTEM_REASONS.builtinLanguage), undefined,
             { name: nameFor(current), change: shipped.change }));
