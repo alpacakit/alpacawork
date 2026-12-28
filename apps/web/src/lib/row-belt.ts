@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { canAnimate, listPace, pictureOf, reducedMotion } from "./motion";
+import { isDisclosureMoving } from "@/components/ui/fold-motion";
 
 /**
  * The rows that keep their order between two lists, as the longest run common to both: what stands still while the
@@ -48,10 +49,14 @@ export function useRowBelt(list: RefObject<HTMLElement | null>, order: readonly 
     if (!box) return;
     stop.current?.();
     const last = drawn.current, was = last.rows, place = box.getBoundingClientRect();
-    const spots = new Map([...box.querySelectorAll<HTMLElement>("[data-belt-row]")].map((row) => [row, row.getBoundingClientRect()]));
+    // Rows folded away are none of the list's, though they stand in the document until their fold is over.
+    const spots = new Map([...box.querySelectorAll<HTMLElement>("[data-belt-row]")]
+      .filter((row) => !row.closest("[data-disclosure-body][data-open=false]")).map((row) => [row, row.getBoundingClientRect()]));
     const now = new Map([...spots].map(([row, { height }]) => [row.dataset.beltRow!, { row, height }]));
     drawn.current = { rows: now, width: place.width, part };
     if (part === null || part !== last.part || !was.size || !now.size || !place.height || !canAnimate(box) || reducedMotion()) return;
+    // While the list itself opens or folds back, that is the move it shows.
+    if (isDisclosureMoving(box)) return;
     const before = [...was.keys()], after = [...now.keys()], kept = keptRows(before, after);
     const tops = new Map([...spots].map(([row, { top }]) => [row.dataset.beltRow!, top - place.top]));
     // At another width its words have wrapped anew, which is no move.

@@ -215,8 +215,8 @@ function CheckItemRow({
   tookMs?: number | null;
   /** Its verdict has just changed. */
   turned?: ReturnType<typeof turnOf>;
-  /** One of the rows that trade places as a belt (`TurnCheckRows`), under a line of its own. */
-  belt?: boolean;
+  /** One of the rows that trade places as a belt (`TurnCheckRows`), under a line of its own unless it stands first. */
+  belt?: "first" | "following";
   /** Undefined where the list does not say it. */
   unread?: boolean;
   /** What failed, where the list says it. */
@@ -230,7 +230,7 @@ function CheckItemRow({
     ? <VerdictSquare kind={status} size="sm" />
     : <Icon name={CHECK_MARK[status]} className="size-3.5" />;
   return (
-    <li data-belt-row={belt ? id : undefined} className={belt ? BELT_LINE : undefined}>
+    <li data-belt-row={belt ? id : undefined} className={belt && cn(BELT_LINE, belt === "first" && "before:border-transparent")}>
       <button
         type="button"
         data-turn-check-row={id}
@@ -287,6 +287,7 @@ function TurnEntryRow({
   showReason = false,
   openCheck,
   turn,
+  first,
   unread,
   onSelectItem,
 }: {
@@ -295,6 +296,7 @@ function TurnEntryRow({
   showReason?: boolean;
   openCheck?: string;
   turn?: Turn;
+  first: boolean;
   unread?: Unread;
   onSelectItem: OpenCheck;
 }) {
@@ -310,7 +312,7 @@ function TurnEntryRow({
       sender={entry.sender}
       tookMs={showTook ? entry.tookMs : undefined}
       turned={turnOf(turn, entry.item.id)}
-      belt
+      belt={first ? "first" : "following"}
       unread={unread && entryUnread(entry, unread)}
       reason={showReason ? reasonOf(entry.result?.event ?? null) : undefined}
       current={rowOpen(entry.item, entry.latestSeq, openCheck)}
@@ -334,19 +336,20 @@ function TurnSectionHead({ label, entries }: { label: string; entries: readonly 
  * around it. As verdicts come in, the rows trade places as one belt.
  */
 function TurnCheckRows({ short, all, expanded, turn, row }: {
-  short: readonly TurnCheckEntry[]; all: readonly TurnCheckEntry[]; expanded: boolean; turn?: Turn; row: (entry: TurnCheckEntry) => ReactNode;
+  short: readonly TurnCheckEntry[]; all: readonly TurnCheckEntry[]; expanded: boolean; turn?: Turn; row: (entry: TurnCheckEntry, first: boolean) => ReactNode;
 }) {
   const belt = useRef<HTMLDivElement>(null);
   const order = all.map(entry => entry.item.id);
   useRowBelt(belt, order, expanded ? "all" : "short", turn?.at);
+  const top = (expanded ? all : short)[0];
   let kept = 0;
   while (kept < short.length && short[kept] === all[kept]) kept++;
   const rep = short[kept], repAt = rep ? all.indexOf(rep, kept) : all.length;
-  const rows = (entries: readonly TurnCheckEntry[]) => entries.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{entries.map(row)}</ul>;
+  const rows = (entries: readonly TurnCheckEntry[]) => entries.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{entries.map(entry => row(entry, entry === top))}</ul>;
   const others = (entries: readonly TurnCheckEntry[]) => entries.length > 0 && <DisclosureBody open={expanded} release>{rows(entries)}</DisclosureBody>;
   return (
     <DisclosureBody open swap={`${order.join()}@${turn?.at ?? 0}`} swapStep={BELT_STEP}>
-      <div ref={belt} className="relative isolate -mt-px">
+      <div ref={belt} className="relative isolate">
         {rows(all.slice(0, kept))}
         {others(all.slice(kept, repAt))}
         {rep && rows([rep])}
@@ -396,7 +399,7 @@ export function TurnCheckList({
     keepPressedRow(event.currentTarget);
     setExpanded(open => !open);
   };
-  const list = (short: readonly TurnCheckEntry[], all: readonly TurnCheckEntry[]) => <TurnCheckRows short={short} all={all} expanded={expanded} turn={turn} row={entry => (
+  const list = (short: readonly TurnCheckEntry[], all: readonly TurnCheckEntry[]) => <TurnCheckRows short={short} all={all} expanded={expanded} turn={turn} row={(entry, first) => (
     <TurnEntryRow
       key={entry.item.id}
       entry={entry}
@@ -404,6 +407,7 @@ export function TurnCheckList({
       showReason={showReasons}
       openCheck={openCheck}
       turn={turn}
+      first={first}
       unread={unread}
       onSelectItem={onSelectItem}
     />
@@ -428,10 +432,10 @@ export function TurnCheckList({
   );
 }
 
-// The line over each row of a check list, a part of the row, so that it goes where the row goes; the list's box cuts off
-// the first one's. A row's ground reaches past its words by its padding (px-2); the line runs only as far as the words,
-// as the card's other lines inside its bands do.
-const BELT_LINE = "before:mx-2 before:block before:border-t before:border-line";
+// The line over each row of a check list, a part of the row, so that it goes where the row goes. The first one's is clear:
+// it fades as the row comes to stand there. A row's ground reaches past its words by its padding (px-2); the line runs
+// only as far as the words, as the card's other lines inside its bands do.
+const BELT_LINE = "before:mx-2 before:block before:border-t before:border-line before:transition-colors before:duration-(--motion-sweep)";
 // A check list in a card: its rows pad themselves 8, so the list stands that much short of the card's line.
 const CARD_CHECK_LIST = "px-card pb-2 [--card-hang:--spacing(2)]";
 
