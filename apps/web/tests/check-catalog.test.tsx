@@ -104,3 +104,18 @@ test("a global check opens its history even when the catalog is opened from a pr
   historyLink.click();
   expect(useViewStore.getState()).toMatchObject({ project: "P1", beside: "change-list?chKind=check&chTarget=K9" });
 });
+
+test("the catalog identifies other registrations at a glance and shows the current project on expansion", async () => {
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckCatalog task={{ id: "T9", projectId: "P1" }} owner="T9" view={{ path: "Screens" }} />
+  </QueryClientProvider>);
+  const local = await waitFor(() => {
+    const row = container.querySelector('[data-check="K5"]');
+    expect(row).not.toBeNull();
+    return row!;
+  });
+  expect(container.querySelector('[data-check="K9"] [data-check-registration]')).not.toBeNull();
+  expect(local.textContent).not.toContain("P1");
+  fireEvent.click(local.querySelector("button")!);
+  await waitFor(() => expect(local.textContent).toContain("P1"));
+});

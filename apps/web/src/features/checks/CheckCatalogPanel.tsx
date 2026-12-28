@@ -109,8 +109,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
 
 /**
  * One folder's contents: its checks, then the folders inside it; or, with `text`, the checks and folders that hold it.
- * Drawn as a Task's checklist draws its checks: the top a list between two rules, each folder a quiet heading over its
- * rows one step in.
+ * A shared left rule groups the checks under their folder, while row separators keep wrapped text together.
  */
 function CheckFolder({ project, path, text, scope, state, top }: {
   project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean;
@@ -159,17 +158,17 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   }
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
-  return <ul className={cn("m-0 list-none p-0", top ? "border-b border-line py-1" : "pb-1 pl-3")}>
+  return <ul className={cn("list-none divide-y divide-line", top ? "m-0 border-b border-line px-0 py-1" : "my-0 ml-1.5 border-l border-line pb-1 pl-4")}>
     {checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} flat={flat} when={when} shown={shown} />)}
     {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} state={state}
-      flat={flat} top={top} parentShown={shown} />)}
+      flat={flat} parentShown={shown} />)}
   </ul>;
 }
 
-/** A folder is a heading over its rows, quieter than they are, its count beside its name and when it is needed under it. */
-function FolderRow({ project, folder, scope, state, flat, top, parentShown }: {
+/** A folder is a heading over its rows, its count beside its name and when it is needed under it. */
+function FolderRow({ project, folder, scope, state, flat, parentShown }: {
   project: string; folder: Listed["folders"][number]; scope: CheckScopeFilter; state: CatalogState;
-  flat: boolean; top: boolean; parentShown: boolean;
+  flat: boolean; parentShown: boolean;
 }) {
   const { t } = useTranslation("reader");
   const open = state.folders.has(folder.path);
@@ -178,11 +177,11 @@ function FolderRow({ project, folder, scope, state, flat, top, parentShown }: {
   const failure = useReadFailure(read, readKey(scope));
   const face = folderFace(read, failure);
   const line = useReadLine(open && parentShown, face === "wait");
-  return <li className={cn(top && "border-t border-line first:border-t-0")} data-check-folder={folder.path}>
+  return <li data-check-folder={folder.path}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined}
       onClick={() => state.toggleFolder(folder.path)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate font-semibold text-ink">{name}</span>
+        <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-read font-semibold text-ink">{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
@@ -197,6 +196,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
 }) {
   const { t } = useTranslation("reader");
   const follows = followingGlobal(check.project, check.id, check.global);
+  const local = check.project === project;
   const open = state.checks.has(check.id);
   const visible = open && shown;
   const read = useCatalogCheck(project, check.id, visible);
@@ -223,23 +223,26 @@ function CheckRow({ project, check, state, flat, when, shown }: {
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined}
       onClick={() => state.toggleCheck(check.id)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.text}</span>
-        <span className="flex min-w-0 flex-col gap-0.5 text-xs">
-          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-            {flat && <CheckFolderTag path={check.path} />}
-            <CheckRegistration owner={check.project} current={project} />
-          </span>
-          {follows && <span data-check-follows className="min-w-0 wrap-anywhere">
-            {t("turns.checklist.follows", { check: follows })}
-          </span>}
-        </span></span>
+        <span className="wrap-anywhere text-ink">{check.text}</span>
+        {(flat || !local) && <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+          {flat && <CheckFolderTag path={check.path} />}
+          {!local && <CheckRegistration owner={check.project} current={project} />}
+        </span>}
+        {follows && <span data-check-follows className="min-w-0 wrap-anywhere text-xs">
+          {t("turns.checklist.follows", { check: follows })}
+        </span>}
+      </span>
       <span className="flex h-lh flex-none items-center gap-1.5">
         {check.auto && <AiAddedMark />}
         <span className="font-mono text-xs tabular-nums">{check.id}</span>
       </span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <div className="pb-2"><CheckDetail read={read} failure={failure} when={flat ? undefined : when} /></div></DisclosureBody>
+      <div className="flex flex-col gap-2 pb-3 text-xs">
+        {local && <CheckRegistration owner={project} current={project} />}
+        <CheckDetail read={read} failure={failure} when={flat ? undefined : when} />
+      </div>
+    </DisclosureBody>
   </li>;
 }
 
@@ -263,7 +266,7 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
       </div>
     </Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
-    <div className="pt-2">
+    <div className="border-t border-line pt-2">
       <Button type="button" variant="quiet" size="note" data-check-change-history
         onClick={() => openChangesBeside({ kind: "check", target: full.id })}
         className="hang-start [--touch-room-y:--spacing(2)]">
