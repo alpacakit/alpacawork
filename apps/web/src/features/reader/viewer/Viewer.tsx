@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { useOpeningState } from "@/components/ui/opened-place";
-import { ViewToggle } from "@/components/ui/view-toggle";
 import { CopyButton, CopyMark, useCopy } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -43,6 +42,7 @@ import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
 import { useWidthBucket } from "@/lib/element-width";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
+import { ViewMarks } from "../ViewMarks";
 import { chooseLook, useLookChoice } from "./viewer-look";
 import { ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
@@ -67,16 +67,17 @@ export type ViewerPage = {
 };
 /**
  * How a page is read: side by side (else one above the other), the same for every page of a diff, its code and its
- * documents alike (readsSideBySide); a document by its lines as written (else by its words).
+ * documents alike (readsSideBySide); a document by its lines as written (else by its words); lines folded at the edge
+ * (else whole, scrolling sideways).
  */
-export type Look = { split: boolean; source: boolean };
+export type Look = { split: boolean; source: boolean; wrap: boolean };
 export type ViewerDocument =
   /**
    * `looks`: which looks change anything in it (none for a file), so only those are offered: `split` where a file both
    * removes and adds lines, `code` where such a file is code (read side by side from a wider frame), `source` where one
-   * is a document.
+   * is a document, `lines` where one is read by its lines without that (null: folding them is not offered).
    */
-  | { kind: "pages"; pages: ViewerPage[]; counts: ReactNode | null; lines: number; looks: { split: boolean; code: boolean; source: boolean } }
+  | { kind: "pages"; pages: ViewerPage[]; counts: ReactNode | null; lines: number; looks: { split: boolean; code: boolean; source: boolean; lines: boolean | null } }
   /** A text the viewer cannot cut into pages (a diff too large, or no patch): shown whole. */
   | { kind: "whole"; content: ReactNode };
 
@@ -429,38 +430,6 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
   </div>;
 }
 
-/** Rendered or source: one label group, icon pair and pressed state wherever a document is read. */
-export function SourceViewToggle({ showSource, onChange, dataTestAttr }: {
-  showSource: boolean;
-  onChange: (source: boolean) => void;
-  dataTestAttr?: string;
-}) {
-  const { t } = useTranslation("reader");
-  return <ViewToggle label={t("viewer.sourceGroup")} value={showSource ? "source" : "rendered"}
-    onChange={next => onChange(next === "source")} {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
-    items={[
-      { key: "rendered", icon: "preview", label: t("viewer.rendered") },
-      { key: "source", icon: "code", label: t("viewer.source") },
-    ]} />;
-}
-
-/**
- * Shared side-by-side / single-column diff layout toggle, in SourceViewToggle's form.
- */
-export function DiffLayoutToggle({ split, onChange, dataTestAttr }: {
-  split: boolean;
-  onChange: (split: boolean) => void;
-  dataTestAttr?: string;
-}) {
-  const { t } = useTranslation("reader");
-  return <ViewToggle label={t("viewer.splitGroup")} value={split ? "split" : "unified"}
-    onChange={next => onChange(next === "split")} {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
-    items={[
-      { key: "split", icon: "columns", label: t("viewer.split") },
-      { key: "unified", icon: "rows", label: t("viewer.unified") },
-    ]} />;
-}
-
 /** A file's name as a title: its name, folded where it is longer than the line. */
 function FileTitle({ path }: { path: string }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">{path.slice(path.lastIndexOf("/") + 1)}</span>;
@@ -559,7 +528,9 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     (width) => readsSideBySide(null, width, doc.looks.code),
     { active: desktop && doc.looks.split && choice.split === null, source: "offset" },
   );
+  const [wrap, setWrap] = useState(true);
   const look: Look = {
+    wrap,
     split: desktop && doc.looks.split && (choice.split ?? autoSplit),
     source: doc.looks.source && choice.source,
   };
@@ -615,6 +586,18 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     setOpen(next);
     position.note({ pages: [...next] });
   };
+  // Every page opened or closed at once, as if each heading were pressed: the page read now keeps its place, and which
+  // are marked read stays as it was.
+  const anyOpen = ordered.some(page => open.has(page.key));
+  const toggleAll = (opens: boolean) => {
+    const frame = body.current!, top = frame.getBoundingClientRect().top;
+    const card = [...frame.querySelectorAll<HTMLElement>("[data-page-key]")].find(each => each.getBoundingClientRect().bottom > top + 1);
+    const page = card && ordered.find(each => each.key === card.dataset.pageKey);
+    if (page) keep(page, card);
+    const next = opens ? ordered.map(each => each.key) : [];
+    setOpen(new Set(next));
+    position.note({ pages: next });
+  };
   // Read: it closes, as a page done with, and the next one not yet read opens where it stands, so reading goes on there
   // (a computer's way through a long diff); the last one read closes. Unmarked, it stays open.
   const markViewed = (page: ViewerPage, card: HTMLElement, read: boolean) => {
@@ -630,15 +613,15 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     } else if (read === open.has(page.key)) toggle(page, card);
   };
   const only = layout.heads ? null : pages[0]!;
-  // How it is read, on a computer: each choice in sight as two marks, the one read now pressed, kept once chosen.
-  // A document is read drawn or by its lines on a phone too, the choice at the end of the head's second line; side by
-  // side is a computer's only, a phone's frame being too narrow for two columns.
-  const source = doc.looks.source && <SourceViewToggle showSource={look.source} onChange={source => chooseLook({ source })} />;
-  const looks = desktop && <>
-    {doc.looks.split && <DiffLayoutToggle split={look.split} onChange={split => chooseLook({ split })} />}
-    {source}
-  </>;
-  const phoneLooks = !desktop && source && <span className="ms-auto">{source}</span>;
+  // How it is read: on a computer at the end of the head's tools, under the marks above it; on a phone at the end of its
+  // second line. Side by side is a computer's only, a phone's frame being too narrow for two columns.
+  const marks = <ViewMarks
+    split={desktop && doc.looks.split && { value: look.split, onChange: split => chooseLook({ split }) }}
+    source={doc.looks.source && { value: look.source, onChange: source => chooseLook({ source }) }}
+    wrap={doc.looks.lines !== null && { value: wrap, onChange: setWrap, disabled: !doc.looks.lines && !look.source }}
+    open={layout.heads && { value: anyOpen, onChange: toggleAll }}
+    className={desktop ? undefined : "ms-auto"} />;
+  const deskMarks = desktop && marks, phoneMarks = !desktop && marks;
   const list = <div ref={scrollport} tabIndex={desktop ? -1 : undefined} data-viewer-body="" data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto outline-none">
     {only ? <section data-page={only.path} data-page-key={only.key} className="py-3">{only.body(look)}</section>
       : <div>{ordered.map(page => {
@@ -673,7 +656,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
           </div>
           {/* An open page off the screen is laid out only when it comes near (content-visibility): a large diff open whole stays light. */}
           {/* Code starts at once under its heading, its first band against the heading's rule; words keep their room. */}
-          {shown && <div data-page-body="" className={cn("pt-3 pb-4 has-[>[data-line-rows]:first-child]:pt-0", OFFSCREEN_DIFF_BODY)}>{page.body(look)}</div>}
+          {shown && <div data-page-body="" className={cn("pt-3 pb-4 has-[>:is([data-line-rows],[data-diff-code]):first-child]:pt-0", OFFSCREEN_DIFF_BODY)}>{page.body(look)}</div>}
         </section>;
       })}</div>}
   </div>;
@@ -686,12 +669,12 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   if (range?.title) return <div data-viewer-pages="" className="pane-sheet relative flex h-full min-h-0 flex-col">
     <ViewerHead desktop={desktop} takes={takes} named
       title={<DiffTitle title={range.title} className={cn("line-clamp-2", desktop ? "text-lg font-semibold" : "text-base")} />}
-      nav={viewedCount} actions={looks}
+      nav={viewedCount} actions={deskMarks}
       below={<>
         <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted")}>
           {only ? <>{only.name(false)}{only.stats}<PathCopy path={only.path} className={desktop ? undefined : "-me-2"} /></> : doc.counts}
           <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1"} /></span>
-        {desktop && <CommandCopy command={range.command} />}{phoneLooks}</>}
+        {desktop && <CommandCopy command={range.command} />}{phoneMarks}</>}
       under={range.commits && <DisclosureBody open={commitsOpen} release>
         <div className={desktop ? undefined : "pt-1"}><CommitList commits={range.commits} /></div></DisclosureBody>} />
     {list}
@@ -700,8 +683,8 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     <ViewerHead desktop={desktop} takes={takes} title={only ? <>{only.name(false)}{only.stats}</> : doc.counts}
       // A computer: how far the reading has come, on the row of the reader's tabs beside it, as quiet as their words.
       nav={viewedCount}
-      actions={looks}
-      below={<><HeadLine path={only ? only.path : null} copy={copy} range={range} desktop={desktop} />{phoneLooks}</>} />
+      actions={deskMarks}
+      below={<><HeadLine path={only ? only.path : null} copy={copy} range={range} desktop={desktop} />{phoneMarks}</>} />
     {list}
   </div>;
 }

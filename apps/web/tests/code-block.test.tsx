@@ -63,7 +63,7 @@ test("SourceCode paints lines with Shiki, renders line numbers, and toggles line
   expect(calls).toEqual([{ kind: "file", path: "main.ts", text: "const a = 1;\nexport default a;\n" }]);
   const frame = container.querySelector("[data-code-block]")!;
   expect(frame.hasAttribute("data-source-wrap")).toBe(false);
-  const wrapButton = container.querySelector<HTMLButtonElement>("[data-source-head] button[aria-pressed]")!;
+  const wrapButton = container.querySelector<HTMLButtonElement>("[data-source-head] [data-view-mark=wrap]")!;
   fireEvent.click(wrapButton);
   expect(frame.hasAttribute("data-source-wrap")).toBe(true);
 });

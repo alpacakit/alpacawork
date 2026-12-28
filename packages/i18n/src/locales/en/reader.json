@@ -946,14 +946,8 @@
     "missing": "No such file",
     "openInBrowser": "Open in browser",
     "outside": "Outside the project's registered working folder, so it cannot be opened",
-    "rendered": "Rendered",
     "shared": "Shares its contents with another location, so it cannot be opened",
-    "source": "Source",
-    "sourceGroup": "Document diff view",
-    "split": "Split",
-    "splitGroup": "Diff layout",
     "tooLarge": "Too large to open",
-    "unified": "Unified",
     "viewed": "Viewed",
     "viewedCount": "Viewed {{read}}/{{total}}"
   },
@@ -976,7 +970,13 @@
     "start": "Start voice input",
     "stop": "Stop voice input"
   },
-  "wrapToggle": {
+  "viewMarks": {
+    "foldAll": "Collapse all",
+    "rendered": "Show formatted",
+    "source": "Show as written",
+    "split": "Show side by side",
+    "unfoldAll": "Expand all",
+    "unified": "Show in one column",
     "unwrap": "Show lines unwrapped",
     "wrap": "Wrap lines"
   }

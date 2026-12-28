@@ -1,5 +1,6 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { findScrollContainer } from "@/lib/motion";
+import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
 
@@ -67,6 +68,12 @@ export function layOutLines(area: HTMLElement, below: number) {
   if (moved) area.scrollTop += moved;
 }
 
+/** The box a run of lines stands in: kept whole, the lines scroll sideways in it, their numbers and signs with them. */
+export function DiffCode({ wrap, className, children }: { wrap: boolean; className?: string; children: ReactNode }) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  return <div ref={setBox} data-diff-code="" data-more={useScrollMore(wrap ? null : box)} className={cn(!wrap && "overflow-x-auto scroll-more-x", className)}>{children}</div>;
+}
+
 /**
  * Lines fold at the frame's edge by default. Numbers and gutter signs are excluded from selection.
  * Patch signs are selectable ASCII prefixes, in the same grid cell as the text so they copy on the same line.
@@ -104,8 +111,8 @@ export function LineRows({
   const parts = useRef<(HTMLDivElement | null)[]>([]);
   useEffect(() => {
     if (!partCount) return;
-    // A diff's rows stand in a box that scrolls sideways (DiffBlock), which reads as a scroller too: the lines move up
-    // and down in the one around it.
+    // A diff's rows stand in a box of their own (DiffCode), which can read as a scroller too: the lines move up and down
+    // in the one around it.
     const first = parts.current[0]!;
     const area = findScrollContainer(first.closest<HTMLElement>("[data-diff-code]") ?? first)!;
     const unlaid = () => parts.current.slice(0, partCount).find(part => part && !part.style.contentVisibility);
@@ -195,21 +202,36 @@ export type SideLine = { kind: "side"; id: string; left: Half | null; right: Hal
 
 /**
  * A diff's lines side by side (a computer's split view), laid out as LineRows lays out its lines: each side its number,
- * its +/− and its letters folding in its own half, the two halves parted by a rule; a side with no line is filled grey.
+ * its +/− and its letters, the two halves parted by a rule; a side with no line is filled grey. Lines fold in their own
+ * half; kept whole (`wrap` off), each half scrolls sideways by itself, and every row is one line high on both sides, so
+ * the two stay level.
  */
-export function SideRows({ rows, frame, className }: { rows: readonly (SideLine | Band)[]; frame?: Ref<HTMLDivElement>; className?: string }) {
+export function SideRows({ rows, wrap, frame, className }: { rows: readonly (SideLine | Band)[]; wrap: boolean; frame?: Ref<HTMLDivElement>; className?: string }) {
   const widest = rows.reduce((most, row) => row.kind === "side" ? Math.max(most, row.left?.number ?? 0, row.right?.number ?? 0) : most, 0);
   const half = (side: Half | null, at: "left" | "right") => {
     const ground = side?.flag ? FLAG_GROUND[side.flag] : side?.tone ? GROUND[side.tone] : side ? "" : "bg-well";
     const number = side?.flag ? FLAG_GROUND[side.flag] : side?.tone ? EDGE[side.tone] : ground;
-    const edge = at === "right" ? "border-s border-line" : "";
+    const edge = wrap && at === "right" ? "border-s border-line" : "";
     return <>
       <span className={cn(NUMBER, number, edge, at === "left" && "ps-4", side?.flag && FLAG_EDGE[side.flag])}>{side?.number}</span>
       <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? "text-done" : side?.tone === "del" ? "text-error" : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>
-      <span data-diff-flagged={side?.flag} className={cn("min-w-0 pe-3 whitespace-pre-wrap [overflow-wrap:anywhere]", ground)}>{side?.text}</span>
+      <span data-diff-flagged={side?.flag} className={cn("min-w-0 pe-3", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre", ground)}>{side?.text}</span>
     </>;
   };
-  return <div ref={frame} data-line-rows="" data-side-rows="" style={{ "--digits": `${String(widest).length}ch` } as CSSProperties}
+  const digits = { "--digits": `${String(widest).length}ch` } as CSSProperties;
+  if (!wrap) {
+    const side = (at: "left" | "right") => <DiffCode wrap={false} className={at === "right" ? "border-s border-line" : undefined}>
+      <div className={cn("grid w-max min-w-full", at === "left" ? "grid-cols-[calc(var(--digits)+1.5rem)_2ch_1fr]" : "grid-cols-[calc(var(--digits)+1rem)_2ch_1fr]")}>
+        {rows.map(row => row.kind === "band"
+          // A band runs across both: its words at the left, no wider than what is in sight there.
+          ? <div key={row.id} data-line-band="" className={cn(BAND_SIDE, "h-[calc(1lh+--spacing(2)+2px)] w-0 min-w-full")}>{at === "left" && row.content}</div>
+          : <div key={row.id} data-line-id={row.id} className="col-span-full grid h-[1lh] grid-cols-subgrid">{half(row[at], at)}</div>)}
+      </div>
+    </DiffCode>;
+    return <div ref={frame} data-line-rows="" data-side-rows="" style={digits}
+      className={cn("grid grid-cols-[repeat(2,minmax(0,1fr))] font-mono text-sm", className)}>{side("left")}{side("right")}</div>;
+  }
+  return <div ref={frame} data-line-rows="" data-side-rows="" style={digits}
     className={cn("grid grid-cols-[calc(var(--digits)+1.5rem)_2ch_1fr_calc(var(--digits)+1rem)_2ch_1fr] font-mono text-sm", className)}>
     {rows.map(row => row.kind === "band"
       ? <div key={row.id} data-line-band="" className={BAND_SIDE}>{row.content}</div>

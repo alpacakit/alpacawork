@@ -97,7 +97,7 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await expect(firstRows).toBeInViewport();
   await expect(diff.locator(':scope > section')).toHaveCount(60);
 
-  const list = page.locator('[data-diff-header]').getByRole('button');
+  const list = page.locator('[data-diff-header] [aria-expanded]');
   const openFiles = async () => {
     await list.click();
     await expect(list).toHaveAttribute('aria-expanded', 'true');
@@ -154,7 +154,7 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await page.mouse.up();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
 
-  const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
+  const layouts = page.locator('[data-view-mark=layout]');
   const readingWidth = () => diff.locator('xpath=ancestor::*[@data-reading-column][1]').evaluate(column => column.getBoundingClientRect().width);
   await expect.poll(readingWidth).toBeLessThan(640);
   await expect(layouts).toHaveCount(0);
@@ -179,15 +179,15 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
 
   await moveDivider(-260);
   await expect.poll(readingWidth).toBeGreaterThanOrEqual(640);
-  await expect(layouts).toHaveCount(2);
-  const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
-  await layouts.first().click();
+  await expect(layouts).toHaveCount(1);
+  const sourceView = page.locator('[data-view-mark=source]');
+  await layouts.click();
   const notesSection = section(/notes\.md/);
   await expect(notesSection.locator('[data-diff-prose=split]')).toContainText(ADDED);
   await sourceView.click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
 
-  await layouts.last().click();
+  await layouts.click();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await notesSection.scrollIntoViewIfNeeded();
   const changedRows = notesSection.locator('[data-line=del], [data-line=add]');
@@ -208,7 +208,7 @@ test('a large PR diff supports file jumps, browser search and resizing', async (
   await page.keyboard.press('ControlOrMeta+C');
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
 
-  await layouts.first().click();
+  await layouts.click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
   await moveDivider(260);
   await expect.poll(readingWidth).toBeLessThan(640);

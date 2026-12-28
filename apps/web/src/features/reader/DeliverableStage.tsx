@@ -56,7 +56,8 @@ import { TurnTag } from "./turns/TurnTag";
 import { COLUMN, looksWide, useStageHistoryLayout } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
-import { DiffLayoutToggle, HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
+import { ViewMarks } from "./ViewMarks";
+import { HeadTakes, type Takes } from "./viewer/Viewer";
 import { STAGE_HISTORY_SPLIT } from "@/components/ui/reading";
 import { DisclosureBody } from "@/components/ui/disclosure";
 
@@ -322,13 +323,12 @@ export function DeliverableStage(props: DeliverableStageProps) {
     ? stripItems > 1
     : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length));
 
-  const sourceToggle = canToggleSource ? (
-    <SourceViewToggle
-      showSource={showSource}
-      onChange={setShowSource}
-      dataTestAttr="data-deliverable-source-toggle"
+  const viewMarks = (canToggleSplit || canToggleSource) && (
+    <ViewMarks
+      split={canToggleSplit && { value: splitDiff, onChange: setSplitDiff }}
+      source={canToggleSource && { value: showSource, onChange: setShowSource }}
     />
-  ) : null;
+  );
 
   const openHtml = activeFileKind === "html" && activePartVersion && activeFilePart && (
     <Button variant="quiet" size="icon" type="button"
@@ -339,14 +339,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       <Icon name="maximize" className="size-4" />
     </Button>
   );
-
-  const diffLayoutToggle = canToggleSplit ? (
-    <DiffLayoutToggle
-      split={splitDiff}
-      onChange={setSplitDiff}
-      dataTestAttr="data-deliverable-split-toggle"
-    />
-  ) : null;
 
   const fromAnnotationsFor = checkOverlay?.fromAnnotations ?? previous.annotationsForLabel;
   const toAnnotationsFor = checkOverlay?.toAnnotations ?? review.annotationsForLabel;
@@ -425,7 +417,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
       onCompareWholeChange={setCompareWhole}
       compareBaseOptions={compareBaseOptions}
       onCompareBaseChange={against => changeView({ against, mode: "compare" })}
-      showSource={showSource}
+      // Where nothing above offers it (several changes at once), each diff offers its own.
+      showSource={canToggleSource ? showSource : undefined}
       splitDiff={splitDiff && canToggleSplit}
       readingColumn={readingColumn}
       decodedText={activePartText}
@@ -466,8 +459,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
             </span>
           )}
           <div className="ms-auto flex flex-wrap items-center gap-1">
-            {sourceToggle}
-            {diffLayoutToggle}
+            {viewMarks}
             {openHtml}
             <HeadTakes takes={takes} words={false} />
             {checkOverlay?.onOpenDeliverable && (
@@ -540,12 +532,11 @@ export function DeliverableStage(props: DeliverableStageProps) {
   });
 
   const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast || !!current.turn);
-  const hasViewToggles = !!(sourceToggle || diffLayoutToggle || openHtml);
+  const hasViewToggles = !!(viewMarks || openHtml);
   const hasActionTools = !!(takes.text !== null || takes.save || infoButton);
   const toolControls = (
     <>
-      {sourceToggle}
-      {diffLayoutToggle}
+      {viewMarks}
       {openHtml}
       {hasViewToggles && hasActionTools && (
         <span aria-hidden="true" data-tool-divider="" className="mx-1.5 h-4 w-px shrink-0 bg-line" />
@@ -811,7 +802,7 @@ function DeliverableStageContent({
   onCompareWholeChange: (whole: boolean) => void;
   compareBaseOptions: ReturnType<typeof resolveCompareBaseOptions>;
   onCompareBaseChange: (base: number) => void;
-  showSource: boolean;
+  showSource?: boolean;
   splitDiff: boolean;
   readingColumn: Ref<HTMLDivElement>;
   decodedText?: string | null;

@@ -7,7 +7,7 @@ import { DELIMITED_MAX_CELLS, DELIMITED_MAX_ROWS, DELIMITED_PAGE_ROWS, parseDeli
 import { scrollMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { CELL_FLOOR, TableFrame } from "../TableFrame";
-import { WrapToggle } from "../WrapToggle";
+import { ViewMarks } from "../ViewMarks";
 
 /**
  * The table and the reader's choices over it: whether the first record is the header, whether long cells fold, and which
@@ -41,7 +41,7 @@ export function DelimitedTableView({ bytes, name, url }: { bytes: Uint8Array; na
   return <section ref={top} data-delimited={wrapped ? "wrapped" : "whole"}
     className="flex min-w-0 flex-col gap-2 scroll-mt-3 narrow:scroll-mt-[calc(var(--reader-header-h,0px)+0.75rem)]">
     {/* One line over the table: how many records there are, then the block's own marks at its top end, as a diff has
-        them: the header switch, then the fold, the reader head's copy mark in look and size, as close as the
+        them: the header switch, then the fold, a diff's own mark, as close as the
         reader head's marks (HEAD_MARK_GAP). The file itself is saved from the viewer's head. Only over a table: with none,
         there is nothing for them to change, and the notice links the original. */}
     {rows.length > 0 && <div data-delimited-head="" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
@@ -50,7 +50,7 @@ export function DelimitedTableView({ bytes, name, url }: { bytes: Uint8Array; na
         <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-ink">
           {t("delimited.header")}<Switch checked={header} onCheckedChange={setHeader} />
         </label>
-        <WrapToggle wrapped={wrapped} onWrap={setWrapped} />
+        <ViewMarks wrap={{ value: wrapped, onChange: setWrapped }} />
       </span>
     </div>}
     {read.kind === "encoding-error" ? <Notice title={t("delimited.unreadable")} description={<>{t("delimited.openOriginal")} {original}</>} />

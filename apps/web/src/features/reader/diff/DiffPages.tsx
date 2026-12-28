@@ -20,6 +20,8 @@ import { ExternalLinkLine } from "../ExternalLinkLine";
 import { lineMatchesEvidence, useEvidenceNeedles } from "../deliverable-data";
 import { MarkdownFile } from "../files/MarkdownFile";
 import { COLUMN } from "../reading-column";
+import { VIEW_MARK_HEIGHT, ViewMarks } from "../ViewMarks";
+import { chooseLook, useLookChoice } from "../viewer/viewer-look";
 import type { Look, ViewerDocument } from "../viewer/Viewer";
 import { DiffBlock } from "./DiffBlock";
 import { DiffFileHeading, DiffFileName, DiffFileStats, DiffFlagTag, DiffLineCounts, StructuredDiffRows, type DiffTextHighlight } from "./DiffParts";
@@ -96,18 +98,22 @@ export function SummaryCounts({ summary, className, quiet }: { summary: DiffSumm
       <DiffLineCounts added={summary.added} deleted={summary.deleted} /></span></span>;
 }
 
-/** A deliverable or comparison displays its saved file changes in patch order. */
+/**
+ * A diff's file changes in patch order, with how they are read chosen at its top right (ViewMarks), or beside the name of
+ * the one file that has no row above it. `showSource` is given where the place holds that choice itself; else it is
+ * this panel's to offer, kept on the device with the viewer's (viewer-look). Folded lines are this panel's own, while it
+ * is open.
+ */
 export function UnifiedFileDiff({
   diff,
   parsedDiff,
   fileName,
-  split,
+  split = false,
   showSource,
   full = true,
   textHighlight,
   onFollow = openTaskLink,
   collapseLabel,
-  headerActions,
   defaultOpen = true,
   renderFileBody,
   renderFileActions,
@@ -115,13 +121,12 @@ export function UnifiedFileDiff({
   diff: string;
   parsedDiff?: ReadDiff;
   fileName?: string;
-  split: boolean;
-  showSource: boolean;
+  split?: boolean;
+  showSource?: boolean;
   full?: boolean;
   textHighlight?: DiffTextHighlight | null;
   onFollow?: FollowLink;
   collapseLabel?: ReactNode;
-  headerActions?: ReactNode;
   defaultOpen?: boolean;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
   renderFileActions?: (file: DiffEntry) => ReactNode;
@@ -131,7 +136,6 @@ export function UnifiedFileDiff({
     () => (words: string) => <MarkdownFile text={words} task={null} sourceFile={fileName ?? ""} onFollow={onFollow} />,
     [fileName, onFollow],
   );
-  const look = useMemo<Look>(() => ({ split, source: showSource }), [split, showSource]);
 
   if (parsed.kind === "raw") {
     return (
@@ -142,8 +146,8 @@ export function UnifiedFileDiff({
   }
 
   return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} scopeKey={fileName ?? parsed.sourceUrl ?? ""}
-    look={look} full={full} renderProse={renderProse} textHighlight={textHighlight}
-    collapseLabel={collapseLabel} headerActions={headerActions} defaultOpen={defaultOpen}
+    split={split} showSource={showSource} full={full} renderProse={renderProse} textHighlight={textHighlight}
+    collapseLabel={collapseLabel} defaultOpen={defaultOpen}
     renderFileBody={renderFileBody} renderFileActions={renderFileActions} />;
 }
 
@@ -176,19 +180,19 @@ function preserveClosed(previous: { scopeKey: string; files: readonly DiffEntry[
 }
 
 const UnifiedFiles = memo(function UnifiedFiles({
-  files, sourceUrl, scopeKey, look, full, renderProse, textHighlight,
-  collapseLabel, headerActions, defaultOpen,
+  files, sourceUrl, scopeKey, split, showSource, full, renderProse, textHighlight,
+  collapseLabel, defaultOpen,
   renderFileBody, renderFileActions,
 }: {
   files: readonly DiffEntry[];
   sourceUrl?: string;
   scopeKey: string;
-  look: Look;
+  split: boolean;
+  showSource?: boolean;
   full: boolean;
   renderProse: (text: string) => ReactNode;
   textHighlight?: DiffTextHighlight | null;
   collapseLabel?: ReactNode;
-  headerActions?: ReactNode;
   defaultOpen?: boolean;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
   renderFileActions?: (file: DiffEntry) => ReactNode;
@@ -208,6 +212,13 @@ const UnifiedFiles = memo(function UnifiedFiles({
   const collapsible = collapseLabel !== undefined;
   const summary = useMemo(() => summarizeDiffFiles(files), [files]);
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
+  const looks = useMemo(() => diffLooks(files), [files]);
+  const kept = useLookChoice().source;
+  const source = showSource ?? kept;
+  const [wrap, setWrap] = useState(true);
+  const look = useMemo<Look>(() => ({ split, source, wrap }), [split, source, wrap]);
+  const offersSource = showSource === undefined && looks.source;
+  const anyOpen = files.some(file => !closed.has(file.key));
 
   const jump = useCallback((key: string) => {
     pendingJump.current = key;
@@ -252,7 +263,13 @@ const UnifiedFiles = memo(function UnifiedFiles({
   }
 
   const expanded = !collapsible || open;
-  const showHeader = Boolean(sourceUrl) || multiple || collapsible || Boolean(headerActions);
+  const showHeader = Boolean(sourceUrl) || multiple || collapsible || offersSource;
+  const marks = <ViewMarks
+    source={offersSource && { value: source, onChange: next => chooseLook({ source: next }) }}
+    wrap={{ value: wrap, onChange: setWrap, disabled: !looks.lines && !(source && looks.source) }}
+    open={multiple && { value: anyOpen, onChange: next => setNavigation(previous => ({
+      ...previous, closed: new Set(next ? [] : previous.files.map(file => file.key)) })) }}
+    className="ms-auto" />;
   const fileCountsControl = multiple && expanded ? (
     <Button
       variant="quiet"
@@ -261,12 +278,12 @@ const UnifiedFiles = memo(function UnifiedFiles({
       aria-expanded={listed}
       aria-controls={listed ? listId : undefined}
       onClick={() => setNavigation(previous => ({ ...previous, listed: !previous.listed }))}
-      className="touch-target-y shrink-0"
+      className={cn("touch-target-y shrink-0", VIEW_MARK_HEIGHT)}
     >
       {counts}
       <DisclosureChevron open={listed} />
     </Button>
-  ) : (headerActions && !sourceUrl) || collapsible ? (
+  ) : !sourceUrl || collapsible ? (
     <span className="px-2">{counts}</span>
   ) : null;
 
@@ -276,35 +293,32 @@ const UnifiedFiles = memo(function UnifiedFiles({
         <div
           data-diff-header=""
           className={cn(
-            "relative flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 bg-well px-1 py-1 narrow:min-h-11",
+            "relative flex min-w-0 flex-wrap items-center gap-1 bg-well p-1",
             expanded ? "border-b border-line" : "hover:bg-hover active:bg-press",
           )}
         >
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
-            {collapsible && (
-              <Button
-                variant="quiet"
-                size="small"
-                data-diff-collapse=""
-                aria-expanded={open}
-                onClick={() => setOpen(current => !current)}
-                className={cn(
-                  "shrink-0 text-xs text-ink",
-                  expanded
-                    ? "touch-target-y"
-                    : "static before:hidden hover:bg-transparent active:bg-transparent after:absolute after:inset-0 after:content-['']",
-                )}
-              >
-                <DisclosureChevron open={open} />
-                {collapseLabel}
-              </Button>
-            )}
-            {!collapsible && sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
-            {fileCountsControl}
-          </div>
-          {expanded && headerActions && (
-            <div className="ms-auto flex shrink-0 items-center gap-1.5 pe-1">{headerActions}</div>
+          {collapsible && (
+            <Button
+              variant="quiet"
+              size="small"
+              data-diff-collapse=""
+              aria-expanded={open}
+              onClick={() => setOpen(current => !current)}
+              className={cn(
+                "shrink-0 text-xs text-ink",
+                VIEW_MARK_HEIGHT,
+                expanded
+                  ? "touch-target-y"
+                  : "static before:hidden hover:bg-transparent active:bg-transparent after:absolute after:inset-0 after:content-['']",
+              )}
+            >
+              <DisclosureChevron open={open} />
+              {collapseLabel}
+            </Button>
           )}
+          {!collapsible && sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
+          {fileCountsControl}
+          {expanded && marks}
         </div>
       )}
       <DisclosureBody open={expanded && listed} release>
@@ -319,7 +333,7 @@ const UnifiedFiles = memo(function UnifiedFiles({
         )}>
           <DiffFileSections files={files} closed={closed} multiple={multiple} toggle={toggle}
             renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
-            renderFileBody={renderFileBody} renderFileActions={renderFileActions} />
+            marks={showHeader ? undefined : marks} renderFileBody={renderFileBody} renderFileActions={renderFileActions} />
         </div>
       </DisclosureBody>
     </div>
@@ -354,7 +368,7 @@ function DiffFileSections({ files, closed, ...section }: {
   return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} {...section} />);
 }
 
-const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, toggle, renderProse, look, textHighlight, needles, renderFileBody, renderFileActions }: {
+const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, toggle, renderProse, look, textHighlight, needles, marks, renderFileBody, renderFileActions }: {
   file: DiffEntry;
   multiple: boolean;
   expanded: boolean;
@@ -365,12 +379,16 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
   look: Look;
   textHighlight?: DiffTextHighlight | null;
   needles: readonly string[];
+  /** How the one file is read, where no row above it offers that. */
+  marks?: ReactNode;
   renderFileBody?: (file: DiffEntry) => ReactNode | undefined;
   renderFileActions?: (file: DiffEntry) => ReactNode;
 }) {
   const { name, place, stats } = diffFilePage(file);
   const heading = <DiffFileHeading layout="inline" name={name(true)} place={place} stats={stats} />;
-  const headClass = cn(DIFF_FILE_HEAD, "focus-inset flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 px-pane py-1 text-left text-sm text-ink");
+  // The fold's mark stands under the last of the marks above it (ViewMarks): centred 18px in, a phone's or a finger's 22px.
+  const headClass = cn(DIFF_FILE_HEAD, "focus-inset flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 py-1 ps-pane text-left text-sm text-ink",
+    marks ? "pe-1" : "pe-3.5 narrow:pe-4.5 pointer-coarse:pe-4.5");
   const customBody = renderFileBody?.(file);
   const fileActions = renderFileActions?.(file);
   return <section data-diff-section={file.key} className={cn(
@@ -382,9 +400,9 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
         className={cn(headClass, "rounded-none hover:bg-hover", !expanded && "border-b-0")}>
         {heading}
       </DisclosureRow>
-    ) : <div data-diff-file-head="" className={headClass}>{heading}</div>}
+    ) : <div data-diff-file-head="" className={headClass}>{heading}{marks}</div>}
     <DisclosureBody open={expanded} release>{!drawn && file.patch ? <div className={UNDRAWN_DIFF_BODY} /> : <div className={cn(
-      "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
+      "py-3 has-[>:is([data-line-rows],[data-diff-code]):first-child]:pt-0 has-[>:is([data-line-rows],[data-diff-code]):last-child]:pb-0",
       file.patch && OFFSCREEN_DIFF_BODY,
     )}>
       {fileActions && <div className="px-pane pb-2">{fileActions}</div>}
@@ -422,7 +440,7 @@ const FileChanges = memo(function FileChanges({
     : file.oldPath ? note(t("diffCard.renamedOnly", { from: file.oldPath })) : note(t("diffCard.noRows"), "empty");
   // A document read by its lines, as code is (a computer's choice): the rows its patch holds.
   if (look.source && readsAsProse(file.path) && file.patch) {
-    return <FileDiffRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} />;
+    return <FileDiffRows doc={doc} look={look} textHighlight={textHighlight} needles={needles} />;
   }
   // A new or deleted document as it reads, edged in its side's colour; side by side, on its own side, the other empty.
   if (readsAsProse(file.path) && whole) {
@@ -435,7 +453,7 @@ const FileChanges = memo(function FileChanges({
     // do; with less, they stand inside it, its words 1rem in, which a wide table's reach takes back (`--inset`).
     return <ProseColumn>{text("[--inset:1rem] @min-[52rem]:-ms-4 @min-[52rem]:[--inset:0px]")}</ProseColumn>;
   }
-  if (!changes) return file.patch ? <FileDiffRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} /> : note(t("diffCard.noRows"), "empty");
+  if (!changes) return file.patch ? <FileDiffRows doc={doc} look={look} textHighlight={textHighlight} needles={needles} /> : note(t("diffCard.noRows"), "empty");
   if (!changes.length) return note(t("diffCard.blankOnly"));
   const proseFlagged = (pieces: readonly ExcerptPiece[]) => {
     if (!textHighlight || needles.length === 0) return false;
@@ -518,15 +536,15 @@ function Empty() {
 }
 
 /** Begin painting a file's rows when they enter the reading area. */
-function FileDiffRows({ doc, split, textHighlight, needles }: {
+function FileDiffRows({ doc, look, textHighlight, needles }: {
   doc: StructuredDiffDocument;
-  split: boolean;
+  look: Look;
   textHighlight?: DiffTextHighlight | null;
   needles: readonly string[];
 }) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const colours = useDiffColours(doc, frame);
-  return <StructuredDiffRows doc={doc} split={split} textHighlight={textHighlight} needles={needles} colours={colours} frame={setFrame} />;
+  return <StructuredDiffRows doc={doc} split={look.split} wrap={look.wrap} textHighlight={textHighlight} needles={needles} colours={colours} frame={setFrame} />;
 }
 
 /**

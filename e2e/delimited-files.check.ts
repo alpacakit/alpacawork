@@ -180,7 +180,7 @@ test.describe("from a report", () => {
     }
     // A choice changes only the drawing: the original saved after it is the same bytes.
     await tableOf(page).getByRole("switch", { name: "1行目を見出し" }).click();
-    await tableOf(page).locator("[data-delimited-head] button[aria-pressed]").click();
+    await tableOf(page).locator("[data-delimited-head] [data-view-mark=wrap]").click();
     expect(await saved(page, runtime.root, id, download(), "sjis.csv")).toEqual({ name: "sjis.csv", same: true });
     await (await row("添付の表です")).getByRole("button", { name: /sent\.tsv/ }).click();
     await expect(tableOf(page).locator("tbody tr").first().locator("td")).toHaveText(["みかん", "012"]);

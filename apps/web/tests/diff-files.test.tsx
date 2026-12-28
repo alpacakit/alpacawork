@@ -15,6 +15,7 @@ import { surfacesOf } from "../src/state/history-step";
 import { viewerTarget } from "../src/domain/viewer-target";
 import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
+import { chooseLook } from "../src/features/reader/viewer/viewer-look";
 import { TestWorkspace, dto, screenData, tree } from "./fixtures";
 
 
@@ -79,7 +80,7 @@ test.each([
   ["headerless", "-const a = 1;\n+const a = 2;", [["−"], ["+"]]],
 ] as const)("%s diff viewers keep gutter text out of selected code", (_kind, patch, gutter) => {
   const doc = diffDocument(patch, "file.diff", text => text);
-  const body = doc.kind === "pages" ? doc.pages[0]!.body({ split: false, source: true }) : doc.content;
+  const body = doc.kind === "pages" ? doc.pages[0]!.body({ split: false, source: true, wrap: true }) : doc.content;
   const { container } = render(<TestWorkspace data={screenData(tree())}>
     <div>{body}</div>
     <UnifiedFileDiff onFollow={() => {}} diff={patch} fileName="pr.diff" split={false} showSource full />
@@ -341,4 +342,44 @@ test("a long diff opens with the rows of its first files, and the others follow"
   // The markup of the first render alone, before React goes on with the rest.
   expect(drawn(renderToStaticMarkup(diff))).toBe(2);
   expect(drawn(render(diff).container.innerHTML)).toBe(6);
+});
+
+test("a diff's marks fold every file or none, keep lines whole on both sides, and stay in place where only documents are read", () => {
+  const long = "const words = '" + "leaf ".repeat(60) + "';";
+  const code = (name: string) => patchOf(name, ["-const a = 1;", "+" + long]);
+  const show = (diff: string, split = false) => render(<TestWorkspace data={screenData()}><UnifiedFileDiff onFollow={() => {}} diff={diff} split={split} /></TestWorkspace>).container;
+  const mark = (at: HTMLElement, name: string) => at.querySelector<HTMLButtonElement>(`[data-view-mark=${name}]`);
+  const press = (at: HTMLElement, name: string) => fireEvent.click(mark(at, name)!);
+  const heads = (at: HTMLElement) => [...at.querySelectorAll<HTMLElement>("button[data-diff-file-head]")];
+  const opened = (at: HTMLElement) => heads(at).map(head => head.getAttribute("aria-expanded"));
+
+  const several = show(code("a.ts") + code("b.ts"));
+  // One file closed: the mark still closes what is open, and only then opens every file.
+  fireEvent.click(heads(several)[0]!);
+  expect([opened(several), mark(several, "fold")!.title]).toEqual([["false", "true"], "Collapse all"]);
+  press(several, "fold");
+  expect([opened(several), mark(several, "fold")!.title]).toEqual([["false", "false"], "Expand all"]);
+  press(several, "fold");
+  expect(opened(several)).toEqual(["true", "true"]);
+  expect(mark(several, "source")).toBeNull();
+  cleanup();
+
+  // One file: beside its name, with nothing to fold. Each side keeps its lines whole, row by row level with the other.
+  const one = show(code("a.ts"), true);
+  expect([one.querySelector("[data-diff-header]"), mark(one, "fold")]).toEqual([null, null]);
+  expect(one.querySelector("[data-diff-file-head] [data-view-mark=wrap]")).not.toBeNull();
+  press(one, "wrap");
+  const sides = [...one.querySelectorAll("[data-side-rows] > [data-diff-code]")];
+  expect(sides.map(side => [...side.querySelectorAll("[data-line-id]")].map(line => line.getAttribute("data-line-id"))))
+    .toEqual([["s1"], ["s1"]]);
+  expect(sides.map(side => side.textContent)).toEqual([expect.stringContaining("const a = 1;"), expect.stringContaining(long)]);
+  cleanup();
+
+  // A document has lines to fold only as written.
+  const doc = show(patchOf("notes.md", ["-" + BEFORE, "+" + AFTER]));
+  expect(mark(doc, "wrap")!.disabled).toBe(true);
+  try {
+    press(doc, "source");
+    expect(mark(doc, "wrap")!.disabled).toBe(false);
+  } finally { chooseLook({ source: false }); }
 });
