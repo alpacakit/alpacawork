@@ -648,6 +648,7 @@
   },
   "window": {
     "failed": "Could not load {{id}}",
+    "invalidData": "The data format is invalid.",
     "label": "Automation {{id}}",
     "next": "Next automation",
     "previous": "Previous automation"

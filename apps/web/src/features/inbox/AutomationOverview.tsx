@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { AutomationReadFailure } from "@/features/automations/AutomationReadFailure";
 import { automationParts, type AutomationPart } from "@/domain/viewer-target";
 import { useAutomation, useAutomationChangeVersion, useAutomationFiles, useUpcoming } from "@/features/automations/data";
 import type { Automation } from "@/features/automations/shape";
@@ -28,7 +29,6 @@ export const AUTOMATION_PART_ICON = {
 
 /** The Overview of the automation read beside `task`: a card for each part of it, which opens as a tab. */
 export function AutomationOverview({ task, id }: { task: string; id: string }) {
-  const { t } = useTranslation("automations");
   const { data: automation, error, refetch } = useAutomation(id);
   return <div ref={measureScrollGutter} data-widget-right data-automation-overview={id} className="pane-side scroll-gutter-bleed">
     {automation ? <ul data-overview-stack className="m-0 flex list-none flex-col p-0">
@@ -37,7 +37,7 @@ export function AutomationOverview({ task, id }: { task: string; id: string }) {
         return <li key={part} data-overview-card><Part task={task} automation={automation} /></li>;
       })}
     </ul>
-      : error ? <ReadFailure size="pane" className="px-pane" what={t("window.failed", { id })} error={error} retry={() => void refetch()} />
+      : error ? <AutomationReadFailure id={id} className="px-pane" error={error} retry={() => refetch()} />
       : <RegionSkeleton shape="overviewPrimary" />}
   </div>;
 }
