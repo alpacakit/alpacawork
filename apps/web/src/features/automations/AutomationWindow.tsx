@@ -700,7 +700,7 @@ function DirectEffects({ version }: { version: Version }) {
 
 /** What a function does, in its author's words: the first sentence says it, the rest is read under it. */
 function ProgramText({ doc }: { doc: Doc }) {
-  return <div dir="auto" className="flex flex-col gap-y-2.5 text-sm">
+  return <div dir="auto" className="flex flex-col gap-y-2 text-sm">
     <div className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={followTask} /></div>
     {doc.body && <MarkdownBody variant="note" text={doc.body} task={null} onFollow={followTask} />}
   </div>;
