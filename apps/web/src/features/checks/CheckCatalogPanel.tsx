@@ -192,8 +192,7 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
         <span className="flex min-w-0 items-baseline gap-2"><span className={cn("min-w-0 truncate font-semibold text-ink", heading && "text-read")}>{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
-      {/* A heading's chevron stands over its rows' own: in by the frame's line and room (`row-frame`). */}
-      <span className={cn("flex h-lh flex-none items-center", heading && "me-[calc(--spacing(3)+1px)]")}>{line.mark}</span></button>
+      <span className={cn("flex h-lh flex-none items-center", heading && "over-row-frame-end")}>{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
       <div className={heading ? "pt-1 pb-3" : "ms-3 pb-2"}>
         <FolderContents read={read} failure={failure} project={project} scope={scope} state={state}

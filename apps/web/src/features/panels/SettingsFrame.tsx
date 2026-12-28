@@ -180,6 +180,7 @@ function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog |
  * It is the containing block of everything it scrolls (`relative`). Without it an absolute box inside, such as
  * screen-reader-only text far down the page, hangs off the window, and the window itself can then be scrolled, taking
  * its title and tabs out of sight with nothing to bring them back.
+ * Beside a wide bar its sides keep room for a ground that hangs past the words (--scroll-hang; the check catalog's headings).
  */
 export function SettingsBody({ children, heading, description, examples, page, ...props }: ComponentProps<"div"> & {
   heading?: ReactNode; description?: string; examples?: boolean; page?: DraftTab;
