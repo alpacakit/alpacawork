@@ -4,7 +4,7 @@ import { ResizeEdge } from "@/components/ui/resize-edge";
 import { contentWidth, useWidthBucket } from "@/lib/element-width";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { columnMeasures, fitColumns, sameFit, splitsReadably, type ColumnsWanted } from "./column-fit";
+import { columnMeasures, fitColumns, readableRight, sameFit, splitsReadably, type ColumnsWanted } from "./column-fit";
 import { overviewPin, pixels } from "./preferences";
 
 /**
@@ -59,12 +59,24 @@ export function useColumns(main: RefObject<HTMLElement | null>, wanted: Omit<Col
   return { ...fit, style };
 }
 
-/** Whether something opened now, on a desk that stands with an Overview or without, has room for a new column. */
-export function roomForNewColumn(overview: boolean): boolean {
+/** The desk as the window stands now, with an Overview beside it or without. */
+function deskNow(overview: boolean): Parameters<typeof splitsReadably> {
   const main = document.getElementById("main");
   // A page opened at a link places its tab before the columns are drawn.
   const room = (main && contentWidth(main)) || innerWidth;
-  return splitsReadably(room, { overview, pinned: overviewPin.get() }, { view: innerWidth, list: WIDTH.left.get(), overview: WIDTH.overview.get() });
+  return [room, { overview, pinned: overviewPin.get() }, { view: innerWidth, list: WIDTH.left.get(), overview: WIDTH.overview.get() }];
+}
+
+/** Whether something opened now has room for a new column. */
+export const roomForNewColumn = (overview: boolean) => splitsReadably(...deskNow(overview));
+
+/** As a second column appears for something opened, the border the person moved before leaves both columns readable. */
+export function startNewColumn(desk: string, overview: boolean) {
+  const preference = widthFor("right", desk);
+  const width = preference.get();
+  if (width === null) return;
+  const readable = readableRight(width, ...deskNow(overview));
+  if (readable !== width) preference.set(readable);
 }
 
 /** The column a border resizes. */

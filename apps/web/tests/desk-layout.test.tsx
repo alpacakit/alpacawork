@@ -907,3 +907,20 @@ test("without room for a new column a tab opens over what was pressed, and goes 
   const beside = openTab(layout, emptyTabs, deliverable, { from: "center.top", now: 1 }).tabs;
   expect(placeFor(layout, beside, file, room)).toBe("right.top");
 });
+
+test("closing a tab brings back the one it covered, also a History that was never chosen by hand", () => {
+  const layout = defaultLayout();
+  const room = { from: "center.top", newColumn: false } as const;
+  const opened = openTab(layout, emptyTabs, file, { ...room, now: 1 }).tabs;
+  // Coming back from another task shows its History.
+  const back = { ...opened, shown: { "center.top": "history" } };
+  const over = openTab(layout, back, deliverable, { ...room, now: 2 }).tabs;
+  expect(tabsAt(layout, over, "center.top").map(tab => tab.id)).toEqual(["history", "file:notes.md", "deliverable:D1"]);
+  const closed = closeTab(layout, { T1: over }, "T1", "deliverable:D1").tasks.T1!;
+  expect(shownAt(layout, closed, "center.top")?.id).toBe("history");
+  // Drawn as one column, the tab covered can have its place in the other.
+  const beside = openTab(layout, emptyTabs, deliverable, { from: "center.top", now: 1 }).tabs;
+  const folded = openTab(layout, beside, file, { from: "right.top", at: "center.top", oneColumn: true, now: 2 }).tabs;
+  const view = drawnDesk(layout, closeTab(layout, { T1: folded }, "T1", "file:notes.md").tasks.T1!, true);
+  expect(shownAt(view.layout, view.tabs, "center.top")?.id).toBe("deliverable:D1");
+});

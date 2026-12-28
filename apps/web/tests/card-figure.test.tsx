@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { fitColumns, splitsReadably } from "@/features/inbox/column-fit";
+import { fitColumns, readableRight, splitsReadably } from "@/features/inbox/column-fit";
 import { automationFigure, checkFigure, childFigure, shortWorkTime, unreadFigure, waitFigure } from "@/features/inbox/card-figure";
 
 test("the strip says what needs the reader, and only without any how far a card is", () => {
@@ -54,4 +54,13 @@ test("a new column needs room for two of 500 px beside the list and the Overview
   expect(at(1684, true, { list: 296, overview: 280 })).toBe(true);
   // A desk without an Overview.
   expect([1280, 1440].map(view => splitsReadably(view - 24, { overview: false, pinned: true }, { view, list: null, overview: null }))).toEqual([false, true]);
+});
+
+test("a new right column starts at the person's width as far as both columns stay readable", () => {
+  const start = (view: number, width: number) =>
+    readableRight(width, view - 24, { overview: true, pinned: false }, { view, list: null, overview: null });
+  // The desk at 1684 has 1154 px for its two columns.
+  expect([400, 600, 900].map(width => start(1684, width))).toEqual([500, 600, 654]);
+  // Without room for two that read well, a column the person put there keeps their width.
+  expect(start(1440, 420)).toBe(420);
 });

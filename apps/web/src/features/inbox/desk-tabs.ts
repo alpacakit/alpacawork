@@ -8,10 +8,10 @@ import { layerName } from "@/features/analysis/place";
 import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type DrawnDesk, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs } from "./analysis-desk-address";
-import { roomForNewColumn } from "./column-width";
+import { roomForNewColumn, startNewColumn } from "./column-width";
 import { openedFaceTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
 import { isFaceDeskKind, isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
@@ -42,6 +42,12 @@ function deskInView(key: string) {
 /** What the window has room for as something opens on a desk: a task's has the Overview beside it. */
 const deskRoom = (key: string) =>
   ({ oneColumn: deskModel(key).store.getState().oneColumn, newColumn: roomForNewColumn(!isFaceDeskKind(key)) });
+
+/** After an opening on the desk that stood as `before`: a second column it brought starts at a width that reads well. */
+function settleColumns(key: string, before: DrawnDesk, after: DrawnDesk) {
+  const count = ({ layout, tabs }: DrawnDesk) => new Set(visibleSlots(layout, tabs).map(columnOf)).size;
+  if (count(before) < 2 && count(after) === 2) startNewColumn(key, !isFaceDeskKind(key));
+}
 
 /** The place a tab drawn at `at` has: the column a narrow window folded away, or the one it is drawn in. */
 function placeOf(layout: DeskArrangement, tabs: TaskTabs, id: string | undefined, at: Slot): Slot {
@@ -167,6 +173,7 @@ export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boo
     now: ++tick,
     maximize: options.maximize,
   });
+  settleColumns(task, { layout, tabs: current }, opened);
   const nextTasks = state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs };
   applyLayout(task, { layout: trimSplits(opened.layout, nextTasks), tasks: nextTasks });
 }
@@ -462,6 +469,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
     ? [...layers, ...(ref && openedFaceTab(navigation) ? [ref] : [])]
       .reduce((current, layer) => openTab(nextLayout, current, layer, { ...options, now: ++tick }).tabs, restored)
     : restored;
+  if (!hasStep) settleColumns(task, { layout: nextLayout, tabs: emptyTabs }, { layout: nextLayout, tabs });
   const at = !hasStep && ref ? tabs.open.find(tab => tab.id === tabId(ref))?.at : undefined;
   applyLayout(task, { layout: nextLayout, tasks: { ...tasks, [task]: tabs } }, at);
 }
@@ -482,6 +490,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let tabs = tasks[task] ?? emptyTabs;
   if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs, after.project);
   const room = deskRoom(task);
+  const stood = { layout, tabs };
   // What was read where no desk stood comes along as a tab of the face opened from it, which would close it otherwise.
   const read = opening && !previous && isFaceDeskKind(task) ? openedFaceTab(before) : null;
   const readFrom = read ? openTab(layout, tabs, read, { ...room, now: ++tick }) : null;
@@ -509,6 +518,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
       tabs = opened.tabs;
     }
   }
+  settleColumns(task, stood, { layout, tabs });
   if (tabs !== tasks[task] || layout !== preferences.get()) {
     const next = { ...tasks, [task]: tabs };
     applyLayout(task, { layout: trimSplits(layout, next), tasks: next }, at);

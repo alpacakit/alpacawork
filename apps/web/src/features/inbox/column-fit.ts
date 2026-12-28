@@ -48,17 +48,21 @@ export function fitColumns(room: number, { two, overview, pinned }: ColumnsWante
 /** The widths the person gave the side columns (null: the default), in a window `view` wide. */
 export type SideColumns = { view: number; list: number | null; overview: number | null };
 
-/**
- * Whether a desk standing in one column has room for two that read well, the list and the Overview keeping the widths
- * they are drawn at (the tracks of workbench.css). Something opened makes a new column only then.
- */
-export function splitsReadably(room: number, { overview, pinned }: Omit<ColumnsWanted, "two">, sides: SideColumns): boolean {
+/** What a desk's two columns share, the list and the Overview keeping the widths they are drawn at (the tracks of workbench.css). */
+function sharedByTwo(room: number, { overview, pinned }: Omit<ColumnsWanted, "two">, sides: SideColumns): number {
   const beside = overview && fitColumns(room, { two: false, overview, pinned }).placement === "pinned";
   const stage = room - GAP * (overview ? 2 : 1);
   const sideMin = beside ? OVERVIEW_MIN : overview ? STRIP : 0;
   const list = clamp(LIST_MIN, sides.list ?? defaultWidth(LIST_WIDTH, sides.view), stage - sideMin - COLUMN_MIN);
   const side = beside ? clamp(OVERVIEW_MIN, sides.overview ?? defaultWidth(OVERVIEW_WIDTH, sides.view), stage - list - COLUMN_MIN) : sideMin;
-  return stage - list - side >= 2 * READABLE_COLUMN + GAP;
+  return stage - list - side - GAP;
 }
+
+/** Whether a desk standing in one column has room for two that read well. Something opened makes a new column only then. */
+export const splitsReadably = (...desk: Parameters<typeof sharedByTwo>) => sharedByTwo(...desk) >= 2 * READABLE_COLUMN;
+
+/** The width a new right column starts at, as near the person's own as leaves both columns readable. */
+export const readableRight = (width: number, ...desk: Parameters<typeof sharedByTwo>) =>
+  splitsReadably(...desk) ? Math.round(clamp(READABLE_COLUMN, width, sharedByTwo(...desk) - READABLE_COLUMN)) : width;
 
 export const sameFit = (a: ColumnsFit, b: ColumnsFit) => a.oneColumn === b.oneColumn && a.placement === b.placement;

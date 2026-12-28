@@ -175,7 +175,7 @@ const frontOf = (layout: DeskLayout, task: TaskTabs) => latest(shownIn(layout, t
 /** Where a slot is drawn: one column takes the right column's tabs into its first row. */
 export const drawnAt = (at: Slot, oneColumn: boolean): Slot => oneColumn && columnOf(at) === "right" ? "center.top" : at;
 
-type DrawnDesk = { layout: DeskArrangement; tabs: TaskTabs };
+export type DrawnDesk = { layout: DeskArrangement; tabs: TaskTabs };
 
 /**
  * The desk as a room for one column draws it: the right column's tabs stand among the first row's in the order of
@@ -277,9 +277,13 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
   const from = openedMaximized ? opener.id : existing?.from ?? (opener?.id !== id ? opener?.id : undefined);
   const maximizedFrom = openedMaximized ? layout.maximized : existing?.maximizedFrom;
   const entry: Entry = { ...existing, ref, id, at, from, lastUsed: options.now, maximizedFrom };
-  const ordered = kinds[ref.kind].fixed && !existing
-    ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
-    : task.open;
+  // The tab this one covers was in view until now, so it is the one that comes back when this one closes.
+  const drawn = drawnDesk(layout, task, options.oneColumn ?? false);
+  const covered = shownAt(drawn.layout, drawn.tabs, drawnAt(at, options.oneColumn ?? false))?.id;
+  // A fixed tab joins the open ones with its first use, ahead of them: that is where it stands in the row.
+  const unused = tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id));
+  const ordered = [...(unused.some((tab) => tab.id === covered || tab.id === id) ? unused : []), ...task.open]
+    .map((tab) => tab.id === covered ? { ...tab, lastUsed: options.now - 0.5 } : tab);
   const tabs: TaskTabs = {
     open: capItems(layout, upsert(ordered, entry), at, id),
     shown: { ...task.shown, [at]: id },
