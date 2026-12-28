@@ -743,7 +743,7 @@ const definitions = {
   'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
     [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest'), automationReason], { output: automationProgramViewResultSchema }),
   'automation/delete': command('write', 'Delete an automation', automationProgramInputs.delete,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason], { output: automationDeleteResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation list or automation get'), automationReason], { output: automationDeleteResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
     [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),
