@@ -130,6 +130,9 @@ type Grouped = Pick<Automation, "enabled" | "attention">;
 export const groupOf = (automation: Grouped): AutomationGroup =>
   automation.attention.length ? "attention" : automation.enabled ? "on" : "rest";
 
+/** What a list's row that is off, and asks for nothing, is written with (`[data-off]`, tokens.css); the row that is open keeps its ink. */
+export const offRow = (automation: Grouped, open: boolean) => ({ "data-off": !open && groupOf(automation) === "rest" || undefined });
+
 /** Whether what happens on tasks starts it, not a schedule or a signal. */
 export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event }) => event !== "schedule" && event !== "signal");
 

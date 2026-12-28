@@ -93,12 +93,14 @@
   --bg: #ebeff7;
   --sheet: oklch(99.6% 0.002 262);
   --raised: oklch(99.8% 0.001 262);
-  /* Text in three steps; soft is the lightest words take (4.5:1 on every ground and on hover). */
+  /* Text in three steps; soft is the lightest words take (4.5:1 on every ground and on hover). Off is a step lighter
+     still, at the same 4.5:1, only for a row that is turned off (`[data-off]` below). */
   --ink: oklch(21% 0.012 262);
   /* A select's arrow (parts.css): the `down` icon in --ink, written out, as an image cannot read a token. */
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(21%25 0.012 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(39% 0.012 262);
   --soft: oklch(47% 0.012 262);
+  --off: oklch(53% 0.010 262);
   /* What a line says under its title (a list row's id, words and time). */
   --aside: var(--muted);
   /* Lines and washes are see-through, so they sit on whatever surface they cross: hairlines, the edge of a field or a
@@ -258,6 +260,7 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(94%25 0.006 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(78% 0.010 262);
   --soft: oklch(70% 0.010 262);
+  --off: oklch(65.5% 0.008 262);
   --verdict-wash-strength: 14%;
   --verdict-wash-hover-strength: 20%;
   --verdict-tag-strength: 18%;
@@ -359,6 +362,15 @@
 
 @media (pointer: coarse) {
   :root { --touch-size: 2.75rem; }
+}
+
+/* Off: a row of something turned off, among rows that are on. Its words and its marks of what went well share one pale
+   grey; a failure keeps its red. */
+[data-off] {
+  --ink: var(--off);
+  --muted: var(--off);
+  --soft: var(--off);
+  --done: var(--off);
 }
 
 /* Hold: a held task is still the reader's turn, set aside. Inside it, all that says "your turn" says it in grey;

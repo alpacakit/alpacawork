@@ -48,6 +48,8 @@ test("the card has one row an automation: what failed, what is at work, then wha
   fireEvent.click(screen.getByRole("button", { name: "5 more" }));
   expect(names()).toEqual(["again", "failed", "working", "found", "waiting", "off", "quiet", "never"]);
   expect([...row("off").querySelectorAll("[data-automation-mark]")].map(mark => mark.getAttribute("data-automation-mark"))).toEqual(["off"]);
+  // Off is written pale; off after failures still asks for a look, so it is not.
+  expect([...document.querySelectorAll("[data-off]")]).toEqual([row("off")]);
   expect(row("failed").textContent).toContain("Off after failures");
   expect(row("failed").querySelector("[data-automation-mark]")).toBeNull();
   // One at work again after a failure says both, and why it failed.
