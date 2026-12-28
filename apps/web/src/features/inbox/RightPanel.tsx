@@ -820,7 +820,7 @@ const ContextWidgetCard = memo(function ContextWidgetCard({ task, detail, card, 
         data-inbox-widget={card.key}
         data-widget-open={card.key}
         onClick={() => openInboxPage(task.id, "context")}
-        className="flex w-full cursor-pointer items-center text-left"
+        className="flex cursor-pointer items-center text-left"
       >
         <LinkLine icon={card.icon} label={label} note={t("inbox.widgets.contextOf")} />
       </button>
@@ -887,7 +887,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
         ? { "data-phone-link": true }
         : { "data-inbox-widget": "files", "data-active": active || undefined })}
       onClick={() => openInboxFiles(taskId)}
-      className={cn("flex cursor-pointer items-center text-left", phone && "w-full")}
+      className="flex cursor-pointer items-center text-left"
     >
       <LinkLine icon="folder" label={t("files.otherFiles")} />
     </button>
@@ -1466,7 +1466,7 @@ function PressedBody({ label, onPress, opensTab, children }: { label: string; on
     <div data-widget-body className={cn("flex flex-col", onPress && "relative isolate")}>
       {/* The guide of an empty card is a press of its own. */}
       {onPress && <button type="button" {...(opensTab && { "data-widget-body-open": true })} aria-label={t("inbox.widgets.open", { name: label })} onClick={onPress}
-        className="focus-inset absolute -inset-x-2 inset-y-0 -z-1 cursor-pointer rounded-control hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
+        className="focus-inset absolute -z-1 cursor-pointer hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
       {onPress ? <div className="pointer-events-none [&_:is(a,button)]:pointer-events-auto">{children}</div> : children}
     </div>
   );
@@ -1484,14 +1484,14 @@ function PhoneSection({ card, label, count, unread, action, onPress, children }:
   const { gist } = card;
   if (!gist) {
     return (
-      <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
+      <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
         <Caption icon={card.icon} label={label} count={count} action={action} />
-        {onPress ? <PressedBody label={label} onPress={onPress}>{children}</PressedBody> : children}
+        <PressedBody label={label} onPress={onPress}>{children}</PressedBody>
       </section>
     );
   }
   return (
-    <section data-inbox-widget={card.key} data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className="flex flex-col">
+    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className="flex flex-col">
       <Caption
         icon={card.icon}
         label={label}
@@ -1897,7 +1897,7 @@ export const StatsCard = memo(function StatsCard({
         data-inbox-widget="stats"
         data-widget-open="stats"
         onClick={() => openInboxPage(taskId, "stats")}
-        className="flex w-full flex-none cursor-pointer flex-col text-left"
+        className="flex flex-none cursor-pointer flex-col text-left"
       >
         <Caption icon="activity" label={label} count={inLine} end={<Icon name="right" className="-me-0.5 size-3 flex-none text-soft" />} />
         {runs && (
