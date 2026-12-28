@@ -142,7 +142,7 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
       {look.waiting && <span data-video-waiting aria-hidden="true" className="absolute inset-0 grid animate-fade place-items-center [animation-delay:var(--motion-slow)]">
         <Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span>}</Button>
     {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). */}
-    <span data-video-time className="flex-none px-1 font-medium tabular-nums tightrow:flex-1 tightrow:leading-4">
+    <span data-video-time className="flex-none px-1 font-medium tabular-nums tightrow:flex-1 @max-[18rem]/media-row:text-xs">
       {timeWords}{known && <> <span className="inline-block whitespace-nowrap font-normal opacity-70">/ {durationWords}</span></>}
     </span>
     <input type="range" name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
