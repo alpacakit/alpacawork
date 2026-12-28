@@ -364,8 +364,8 @@
   }
 }
 
-/* A Task video's seek and volume, in the colour of the words beside them (white in the viewer). A 44px row to press,
-   a 4px line whose played part is that colour and the rest the same at 40%, and a 16px knob, the size of a Switch's.
+/* A Task video's seek and volume, in the colour of the words beside them (white in the viewer).
+   Keep the hit area independent of the visible track and thumb.
    The keyboard's ring goes round the knob.
    The element writes --played (0%–100%) from the value it shows; Firefox draws the played part itself. */
 @utility media-range {
@@ -377,23 +377,23 @@
   &:disabled { cursor: default; opacity: 0.4; }
   &:focus-visible { outline: none; }
   &::-webkit-slider-runnable-track {
-    height: 4px;
+    height: 3px;
     border-radius: 9999px;
-    background: linear-gradient(to right, currentColor var(--played, 0%), color-mix(in srgb, currentColor 40%, transparent) var(--played, 0%));
+    background: linear-gradient(to right, currentColor var(--played, 0%), color-mix(in srgb, currentColor 25%, transparent) var(--played, 0%));
   }
   &::-webkit-slider-thumb {
     appearance: none;
-    width: 16px;
-    height: 16px;
-    margin-top: -6px;
+    width: 11px;
+    height: 11px;
+    margin-top: -4px;
     border: 0;
     border-radius: 9999px;
     background: currentColor;
   }
   &:focus-visible::-webkit-slider-thumb { outline: 2px solid currentColor; outline-offset: 2px; }
-  &::-moz-range-track { height: 4px; border-radius: 9999px; background: color-mix(in srgb, currentColor 40%, transparent); }
-  &::-moz-range-progress { height: 4px; border-radius: 9999px; background: currentColor; }
-  &::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 9999px; background: currentColor; }
+  &::-moz-range-track { height: 3px; border-radius: 9999px; background: color-mix(in srgb, currentColor 25%, transparent); }
+  &::-moz-range-progress { height: 3px; border-radius: 9999px; background: currentColor; }
+  &::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 9999px; background: currentColor; }
   &:focus-visible::-moz-range-thumb { outline: 2px solid currentColor; outline-offset: 2px; }
 }
 
