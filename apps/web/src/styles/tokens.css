@@ -100,7 +100,7 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='oklch(21%25 0.012 262)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
   --muted: oklch(39% 0.012 262);
   --soft: oklch(47% 0.012 262);
-  --off: oklch(53% 0.010 262);
+  --off: oklch(51% 0.010 262);
   /* What a line says under its title (a list row's id, words and time). */
   --aside: var(--muted);
   /* Lines and washes are see-through, so they sit on whatever surface they cross: hairlines, the edge of a field or a
