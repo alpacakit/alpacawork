@@ -22,9 +22,9 @@ export type HandOver = {
 };
 
 /**
- * A line a row hands over as it opens, to its body or to a heading over it (a History row's words, the first line a done
+ * A line a row hands over as it opens, to its body (an instruction in History, the first line a done
  * person's report opens onto). What takes it over (`DisclosureBody`'s `takes`) unfolds from the line's own room and folds
- * back into it. Words drawn alike in both dissolve on one place; words that differ (a bolder heading, another line first,
+ * back into it. Words drawn alike in both dissolve on one place; words that differ (another line first,
  * a narrower wrap beside a picture) take turns, one gone before the other shows, so two sets are never read through each
  * other. The line stands in a HandedLine.
  * `still`: the change is no move of the row (its first measure came), and is taken at once.
