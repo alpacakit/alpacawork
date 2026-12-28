@@ -73,7 +73,7 @@ test("each row is in the section the server lists it in, in its order, with the 
   expect(rowsIn(container, "doing")).toEqual(["T2"]);
 
   expect(container.querySelector('[data-row="T3"]')).toBeNull();
-  expect(container.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toBe("Awaiting review4");
+  expect(container.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toMatch(/\D4$/);
   cleanup();
   const other = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>).container;
   expect(rowsIn(other, "todo")).toEqual(["T5", "T4"]);

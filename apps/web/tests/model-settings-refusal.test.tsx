@@ -5,11 +5,12 @@ import { defaultUiLocale } from "@alpacawork/core/ui-language";
 import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
+import { useDirectWriteRecovery } from "../src/features/reader/recovery";
 import { Toaster } from "../src/components/ui/toaster";
 import { scopedAnswer } from "./scoped-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, PROJECT_TASK } from "./fixtures";
-import { answer, setupForms } from "./forms-fixture";
+import { answer, setupForms, successToasts } from "./forms-fixture";
 import { problemResponse } from "./problem";
 import { modelOrderKey } from "@alpacawork/contract";
 const buildRow = { kind: "row", project: null, work: "W1" } as const;
@@ -217,10 +218,60 @@ test('a restoration conflict directs the user to the editable row with the same 
   expect(onSet).not.toHaveBeenCalled();
 });
 
+test("saving or discarding an edit leaves the AI's row on screen instead of bringing in a new one", async () => {
+  let saved = false;
+  mockModelsApi({
+    addedOrders: async () => saved ? [rowView(modelOrderKey(null), 9, {
+      prefix: [{ agent: "claude", values: { model: "sonnet", effort: "high" } }], exclude: [], preferTo: [],
+    })] : [],
+    onSet: () => { saved = true; return answer({ rows: [], hidden: [], changeId: "saved" }); },
+  });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole("button", { name: "Edit \"Default\"" }));
+  const row = () => document.querySelector<HTMLElement>("[data-ai-stack-row]")!;
+  const model = () => within(row()).getByRole<HTMLSelectElement>("combobox", { name: /model/i });
+  const shown = row();
+
+  fireEvent.change(model(), { target: { value: "sonnet" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  const discard = screen.getByRole<HTMLButtonElement>("button", { name: "Discard changes" });
+  await waitFor(() => expect(discard.disabled).toBe(true));
+  expect(model().value).toBe("sonnet");
+  expect(row()).toBe(shown);
+
+  fireEvent.change(model(), { target: { value: "opus" } });
+  fireEvent.click(discard);
+  expect(model().value).toBe("sonnet");
+  expect(row()).toBe(shown);
+});
+
+function Recovery() { useDirectWriteRecovery(); return null; }
+
+test("a lost model save has one check that settles the draft", async () => {
+  let lost = true;
+  mockModelsApi({ onSet: () => {
+    if (lost) { lost = false; throw new TypeError("No answer"); }
+    return answer({ rows: [], hidden: [], changeId: "saved" });
+  } });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole("button", { name: 'Edit "Default"' }));
+  const row = document.querySelector<HTMLElement>("[data-ai-stack-row]")!;
+  fireEvent.change(within(row).getByRole("combobox", { name: /model/i }), { target: { value: "sonnet" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  const check = await screen.findByRole("button", { name: "Check save result" });
+  expect(document.querySelector("[data-toast-action]")).toBeNull();
+  expect(successToasts()).toHaveLength(0);
+  fireEvent.click(check);
+  await waitFor(() => expect(successToasts()).toHaveLength(1));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Save$/ }).disabled).toBe(true);
+});
+
 async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
-  render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Recovery /><SettingsDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit \"Default\"" })).toBeTruthy());
 }
 
@@ -329,12 +380,15 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   });
   expect(screen.getByRole("button", { name: "Go to the row" })).toBeTruthy();
 
+  expect(successToasts()).toEqual([]);
+
   // Let other AIs take over again and re-save with the kept reason.
   fireEvent.change(after, { target: { value: "continue" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
-  await waitFor(() => expect(bodies).toHaveLength(2));
-  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(successToasts()).toEqual(["Models saved"]));
+  expect(bodies).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("the model order controls show availability and mark only the order being edited as unsaved", async () => {

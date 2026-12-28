@@ -16,6 +16,7 @@
     "hookDetails": "URL de recepción e instrucciones",
     "ai": "IA",
     "readOn": "Leer más",
+    "seeCalendar": "Ver en el calendario",
     "specsNote": "Los valores que el programa recibe y devuelve."
   },
   "actions": {
@@ -121,7 +122,7 @@
     "versionNumber": "Versión {{number}}",
     "versions": "Cambiar versión",
     "versionsFailed": "No se pudieron cargar las versiones",
-    "lead": "Esto es la automatización en sí, para quien quiera verla por dentro. Para cambiarla, pídelo en el cuadro de texto.",
+    "lead": "Para cambiarla, pídelo en el cuadro de texto.",
     "change": "Qué cambió: {{text}}",
     "switch": "Cambiar",
     "switchTitle": "¿Cambiar a la versión {{number}}?",
@@ -833,11 +834,7 @@
     "body": "Las automatizaciones no pueden llamar a la IA hasta {{time}}. Las automatizaciones que no usan IA y la IA que trabaja en las tareas siguen funcionando."
   },
   "changes": {
-    "made": "De las tareas creadas",
-    "settings": "De su configuración",
     "run": "Cambios de la ejecución n.º {{number}}",
-    "allRuns": "Ver todas las ejecuciones",
-    "emptyMade": "No hay cambios de las tareas que creó esta automatización",
     "emptyRun": "No hay cambios de las tareas que creó esta ejecución",
     "emptySettings": "No hay cambios de configuración",
     "ofRun_one": "{{count}} cambio de esta ejecución",

@@ -19,10 +19,6 @@
   },
   "face": {
     "analysis": "Análise",
-    "automations": "Automações",
-    "automationsAttention_one": "{{count}} automação requer atenção",
-    "automationsAttention_many": "{{count}} automações requerem atenção",
-    "automationsAttention_other": "{{count}} automações requerem atenção",
     "label": "Tela",
     "use": "Tarefas",
     "changes": "Histórico de alterações"

@@ -53,7 +53,7 @@ test("wide and medium desktop columns keep primary views inline without a search
   expect(wide.projectStage).toBe(1);
   expect(wide.projectLabel).toBe("Accounting Operations");
 
-  // 360px column (content 344px) with 2 rings and alias: without a low-priority search button taking 36px, all 3 primary views stay inline
+  // 360px column (content 344px) with 2 rings and alias: without a low-priority search button taking 36px, both primary views stay inline
   const col360 = desktop(344);
   expect(col360.mode).toBe("full");
   expect(col360.showSecondaryViewsInline).toBe(true);
@@ -63,10 +63,10 @@ test("wide and medium desktop columns keep primary views inline without a search
   expect(col360.projectLabel).toBe("AC");
 
   // Without an alias, never drop the project name to mark-only while secondary views remain inline: fold views first
-  const col360NoAlias = desktop(344, { project: NO_ALIAS_PROJECT });
-  expect(col360NoAlias.mode).toBe("fold-views");
-  expect(col360NoAlias.projectStage).toBe(2);
-  expect(col360NoAlias.projectLabel).toBe("Accounting Operations");
+  const col324NoAlias = desktop(308, { project: NO_ALIAS_PROJECT });
+  expect(col324NoAlias.mode).toBe("fold-views");
+  expect(col324NoAlias.projectStage).toBe(2);
+  expect(col324NoAlias.projectLabel).toBe("Accounting Operations");
   // At 1280px default (380px column, content 364px) even a long unaliased project keeps views inline with readable text
   const col380NoAlias = desktop(364, { project: NO_ALIAS_PROJECT });
   expect(col380NoAlias.mode).toBe("full");
@@ -75,21 +75,21 @@ test("wide and medium desktop columns keep primary views inline without a search
 });
 
 test("narrower desktop columns fold primary views first, then history, to preserve comfortable spacing", () => {
-  // 360px column with history + 2 rings: folds primary views so history and heading stay comfortably spaced
-  const col360Hist = desktop(344, { hasHistory: true });
-  expect(col360Hist.mode).toBe("fold-views");
-  expect(col360Hist.showHistoryInline).toBe(true);
-  expect(col360Hist.showSecondaryViewsInline).toBe(false);
-  expect(col360Hist.showOverflowMenu).toBe(true);
-  expect(col360Hist.projectStage).toBe(2);
-  expect(col360Hist.projectLabel).toBe("AC");
+  // 324px column with history + 2 rings: folds primary views so history and heading stay comfortably spaced
+  const col324Hist = desktop(308, { hasHistory: true });
+  expect(col324Hist.mode).toBe("fold-views");
+  expect(col324Hist.showHistoryInline).toBe(true);
+  expect(col324Hist.showSecondaryViewsInline).toBe(false);
+  expect(col324Hist.showOverflowMenu).toBe(true);
+  expect(col324Hist.projectStage).toBe(2);
+  expect(col324Hist.projectLabel).toBe("AC");
 
-  // 300px column (content 284px) without history + 2 rings: folds views, leaving generous room for the heading
-  const col300 = desktop(284);
-  expect(col300.mode).toBe("fold-views");
-  expect(col300.showSecondaryViewsInline).toBe(false);
-  expect(col300.showInboxInline).toBe(true);
-  expect(col300.showOverflowMenu).toBe(true);
+  // 296px column (content 280px) without history + 2 rings: folds views, leaving generous room for the heading
+  const col296 = desktop(280);
+  expect(col296.mode).toBe("fold-views");
+  expect(col296.showSecondaryViewsInline).toBe(false);
+  expect(col296.showInboxInline).toBe(true);
+  expect(col296.showOverflowMenu).toBe(true);
 
   // 300px column (content 284px) with history + 2 rings: keeps history & alias inline
   const col300Hist = desktop(284, { hasHistory: true });

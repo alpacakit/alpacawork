@@ -265,7 +265,7 @@ export function conflictWriteIntent(key: string): boolean {
   const held = useWriteIntentStore.getState().entries[key];
   return !!held && held.status === "unconfirmed" && replace(key, { ...held, status: "conflict" });
 }
-function resetWriteIntent(key: string): boolean {
+export function resetWriteIntent(key: string): boolean {
   const held = useWriteIntentStore.getState().entries[key];
   return !!held && !isLiveWrite(held.status) && replace(key, undefined);
 }
@@ -310,7 +310,7 @@ export function useWriteIntent<Payload, Result>(key: string, request?: (input: P
   const conflict = () => conflictWriteIntent(key);
   const currentAttempt = () => useWriteIntentStore.getState().entries[key]?.attempt;
   const unproven = status === 'unconfirmed' && !!entry && !!writeCheckFailure(intentKeyParts(key).root, entry.operationId);
-  return { status, unproven, retainedInput: retainedInput<Payload>(entry), payload: entry?.payload as Payload | undefined, draft: entry?.draft, operationId: entry?.operationId,
+  return { key, status, unproven, retainedInput: retainedInput<Payload>(entry), payload: entry?.payload as Payload | undefined, draft: entry?.draft, operationId: entry?.operationId,
     at: entry?.at, failure: writeIntentFailure(entry), unavailable, blocked, submit, retrySame, reset, confirm, conflict, currentAttempt };
 }
 

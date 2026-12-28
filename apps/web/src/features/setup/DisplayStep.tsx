@@ -5,13 +5,14 @@ import { isUiLocale, uiLocaleOrDefault } from "@alpacawork/core/ui-language";
 import { uiLanguageOptions } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { NativeSelect } from "@/components/ui/native-select";
+import { FieldError } from "@/components/ui/field";
+import { usePersonalSaveCheck } from "@/features/panels/PersonalSaveCheck";
 import { ThemeOptions } from "@/components/settings/ThemeOptions";
 import { cn } from "@/lib/utils";
-import { notify } from "@/lib/notify";
 import { useWriteDisabled } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePersonalSettings, visibleSettingValue } from "@/data/personal-settings";
-import { intentKey, useWriteIntent, useWriteIntentStore } from "@/data/write-intent";
+import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { StepAction, StepButtons } from "./parts";
 
 /**
@@ -32,25 +33,21 @@ export function DisplayStep({ onNext }: { onNext: () => void }) {
 
 /**
  * A personal setting chosen here: usable once a write can be sent (on a slow first connection it waits greyed rather
- * than drop the choice), shown as chosen while it saves, and put back when the save is refused (which the save itself
- * says, except that another screen saved it first, said here).
+ * than drop the choice), shown as chosen while it saves, and put back to the saved value when it is not saved (which
+ * the save itself says).
  */
 function usePersonalChoice(key: string) {
-  const { t } = useTranslation("setup");
   const settings = usePersonalSettings();
   const denied = useWriteDisabled(resources.personalSettings(settings.root ?? "").queryKey);
-  const writeKey = intentKey(settings.root ?? "", `personal-setting:${key}`, null);
-  useWriteIntent(writeKey);
+  const intent = useWriteIntent(intentKey(settings.root ?? "", `personal-setting:${key}`, null));
   const value = visibleSettingValue(key, settings);
   /** `show` puts what is shown in step with the setting when the choice did not stay (the language, applied before it saves). */
   const choose = async (next: string, show?: (value: unknown) => void) => {
-    const before = usePersonalSettings.getState().values[key];
-    if (await settings.save(key, next)) return;
-    const conflict = useWriteIntentStore.getState().entries[writeKey]?.status === "conflict";
-    show?.(conflict ? usePersonalSettings.getState().values[key] : before);
-    if (conflict) notify.error(t("changedElsewhere"));
+    if (!await settings.save(key, next)) show?.(usePersonalSettings.getState().values[key]);
   };
-  return { value, locked: denied || settings.status !== "ready", choose };
+  const check = usePersonalSaveCheck([key]);
+  return { value, locked: denied || settings.status !== "ready" || intent.status === "unconfirmed", choose,
+    check: check && <FieldError className="mt-3">{check}</FieldError> };
 }
 
 /**
@@ -60,19 +57,20 @@ function usePersonalChoice(key: string) {
 function LanguageChoice() {
   const { t, i18n } = useTranslation("setup");
   const id = useId();
-  const { locked, choose } = usePersonalChoice("language");
+  const { locked, choose, check } = usePersonalChoice("language");
   const current = uiLocaleOrDefault(i18n.language);
   const pick = (next: string) => {
     if (!isUiLocale(next) || next === current) return;
     activateLocale(next);
     void choose(next, value => activateLocale(isUiLocale(value) ? value : current));
   };
-  return <div data-setup-choices="setup-language" className={cn("min-w-0", locked && "opacity-60")}>
+  return <div data-setup-choices="setup-language" className="min-w-0"><div className={cn(locked && "opacity-60")}>
     <label htmlFor={id} className="flex items-center gap-1.5 font-semibold"><Icon name="globe" className="size-4 text-muted" />{t("language")}</label>
     <NativeSelect id={id} variant="field" data-setup-language value={current} disabled={locked} onChange={event => pick(event.target.value)}
       className="mt-3 w-full max-w-80 narrow:max-w-none">
       {uiLanguageOptions.map(({ value, labelKey }) => <option key={value} value={value} lang={value}>{t(labelKey, { ns: "panels" })}</option>)}
     </NativeSelect>
+    </div>{check}
   </div>;
 }
 
@@ -80,9 +78,10 @@ function LanguageChoice() {
 function ThemeChoice() {
   const { t } = useTranslation("setup");
   const id = useId();
-  const { value, locked, choose } = usePersonalChoice("theme");
+  const { value, locked, choose, check } = usePersonalChoice("theme");
   return <div data-setup-choices="setup-theme" className="mt-6 min-w-0">
     <p id={id} className="m-0 font-semibold">{t("theme")}</p>
     <ThemeOptions labelledBy={id} value={value} disabled={locked} onPick={next => void choose(next)} className="mt-3" />
+    {check}
   </div>;
 }

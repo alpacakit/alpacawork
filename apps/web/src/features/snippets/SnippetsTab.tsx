@@ -150,6 +150,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       // Back at the list, at what was saved; a search that would hide it is over.
       const saved = snippets.find(each => each.id === before?.id) ?? snippets.at(-1)!;
       useDraft.setState(({ query }) => ({ draft: null, left: saved.id, query: searchSnippets([saved], query).length ? query : '' }));
+      notify.success(t('settings.snippets.saved'));
     }, error => fail(error));
   };
   const erase = (held: Snippet) => remove.mutateAsync(held).then(() => {

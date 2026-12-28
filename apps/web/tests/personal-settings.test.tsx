@@ -1,7 +1,9 @@
-import { rememberWriteIdentity } from "../src/data/write-identity";
+import { notify } from '../src/lib/notify';
+import { useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { Toaster } from '../src/components/ui/toaster';
 import { seedPersonal } from './read-fixtures';
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { defaultSettings, personalSettings } from '@alpacawork/contract';
 import { GeneralSettingsTab, NotificationSettingsTab } from '../src/features/panels/PersonalSettingsTab';
@@ -90,26 +92,18 @@ test('a different setting changed elsewhere is rebased once; the same setting is
   expect(usePersonalSettings.getState().values.theme).toBe('light');
 });
 
-test('a late response from one setting cannot roll back a newer confirmed setting', async () => {
+test('a late response cannot roll back a newer read of another setting', async () => {
   const values = defaultSettings();
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
-  let releaseFirst!: (response: Response) => void;
-  const firstResponse = new Promise<Response>((resolve) => { releaseFirst = resolve; });
-  let posts = 0;
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-    if (String(url).endsWith('/settings/set')) {
-      posts++;
-      if (posts === 1) return firstResponse;
-      if (posts === 2) return problemResponse('conflict');
-      return new Response(JSON.stringify({ values: { ...values, theme: 'dark', 'push.quiet': true }, revision: 'r3' }));
-    }
-    return new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' }));
-  });
-  const first = usePersonalSettings.getState().save('theme', 'dark');
-  const second = usePersonalSettings.getState().save('push.quiet', true);
-  expect(await second).toBe(true);
-  releaseFirst(new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' })));
-  expect(await first).toBe(true);
+  let release!: (response: Response) => void;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => String(url).endsWith('/settings/set')
+    ? new Promise<Response>((resolve) => { release = resolve; })
+    : new Response(JSON.stringify({ values: { ...values, theme: 'dark', 'push.quiet': true }, revision: 'r3' })));
+  const save = usePersonalSettings.getState().save('theme', 'dark');
+  await usePersonalSettings.getState().load('/fixture', true);
+  expect(usePersonalSettings.getState().revision).toBe('r3');
+  release(new Response(JSON.stringify({ values: { ...values, theme: 'dark' }, revision: 'r2' })));
+  expect(await save).toBe(true);
   expect(usePersonalSettings.getState().values).toMatchObject({ theme: 'dark', 'push.quiet': true });
   expect(usePersonalSettings.getState().revision).toBe('r3');
 });
@@ -130,17 +124,42 @@ test('an uncertain response is checked against the server before claiming succes
   expect(useWriteIntentStore.getState().entries[intentKey('/fixture', 'personal-setting:theme', null)]?.status).toBe('unconfirmed');
 });
 
-test('an unconfirmed save keeps its control disabled and explains how to recover', () => {
-  rememberWriteIdentity('/fixture', 'op1', 'initial');
-  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
-  useWriteIntentStore.setState({ entries: { [intentKey('/fixture', 'personal-setting:theme', null)]: {
-    status: 'unconfirmed', operationId: 'op1', transport: 'receipt', payload: { key: 'theme', value: 'dark', expectedRevision: 'r1' },
-    attempt: 'attempt1', at: new Date().toISOString(),
-  } } });
-  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
-  expect(screen.getByText('Could not confirm the save. Reload the page.')).toBeTruthy();
-  expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').every(radio => (radio as HTMLInputElement).disabled)).toBe(true);
-  expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+for (const outcome of ['saved', 'changed elsewhere'] as const)
+test(`an undelivered change can be checked after reopening settings: ${outcome}`, async () => {
+  const values = defaultSettings();
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
+  let attempts = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+    if (!String(url).endsWith('/settings/set')) return Response.json({ values, revision: 'r1' });
+    if (++attempts === 1) return problemResponse('unavailable');
+    return outcome === 'saved' ? Response.json({ values: { ...values, theme: 'dark' }, revision: 'r2' }) : problemResponse('conflict');
+  });
+  function Settings() {
+    useDirectWriteRecovery();
+    return <><GeneralSettingsTab /><Toaster /></>;
+  }
+  render(<TestWorkspace><Settings /></TestWorkspace>);
+  const dark = () => screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement;
+  const row = () => within(dark().closest('[data-slot="setting-row"]') as HTMLElement);
+  fireEvent.click(dark());
+  await screen.findByRole('button', { name: 'Check' });
+  expect(row().queryByRole('button', { name: 'Check' })).toBeNull();
+  let uncover!: () => void;
+  act(() => { uncover = notify.cover(document); });
+  try {
+    const check = screen.getByRole('button', { name: 'Check' });
+    if (outcome === 'saved') {
+      fireEvent.click(check);
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
+      expect(dark().disabled).toBe(true);
+      fireEvent.click(row().getByRole('button', { name: 'Check' }));
+    }
+    expect(screen.getByText(i18n.t('forms:draft.checking'))).toBeTruthy();
+  } finally { act(uncover); }
+  await waitFor(() => expect(dark().disabled).toBe(false));
+  expect(attempts).toBe(2);
+  expect(await screen.findByText(outcome === 'saved' ? 'Theme: confirmed the operation is complete.' : i18n.t('panels:settings.personal.issue.conflict'))).toBeTruthy();
 });
 
 test('a saved pick stays shown until a read newer than the one it was saved from arrives', () => {

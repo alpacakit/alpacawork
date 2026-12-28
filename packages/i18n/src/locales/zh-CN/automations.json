@@ -14,6 +14,7 @@
     "hookDetails": "接收 URL 和调用方法",
     "ai": "AI",
     "readOn": "继续阅读",
+    "seeCalendar": "在日历中查看",
     "specsNote": "程序接收的值和返回的值。"
   },
   "actions": {
@@ -117,7 +118,7 @@
     "versionNumber": "第 {{number}} 版",
     "versions": "切换版本",
     "versionsFailed": "无法加载版本列表",
-    "lead": "这就是该自动化本身，供想查看内部内容的人使用。要修改时，请在输入框里提出。",
+    "lead": "要修改时，请在输入框里提出。",
     "change": "变更内容：{{text}}",
     "switch": "切换",
     "switchTitle": "要切换到第 {{number}} 版吗？",
@@ -769,11 +770,7 @@
     "body": "在 {{time}} 之前，自动化无法调用 AI。任务的 AI 和不使用 AI 的自动化会继续运行。"
   },
   "changes": {
-    "made": "所建任务的变更",
-    "settings": "设置变更",
     "run": "第 {{number}} 次运行的变更",
-    "allRuns": "显示所有运行",
-    "emptyMade": "此自动化创建的任务没有变更",
     "emptyRun": "本次运行创建的任务没有变更",
     "emptySettings": "没有设置变更",
     "ofRun_other": "本次运行的变更 {{count}} 项"

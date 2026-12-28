@@ -91,7 +91,7 @@
       "automationAbout": "Esto se lee del código. Revisa cuándo se ejecuta y qué hace.",
       "automationOn": "Si está bien, actívala aquí. También puedes seguir sin activarla.",
       "automationTurnedOn": "Ya está activada. Los resultados urgentes llegan al teléfono.",
-      "automationEnd": "Ya no tienes que acordarte de pedirlo cada mañana. <b>El resultado llega a «{{view}}», en la lista de tareas.</b> Para cambiar la automatización, ábrela en la pantalla «{{view}}» y pídelo en el cuadro de texto.",
+      "automationEnd": "Ya no tienes que acordarte de pedirlo cada mañana. <b>El resultado llega a «{{view}}», en la lista de tareas.</b> Para cambiar la automatización, ábrela ahí mismo y pídelo en el cuadro de texto.",
       "automationEndOff": "Si la activas, empezará cada mañana a las 9:00.",
       "analysisIntro": "La IA también puede leer los registros y la configuración que ves en pantalla. <b>Puedes pedirle que piense qué mejorar.</b>",
       "analysisAsk": "Vas a pedir a la IA que lea los registros de análisis y la configuración y proponga algo que arreglar. Inserta la solicitud con el botón de abajo.",

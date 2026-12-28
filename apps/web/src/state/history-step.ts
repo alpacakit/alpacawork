@@ -105,7 +105,7 @@ export function surfacesOf(search: string): string[] {
   // The reader's window shows a task, or else an automation (`Navigation.automation`), over the face's own surfaces.
   const automation = task ? null : readOpenAutomation(url);
   if (automation) return [...face, `automation:${automation.id}`,
-    ...automation.runs !== undefined ? [`runs:${automation.runs}`] : [], ...automation.run !== undefined ? [`run:${automation.run}`] : []];
+    ...automation.runs !== undefined ? [`runs:${automation.runs}`] : [], ...automation.run !== undefined ? [`run:${automation.run}`] : [], ...automation.runChanges ? ["runChanges"] : []];
   if (!task) return face;
   return [...face, task, ...overReader({
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
@@ -236,7 +236,7 @@ export function closeReaderStep() {
   navigate(() => closeSurface(readerDepth(location.search), () => useViewStore.getState().closeReader(), readerFocusReturn()), { bound: true, write: "over" });
 }
 
-/** The page on top of the automation open closed: a run, or the runs that share a row. */
+/** The page on top of the automation open closed: a run's changes, a run, or the runs that share a row. */
 export function closeAutomationPage() {
   navigate(() => closeSurface(surfacesOf(location.search).length - 1, () => {
     const { automation, setAutomationView } = useViewStore.getState();

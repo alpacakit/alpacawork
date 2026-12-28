@@ -73,7 +73,9 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     }
     setSaving(false);
     setRefused(kept);
-    if (!failed) setReason("");
+    if (failed) return;
+    setReason("");
+    notify.success(t("settings.policy.saved"));
   };
 
   const sharedHeading = { id: "policy-global-heading", title: t("settings.policy.global"), note: t("settings.policy.globalNote") };

@@ -6,12 +6,13 @@ import { useEffect, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { checkDirectIntent, resumeDirectIntents } from '@/data/direct-write';
 import { useWorkspaceInfo } from '@/data/queries';
-import { notify, recordFailure } from '@/lib/notify';
+import { notify, recordFailure, useToasts } from '@/lib/notify';
 import { Trans } from 'react-i18next';
 import { i18n } from '@alpacawork/i18n';
 import { personalSettings } from '@alpacawork/contract';
 import { ApiError, errorText, retryOf } from '@/data/client';
 import { useViewStore } from '@/state/view-store';
+import { notifyUnsaved } from '@/data/personal-settings';
 import type { Departure } from './next-question';
 import { writeCheckFailure, intentKeyParts, useCheckedHere, useWriteIntentStore, reloadedWrites, writeIntentFailure, type WriteIntent } from '@/data/write-intent';
 import type { Task } from '@/data/types';
@@ -155,6 +156,16 @@ export function recoverySubject(recovery: NonNullable<WriteIntent['recovery']>) 
   return recovery.label || i18n.t('chrome:appBar.settings');
 }
 
+/** The notice a write's unknown result is said in. */
+export const writeNoticeId = (operationId: string) => `write-intent:${operationId}`;
+// Keep the same notice visible over reopened settings throughout the check.
+const recoveryNotice = (id: string, recovery: NonNullable<WriteIntent['recovery']>) => ({
+  id, ongoing: true, kept: recovery.response === 'personal',
+});
+let checkSaved: ((key: string) => void) | undefined;
+/** The notice's own Check, for a place that offers it once the notice is closed; the notice says what comes of it. */
+export const checkSavedWrite = (key: string) => checkSaved?.(key);
+
 export function useDirectWriteRecovery() {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
@@ -165,30 +176,48 @@ export function useDirectWriteRecovery() {
     type State = ReturnType<typeof useWriteIntentStore.getState>;
     /** The one place an unknown result is said. The notice it replaces while checking is this press's to end, whatever comes back. */
     const publishUnknown = (key: string, entry: WriteIntent, recovery: NonNullable<WriteIntent['recovery']>) => {
-      const id = `write-intent:${entry.operationId}`;
+      const id = writeNoticeId(entry.operationId);
       const subject = recoverySubject(recovery);
       const failure = writeCheckFailure(root, entry.operationId);
       // Only the write owner settles the operation; hiding its notification does not unlock submission.
       notify.error(i18n.t('forms:writeFailure.checkWhich', { subject }), {
-        id, ongoing: true,
-        detail: failure?.displayMessage ?? i18n.t('forms:writeFailure.operationUnconfirmed'),
-        action: !failure ? { label: i18n.t('reader:recovery.check'), run: () => {
-          checking.add(id);
-          notify.pending(i18n.t('forms:draft.checking'), { id, ongoing: true });
-          void checkDirectIntent(client, key).then(() => {
-            if (!active) return;
-            notify.success(i18n.t('forms:writeResult.confirmed', { subject }), { id });
-          }, error => {
-            if (!active) return;
-            const now = useWriteIntentStore.getState().entries[key];
-            // Still unknown, by a new attempt or because the check could not begin: the same question stands.
-            if (now?.status === 'unconfirmed') { publishUnknown(key, now, recovery); return; }
-            // A definite refusal permits a new operation, and is said by the observer when it reports every outcome.
-            if (recovery.outcomes !== 'all') notify.failure(error, { id, about: `check ${recovery.label}` });
-          }).finally(() => { checking.delete(id); });
-        } } : undefined,
+        ...recoveryNotice(id, recovery),
+        detail: failure?.displayMessage ?? (recovery.response === 'personal'
+          ? <span className="inline-block text-balance">{i18n.t('panels:settings.personal.checkHint')}</span> : i18n.t('forms:writeFailure.operationUnconfirmed')),
+        action: !failure ? { label: i18n.t('reader:recovery.check'), run: () => check(key) } : undefined,
       });
     };
+    /** A check that found the write did not go. A personal setting is said as its own save says it, by name. */
+    const publishUnsaved = (id: string, recovery: NonNullable<WriteIntent['recovery']>, error: unknown) => {
+      const about = `check ${recovery.label}`;
+      if (recovery.response !== 'personal') { notify.failure(error, { id, about }); return; }
+      recordFailure(error, about);
+      notify.dismiss(id);
+      notifyUnsaved(recovery.label, retryOf(error) === 'reread' ? 'conflict' : 'error');
+    };
+    const check = (key: string) => {
+      const entry = useWriteIntentStore.getState().entries[key];
+      const recovery = entry?.recovery;
+      if (!entry || !recovery) return;
+      const id = writeNoticeId(entry.operationId);
+      const subject = recoverySubject(recovery);
+      checking.add(id);
+      // Pressed where the notice was closed: it speaks again.
+      if (useToasts.getState().hidden.has(id)) notify.dismiss(id);
+      notify.pending(i18n.t('forms:draft.checking'), recoveryNotice(id, recovery));
+      void checkDirectIntent(client, key).then(() => {
+        if (!active) return;
+        notify.success(i18n.t('forms:writeResult.confirmed', { subject }), { id });
+      }, error => {
+        if (!active) return;
+        const now = useWriteIntentStore.getState().entries[key];
+        // Still unknown, by a new attempt or because the check could not begin: the same question stands.
+        if (now?.status === 'unconfirmed') { publishUnknown(key, now, recovery); return; }
+        // A definite refusal permits a new operation, and is said by the observer when it reports every outcome.
+        if (recovery.outcomes !== 'all') publishUnsaved(id, recovery, error);
+      }).finally(() => { checking.delete(id); });
+    };
+    checkSaved = check;
     const observe = (state: State, before?: State) => {
       if (!before || state.unavailable !== before.unavailable) {
         if (state.unavailable) notify.error(i18n.t('forms:draft.storageUnavailable'), { id: 'write-intent-storage', ongoing: true });
@@ -197,7 +226,7 @@ export function useDirectWriteRecovery() {
       // Notifications consume store transitions, not React renders of the page frame.
       for (const [key, entry] of Object.entries(before?.entries ?? {})) {
         if (intentKeyParts(key).root === root && state.entries[key]?.operationId !== entry.operationId) {
-          notify.dismiss(`write-intent:${entry.operationId}`);
+          notify.dismiss(writeNoticeId(entry.operationId));
           if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
         }
       }
@@ -205,9 +234,9 @@ export function useDirectWriteRecovery() {
         // Storage availability changes the check offered by an unknown record, not any settled result.
         if (entry === before?.entries[key] && (entry.status !== 'unconfirmed' || state.unavailable === before?.unavailable)) continue;
         if (intentKeyParts(key).root !== root) continue;
-        if (entry.status === 'unconfirmed' && reloadedWrites.has(key)) { notify.suspend(`write-intent:${entry.operationId}`); if (entry.reader) notify.suspend(noticeId(entry.operationId)); continue; }
+        if (entry.status === 'unconfirmed' && reloadedWrites.has(key)) { notify.suspend(writeNoticeId(entry.operationId)); if (entry.reader) notify.suspend(noticeId(entry.operationId)); continue; }
         if (entry.status === 'cancelled') {
-          notify.dismiss(`write-intent:${entry.operationId}`);
+          notify.dismiss(writeNoticeId(entry.operationId));
           if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
           continue;
         }
@@ -235,7 +264,7 @@ export function useDirectWriteRecovery() {
           }
           continue;
         }
-        const id = `write-intent:${entry.operationId}`;
+        const id = writeNoticeId(entry.operationId);
         const recovery = entry.recovery;
         if (recovery?.outcomes === 'all' && (entry.status === 'refused' || entry.status === 'conflict')) {
           if (useCheckedHere.getState()[key]) { notify.suspend(id); continue; }
@@ -270,16 +299,22 @@ export function useDirectWriteRecovery() {
       if (!canSendWrites({ ...workspaceWriteBasis(), root })) return;
       // Consuming deferred checks also ends their notification hold. A check refused before it
       // starts (missing identity or unavailable storage) leaves no write transition to observe.
-      if (resumeDirectIntents(client, root)) observe(useWriteIntentStore.getState());
+      // A personal setting's row says nothing of a resend made after a reload, so the notice does when it did not go.
+      if (resumeDirectIntents(client, root, (key, error) => {
+        const entry = useWriteIntentStore.getState().entries[key];
+        if (active && entry?.recovery?.response === 'personal' && entry.status !== 'unconfirmed')
+          publishUnsaved(writeNoticeId(entry.operationId), entry.recovery, error);
+      })) observe(useWriteIntentStore.getState());
     };
     const unsubscribeConnection = useConnection.subscribe(resume);
     resume();
     observe(useWriteIntentStore.getState());
     return () => {
       active = false;
+      if (checkSaved === check) checkSaved = undefined;
       unsubscribe(); unsubscribeHere(); unsubscribeConnection();
       for (const [key, entry] of Object.entries(useWriteIntentStore.getState().entries)) {
-        if (intentKeyParts(key).root === root) notify.dismiss(`write-intent:${entry.operationId}`);
+        if (intentKeyParts(key).root === root) notify.dismiss(writeNoticeId(entry.operationId));
       }
       notify.dismiss('write-intent-storage');
     };

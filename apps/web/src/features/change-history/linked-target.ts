@@ -1,5 +1,5 @@
 import type { HistoryDetail, HistoryEntry } from "@alpacawork/contract";
-import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
+import { automationAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore, type ProjectTab } from "@/state/dialog-store";
 import { settingTab } from "./setting-tab";
 import { isCheckFolder } from "./format";
@@ -22,7 +22,7 @@ export function linkedTarget({ target, project }: Pick<HistoryEntry, "target" | 
         : link("detail.openCheck", () => onOpenView(checkCatalogAddress(owner, { check: id, scope })));
     }
     case "automation":
-      return id === shownAutomation ? null : link("detail.openAutomation", () => onOpenView(automationRunAddress(id)));
+      return id === shownAutomation ? null : link("detail.openAutomation", () => onOpenView(automationAddress(id)));
     case "git": {
       const deliverable = git?.deliverable;
       return deliverable ? link("detail.openDeliverable", () => onOpenView(deliverableAddress(deliverable, { version: git.version, part: git.part }))) : null;

@@ -1,5 +1,7 @@
 import { automationIdSchema } from "@alpacawork/contract/automation";
 import type { AutomationEventKind } from "@alpacawork/contract/automation-program";
+import { automationPanes, type AutomationView } from "@/domain/viewer-target";
+export { automationPanes, type AutomationPane, type AutomationView } from "@/domain/viewer-target";
 
 /**
  * Where the automations face stands, as the URL says it (`face=automations`): the table, run history, calendar, or lifecycle. One automation is not a place of the face: it opens in the reader's window
@@ -101,32 +103,24 @@ export const automationsStepped = (before: AutomationsPlace | null, after: Autom
 export const calendarStand = (place: AutomationsPlace | null): string | null =>
   place?.tab === "calendar" ? `${place.period ?? "day"}:${place.day ?? ""}:${place.month ?? ""}` : null;
 
-/** What of the automation open is shown: what its runs came to (`log`), what it does (`about`), the changes behind it (`changes`), its program (`code`), the files it keeps (`files`). */
-export const panes = ["log", "about", "changes", "code", "files"] as const;
-export type AutomationPane = typeof panes[number];
-/**
- * What of an automation is shown. Over its results (`log`) stand the runs that share the row of run `runs`, by their
- * times, and over them one run (`run`). The changes (`changes`) are those of every run, or of `run`.
- */
-export type AutomationView = { pane: AutomationPane; runs?: number; run?: number };
 /** The automation open in the reader's window (`automation=A12` and its view), on any face. */
 export type OpenAutomation = { id: string } & AutomationView;
 export const automationResults: AutomationView = { pane: "log" };
 /** Where a result opens: the one run it stands for, or its runs by their times. */
 export const runsView = (newest: number, count: number): AutomationView => count > 1 ? { pane: "log", runs: newest } : { pane: "log", run: newest };
-/** What stands under the page on top: the runs under one run, the results under the runs. */
-export const underPage = ({ pane, runs, run }: AutomationView): AutomationView => run !== undefined && runs !== undefined ? { pane, runs } : { pane };
-export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run;
+/** What stands under the page on top: a run under its changes, the runs under one run, the results under the runs. */
+export const underPage = ({ pane, runs, run, runChanges }: AutomationView): AutomationView => runChanges ? { pane, ...runs !== undefined && { runs }, run } : run !== undefined && runs !== undefined ? { pane, runs } : { pane };
+export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run && a.runChanges === b.runChanges;
 
-export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun"] as const;
+export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun", "automationRunChanges"] as const;
 /** The automation the URL opens, or null. */
 export function readOpenAutomation(url: Values): OpenAutomation | null {
   const id = url.get("automation");
   if (id === null || !automationIdSchema.safeParse(id).success) return null;
-  const pane = choice(panes, url.get("automationTab")) ?? "log";
-  if (pane !== "log" && pane !== "changes") return { id, pane };
-  const runs = pane === "log" ? runNumber(url.get("automationRuns")) : undefined, run = runNumber(url.get("automationRun"));
-  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run } };
+  const pane = choice(automationPanes, url.get("automationTab")) ?? "log";
+  if (pane !== "log") return { id, pane };
+  const runs = runNumber(url.get("automationRuns")), run = runNumber(url.get("automationRun"));
+  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run, ...url.get("automationRunChanges") === "1" && { runChanges: true } } };
 }
 function runNumber(value: string | null): number | undefined {
   const number = Number(value);
@@ -138,5 +132,6 @@ export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_
   if (open.pane !== "log") values.push(["automationTab", open.pane]);
   if (open.runs !== undefined) values.push(["automationRuns", String(open.runs)]);
   if (open.run !== undefined) values.push(["automationRun", String(open.run)]);
+  if (open.runChanges) values.push(["automationRunChanges", "1"]);
   return values;
 }

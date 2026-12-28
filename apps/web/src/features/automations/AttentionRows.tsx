@@ -4,13 +4,14 @@ import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { lazyModuleFailure } from "@/lib/lazy-module";
 import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
+import { useReadAutomation } from "@/features/inbox/automation-tab";
+import { openAutomationBeside } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
 import { useAiLimit, useLimitUntil, useAutomationsAttention, useAutomationsInView } from "./home-data";
 import { automationWindowSurface } from "./lazy";
-import { openAutomation } from "./open";
 
 /**
  * How many rows automations contribute to the home's waiting section: 0 when none ask for attention,
@@ -28,7 +29,7 @@ const HOME_ROW = "relative rounded-control";
 export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean } = {}) {
   const { t } = useTranslation("automations");
   const { automations, failed: readError, retry } = useAutomationsInView();
-  const open = useViewStore(state => state.automation?.id ?? null);
+  const open = useReadAutomation();
   const limit = useAiLimit(), limitUntil = useLimitUntil(limit);
   const metaId = useId();
   if (!automations) {
@@ -59,7 +60,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
         {/* A narrow column takes the two lines of the task rows under it, set by the list's own row type. */}
         {stacked ? <div className="relative px-pane py-2">
           <button type="button" aria-current={current ? "true" : undefined} aria-describedby={metaId}
-            {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
+            {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomationBeside(automation.id)}
             className={cn("flex w-full min-w-0 text-start", ROW_COVER)}>
             {/* Full ink on the name itself: the task rows' second ink means "read", which this row never is. */}
             <span data-inbox-row-title className="min-w-0 flex-1">
@@ -70,7 +71,7 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
             {status}<TaskId id={automation.id} className="flex-none tabular-nums" />{builtin}{mark}
           </div>
         </div> : <div className="relative flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane">
-          <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
+          <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomationBeside(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>

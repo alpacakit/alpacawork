@@ -97,8 +97,19 @@ test('a shelved next page refused because the list changed is read again from it
     await page.goto(runtime.origin + '/?agent=1&project=' + project.id);
     await page.locator('[data-project-trigger]').click();
     await page.locator('[data-project-settings]').click();
-    await expect(page.locator('[data-project-archive] button')).toBeEnabled();
-    await page.locator('[data-project-archive] button').click();
+    const archive = page.locator('[data-project-archive] button');
+    await expect(archive).toBeEnabled();
+    // The extra guidance while editing must not move the action relative to its label.
+    const offset = () => archive.evaluate(button =>
+      button.getBoundingClientRect().top - document.getElementById('project-archive-label')!.getBoundingClientRect().top);
+    const original = await offset();
+    const alias = page.locator('#project-alias');
+    await alias.fill('Draft');
+    await expect(archive).toBeDisabled();
+    expect(await offset()).toBe(original);
+    await alias.fill('');
+    await expect(archive).toBeEnabled();
+    await archive.click();
     const requests: { body: string | null; operationId?: string }[] = [];
     const receipts: { status: number; body: any }[] = [];
     await page.route('**/api/commands/task/archive', async route => {
@@ -116,6 +127,25 @@ test('a shelved next page refused because the list changed is read again from it
     const check = page.locator('[data-toast] [data-toast-action]');
     await expect(check).toHaveText('Check');
     await expect(page.locator('[data-settings-column]')).toHaveCount(1);
+    // The action must remain readable once the hover transition settles on the inverted toast.
+    await check.hover();
+    const contrast = await check.evaluate(async button => {
+      const style = getComputedStyle(button);
+      await Promise.all(button.getAnimations().map(animation => animation.finished));
+      const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const luminance = (color: string) => {
+        pixel.fillStyle = color;
+        pixel.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(pixel.getImageData(0, 0, 1, 1).data, channel => {
+          const c = channel / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const ink = luminance(style.color), ground = luminance(style.backgroundColor);
+      return (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
     await check.click();
     await expect(page.locator('[data-settings-column]')).toHaveCount(0);
     expect(requests).toHaveLength(2);

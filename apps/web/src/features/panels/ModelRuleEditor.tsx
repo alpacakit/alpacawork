@@ -173,7 +173,7 @@ function HistoryEntry({ version, previous, row, context }: {
       {current ? <Tag>{t('models.current')}</Tag>
         : version.version === row.restore ? <Tag>{t('models.restorePending')}</Tag>
         : <Button variant="quiet" size="small" className="touch-target -my-0.5 -me-2 flex-none [--touch-room-y:--spacing(4)]" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
-          onClick={() => change(fromVersion(row.key, row.base, version))}>{t('models.restore')}</Button>}
+          onClick={() => change(fromVersion(row.key, row.base, version, row))}>{t('models.restore')}</Button>}
     </div>
     <ul className="list-none p-0 text-base">{said().map((line, index) => <li key={index}>{line}</li>)}</ul>
     {!!now.rows.length && <Trail rows={now.rows} agents={agents} className="text-muted" />}

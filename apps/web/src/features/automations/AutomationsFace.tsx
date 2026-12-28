@@ -27,7 +27,7 @@ import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationLifecycle } from "./AutomationLifecycle";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
-import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
+import { AutomationToggle } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
 import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
@@ -258,9 +258,8 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const factsLine = [first, labeledSecond, compact && statsText].filter(Boolean).join(t("join"));
   const attention = trigger === "signal" ? null : automationAttention(automation);
   const recent = recentRuns(item, attention, trigger === "signal", t);
-  const hasRowToggle = canToggleInRow(automation);
-  const marked = automation.builtin || shownMarks(automation, attention, hasRowToggle).length > 0;
-  const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched={hasRowToggle} /></>;
+  const marked = automation.builtin || shownMarks(automation, attention, true).length > 0;
+  const marks = marked && <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} attention={attention} switched /></>;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined}
     className={cn(LIST_ROW, "flex items-center gap-2 py-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
     <div className={ROW_GRID}>
@@ -283,7 +282,7 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
         {!compact && statsText && <span data-automation-row-stats className="flex-none whitespace-nowrap tabular-nums" title={statsTitle}>{statsText}</span>}
       </div>
     </div>
-    <div className={cn("flex w-8 flex-none items-center justify-end", hasRowToggle && "relative z-1")}>
+    <div className="relative z-1 flex w-8 flex-none items-center justify-end">
       <AutomationToggle automation={automation} variant="row" />
     </div>
   </li>;

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { navigate } from "@/lib/history";
 import { leaveSettingsFace, useViewStore } from "@/state/view-store";
 import { automationPlace, automationResults, automationsHome, type AutomationsPane, type AutomationsPlace, type AutomationView } from "./place";
+import { localDay } from "./results";
 
 /** Where the automations face was last left: coming back finds it so, and so does the calendar beside a task. */
 const usePlaceLeft = create<AutomationsPlace>(() => automationsHome);
@@ -15,6 +16,8 @@ export function useCalendarBeside(): [AutomationsPlace, (move: CalendarMove) => 
 }
 export type CalendarMove = Partial<Pick<AutomationsPlace, "period" | "day" | "month" | "scope">>;
 const keepCalendarMove = (move: CalendarMove) => usePlaceLeft.setState(move);
+/** Leaves the calendar at `day`, with nothing left out of it: it is found there where it is opened next. */
+export const leaveCalendarAt = (day: string) => usePlaceLeft.setState({ tab: "calendar", ...day !== localDay(Date.now()) && { day } }, true);
 /** Moves the calendar of the face. */
 export const moveCalendar = (move: CalendarMove) => {
   const { automations, showAutomations } = useViewStore.getState();

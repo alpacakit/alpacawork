@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { SettingsHost } from "../src/features/shell/DialogHost";
 import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, dto, project, screenData, tree } from "./fixtures";
-import { refusal, setupForms } from "./forms-fixture";
+import { refusal, setupForms, successToasts } from "./forms-fixture";
 import { policyServer } from "./policy-fixture";
 
 setupForms();
@@ -32,9 +32,12 @@ test("the Policy tab shows every policy whole and saves each changed one against
     { project: "P100", text: "My rules", expectedRevision: 1, reason: "Tidy up" }]);
   expect(box(/^Shop/).value).toBe("My rules");
   expect(screen.getByRole("group", { name: "The policy as saved now" }).textContent).toBe("Their rules");
+  // The global one was saved and the other not: nothing says the save succeeded.
+  expect(successToasts()).toEqual([]);
   // Saving again goes over the policy as it now is.
   press("Save");
   await screen.findByText("Saved");
+  expect(successToasts()).toEqual(["Policy saved"]);
   expect(policies.sets.at(-1)).toEqual({ project: "P100", text: "My rules", expectedRevision: 2, reason: "Tidy up" });
   expect(within(document.querySelector<HTMLElement>("[data-settings-policy]")!).queryByRole("group", { name: "The policy as saved now" })).toBeNull();
 });

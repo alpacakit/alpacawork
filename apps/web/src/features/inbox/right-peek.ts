@@ -1,11 +1,11 @@
-import { focusDeskTab, latestDeskTab } from "./desk-tabs";
+import { focusLatestDeskTab } from "./desk-tabs";
 import { overviewPin } from "./preferences";
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
 import { scrollMotion } from "@/lib/motion";
 import { scrollToward } from "@/lib/scroll-hub";
-import { type InboxSectionKey } from "./state";
+import type { OverviewCardKey } from "./overview-layout";
 
 const PEEK_OPEN_DELAY_MS = 120;
 const PEEK_CLOSE_DELAY_MS = 300;
@@ -176,8 +176,8 @@ export function useRightPeek(pinned: boolean, opened: string) {
     if (!peek) return;
     hover.current.waitForLeave = hover.current.inside;
     dismiss();
-    const root = rootRef.current, tab = latestDeskTab();
-    if (tab && root?.contains(root.ownerDocument.activeElement)) focusDeskTab(tab);
+    const root = rootRef.current;
+    if (root?.contains(root.ownerDocument.activeElement)) focusLatestDeskTab();
   });
   const lastOpened = useRef(opened);
   useLayoutEffect(() => {
@@ -254,7 +254,7 @@ export function useRightPeek(pinned: boolean, opened: string) {
     });
   }
 
-  function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) {
+  function openSection(key: OverviewCardKey, event: MouseEvent<HTMLButtonElement>) {
     const byKeyboard = event.detail === 0;
     // Over a panel already in sight the cards scroll past to the one asked for; one just opening starts at it.
     const behavior = peek ? scrollMotion() : "instant";

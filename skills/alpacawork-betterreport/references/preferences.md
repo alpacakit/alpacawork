@@ -1,6 +1,6 @@
 # Learning preferences from the answers
 
-Keep only preferences that will matter for later decisions and work. Which option was chosen belongs in the work record.
+Keep only preferences that will matter for later decisions and work. Which option was chosen belongs in the work record. A rule for how future work is done (which AI does it, what needs approval, what every result must meet) goes where "Where lasting rules go" in the alpacawork skill's `SKILL.md` says; the steps below are for the preferences that remain.
 
 1. Line up the chosen options, the rejected options, and the reasons, and look for a shared idea (for example, rejects options that make the screen taller, picks the shorter wording).
 2. Make a new preference only from two or more answers in the same direction, or when the user says it applies beyond this question ("always", "from now on"). A single answer, however sound its reason, only supports an existing preference or goes into the work record as a "candidate".

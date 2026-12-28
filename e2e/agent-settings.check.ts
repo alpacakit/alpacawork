@@ -98,8 +98,15 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await page.getByRole('button', { name: 'Edit "Coordinator AI"', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
   await expect(unchanged).toHaveText(available, { useInnerText: true });
+  await settleMotion(page);
+  const body = page.locator('[data-settings-face-scroll]:visible');
+  const position = await body.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  });
   await save(page).click();
   await saved(page);
+  expect(await body.evaluate(element => element.scrollTop)).toBe(position);
   await page.keyboard.press('Escape');
   await openCoordinator(page);
   const card = page.locator('[data-coordinator-card], [data-coordinator-panel]');

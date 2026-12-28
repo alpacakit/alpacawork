@@ -1,3 +1,4 @@
+import { openAutomations } from "../src/features/automations/open";
 import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
@@ -39,7 +40,7 @@ import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, result, run as automationRun, seedAutomations, seedLatest, seedResults, version } from "./automation-fixture";
+import { automation, listOf, result, run as automationRun, seedAutomations, seedLatest, seedOne, seedResults, version } from "./automation-fixture";
 import { Workbench } from "../src/features/shell/Workbench";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
@@ -655,9 +656,11 @@ test("clicking a task in the left list while on analysis or automations switches
     tasks: [taskFixture({ id: "T1", title: "Review work", ball: userBall("review", "turn", new Date().toISOString()) })],
     home: homeFixture([{ taskId: "T1", section: "review" }]),
   }));
-  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
+  const morning = automation({ id: "A2", name: "Morning" });
+  seedAutomations(data, listOf([morning]));
+  seedOne(data, morning);
   useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
+  openAutomations();
   const view = renderDesktop(data);
   try {
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
@@ -686,15 +689,53 @@ test("clicking a task in the left list while on analysis or automations switches
   }
 });
 
+test("an automation pressed in the left list opens as a tab beside the task, which keeps the pane read", async () => {
+  startI18n();
+  const data = screenData(tree({ tasks: [taskFixture({ id: "T1", title: "Review work" })] }));
+  const morning = automation({ id: "A2", name: "Morning" });
+  seedAutomations(data, listOf([morning]));
+  seedOne(data, morning);
+  history.replaceState(null, "", "/?task=T1&reader=1&agent=1");
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  const row = () => view.container.querySelector<HTMLButtonElement>('[data-row="A2"] [data-inbox-line-open]');
+  try {
+    await waitFor(() => expect(useViewStore.getState().selected).toBe("T1"));
+    act(() => useViewStore.getState().setList("automations"));
+    expect(view.container.querySelector('header [data-face="automations"]')).toBeNull();
+    await waitFor(() => expect(row()).toBeTruthy());
+    fireEvent.click(row()!);
+    expect(useViewStore.getState()).toMatchObject({ selected: "T1", automation: null, view: "automation:A2" });
+    const overview = () => view.container.querySelector('[data-automation-overview="A2"]');
+    const tabs = () => [...view.container.querySelectorAll<HTMLElement>("[data-desk-tab]")].map(tab => tab.dataset.deskTab);
+    await waitFor(() => expect(overview()).toBeTruthy());
+    expect(row()!.getAttribute("aria-current")).toBe("true");
+    // Its parts are cards of the Overview, not tabs under its name, and each opens as a tab beside the results.
+    expect(view.container.querySelector("[data-automation-pane]")).toBeNull();
+    fireEvent.click(overview()!.querySelector('[data-widget-open="automation-about"]')!);
+    expect(useViewStore.getState().view).toBe("automation:A2?pane=about");
+    await waitFor(() => expect(view.container.querySelector("[data-automation-about]")).toBeTruthy());
+    expect(tabs()).toEqual(expect.arrayContaining(["automation:A2", "automation:A2:about"]));
+    expect(row()!.getAttribute("aria-current")).toBe("true");
+  } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
 test("clicking a left task from automations with a filter word clears the query instead of filtering tasks", () => {
   startI18n();
   const data = screenData(tree({
     tasks: [taskFixture({ id: "T1", title: "Review work", ball: userBall("review", "turn", new Date().toISOString()) })],
     home: homeFixture([{ taskId: "T1", section: "review" }]),
   }));
-  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
+  const morning = automation({ id: "A2", name: "Morning" });
+  seedAutomations(data, listOf([morning]));
+  seedOne(data, morning);
   useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
+  openAutomations();
   useViewStore.getState().setQuery("Morning");
   const view = renderDesktop(data);
   try {
@@ -721,7 +762,7 @@ test("automations face keeps automation search in the filter row while the left 
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Alpha task" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
+  openAutomations();
   const view = renderDesktop(data);
   try {
     const autoSearch = await waitFor(() => {

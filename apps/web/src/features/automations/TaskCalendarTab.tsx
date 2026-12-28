@@ -19,7 +19,7 @@ export function TaskCalendarTab({ task }: { task: string }) {
   const [place, onMove] = useCalendarBeside(), list = useAutomationFacts();
   // What is searched for beside a task is a task: only what the calendar offers itself narrows it.
   const listed = { ...list, shown: useMemo(() => list.facts.filter(each => matchesAutomation(each, place, "")), [list.facts, place]) };
-  const { value: id } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.automationId : undefined);
+  const { value: id } = useVisibleTaskTab(task, ref => ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : undefined);
   const { value: runs } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.runs : undefined);
   const { value: run } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.run : undefined);
   return <div data-app-content="automation-calendar" ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto pb-8 scroll-gutter">
