@@ -615,9 +615,13 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ov
   // The strip's icons keep their places while the task is read, without the figures of the task left (its `busy`).
   const widgets = held?.widgets ?? EMPTY_WIDGETS;
   const interaction = useRightPeek(placement === "pinned", opened);
-  const automation = useLookedTab(id, (ref) => ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : null);
-  const arrivals = useArrivals(shown?.task, widgets, !automation && interaction.mode !== "closed");
+  const looked = useLookedTab(id, (ref) => ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : null);
+  const next = useAutomation(looked);
+  // What it was of stays until the next can be drawn, as from one task to another.
+  const { kept } = useKeptWhileWaiting(!looked ? id : next.data || next.isError ? looked : null, looked ?? id, (each) => each);
+  const automation = kept === id ? null : kept ?? looked;
   const { data: read } = useAutomation(automation);
+  const arrivals = useArrivals(shown?.task, widgets, !automation && interaction.mode !== "closed");
   if (automation) return <RightDock placement={placement} interaction={interaction} of={read?.name}
     strip={<AutomationStrip peek={interaction.peek} onOpen={interaction.openSection} />}>
     <AutomationOverview key={automation} task={id} id={automation} />
