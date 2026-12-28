@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, closeAutomationTabs, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
+import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -55,7 +55,6 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { openAutomationInFace, useOpenedResult } from "@/features/automations/open";
 import { underPage } from "@/features/automations/place";
-import { AUTOMATION_PART_ICON } from "./AutomationOverview";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { InsertButton } from "@/features/reader/ReaderHeader";
 import { useAutomationTab } from "./automation-tab";
@@ -242,10 +241,6 @@ export function useTabPresentation(
         name = automationNames.get(shown.automationId) ?? shown.automationId;
         icon = "automation";
         break;
-      case "automation-part":
-        name = `${shown.automationId} ${t(`automations:pane.${shown.pane}`)}`;
-        icon = AUTOMATION_PART_ICON[shown.pane];
-        break;
       case "stats":
         name = t("inbox.page.stats");
         icon = "activity";
@@ -289,7 +284,7 @@ export function useTabPresentation(
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
   const { t } = useTranslation("reader");
-  const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" || ref.kind === "automation-part" ? ref.automationId : null;
+  const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
   const automation = useAutomation(id).data;
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
@@ -310,7 +305,6 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
     const tip = deliverable.data ? `${deliverable.data.deliverable.name} — ${name}` : name;
     return { ...presentation, name, tip };
   }
-  if (ref.kind === "automation-part") return { ...presentation, tip: [presentation.name, automation?.name].filter(Boolean).join(" · ") };
   const name = automation?.name ?? task?.title ?? deliverable.data?.deliverable.name;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
@@ -473,9 +467,9 @@ const TabBody = memo(function TabBody({
     );
   }
 
-  if (activeTab.kind === "automation" || activeTab.kind === "automation-part") {
+  if (activeTab.kind === "automation") {
     return <AutomationTab key={tabId(activeTab)} task={task} tab={activeTab} inPanel={inPanel}
-      onDeleted={() => desk && !inPanel ? closeAutomationTabs(desk, activeTab.automationId) : closePhoneTab(task, tabId(activeTab))} />;
+      onDeleted={() => desk && !inPanel ? closeDeskTabById(desk, tabId(activeTab)) : closePhoneTab(task, tabId(activeTab))} />;
   }
 
   if (activeTab.kind === "files") {
@@ -554,15 +548,15 @@ const TabBody = memo(function TabBody({
 /** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
 const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
 
-/** One automation beside a task, or one part of it: over it, the way back by one step (from a part or a page to its results, from those to what they all came to), and on to its own screen. */
-function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation" | "automation-part">; inPanel: boolean; onDeleted: () => void }) {
+/** One automation beside a task: over it, the way back by one step (from a page to its results, from those to what they all came to), and on to its own screen. */
+function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation">; inPanel: boolean; onDeleted: () => void }) {
   const { t } = useTranslation("automations");
   const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
   const opened = useOpenedResult(id), name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
-  const { view, show, showResults } = shown, page = view.runs !== undefined || view.run !== undefined, part = tab.kind === "automation-part";
-  const back = !part && !page ? t("taskTab.title") : view.runChanges ? t("runs.record") : view.runs !== undefined && view.run !== undefined ? t("runs.times") : t("pane.log");
+  const { view, show } = shown, page = view.runs !== undefined || view.run !== undefined;
+  const back = !page ? t("taskTab.title") : view.runChanges ? t("runs.record") : view.runs !== undefined && view.run !== undefined ? t("runs.times") : t("pane.log");
   return <>
-    <PaneBar className="pane-side"><DetailBar back={back} onBack={() => part ? showResults() : page ? show(underPage(view)) : backToList(task, "app-automations")}>
+    <PaneBar className="pane-side"><DetailBar back={back} onBack={() => page ? show(underPage(view)) : backToList(task, "app-automations")}>
       <span className="flex flex-none items-center gap-1">
       {/* Over its tabs, the automation's own number carries this. */}
       {page && <InsertButton id={id} disabled={!name} onInsert={() => name ? automationInDraft({ id, name, run: opened }, { pressed: true }) : false} />}

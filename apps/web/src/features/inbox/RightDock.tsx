@@ -12,12 +12,10 @@ import { Button } from "@/components/ui/button";
  * The Overview at the screen's end: pinned open as a column, or a strip whose panel slides out over the desk
  * (`interaction`, useRightPeek). Either way the panel carries its own border handle, which its surface would clip.
  */
-export function RightDock({ placement, interaction, strip, of, children }: {
+export function RightDock({ placement, interaction, strip, children }: {
   placement: OverviewPlacement;
   interaction: ReturnType<typeof useRightPeek>;
   strip?: ReactNode;
-  /** Whose it is, where that is not the task. */
-  of?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation("ui");
@@ -37,7 +35,7 @@ export function RightDock({ placement, interaction, strip, of, children }: {
         <ColumnEdge column="overview" />
         <div data-inbox-right-surface inert={exit === "pointer-leave"}>
           <header data-inbox-right-head className="pane-side">
-            <h2 className="min-w-0 truncate text-sm font-medium text-muted">{label}{of && <span className="ms-2 font-normal text-ink">{of}</span>}</h2>
+            <h2 className="min-w-0 truncate text-sm font-medium text-muted">{label}</h2>
             {pinned && <PinButton pinned onClick={interaction.togglePin} />}
           </header>
           {children}

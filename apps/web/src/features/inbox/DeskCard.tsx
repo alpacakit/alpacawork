@@ -5,11 +5,11 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { NewDot } from "@/components/ui/new-mark";
 import { cn } from "@/lib/utils";
-import { foldCard, overviewLayout, useCardFolded, type OverviewCardKey } from "./overview-layout";
+import { foldCard, overviewLayout, useCardFolded, type InboxSectionKey } from "./overview-layout";
 import { inboxTip } from "./ui/tooltip";
 
 type DeskCardProps = {
-  card: { key: OverviewCardKey; icon: IconName };
+  card: { key: InboxSectionKey; icon: IconName };
   label: string;
   count?: ReactNode;
   /** How many of its checks fail, said after the count on a computer. */
