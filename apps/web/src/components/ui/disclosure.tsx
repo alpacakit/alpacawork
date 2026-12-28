@@ -113,10 +113,14 @@ export function DisclosureBody({ open, least, swap, release, eager, scrollBack, 
     // A swap can coincide with the last frame of our fold, before ResizeObserver can see it.
     // Take over that fold now, leaving a nested disclosure's own motion alone.
     const moving = isFolding(box);
-    if (!moving && isDisclosureMoving(box)) return;
+    // Kept as tall as it was drawn until the fold keeps it so: laid out shorter first, a column at its end would be scrolled at once.
+    if (!moving && drawn.current !== null) box.style.height = `${drawn.current}px`;
     const to = whole(), from = moving ? currentFoldHeight(box) : drawn.current;
     const destination = moving ? target.current : from;
-    if (from === null || destination !== null && Math.abs(to - destination) < 1) return;
+    if (!moving && isDisclosureMoving(box) || from === null || destination !== null && Math.abs(to - destination) < 1) {
+      if (!moving) box.style.height = "";
+      return;
+    }
     cancelRetarget.current?.();
     cancelRetarget.current = null;
     target.current = to;

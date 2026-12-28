@@ -2689,7 +2689,7 @@ function fadeOut(gone: Map<HTMLElement, Spot>, holds: (spot: Spot) => { place: H
   }
 }
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
-function pictureOf(item: HTMLElement): HTMLElement {
+export function pictureOf(item: HTMLElement): HTMLElement {
   const copy = item.cloneNode(true) as HTMLElement;
   for (const each of [copy, ...copy.querySelectorAll("[id]")]) each.removeAttribute("id");
   // A ground's foot drawn on past it is no part of the item (its move does not come with the copy).

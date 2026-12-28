@@ -92,10 +92,13 @@ export const lightRow = (row: HTMLElement) => {
   row.animate([{ background: ROW_LIGHT }, { background: "transparent" }], ROW_LIGHT_MS);
 };
 
+/** The page's clock, which a row's light starts on. */
+export const pageTime = () => Number(document.timeline?.currentTime ?? performance.now());
+
 /** Resume the same fade even when a list rebuilds the row. */
-export function fadeRowLight(layer: HTMLElement, startedAt: number) {
+export function fadeRowLight(layer: HTMLElement, startedAt: number, ms = ROW_LIGHT_MS) {
   layer.style.backgroundColor = ROW_LIGHT;
-  const fade = layer.animate?.([{ opacity: 1 }, { opacity: 0 }], ROW_LIGHT_MS);
+  const fade = layer.animate?.([{ opacity: 1 }, { opacity: 0 }], ms);
   if (fade) fade.startTime = startedAt;
 }
 

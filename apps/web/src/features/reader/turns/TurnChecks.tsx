@@ -14,7 +14,8 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
-import { fadeRowLight } from "../scroll-report";
+import { RowLight } from "../RowLight";
+import { pageTime } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
 import { CheckFolderTag, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
@@ -215,9 +216,6 @@ function CheckItemRow({
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
-  const light = useCallback((layer: HTMLSpanElement | null) => {
-    if (layer && highlight) fadeRowLight(layer, highlight.startedAt);
-  }, [highlight]);
   return (
     <li>
       <button
@@ -230,7 +228,7 @@ function CheckItemRow({
         onClick={onSelect}
         className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-3 text-left row-lit active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]")}
       >
-        {highlight && <span key={highlight.seq} ref={light} aria-hidden="true" className="row-ground-layer opacity-0" />}
+        {highlight && <RowLight key={highlight.seq} startedAt={highlight.startedAt} className="row-ground-layer" />}
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
             {status === "ok" || status === "ng"
@@ -515,7 +513,7 @@ function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, FreshChe
     for (const [id, seq] of next) if (before.values.get(id) !== seq) changed.push([id, seq]);
     if (!changed.length) return;
     // Rows can remount when they cross the disclosure boundary. The update owns the clock.
-    const startedAt = Number(document.timeline?.currentTime ?? performance.now());
+    const startedAt = pageTime();
     setFresh(current => {
       const merged = new Map(current);
       for (const [id, seq] of changed) merged.set(id, { seq, startedAt });
