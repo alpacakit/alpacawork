@@ -253,12 +253,8 @@
   }
 
   [data-inbox] [data-widget-share] {
-    position: relative;
-    display: flex;
     height: --spacing(1);
     margin-block: --spacing(2);
-    border-radius: var(--radius-full);
-    overflow: hidden;
   }
 
   [data-inbox] [data-widget-share]:empty {
@@ -266,18 +262,10 @@
   }
 
   [data-inbox] [data-widget-share] [data-part] {
-    flex-basis: 0;
     min-width: --spacing(1);
-    transform-origin: 0 0;
   }
   [data-inbox] [data-widget-share] [data-part]:not([data-none]) ~ [data-part]:not([data-none]) {
     margin-inline-start: --spacing(0.5);
-  }
-  /* A part with no share takes no room. It is drawn only as it shrinks away or first grows (ShareBar). */
-  [data-inbox] [data-widget-share] [data-part][data-none] {
-    position: absolute;
-    inset: 0;
-    transform: scaleX(0);
   }
 
   /* These semantic colours already describe the same task and check states throughout the app. */

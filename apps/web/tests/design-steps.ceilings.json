@@ -162,12 +162,6 @@
       "raw-duration": 1
     }
   },
-  "features/reader/scroll-report.ts": {
-    "why": "How long a reached row stays lit for the eye to find it, not a transition step.",
-    "counts": {
-      "raw-duration": 1
-    }
-  },
   "features/reader/turns/TurnVerdict.tsx": {
     "why": "Sets the verdict mark onto the first line of its words, sized by the text.",
     "counts": {

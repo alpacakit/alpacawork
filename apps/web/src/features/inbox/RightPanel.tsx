@@ -1,5 +1,5 @@
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -35,7 +35,7 @@ import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { useDeviceValue } from "@/lib/device-storage";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
-import { canAnimate, duration, easing, useListMotion } from "@/lib/motion";
+import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { iconForFile } from "./side-preview";
@@ -64,9 +64,10 @@ import { checkFigure, childFigure, countFigure, figureWord, saidOf, waitFigure, 
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
-import { useCheckPlayback } from "./check-playback";
+import { turnOf, useCheckPlayback, type Turn } from "@/features/reader/turns/check-playback";
 import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
-import { ShareBar, type BarPart, type PartTone } from "./ShareBar";
+import { checkShares, ShareBar, type BarPart, type PartTone } from "@/features/reader/ShareBar";
+import { TurnedMark } from "@/features/reader/TurnedMark";
 import type { Kind, TabRef } from "./tab-kinds";
 import {
   addInboxTab,
@@ -207,9 +208,6 @@ function gistLines(items: readonly Item[], calm: number): Gist["lines"] {
 }
 
 type CheckCounts = Pick<ChecklistSummary, "ok" | "ng" | "unchecked">;
-/** How the checks divide: passed, failed, yet to be checked. */
-const checkShares = (counts: CheckCounts): BarPart[] =>
-  counts.ok + counts.ng + counts.unchecked > 0 ? (["ok", "ng", "unchecked"] as const).map((tone) => ({ tone, share: counts[tone] })) : [];
 /** What a computer's card says of the checks: its figure, their bar and their lines. */
 const checksSaid = (checks: readonly Item[], counts: CheckCounts) => ({
   figure: checkFigure(counts), summary: summaryOf(checks, { bar: checkShares(counts), unfolds: true }),
@@ -1147,22 +1145,15 @@ type SummaryCardProps = { taskId: string; card: Widget; label: string; arrived: 
 
 /** The checks' card, which plays the verdicts that arrive (`useCheckPlayback`): all it says is counted from what is played. */
 function CheckSummaryCard({ card, ...props }: SummaryCardProps) {
-  const checks = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [item] : [])), [card]);
-  const latest = useMemo(() => checks.map(({ key, item }) => ({ key, status: item.status })), [checks]);
-  const { rows, turned, at } = useCheckPlayback(latest);
+  const latest = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [{ key: item.key, verdict: item.item.status, check: item }] : [])), [card]);
+  const { rows, turn } = useCheckPlayback(latest);
   const played = useMemo((): Widget => {
-    const byKey = new Map(checks.map((check) => [check.key, check]));
-    const shown = rows.flatMap(({ key, status }) => { const check = byKey.get(key); return check ? [{ ...check, item: { ...check.item, status } }] : []; });
     const counts = { ok: 0, ng: 0, unchecked: 0, excluded: 0 };
-    for (const { item } of shown) counts[item.status]++;
-    return { ...card, ...checksSaid(shown, counts) };
-  }, [card, checks, rows]);
-  const turn = useMemo(() => ({ keys: new Set(turned), at }), [turned, at]);
+    for (const { verdict } of rows) counts[verdict]++;
+    return { ...card, ...checksSaid(rows.map(({ check }) => check), counts) };
+  }, [card, rows]);
   return <SummaryCard {...props} card={played} turn={turn} />;
 }
-
-/** The records whose verdict has just changed on screen, and when. */
-type Turn = { keys: ReadonlySet<string>; at: number };
 
 /** What a computer shows of a card: how its records divide, then the few worth a glance, one line each. */
 function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & { turn?: Turn }) {
@@ -1189,7 +1180,7 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
 function BeltList({ lines, row, whole }: { lines: readonly Line[]; row: (line: Line) => ReactNode; whole: boolean }) {
   const list = useRef<HTMLUListElement>(null);
   const keys = lines.map(({ item }) => item.key);
-  useRowBelt(list, keys, !whole);
+  useRowBelt(list, keys, whole ? null : "first");
   return <DisclosureBody open swap={whole ? undefined : keys.join("\n")} swapStep={whole ? undefined : BELT_STEP} unclipped={whole}><ul ref={list} data-motion-own={!whole || undefined} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
 }
 
@@ -1199,7 +1190,7 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: 
   const row = (line: Line) => <SummaryLine key={line.item.key} taskId={taskId} {...line} fresh={!!arrived?.(line.item.key)} turn={turn} belt={!!turn && lines.includes(line)} />;
   return (
     <>
-      {bar && <ShareBar parts={bar} />}
+      {bar && <ShareBar data-widget-share parts={bar} />}
       {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} whole={more} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
       {rest.length > 0 && (
         <>
@@ -1231,15 +1222,6 @@ function lineTarget(taskId: string, item: Item): { open: () => void; tab?: (ref:
 /** What a card's row is known by as it moves: a file's name may hold a space, which parts keys. */
 const rowKey = encodeURIComponent;
 
-/** A mark that has just taken another's place grows into it. Run once: a row drawn again as it leaves does not replay it. */
-function TurnedMark({ at, children }: { at: number; children: ReactNode }) {
-  const mark = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    if (canAnimate(mark.current)) mark.current.animate([{ transform: "scale(0.6)" }, { transform: "scale(1)" }], { duration: duration("base"), easing: easing("pop") });
-  }, [at]);
-  return <span ref={mark} className="inline-flex">{children}</span>;
-}
-
 /** A record of a card's summary: pressed, it opens. A check is a sentence, which takes two lines; anything else is a name on one. */
 function SummaryLine({ taskId, item, quiet, fresh, turn, belt }: Line & { taskId: string; fresh: boolean; turn?: Turn; belt: boolean }) {
   const { mark, name, end } = useRecordLine(item, quiet);
@@ -1247,13 +1229,11 @@ function SummaryLine({ taskId, item, quiet, fresh, turn, belt }: Line & { taskId
   const active = useOverviewTab(taskId, (ref) => !!tab?.(ref));
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
-  const sentence = item.kind === "check", turned = !!turn?.keys.has(item.key);
+  const sentence = item.kind === "check", turned = turnOf(turn, item.key);
   return (
     <li data-motion-key={rowKey(item.key)} data-belt-row={belt ? item.key : undefined}>
       <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
-        mark={turned ? <TurnedMark at={turn!.at}>{mark}</TurnedMark> : mark}
-        // Lit, a row says which one of the list changed. Where many did at once there is none to point out.
-        light={turned && turn!.keys.size === 1 ? { startedAt: turn!.at, ms: duration("sweep") } : undefined}
+        mark={turned ? <TurnedMark at={turned.at}>{mark}</TurnedMark> : mark} light={turned?.light}
         title={name} end={end} lit={fresh} fresh={fresh} active={active} wraps={sentence}
         struck={item.kind === "deliverable" && !!item.item.dropped_at} onOpen={open} />
     </li>
@@ -1527,7 +1507,7 @@ function GistFigure({ figure, hidden }: { figure: Figure | undefined; hidden: bo
 function GistBody({ gist, unread }: { gist: Gist; unread?: readonly string[] }) {
   return (
     <div data-widget-gist className="flex flex-col">
-      {gist.bar && <ShareBar parts={gist.bar} />}
+      {gist.bar && <ShareBar data-widget-share parts={gist.bar} />}
       {gist.lines.map((line) => <GistLine key={line.item.key} item={line.item} quiet={line.quiet} fresh={unread?.includes(line.item.key)} />)}
     </div>
   );
@@ -1611,7 +1591,7 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
           </span>
         )}
       </div>
-      <ShareBar parts={checkShares(summary)} />
+      <ShareBar data-widget-share parts={checkShares(summary)} />
     </div>
   );
 }

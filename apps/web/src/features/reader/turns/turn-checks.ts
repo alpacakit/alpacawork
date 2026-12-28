@@ -255,25 +255,13 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
   sortByState(target);
   const active = [...target, ...added].sort((a, b) =>
     RANK[a.status] - RANK[b.status] || (orders.get(a.item.id) ?? 0) - (orders.get(b.item.id) ?? 0));
-  const ok = active.filter(entry => entry.status === "ok");
-  const ng = active.filter(entry => entry.status === "ng");
-  const unchecked = active.filter(entry => entry.status === "unchecked");
-  return {
-    from: span.from,
-    at: span.to ?? null,
-    target,
-    added,
-    active,
-    kept,
-    ok,
-    ng,
-    unchecked,
-    addedCount: added.length,
-    targetCount: target.length,
-    total: active.length,
-    took,
-    tookMs: totalMs(took.values()),
-  };
+  return { from: span.from, at: span.to ?? null, kept, took, tookMs: totalMs(took.values()), ...divided(target, added, active) };
+}
+
+/** What a turn's checks are counted as, from its two sections; `active` is all of them. */
+export function divided(target: TurnCheckEntry[], added: TurnCheckEntry[], active = [...target, ...added]) {
+  const by = (status: TurnCheckEntry["status"]) => active.filter(entry => entry.status === status);
+  return { target, added, active, ok: by("ok"), ng: by("ng"), unchecked: by("unchecked"), addedCount: added.length, targetCount: target.length, total: active.length };
 }
 
 /** One section's initial entries, with a representative OK when the section is cut short and has any OK. */

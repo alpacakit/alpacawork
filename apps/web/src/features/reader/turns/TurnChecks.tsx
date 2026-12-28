@@ -1,6 +1,6 @@
 import { sizeObserver } from "@/lib/surface";
 import { cn } from "@/lib/utils";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
@@ -15,7 +15,8 @@ import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { RowLight } from "../RowLight";
-import { pageTime } from "../scroll-report";
+import { checkShares, ShareBar } from "../ShareBar";
+import { TurnedMark } from "../TurnedMark";
 import { VerdictSquare } from "../VerdictSquare";
 import { CheckFolderTag, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
@@ -23,6 +24,7 @@ import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
 import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
 import {
   buildTurnCheckIndex,
+  divided,
   selectInitialEntries,
   senderForEvent,
   standingAt,
@@ -34,7 +36,9 @@ import {
   type TurnCheckEntry,
   type TurnChecks,
 } from "./turn-checks";
+import { turnOf, useCheckPlayback, type Turn } from "./check-playback";
 import { useTurnWords } from "./turn-words";
+import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
@@ -105,20 +109,9 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
   );
 }
 
+const PROGRESS_TONES = { ok: "bg-done", ng: "bg-(--sent-back)", unchecked: "bg-todo opacity-35" };
 function TurnProgress({ counts, short }: { counts: Counts; short: boolean }) {
-  const total = counts.ok + counts.ng + counts.unchecked;
-  const width = (n: number) => `${(n / total) * 100}%`;
-  return (
-    <span
-      data-turn-check-progress
-      aria-hidden="true"
-      className={`flex h-1 flex-none overflow-hidden rounded-full bg-line ${short ? "w-10" : "w-14"}`}
-    >
-      {total > 0 && counts.ok > 0 && <span className="bg-done transition-[width] duration-(--motion-base)" style={{ width: width(counts.ok) }} />}
-      {total > 0 && counts.ng > 0 && <span className="bg-(--sent-back) transition-[width] duration-(--motion-base)" style={{ width: width(counts.ng) }} />}
-      {total > 0 && counts.unchecked > 0 && <span className="bg-todo opacity-35 transition-[width] duration-(--motion-base)" style={{ width: width(counts.unchecked) }} />}
-    </span>
-  );
+  return <ShareBar data-turn-check-progress parts={checkShares(counts)} tones={PROGRESS_TONES} className={`h-1 flex-none bg-line ${short ? "w-10" : "w-14"}`} />;
 }
 
 /** How long checks took; `null` says that no time was recorded. */
@@ -180,7 +173,20 @@ function turnHeading(number: number, total: number, t: ReturnType<typeof useTurn
   return t("turns.checklist.turnView.turnLabel", { n: number, k: total });
 }
 
-type FreshCheck = { seq: number; startedAt: number };
+/** The verdicts that have just changed, and the checks as they were when they took their places (`useCheckPlayback`). */
+type Played = { turn: Turn; placed: TurnChecks };
+/** A turn's checks as they are shown now: a verdict that arrives is played (`useCheckPlayback`), and all said of the turn is counted from what is played. */
+function usePlayedChecks(checks: TurnChecks): { checks: TurnChecks; played: Played } {
+  const latest = useMemo(() => [...checks.target, ...checks.added].map(entry => ({ key: entry.item.id, verdict: `${entry.status}:${entry.latestSeq}`, entry })), [checks]);
+  const { rows, placed, turn } = useCheckPlayback(latest);
+  return useMemo(() => {
+    const of = (shown: typeof rows): TurnChecks => {
+      const from = (origin: TurnCheckEntry["origin"]) => shown.flatMap(({ entry }) => entry.origin === origin ? [entry] : []);
+      return { ...checks, ...divided(from("target"), from("added")) };
+    };
+    return { checks: of(rows), played: { turn, placed: of(placed) } };
+  }, [checks, rows, placed, turn]);
+}
 
 function CheckItemRow({
   id,
@@ -191,7 +197,8 @@ function CheckItemRow({
   tag,
   sender,
   tookMs,
-  highlight,
+  turned,
+  belt,
   unread,
   reason,
   current,
@@ -206,7 +213,10 @@ function CheckItemRow({
   sender?: CheckSender | null;
   /** How long its results took; null says none was recorded, undefined shows nothing. */
   tookMs?: number | null;
-  highlight?: FreshCheck;
+  /** Its verdict has just changed. */
+  turned?: ReturnType<typeof turnOf>;
+  /** One of the rows that trade places as a belt (`TurnCheckRows`), under a line of its own. */
+  belt?: boolean;
   /** Undefined where the list does not say it. */
   unread?: boolean;
   /** What failed, where the list says it. */
@@ -216,24 +226,23 @@ function CheckItemRow({
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
+  const mark = status === "ok" || status === "ng"
+    ? <VerdictSquare kind={status} size="sm" />
+    : <Icon name={CHECK_MARK[status]} className="size-3.5" />;
   return (
-    <li>
+    <li data-belt-row={belt ? id : undefined} className={belt ? BELT_LINE : undefined}>
       <button
         type="button"
         data-turn-check-row={id}
-        data-turn-check-fresh={highlight && true}
-        data-turn-check-fresh-seq={highlight?.seq}
         aria-current={current || undefined}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
         className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-3 text-left row-lit active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]")}
       >
-        {highlight && <RowLight key={highlight.seq} startedAt={highlight.startedAt} className="row-ground-layer" />}
+        {turned?.light && <RowLight key={turned.light.startedAt} {...turned.light} className="row-ground-layer" />}
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
           <CapCentred className="min-h-lh">
-            {status === "ok" || status === "ng"
-              ? <VerdictSquare kind={status} size="sm" />
-              : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
+            {turned ? <TurnedMark at={turned.at}>{mark}</TurnedMark> : mark}
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
@@ -277,7 +286,7 @@ function TurnEntryRow({
   showTook = false,
   showReason = false,
   openCheck,
-  highlight,
+  turn,
   unread,
   onSelectItem,
 }: {
@@ -285,7 +294,7 @@ function TurnEntryRow({
   showTook?: boolean;
   showReason?: boolean;
   openCheck?: string;
-  highlight?: FreshCheck;
+  turn?: Turn;
   unread?: Unread;
   onSelectItem: OpenCheck;
 }) {
@@ -300,7 +309,8 @@ function TurnEntryRow({
       tag={tag ?? undefined}
       sender={entry.sender}
       tookMs={showTook ? entry.tookMs : undefined}
-      highlight={highlight}
+      turned={turnOf(turn, entry.item.id)}
+      belt
       unread={unread && entryUnread(entry, unread)}
       reason={showReason ? reasonOf(entry.result?.event ?? null) : undefined}
       current={rowOpen(entry.item, entry.latestSeq, openCheck)}
@@ -318,12 +328,40 @@ function TurnSectionHead({ label, entries }: { label: string; entries: readonly 
   );
 }
 
+/**
+ * One section's rows. Folded they are `short`, the others behind "n more". Each check stands once: what the two have in
+ * common stays as it is, and a representative OK past it keeps its row while the hidden ones before and after it unfold
+ * around it. As verdicts come in, the rows trade places as one belt.
+ */
+function TurnCheckRows({ short, all, expanded, turn, row }: {
+  short: readonly TurnCheckEntry[]; all: readonly TurnCheckEntry[]; expanded: boolean; turn?: Turn; row: (entry: TurnCheckEntry) => ReactNode;
+}) {
+  const belt = useRef<HTMLDivElement>(null);
+  const order = all.map(entry => entry.item.id);
+  useRowBelt(belt, order, expanded ? "all" : "short", turn?.at);
+  let kept = 0;
+  while (kept < short.length && short[kept] === all[kept]) kept++;
+  const rep = short[kept], repAt = rep ? all.indexOf(rep, kept) : all.length;
+  const rows = (entries: readonly TurnCheckEntry[]) => entries.length > 0 && <ul className="m-0 flex list-none flex-col p-0">{entries.map(row)}</ul>;
+  const others = (entries: readonly TurnCheckEntry[]) => entries.length > 0 && <DisclosureBody open={expanded} release>{rows(entries)}</DisclosureBody>;
+  return (
+    <DisclosureBody open swap={`${order.join()}@${turn?.at ?? 0}`} swapStep={BELT_STEP}>
+      <div ref={belt} className="relative isolate -mt-px">
+        {rows(all.slice(0, kept))}
+        {others(all.slice(kept, repAt))}
+        {rep && rows([rep])}
+        {others(all.slice(repAt + 1))}
+      </div>
+    </DisclosureBody>
+  );
+}
+
 /** The common two-section list: targets then added, each NG → unchecked → OK, with one more toggle. */
 export function TurnCheckList({
   checks,
   cap,
   onSelectItem,
-  fresh,
+  played,
   unread,
   showTook = false,
   showReasons = false,
@@ -338,12 +376,18 @@ export function TurnCheckList({
   /** The check open beside the list (`openCheckKey`). */
   openCheck?: string;
   onSelectItem: OpenCheck;
-  fresh?: ReadonlyMap<string, FreshCheck>;
+  /** Where the list plays the verdicts that arrive. */
+  played?: Played;
   unread?: Unread;
 }) {
   const { t } = useTurnWords();
   const [expanded, setExpanded] = useState(false);
-  const initial = useMemo(() => selectInitialEntries(checks, cap), [checks, cap]);
+  const { turn, placed = checks } = played ?? {};
+  const initial = useMemo(() => {
+    const now = new Map([...checks.target, ...checks.added].map(entry => [entry.item.id, entry]));
+    const { target, added, hiddenCount } = selectInitialEntries(placed, cap), shownNow = (entries: TurnCheckEntry[]) => entries.map(({ item }) => now.get(item.id)!);
+    return { target: shownNow(target), added: shownNow(added), hiddenCount };
+  }, [checks, placed, cap]);
   const both = checks.target.length > 0 && checks.added.length > 0;
   if (checks.total === 0) return null;
   const shown = new Set([...initial.target, ...initial.added]);
@@ -352,38 +396,18 @@ export function TurnCheckList({
     keepPressedRow(event.currentTarget);
     setExpanded(open => !open);
   };
-  const rows = (entries: readonly TurnCheckEntry[], follows: boolean) => entries.length > 0 && (
-    <ul className={`${follows ? CHECK_ROWS_FOLLOWING : CHECK_ROWS} p-0`}>
-      {entries.map(entry => (
-        <TurnEntryRow
-          key={entry.item.id}
-          entry={entry}
-          showTook={showTook}
-          showReason={showReasons}
-          openCheck={openCheck}
-          highlight={fresh?.get(entry.item.id)}
-          unread={unread}
-          onSelectItem={onSelectItem}
-        />
-      ))}
-    </ul>
-  );
-  // Each item appears once: shared prefix stays static, and when `short` swaps in a representative OK past the prefix,
-  // keep that row static in its final position while the hidden items before and after it unfold around it.
-  const list = (short: readonly TurnCheckEntry[], all: readonly TurnCheckEntry[]) => {
-    let kept = 0;
-    while (kept < short.length && short[kept] === all[kept]) kept++;
-    const rep = short[kept];
-    const repAt = rep ? all.indexOf(rep, kept) : -1;
-    const before = repAt >= kept ? all.slice(kept, repAt) : all.slice(kept);
-    const after = repAt >= kept ? all.slice(repAt + 1) : [];
-    return <>
-      {rows(all.slice(0, kept), false)}
-      {before.length > 0 && <DisclosureBody open={expanded} release>{rows(before, kept > 0)}</DisclosureBody>}
-      {repAt >= kept && rows([rep!], kept > 0 || (expanded && before.length > 0))}
-      {after.length > 0 && <DisclosureBody open={expanded} release>{rows(after, true)}</DisclosureBody>}
-    </>;
-  };
+  const list = (short: readonly TurnCheckEntry[], all: readonly TurnCheckEntry[]) => <TurnCheckRows short={short} all={all} expanded={expanded} turn={turn} row={entry => (
+    <TurnEntryRow
+      key={entry.item.id}
+      entry={entry}
+      showTook={showTook}
+      showReason={showReasons}
+      openCheck={openCheck}
+      turn={turn}
+      unread={unread}
+      onSelectItem={onSelectItem}
+    />
+  )} />;
   return (
     <div data-turn-check-list>
       {both ? (
@@ -404,11 +428,10 @@ export function TurnCheckList({
   );
 }
 
-// A check list's rows, a line between them. A row's ground reaches past its words by its padding (px-2); the line runs
-// only as far as the words, as the card's other lines inside its bands do.
-const CHECK_ROWS = "m-0 flex list-none flex-col [&>li+li]:before:mx-2 [&>li+li]:before:block [&>li+li]:before:border-t [&>li+li]:before:border-line";
-// Rows going on from a list above draw the line over their first one too.
-const CHECK_ROWS_FOLLOWING = "m-0 flex list-none flex-col [&>li]:before:mx-2 [&>li]:before:block [&>li]:before:border-t [&>li]:before:border-line";
+// The line over each row of a check list, a part of the row, so that it goes where the row goes; the list's box cuts off
+// the first one's. A row's ground reaches past its words by its padding (px-2); the line runs only as far as the words,
+// as the card's other lines inside its bands do.
+const BELT_LINE = "before:mx-2 before:block before:border-t before:border-line";
 // A check list in a card: its rows pad themselves 8, so the list stands that much short of the card's line.
 const CARD_CHECK_LIST = "px-card pb-2 [--card-hang:--spacing(2)]";
 
@@ -474,68 +497,6 @@ function TurnHeader({
       {content}
     </button>
   );
-}
-
-/**
- * Checks whose counted verdict event (`latestSeq`) advanced during live updates are briefly highlighted;
- * the first paint is never highlighted, each item's timer survives unchanged refetches, and back-to-back
- * verdicts on the same item advance the sequence number so the highlight fires again.
- */
-function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, FreshCheck> {
-  const previous = useRef<{ from: string; values: Map<string, number> } | null>(null);
-  const timers = useRef<Map<string, number>>(new Map());
-  const [fresh, setFresh] = useState<ReadonlyMap<string, FreshCheck>>(() => new Map());
-
-  const clearAllTimers = useCallback(() => {
-    for (const timer of timers.current.values()) window.clearTimeout(timer);
-    timers.current.clear();
-  }, []);
-
-  useEffect(() => clearAllTimers, [clearAllTimers]);
-
-  useEffect(() => {
-    const currentFrom = checks?.from ?? null;
-    if (currentFrom === null) {
-      previous.current = null;
-      clearAllTimers();
-      setFresh(current => (current.size ? new Map() : current));
-      return;
-    }
-    const next = new Map<string, number>((checks?.active ?? []).map(entry => [entry.item.id, entry.latestSeq]));
-    const before = previous.current;
-    previous.current = { from: currentFrom, values: next };
-    if (!before || before.from !== currentFrom) {
-      clearAllTimers();
-      setFresh(current => (current.size ? new Map() : current));
-      return;
-    }
-    const changed: Array<[string, number]> = [];
-    for (const [id, seq] of next) if (before.values.get(id) !== seq) changed.push([id, seq]);
-    if (!changed.length) return;
-    // Rows can remount when they cross the disclosure boundary. The update owns the clock.
-    const startedAt = pageTime();
-    setFresh(current => {
-      const merged = new Map(current);
-      for (const [id, seq] of changed) merged.set(id, { seq, startedAt });
-      return merged;
-    });
-    for (const [id, seq] of changed) {
-      const prior = timers.current.get(id);
-      if (prior !== undefined) window.clearTimeout(prior);
-      const timer = window.setTimeout(() => {
-        timers.current.delete(id);
-        setFresh(current => {
-          if (current.get(id)?.seq !== seq) return current;
-          const rest = new Map(current);
-          rest.delete(id);
-          return rest;
-        });
-      }, 2000);
-      timers.current.set(id, timer);
-    }
-  }, [checks, clearAllTimers]);
-
-  return fresh;
 }
 
 function useTurnCheckFold(defaultOpen: boolean, workingKey?: string | null) {
@@ -608,43 +569,36 @@ function TurnCheckDisclosure({
   );
 }
 
+type WorkingChecks = { turnKey: string | null; turnNumber: number | null; onSelectItem: OpenCheck; inTray?: boolean };
+
 /**
  * The checks of the live working turn: expanded on a computer, folded on a phone (with counts and progress in the
  * header band). Shown in the same slot with a static empty header when the turn has zero checks.
  */
-export function WorkingTurnChecks({
-  turnKey,
-  turnNumber,
-  from,
-  to = null,
-  onSelectItem,
-  inTray = false,
-}: {
-  turnKey: string | null;
-  turnNumber: number | null;
-  from: string | null;
-  to?: string | null;
-  onSelectItem: OpenCheck;
-  inTray?: boolean;
-}) {
-  const narrow = useNarrow();
+export function WorkingTurnChecks({ from, to = null, ...props }: WorkingChecks & { from: string | null; to?: string | null }) {
   const { checks } = useTurnChecks(from ? turnHeadSpan({ from, to }) : null);
-  const fresh = useFreshChecks(checks);
+  if (!checks || props.turnNumber === null) return null;
+  // Another turn's checks are no change of these.
+  return <PlayedWorkingChecks key={checks.from} {...props} latest={checks} />;
+}
+
+function PlayedWorkingChecks({ turnKey, turnNumber, latest, onSelectItem, inTray = false }: WorkingChecks & { latest: TurnChecks }) {
+  const narrow = useNarrow();
+  const { checks, played } = usePlayedChecks(latest);
   const fold = useTurnCheckFold(!narrow, turnKey);
   const { t } = useTurnWords();
-  if (!checks || turnNumber === null) return null;
   return (
     <div data-working-turn-checks data-moving-row="checks" className={inTray ? "stack-group" : "stack-group border-t border-line"}>
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
-        title={t("turns.checklist.turnView.workingLabel", { n: turnNumber })}
+        title={t("turns.checklist.turnView.workingLabel", { n: turnNumber! })}
         origin={originSummary(checks, t)}
         footerRow={inTray}
         dataToggle="working"
       >
         <div className={CARD_CHECK_LIST}>
-          <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} fresh={fresh} />
+          <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} played={played} />
         </div>
       </TurnCheckDisclosure>
     </div>
@@ -890,6 +844,12 @@ function TurnJump({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** A turn of the list, whose checks are shown as they are played. */
+function PlayedTurn({ latest, children }: { latest: IndexedTurn; children: (row: IndexedTurn, played: Played) => ReactNode }) {
+  const { checks, played } = usePlayedChecks(latest.checks);
+  return children({ ...latest, checks }, played);
+}
+
 type TurnFolds = { taskId: string | undefined; /** None until a turn to open on is there. */ open: ReadonlySet<string> | null; asked: number | null };
 
 /** What the `tab` keeps outside itself: it is unmounted while another tab, or a check opened from it, is read. */
@@ -982,10 +942,10 @@ export function TurnCheckIndexList({
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
-  const renderRow = (row: IndexedTurn) => {
+  const renderRow = (latest: IndexedTurn) => <PlayedTurn key={latest.key} latest={latest}>{(row, played) => {
     const open = !!next.open?.has(row.key);
     return (
-      <li key={row.key} data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="">
+      <li data-turn-index-row={row.key} data-motion-key={row.key} data-motion-row="">
         <div ref={mode === "tab" && open ? measureTurnHead : undefined} data-turn-row-head className={cn("py-1", mode === "tab" && open ? TURN_HEAD_STAYS : "relative")}>
           <TurnSummaryRow row={row} says={mode === "tab" ? "began" : "took"} focused={focusedTurn === row.key} beside={!!onJumpTurn}
             fold={row.checks.total > 0 ? { open, unread: !open && turnUnread(row, unread), onToggle: event => toggleTurn(row.key, event) } : undefined} />
@@ -995,13 +955,13 @@ export function TurnCheckIndexList({
           <DisclosureBody open={open}>
             <div className={cn(TURN_INDEX_DETAILS, mode === "tab" && "[&_[data-turn-check-row]]:scroll-mt-[calc(var(--turn-head,0px)+--spacing(1))]")}>
               <TurnCheckList checks={row.checks} cap={mode === "tab" ? Infinity : 6} onSelectItem={onSelectItem} unread={unread}
-                showTook={mode === "overview" && row.checks.tookMs !== null} showReasons={mode === "tab"} openCheck={openCheck} />
+                showTook={mode === "overview" && row.checks.tookMs !== null} showReasons={mode === "tab"} openCheck={openCheck} played={played} />
             </div>
           </DisclosureBody>
         )}
       </li>
     );
-  };
+  }}</PlayedTurn>;
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
     <ul data-turn-index-list className="my-0 list-none p-0">{rows.map(renderRow)}</ul>
   );

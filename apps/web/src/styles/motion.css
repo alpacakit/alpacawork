@@ -111,7 +111,7 @@
    Completed  a task completed here goes from the list as a message arrives in it: the same frame lights round its row,
            in done's green, held for read; then row and frame fade together as the rows under it close up over base
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
-   Checks   verdicts that change in the Overview's card (features/inbox/check-playback.ts): each where its row stands, one
+   Checks   verdicts that change in a list of checks, the Overview's card or a turn's (features/reader/turns/check-playback.ts): each where its row stands, one
            by one up to three and all at once beyond that, a sweep apart: the mark pops in over base, the row is lit
            when it alone changed, and the bar's parts glide over rise, ease-out. Then the rows take their new places as
            one belt over sweep, ease-move (lib/row-belt.ts). Reduced motion, or a hidden page: they are simply what they are
