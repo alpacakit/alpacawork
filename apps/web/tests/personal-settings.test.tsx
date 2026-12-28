@@ -123,14 +123,15 @@ test('an uncertain response is checked against the server before claiming succes
   expect(useWriteIntentStore.getState().entries[intentKey('/fixture', 'personal-setting:theme', null)]?.status).toBe('unconfirmed');
 });
 
-test('an undelivered change can be checked without leaving settings', async () => {
+for (const outcome of ['saved', 'changed elsewhere'] as const)
+test(`an undelivered change can still be checked at its row once the notice is closed: ${outcome}`, async () => {
   const values = defaultSettings();
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values, revision: 'r1' });
   let attempts = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (!String(url).endsWith('/settings/set')) return Response.json({ values, revision: 'r1' });
     if (++attempts === 1) return problemResponse('unavailable');
-    return Response.json({ values: { ...values, theme: 'dark' }, revision: 'r2' });
+    return outcome === 'saved' ? Response.json({ values: { ...values, theme: 'dark' }, revision: 'r2' }) : problemResponse('conflict');
   });
   function Settings() {
     useDirectWriteRecovery();
@@ -138,13 +139,16 @@ test('an undelivered change can be checked without leaving settings', async () =
   }
   render(<TestWorkspace><Settings /></TestWorkspace>);
   const dark = () => screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement;
+  const row = () => within(dark().closest('[data-slot="setting-row"]') as HTMLElement);
   fireEvent.click(dark());
-  const check = await screen.findByRole('button', { name: 'Check' });
+  await screen.findByRole('button', { name: 'Check' });
+  expect(row().queryByRole('button', { name: 'Check' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
   expect(dark().disabled).toBe(true);
-  fireEvent.click(check);
+  fireEvent.click(row().getByRole('button', { name: 'Check' }));
   await waitFor(() => expect(dark().disabled).toBe(false));
   expect(attempts).toBe(2);
-  expect(dark().checked).toBe(true);
+  expect(await screen.findByText(outcome === 'saved' ? 'Theme: confirmed the operation is complete.' : 'Changed in another view. Check the latest value.')).toBeTruthy();
 });
 
 test('a saved pick stays shown until a read newer than the one it was saved from arrives', () => {

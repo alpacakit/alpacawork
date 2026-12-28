@@ -12,6 +12,7 @@ import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { PushSection } from './PushSection';
+import { usePersonalSaveCheck } from './PersonalSaveCheck';
 import { TelemetrySection } from '@/features/telemetry/Telemetry';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
@@ -24,12 +25,13 @@ import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features
 import { desktopShell } from '@/lib/desktop-shell';
 
 // A new pick can follow a pending save. An unresolved save must be checked first,
-// using the same recovery notice even when the person has moved to another tab.
+// from the recovery notice (on any tab) or, once that is closed, from its row.
 function useSettingRow(keys: readonly string[]) {
   const state = usePersonalSettings();
   const intents = keys.map(key => useWriteIntent(intentKey(state.root ?? '', `personal-setting:${key}`, null)));
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
-  return { state, held: denied || state.status !== 'ready' || intents.some(intent => intent.status === 'unconfirmed') };
+  const check = usePersonalSaveCheck(keys);
+  return { state, check, held: denied || state.status !== 'ready' || intents.some(intent => intent.status === 'unconfirmed') };
 }
 
 /** A setting of this person's: the theme from pictures of the page, every other one with its kind's control. */
@@ -38,13 +40,13 @@ const PersonalSettingRow = ({ definition }: { definition: SettingDefinition }) =
 
 function ControlRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, held } = useSettingRow([definition.key]);
+  const { state, held, check } = useSettingRow([definition.key]);
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
   // A yes or no is a switch and stays beside the name; a choice can run long.
   const layout = definition.kind === 'select' || definition.kind === 'timeZone' ? 'drop' : 'control';
-  return <SettingRow id={id} label={label} layout={layout}
+  return <SettingRow id={id} label={label} layout={layout} error={check}
     hint={definition.helpKey ? t(definition.helpKey) : undefined}>
     <SettingControl definition={definition} id={id} value={value} label={label}
       disabled={held}
@@ -55,11 +57,11 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
 /** The theme, chosen from pictures of the page as in setup. */
 function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, held } = useSettingRow([definition.key]);
+  const { state, held, check } = useSettingRow([definition.key]);
   const id = 'setting-theme';
   const label = t(definition.labelKey);
   const hint = definition.helpKey ? t(definition.helpKey) : undefined;
-  return <SettingRow id={id} group label={label} hint={hint} layout="field" className="items-start">
+  return <SettingRow id={id} group label={label} hint={hint} error={check} layout="field" className="items-start">
     <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
       disabled={held} onPick={next => void state.save(definition.key, next)} className="w-full" />
   </SettingRow>;
@@ -73,7 +75,7 @@ const quietTime = (key: string, state: Parameters<typeof visibleSettingValue>[1]
 
 function QuietHoursRow() {
   const { t } = useTranslation('panels');
-  const { state, held } = useSettingRow(QUIET_KEYS);
+  const { state, held, check } = useSettingRow(QUIET_KEYS);
   const enabled = visibleSettingValue('push.quiet', state) === true;
   const save = (key: string, value: string | boolean) => state.save(key, value);
   // In a narrow list the switch stays beside the name and the two times stand under the words.
@@ -90,7 +92,7 @@ function QuietHoursRow() {
       {quietTimeOptions}
     </NativeSelect>
   </div>;
-  return <SettingRow id="setting-push-quiet" label={t('settings.personal.quiet')}
+  return <SettingRow id="setting-push-quiet" label={t('settings.personal.quiet')} error={check}
     hint={t('settings.personal.quietHelp')}>
     <div className="flex items-center gap-4 @max-[32rem]/setting-list:contents">
       {times}

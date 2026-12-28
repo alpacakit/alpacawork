@@ -5,6 +5,8 @@ import { isUiLocale, uiLocaleOrDefault } from "@alpacawork/core/ui-language";
 import { uiLanguageOptions } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { NativeSelect } from "@/components/ui/native-select";
+import { FieldError } from "@/components/ui/field";
+import { usePersonalSaveCheck } from "@/features/panels/PersonalSaveCheck";
 import { ThemeOptions } from "@/components/settings/ThemeOptions";
 import { cn } from "@/lib/utils";
 import { useWriteDisabled } from "@/data/queries";
@@ -43,7 +45,9 @@ function usePersonalChoice(key: string) {
   const choose = async (next: string, show?: (value: unknown) => void) => {
     if (!await settings.save(key, next)) show?.(usePersonalSettings.getState().values[key]);
   };
-  return { value, locked: denied || settings.status !== "ready" || intent.status === "unconfirmed", choose };
+  const check = usePersonalSaveCheck([key]);
+  return { value, locked: denied || settings.status !== "ready" || intent.status === "unconfirmed", choose,
+    check: check && <FieldError className="mt-3">{check}</FieldError> };
 }
 
 /**
@@ -53,19 +57,20 @@ function usePersonalChoice(key: string) {
 function LanguageChoice() {
   const { t, i18n } = useTranslation("setup");
   const id = useId();
-  const { locked, choose } = usePersonalChoice("language");
+  const { locked, choose, check } = usePersonalChoice("language");
   const current = uiLocaleOrDefault(i18n.language);
   const pick = (next: string) => {
     if (!isUiLocale(next) || next === current) return;
     activateLocale(next);
     void choose(next, value => activateLocale(isUiLocale(value) ? value : current));
   };
-  return <div data-setup-choices="setup-language" className={cn("min-w-0", locked && "opacity-60")}>
+  return <div data-setup-choices="setup-language" className="min-w-0"><div className={cn(locked && "opacity-60")}>
     <label htmlFor={id} className="flex items-center gap-1.5 font-semibold"><Icon name="globe" className="size-4 text-muted" />{t("language")}</label>
     <NativeSelect id={id} variant="field" data-setup-language value={current} disabled={locked} onChange={event => pick(event.target.value)}
       className="mt-3 w-full max-w-80 narrow:max-w-none">
       {uiLanguageOptions.map(({ value, labelKey }) => <option key={value} value={value} lang={value}>{t(labelKey, { ns: "panels" })}</option>)}
     </NativeSelect>
+    </div>{check}
   </div>;
 }
 
@@ -73,9 +78,10 @@ function LanguageChoice() {
 function ThemeChoice() {
   const { t } = useTranslation("setup");
   const id = useId();
-  const { value, locked, choose } = usePersonalChoice("theme");
+  const { value, locked, choose, check } = usePersonalChoice("theme");
   return <div data-setup-choices="setup-theme" className="mt-6 min-w-0">
     <p id={id} className="m-0 font-semibold">{t("theme")}</p>
     <ThemeOptions labelledBy={id} value={value} disabled={locked} onPick={next => void choose(next)} className="mt-3" />
+    {check}
   </div>;
 }

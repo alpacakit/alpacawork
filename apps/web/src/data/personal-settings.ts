@@ -47,6 +47,12 @@ function applyLanguage(values: SettingValues) {
 }
 type PersonControl = Omit<PersonState, 'values' | 'revision' | 'fresh' | 'appearance'>;
 const definitions: readonly SettingDefinition[] = personalSettings;
+const noticeSlot = (key: string) => `personal-setting:${key}`;
+/** Says by the setting's name that a choice of it is not saved, in the setting's one slot, whoever found that out. */
+export function notifyUnsaved(key: string, issue: 'conflict' | 'error' | 'unsent') {
+  const label = definitions.find(item => item.key === key)?.labelKey;
+  notify.error(i18n.t(`panels:settings.personal.issue.${issue}`), { id: noticeSlot(key), detail: label && i18n.t(label, { ns: 'panels' }) });
+}
 /** The last save asked for. Every setting is saved against one revision, so they go one at a time, in the order chosen. */
 let last: Promise<unknown> | undefined;
 /** How long a save that waited for an earlier one waits for the settings to be read again before it is refused. */
@@ -110,7 +116,7 @@ const controls = createStore<PersonControl>((set) => {
         const field = operation.slice('personal-setting:'.length);
         const payload = entry.payload as { value: string | boolean; expectedRevision: string };
         if (current.values[field] === payload.value) confirmWriteIntent(key);
-        else if (current.revision !== payload.expectedRevision) conflictWriteIntent(key);
+        else if (current.revision !== payload.expectedRevision && conflictWriteIntent(key)) notifyUnsaved(field, 'conflict');
       }
       set({ status: 'ready', loadError: undefined });
     } catch (error) {
@@ -121,7 +127,7 @@ const controls = createStore<PersonControl>((set) => {
   // rereads and resends included, and for the settings to be read again, then is compared and sent. A choice that ends
   // unsaved is said once.
   save: (key, value) => {
-    const noticeId = `personal-setting:${key}`;
+    const noticeId = noticeSlot(key);
     notify.dismiss(noticeId);
     const waiting = controls.getState().choices[key];
     const mark = Symbol(key);
@@ -129,11 +135,8 @@ const controls = createStore<PersonControl>((set) => {
     const latestChoice = () => controls.getState().choices[key];
     // Made over a choice not saved yet, it was made against what that one was.
     choose({ value, from: waiting ? waiting.from : get().values[key], mark });
-    const unsaved = (issue: 'conflict' | 'error') => {
-      if (latestChoice()?.mark !== mark) return false;
-      const label = definitions.find(item => item.key === key)?.labelKey;
-      notify.error(i18n.t(`panels:settings.personal.issue.${issue}`),
-        { id: noticeId, detail: label && i18n.t(label, { ns: 'panels' }) });
+    const unsaved = (issue: 'conflict' | 'error' | 'unsent') => {
+      if (latestChoice()?.mark === mark) notifyUnsaved(key, issue);
       return false;
     };
     /** Now saved: a later choice of this setting, made while this one was on its way, goes on from this value. */
@@ -147,12 +150,14 @@ const controls = createStore<PersonControl>((set) => {
       // A later choice of this setting replaced this one while it waited: that one is sent instead.
       if (choice?.mark !== mark) return true;
       const initial = get();
+      const held = initial.root ? useWriteIntentStore.getState().entries[intentKey(initial.root, noticeId, null)] : undefined;
+      // An earlier save still to be checked: its check saves only what it sent, so a different choice is not saved.
+      if (held?.status === 'unconfirmed') return (held.payload as { value: unknown }).value === value ? false : unsaved('unsent');
       if (!initial.root || initial.status !== 'ready' || !initial.fresh) return unsaved('error');
       const root = initial.root;
       const source = readIndex(queryClient);
       const writeKey = intentKey(root, noticeId, null);
-      const status = useWriteIntentStore.getState().entries[writeKey]?.status;
-      if (isLiveWrite(status)) return status === 'unconfirmed' ? false : unsaved('error');
+      if (isLiveWrite(held?.status)) return unsaved('error');
       const previous = initial.values[key];
       if (previous === value) return true;
       // Changed elsewhere since it was chosen: what was saved there is not replaced unseen.

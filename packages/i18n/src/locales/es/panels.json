@@ -621,7 +621,8 @@
       "checkHint": "Al comprobar, se guardará el cambio si hace falta.",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
-        "error": "No se pudo guardar. Vuelve a intentarlo."
+        "error": "No se pudo guardar. Vuelve a intentarlo.",
+        "unsent": "No se guardó tu elección posterior. Vuelve a elegirla después de comprobar."
       },
       "language": "Idioma de la interfaz",
       "loadError": "No se pudo cargar la configuración.",

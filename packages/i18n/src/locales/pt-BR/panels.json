@@ -621,7 +621,8 @@
       "checkHint": "Ao verificar, a alteração será salva se necessário.",
       "issue": {
         "conflict": "Alterado em outra tela. Verifique o valor mais recente.",
-        "error": "Não foi possível salvar. Tente novamente."
+        "error": "Não foi possível salvar. Tente novamente.",
+        "unsent": "Sua escolha posterior não foi salva. Escolha de novo depois de verificar."
       },
       "language": "Idioma de exibição",
       "loadError": "Não foi possível carregar as configurações.",

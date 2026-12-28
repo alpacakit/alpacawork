@@ -60,12 +60,13 @@ test('queued save ends false after ten seconds offline and does not send when la
  await vi.advanceTimersByTimeAsync(1);expect(await b).toBe(false);expect(writes).toHaveLength(1);
  useConnection.setState({offline:false,state:'live'});await vi.advanceTimersByTimeAsync(1);expect(writes).toHaveLength(1);
 });
-test('queued save after network uncertainty refuses instead of replacing an unconfirmed operation',async()=>{
+test('queued save after network uncertainty refuses instead of replacing an unconfirmed operation, and says so',async()=>{
  let reject!:(e:Error)=>void;const writes:any[]=[];
  vi.spyOn(globalThis,'fetch').mockImplementation((_url,init)=>{if(init?.method==='POST'){writes.push(JSON.parse(String(init.body)));return new Promise<Response>((_,r)=>reject=r);}return Promise.resolve(Response.json({values:defaultSettings(),revision:'r1'}));});
  const a=usePersonalSettings.getState().save('theme','dark'),b=usePersonalSettings.getState().save('theme','light');
  reject(new TypeError('offline'));expect(await Promise.all([a,b])).toEqual([false,false]);expect(writes).toHaveLength(1);
  expect(useWriteIntentStore.getState().entries[intentKey('/fixture','personal-setting:theme',null)]?.status).toBe('unconfirmed');
+ expect(useToasts.getState().toasts.map(toast=>[toast.id,toast.text,toast.detail])).toEqual([['personal-setting:theme','Your later choice was not saved. Choose it again after checking.','Theme']]);
 });
 /** A server that, as serve does, saves only what was sent against its current revision; each answer waits for `answer`. */
 function revisionedServer(values=defaultSettings()){
