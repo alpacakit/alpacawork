@@ -557,8 +557,9 @@
     },
     "tabs": {
       "closeTab": "Fechar",
+      "closeOthers": "Fechar outras abas",
+      "closeAfter": "Fechar abas à direita",
       "rightLabel": "Abas da direita",
-      "splitDown": "Dividir abaixo",
       "reopen_one": "Reabrir {{name}} ({{count}} aba)",
       "reopen_other": "Reabrir {{name}} ({{count}} abas)",
       "showHidden_one": "{{count}} aba oculta. Ir para a mais próxima",

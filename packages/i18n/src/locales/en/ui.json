@@ -544,8 +544,9 @@
     },
     "tabs": {
       "closeTab": "Close",
+      "closeOthers": "Close other tabs",
+      "closeAfter": "Close tabs to the right",
       "rightLabel": "Right tabs",
-      "splitDown": "Split below",
       "reopen_one": "Reopen {{name}} ({{count}} tab)",
       "reopen_other": "Reopen {{name}} ({{count}} tabs)",
       "showHidden_one": "{{count}} hidden tab. Scroll to the nearest tab",

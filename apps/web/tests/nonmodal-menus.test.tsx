@@ -222,6 +222,18 @@ function SheetInlineFormHarness({ onCloseTask }: { onCloseTask: () => void }) {
   );
 }
 
+test("a press inside a framed page closes an open menu, while leaving the window keeps it", async () => {
+  render(<><Harness onBehindClick={vi.fn()} onRowClick={vi.fn()} /><iframe title="framed page" /></>);
+  fireEvent.click(screen.getByText("open popover"));
+  await screen.findByText("popover item");
+  fireEvent.blur(window);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.queryByText("popover item")).not.toBeNull();
+  screen.getByTitle("framed page").focus();
+  fireEvent.blur(window);
+  await waitFor(() => expect(screen.queryByText("popover item")).toBeNull());
+});
+
 test("pressing the scrim of a sheet containing InlineForm closes only the sheet and keeps the task sheet open", async () => {
   narrow = true;
   const onCloseTask = vi.fn();

@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepOf, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
-import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
+import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
@@ -877,4 +877,33 @@ test("a crowded row tucks tabs away from its end and keeps the selected one", ()
   expect(tabsToTuck([own, item("a"), item("b")], 180, 30)).toEqual(["a"]);
   expect(tabsToTuck([own, item("b")], 146, 30)).toEqual([]);
   expect(tabsToTuck([own, item("b")], 145, 30)).toEqual(["history"]);
+});
+
+test("closing the tabs beside one leaves its History and the other pane, and shows it where the closed one was", () => {
+  const url = new URL("/?task=T1", location.origin);
+  url.searchParams.set("view", "T1/notes.md");
+  history.replaceState(null, "", url);
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", false);
+    return null;
+  }
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1" })] }))}><DeskHost /></TestWorkspace>);
+  const layout = defaultLayout();
+  const place = (tabs: typeof emptyTabs, ref: Parameters<typeof openTab>[2], at: "center.top" | "right.top", now: number) =>
+    openTab(layout, tabs, ref, { at, now }).tabs;
+  let tabs = place(emptyTabs, { kind: "deliverable", deliverableId: "D3" }, "center.top", 1);
+  tabs = place(tabs, deliverable, "center.top", 2);
+  tabs = place(tabs, { kind: "deliverable", deliverableId: "D2" }, "right.top", 3);
+  tabs = place(tabs, file, "center.top", 4);
+  useDeskTabs.setState({ tasks: { T1: tabs } });
+  const desk = () => useDeskTabs.getState().tasks.T1!;
+  const kept = desk().open.find(tab => tab.id === "deliverable:D1")!;
+
+  act(() => closeDeskTabsBeside("T1", kept, desk().open.filter(tab => tab.id === "deliverable:D3" || tab.id === "file:notes.md")));
+
+  expect(tabsAt(layout, desk(), "center.top").map(tab => tab.id)).toEqual(["history", "deliverable:D1"]);
+  expect(shownAt(layout, desk(), "center.top")?.id).toBe("deliverable:D1");
+  expect(tabsAt(layout, desk(), "right.top").map(tab => tab.id)).toEqual(["deliverable:D2"]);
+  expect(new URL(location.href).searchParams.get("view")).not.toBe("T1/notes.md");
 });
