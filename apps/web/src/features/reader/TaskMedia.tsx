@@ -408,7 +408,7 @@ function VideoPosterSource({ src, className, badge = "overlay", onError }: Video
       <span>▶</span>{time}
     </span>}
     {beside && !failed && <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-scrim/40 text-white">
-      <Icon name="play" className="size-4 drop-shadow-[0_1px_2px_var(--scrim)]" />
+      <Icon name="play" className="size-4 drop-shadow-media" />
     </span>}
   </span>;
   if (!beside) return poster;
