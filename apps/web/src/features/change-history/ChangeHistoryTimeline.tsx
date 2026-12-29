@@ -16,7 +16,6 @@ import { textClip, writeClip } from "@/lib/clipboard";
 import { navigate } from "@/lib/history";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { useNow } from "@/state/clock";
 import { screenLink } from "@/state/screen-settings";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeGroupSettings } from "./ChangeGroupSettings";
@@ -85,9 +84,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   // The list is drawn by the filters it answers, so that a choice changes it once: when its answer is here.
   const { entries, asked } = listQuery, { taskTree } = asked;
   const inGroup = place.group !== undefined, listedByGroup = asked.group !== undefined;
-  // Only a group's lines stand by whether they are still changing.
-  const now = useNow(), at = listedByGroup ? now : 0;
-  const dayGroups = useMemo(() => groupEntriesByDay(listedForTask(entries, taskTree), at || Date.now(), listedByGroup), [entries, taskTree, at, listedByGroup]);
+  const dayGroups = useMemo(() => groupEntriesByDay(listedForTask(entries, taskTree), Date.now(), listedByGroup), [entries, taskTree, listedByGroup]);
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { readAll, isPending: reading } = useReadAllChanges();
   const writeDisabled = useWriteDisabled() || isAgentView();

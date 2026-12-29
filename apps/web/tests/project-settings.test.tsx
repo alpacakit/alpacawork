@@ -104,6 +104,10 @@ test("the context's fields say what context is for, from the mark beside their h
   serve([refusal(404)]);
   await openProject();
   const section = within(await screen.findByRole("region", { name: "Context" }));
+  // The app's standard list is not announced; a list of the project's own is.
+  expect(document.querySelector("[data-schema-source]")).toBeNull();
+  fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
+  expect(document.querySelector("[data-schema-source]")?.textContent).toContain("This project's own fields");
   fireEvent.click(section.getByRole("button", { name: "About context" }));
   expect(await screen.findByText("The task's owner AI")).toBeTruthy();
 });

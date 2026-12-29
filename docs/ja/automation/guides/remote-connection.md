@@ -43,7 +43,7 @@
 
 ## 別の PC から CLI を使う
 
-Node.js 24.16 以降を用意して CLI を入れます（[はじめかた](../../getting-started.md)）。接続するだけなら、その PC で `alpacawork setup` は不要です。
+Node.js 24.24 以降を用意して CLI を入れます（[はじめかた](../../getting-started.md)）。接続するだけなら、その PC で `alpacawork setup` は不要です。
 
 ```sh
 npm install -g alpacawork

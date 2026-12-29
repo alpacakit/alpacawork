@@ -298,7 +298,6 @@
     },
     "inheritDefault": "恢复为应用的标准列表",
     "inheritFrom": "恢复为 {{project}} 的列表",
-    "inheritsDefault": "正在使用应用的标准字段列表。添加、移除字段或调整顺序后，此项目将拥有自己的列表。",
     "inheritsFrom": "正在使用 {{project}} 的字段。更改后，它们将成为此项目自己的字段。",
     "kind": {
       "list": "文本（多项）",
