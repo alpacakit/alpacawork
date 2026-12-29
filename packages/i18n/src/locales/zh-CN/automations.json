@@ -471,7 +471,7 @@
     "openSettings": "查看设置",
     "usually": "通常 {{time}}",
     "recovered": "{{time}} 恢复",
-    "recoveredNote": "{{time}} 的运行已恢复，无需处理。",
+    "recoveredNote": "已在 {{time}} 的运行中恢复，无需处理。",
     "newer": "较新的运行",
     "older": "较早的运行",
     "record": "运行记录",
@@ -641,12 +641,12 @@
         "sent": "委托送达 AI 之前"
       },
       "question": {
-        "asked": "AI 的提问记录之前",
+        "asked": "AI 的提问被记录之前",
         "answered": "对提问的回答送达 AI 之前"
       },
       "report": {
-        "progress": "AI 的进度报告记录之前",
-        "done": "AI 的完成报告记录之前",
+        "progress": "AI 的进度报告被记录之前",
+        "done": "AI 的完成报告被记录之前",
         "sent_back": "退回说明送达 AI 之前"
       },
       "comment": {

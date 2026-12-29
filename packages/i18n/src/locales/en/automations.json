@@ -420,7 +420,7 @@
     "pending_other": "{{count, number}} calls waiting",
     "reason": {
       "aborted": "The operation was cancelled",
-      "ai_unavailable": "The assigned AI was not available (Settings → AI)",
+      "ai_unavailable": "The agent was not available (Settings → AI)",
       "answered": "The destination responded with HTTP {{status}}",
       "automation_expired": "Past its end date",
       "cancelled": "Stopped manually",
@@ -534,7 +534,7 @@
     "workOf": "Work of {{task}}",
     "sameBeside": "Same as in the history of {{task}}",
     "ownReport": "Report of this run",
-    "goesOn": "{{word}}, still working",
+    "goesOn": "{{word}}, still running in the background",
     "number": "Run #{{number}}"
   },
   "schedule": {
@@ -716,10 +716,10 @@
     "which": "Event to test",
     "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)",
-    "change": "Change",
+    "change": "Result",
     "unchanged": "No change (passed on as written)",
     "rejected": "Sent back to the AI ({{reason}})",
-    "valueStays": "A trial hands the changed text to no one."
+    "valueStays": "In a trial, the changed text isn't passed on to anyone."
   },
   "toggleDialog": {
     "enableTitle": "Turn on {{id}} \"{{name}}\"?",

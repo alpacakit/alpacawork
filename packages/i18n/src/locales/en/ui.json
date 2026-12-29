@@ -618,7 +618,7 @@
         "policyGlobal": "Nothing is set.\nInstructions set here reach every agent.",
         "policyProject": "Nothing is set.\nInstructions set here reach every agent in this project.",
         "automations": "AI work that starts by itself.\nAdd one to run it at set times or on events.",
-        "checklist": "Checks for the results.\nRegister one, and the AI checks it before finishing.",
+        "checklist": "Checks for deliverables.\nRegister one, and the AI checks it before finishing.",
         "projectContext": "A summary of the project.\nWrite it, and the AIs working here get it.",
         "context": "The task's purpose and background.\nThe AI writes it as it works.",
         "artifacts": "Screens and documents the AI makes.\nThey are listed here once ready.",

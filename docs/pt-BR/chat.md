@@ -12,7 +12,7 @@ Coloque `/alpacawork` na frente só do primeiro pedido da conversa (`$alpacawork
 
 A partir daí, a IA dessa conversa atua como ponto de contato (o coordenador). Na caixa de entrada da tela do alpacawork, o `/alpacawork` não é necessário.
 
-O trabalho que você pede é feito pelas IAs responsáveis, então fechar a conversa não o interrompe. Perguntas e relatórios chegam em "Aguardando revisão" na tela.
+O trabalho que você pede é feito pelas IAs responsáveis pelas tarefas, então fechar a conversa não o interrompe. Perguntas e relatórios chegam em "Aguardando revisão" na tela.
 
 ## Exemplos do que pedir sobre as tarefas
 

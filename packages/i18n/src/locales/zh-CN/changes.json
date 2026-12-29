@@ -64,7 +64,7 @@
     "modelRow": "模型表的行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",
-    "modelTrial": "试用审查人",
+    "modelTrial": "审查试用的 AI",
     "modelReturnVersion": "恢复版本",
     "editApproval": "切换到新版本",
     "ai": "AI",

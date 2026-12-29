@@ -12,7 +12,7 @@ Put `/alpacawork` in front of only the first request in the conversation (`$alpa
 
 From then on, the AI in that conversation acts as the point of contact (the coordinator). In the input box on the alpacawork screen, you don't need `/alpacawork`.
 
-The work you request is carried out by the AIs in charge, so closing the conversation does not stop it. Questions and reports arrive under "Awaiting review" on the screen.
+The work you request is carried out by the AI that owns each task, so closing the conversation does not stop it. Questions and reports arrive under "Awaiting review" on the screen.
 
 ## Examples of task requests
 

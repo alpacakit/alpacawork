@@ -52,12 +52,12 @@ Turn on the AIs to use under "Settings for each agent" in "Settings → AI", and
 
 Start OpenCode 2 on the server machine and use `/connect` if your provider requires sign-in. OpenCode uses its configured model unless you choose a `provider/model` in alpacawork. Add `#variant` to select a model variant. OpenCode follows its [tool permissions](https://opencode.ai/docs/permissions/) and declines requests for approval during a run.
 
-After connecting OpenCode Go, open Settings → AI. Under **Settings for each agent**, add both model values below to the `model` row for `opencode` and save. Then open Settings → Models, select one in each OpenCode row below, and save.
+After connecting OpenCode Go, open Settings → AI. Under **Settings for each agent**, add both model values below to the `model` row for `opencode` and save. Then open Settings → Models, select the matching value in each OpenCode row, and save.
 
 - **Default** — `opencode-go/glm-5.3#high`
 - **Coordinator AI** — `opencode-go/glm-5.3-flash#low`
 
-Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
+Keep OpenCode below other available agents if you use it as a fallback. When the OpenCode Go usage limit is reached, the OpenCode run fails and the work is not passed on to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
 
 With pi, you can also create an agent that runs on a local model.
 

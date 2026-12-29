@@ -856,15 +856,15 @@
       "launch": "Não foi possível iniciar o agente",
       "replaced": "responsável substituído",
       "stopped": {
-        "automation": "Interrompido por uma automação",
-        "child": "Interrompido pelo responsável da subtarefa",
-        "coordinator": "Interrompido pelo coordenador",
-        "member": "Interrompido por um membro",
+        "automation": "Uma automação interrompeu",
+        "child": "O responsável da subtarefa interrompeu",
+        "coordinator": "O coordenador interrompeu",
+        "member": "Um membro interrompeu",
         "other": "Foi interrompido a partir de outra tarefa",
-        "parent": "Interrompido pelo responsável da tarefa pai",
-        "self": "Interrompido pelo responsável desta tarefa",
+        "parent": "O responsável da tarefa pai interrompeu",
+        "self": "O responsável desta tarefa interrompeu",
         "unknown": "Interrompido antes de concluir",
-        "user": "Interrompido por você"
+        "user": "Você interrompeu"
       },
       "stoppedBeforeStart": "Interrompido antes de começar",
       "timeout": "Parou ao atingir o limite de tempo de execução",

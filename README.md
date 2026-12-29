@@ -70,10 +70,10 @@ to README.md#install): keep those headings, or change the links with them.
 
 alpacawork brings AIs together to get work done. It's a task-based AI orchestration tool that lets you direct the Claude Code and Codex you already use from one chat box.
 
-Ask the AI in that chat, called the coordinator. It checks how the work is going and passes instructions to the AIs doing it. You can leave the work of splitting up tasks and writing detailed instructions to the coordinator.
+Ask the AI in that chat, called the coordinator. It checks how the work is going and passes instructions to the AIs that own the tasks. You can leave the work of splitting up tasks and writing detailed instructions to the coordinator.
 
 <p align="center">
-  <img src="docs/images/demo-dark.gif" alt="A diagram beside the app shows a single request becoming three options that Claude and Codex work on in parallel. Changes go through the same chat. When an AI hits its usage limit, another picks up from the task record. A long conversation is compacted or restarted. You answer by picking an option, then review the result on your phone and swipe right to finish." width="800">
+  <img src="docs/images/demo-dark.gif" alt="A diagram beside the app shows a single request becoming three options that Claude and Codex work on in parallel. Changes made along the way go through the same chat to the AI that owns the task. When an AI hits its usage limit, another picks up from the task record. A long conversation is compacted automatically, and if it keeps growing, the work continues in a new one. You answer by picking an option, then review the result on your phone and swipe right to finish." width="800">
 </p>
 
 ### Ask
