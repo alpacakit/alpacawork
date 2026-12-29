@@ -43,7 +43,9 @@ export class FirstRunSkills {
   private readonly repositoryVersions: RepositorySkillVersions;
   private readonly installedVersions: InstalledRepositorySkillVersions;
   constructor(private readonly input: { env?: NodeJS.ProcessEnv; release?: string; run?: FirstRunCommand;
-    fetchCommit?: typeof fetch; locale?: () => ServerLocale } = {}) {
+    fetchCommit?: typeof fetch; locale?: () => ServerLocale;
+    /** Told the folder a press is about to write, so the change history names the person; what it returns ends that. */
+    writing?: (path: string) => (() => void) | undefined } = {}) {
     this.env = { ...input.env ?? process.env, GIT_TERMINAL_PROMPT: '0', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1' };
     this.root = installationSkillsRoot(this.env);
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
@@ -170,6 +172,8 @@ export class FirstRunSkills {
         job.items[at] = { name, state: 'installing' };
         // A fetched skill's date is recorded only once it is usable, its links included, so a failure is offered again.
         let installedAt: [RepositorySkillOffer['name'], string | null] | undefined;
+        let written: (() => void) | undefined;
+        const writing = () => { written = this.input.writing?.(join(this.root, name)); };
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
           if (this.linkStatus(name) === 'conflict') {
@@ -191,6 +195,7 @@ export class FirstRunSkills {
             if (tool) await this.prepareTool(tool);
             const revision = await this.repositoryVersions.refresh(repository);
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
+            writing();
             try { await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 }); }
             catch (error) {
               // What a failed first install left would pass for a person's own files and be kept by the next one.
@@ -205,8 +210,11 @@ export class FirstRunSkills {
               !statSync(join(this.root, 'alpacawork/SKILL.md'), { throwIfNoEntry: false })?.isFile())) {
               throw new WordedFailure(this.words()('server:setup.skills.baseMissing'));
             }
-            if (bundled) await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
-              operationId: randomUUID(), release: this.release(), intent: { place: [bundled], remove: [] } }, session);
+            if (bundled) {
+              writing();
+              await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
+                operationId: randomUUID(), release: this.release(), intent: { place: [bundled], remove: [] } }, session);
+            }
           }
           if (!this.placed(name)) throw new WordedFailure(this.words()('server:setup.skills.notPlaced'));
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(platform.user.home(this.env), this.env));
@@ -223,7 +231,7 @@ export class FirstRunSkills {
           const detail = error instanceof WordedFailure ? error.message : this.words()('server:setup.skills.error',
             { message: redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error)) });
           job.items[at] = { name, state: 'failed', reason: 'other', detail: detail.slice(0, 4000) };
-        } finally { this.replacing = null; }
+        } finally { this.replacing = null; written?.(); }
       }
       // With its last item, not once the lock is let go: a read in between would see every item over and the job not.
       job.finished = true;
