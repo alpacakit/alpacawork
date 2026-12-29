@@ -858,7 +858,7 @@ const reviewDecision = {
 };
 export const reviewInputSchema = z.object({ action: z.literal('approve'), ...reviewDecision }).strict();
 
-export const runFileKindSchema = z.enum(['prompt', 'result']);
+export const runFileKindSchema = z.enum(['prompt', 'result', 'request']);
 export const runFileSchema = z.object({
   kind: runFileKindSchema, state: runResultStateSchema,
   source: z.literal('alpacawork.sqlite'), bytes: z.number().int().nonnegative().nullable(),

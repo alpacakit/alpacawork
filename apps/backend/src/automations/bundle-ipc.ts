@@ -231,6 +231,8 @@ export type BundleOutcome = {
   state: 'done' | 'skipped' | 'stopped' | 'failed';
   condition: ConditionResult | null;
   result: AutomationRunResult | null;
+  /** What run() handed back for a value on its way (config.on.before), before the host checks it. */
+  returned?: { value: unknown } | { rejected: string };
   reason?: string;
   error: BundleError | null;
   limit?: string;

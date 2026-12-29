@@ -4,7 +4,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  AUTOMATION_AI_CALL_OPERATIONS, automationOperations, isAutomationAiCallOperation,
+  AUTOMATION_AI_CALL_OPERATIONS, automationEventTaskId, automationOperations, isAutomationAiCallOperation,
   type AutomationAiCallOperation, type AutomationOperation,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
@@ -62,7 +62,7 @@ export type OperationResult = {
 
 export const hasPreview = (ctx: BundleOperationContext) => 'previewId' in ctx.target;
 export const isTrial = (ctx: BundleOperationContext) => 'runNumber' in ctx.target && ctx.target.trial;
-export const taskTriggerId = (ctx: BundleOperationContext) => 'task' in ctx.event ? ctx.event.task.id : null;
+export const taskTriggerId = (ctx: BundleOperationContext) => automationEventTaskId(ctx.event);
 
 const WORKSPACE_AI_DAILY_LIMIT = 200;
 const PREVIEW_AI_DAILY_LIMIT = 50;

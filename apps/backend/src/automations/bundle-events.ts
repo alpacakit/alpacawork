@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { automationEventDisplay, automationEventInputSchema, automationOnDeclares, automationOnEvent, automationSignalDataDisplay,
-  automationSignalDisplay, automationSignalTitleKeys, automationTriggerMatches, automationTriggers,
+import { automationEventDisplay, automationEventInputSchema, automationEventTaskId, automationOnDeclares, automationOnEvent, automationSignalDataDisplay,
+  automationSignalDisplay, automationSignalTitleKeys, automationTriggerKind, automationTriggerMatches, automationTriggers,
   type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
@@ -49,8 +49,9 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
     const parsed = parseInput(automationEventInputSchema, choice.syntheticEvent);
     if (!automationOnDeclares(on, parsed)) throw new Problem(PROBLEM_CODE.invalidInput, 'Use an event and action declared in config', undefined,
       { reason: { kind: 'automation_event_kind_mismatch' } });
-    if ('task' in parsed) {
-      const owner = bundleTaskProject(db, parsed.task.id);
+    const taskId = automationEventTaskId(parsed);
+    if (taskId !== null) {
+      const owner = bundleTaskProject(db, taskId);
       if (!owner || (project !== null && owner.id !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project', undefined,
         { reason: { kind: 'automation_event_task_missing' } });
     }
@@ -64,7 +65,7 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
 
 export function bundleScheduleTimes(config: EventConfig, after: Date, count = 1, before?: Date) {
   const [trigger] = automationTriggers(config.on);
-  if (trigger?.event !== 'schedule') throw new Error('A schedule reader requires a cron expression');
+  if (!trigger || !('event' in trigger) || trigger.event !== 'schedule') throw new Error('A schedule reader requires a cron expression');
   return nextAutomationTimes(trigger.where.cron, config.timezone, after, count, before);
 }
 
@@ -112,7 +113,7 @@ function* candidateEvents(db: DatabaseSync, root: string, config: EventConfig, p
     case 'task': {
       const tallySince = readTallyScope(root);
       const records = ref === undefined ? recentTaskEvents(db, project, since, now.toISOString(), display ? {
-        kinds: triggers.map(trigger => trigger.event as TaskEventKind),
+        kinds: triggers.map(trigger => automationTriggerKind(trigger) as TaskEventKind),
         matchWords: triggers.some(({ where }) => where && 'contains' in where && where.contains !== undefined),
       } : undefined) : [readTaskEventReference(db, project, ref)];
       if (display) {

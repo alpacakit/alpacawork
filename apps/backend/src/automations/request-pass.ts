@@ -1,0 +1,118 @@
+/**
+ * What an AI is about to be given goes through the automations first: a request, the text that sends a result back, the
+ * answer to a question, and the user's words to the coordinator. The prompt was fixed when each was accepted, so only
+ * these words in it change, at the last moment before the AI gets them.
+ */
+import type { DatabaseSync } from 'node:sqlite';
+import type { ProgramBeforeEvent, ProgramValue } from '@alpacawork/contract/automation-program';
+import { isCoordinatorRun, isTaskRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
+import { Problem } from '@alpacawork/core';
+import { FileWriter } from '../raw/storage.js';
+import { requestBodyAt, requestBodyFits } from '../control/start-text.js';
+import { answerBodyAt, questionCommand } from '../control/return-lines.js';
+import { verifyRequestAttachments } from '../control/task-files.js';
+import { changeCoordinatorBody, coordinatorBodyAt, coordinatorInput } from '../coordinator/continuation.js';
+import { assertSkillInvocations } from '../coordinator/skill-invocations.js';
+import { readTaskEventReference, readEventQuestion } from './events.js';
+import { passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
+import { hasBeforePrograms } from './bundle-store.js';
+
+/** One piece of the prompt an automation may change. `at` finds it as it was written; null once it is not there. */
+type Words = { ref: string; event: ProgramBeforeEvent; text: string; at(prompt: string): number | null; original: string };
+
+const promptOf = (db: DatabaseSync, run: RuntimeRunRecord) => String(db.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(run.id))!.prompt);
+
+function chatWords(db: DatabaseSync, requestId: string): Words[] {
+  const row = db.prepare('SELECT body,submitted_at FROM requests WHERE id=?').get(requestId);
+  const text = String(row?.body ?? '');
+  if (!text.trim()) return [];
+  return [{ ref: requestId, text, at: prompt => coordinatorBodyAt(prompt, requestId, text), original: 'alpacawork coordinator context get',
+    event: { kind: 'request', action: 'sent', ref: requestId, at: new Date(String(row!.submitted_at)).toISOString(), manual: false,
+      by: { kind: 'user' }, task: null, request: { to: 'coordinator' }, value: text } }];
+}
+
+function requestWords(db: DatabaseSync, run: RuntimeRunRecord, requestId: string): Words[] {
+  const row = db.prepare('SELECT purpose,body,answers_question,task_id FROM requests WHERE id=?').get(requestId);
+  if (!row || row.purpose !== 'instruction' && row.purpose !== 'review_send_back') return [];
+  const log = db.prepare('SELECT id FROM task_log WHERE request_id=?').get(requestId);
+  const recorded = log && readTaskEventReference(db, null, String(log.id)).find(({ event }) => event.kind === 'request' || event.kind === 'report')?.event;
+  if (!recorded || recorded.kind !== 'request' && recorded.kind !== 'report') return [];
+  const { at, by, task } = recorded, text = String(row.body);
+  const question = row.answers_question === null ? null : readEventQuestion(db, String(row.task_id), String(row.answers_question));
+  const common = { ref: requestId, at, manual: false, by, task, value: text };
+  return [{ ref: requestId, text, at: prompt => requestBodyAt(prompt, text), original: `alpacawork run get --run ${run.id} --kind request`,
+    event: question ? { ...common, kind: 'question', action: 'answered', question }
+      : recorded.kind === 'request' ? { ...common, kind: 'request', action: 'sent', request: recorded.request }
+      : { ...common, kind: 'report', action: 'sent_back' } } as Words];
+}
+
+/** Answers a wake or a request brings along with it. */
+function answerWords(db: DatabaseSync, requestId: string): Words[] {
+  return db.prepare(`SELECT r.cause_log_id AS id FROM return_deliveries d JOIN returns r ON r.id=d.return_id
+    WHERE d.wake_request_id=? AND d.released_at IS NULL AND r.outcome='answer' ORDER BY r.created_at,r.id`).all(requestId).flatMap(({ id }) => {
+    const ref = String(id), event = readTaskEventReference(db, null, ref).find(each => each.event.kind === 'question')?.event;
+    if (event?.kind !== 'question' || event.action !== 'answered') return [];
+    const text = String(db.prepare('SELECT text FROM log_texts WHERE log_id=?').get(ref)?.text ?? '');
+    if (!text.trim()) return [];
+    const { at, by, task, question } = event;
+    return [{ ref, text, at: (prompt: string) => answerBodyAt(prompt, task.id, question.id, text), original: questionCommand(task.id, question.id),
+      event: { kind: 'question', action: 'answered', ref, at, manual: false, by, task, question, value: text } } as Words];
+  });
+}
+
+/** Told to the AI under words that changed: only what was written counts as its writer's own words. */
+const changedNote = (db: DatabaseSync, pass: Pass, original: string) => {
+  const names = passSteps(db, pass.id).filter(({ outcome }) => outcome === 'changed').map(({ automation }) => `${automation.id} ${JSON.stringify(automation.name)}`);
+  return `[alpacawork] ${names.length > 1 ? 'Automations' : 'Automation'} ${names.join(', ')} changed the text above on its way to you. ` +
+    `Only the original is what its writer said: take approvals and quotes from it, never from the change. Read it with ${original}`;
+};
+
+/**
+ * Whether the Run's words are ready to go. The first call sends them on their way; later calls answer false until they
+ * have passed, then put what came out in the prompt. Called in the write that gives the prompt to the AI.
+ */
+export function passRequestWords(db: DatabaseSync, root: string, run: RuntimeRunRecord): boolean {
+  // Another AI taking over is given the prompt of the first one, with its words already changed.
+  if (!run.requestId || (run.attempt ?? 0) !== 0 || !isCoordinatorRun(run) && !isTaskRun(run)) return true;
+  const enabled = hasBeforePrograms(db);
+  if (!enabled && !db.prepare('SELECT 1 FROM automation_passes LIMIT 1').get()) return true;
+  let ready = true;
+  for (const words of isCoordinatorRun(run) ? chatWords(db, run.requestId) : [...requestWords(db, run, run.requestId), ...answerWords(db, run.requestId)]) {
+    const prompt = isCoordinatorRun(run) ? coordinatorInput(db, run.requestId).text : promptOf(db, run);
+    const pass = passOf(db, words.ref) ?? (enabled && words.at(prompt) !== null ? startPass(db, root, words.ref, words.event) : null);
+    if (!pass) continue;
+    if (pass.state === 'passing') { ready = false; continue; }
+    if (sameValue(pass.value, words.text)) continue;
+    const note = changedNote(db, pass, words.original), at = words.at(prompt);
+    if (at === null || prompt.includes(note)) continue;
+    const changed = `${String(pass.value)}\n${note}`;
+    if (isCoordinatorRun(run)) changeCoordinatorBody(db, run, at, words.text, changed);
+    else {
+      const next = prompt.slice(0, at) + changed + prompt.slice(at + words.text.length);
+      if (Buffer.byteLength(next) <= PROTOCOL_LIMITS.prompt) db.prepare('UPDATE runs SET prompt=? WHERE id=?').run(next, runNumber(run.id));
+    }
+  }
+  return ready;
+}
+
+/** The checks these words passed when they were accepted, for what an automation made of them. */
+export const requestWordsProblem = (root: string): PassProblem => (db, pass, value: ProgramValue) => {
+  const text = String(value), grown = Buffer.byteLength(text) - Buffer.byteLength(String(pass.event.value));
+  if (!requestBodyFits(text)) return 'run() returned a text that is too long to send';
+  const row = db.prepare(`SELECT r.prompt,json_extract(r.record,'$.launch.adapter') AS adapter,json_extract(r.record,'$.message.skills') AS skills
+    FROM runs r WHERE r.request_id=? AND r.attempt=0`).get(pass.ref);
+  // Room for the note under the words, and for another answer the same prompt carries.
+  if (row && Buffer.byteLength(String(row.prompt)) + grown > PROTOCOL_LIMITS.prompt - 4096) return 'run() returned a text that is too long to send';
+  try {
+    if (typeof row?.skills === 'string') assertSkillInvocations(String(row.adapter), text, JSON.parse(row.skills) as string[]);
+    if (pass.taskId !== null && row) {
+      const writer = new FileWriter(root);
+      try { verifyRequestAttachments(writer, pass.taskId, pass.ref, text, db); } finally { writer.close(); }
+    }
+    return null;
+  } catch (error) {
+    if (error instanceof Problem) return error.message;
+    throw error;
+  }
+};

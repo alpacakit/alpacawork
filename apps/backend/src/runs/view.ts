@@ -14,9 +14,9 @@ export function readUnfinishedRunRecords(root: string): RuntimeRunRecord[] {
   try { return store.readUnfinished(); }
   finally { store.close(); }
 }
-export function boundedRunText(stored: NonNullable<ReturnType<RunStore['getFileText']>>, fileKind: 'prompt' | 'result') {
+export function boundedRunText(stored: NonNullable<ReturnType<RunStore['getFileText']>>, fileKind: 'prompt' | 'result' | 'request') {
   const source = 'alpacawork.sqlite' as const;
-  const limit = fileKind === 'prompt' ? PROMPT_LIMIT : RESULT_LIMIT;
+  const limit = fileKind !== 'result' ? PROMPT_LIMIT : RESULT_LIMIT;
   const text = stored.text;
   const bytes = text === null ? null : Buffer.byteLength(text, 'utf8');
   const state = stored.state;
@@ -27,7 +27,7 @@ export function boundedRunText(stored: NonNullable<ReturnType<RunStore['getFileT
  * One Task Run's bounded prompt/result body (a coordinator's Run is not found). Each failure state remains distinct.
  * A failed Run's result also carries the agent's own error words, the only reason its requester has when no reply was written.
  */
-export function readRunFiles(root: string, run: RunId, kind: 'prompt' | 'result'): ControlRunFilesDTO {
+export function readRunFiles(root: string, run: RunId, kind: 'prompt' | 'result' | 'request'): ControlRunFilesDTO {
   const store = RunStore.openReadable(root, { busyTimeoutMs: 0 });
   let stored: ReturnType<RunStore['getFileText']> | undefined;
   try { stored = store?.getFileText(run, kind); }

@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  automationEventKindSchema, automationEventReferenceSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
+  automationRunsBefore, automationEventReferenceSchema, automationEventRow, automationEvents, automationEventTaskId, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
 } from '@alpacawork/contract/automation-program';
 import { problemSchema, runNumber, type RunId } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
@@ -92,7 +92,8 @@ export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, conf
   if (limits.until && day > limits.until) return { kind: 'automation_expired', reason: 'The last day for this automation has passed' };
   if (bundleDailyLimitReached(db, automation.uuid, config, now))
     return { kind: 'daily_limit', reason: 'The daily run limit has been reached' };
-  if (!limits.cooldownMinutes && limits.waitForPrevious === false) return null;
+  // A value never waits its turn: every one of them goes through.
+  if (automationRunsBefore(config.on) || !limits.cooldownMinutes && limits.waitForPrevious === false) return null;
   const previous = db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
     AND run_started_at IS NOT NULL ORDER BY run_started_at DESC,number DESC LIMIT 1`).get(automation.uuid);
   if (!previous) return null;
@@ -168,12 +169,12 @@ export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomatio
     const { folderSnapshot: _snapshot, ...publicEvent } = event as ProgramAutomationEvent & { folderSnapshot?: FolderSnapshot };
     return publicEvent;
   }
-  const kind = automationEventKindSchema.safeParse(row.trigger_kind);
-  if (!kind.success || !automationEvents[kind.data].coalesce) return null;
+  const coalesced = Object.values(automationEvents).find(event => event.kind === row.trigger_kind && event.coalesce);
+  if (!coalesced) return null;
   const items = db.prepare('SELECT item FROM automation_signal_items WHERE automation_id=? AND run_number=? ORDER BY sequence DESC')
     .all(key.uuid, number).map(row => JSON.parse(String(row.item)));
-  return items.length ? automationEvents[kind.data].event.parse({
-    kind: kind.data, ref: String(row.trigger_ref), at: String(row.last_at), manual: false, count: Number(row.count),
+  return items.length ? coalesced.event.parse({
+    kind: coalesced.kind, ref: String(row.trigger_ref), at: String(row.last_at), manual: false, count: Number(row.count),
     firstAt: String(row.at), lastAt: String(row.last_at), items,
   }) : null;
 }
@@ -188,24 +189,29 @@ export function readTrialFolderSnapshot(db: DatabaseSync, key: RunKey): FolderSn
 
 function persistEvent(db: DatabaseSync, key: RunKey, event: ProgramAutomationEvent, at: string, folderSnapshot: FolderSnapshot | null): void {
   // Signal members are stored individually. Keeping both would double the size of the reference data.
-  if (automationEvents[event.kind].coalesce && !event.manual && !folderSnapshot) return;
+  if (automationEventRow(event).coalesce && !event.manual && !folderSnapshot) return;
   db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at) VALUES (?,?,?,?)
     ON CONFLICT(automation_id,run_number) DO UPDATE SET event=excluded.event,saved_at=excluded.saved_at`)
     .run(key.uuid, key.number, JSON.stringify(folderSnapshot ? { ...event, folderSnapshot } : event), at);
 }
 
+export function eventProject(db: DatabaseSync, event: ProgramAutomationEvent) {
+  const task = automationEventTaskId(event);
+  return task === null ? null : bundleTaskProject(db, task);
+}
+
 export function runProject(db: DatabaseSync, automation: BundleAutomation, event: ProgramAutomationEvent) {
-  return automation.projectUuid ?? ('task' in event ? bundleTaskProject(db, event.task.id)?.uuid ?? null : null);
+  return automation.projectUuid ?? (eventProject(db, event)?.uuid ?? null);
 }
 
 export function enqueueBundleRun(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
-  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null, starter: RunStarter | null = null) {
+  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null, starter: RunStarter | null = null, passId: string | null = null) {
   if (event.manual !== (starter !== null)) throw new Error('A run started by hand must name who started it');
   const number = nextRunNumber(db, automation), at = now.toISOString();
-  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,started_by,started_by_run_id,state,phase,at,last_at,project_task_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
-    mode, event.kind, eventReference(event).action, event.ref, 'task' in event ? event.task.id : null,
-    starter?.kind ?? null, starter?.runId ? runNumber(starter.runId) : null, at, at, runProject(db, automation, event))!;
+  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_action,trigger_ref,task_id,started_by,started_by_run_id,state,phase,at,last_at,project_task_id,pass_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    mode, event.kind, eventReference(event).action, event.ref, automationEventTaskId(event),
+    starter?.kind ?? null, starter?.runId ? runNumber(starter.runId) : null, at, at, runProject(db, automation, event), passId)!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
     const settled = settleBundleRun(db, root, automation, number, now, { state: 'skipped', ...refusal });
@@ -248,6 +254,8 @@ export const backgroundRuns = (db: DatabaseSync): number =>
 export type BundleSettlement = {
   state: 'done' | 'skipped' | 'failed' | 'stopped';
   kind?: string; reason?: string; condition?: AutomationProgramRun['condition']; summary?: string; report?: string; notify?: boolean;
+  /** The value on.before handed back, or why it was refused, kept as it is like the event it came from. */
+  returned?: { value: unknown } | { rejected: string };
   error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'condition' | 'run'; resolveCondition?: boolean;
 };
 
@@ -330,10 +338,11 @@ export function settleBundleRun(db: DatabaseSync, root: string, automation: Bund
         outcome.summary || null, +(live && !!outcome.notify),
         runDelivery(db, key, { live, state: outcome.state, report: outcome.report, notify: outcome.notify }), error && JSON.stringify(error),
         outcome.failedPhase ?? null, day, +goesOn, automation.uuid, number)!.version);
-    if (outcome.report !== undefined || outcome.output?.length) {
-      db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,report,output,saved_at) VALUES (?,?,?,?,?)
-        ON CONFLICT(automation_id,run_number) DO UPDATE SET report=excluded.report,output=excluded.output,saved_at=excluded.saved_at`)
-        .run(automation.uuid, number, outcome.report || null, outcome.output ? JSON.stringify(outcome.output) : null, at);
+    if (outcome.report !== undefined || outcome.returned || outcome.output?.length) {
+      db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,report,returned,output,saved_at) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(automation_id,run_number) DO UPDATE SET report=excluded.report,returned=excluded.returned,output=excluded.output,saved_at=excluded.saved_at`)
+        .run(automation.uuid, number, outcome.report || null, outcome.returned ? JSON.stringify(outcome.returned) : null,
+          outcome.output ? JSON.stringify(outcome.output) : null, at);
     }
   }
   if (live) {
@@ -488,9 +497,13 @@ function runFields(row: DbRow) {
   };
 }
 
+/** What a run view and a preview show of the value handed back: the value itself, or { rejected }. */
+export const returnedView = (returned: BundleSettlement['returned']) =>
+  returned === undefined ? {} : { returned: 'value' in returned ? returned.value : returned };
+
 function bundleRunView(db: DatabaseSync, key: RunKey, row: DbRow): AutomationProgramRun {
-  const data = db.prepare('SELECT report,output FROM automation_run_data WHERE automation_id=? AND run_number=?').get(key.uuid, key.number);
-  return automationProgramRunSchema.parse({ ...runFields(row), report: text(data?.report),
+  const data = db.prepare('SELECT report,returned,output FROM automation_run_data WHERE automation_id=? AND run_number=?').get(key.uuid, key.number);
+  return automationProgramRunSchema.parse({ ...runFields(row), report: text(data?.report), ...returnedView(json(data?.returned, undefined)),
     operations: operationViews(db, key), output: json(data?.output, []) });
 }
 
@@ -892,6 +905,10 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     SELECT r.op_id FROM automation_trigger_receipts r CROSS JOIN cli_operations c
     WHERE c.op_id=r.op_id AND c.committed_at<?
   )`).run(week);
+  // What became of a value outlives the runs it went through, so the words it held can still be compared.
+  db.prepare('UPDATE automation_runs SET pass_id=NULL WHERE pass_id IN (SELECT id FROM automation_passes WHERE finished_at<?)').run(quarter);
+  for (const { id } of db.prepare('DELETE FROM automation_passes WHERE finished_at<? RETURNING id').all(quarter))
+    touch(db, { kind: 'automation_pass', id: String(id) });
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND r.phase IS NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
     AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT ${automationRunHasActiveTaskSql('r.automation_id', 'r.number')}))
     RETURNING automation_id,number`).all(month, quarter), 'run');
@@ -915,7 +932,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
   mark(db.prepare('UPDATE automation_task_inputs SET data = NULL WHERE saved_at<? AND data IS NOT NULL RETURNING task_id').all(month), 'task');
   const largeRows = db.prepare(`WITH payloads(kind,row_id,saved,bytes,finished) AS (
     SELECT 'run',d.rowid,d.saved_at,
-      coalesce(length(CAST(d.event AS BLOB)),0)+coalesce(length(CAST(d.report AS BLOB)),0)+coalesce(length(CAST(d.output AS BLOB)),0),
+      coalesce(length(CAST(d.event AS BLOB)),0)+coalesce(length(CAST(d.report AS BLOB)),0)+coalesce(length(CAST(d.returned AS BLOB)),0)+coalesce(length(CAST(d.output AS BLOB)),0),
       r.finished_at IS NOT NULL FROM automation_run_data d JOIN automation_runs r
       ON d.automation_id=r.automation_id AND d.run_number=r.number
     UNION ALL

@@ -1,28 +1,31 @@
 -- One value on its way to an AI, a chat or a task record, and the automations it goes through one by one.
+-- `event` holds the value as it was written, and `value` the value so far, which is what goes on once it has passed.
 CREATE TABLE automation_passes (
   id TEXT PRIMARY KEY,
+  ref TEXT NOT NULL UNIQUE,
   kind TEXT NOT NULL,
   action TEXT NOT NULL,
-  ref TEXT NOT NULL,
   task_id TEXT,
   writer_run_id INTEGER REFERENCES runs(id),
-  original TEXT NOT NULL CHECK(json_valid(original)),
+  event TEXT NOT NULL CHECK(json_valid(event)),
   value TEXT NOT NULL CHECK(json_valid(value)),
   state TEXT NOT NULL CHECK(state IN ('passing','passed','rejected')),
+  as_is INTEGER NOT NULL DEFAULT 0 CHECK(as_is IN (0,1)),
   reason TEXT,
   at TEXT NOT NULL,
   finished_at TEXT,
-  UNIQUE(kind,ref),
   CHECK((state='passing')=(finished_at IS NULL)),
   CHECK((state='rejected')=(reason IS NOT NULL))
 ) STRICT;
 --> statement-breakpoint
+-- Written as a whole when the value sets out: a step without an outcome is still to come, or under way once it has `at`.
 CREATE TABLE automation_pass_steps (
   pass_id TEXT NOT NULL REFERENCES automation_passes(id) ON DELETE CASCADE,
   ordinal INTEGER NOT NULL CHECK(ordinal>0),
   automation_id TEXT NOT NULL REFERENCES automations(id),
   run_number INTEGER,
-  outcome TEXT NOT NULL CHECK(outcome IN ('changed','unchanged','declined','skipped','failed','rejected')),
+  at TEXT,
+  outcome TEXT CHECK(outcome IN ('changed','unchanged','declined','skipped','failed','rejected')),
   reason_kind TEXT,
   PRIMARY KEY(pass_id,ordinal)
 ) STRICT, WITHOUT ROWID;
@@ -122,3 +125,5 @@ CREATE INDEX automation_pass_age ON automation_passes(finished_at) WHERE finishe
 CREATE INDEX automation_run_attempt ON automation_runs(at) WHERE attempt IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX automation_run_pass ON automation_runs(pass_id) WHERE pass_id IS NOT NULL;
+--> statement-breakpoint
+ALTER TABLE automation_run_data ADD COLUMN returned TEXT CHECK(returned IS NULL OR json_valid(returned));

@@ -58,6 +58,10 @@ export const ownerLookup: OwnerLookup = {
   refusal: single((db, id) => taskUuid(uuidOwner(id, true), db)),
   conversation: (_db, ids) => new Map(ids.map(id => [id, { task: null, coordinator: id }])),
   field_def: () => new Map(),
+  automation_pass: single((db, id) => {
+    const row = db.prepare('SELECT ref,task_id FROM automation_passes WHERE id=?').get(id);
+    return row ? { task: text(row.task_id), coordinator: row.task_id === null ? text(row.ref) : null } : undefined;
+  }),
   automation: () => new Map(), scoped_settings: () => new Map(), policy: () => new Map(), automation_run: () => new Map(), automation_signal: () => new Map(),
 };
 

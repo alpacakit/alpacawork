@@ -620,9 +620,9 @@ export function transactionReads(connection: () => DatabaseSync, root: string) {
 }
 export type TransactionReads = ReturnType<typeof transactionReads>;
 
-function textRow(db: DatabaseSync, id: RunId, selection: 'both' | 'prompt' | 'result') {
+function textRow(db: DatabaseSync, id: RunId, selection: 'both' | 'prompt' | 'result' | 'request') {
   return storageOperation(() => {
-    const columns = selection === 'both' ? 'prompt,result' : `${selection === 'prompt' ? 'prompt' : 'result'} AS text`;
+    const columns = selection === 'both' ? 'prompt,result' : `${selection === 'request' ? '(SELECT body FROM requests WHERE id=runs.request_id)' : selection} AS text`;
     const row = db.prepare(`SELECT id,record,${columns},typeof(result) AS result_type,result_state FROM runs WHERE id = ?`)
       .get(runNumber(runIdSchema.parse(id)));
     if (!row) return null;
@@ -668,11 +668,11 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
         .all(length, ...numbers)).map(row => [runIdOf(Number(row.id)), String(row.head)]));
     },
     /** One requested body, with the same record and result-storage validation as a two-body cleanup read. */
-    fileText(id: RunId, kind: 'prompt' | 'result'): StoredRunFile | null {
+    fileText(id: RunId, kind: 'prompt' | 'result' | 'request'): StoredRunFile | null {
       const read = textRow(connection(), id, kind);
       if (!read) return null;
       const text = typeof read.row.text === 'string' ? read.row.text : null;
-      return { record: read.record, text, state: kind === 'prompt' ? text === null ? 'unreadable' : 'present' : read.resultState };
+      return { record: read.record, text, state: kind !== 'result' ? text === null ? 'unreadable' : 'present' : read.resultState };
     },
     /**
      * One project's Task Runs, placements, Requests, returns, wait cycles, question closes and unknown

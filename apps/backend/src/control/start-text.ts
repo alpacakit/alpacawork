@@ -298,6 +298,15 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
   };
 }
 
+/** Where the request's own words are in the prompt startText wrote, or null when they are not there as written. */
+export function requestBodyAt(prompt: string, body: string): number | null {
+  for (const guide of [READ_GUIDE + WRITE_GUIDE, READ_GUIDE, '']) {
+    const end = `\n${body}\n\n${guide}`;
+    if (prompt.endsWith(end)) return prompt.length - end.length + 1;
+  }
+  return null;
+}
+
 /** Only an owner about to estimate is shown examples: in a new conversation, or when this request voids its estimate. */
 export const showsEstimateExamples = (responsible: boolean, mode: StartTextInput['mode'], voidsEstimate: boolean) =>
   responsible && (mode === 'new' || voidsEstimate);

@@ -62,7 +62,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
   for (const row of automations) {
     if (!row.enabled && !disabled || row.config === null) continue;
     const saved = JSON.parse(String(row.config)) as AutomationConfig;
-    if (Array.isArray(saved.on) || saved.on.event !== 'schedule') continue;
+    if (Array.isArray(saved.on) || !('event' in saved.on) || saved.on.event !== 'schedule') continue;
     const automationId = String(row.external_id), name = String(row.name);
     const config = runnableConfig(root, saved, timezone), { until } = config.limits;
     for (const [index, from] of days.entries()) {

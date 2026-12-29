@@ -6,6 +6,8 @@ import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
 import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
+import { PassEngine } from '../automations/passes.js';
+import { requestWordsProblem } from '../automations/request-pass.js';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
@@ -449,9 +451,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const lifecycle = new ServeLifecycle(root, generation, async () => { await orderedTail; await projection?.drain(); }, () => stopDelivery.gate(), async () => {
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
-    automationEngine?.close();
-    await context.bundleRuntime?.close();
+    await closeAutomations();
   });
+  /** The values on their way stop with the runtime that carries them, and go on when the server starts again. */
+  async function closeAutomations() {
+    automationEngine?.close();
+    const passes = passEngine?.close();
+    await context.bundleRuntime?.close();
+    await passes;
+  }
   /** One read of the control database, on its own connection. */
   function readControl<T>(work: (db: DatabaseSync) => T): T {
     const control = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
@@ -559,10 +567,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseExecutionDemand = changes.log.subscribe(() => {
     const range = changes.log.read('projection');
     let updateRunsChanged = range.kind === 'overflow';
-    if (range.kind === 'overflow') { executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
+    if (range.kind === 'overflow') { passEngine?.kick(); executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
     else for (const batch of range.batches) if (batch.seq > lastDemand) {
       for (const key of batch.keys) {
         if (key.kind === 'automation' || key.kind === 'automation_run') automationPushDirty = true;
+        if (key.kind === 'automation_pass') { passEngine?.kick(); executionPrompt = true; coordinatorDirty = true; }
         if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) {
           executionPrompt = true;
           if (key.kind !== 'request') updateRunsChanged = true;
@@ -734,7 +743,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     updates?.changed();
   };
   let hostNotice: HostNotice | null = null;
-  let automationEngine: BundleEngine | undefined;
+  let automationEngine: BundleEngine | undefined, passEngine: PassEngine | undefined;
   /**
    * Running Runs and their agent processes, read from their own connection so a sample never joins a settle transaction.
    * A coordinator Run has no Task and so no title: whoever shows it names it in the reader's language.
@@ -1519,6 +1528,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       changed: attachmentChanged,
       saveSettings: choices => context.saveSettings!(choices, null),
     });
+    passEngine = new PassEngine(root, context.bundleRuntime, ordered, requestWordsProblem(root));
+    passEngine.start();
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {
       lifecycle.admit();
@@ -1568,8 +1579,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       clearInterval(timer);
       clearInterval(modelRefreshTimer);
       await Promise.all([releaseModelLists(root), releaseVercelPricing(root)]);
-      automationEngine?.close();
-      await context.bundleRuntime?.close();
+      await closeAutomations();
       recordLoopDelay(); loopDelay?.disable();
       releaseExecutionDemand();
       await readThread?.stop();

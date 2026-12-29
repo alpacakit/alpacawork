@@ -5,7 +5,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { z } from 'zod';
 import { platform, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperations, automationRunResult, automationConditionResultSchema, isNoInputAutomationOperation,
+  automationOperations, automationRunResult, automationConditionResultSchema, isBeforeEvent, isNoInputAutomationOperation, AUTOMATION_REJECT_REASON_CHARS,
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
@@ -42,6 +42,26 @@ function programResult<T>(phase: BundlePhase, parsed: z.ZodSafeParseResult<T>): 
   if (!parsed.success) throw new AlpacaworkError('invalid', phase, 'The automation result did not match its schema');
   return parsed.data;
 }
+
+/** What aw.reject() returns. Only this class refuses a value: an object of the same shape is a value like any other. */
+class Rejection {
+  constructor(readonly rejected: string) { Object.freeze(this); }
+}
+function reject(reason: unknown): Rejection {
+  const text = typeof reason === 'string' ? reason.trim() : '';
+  if (!text) throw new AlpacaworkError('invalid', 'reject', 'Give aw.reject() the reason the AI is told');
+  return new Rejection([...text].slice(0, AUTOMATION_REJECT_REASON_CHARS).join(''));
+}
+/** What a value's program handed back, as plain JSON. */
+function returnedValue(output: unknown): NonNullable<BundleOutcome['returned']> {
+  if (output instanceof Rejection) return { rejected: output.rejected };
+  let text: string | undefined;
+  try { text = JSON.stringify(output); } catch { /* Neither a cycle nor a BigInt is a value. */ }
+  if (text !== undefined && Buffer.byteLength(text) > MAX_RETURNED_BYTES)
+    throw new AlpacaworkError('invalid', 'run', 'The returned value is too large');
+  return { value: text === undefined ? undefined : JSON.parse(text) };
+}
+const MAX_RETURNED_BYTES = 1024 * 1024;
 
 type CallOptions = {
   timeoutMs?: number;
@@ -81,7 +101,7 @@ function buildContext(
     z,
     abortSignal: meta.abortSignal,
     preview: meta.preview,
-    ...(phase === 'run' ? { conditionData: meta.conditionData ?? null } : {}),
+    ...(phase === 'run' ? { conditionData: meta.conditionData ?? null, reject } : {}),
   };
   for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
     if (definition.phase !== 'both' && definition.phase !== phase) continue;
@@ -223,8 +243,8 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
         const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, conditionData: condition?.data ?? null }));
-        const result = programResult('run', automationRunResult(output));
-        outcome = { state: 'done', condition, result, error: null };
+        outcome = isBeforeEvent(launch.event) ? { state: 'done', condition, result: null, returned: returnedValue(output), error: null }
+          : { state: 'done', condition, result: programResult('run', automationRunResult(output)), error: null };
       }
     }
   } catch (error) {

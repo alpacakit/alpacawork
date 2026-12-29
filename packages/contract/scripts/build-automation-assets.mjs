@@ -4,7 +4,7 @@ import { z } from 'zod';
 import {
   AUTOMATION_DECLARATION_PATHS, automationConfigSchema, automationDeclarationDocs, automationDeclarationNamedTypes,
   automationDeclarationTypeName, automationEvents, automationOperationErrorCodes, automationOperations,
-  automationRunResultSchema, automationConditionResultSchema, isNoInputAutomationOperation,
+  automationRunResultSchema, automationConditionResultSchema, isNoInputAutomationOperation, automationBefore,
 } from '../dist/automation-program.js';
 import { docComment, schemaTypes as renderSchemaTypes, typeName } from '../dist/declaration-types.js';
 
@@ -91,6 +91,7 @@ function renderInterface(header, doc, fields) {
 
 function programDeclaration() {
   const events = Object.entries(automationEvents);
+  const befores = Object.entries(automationBefore);
   const operations = Object.entries(automationOperations);
   const body = [
     'import { z } from "alpacawork-zod/classic/index";',
@@ -101,6 +102,9 @@ function programDeclaration() {
     ...events.map(([name, row]) => schemaTypes(typeName(name) + 'Event', row.event)),
     docComment(automationDeclarationDocs.AutomationEvent) + 'export type AutomationEvent = ' +
       events.map(([name]) => typeName(name) + 'Event').join(' | ') + ';',
+    ...befores.map(([name, row]) => schemaTypes(typeName(name) + 'ValueEvent', row.event)),
+    docComment(automationDeclarationDocs.AutomationValueEvent) + 'export type AutomationValueEvent = ' +
+      befores.map(([name]) => typeName(name) + 'ValueEvent').join(' | ') + ';',
     schemaTypes('ConditionResult', automationConditionResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     docComment(automationDeclarationDocs.RunReturn) + 'export type RunReturn = RunResult | string | void;',
@@ -133,9 +137,14 @@ function programDeclaration() {
     'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? NamedAi<T[K], C> : K extends "to" ? DestinationName<C> : T[K] };',
     'type ItemOf<T> = T extends readonly (infer I)[] ? I : T;',
     'type WithAction<E, A> = E extends { action: infer P } ? ([P & A] extends [never] ? never : E & { action: P & A }) : E;',
-    'type EventOf<T> = T extends { event: infer K } ? WithAction<Extract<AutomationEvent, { kind: K }>, T extends { where: { action: infer A } } ? ItemOf<A> : string> : never;',
+    'type ActionIn<T> = T extends { where: { action: infer A } } ? ItemOf<A> : string;',
+    'type EventOf<T> = T extends { event: infer K } ? WithAction<Extract<AutomationEvent, { kind: K }>, ActionIn<T>>' +
+      ' : T extends { before: infer K } ? WithAction<Extract<AutomationValueEvent, { kind: K }>, ActionIn<T>> : never;',
     docComment(automationDeclarationDocs.EventFor) +
       'export type EventFor<C extends Config = Config> = EventOf<ItemOf<C["on"]>>;',
+    docComment(automationDeclarationDocs.Rejection) + 'export interface Rejection {\n  readonly rejected: string;\n}',
+    'type ValueReturn<E> = E extends { value: infer V } ? V extends string ? V : V | Rejection : RunReturn;',
+    docComment(automationDeclarationDocs.ReturnFor) + 'export type ReturnFor<C extends Config = Config> = ValueReturn<EventFor<C>>;',
     docComment(automationDeclarationDocs.ConditionContext) + 'export interface ConditionContext<C extends Config = Config> {\n' +
       contextMembers('condition', {
         abortSignal: ['AbortSignal', automationDeclarationDocs.context.conditionFields.abortSignal],
@@ -143,6 +152,7 @@ function programDeclaration() {
       }) + '\n}',
     docComment(automationDeclarationDocs.RunContext) + 'export interface RunContext<C extends Config = Config> {\n' +
       contextMembers('run', {
+        reject: ['(reason: string) => Rejection', automationDeclarationDocs.context.runFields.reject],
         conditionData: ['Json', automationDeclarationDocs.context.runFields.conditionData],
         abortSignal: ['AbortSignal', automationDeclarationDocs.context.runFields.abortSignal],
         preview: ['boolean', automationDeclarationDocs.context.runFields.preview],
@@ -150,7 +160,7 @@ function programDeclaration() {
     docComment(automationDeclarationDocs.ConditionHandler) +
       'export type ConditionHandler<C extends Config = Config> = (event: EventFor<C>, context: ConditionContext<C>) => ConditionResult | Promise<ConditionResult>;',
     docComment(automationDeclarationDocs.RunHandler) +
-      'export type RunHandler<C extends Config = Config> = (event: EventFor<C>, context: RunContext<C>) => RunReturn | Promise<RunReturn>;',
+      'export type RunHandler<C extends Config = Config> = (event: EventFor<C>, context: RunContext<C>) => ReturnFor<C> | Promise<ReturnFor<C>>;',
   ].map(block => indentLines(block, '  ')).join('\n\n');
   return ('declare module "alpacawork" {\n' + body + '\n}\n').replace(/[ \t]+$/gm, '');
 }
