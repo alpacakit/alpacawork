@@ -1,4 +1,4 @@
-import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, HISTORY_VALUE_LABELS, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
+import { FILE_CHANGE_KINDS, gitLineKey, HISTORY_VALUE_LABELS, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -39,10 +39,6 @@ export const gitForm = (entry: Pick<HistoryEntry, "target" | "action">): typeof 
 export const followsFiles = (entry: Pick<HistoryEntry, "target" | "action">) =>
   entry.action === "uncommitted" || (FILE_CHANGE_KINDS as readonly ChangeHistoryKind[]).includes(entry.target.kind);
 
-/** Whether a line's files changed so lately that they may still be changing. */
-export const isChanging = (line: Pick<HistoryLine, "entries">, now: number) =>
-  line.entries.some((entry) => followsFiles(entry) && now - entry.at < CHANGING_MS);
-
 /** Whether the reader has yet to open something of the line. */
 export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
 
@@ -77,7 +73,7 @@ export function historyLines(entries: readonly HistoryEntry[], byTarget = false)
 
 /**
  * Groups descending entries by local calendar day while preserving their server order. `inGroup`: as a group shows
- * them, one line for each thing that changed that day, those still changing first and the user's own apart.
+ * them, one line for each thing that changed that day, the user's own apart.
  */
 export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date.now(), inGroup = false): ChangeHistoryDayGroup[] {
   const todayKey = localDayKey(nowMs);
@@ -96,9 +92,8 @@ export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date
   for (const group of groups) {
     const lines = historyLines(group.entries, inGroup);
     if (!inGroup) { group.lines = lines; continue; }
-    const others = lines.filter((line) => !line.entries.every(isOwn));
+    group.lines = lines.filter((line) => !line.entries.every(isOwn));
     group.ownLines = lines.filter((line) => line.entries.every(isOwn));
-    group.lines = [...others.filter((line) => isChanging(line, nowMs)), ...others.filter((line) => !isChanging(line, nowMs))];
   }
   return groups;
 }

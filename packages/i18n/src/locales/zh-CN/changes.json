@@ -54,7 +54,7 @@
     "policy": "准则",
     "summary": "摘要",
     "cwd": "工作文件夹",
-    "fields": "字段",
+    "fields": "上下文字段",
     "status": "状态",
     "branch": "分支",
     "files": "文件",
@@ -279,8 +279,7 @@
       "merged": "{{thing}} 合并",
       "referenced": "{{thing}} 引用",
       "committed": "{{thing}}添加",
-      "uncommitted": "未提交的变更",
-      "changing": "未提交的变更进行中"
+      "uncommitted": "未提交的变更"
     }
   },
   "live": {
@@ -359,8 +358,7 @@
       "removed": "{{thing}}删除",
       "restored": "{{thing}}变更已撤销",
       "activated": "{{thing}}启用",
-      "deactivated": "{{thing}}停用",
-      "changing": "{{thing}}更新中"
+      "deactivated": "{{thing}}停用"
     },
     "times_other": "变更 {{count}} 次"
   },

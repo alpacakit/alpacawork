@@ -14,7 +14,7 @@ Thank you for your interest in alpacawork. One maintainer runs this project, so 
 
 ## Development environment
 
-Use Node.js 24.16 or later and pnpm 11.6.0 on macOS arm64 or Linux x64.
+Use Node.js 24.24 or later and pnpm 11.6.0 on macOS arm64 or Linux x64.
 
 ```sh
 pnpm install --frozen-lockfile

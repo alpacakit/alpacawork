@@ -48,14 +48,18 @@ export type AutomationsPlace = {
 
 export const automationsHome: AutomationsPlace = { tab: "list" };
 
+const CALENDAR_KEYS = ["period", "day", "month", "off"] as const;
+/** What the calendar itself is set to, apart from what the automations are narrowed by. Every key has to be named, so that a new one is left out nowhere. */
+export type CalendarSettings = { [Key in typeof CALENDAR_KEYS[number]]: AutomationsPlace[Key] };
+export const calendarSettings = ({ period, day, month, off }: AutomationsPlace): CalendarSettings => ({ period, day, month, off });
+
 type Values = { get: (key: string) => string | null };
 const choice = <T extends string>(values: readonly T[], value: string | null) => values.find(each => each === value);
 
 /** Keep only refinements belonging to the selected trigger. */
 export function automationPlace(place: AutomationsPlace): AutomationsPlace {
   const { trigger } = place;
-  return { tab: place.tab, period: place.period, day: place.day, month: place.month, off: place.off, scope: place.scope, trigger, condition: place.condition, action: place.action,
-    result: place.result,
+  return { ...place,
     from: trigger === "task" ? place.from : undefined, to: trigger === "task" ? place.to : undefined,
     by: choice(actorsFor(trigger), place.by ?? null),
     hook: trigger === "signal" ? place.hook : undefined };
@@ -64,21 +68,22 @@ export function automationPlace(place: AutomationsPlace): AutomationsPlace {
 /** The automations face the URL names, or null on another face. */
 export function readAutomations(url: Values): AutomationsPlace | null {
   if (url.get("face") !== "automations") return null;
-  const tab = choice(tabs, url.get("automations")) ?? "list", day = url.get("day"), month = url.get("month");
-  return automationPlace({ tab,
-    period: tab === "calendar" ? choice(["week", "month"], url.get("period")) : undefined,
-    day: tab === "calendar" && day && isDay(day) ? day : undefined,
-    month: tab === "calendar" && url.get("period") === "month" && month && isDay(`${month}-01`) ? month : undefined,
-    off: tab === "calendar" ? choice(["shown"], url.get("off")) : undefined, scope: url.get("scope") || undefined,
+  const tab = choice(tabs, url.get("automations")) ?? "list";
+  return automationPlace({ tab, ...tab === "calendar" && readCalendar(url), scope: url.get("scope") || undefined,
     trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
     by: choice(allActors, url.get("by")), hook: choice(hooks, url.get("hook")),
     condition: choice(conditions, url.get("condition")), action: choice(actions, url.get("action")),
     result: tab === "runs" ? choice(results, url.get("result")) : undefined });
 }
 
+function readCalendar(url: Values): CalendarSettings {
+  const period = choice(["week", "month"], url.get("period")), day = url.get("day"), month = url.get("month");
+  return { period, day: day && isDay(day) ? day : undefined,
+    month: period === "month" && month && isDay(`${month}-01`) ? month : undefined,
+    off: choice(["shown"], url.get("off")) };
+}
 const isDay = (value: string) => /^\d{4}-\d\d-\d\d$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value) === true;
 
-const CALENDAR_KEYS = ["period", "day", "month", "off"] as const;
 const FILTER_KEYS = ["scope", "trigger", "from", "to", "by", "hook", "condition", "action", "result"] as const;
 export const AUTOMATIONS_KEYS = ["face", "automations", ...CALENDAR_KEYS, ...FILTER_KEYS] as const;
 /** The URL's values for a place, in one order. */

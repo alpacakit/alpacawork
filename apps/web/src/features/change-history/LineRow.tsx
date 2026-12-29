@@ -56,18 +56,17 @@ function OtherMakers({ makers, afterReason }: { makers: readonly LineMaker[]; af
  * What kind of thing a line changed and what became of it, read on from the thing's name. The ink of what came or went is
  * kept for what is still unread.
  */
-export function Deed({ line, changing, className }: { line: HistoryLine; changing: boolean; className?: string }) {
+export function Deed({ line, className }: { line: HistoryLine; className?: string }) {
   const { t } = useTranslation("changes");
-  const { did, tone } = lineEffect(t, line, changing);
-  if (changing) return <ChangingMark>{did}</ChangingMark>;
+  const { did, tone } = lineEffect(t, line);
   return <span data-change-effect className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
 }
 
 /** What an opened change is about and, for a setting, whether it is new, changed or gone, told apart at a glance. */
-export function OpenedDeed({ line, changing }: { line: HistoryLine; changing: boolean }) {
+export function OpenedDeed({ line }: { line: HistoryLine }) {
   const { t } = useTranslation("changes");
-  const { state, tone } = lineEffect(t, line, changing);
-  if (state === undefined) return <Deed line={line} changing={changing} className="font-medium text-muted" />;
+  const { state, tone } = lineEffect(t, line);
+  if (state === undefined) return <Deed line={line} className="font-medium text-muted" />;
   return <>
     <span className="min-w-0 truncate font-medium text-muted">{capitalized(thingName(t, line.entry))}</span>
     <Tag data-change-state={tone} tone={tone === "added" ? "ok-tint" : tone === "removed" ? "error-tint" : "neutral-tint"}>{state}</Tag>
@@ -81,9 +80,8 @@ export function FromLabel({ did }: { did: LineEffect["from"] | "reason" }) {
 }
 
 /** Who made a line's changes: the one who did what it says, or why alpacawork did, after a label that says so, and how many more. */
-export function Makers({ line, changing, linked = false, brief = false, listedFor, times }: {
+export function Makers({ line, linked = false, brief = false, listedFor, times }: {
   line: HistoryLine;
-  changing: boolean;
   /** Where the one who did it is a task, its name opens it. */
   linked?: boolean;
   /** A task is named by its ID alone. */
@@ -93,15 +91,15 @@ export function Makers({ line, changing, linked = false, brief = false, listedFo
   times?: ReactNode;
 }) {
   const { t } = useTranslation("changes");
-  const { doer, others } = madeBy(t, line, changing, listedFor);
+  const { doer, others } = madeBy(t, line, listedFor);
   const more = others.length > 0 && <OtherMakers makers={others} afterReason={doer?.by === "app"} />;
-  return <>{doer && <><FromLabel did={doer.by === "app" ? "reason" : lineEffect(t, line, changing).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}
+  return <>{doer && <><FromLabel did={doer.by === "app" ? "reason" : lineEffect(t, line).from} /><Maker maker={doer} linked={linked} brief={brief} /></>}
     {/* A row keeps to its line and names the task: where that is short, a count without room wraps out of sight. */}
     {linked ? more : (more || times) && <span className="flex h-lh min-w-0 flex-wrap items-baseline gap-x-2 overflow-clip">{more}{times}</span>}</>;
 }
 
-const madeBy = (t: TFunction<"changes">, line: HistoryLine, changing: boolean, listedFor: ListedFor) =>
-  lineMakers(line, lineEffect(t, line, changing).by, listedFor);
+const madeBy = (t: TFunction<"changes">, line: HistoryLine, listedFor: ListedFor) =>
+  lineMakers(line, lineEffect(t, line).by, listedFor);
 
 /** In an Overview card a line stands as tall as the card's other rows (ScanRow). */
 export const CARD_LINE = "gap-y-0 py-(--row-room) narrow:py-2";
@@ -111,11 +109,10 @@ export const CARD_LINE = "gap-y-0 py-(--row-room) narrow:py-2";
  * so and when. Where the list is wide the two stand side by side. Read and unread keep one form, told apart by weight and
  * ink (readInk). It is drawn in a `@container/changes`.
  */
-export function LineRow({ line, above, changing = false, dated = false, own = false, partial = false, inTask, inAutomation, className, ...props }: {
+export function LineRow({ line, above, dated = false, own = false, partial = false, inTask, inAutomation, className, ...props }: {
   line: HistoryLine;
   /** The line listed right over it: a task both were made by is named in full there, and here by its ID. */
   above?: HistoryLine;
-  changing?: boolean;
   /** Listed outside its day: its time carries the date. */
   dated?: boolean;
   /** Listed under words that say the user had it made. */
@@ -133,8 +130,8 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
   const git = kind === "git", { beside } = lineEffect(t, line);
   // The task that titles its work in Git is not named again as the one who did it.
   const titledBy = git && entry.taskTitle ? entry.task : null, listedFor = { inTask: titledBy ?? inTask, inAutomation };
-  const { doer } = madeBy(t, line, changing, listedFor), over = above && madeBy(t, above, false, listedFor).doer;
-  const name = itself ? lineEffect(t, line, changing).did : historyEntryName(entry, t, projectNames), times = !git && !partial ? entries.length : 1;
+  const { doer } = madeBy(t, line, listedFor), over = above && madeBy(t, above, listedFor).doer;
+  const name = itself ? lineEffect(t, line).did : historyEntryName(entry, t, projectNames), times = !git && !partial ? entries.length : 1;
   // A narrow list keeps its first line for what changed. With nothing to say under it, a time without its date stays beside it.
   const second = !!beside || dated || times > 1 || (!own && !!doer);
   const often = times > 1 && <span data-change-line-times className="flex-none tabular-nums">{t("line.times", { count: times })}</span>;
@@ -158,11 +155,11 @@ export function LineRow({ line, above, changing = false, dated = false, own = fa
         {titledBy && <span data-change-titled-by className="me-1 font-normal text-muted tabular-nums">{titledBy}</span>}
         {name}
       </span>
-      {!itself && <Deed line={line} changing={changing} className="flex-none" />}
+      {!itself && <Deed line={line} className="flex-none" />}
     </span>
     <span data-change-made className="col-start-2 row-start-2 flex min-w-0 items-baseline gap-2 text-xs text-soft @2xl/changes:col-start-3 @2xl/changes:row-start-1 @2xl/changes:ps-4">
       {beside && <span data-change-beside title={beside} className="min-w-0 truncate">{beside}</span>}
-      {own ? often : <Makers line={line} changing={changing} listedFor={listedFor} brief={doer?.by === "task" && over?.by === "task" && doer.id === over.id} times={often} />}
+      {own ? often : <Makers line={line} listedFor={listedFor} brief={doer?.by === "task" && over?.by === "task" && doer.id === over.id} times={often} />}
     </span>
     <span data-change-time className={cn("col-start-3 text-xs text-soft tabular-nums @2xl/changes:col-start-4 @2xl/changes:row-start-1", second ? "row-start-2" : "row-start-1")}>
       {dated ? formatLogTime(new Date(at).toISOString(), i18n.language) : formatEntryClock(at)}
@@ -178,11 +175,4 @@ export function GitRefName({ entry }: { entry: HistoryEntry }) {
     case "pull": return entry.title;
     case "commit": return <span className="font-mono">{entry.target.id.slice(0, 7)}</span>;
   }
-}
-
-/** Says that what it stands beside was changed moments ago, and may be changing still. */
-export function ChangingMark({ children }: { children: ReactNode }) {
-  return <span data-change-live className="inline-flex flex-none items-center gap-1.5 font-semibold whitespace-nowrap text-turn">
-    <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-turn" />{children}
-  </span>;
 }

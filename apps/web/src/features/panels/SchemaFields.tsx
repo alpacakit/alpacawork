@@ -38,7 +38,7 @@ type Props = {
   inherited: string[] | undefined;
   onChange: (fields: string[], own: boolean) => void;
   /** The group's heading line, which the add press stands at the end of. */
-  heading: { id: string; title: string; note: ReactNode };
+  heading: { id: string; title: string; help: ReactNode; note: ReactNode };
 };
 
 /**
@@ -65,8 +65,9 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
   };
   const addable = views.filter(view => !fields.includes(view.id) && isPlaceableField(view.id));
   const full = fields.length >= FIELD_LIMITS.fields;
-  const source = own ? t("fields.own") : inheritedFrom ? t("fields.inheritsFrom", { project: inheritedFrom }) : t("fields.inheritsDefault");
-  return <SettingSection {...heading} note={<>{heading.note}<span data-schema-source className="block">{source}</span></>} spaced
+  // The app's own list needs no word: nothing was chosen, and changing it is what the rows are for.
+  const source = own ? t("fields.own") : inheritedFrom ? t("fields.inheritsFrom", { project: inheritedFrom }) : null;
+  return <SettingSection {...heading} note={<>{heading.note}{source && <span data-schema-source className="block">{source}</span>}</>} spaced
     action={<AddButton data-schema-add disabled={full || adding !== "closed"} onClick={() => setAdding(addable.length ? "choose" : "new")}>{t("fields.add")}</AddButton>}>
     <div data-schema-fields>
     <SettingList as="ul">

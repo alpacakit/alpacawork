@@ -11,7 +11,7 @@ import type { ActionContext } from "./ChangeActions";
 import { ChangeHistoryRowDetail, FollowedRowDetail, LineMembers } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
 import { formatOpenedTime, historyEntryName, isCheckFolder, KIND_ICON, severalMakers } from "./format";
-import { followsFiles, historyLines, isChanging, listedForTask, relatedTaskEntries, type HistoryLine, type ListedLine } from "./grouping";
+import { followsFiles, historyLines, listedForTask, relatedTaskEntries, type HistoryLine, type ListedLine } from "./grouping";
 import { Makers, OpenedDeed } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
 
@@ -73,7 +73,7 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
   const [on, choose] = useState(seq === line.entry.seq);
   const day = group !== undefined && !git && !follows && members.length > 1 ? { on, choose } : undefined;
   // One of the line's changes is said for itself.
-  const said = day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!, changing = isChanging(said, now);
+  const said = day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!;
   const shown = day?.on ? [...members].reverse() : [entry];
   // The one reference that is open titles its change, not the task it is listed under, which is named as who made it.
   const titled = git ? { ...said, entry: { ...said.entry, taskTitle: null } } : said;
@@ -82,7 +82,7 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
           <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
-          <OpenedDeed line={titled} changing={changing} />
+          <OpenedDeed line={titled} />
           {entry.check?.folder && !isCheckFolder(entry.target) && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
         </span>
         <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>
@@ -90,7 +90,7 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
       <h2 dir="auto" className="m-0 text-lg font-semibold wrap-anywhere text-ink">{historyEntryName(titled.entry, t, projectNames)}</h2>
       {/* Where several made it, each is named with its times below, and opens its task there. */}
       {!severalMakers(said.entries) && <div data-change-made className="flex min-w-0 items-baseline gap-2 text-xs text-soft">
-        <Makers line={said} changing={changing} linked listedFor={NOWHERE} />
+        <Makers line={said} linked listedFor={NOWHERE} />
       </div>}
       {entry.target.kind === "check" && <AddedByAi shown={shown} />}
     </header>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -33,6 +33,36 @@ test('a stopped terminal installation is kept without installing another runtime
   assert.equal(stdout, '');
   assert.equal(await readFile(config, 'utf8'), installation);
   await assert.rejects(stat(env.XDG_DATA_HOME), { code: 'ENOENT' });
+});
+
+test('a stopped installation this app made starts with its own Node after the app moves to a newer one', { skip: !supportsLocalInstall }, async context => {
+  const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-installer-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const bin = join(root, 'bin');
+  const env = {
+    HOME: root,
+    XDG_CONFIG_HOME: join(root, 'config'),
+    XDG_DATA_HOME: join(root, 'data'),
+    ALPACAWORK_DESKTOP_PACKAGE: join(root, 'test-package.tgz'),
+    PATH: bin + ':/usr/bin:/bin',
+  };
+  const config = installationPath(env);
+  const runtimes = join(env.XDG_DATA_HOME, 'alpacawork', 'desktop-node');
+  const node = join(runtimes, 'node-v24.0.0-earlier');
+  await mkdir(join(node, 'bin'), { recursive: true });
+  await symlink(process.execPath, join(node, 'bin', 'node'));
+  await writeFile(join(node, 'bin', 'alpacawork'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\n', { mode: 0o700 });
+  await writeFile(join(node, '.package'), env.ALPACAWORK_DESKTOP_PACKAGE + '\n');
+  await writeFile(join(node, '.setup-complete'), config + '\n');
+  await mkdir(dirname(config), { recursive: true });
+  await writeFile(config, JSON.stringify({ nodeExecutable: await realpath(process.execPath) }));
+  await mkdir(bin);
+  await writeFile(join(bin, 'curl'), '#!/bin/sh\nexit 97\n', { mode: 0o700 });
+
+  const { stdout } = await promisify(execFile)('/bin/sh', [unixInstaller, 'en', config], { env });
+  assert.equal(stdout, 'step setup\n');
+  assert.equal(await readFile(join(root, 'calls'), 'utf8'), 'start\n');
+  assert.deepEqual(await readdir(runtimes), ['node-v24.0.0-earlier']);
 });
 
 test('the app records installer diagnostics and delivers progress separately', async context => {

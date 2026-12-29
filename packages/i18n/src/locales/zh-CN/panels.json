@@ -298,7 +298,6 @@
     },
     "inheritDefault": "恢复为应用的标准列表",
     "inheritFrom": "恢复为 {{project}} 的列表",
-    "inheritsDefault": "正在使用应用的标准字段列表。添加、移除字段或调整顺序后，此项目将拥有自己的列表。",
     "inheritsFrom": "正在使用 {{project}} 的字段。更改后，它们将成为此项目自己的字段。",
     "kind": {
       "list": "文本（多项）",
@@ -370,7 +369,7 @@
     "creating": "正在创建…",
     "cwd": "工作文件夹",
     "description": "把任务、目标和智能体归在一起。",
-    "fieldsNote": "任务中填写的字段。智能体会按此顺序收到它们。",
+    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
     "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
@@ -869,7 +868,7 @@
     "tabs": {
       "ai": "AI",
       "apps": "手机",
-      "fields": "字段",
+      "fields": "上下文",
       "general": "通用",
       "host": "资源",
       "notifications": "通知",

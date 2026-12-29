@@ -10,8 +10,6 @@ export { changeHistoryKindSchema, historyTargetSchema, type ChangeHistoryKind } 
 
 /** The rows that follow files as they change: the same row is rewritten through the day. */
 export const FILE_CHANGE_KINDS = ['skill', 'file'] as const satisfies readonly ChangeHistoryKind[];
-/** How long after its last change a row still counts as being changed. */
-export const CHANGING_MS = 5 * 60_000;
 
 /** What a read is about: one item's changes, or those made for a set of tasks. */
 const historyScopeShape = {
