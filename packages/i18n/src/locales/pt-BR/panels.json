@@ -306,7 +306,6 @@
     },
     "inheritDefault": "Voltar à lista padrão do app",
     "inheritFrom": "Voltar à lista de {{project}}",
-    "inheritsDefault": "Usa a lista de campos padrão do app. Adicionar, remover ou reordenar campos cria uma lista própria para este projeto.",
     "inheritsFrom": "Usa os campos de {{project}}. Ao alterá-los, eles passam a ser próprios deste projeto.",
     "kind": {
       "list": "Texto (vários)",
@@ -380,7 +379,7 @@
     "creating": "Criando…",
     "cwd": "Pasta de trabalho",
     "description": "Reúne tarefas, um objetivo e agentes.",
-    "fieldsNote": "Campos preenchidos nas tarefas. Os agentes os recebem nesta ordem.",
+    "fieldsNote": "O que as IAs escrevem em cada tarefa e passam às IAs que trabalham nela. Escolha quais campos elas escrevem e em que ordem.",
     "gone": "Este projeto não está mais na lista.",
     "inherited": "Políticas e resumos herdados (se divergirem, vale a política mais próxima deste projeto)",
     "locationInherits": "Se ficar vazio, os agentes usam {{path}}, do projeto pai.",
@@ -889,7 +888,7 @@
     "tabs": {
       "ai": "IA",
       "apps": "Celular",
-      "fields": "Campos",
+      "fields": "Contexto",
       "general": "Geral",
       "host": "Recursos",
       "notifications": "Notificações",

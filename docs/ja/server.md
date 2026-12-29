@@ -15,7 +15,7 @@ AI を動かす PC と、ふだん使う PC の両方に [Tailscale](https://tai
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-自分で入れるときは、Node.js 24.16 以降を入れて `npm install -g alpacawork` と `alpacawork setup` を実行し、ほかの端末からつなぐ準備は[セットアップの手順書の「Connect」](../../skills/alpacawork/references/setup.md#connect)に沿って進めます。
+自分で入れるときは、Node.js 24.24 以降を入れて `npm install -g alpacawork` と `alpacawork setup` を実行し、ほかの端末からつなぐ準備は[セットアップの手順書の「Connect」](../../skills/alpacawork/references/setup.md#connect)に沿って進めます。
 
 ## 3. アプリでつなぐ
 

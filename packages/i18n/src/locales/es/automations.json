@@ -181,7 +181,7 @@
   "examples": {
     "about": "La IA empieza por sí sola el trabajo que pides una y otra vez, a una hora fija o cuando pasa algo en una tarea.",
     "lead": "Elige un ejemplo para ponerlo en el cuadro de texto; cámbialo y envíalo.",
-    "improve": "Crea una automatización que cada día a las 6:00 repase el trabajo del día anterior y proponga políticas y comprobaciones para reducir las correcciones",
+    "improve": "Crea una automatización que cada día a las 6:00 repase el trabajo del día anterior y proponga mejoras",
     "week": "Crea una automatización que cada viernes a las 17:00 resuma los resultados de las tareas terminadas esta semana y me avise",
     "finished": "Crea una automatización que, cuando termine una tarea, resuma el resultado en una línea y me avise",
     "failed": "Crea una automatización que, cuando falle una tarea, busque la causa y me avise",

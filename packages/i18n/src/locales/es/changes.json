@@ -54,7 +54,7 @@
     "policy": "Política",
     "summary": "Resumen",
     "cwd": "Carpeta de trabajo",
-    "fields": "Campos",
+    "fields": "Campos del contexto",
     "status": "Estado",
     "branch": "Rama",
     "files": "Archivos",
@@ -311,8 +311,7 @@
       "merged": "Fusión de {{thing}}",
       "referenced": "Referencia a {{thing}}",
       "committed": "Adición de {{thing}}",
-      "uncommitted": "Cambios sin commit",
-      "changing": "Cambios sin commit en curso"
+      "uncommitted": "Cambios sin commit"
     }
   },
   "live": {
@@ -399,8 +398,7 @@
       "removed": "Eliminación de {{thing}}",
       "restored": "Cambio deshecho en {{thing}}",
       "activated": "Activación de {{thing}}",
-      "deactivated": "Desactivación de {{thing}}",
-      "changing": "Actualizando {{thing}}"
+      "deactivated": "Desactivación de {{thing}}"
     },
     "times_one": "{{count}} cambio",
     "times_many": "{{count}} cambios",

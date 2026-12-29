@@ -347,11 +347,11 @@
   },
   "overview": {
     "contextHelpLabel": "About context",
-    "contextHelpLead": "The AI automatically keeps the task's goal, policy, and current status organized here, so work carries over smoothly even when switching AIs or models or starting a fresh conversation.",
+    "contextHelpLead": "The AI automatically keeps the task's goal, policy, and current status organized, so work carries over smoothly even when switching AIs or models or starting a fresh conversation.",
     "contextHelpOthersBody": "Passed when starting new work. Subtasks receive it as the parent task's context.",
     "contextHelpOthersTitle": "Members (helper AIs) and subtasks",
     "contextHelpOwnerBody": "Included with its current content each time a request is sent.",
-    "contextHelpOwnerTitle": "This task's owner AI",
+    "contextHelpOwnerTitle": "The task's owner AI",
     "contextHelpUserNote": "The top task's \"User instructions\" are passed to the AIs of every task under it.",
     "createdAt": "Created {{time}}",
     "empty": "No body yet.",

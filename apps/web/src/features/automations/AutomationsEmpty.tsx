@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useWriteDisabled } from "@/data/queries";
 import { ExampleList } from "@/components/ui/example-list";
 import { Message } from "@/components/ui/message";
 import { Sentences } from "@/components/ui/sentences";
 import { askInDraft } from "@/features/coordinator/editor/draft";
+import { automationRequest } from "@/features/guide/guides";
 
 /** The requests to start from where a view has no automation to show: each makes one that view then shows. */
 const EXAMPLES = {
@@ -19,9 +21,8 @@ export function AutomationExamples({ of }: { of: Kind }) {
   const { t } = useTranslation("automations");
   const { t: tree } = useTranslation("tree");
   if (useWriteDisabled()) return null;
-  // The first is what the walkthrough asks for too.
   const requests = {
-    waiting: tree("guide.automationRequest"), improve: t("examples.improve"), week: t("examples.week"),
+    waiting: automationRequest(tree as TFunction), improve: t("examples.improve"), week: t("examples.week"),
     finished: t("examples.finished"), failed: t("examples.failed"), outside: t("examples.outside"),
   };
   return <div data-automation-examples={of} className="mx-auto w-full max-w-xl">

@@ -35,15 +35,15 @@ check_space() {
     fi
 }
 
-version=v24.16.0
+version=v24.24.0
 case "$(uname -s):$(uname -m)" in
     Darwin:arm64)
         platform=darwin-arm64
-        sha256=39189dab4eeb15706c424af0ac08a3044c9e48f7db12a7d77f6b7aafc7dd5df6
+        sha256=a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14
         ;;
     Linux:x86_64)
         platform=linux-x64
-        sha256=2faf6a387e9b62b888e21c54f01249fb27537ffecf1842f29f4c919d0a59a0ff
+        sha256=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
         ;;
     *)
         fail unsupported
@@ -56,26 +56,30 @@ node=$data/$archive
 package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
 
 # The recorded Node identifies an installation we can resume, even if setup
-# stopped before writing our completion checkpoint.
-leave_existing_installation() {
+# stopped before writing our completion checkpoint. It keeps the Node version it
+# was made with, so continue there when this app would download a newer one.
+resume_or_leave_installation() {
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then
         return 0
     fi
-    if [ -f "$config" ] && [ -f "$node/.package" ] && [ -x "$node/bin/node" ] &&
-        "$node/bin/node" -e '
-            const { readFileSync, realpathSync } = require("node:fs");
-            const [record, executable] = process.argv.slice(1);
-            const { nodeExecutable } = JSON.parse(readFileSync(record, "utf8"));
-            process.exitCode = nodeExecutable === realpathSync(executable) ? 0 : 1;
-        ' "$config" "$node/bin/node" 3>&-; then
-        return 0
-    fi
+    for owned in "$data"/node-*; do
+        if [ -f "$config" ] && [ -f "$owned/.package" ] && [ -x "$owned/bin/node" ] &&
+            "$owned/bin/node" -e '
+                const { readFileSync, realpathSync } = require("node:fs");
+                const [record, executable] = process.argv.slice(1);
+                const { nodeExecutable } = JSON.parse(readFileSync(record, "utf8"));
+                process.exitCode = nodeExecutable === realpathSync(executable) ? 0 : 1;
+            ' "$config" "$owned/bin/node" 3>&-; then
+            node=$owned
+            return 0
+        fi
+    done
     printf '%s\n' 'Waiting for an existing alpacawork installation.'
     exit 0
 }
 
-leave_existing_installation # Check before downloading a runtime for a terminal installation.
-printf '\nInstaller started: %s\nNode %s (%s) in %s\n' "$(date)" "$version" "$platform" "$node"
+resume_or_leave_installation # Check before downloading a runtime for a terminal installation.
+printf '\nInstaller started: %s\nNode in %s\n' "$(date)" "$node"
 mkdir -p "$data"
 # A forced stop can leave staging behind. Publish only a verified extraction.
 staging=$data/.download
@@ -114,7 +118,7 @@ if [ ! -x "$node/bin/node" ]; then
 fi
 
 if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :)" != "$package" ]; then
-    leave_existing_installation # A terminal setup may have finished during the download.
+    resume_or_leave_installation # A terminal setup may have finished during the download.
     step install
     check_space "$node"
     rm -f -- "$node/.setup-complete"
@@ -124,7 +128,7 @@ if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :
 fi
 
 # Check again before setup or start, since npm may have run while terminal setup finished.
-leave_existing_installation
+resume_or_leave_installation
 if [ ! -e "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
     step setup
     # Setup uses the login shell's PATH to find the user's AI command-line tools.

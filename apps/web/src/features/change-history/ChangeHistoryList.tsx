@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useReadToEnd, type useChangeHistoryList } from "./data";
 import { formatDayHeading, KIND_ICON } from "./format";
-import { chunkLines, foldsRuns, isChanging, isDayBoundaryTruncated, isUnread, listedLines, type ChangeHistoryDayGroup, type HistoryLine, type LineChunk } from "./grouping";
+import { chunkLines, foldsRuns, isDayBoundaryTruncated, isUnread, listedLines, type ChangeHistoryDayGroup, type HistoryLine, type LineChunk } from "./grouping";
 import { LineRow } from "./LineRow";
 import { OpenedChange } from "./OpenedChange";
 import { RestoreDrawer } from "./RestoreDrawer";
@@ -100,7 +100,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   const row = (day: ChangeHistoryDayGroup, line: HistoryLine, { partial, own = false, above }: { partial: boolean; own?: boolean; above?: HistoryLine }) => {
     const key = `${day.dayKey}-${line.id}`;
     return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
-      <LineRow line={line} above={above} data-change-key={key} changing={isChanging(line, today)} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
+      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />

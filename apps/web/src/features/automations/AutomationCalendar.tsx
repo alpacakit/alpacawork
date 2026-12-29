@@ -40,7 +40,7 @@ type Within = {
   /** The automations that are off, while the calendar also shows when they would run. */ off: ReadonlySet<string>;
   open: Opened; /** `on`: the day it was pressed on, where the month shows it by its days: the calendar then stands at that day. */ onOpen: (id: string, view: AutomationView, on?: string) => void; onDay: (day: string) => void;
   /** The days something was left out of by what the calendar is narrowed by, and how that is let go. */ narrowed: ReadonlySet<string>; onClear: () => void;
-  /** No automation that is on, narrowed out or not, will ever stand here. */ unplanned: boolean;
+  /** The clock starts none of the automations, on or off: there is nothing here to show or to switch on. */ unplanned: boolean;
 };
 /** The automations in view and those among them the calendar is of, as far as they are read. */
 type Listed = { automations: readonly unknown[] | undefined; failed: unknown; retry: () => unknown; facts: readonly AutomationFacts[]; shown: readonly AutomationFacts[] };
@@ -105,7 +105,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     day: [t("calendar.previousDay"), t("calendar.nextDay")], week: [t("calendar.previous"), t("calendar.next")], month: [t("calendar.previousMonth"), t("calendar.nextMonth")],
   }[period] as [string, string];
   const within: Within = { facts, mixed: !place.scope && scopeChoices(all).length > 1, compact, off, open, onDay: to => go(to, "day"), narrowed, onClear,
-    unplanned: !!automations && !all.some(each => each.automation.enabled && byClock(each)),
+    unplanned: !!automations && !all.some(byClock),
     // What opens may leave the month no room for names: the day under it is the one the calendar stands at,
     // in the month shown though it be of the one beside it. Both are one step of the history.
     onOpen: (id, view, on = day) => navigate(() => { if (on !== day) go(on, period, inMonth(on, month) ? undefined : month); onOpen(id, view); }) };
@@ -185,7 +185,7 @@ function Day({ data, day, today, within }: { data: Calendar; day: string; today:
   return <><OftenRows rows={often} day={day} within={within} />{entries.length > 0 && <DayPlan entries={entries} today={day === today} within={within} />}</>;
 }
 
-/** Said where nothing stands on `days`: that there is nothing (and how to ask for something, where nothing ever will), or that what there is was narrowed out. */
+/** Said where nothing stands on `days`: that there is nothing (and how to ask for something, where nothing is registered), or that what there is was narrowed out. */
 function Nothing({ days, within, children }: { days: readonly string[]; within: Within; children: ReactNode }) {
   const { t } = useTranslation("automations");
   return days.some(day => within.narrowed.has(day))

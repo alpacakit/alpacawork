@@ -23,6 +23,7 @@ import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection"
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
+import { ContextHelp } from "@/features/reader/ContextHelp";
 import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
@@ -83,7 +84,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   if (tab === "models" && (failed.length || base === null || !task)) return null;
   if (failed.length) return <SettingFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
-  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote") };
+  const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote"), help: <ContextHelp align="start" /> };
   if (base === null || !task) return tab !== "basic" ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
     : <div className="py-1">
       <SettingPlaceholder className="mb-6"><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>

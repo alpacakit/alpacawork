@@ -302,7 +302,6 @@
     },
     "inheritDefault": "Go back to the app's standard list",
     "inheritFrom": "Go back to the list of {{project}}",
-    "inheritsDefault": "Uses the app's standard field list. Adding, removing or reordering fields gives this project its own list.",
     "inheritsFrom": "Uses the fields of {{project}}. Changing them makes them this project's own.",
     "kind": {
       "list": "Text (multiple)",
@@ -375,7 +374,7 @@
     "creating": "Creating…",
     "cwd": "Working folder",
     "description": "Groups tasks, a goal and agents.",
-    "fieldsNote": "Fields written in tasks. Agents receive them in this order.",
+    "fieldsNote": "What AIs write in each task and pass to the AIs that work on it. Choose which fields they write, and in what order.",
     "gone": "This project is no longer listed.",
     "inherited": "Policies and summaries from above (where they conflict, the one nearest this project wins)",
     "inheritedError": "Could not load \"{{title}}\".",
@@ -879,7 +878,7 @@
     "tabs": {
       "ai": "AI",
       "apps": "Phone",
-      "fields": "Fields",
+      "fields": "Context",
       "general": "General",
       "host": "Resources",
       "notifications": "Notifications",

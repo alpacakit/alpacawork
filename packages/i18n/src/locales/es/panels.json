@@ -306,7 +306,6 @@
     },
     "inheritDefault": "Volver a la lista estándar de la app",
     "inheritFrom": "Volver a la lista de {{project}}",
-    "inheritsDefault": "Usa la lista de campos estándar de la app. Si añades, quitas o reordenas campos, este proyecto pasa a tener su propia lista.",
     "inheritsFrom": "Usa los campos de {{project}}. Si los cambias, pasan a ser propios de este proyecto.",
     "kind": {
       "list": "Texto (varios)",
@@ -380,7 +379,7 @@
     "creating": "Creando…",
     "cwd": "Carpeta de trabajo",
     "description": "Agrupa tareas, un objetivo y agentes.",
-    "fieldsNote": "Campos que se escriben en las tareas. Los agentes los reciben en este orden.",
+    "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden.",
     "gone": "Este proyecto ya no está en la lista.",
     "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
     "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
@@ -889,7 +888,7 @@
     "tabs": {
       "ai": "IA",
       "apps": "Teléfono",
-      "fields": "Campos",
+      "fields": "Contexto",
       "general": "General",
       "host": "Recursos",
       "notifications": "Notificaciones",

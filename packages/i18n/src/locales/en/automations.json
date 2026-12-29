@@ -175,7 +175,7 @@
   "examples": {
     "about": "AI automatically starts work you keep asking for, at a set time or when something happens to a task.",
     "lead": "Choose an example to put it in the input, then change it and send.",
-    "improve": "Create an automation that looks back on the previous day’s work every day at 6:00 and suggests policies and checks that would reduce rework",
+    "improve": "Create an automation that reviews the previous day’s work every day at 6:00 and suggests improvements",
     "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",
     "finished": "Create an automation that sums up the result in a line and tells me when a task is finished",
     "failed": "Create an automation that finds out why and tells me when a task fails",
