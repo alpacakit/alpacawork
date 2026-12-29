@@ -1,6 +1,6 @@
 import { labelLayer } from './editor-surface.ts';
 import { commandFetch as fetch } from '../tests/helpers/command-fetch.ts';
-import { test as base, expect, openCoordinator, settleMotion } from './fixtures.ts';
+import { test as base, expect, openCoordinator, saveInboxWidths, settleMotion } from './fixtures.ts';
 import { start, type Runtime } from './server.ts';
 import { startFakeCoordinator, holdRefusedCoordinatorPosts, foldConversation } from './coordinator-fixture.ts';
 import { patchTask, seedQuestion } from './fixture/task-state.ts';
@@ -29,6 +29,45 @@ async function fold(page: any) { await foldConversation(page); if (await input(p
 async function ensureOpen(page: any) { if (!await page.locator('[data-coordinator-panel]').isVisible()) await openCoordinator(page); }
 async function empty(page: any) { await ensureOpen(page); await input(page).focus(); await expect(input(page)).toBeFocused(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Backspace'); }
 async function goto(page: any, id: string) { await fold(page); await page.locator(`[data-read="${id}"]`).click(); await expect(shown(page)).toHaveText(id); await settleMotion(page, reader(page)); }
+/** Everything in the folded row stands inside it, clear of the rest, with the entrance's words whole. */
+const expectRowApart = (page: any) => expect.poll(() => page.locator('[data-coordinator-fold-row]').evaluate((line: HTMLElement) => {
+  const row = line.getBoundingClientRect(), boxes = [...line.querySelectorAll('button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
+  return {
+    opens: line.querySelector('[data-coordinator-expand]')!.getBoundingClientRect().width > 40,
+    covered: boxes.some((a, i) => boxes.slice(i + 1).some(b => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top))),
+    outside: boxes.some(box => box.left < row.left - 1 || box.right > row.right + 1),
+    cut: [...line.querySelectorAll('[data-coordinator-take-back-parked] span')].some(span => span.scrollWidth > span.clientWidth + 1),
+  };
+})).toEqual({ opens: true, covered: false, outside: false, cut: false });
+/** The open conversation's foot at a column width once its words have settled: how many lines, and where each button stands. */
+const footAt = (page: any, left: number): Promise<{ lines: number; widths: string; drawn: string }> => page.evaluate(async (left: number) => {
+  const key = 'alpacawork.inbox.leftWidth';
+  localStorage.setItem(key, String(left)); dispatchEvent(new StorageEvent('storage', { key }));
+  // Each step of words given up or taken back is measured again in the next frame.
+  for (let frame = 0; frame < 5; frame += 1) await new Promise(done => requestAnimationFrame(done));
+  const boxes = [...document.querySelectorAll('[data-coordinator-end] button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
+  return { lines: new Set(boxes.map(box => Math.round(box.top))).size, widths: boxes.map(box => Math.round(box.width)).join(), drawn: boxes.map(box => [box.left, box.top, box.width].map(Math.round).join()).join(' ') };
+}, left);
+/** The foot stands one way at each width, in its two lines at most (the ways back, the tools): narrowed to it, widened to
+ * it, or opened there. A pixel at a time, since a width is wrong alone, between two right ones; opened only where the
+ * words change. */
+async function expectFootSettled(page: any, from: number, to: number) {
+  const narrowed = new Map<number, Awaited<ReturnType<typeof footAt>>>(), wrong: string[] = [];
+  const compare = (left: number, how: string, now: Awaited<ReturnType<typeof footAt>>) => { if (now.lines > 2 || now.drawn !== narrowed.get(left)!.drawn) wrong.push(`${left} ${how}: ${now.drawn} (narrowed: ${narrowed.get(left)!.drawn})`); };
+  await footAt(page, 700);
+  for (let left = to; left >= from; left -= 1) { narrowed.set(left, await footAt(page, left)); compare(left, 'narrowed', narrowed.get(left)!); }
+  for (let left = from; left <= to; left += 1) compare(left, 'widened', await footAt(page, left));
+  const turns = [...narrowed.keys()].filter(left => narrowed.has(left - 1) && narrowed.get(left)!.widths !== narrowed.get(left - 1)!.widths);
+  expect(turns, 'the words change somewhere in these widths').not.toEqual([]);
+  for (const left of turns.flatMap(turn => [turn - 1, turn, turn + 1])) {
+    await footAt(page, left); await fold(page); await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0); await ensureOpen(page);
+    // Its growing into place, and not what goes on inside it (a fade that follows the scroll never ends).
+    await page.locator('[data-coordinator-panel]').evaluate((panel: HTMLElement) => Promise.allSettled(panel.getAnimations().map(growing => growing.finished)));
+    compare(left, 'opened', await footAt(page, left));
+  }
+  expect(wrong).toEqual([]);
+  await page.evaluate(saveInboxWidths, { left: null });
+}
 /** How many stored drafts hold the words: the one saved original, never a copy. */
 const copies = (page: any, words: string) => page.evaluate((w: string) => Object.values({ ...sessionStorage }).reduce((n, v) => n + (String(v).split(w).length - 1), 0), words);
 
@@ -108,23 +147,24 @@ for (const width of [1440]) test.describe(`${width}`, () => {
       await expect(input(page)).toContainText('今の一般文'); await expect(input(page)).not.toContainText('PARKED A ORIGINAL');
       expect(await copies(page, 'PARKED A ORIGINAL')).toBe(1);
       await page.screenshot({ path: test.info().outputPath('kept-writing.png') });
+      await expectFootSettled(page, 284, 316);
       // Into an empty input it comes back once, with its answer, and the entrance is gone; folded, the same entrance
       // stands in the conversation's folded row.
       await empty(page); await fold(page);
       await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0); await settleMotion(page, page.locator('[data-coordinator-fold-row]'));
       await expect(page.locator('[data-coordinator-fold-row] [data-coordinator-take-back-parked]')).toBeVisible();
       await page.screenshot({ path: test.info().outputPath('entrance-folded.png') });
-      // As narrow as a phone, the entrance still reads whole and nothing in the row covers anything else.
+      // On a computer's narrowest column, narrowed at once from a wide one, and as narrow as a phone, the entrance and the
+      // way into the conversation still stand whole and nothing in the row covers anything else.
+      await page.evaluate(saveInboxWidths, { left: 700 });
+      await expect(page.locator('[data-coordinator-fold-row] [data-task-state] span')).toBeVisible();
+      await expectRowApart(page);
+      await page.evaluate(saveInboxWidths, { left: 276 });
+      await expectRowApart(page);
+      await page.screenshot({ path: test.info().outputPath('entrance-folded-narrow.png') });
+      await page.evaluate(saveInboxWidths, { left: null });
       await page.setViewportSize({ width: 360, height: 800 });
-      await expect.poll(() => page.locator('[data-coordinator-fold-row]').evaluate(line => {
-        const boxes = [...line.querySelectorAll('button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
-        const words = line.querySelectorAll('[data-coordinator-take-back-parked] span');
-        return {
-          covered: boxes.some((a, i) => boxes.slice(i + 1).some(b => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top))),
-          outside: boxes.some(box => box.left < 0 || box.right > innerWidth),
-          cut: [...words].some(span => span.scrollWidth > span.clientWidth + 1),
-        };
-      })).toEqual({ covered: false, outside: false, cut: false });
+      await expectRowApart(page);
       await page.screenshot({ path: test.info().outputPath('entrance-folded-phone.png') });
       await page.setViewportSize({ width, height: 900 }); await settleMotion(page, page.locator('[data-coordinator-fold-row]'));
       await entrance(page).click(); await ensureOpen(page);

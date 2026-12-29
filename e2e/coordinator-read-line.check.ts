@@ -351,7 +351,8 @@ test('another answer than the working words read on to their end is read from it
   await expect(scroller(page).locator('[data-working-words]')).toHaveCount(1);
   await still(page);
   await goToEnd(page);
-  expect(await replyStart(page, '[data-working-words]')).toBeLessThan(-40);
+  // Past their start, however much of them the pane shows.
+  expect(await replyStart(page, '[data-working-words]')).toBeLessThan(0);
   await work.answer();
   await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
 });

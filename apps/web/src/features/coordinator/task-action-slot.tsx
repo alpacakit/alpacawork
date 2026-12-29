@@ -99,7 +99,10 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
     // How wide the tools were when they last did not fit saying as much as that.
     let wanted: Partial<Record<RowWords, number>> = {};
     const gap = (element: Element) => parseFloat(getComputedStyle(element).columnGap || '0') || 0;
-    const width = (element: Element) => element.getBoundingClientRect().width;
+    // How much smaller than laid out the row is drawn while its conversation opens (it grows into place, which changes no
+    // size a size observer sees): a width is read as laid out, so that opening at a width answers as being dragged to it.
+    let drawnAt = 1;
+    const width = (box: Element | Range) => box.getBoundingClientRect().width / drawnAt;
     // What stands beside the tools, the ways back one by one.
     const beside = () => [...line.children].filter(child => child !== tools).flatMap(child => child.matches('[data-row-returns]')
       ? [...child.children].map(element => ({ element, back: true })) : [{ element: child, back: false }]);
@@ -112,25 +115,33 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
     // The same as marks alone: a mark is as wide as it is high (markTool).
     const marksWidth = () => [...tools.querySelectorAll('button')].reduce((sum, button) => {
       const box = button.getBoundingClientRect();
-      return sum - Math.max(0, box.width - box.height);
+      return sum - Math.max(0, box.width - box.height) / drawnAt;
     }, drawnWidth());
     const fit = () => {
       const style = getComputedStyle(line);
-      const inner = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const items = beside().filter(item => width(item.element) > 0);
-      // A way back counts for its whole words, cut now or not.
-      const whole = (element: Element) => [...element.querySelectorAll('span')]
-        .reduce((sum, span) => sum + Math.max(0, span.scrollWidth - span.clientWidth), width(element));
+      drawnAt = line.getBoundingClientRect().width / parseFloat(style.width) || 1;
+      const inner = width(line) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      // What gives way may have been left no width at all: it still stands there and wants its room back.
+      const items = beside().filter(item => item.element.getClientRects().length > 0);
+      // A way back counts for its whole words, cut now or not: read from the text itself and to the fraction (a scroll
+      // width is rounded), so that they are the same wide either way and a width of the row has one answer.
+      const whole = (element: Element) => [...element.querySelectorAll('span')].reduce((sum, span) => {
+        const words = page.createRange();
+        words.selectNodeContents(span);
+        return sum + Math.max(0, width(words) - width(span));
+      }, width(element));
       const taken = (list: typeof items) => list.reduce((sum, { element, back }) => sum + gap(line)
         + (back ? whole(element) : getComputedStyle(element).flexShrink !== '0' ? ROW_LEAST : width(element)), 0);
-      const split = items.some(item => item.back) && taken(items) + marksWidth() > inner + 1;
+      // Read back from the drawn size within a hair, less than the least step of a layout's widths (1/64px).
+      const holds = (wide: number, room: number) => wide <= room + 0.01;
+      const split = items.some(item => item.back) && !holds(marksWidth(), inner - taken(items));
       line.toggleAttribute('data-row-split', split);
       const room = inner - taken(split ? items.filter(item => !item.back) : items);
       const most = ROW_WORDS.indexOf(phone ? 'kept' : 'all');
       const at = Math.min(ROW_WORDS.indexOf(useTaskActionSlot.getState().words), most);
       const need = drawnWidth(), more = ROW_WORDS[at + 1];
-      if (at > 0 && need > room + 1) { wanted[ROW_WORDS[at]!] = need; set(ROW_WORDS[at - 1]!); }
-      else if (at < most && more && room >= (wanted[more] ?? 0)) set(more);
+      if (at > 0 && !holds(need, room)) { wanted[ROW_WORDS[at]!] = need; set(ROW_WORDS[at - 1]!); }
+      else if (at < most && more && holds(wanted[more] ?? 0, room)) set(more);
       else set(ROW_WORDS[at]!);
     };
     const view = page.defaultView ?? window;

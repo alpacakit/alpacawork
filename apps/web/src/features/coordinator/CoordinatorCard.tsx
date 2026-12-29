@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { Toaster } from "@/components/ui/toaster";
 import { notify } from "@/lib/notify";
-import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnBack } from "@/lib/close-on-back";
@@ -148,15 +147,16 @@ function KeyboardClose({ className }: { className?: string }) {
 }
 
 /**
- * At the end of the conversation: the way back to a reply, a parked return, and the
+ * At the end of the conversation: the surface's own controls (`controls`, FootControls), the way back to a reply, a parked return, and the
  * task actions (TaskActionSlot). One line while it holds them all, the actions giving up words first; a way back the
  * line cannot hold whole stands above it (useRowWords).
  */
-function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivElement | null>; active: boolean; phone: boolean }) {
+function ThreadEnd({ area, active, phone, controls }: { area: React.RefObject<HTMLDivElement | null>; active: boolean; phone: boolean; controls: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
+    {controls}
     {active && <ToLatest area={area} />}
     <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
@@ -168,80 +168,51 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
 }
 
 /**
- * A conversation surface is its area (its head over its thread) over its foot. The head holds the pane's own controls
- * at its right end; the foot holds what closes the surface at the left (FootControls) and the end row's tools at the
- * right. Lower than both, the thread gives way first and the foot stays whole, with what closes the surface. The
- * foot's inset is the pane's corner less a control's (--foot-inset), so controls sit concentric with the outer corner.
- * What passes under the head or the foot fades (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer
- * while they fit (ThreadEnd).
+ * A conversation surface is its area (its head over its thread) over its foot, the end row (ThreadEnd). Lower than
+ * both, the thread gives way first and the foot stays whole, with what closes the surface. The foot's inset is the
+ * pane's corner less a control's (--foot-inset), so controls sit concentric with the outer corner. What passes under the
+ * head or the foot fades (parts.css pane-head-fade, pane-foot-fade).
  */
 const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-surface)-var(--radius-control))]";
-const END_ROW = "min-w-0 flex-1";
+const PANE_FOOT = "pane-foot-fade flex-none [--foot-inset:calc(var(--radius-surface)-var(--radius-control))]";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
- * enough for a finger to take it and no taller, so the thread keeps the room; 48px where it holds the pane's controls,
- * as much room under them as over them (HeadControls). A computer's is set on what scrolls, a phone's on the whole
- * sheet (PhoneSheet's grip is as tall); the head and what stands clear of it in the thread (ConversationStart, an answer
- * scrolled to) read it from there. On a phone the area under the head keeps at least the head's height, so the grip
+ * enough for a finger to take it and no taller, so the thread keeps the room; none on a computer, where it holds nothing
+ * (its own window's bar has the way back). A phone's is set on the whole sheet (PhoneSheet's grip is as tall); the head
+ * and what stands clear of it in the thread (ConversationStart, an answer scrolled to) read it from there. On a phone the area under the head keeps at least the head's height, so the grip
  * never stands over the foot's controls.
  */
 const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain";
-const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
-/** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
 const NO_HEAD = "[--pane-head:0px]";
 
-/** The head holds desktop controls or the phone sheet's grip. */
-function PanelHead({ children }: { children?: React.ReactNode }) {
-  return <div data-card-grab data-coordinator-panel-head data-sheet-top
-    className="pane-head-fade sticky top-0 z-10 h-(--pane-head) flex-none touch-none bg-raised">
-    {children}
-  </div>;
+/** The top of what scrolls: as tall as --pane-head, with the fade what passes under it goes into. */
+function PanelHead() {
+  return <div data-card-grab data-coordinator-panel-head data-sheet-top className="pane-head-fade sticky top-0 z-10 h-(--pane-head) flex-none touch-none bg-raised" />;
 }
 
-/** The head's one row, 8px inside the pane's top and sides, holding the pane's controls at its right. */
-const HEAD_ROW = "pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-2";
-
-/**
- * The pane's own controls, at the head row's right end: each circle 8px inside the pane's top and side as the input's
- * round action is. They are the reader's frame buttons' face and room (icon buttons, HEAD_MARK_GAP): a mark alone, no
- * ground until pointed at.
- */
-function HeadControls({ children }: { children: React.ReactNode }) {
-  return <div data-coordinator-pane-controls className={cn("pointer-events-auto flex flex-none items-center", HEAD_MARK_GAP)}>{children}</div>;
-}
-
-function HeadButton({ icon, label, title = label, onPress, ...data }: { icon: IconName; label: string; title?: string;
-  onPress: () => void; [data: `data-${string}`]: unknown }) {
-  return <Button variant="quiet" size="icon" {...data} aria-label={label} title={title} onClick={onPress}><Icon name={icon} /></Button>;
-}
-
-/** Desktop controls for popping out the conversation and changing its height. */
-function PaneHeadControls({ popOut, maximize }: { popOut?: () => void; maximize: CoordinatorColumn["maximize"] }) {
-  const { t } = useTranslation("ui");
-  const { maximized } = maximize;
-  return <div className={HEAD_ROW}>
-  <HeadControls>
-    {popOut && <HeadButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={popOut} />}
-    <HeadButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
-      onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
-  </HeadControls>
-  </div>;
+/** One of the surface's controls: a mark alone, of the end row's other tools' size and shape. */
+function FootButton({ icon, label, title = label, onPress, ...data }: { icon: IconName; label: string; title?: string;
+  onPress: () => void; "aria-expanded"?: boolean; [data: `data-${string}`]: unknown }) {
+  return <button type="button" {...data} aria-label={label} title={title} onClick={onPress} className={cn(conversationTool, markTool)}><Icon name={icon} className="size-4" /></button>;
 }
 
 /**
- * The surface's controls at its foot's bottom left, as the end row's tools are at its bottom right, and of their size and
- * shape (conversationTool, a mark alone): what closes the conversation into its input, on every screen, and on a phone's
- * sheet the place to hold before it (SheetGrip). They stay whole when the pane is low (PANE_FOOT).
+ * The surface's own controls, first in its end row at the bottom left, as the task's tools are last at its bottom right
+ * and as far apart as those are: what closes the conversation into its input, on every screen, then on a computer its
+ * height and its own window (`column`). A phone's sheet has the place to hold before them (SheetGrip) instead. The pane
+ * grows from its foot, so a control stays under the pointer that pressed it.
  */
-function FootControls({ sheet = false }: { sheet?: boolean }) {
+function FootControls({ column }: { column?: { maximize: CoordinatorColumn["maximize"]; popOut?: () => void } }) {
   const { t } = useTranslation("ui");
-  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-(--foot-inset) pl-(--foot-inset)">
-    {sheet && <SheetGrip />}
-    <button type="button" data-coordinator-fold aria-label={t("coordinatorCard.fold")} title={t("coordinatorCard.foldHint")} aria-expanded
-      onClick={() => { countUse('coord.fold'); foldConversation(sheet); }}
-      className={cn(conversationTool, markTool)}><Icon name="down" className="size-4" /></button>
+  const maximized = column?.maximize.maximized;
+  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-1 narrow:gap-2">
+    {!column && <SheetGrip />}
+    <FootButton data-coordinator-fold icon="down" label={t("coordinatorCard.fold")} title={t("coordinatorCard.foldHint")} aria-expanded
+      onPress={() => { countUse('coord.fold'); foldConversation(!column); }} />
+    {column && <FootButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
+      onPress={() => { if (!maximized) countUse('coord.max'); column.maximize.toggle(); }} />}
+    {column?.popOut && <FootButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={column.popOut} />}
   </div>;
 }
 
@@ -508,7 +479,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div ref={drawn.holdBody} /></div>
         </div>
-        <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
+        <div ref={drawn.holdEnd} className={PANE_FOOT} />
       </div>
       <div className="contents" ref={drawn.holdFoot} />
       {/* What is done there (a file too large to attach, a copy) is said there too, and only there, in the one place. */}
@@ -541,7 +512,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
-        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><FootControls sheet /><div ref={drawn.holdEnd} className={END_ROW} /></div>
+        <div ref={drawn.holdEnd} data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")} />
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
         className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-(--motion-fast)", !expanded && "pointer-events-none")}>
@@ -549,14 +520,15 @@ function Card({ column, foldedAccessory }: CardProps) {
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
         <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border-hairline border-lit-line surface-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
+            <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div data-card-content><PanelHead /><div ref={drawn.holdBody} /></div></div>
           </div>
-          <div className={PANE_FOOT}><FootControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
+          <div ref={drawn.holdEnd} className={PANE_FOOT} />
         </div>
       </div>)}
     </>}
     {createPortal(<SurfaceDocument value={own?.document ?? null}>{content}</SurfaceDocument>, drawn.body)}
-    {createPortal(<SurfaceDocument value={own?.document ?? null}><ThreadEnd active={expanded || !!own} area={threadArea} phone={mode === "viewport"} /></SurfaceDocument>, drawn.end)}
+    {createPortal(<SurfaceDocument value={own?.document ?? null}><ThreadEnd active={expanded || !!own} area={threadArea} phone={mode === "viewport"}
+      controls={!own && <FootControls column={column && { maximize: column.maximize, popOut: documentPip() ? () => void popOut() : undefined }} />} /></SurfaceDocument>, drawn.end)}
     {footer}
   </>;
 }
