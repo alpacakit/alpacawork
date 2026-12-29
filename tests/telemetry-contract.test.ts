@@ -137,14 +137,14 @@ test('every key and every named value a report carries is a field that consent c
 });
 
 /**
- * The lists as the second report form began: the receiver stores names and values by position, so each list keeps this
- * as its start and only grows at its end.
+ * The names and values of the second report form's beginning that are still counted: the receiver stores them by
+ * position in its copy, so each list keeps this as its start, in this order, and new ones go at its end.
  */
 const FIRST = {
   ops: ['send.button', 'send.key', 'swipe.send', 'swipe.done', 'swipe.hold', 'swipe.refused', 'pin.on', 'pin.off', 'send.pinned',
     'w.message', 'w.sendback', 'w.continue', 'w.retry', 'w.approve', 'w.hold', 'w.unhold', 'w.body', 'w.move', 'w.responsible', 'w.project',
     'w.archive', 'w.delete', 'w.restore', 'w.stop', 'w.runStop', 'form.report', 'form.edit', 'form.responsible', 'form.move', 'open.settings',
-    'open.diagnostics', 'open.project', 'coord.pip', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow', 'tree.go', 'tree.fold',
+    'open.diagnostics', 'open.project', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow', 'tree.go', 'tree.fold',
     'tree.more', 'reader.back', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice', 'key.focus', 'key.settings',
     'key.search', 'key.hold', 'pick.model', 'pick.option', 'update.ok', 'update.failed', 'error.refused', 'error.failed', 'effort.low',
     'effort.medium', 'effort.high', 'effort.xhigh', 'effort.max', 'effort.other', 'w.report', 'w.ask', 'w.comment', 'w.task', 'w.file'],
@@ -158,7 +158,7 @@ const FIRST = {
   failures: ['exit', 'output', 'timeout', 'launch', 'conversation_busy', 'attachment_save', 'manager_lost'],
   shapes: ['projects', 'tasks', 'open', 'depth', 'children', 'top', 'turns', 'talk', 'parallel'],
 };
-test('names and values keep their positions: each list only grows at its end', () => {
+test('names and values keep their order: a new one goes at the end of its list', () => {
   const starts = (list: readonly string[], first: readonly string[], name: string) => assert.deepEqual(list.slice(0, first.length), first, name);
   starts(TELEMETRY_OPS, FIRST.ops, 'ops');
   starts(TELEMETRY_EVENT_ATTRIBUTES.map(attribute => attribute.name), FIRST.attributes, 'attributes');

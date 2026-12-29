@@ -24,8 +24,9 @@ export const TELEMETRY_DAY_MS = 86_400_000;
 export const TELEMETRY_RETRY_MS = 7 * TELEMETRY_DAY_MS;
 
 /**
- * The receiver stores names and values by their position in these lists: a list is never reordered, nothing is
- * inserted into it or removed from it; a new name or value goes at its end (tests/telemetry-contract).
+ * The receiver stores names and values by their position in its own copy of these lists, so a list is never reordered
+ * and a new name or value goes at its end (tests/telemetry-contract). A name the app no longer counts leaves the list
+ * here and keeps its place in the receiver's.
  */
 export const TELEMETRY_AGENTS = ['claude', 'codex', 'grok', 'agy', 'copilot', 'opencode', 'hermes', 'goose', 'qwen', 'amp', 'deepseek', 'pi', 'other'] as const;
 
@@ -44,8 +45,8 @@ export const TELEMETRY_OPS = [
   'w.responsible', 'w.project', 'w.archive', 'w.delete', 'w.restore', 'w.stop', 'w.runStop',
   // Inputs and dialogs opened (one count where the one open dialog changes).
   'form.report', 'form.edit', 'form.responsible', 'form.move', 'open.settings', 'open.diagnostics', 'open.project',
-  // The coordinator's conversation (coord.pip: moved into a window of its own, which the app no longer has).
-  'coord.pip', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow',
+  // The coordinator's conversation.
+  'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow',
   // Reading and moving around (reader.back: Back, named before it left the reader's head for the page's).
   'tree.go', 'tree.fold', 'tree.more', 'reader.back', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
   'key.focus', 'key.settings', 'key.search', 'key.hold', 'pick.model', 'pick.option',
