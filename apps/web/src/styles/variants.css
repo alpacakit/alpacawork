@@ -1,12 +1,6 @@
 /* A phone's width: every phone rule in these files is this variant. The screen's script reads the same width (NARROW_QUERY,
- * state/view-store.ts). The coordinator's own window (picture-in-picture) is as narrow on a computer, and keeps a computer's sizes. */
-@custom-variant narrow {
-  @media (max-width: 700px) {
-    &:not(:where([data-surface="pip"] *)) {
-      @slot;
-    }
-  }
-}
+ * state/view-store.ts). */
+@custom-variant narrow (@media (max-width: 700px));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* While the keyboard is in use (input-mode.ts writes data-input): for a focus a part shows in its own way, not the ring. */
 @custom-variant keys (&:where(:root[data-input="keyboard"] *));

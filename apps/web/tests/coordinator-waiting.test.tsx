@@ -187,10 +187,10 @@ test('an elapsed grace behind an unknown send uses the queue close icon even bef
 test('cancelling the head during grace leaves its follower within its own grace and sends neither request', async () => {
   setConversationState({ root: '/fixture', expanded: false, conversation: conversation() });
   window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000; vi.useFakeTimers();
-  const first = mixedQueue('First grace'); offerOutgoingUndo('/fixture', first, document);
+  const first = mixedQueue('First grace'); offerOutgoingUndo('/fixture', first);
   expect(useUndoOffers.getState().offers).toHaveLength(0);
   const undo = () => cancelUnsent('/fixture', first);
-  const second = mixedQueue('Second grace'); offerOutgoingUndo('/fixture', second, document);
+  const second = mixedQueue('Second grace'); offerOutgoingUndo('/fixture', second);
   render(<Surface />);
   await act(async () => { expect(await undo()).toBe('cancelled'); });
   expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending soonUndo');
@@ -204,7 +204,7 @@ test('a grace clock expiring behind an unknown send changes the action to local 
   const first = mixedQueue('Unknown predecessor'), attempt = begin('/fixture', first)!;
   attempt.check(); attempt.finish();
   window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000; vi.useFakeTimers();
-  const second = mixedQueue('Timed follower'); offerOutgoingUndo('/fixture', second, document);
+  const second = mixedQueue('Timed follower'); offerOutgoingUndo('/fixture', second);
   render(<Surface />);
   const row = screen.getByText('Timed follower').closest('li')!;
   expect(row.querySelector('[data-coordinator-cancel-unsent]')).not.toBeNull();

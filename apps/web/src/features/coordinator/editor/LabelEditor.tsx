@@ -16,14 +16,13 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
-import { isComposingKey, observeComposition } from '@/components/ui/composing';
+import { isComposingKey } from '@/components/ui/composing';
 import { taskIndex, useProjects } from '@/data/queries';
 import { useWorkspaceStore } from '@/data/workspace-store';
 import { currentReader, useCurrentReader } from '@/state/view-store';
 import { useCoarsePointer } from '@/lib/input-capabilities';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
-import { useSurfaceDocument } from '@/lib/surface';
 import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
@@ -379,7 +378,6 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     const current = menuRef.current;
     if (current?.kind === 'task') { const items = taskItems(current.query); show({ ...current, items, index: choose(items, current.query) }); }
   }, [viewing]);
-  const at = useSurfaceDocument();
   const copyOut = (view: EditorView, event: ClipboardEvent, cut: boolean) => {
     if (view.state.selection.empty || !event.clipboardData) return false;
     const content = view.state.selection.content().content.toJSON() as JSONContent[];
@@ -440,7 +438,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         // Files, and a text long enough to be kept whole, are the input's attachments (CoordinatorInput's paste) alone.
         // While nothing can be attached (serve out of reach), such a text is written in as text, not lost.
         if (isAttachmentPaste(data, latest.current.attaching)) return true;
-        const pieces = readPieces(data, view.dom.ownerDocument);
+        const pieces = readPieces(data);
         if (!pieces) return false;
         const { catalog } = latest.current, index = readIndex();
         const blocks = piecesContent(pieces, address => taskAtAddress(address, index) ?? resolveReference(address, index),
@@ -454,7 +452,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.
         const menu = menuRef.current;
-        const action = resolveEnterAction(event, composing(event, view), view.dom.ownerDocument, chosenFrom(menu));
+        const action = resolveEnterAction(event, composing(event, view), chosenFrom(menu));
         if (action === 'none') return false;
         event.preventDefault();
         if (action === 'choose') {
@@ -483,7 +481,6 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       latest.current.onLong(isEditorLong(editor.view.dom));
     },
   });
-  useLayoutEffect(() => { observeComposition(at); if (editor && !editor.isDestroyed) editor.view.updateRoot(); }, [at, editor]);
   useLayoutEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
   // Toggling editability is not a document edit; suppress Tiptap's default update emission.
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false); }, [editor, disabled]);
@@ -511,7 +508,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   // Commands that use the detached caret and the focus handoff commit the latest draft through this same registration.
   useLayoutEffect(() => {
     if (editor && !editor.isDestroyed) return registerCoordinatorField(editor.view.dom, commitDraft);
-  }, [editor, commitDraft, at]);
+  }, [editor, commitDraft]);
   // The editor alone owns syncing external canonical draft updates, without redrawing React on its own keystrokes.
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -525,9 +522,9 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       // A swap can leave the words as they were (the same request put in again), and still counts.
       if (needsKeySync || next !== lastSyncedDoc.current || swapped && swapped !== swapSeen.current) commitDraft();
     });
-  }, [editor, commitDraft, draftKey, open, at]);
+  }, [editor, commitDraft, draftKey, open]);
   const labelLayer = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor, at]);
+  useLayoutEffect(() => { if (editor && labelLayer.current) return atomSurface(editor).connect(labelLayer.current); }, [editor]);
   const handoffApplied = useRef(false);
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || !initialHandoff || handoffApplied.current) return;
@@ -581,32 +578,30 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   useEffect(() => {
     if (!menu) return;
     const away = (event: PointerEvent) => {
-      // Its own window's nodes too (picture-in-picture), so no instanceof of this window's classes.
-      const target = event.target as globalThis.Node | null;
-      const opens = !!(target as Partial<globalThis.Element> | null)?.closest && pressOpensRow(target as globalThis.Element);
+      const target = event.target instanceof globalThis.Element ? event.target : null;
+      const opens = !!target && pressOpensRow(target);
       // A mark button deals with the open list by its click (typeTrigger).
-      const button = !!(target as Partial<globalThis.Element> | null)?.closest?.('[data-input-trigger]');
+      const button = !!target?.closest('[data-input-trigger]');
       if (target && !opens && !button && !list.current?.contains(target) && !frame.current?.contains(target)) closeMenu();
     };
-    at.addEventListener('pointerdown', away, true);
-    return () => at.removeEventListener('pointerdown', away, true);
-  }, [!!menu, at, editor]);
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [!!menu, editor]);
   const [position, setPosition] = useState<CSSProperties>({});
   useLayoutEffect(() => {
     if (!menu || !frame.current) return;
-    const view = at.defaultView!;
     const place = () => {
-      const box = frame.current!.getBoundingClientRect(), width = Math.min(view.innerWidth - 16, Math.max(box.width, 380));
-      const next = { left: Math.max(8, Math.min(box.left, view.innerWidth - width - 8)), bottom: view.innerHeight - box.top + 6, width, maxHeight: Math.max(100, box.top - 16) };
+      const box = frame.current!.getBoundingClientRect(), width = Math.min(window.innerWidth - 16, Math.max(box.width, 380));
+      const next = { left: Math.max(8, Math.min(box.left, window.innerWidth - width - 8)), bottom: window.innerHeight - box.top + 6, width, maxHeight: Math.max(100, box.top - 16) };
       setPosition(previous => previous.left === next.left && previous.bottom === next.bottom && previous.width === next.width && previous.maxHeight === next.maxHeight ? previous : next);
     };
-    place(); view.addEventListener('resize', place); at.addEventListener('scroll', place, true);
-    return () => { view.removeEventListener('resize', place); at.removeEventListener('scroll', place, true); };
-  }, [!!menu, menu?.items.length, at]);
+    place(); window.addEventListener('resize', place); document.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true); };
+  }, [!!menu, menu?.items.length]);
   const [chipRow, setChipRow] = useState<HTMLDivElement | null>(null);
   const moreChips = useScrollMore(chipRow);
   const showChip = (row: HTMLElement, chip: Element) => {
-    const fade = parseFloat(at.defaultView!.getComputedStyle(row).scrollPaddingInlineStart) || 0;
+    const fade = parseFloat(window.getComputedStyle(row).scrollPaddingInlineStart) || 0;
     const clear = Math.min(fade + 4, Math.max(0, (row.clientWidth - chip.getBoundingClientRect().width) / 2));
     bringIntoRow(row, chip, clear);
   };
@@ -672,7 +667,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         </div>}
         {byFinger && manage}
       </div>}
-    </div>, at.body)}
+    </div>, document.body)}
   </div>;
 }
 export function typeTrigger(editor: Editor | null, char: '#' | '/' | typeof SNIPPET_MARK) {

@@ -13,7 +13,7 @@ import { useViewStore } from "../src/state/view-store";
 vi.mock("../src/lib/mermaid", () => ({ renderMermaid: vi.fn() }));
 vi.mock("../src/lib/mermaid-theme", async () => {
   const { palette } = await import("./mermaid-palette");
-  return { diagramPalette: (at: Document) => palette(at.documentElement.dataset.theme === "dark" ? "dark" : "light") };
+  return { diagramPalette: () => palette(document.documentElement.dataset.theme === "dark" ? "dark" : "light") };
 });
 const source = "flowchart LR\n  A[受付] --> B[完了]";
 const diagram = `\n\`\`\`mermaid\n${source}\n\`\`\`\n`;

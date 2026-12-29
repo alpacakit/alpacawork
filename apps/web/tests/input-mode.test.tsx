@@ -7,7 +7,7 @@ test("keys written into a field are not keyboard use; Tab and Escape are, as key
   field.setAttribute("contenteditable", "true");
   const button = document.createElement("button");
   document.body.append(field, button);
-  const stop = followInput(document);
+  const stop = followInput();
   try {
     root.dataset.input = "pointer";
     for (const key of ["Enter", " ", "ArrowDown"]) field.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: key === "Enter", bubbles: true }));

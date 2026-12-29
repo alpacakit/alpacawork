@@ -67,7 +67,7 @@ function Departure({ kind, seen }: { kind: LeavingSurface; seen: RefObject<Seen 
 function leave({ surface, arrival, scrolled }: Seen, kind: LeavingSurface) {
   // A popover is placed by the box round it: the picture is taken with that box.
   const box = surface.closest<HTMLElement>("[data-radix-popper-content-wrapper]") ?? surface;
-  if (!box.isConnected || box.ownerDocument !== document || typeof box.animate !== "function" || document.hidden) return;
+  if (!box.isConnected || typeof box.animate !== "function" || document.hidden) return;
   // What plays or is framed inside is not in a still picture: such a surface goes at once.
   if (surface.querySelector("iframe, video, audio")) return;
   if (arrival === "motion-sheet") return leaveSheet(surface, undefined, unname);

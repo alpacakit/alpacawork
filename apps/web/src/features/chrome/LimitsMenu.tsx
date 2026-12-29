@@ -193,7 +193,7 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
         <span className={cn("col-start-3 row-start-1 flex items-center narrow:col-start-2 narrow:row-span-2", HEAD_MARK_GAP)}>
           <Button variant="quiet" size="icon" data-limits-refresh aria-label={t("limits.refresh")} title={t("limits.refresh")}
             disabled={refreshing} onClick={() => void refresh().catch(error =>
-              notify.failure(error, { about: "limits", text: t("limits.refreshFailed"), from: trigger.current }))} >
+              notify.failure(error, { about: "limits", text: t("limits.refreshFailed") }))} >
             <Icon name="reload" className={cn("size-3.5", refreshing && "animate-spin")} /></Button>
           {/* The order that decides the agent the bar shows is set in the settings: the gear opens them onto it. */}
           <Button variant="quiet" size="icon" data-limits-settings aria-label={stackLabel} title={stackLabel}

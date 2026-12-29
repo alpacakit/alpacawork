@@ -17,22 +17,22 @@ export function markKeyboardInput() {
 export function useInputMode() {
   useEffect(() => {
     document.documentElement.dataset.input = "pointer";
-    return followInput(document);
+    return followInput();
   }, []);
 }
 
-/** The keys and presses in `at` (the app's document, or a window of its own) say which is in use on the app's root. */
-export function followInput(at: Document) {
+/** The keys and presses say which is in use, on the page's root. */
+export function followInput() {
   const root = document.documentElement;
   const pointer = () => (root.dataset.input = "pointer");
   const key = (event: KeyboardEvent) => {
     // Enter in the coordinator's input sends, and the focus then goes back to its line: that is not keyboard use.
     if (KEYS.includes(event.key) && (LEAVING.includes(event.key) || !writing(event.target))) markKeyboardInput();
   };
-  at.addEventListener("pointerdown", pointer, true);
-  at.addEventListener("keydown", key, true);
+  document.addEventListener("pointerdown", pointer, true);
+  document.addEventListener("keydown", key, true);
   return () => {
-    at.removeEventListener("pointerdown", pointer, true);
-    at.removeEventListener("keydown", key, true);
+    document.removeEventListener("pointerdown", pointer, true);
+    document.removeEventListener("keydown", key, true);
   };
 }

@@ -11,10 +11,7 @@ export function isComposingKey(event: { nativeEvent?: { isComposing?: boolean };
 }
 // Observe native composition before the shared document-level Escape handler.
 // React's composition plugin can finish its synthetic session before the final native key.
-const observed = new WeakSet<Document>();
-export function observeComposition(document: Document) {
-  if (observed.has(document)) return;
-  observed.add(document);
+if (typeof document !== "undefined") {
   document.addEventListener("compositionstart", event => { if (event.target) compositionStarted(event.target); }, true);
   document.addEventListener("compositionend", event => { if (event.target) compositionEnded(event.target); }, true);
   document.addEventListener("keydown", event => {
@@ -26,5 +23,3 @@ export function observeComposition(document: Document) {
     if (isComposingTarget(document.activeElement)) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
 }
-
-if (typeof document !== "undefined") observeComposition(document);

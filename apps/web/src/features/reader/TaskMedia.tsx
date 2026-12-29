@@ -155,7 +155,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const said = { play: () => t("imageSlider.playFailed"), fullscreen: () => t("imageSlider.fullScreenFailed"), controls: () => t("imageSlider.controlsFailed") };
   const fail = (kind: keyof typeof said, cause?: unknown) => {
     if (cause !== undefined) recordFailure(cause, `task video ${kind}`);
-    notify.error(said[kind](), { id: `task-video:${kind}`, from: video });
+    notify.error(said[kind](), { id: `task-video:${kind}` });
   };
   // Request lifetime and WebKit's event-only state belong here; `look`/`busy` only render what this element says.
   const life = useRef({ alive: false, request: 0, pending: false, webkit: false, volumeSettable: false,

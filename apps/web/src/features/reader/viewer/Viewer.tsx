@@ -26,7 +26,6 @@ import { listenSheetGrip } from "@/lib/sheet-press";
 import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
@@ -120,10 +119,9 @@ export function ViewerAt({ task, renderProse, onFollow, address, entry }: UrlVie
 }
 
 function OpenViewer({ kind, label, entry, children }: ComponentProps<typeof ViewerPanel> & { entry: ReturnType<typeof useViewerEntry> }) {
-  const at = useSurfaceDocument();
-  const [opener] = useState(() => openerChain(at.activeElement));
+  const [opener] = useState(() => openerChain(document.activeElement));
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
-  useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
+  useLayoutEffect(() => () => giveFocusBackLater(opener), [opener]);
   return <ViewerPanel kind={kind} label={label}>
     <ViewerEntryId value={entry}>{children}</ViewerEntryId>
   </ViewerPanel>;
@@ -313,7 +311,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
           const focused = document.activeElement;
           if (!surface.hasAttribute("data-open") && focused instanceof HTMLElement && surface.contains(focused)) focused.blur();
           return opener;
-        }, window);
+        });
       };
     }
 

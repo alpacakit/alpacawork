@@ -87,7 +87,7 @@ function useFace(root: RefObject<HTMLElement | null>) {
     rememberOpener(node, opener);
     return () => {
       const doc = node.ownerDocument;
-      if (node.contains(doc.activeElement) || doc.activeElement === doc.body) giveFocusBackLater(opener, doc.defaultView);
+      if (node.contains(doc.activeElement) || doc.activeElement === doc.body) giveFocusBackLater(opener);
     };
   }, [root, opener]);
   useEscapeLayer(true, ESCAPE_LAYER.face, event => {

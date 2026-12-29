@@ -13,19 +13,7 @@ const LONG = ['This is a long answer.', ...Array.from({ length: 40 }, (_, at) =>
 type Turn = { id: string; status: string; answeredAt: string | null; seen: boolean };
 const turnsOf = async (page: Page, runtime: Runtime) => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns as Turn[];
 const answers = async (page: Page, runtime: Runtime) => (await turnsOf(page, runtime)).map(turn => turn.answeredAt).filter((at): at is string => !!at);
-/** Read through what is drawn: from its top (an opening on the dot starts below what else is unread) to its end. */
-const readToEnd = async (page: Page) => {
-  const box = await scroller(page).boundingBox();
-  if (!box) throw Error('Conversation scroller is not visible');
-  await toTop(page);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  for (let attempt = 0; attempt < 100; attempt++) {
-    await page.mouse.wheel(0, 200);
-    if (await scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight < 2)) return;
-  }
-  throw Error('Conversation did not reach its end');
-};
-const scroller = (page: Page) => page.locator('[data-coordinator-panel] [data-card-scroll], [data-coordinator-own-window] [data-card-scroll]').first();
+const scroller = (page: Page) => page.locator('[data-coordinator-panel] [data-card-scroll]').first();
 const toTop = (page: Page) => scroller(page).evaluate(element => element.scrollTo({ top: 0 }));
 const earlier = (page: Page) => page.locator('[data-earlier]');
 const clickInSight = async (page: Page, button: Locator) => {
@@ -185,18 +173,6 @@ test('a reply that comes while the conversation is open stays unread until the n
   expect(count).toBeGreaterThan(0);
   await page.waitForTimeout(400);
   expect(posted).toBe(count); // Notification -> GET must not create a write cycle.
-});
-
-test('a separate conversation window reads through its own input and document', async ({ page, runtime }) => {
-  await seed(page, runtime, 2, [2]); await readUpTo(page, runtime, 1); await openCoordinator(page);
-  const opened = page.context().waitForEvent('page');
-  await page.getByRole('button', { name: 'Open in a separate window' }).click();
-  const own = await opened;
-  await expect(own.locator('[data-coordinator-own-window]')).toBeVisible();
-  await readToEnd(own);
-  await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
-  await own.close();
-  await expect(page.locator('[data-coordinator-panel]')).toBeVisible();
 });
 
 const endGap = (page: Page) => scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);

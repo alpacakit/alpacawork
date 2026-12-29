@@ -44,7 +44,7 @@
     user-select: none;
   }
 
-  /* The folded row over the input. Keyed on the document root so the same rules apply in an owned PiP window. */
+  /* The folded row over the input. */
   html[data-inbox-page] [data-coordinator-fold-row] {
     height: var(--control);
   }
