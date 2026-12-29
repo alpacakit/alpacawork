@@ -89,30 +89,9 @@ test("two placements on one model keep their own intervals and conversation mark
       return [row.key, { y: middle, top: middle - 19, bottom: middle + 19 }];
     }));
     const graph = layoutTurnFlow(rows, positions, value.seats.map(seat => seat.key), value.working, marks, later, flowSizes.wide, { at: Date.parse(at(4)), y: y(170) }, 200);
-    expect(graph.get("placement:owner")?.bars).toEqual([{ from: y(21), to: y(170), cap: false, live: true, pinches: [] }]);
+    expect(graph.get("placement:owner")?.bars).toEqual([{ from: y(21), to: y(170), cap: false, pinches: [] }]);
     expect(graph.get("placement:a")?.bars[0]).toMatchObject({ from: capAt(y(40), later, 9), to: y(170), cap: true });
     expect(graph.get("placement:b")?.bars[0]).toMatchObject({ from: y(100), to: y(170), cap: false });
-  }
-});
-
-test("a bar is live while any work drawn on it is still going, and finished work apart from it is not", () => {
-  const working = [
-    { seat: "o", run: "R1", from: at(1), to: at(2) },
-    { seat: "o", run: "R2", from: at(10), to: null },
-    { seat: "o", run: "R3", from: at(12), to: at(13) },
-    { seat: "m", run: "R4", from: at(1), to: null },
-    { seat: "m", run: "R5", from: at(3), to: at(5) },
-    { seat: "c", run: "R6", from: at(1), to: at(5) },
-    { seat: "c", run: "R7", from: at(4), to: null },
-  ];
-  for (const later of [1, -1] as const) {
-    const y = (value: number) => later === 1 ? value : 200 - value;
-    const now = { at: Date.parse(at(20)), y: y(190) };
-    const rows = rowsFor(work([job("1", 1, "o"), job("2", 20, "o")], [seat("o", "owner"), seat("m", "member")]));
-    const positions = new Map(rows.map((row, index) => [row.key, { top: y(index * 180), y: y(10 + index * 180), bottom: y(20 + index * 180) }]));
-    const graph = layoutTurnFlow(rows, positions, ["o", "m", "c"], working, new Map(), later, flowSizes.wide, now, 200);
-    const live = (seat: string) => graph.get(seat)!.bars.map(bar => bar.live);
-    expect([live("o"), live("m"), live("c")]).toEqual([[false, true], [true], [true]]);
   }
 });
 

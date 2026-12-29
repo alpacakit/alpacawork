@@ -40,7 +40,7 @@ type ProjectCounts = WorkspaceInfo["projects"][number]["counts"];
 const COUNT_MARKS = [["turn", "bg-turn", "text-turn"], ["running", "bg-working", "text-working"]] as const;
 
 /**
- * The numbers that ask for the reader, in the list's colours: orange Your turn (the user's turns not held), blue Working;
+ * The numbers that ask for the reader, in the list's colours: orange Your turn (the user's turns not held), teal Working;
  * none when zero.
  */
 export function CountMarks({ counts, className }: { counts: ProjectCounts; className?: string }) {
