@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { automationInputResultSchema, automationPassListResultSchema, automationPassAsWrittenResultSchema, type AutomationPassMark } from "@alpacawork/contract/automation";
+import { automationInputResultSchema, automationPassAsWrittenResultSchema } from "@alpacawork/contract/automation";
 import { workspaceWriteBasis } from "@/data/connection";
 import { api } from "@/data/resources";
-import { useHistoryVersion, useProjects, useWorkspaceInfo } from "@/data/queries";
+import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { useClockValue } from "@/state/clock";
@@ -30,19 +30,6 @@ async function fetchAutomation<Raw, Out>(
   const runtime = automationRuntimeModule.load();
   const answer = await api.request(path, runtime.then(schemaOf), signal);
   return map(answer, await runtime);
-}
-
-/**
- * Where the words of a task stand on their way through the automations: said under the record each belongs to. `from`:
- * the start of the History that is held, null where it is held to its beginning, and undefined while it is not known.
- */
-export function useTaskPasses(task: string, from: string | null | undefined) {
-  const root = useWorkspaceInfo(info => info.root), any = useWorkspaceInfo(info => info.automationPasses);
-  const version = useHistoryVersion(task);
-  return useQuery<AutomationPassMark[]>({ queryKey: ["automation-passes", root, task, from, version], enabled: !!root && any && from !== undefined, staleTime: Infinity,
-    placeholderData: (previous, query) => query?.queryKey[2] === task ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/pass/list")}?${new URLSearchParams({ task, ...(from && { from }) })}`, automationPassListResultSchema, signal)
-      .then(answer => answer.passes) }).data;
 }
 
 /** One value as it was written and as it arrived. Read on a press: neither changes once it has arrived. */

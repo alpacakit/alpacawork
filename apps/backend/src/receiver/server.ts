@@ -215,7 +215,7 @@ function authorizeWriteAct(
     ...(options?.message !== undefined ? { message: options.message } : {}),
   });
   if (quote !== null && caller.kind === 'coordinator' && caller.source === 'screen')
-    assertWrittenByUser(db, deliveredMessages(db, caller.runId), quote);
+    assertWrittenByUser(db, deliveredMessages(db, caller.runId), options!.message, quote);
   if (decision.readOnly) {
     throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission', undefined,
       { reason: { kind: 'write_permission_required' } });
@@ -1255,7 +1255,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       try {
         if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return await lifecycle.run(execute);
         return await (writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute());
-      } finally { prepared?.releasePassed?.(); }
+      } finally { await prepared?.releasePassed?.(); }
     });
   }
   commandRoutes.forEach(route => {

@@ -622,7 +622,7 @@ export type TransactionReads = ReturnType<typeof transactionReads>;
 
 export type RunFileKind = 'prompt' | 'result' | 'result_original' | 'request_original';
 /** A reply as the agent wrote it, kept apart while what automations did with it is kept. */
-const ORIGINAL_RESULT = "(SELECT event ->> '$.value' FROM automation_passes WHERE ref='R'||runs.id AND kind='reply')";
+const ORIGINAL_RESULT = "(SELECT event ->> '$.value' FROM automation_passes WHERE way='reply' AND ref='R'||runs.id)";
 function textRow(db: DatabaseSync, id: RunId, selection: 'both' | RunFileKind) {
   return storageOperation(() => {
     const columns = selection === 'both' ? `prompt,coalesce(${ORIGINAL_RESULT},result) AS result` : `${selection === 'request_original' ? '(SELECT body FROM requests WHERE id=runs.request_id)'

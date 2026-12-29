@@ -8,7 +8,7 @@ import { makeRoomForTarget } from "@/features/coordinator/follow-task";
 import { WorkSeconds } from "@/features/coordinator/parts";
 import { openAutomationBeside } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
-import { usePassAsWritten, useTaskPasses } from "./home-data";
+import { usePassAsWritten } from "./home-data";
 import { LazyPassCompare } from "./lazy";
 import { reasonWords } from "./reason-words";
 
@@ -71,16 +71,16 @@ function Passed({ pass }: { pass: AutomationPassMark }) {
   </>;
 }
 
-const TaskPasses = createContext(NONE);
-/** The marks of one task's words, read once for every record of its History from `from` on; none are read until it is known. */
-export function TaskPassMarks({ task, from, children }: { task: string; from: string | null | undefined; children: ReactNode }) {
-  return <TaskPasses.Provider value={useTaskPasses(task, from) ?? NONE}>{children}</TaskPasses.Provider>;
+const HistoryPasses = createContext(NONE);
+/** The marks that came with a task's History, for every record of it. */
+export function HistoryPassMarks({ passes, children }: { passes: readonly AutomationPassMark[] | undefined; children: ReactNode }) {
+  return <HistoryPasses.Provider value={passes ?? NONE}>{children}</HistoryPasses.Provider>;
 }
-/** The marks under one record of the task, by its own ID or that of the request or the Run its words came in. */
+/** The marks under one record of the History, by its ID: that of the request, or of the Run, its words came in. */
 export function RecordPassMarks({ record, className }: { record: string | undefined; className?: string }) {
-  return <PassMarks passes={useContext(TaskPasses).filter(pass => pass.record !== null && (pass.record === record || pass.ref === record))} className={className} />;
+  return <PassMarks passes={useContext(HistoryPasses).filter(pass => pass.record !== null && pass.record === record)} className={className} />;
 }
 /** What an AI's command still waits to record: it has no record to stand under yet. */
 export function UnrecordedPassMarks({ className }: { className?: string }) {
-  return <PassMarks passes={useContext(TaskPasses).filter(({ record }) => record === null)} className={className} />;
+  return <PassMarks passes={useContext(HistoryPasses).filter(({ record }) => record === null)} className={className} />;
 }

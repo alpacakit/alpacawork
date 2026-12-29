@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import {
   automationTriggerMatches, automationTriggers, type ProgramBeforeEvent, type ProgramValue,
 } from '@alpacawork/contract/automation-program';
@@ -41,6 +41,9 @@ export function passOf(db: DatabaseSync, way: PassWay, ref: string): Pass | null
   const row = db.prepare('SELECT * FROM automation_passes WHERE way=? AND ref=?').get(way, ref);
   return row ? decodePass(row) : null;
 }
+/** Several at once, by a condition on `p`. */
+export const passesWhere = (db: DatabaseSync, condition: string, ...values: SQLInputValue[]): Pass[] =>
+  db.prepare(`SELECT p.* FROM automation_passes p WHERE ${condition}`).all(...values).map(decodePass);
 export const passById = (db: DatabaseSync, id: string): Pass | null => {
   const row = db.prepare('SELECT * FROM automation_passes WHERE id=?').get(id);
   return row ? decodePass(row) : null;

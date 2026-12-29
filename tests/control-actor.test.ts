@@ -275,7 +275,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'scoped-settings.set.person', call: post('/api/commands/scoped-settings/set', { expectedRevision: 99, values: { 'automations.edit_approval': 'auto' }, reason: 'Synthetic approval' }), allow: ['human'] },
     { act: 'automation.result.set', call: { ...post('/api/commands/automation/result/set', { automation, choice: 'list' }), allowed: [200] }, allow: proxies },
     { act: 'automation.result.read', call: { ...post('/api/commands/automation/result/read', { automation, number: 1 }), allowed: [200, 404] }, allow: ['human'] },
-    { act: 'automation.pass', call: { ...get(`/api/commands/automation/pass/list?task=${C.id}`), allowed: [200] }, allow: ['human'] },
+    { act: 'automation.pass', call: { ...get('/api/commands/automation/pass/get?pass=00000000-0000-4000-8000-000000000000'), allowed: [404] }, allow: ['human'] },
     { act: 'automation.pass', call: { ...post('/api/commands/automation/pass/as-written', { pass: '00000000-0000-4000-8000-000000000000' }), allowed: [200] }, allow: ['human'] },
     { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation, reason: 'Synthetic disable' }), allowed: [200] }, allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
     { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest, reason: 'Synthetic restore' }), allow: proxies },

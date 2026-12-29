@@ -18,7 +18,7 @@ import { bundleNowRead } from './bundle-runtime.js';
 import { hasBeforePrograms } from './bundle-store.js';
 import { eventActors, readEventTask } from './events.js';
 import type { PassEngine } from './pass-engine.js';
-import { passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
+import { passesWhere, passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
 import { questionItems } from './question-items.js';
 
 export type RecordWords = {
@@ -65,9 +65,8 @@ function rename(db: DatabaseSync, id: string, ref: string): void {
 
 /** What this Run already sent on its way in the same words, and then could not record: a refused command is typed again. */
 function takeOver(db: DatabaseSync, writer: string, event: ProgramBeforeEvent, inUse: (id: string) => boolean): Pass | null {
-  const refs = db.prepare(`SELECT ref FROM automation_passes p WHERE writer_run_id=? AND way='record' AND kind=? AND action=? AND task_id=? AND state<>'rejected'
-    AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`).all(runNumber(writer), event.kind, event.action, event.task!.id);
-  const same = refs.map(({ ref }) => passOf(db, 'record', String(ref))!).find(pass => sameWords(pass.event, event) && !inUse(pass.id));
+  const same = passesWhere(db, `writer_run_id=? AND way='record' AND kind=? AND action=? AND task_id=? AND state<>'rejected'
+    AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`, runNumber(writer), event.kind, event.action, event.task!.id).find(pass => sameWords(pass.event, event) && !inUse(pass.id));
   if (!same) return null;
   rename(db, same.id, event.ref);
   return passOf(db, 'record', event.ref);
@@ -94,7 +93,7 @@ function sendRecord(db: DatabaseSync, root: string, words: RecordWords, inUse: (
 }
 
 /** What to record in place of the words as written, for as long as the command that records them holds it. */
-export type HeldWords = { passed?: PassedWords; release(): void };
+export type HeldWords = { passed?: PassedWords; release(): void | Promise<void> };
 
 /**
  * The words to record, with none of them when they go in as they are. Refused with the reason when an automation sent
@@ -103,7 +102,7 @@ export type HeldWords = { passed?: PassedWords; release(): void };
  */
 export async function passRecordWords(root: string, engine: PassEngine | undefined, words: RecordWords, holdMs?: number): Promise<HeldWords> {
   if (!engine || !bundleNowRead(root, db => hasBeforePrograms(db) || passOf(db, 'record', words.id))) return { release: () => undefined };
-  let release = (): void => undefined;
+  let release: HeldWords['release'] = () => undefined;
   try {
     const pass = await engine.carry(db => {
       const sent = sendRecord(db, root, words, id => engine.inUse(id));
@@ -112,7 +111,7 @@ export async function passRecordWords(root: string, engine: PassEngine | undefin
     }, holdMs);
     return { passed: pass ? arrivedWords(root, pass) : undefined, release };
   } catch (error) {
-    release();
+    await release();
     throw error;
   }
 }

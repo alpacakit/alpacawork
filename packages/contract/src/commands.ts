@@ -50,7 +50,7 @@ import {
   automationListInput,
   automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
   automationSignalResultSchema, automationRunInput, automationTargetInput,
-  automationPassInput, automationPassListInput, automationPassListResultSchema, automationPassAsWrittenResultSchema,
+  automationPassInput, automationPassAsWrittenResultSchema,
 } from './automation.js';
 import {
   automationApprovalSetResultSchema,
@@ -736,8 +736,6 @@ const definitions = {
   'automation/result/set': command('write', 'Choose how an automation tells its results', automationProgramInputs.resultSet,
     [automationId, text('choice', 'urgent (list results and notify the urgent ones), list (list only), or history (run history only)')],
     { output: automationProgramViewResultSchema }),
-  'automation/pass/list': command('read', 'List what automations did with the words of a task', automationPassListInput,
-    [text('task', 'Task ID'), text('from', 'Leave out words sent before this time')], { output: automationPassListResultSchema, cli: false }),
   'automation/pass/get': command('read', 'Read words as they were written and as automations left them', automationPassInput,
     [text('pass', 'ID of the pass')], { output: automationPassViewSchema, cli: false }),
   'automation/pass/as-written': command('write', 'Pass words on as they were written, without waiting for automations', automationPassInput,

@@ -93,7 +93,7 @@ export interface Context {
   /** What automations made of the words this write records. */
   passed?: PassedWords;
   /** Called once this write has ended, whether or not it recorded them. */
-  releasePassed?: () => void;
+  releasePassed?: () => void | Promise<void>;
   hookOrigin?: string;
   bundleDestination?: { url: URL; signingKey: string; header: { name: string; value: string } | null };
   verifyAutomationHttp?: VerifyHttpDestination;

@@ -680,13 +680,11 @@ export class ProjectionOwner {
       ? pv : before!.meta.finishedMarksPv;
     // The automations are not Tasks: any write of one, of an approval setting, or of a run, moves their one version.
     const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
-    const automationPasses = full || keys.some(key => key.kind === 'automation_pass')
-      ? !!db.prepare('SELECT 1 FROM automation_passes LIMIT 1').get() : before!.meta.automationPasses;
     const policyRevisions = full || keys.some(key => key.kind === 'policy') ? readPolicyRevisions(db) : before!.meta.policyRevisions;
     const scopedSettingsRevisions = full || keys.some(key => key.kind === 'scoped_settings') ? scopedRevisions(db) : before!.meta.scopedSettingsRevisions;
     const migrationVerify = personal.migrationVerify === true;
     const meta: ProjectionMeta = { ...environment, writable: environment.writable && !migrationVerify, migrationVerify,
-      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, automationPasses, scopedSettingsRevisions, policyRevisions, staleIds: [...taskFailures.keys()],
+      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, scopedSettingsRevisions, policyRevisions, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let proofs = full ? new RecordsMap<TaskProof>() : applyRebuiltProofs(before!.proofs, before!.rebuiltProofs);

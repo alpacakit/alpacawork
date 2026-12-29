@@ -5,10 +5,11 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { api } from "../src/data/resources";
 import { AutomationToggle } from "../src/features/automations/AutomationToggle";
-import { PassMarks, RecordPassMarks, TaskPassMarks, UnrecordedPassMarks } from "../src/features/automations/PassMarks";
+import { HistoryPassMarks, PassMarks, RecordPassMarks, UnrecordedPassMarks } from "../src/features/automations/PassMarks";
 import { TryDialog } from "../src/features/automations/TryDialog";
 import { changesTexts, whenText } from "../src/features/automations/words";
 import type { Facts } from "../src/features/automations/shape";
+import { historyWindow, replaceHistory, widenHistory } from "../src/data/history-window";
 import { useViewStore } from "../src/state/view-store";
 import { automation, serverCandidate, serverPreview, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
@@ -21,7 +22,7 @@ const PASS = "018f0000-0000-7000-8000-000000000001";
 type Step = AutomationPassMark["steps"][number];
 const step = (id: string, outcome: Step["outcome"], reasonKind: string | null = null): Step =>
   ({ automation: { id, name: `Name ${id}` }, run: 7, outcome, reasonKind });
-const pass = (steps: Step[], extra: Partial<AutomationPassMark> = {}): AutomationPassMark => ({ id: PASS, kind: "request", record: "L1", ref: "REQ1", title: null, passing: false,
+const pass = (steps: Step[], extra: Partial<AutomationPassMark> = {}): AutomationPassMark => ({ id: PASS, kind: "request", record: "REQ1", title: null, passing: false,
   changed: steps.some(({ outcome }) => outcome === "changed"), at: "2026-12-13T00:00:00.000Z", steps, ...extra });
 const shown = (passes: AutomationPassMark[]) => render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><PassMarks passes={passes} /></TestWorkspace>);
 
@@ -77,23 +78,25 @@ test("a report not recorded yet is named, since nothing on the screen shows it",
   expect(text('[data-pass="passing"] [role="status"]')).toBe("Report “Fixed the login”: A1 Name A1 is changing it");
 });
 
-test("a task's marks stand under the record they belong to, and nothing is asked while no words ever went through one", async () => {
-  const request = vi.spyOn(api, "request").mockResolvedValue({ passes: [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), record: "L2", ref: "REQ2" })] });
-  const data = screenData(tree({ tasks: [dto()] }));
-  const history = (any: boolean, from: string | null | undefined) => <TestWorkspace data={{ ...data, info: { ...data.info, automationPasses: any } }}><TaskPassMarks task="T1" from={from}>
-    <div id="one"><RecordPassMarks record="L1" /></div><div id="sent"><RecordPassMarks record="REQ1" /></div><div id="two"><RecordPassMarks record="L2" /></div><div id="waiting"><UnrecordedPassMarks /></div>
-  </TaskPassMarks></TestWorkspace>;
-  const view = render(history(false, null));
-  expect(request).not.toHaveBeenCalled();
-  // Nor while it is not known how far back the History held goes.
-  view.rerender(history(true, undefined));
-  expect(request).not.toHaveBeenCalled();
-  view.rerender(history(true, "2026-12-12T00:00:00.000Z"));
-  await waitFor(() => expect(text("#one")).toContain("Changed by A1"));
-  expect(text("#sent")).toContain("Changed by A1");
+test("the marks that came with a history stand under the record each belongs to", () => {
+  const passes = [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), record: "R2" })];
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><HistoryPassMarks passes={passes}>
+    <div id="one"><RecordPassMarks record="REQ1" /></div><div id="two"><RecordPassMarks record="R2" /></div><div id="none"><RecordPassMarks record={undefined} /></div><div id="waiting"><UnrecordedPassMarks /></div>
+  </HistoryPassMarks></TestWorkspace>);
+  expect(text("#one")).toContain("Changed by A1");
   expect(text("#two")).toContain("A2 Name A2 could not change this");
+  expect(text("#none")).toBe("");
   expect(text("#waiting")).toBe("");
-  expect(request.mock.calls.map(([path]) => path)).toEqual([expect.stringContaining("task=T1&from=2026-12-12")]);
+});
+
+test("a page's marks come and go with its records: a new read replaces them, an older page adds its own", () => {
+  const events = [{ id: "REQ1", kind: "request", taskId: "T1", at: "2026-12-13T00:00:00.000Z" }], [first, second] = ["REQ1", "REQ0"].map((record, index) => pass([], { id: PASS.replace(/1$/, String(index)), record }));
+  const read = (passes?: AutomationPassMark[]) => ({ events, oldestKey: null, hasOlder: false, live: null, ...passes && { passes } }) as unknown as Parameters<typeof replaceHistory>[0];
+  const held = historyWindow(replaceHistory(read([{ ...first!, passing: true }])))!;
+  const wide = historyWindow(widenHistory(held, read([first!, second!])))!;
+  expect(wide.passes).toEqual([first, second]);
+  expect(historyWindow(widenHistory(held, read()))!.passes).toEqual(held.passes);
+  expect(historyWindow(replaceHistory(read()))!.passes).toBeUndefined();
 });
 
 const when = (on: Partial<Facts["when"]["on"][number]>[]): Facts["when"] => ({ on: on.map(each => ({ event: "request", before: true, where: {}, ...each })), filter: null });

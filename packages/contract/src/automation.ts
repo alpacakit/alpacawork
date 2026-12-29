@@ -99,8 +99,6 @@ export const automationPassMarkSchema = z.strictObject({
   id: z.uuid(), kind: z.enum(['request', 'question', 'report', 'comment', 'reply']),
   /** The History record, or the Run of a reply, that the words belong to; null while a command still waits to record them. */
   record: z.string().nullable(),
-  /** What the words were sent as: the request, the command or the Run that gave them. */
-  ref: z.string(),
   /** What a command waits to record is called, as nothing on the screen shows it yet. */
   title: z.string().nullable(),
   passing: z.boolean(), changed: z.boolean(), at: date,
@@ -110,7 +108,5 @@ export const automationPassMarkSchema = z.strictObject({
   })),
 });
 export type AutomationPassMark = z.infer<typeof automationPassMarkSchema>;
-export const automationPassListInput = z.strictObject({ task: taskIdSchema, from: date.optional() });
-export const automationPassListResultSchema = z.strictObject({ passes: z.array(automationPassMarkSchema) });
 export const automationPassInput = z.strictObject({ pass: z.uuid() });
 export const automationPassAsWrittenResultSchema = z.strictObject({ asWritten: z.boolean() });

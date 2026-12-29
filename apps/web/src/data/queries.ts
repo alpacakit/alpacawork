@@ -732,11 +732,6 @@ export function useHeldHistoryMarks(root: string, id: string) {
     return { held: !!first, history, self: first?.figures?.self, subtree: first?.figures?.subtree, hasChildren };
   }, (a, b) => a.held === b.held && a.history === b.history && a.self === b.self && a.subtree === b.subtree && a.hasChildren === b.hasChildren, [root, id]);
 }
-/** The version a Task's History must come from to be current. */
-export function useHistoryVersion(id: string) {
-  const client = useQueryClient();
-  return useCacheSnapshot(() => { const index = readIndex(client); return index && historyVersion(index, id); }, Object.is, [id]);
-}
 /** One Task's reads as one group (resources.taskReadState): its view, and its History when the reports are shown. */
 export function useTaskReadState(root: string, id: string, reports: boolean) {
   const client = useQueryClient();

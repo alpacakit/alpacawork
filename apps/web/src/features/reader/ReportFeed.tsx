@@ -81,7 +81,7 @@ import {
   reportNoteKey,
 } from "./markdown-gallery";
 import { splitAutomationInputNote } from "@alpacawork/contract/automation";
-import { RecordPassMarks, TaskPassMarks, UnrecordedPassMarks } from "@/features/automations/PassMarks";
+import { HistoryPassMarks, RecordPassMarks, UnrecordedPassMarks } from "@/features/automations/PassMarks";
 import { HandedInput } from "@/features/automations/RunInput";
 import { fenceLabel } from "./embeds";
 import { drawNear, useNearRows } from "./near-rows";
@@ -945,10 +945,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
-  // The turns held start with the oldest; a History read to its end is held whole.
-  const heldFrom = !pages ? undefined : !history.hasNextPage ? null
-    : everyTurn.reduce<string | undefined>((oldest, { head }) => head && (oldest === undefined || head.from < oldest) ? head.from : oldest, undefined);
-  const feed = <TaskPassMarks task={task.id} from={heldFrom}><WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+  const feed = <HistoryPassMarks passes={pages?.[0]?.passes}><WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={pages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
@@ -977,7 +974,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     {failure && (historyRead.assessment.state === 'refused' ? <ReadFailure error={failure} retry={historyRead.retry} /> : offline ? (!history.data || history.isFetchNextPageError) && <ReadNote kind="absent" />
       : <ReadFailure error={failure} retry={historyRead.retry} />)}
     <div ref={bottom} />
-  </div></WaitFrom.Provider></TaskPassMarks>;
+  </div></WaitFrom.Provider></HistoryPassMarks>;
   return feed;
 });
 

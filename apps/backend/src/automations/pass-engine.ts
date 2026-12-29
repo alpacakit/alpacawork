@@ -11,12 +11,6 @@ import { dropChanges, passById, passSteps, sameValue, takes, type Pass, type Pas
 const COMMAND_VALUE_MS = 60_000, DELIVERED_VALUE_MS = 5 * 60_000;
 const waitMs = ({ value }: ProgramBeforeEvent) => typeof value === 'string' ? DELIVERED_VALUE_MS : COMMAND_VALUE_MS;
 
-function finish(db: DatabaseSync, id: string, state: 'passed' | 'rejected', reason: string | null = null): boolean {
-  const ended = db.prepare("UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'")
-    .run(state, reason, new Date().toISOString(), id).changes > 0;
-  if (ended) touch(db, { kind: 'automation_pass', id });
-  return ended;
-}
 const skipRest = (db: DatabaseSync, id: string, reasonKind: string) =>
   db.prepare("UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND outcome IS NULL").run(reasonKind, id);
 
@@ -43,6 +37,17 @@ export class PassEngine {
   private write<T>(work: (db: DatabaseSync) => T) { return this.orderedWrite(() => bundleNowWrite(this.root, work)); }
 
   /**
+   * The words a command is about to record stay on their way until their record stands in their place, so nothing is
+   * told of them here: the record tells of itself, and `leave` of a command that wrote none.
+   */
+  private finish(db: DatabaseSync, id: string, state: 'passed' | 'rejected', reason: string | null = null): boolean {
+    const ended = db.prepare("UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'")
+      .run(state, reason, new Date().toISOString(), id).changes > 0;
+    if (ended && !(state === 'passed' && this.inUse(id))) touch(db, { kind: 'automation_pass', id });
+    return ended;
+  }
+
+  /**
    * What a stopped server left on its way goes on with what the automations had made of it. A reply is already written
    * down, so it arrives as it was written.
    */
@@ -52,7 +57,7 @@ export class PassEngine {
         if (passById(db, String(id))!.event.kind === 'reply') this.letAsWritten(db, String(id), 'restarted');
         else {
           skipRest(db, String(id), 'restarted');
-          finish(db, String(id), 'passed');
+          this.finish(db, String(id), 'passed');
         }
       }
     }).then(() => this.scan()).catch(error => console.error('Values left on their way could not go on', error));
@@ -94,15 +99,26 @@ export class PassEngine {
   }
 
   inUse(id: string): boolean { return this.using.has(id); }
-  use(id: string): () => void {
+  /** Holds the words for one command, until it calls what is returned. */
+  use(id: string): () => Promise<void> {
     this.using.set(id, (this.using.get(id) ?? 0) + 1);
     let released = false;
-    return () => {
+    return async () => {
       if (released) return;
       released = true;
       const left = this.using.get(id)! - 1;
-      if (left) this.using.set(id, left); else this.using.delete(id);
+      if (left) this.using.set(id, left);
+      else {
+        this.using.delete(id);
+        await this.leave(id).catch(error => console.error('Words that were not recorded could not be let go', error));
+      }
     };
+  }
+  /** Words that passed and were not recorded are nowhere to be seen. */
+  private async leave(id: string): Promise<void> {
+    const unrecorded = (db: DatabaseSync) => !!db.prepare(`SELECT 1 FROM automation_passes p WHERE id=? AND state='passed'
+      AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref)`).get(id);
+    if (bundleNowRead(this.root, unrecorded)) await this.write(db => { if (unrecorded(db)) touch(db, { kind: 'automation_pass', id }); });
   }
 
   /** Whoever calls it holds the turn to write: a command does. */
@@ -117,7 +133,7 @@ export class PassEngine {
     const pass = passById(db, id);
     if (pass?.state !== 'passing') return false;
     const written = dropChanges(db, pass, reasonKind);
-    finish(db, id, 'passed');
+    this.finish(db, id, 'passed');
     this.checks.landing(written)(db);
     return true;
   }
@@ -126,7 +142,7 @@ export class PassEngine {
   private async land(pass: Pass): Promise<void> {
     try {
       const arrive = await this.orderedWrite(() => this.checks.landing(pass));
-      await this.write(db => { if (finish(db, pass.id, 'passed')) arrive(db); });
+      await this.write(db => { if (this.finish(db, pass.id, 'passed')) arrive(db); });
     } catch (error) {
       console.error('A changed value could not arrive', error);
       await this.write(db => this.letAsWritten(db, pass.id, 'landing_failed'));
@@ -185,6 +201,6 @@ export class PassEngine {
     touch(db, { kind: 'automation_pass', id });
     if (outcome.state !== 'rejected') return;
     db.prepare('DELETE FROM automation_pass_steps WHERE pass_id=? AND outcome IS NULL').run(id);
-    finish(db, id, 'rejected', outcome.reason);
+    this.finish(db, id, 'rejected', outcome.reason);
   }
 }

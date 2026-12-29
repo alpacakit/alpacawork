@@ -108,8 +108,6 @@ export type WorkspaceInfo = {
   checkpointAt: string;
   /** Moves whenever an automation or one of its runs is written: the automation reads are keyed by it. */
   automationsVersion: string;
-  /** Moves whenever words go through an automation on their way; null while none ever have. */
-  automationPasses: boolean;
   /** The revision of each scope with saved settings (`global` or a project's ID): the scoped reads are keyed by them. */
   scopedSettingsRevisions: ProjectedIndexDTO["scopedSettingsRevisions"];
   policyRevisions: ProjectedIndexDTO["policyRevisions"];

@@ -659,13 +659,6 @@
   },
   {
     "file": "apps/backend/src/automations/pass-engine.ts",
-    "sql": "UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'",
-    "table": "automation_passes",
-    "line": 15,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/pass-engine.ts",
     "sql": "UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND outcome IS NULL",
     "table": "automation_pass_steps",
     "line": 21,
@@ -676,6 +669,13 @@
     "sql": "DELETE FROM automation_pass_steps WHERE pass_id=? AND ordinal=?",
     "table": "automation_pass_steps",
     "line": 25,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'",
+    "table": "automation_passes",
+    "line": 15,
     "status": "touch"
   },
   {

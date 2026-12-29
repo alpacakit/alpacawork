@@ -16,7 +16,7 @@ import type { TaskActor } from '@alpacawork/raw';
 import { BundleFolder, type FolderSnapshot } from './bundle-folder.js';
 import {
   bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation, runnableConfig,
-  type BundleAutomation, type RunnableAutomationVersion,
+  type BundleAutomation, type RunnableAutomationVersion, type RunnableConfig,
 } from './bundle-store.js';
 import {
   BACKGROUND_PARALLEL, backgroundRuns, bundleLimit, bundleRunRow, carriesValueSql, enqueueBundleRun, eventProject, eventReference, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, returnedView, safeBundleSettlement, settleBundleRun, touchBundleRun,
@@ -393,12 +393,12 @@ export class BundleRuntime {
   /** Runs one automation on a value and answers as soon as the value can go on; the run may go on after that. Null: it is off by now. */
   async passValue(request: ValueRequest): Promise<ValueOutcome | null> {
     const { automation: id, event, asWritten } = request;
-    const seconds = bundleNowRead(this.root, db => {
+    const live = bundleNowRead(this.root, db => {
       const automation = readBundleAutomation(db, id);
-      return automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live).config.limits.valueWithinSeconds ?? AUTOMATION_VALUE_SECONDS;
+      return automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live).config;
     });
-    if (seconds === null) return null;
-    const own = Date.now() + seconds * 1000, stop = new AbortController();
+    if (live === null) return null;
+    const from = Date.now(), stop = new AbortController();
     let answer!: (outcome: ValueOutcome) => void;
     const answered = new Promise<ValueOutcome>(resolve => { answer = resolve; });
     const over = new AbortController();
@@ -414,7 +414,14 @@ export class BundleRuntime {
       wait.decide(valueOutcome(cutValueRun(reason)));
       stop.abort(reason);
     };
-    const timer = setTimeout(() => cut(own <= request.until ? 'value_timeout' : 'value_total_timeout'), Math.max(0, Math.min(own, request.until) - Date.now()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitFor = ({ limits }: Pick<RunnableConfig, 'limits'>) => {
+      clearTimeout(timer);
+      const own = from + (limits.valueWithinSeconds ?? AUTOMATION_VALUE_SECONDS) * 1000, left = Math.min(own, request.until) - Date.now();
+      const tooLong = () => cut(own <= request.until ? 'value_timeout' : 'value_total_timeout');
+      if (left <= 0) tooLong(); else timer = setTimeout(tooLong, left);
+    };
+    waitFor(live);
     const passAsWritten = () => cut('passed_as_written');
     asWritten.addEventListener('abort', passAsWritten, { once: true });
     if (asWritten.aborted) passAsWritten();
@@ -434,6 +441,8 @@ export class BundleRuntime {
         const version = { ...saved, config: runnableConfig(this.root, saved.config) };
         // The version may be a newer one than the value was sent to, with other filters.
         if (!takes(version.config, id, event)) return null;
+        // And another time to wait, counted from when the value came to it.
+        if (!wait.decided) waitFor(version.config);
         const refusal = wait.cut === 'value_timeout' ? { kind: 'start_wait_expired', reason: 'No execution slot became available in time' }
           : wait.cut ? { kind: wait.cut, reason: '' } : bundleLimit(db, automation, version.config, now);
         const { number } = enqueueBundleRun(db, this.root, automation, version.digest, event, 'live', now, refusal);

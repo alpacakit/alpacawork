@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import assert from 'node:assert/strict';
 import { historyCursor, compareHistoryEvents } from '@alpacawork/contract';
 import { taskHistoryWindowSchema, taskProjectedViewSchema, type TaskHistoryWindowDTO } from '@alpacawork/contract/control';
@@ -198,13 +202,17 @@ test('member requests name the work in History, and the execution reports once f
   assert.equal((await job({ ...point, requiredPv: { ...point.requiredPv, history: { T1: pv(2) } } }, 'q2'))?.report?.words, 'Updated result');
 });
 
-test('task read entries await the supplied published frame and answer with the new DTOs without a database', async () => {
+test('task read entries await the supplied published frame and answer with the new DTOs from its records', async t => {
+  // Only what automations did with a History's words is read beside the frame.
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-task-reads-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  await initializeWorkspace(root);
   const routes = new Map<string, { handler: (input: object, context: object) => unknown; parse: (query: Record<string, string[]>) => object }>();
   collectHttpRoutes(screenTree).forEach(route => routes.set(route.path, {
     handler: route.handler as (input: object, context: object) => unknown, parse: query => route.input.parseQuery(query) as object }));
   const invoke = (name: string, input: object, readFrame: () => unknown) => {
     const route = routes.get(`/task/${name}`)!;
-    return route.handler(route.parse(Object.fromEntries(Object.entries(input).map(([name, value]) => [name, [String(value)]]))), { readFrame });
+    return route.handler(route.parse(Object.fromEntries(Object.entries(input).map(([name, value]) => [name, [String(value)]]))), { root, readFrame });
   };
   const records = new FakeRecords([bundle('P1'), bundle('T1', 'P1', [entry('L1', 1)])]);
   let publish!: (value: unknown) => void;

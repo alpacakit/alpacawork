@@ -13,12 +13,10 @@ import { chatRequestEvent } from './request-pass.js';
 /** A value as it was written, and the words that arrived in its place. */
 export type ValueEvent = { event: ProgramBeforeEvent; arrived: string };
 
-const RUN_REF = /^R[0-9]+$/;
-
 function* replies(db: DatabaseSync, since: string, ref?: string): Iterable<ValueEvent> {
   const rows = db.prepare(`SELECT record,result FROM runs WHERE state='succeeded' AND result_state='present'
     AND json_extract(record,'$.role') IN ('coordinator','worker') AND json_extract(record,'$.replyPassing') IS NULL
-    ${ref === undefined ? '' : 'AND id=CAST(substr($ref,2) AS INTEGER)'} ORDER BY id DESC`).iterate(ref === undefined ? {} : { $ref: ref });
+    ${ref === undefined ? '' : "AND id=CAST(substr($ref,2) AS INTEGER) AND $ref='R'||id"} ORDER BY id DESC`).iterate(ref === undefined ? {} : { $ref: ref });
   for (const row of rows) {
     const run = runtimeRunRecordSchema.parse(JSON.parse(String(row.record)));
     // A Run asked for later has not ended much earlier; the week is a guide for which to show, not a limit to keep.
@@ -74,12 +72,12 @@ export function* recentValues(db: DatabaseSync, project: string | null, kinds: R
   ref?: string): Iterable<ValueEvent> {
   const recordKinds = [...kinds].filter(kind => kind !== 'reply');
   const records = function* () {
-    if (!recordKinds.length || ref !== undefined && RUN_REF.test(ref)) return;
+    if (!recordKinds.length) return;
     for (const events of ref === undefined ? recentTaskEvents(db, project, since, until, { kinds: recordKinds, matchWords: true }) : [readTaskEventReference(db, project, ref)])
       for (const event of events) yield* recordedValue(db, event);
   };
   for (const value of newestFirst([records(),
     ...(kinds.has('request') && project === null ? [chatRequests(db, since, ref)] : []),
-    ...(kinds.has('reply') && (ref === undefined || RUN_REF.test(ref)) ? [replies(db, since, ref)] : [])]))
+    ...(kinds.has('reply') ? [replies(db, since, ref)] : [])]))
     if (value.event.at >= since && (project === null || value.event.task?.projectId === project)) yield value;
 }

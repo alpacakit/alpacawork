@@ -32,6 +32,7 @@ import { errorEntrySchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
 import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
+import { automationPassMarkSchema } from './automation.js';
 import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
 import { datedConversationChangeSchema } from './history-conversation.js';
 import { figuresVersionsSchema, turnHeadSchema, turnKeySchema, turnWorkSchema } from './history-turns.js';
@@ -562,8 +563,6 @@ const indexFields = {
   projectShelfVersion: digestSchema,
   /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
   automationsVersion: z.string(),
-  /** Whether any words went through an automation on their way: while none have, a screen asks nothing. */
-  automationPasses: z.boolean(),
   /**
    * The revision of each scope that has saved settings, `global` or a project's ID: a screen rereads the scoped settings
    * it shows when their own scope or one above it moves.
@@ -707,6 +706,8 @@ export const taskHistorySchema = z.object({
   /** The version of what `task/checklist` answers, absent while the Task has no checklist. */
   checklist: z.string().min(1).optional(),
   live: liveWorkingTurnSchema.nullable(),
+  /** What automations did with the words of these records on their way, and what is on its way now; absent where there is nothing. */
+  passes: z.array(automationPassMarkSchema).optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -992,6 +993,7 @@ export const taskHistoryWindowSchema = z.object({
   checklist: taskHistorySchema.shape.checklist,
   /** The active turn in this History snapshot, or null when there is none. */
   live: taskHistorySchema.shape.live,
+  passes: taskHistorySchema.shape.passes,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

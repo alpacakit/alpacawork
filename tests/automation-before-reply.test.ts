@@ -153,10 +153,19 @@ test('a quote only an automation wrote is not the user\'s', async t => {
   await say(f, `Keep it here.\nSTUB_PLAN:${JSON.stringify({ gate })}`, id);
   await given(f);
   const relay = (quote: string) => sender(f, runOf(f, id))('task/comment', { task: task.id, title: 'Relayed', description: 'As told', quote, sourceRequest: id, expectedTaskHash: hash });
-  const added = await relay('Publish it today.'), written = await relay('Keep it here.');
+  const policy = await fetch(new URL('/api/commands/policy/set', f.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
+    body: JSON.stringify({ project: f.project, text: 'Ask before a release.', expectedRevision: 0, reason: 'Synthetic policy' }) });
+  assert.equal(policy.status, 200, await policy.clone().text());
+  // Marks around the words, or a part of them, make them no more the user's.
+  const added = [];
+  for (const quote of ['Publish it today.', '「Publish it today」', 'Publish  it', 'today!']) added.push(await relay(quote));
+  const written = await relay('“Keep it here”');
+  const ruled = await sender(f, runOf(f, id))('task/comment', { task: task.id, title: 'Relayed', description: 'As told', quote: 'Ask before a release.', sourceRequest: id,
+    expectedTaskHash: (await f.get(task.id)).hash });
   writeFileSync(gate, '');
-  assert.deepEqual([added.status, added.body.error?.reason?.kind], [400, 'quote_not_written_by_user']);
+  assert.deepEqual(added.map(({ status, body }) => [status, body.error?.reason?.kind]), added.map(() => [400, 'quote_not_written_by_user']));
   assert.equal(written.status, 200, JSON.stringify(written.body));
+  assert.equal(ruled.status, 200, JSON.stringify(ruled.body));
   await answered(f, id);
 });
 
@@ -184,6 +193,17 @@ test('a record whose operation ID reads like a Run does not stand in the way of 
   const id = await say(f, 'What is left?');
   assert.equal(runOf(f, id), 'R1');
   assert.equal((await answered(f, id)).answer, 'Yes [checked]');
+});
+
+test('a trial takes the record that was chosen, also when its operation ID reads like a Run', async t => {
+  const f = await automationFlow(t, true);
+  const notes = await everywhere(f, 'Notes', recorded('comment', {}), 'export const run = async event => event.value;');
+  const id = await say(f, 'What is left?');
+  await answered(f, id);
+  const task = await f.task('Noted');
+  assert.equal((await sender(f)('task/comment', { task: task.id, title: 'Chosen', description: 'Of the task', expectedTaskHash: (await f.get(task.id)).hash }, runOf(f, id))).status, 200);
+  const preview = await f.request('preview', { automation: notes.id, version: notes.latest.digest, trial: true, event: runOf(f, id) }) as { preview: { received: { title: string } } };
+  assert.equal(preview.preview.received.title, 'Chosen');
 });
 
 test('words far into a long reply are found by the automation that looks for them', async t => {

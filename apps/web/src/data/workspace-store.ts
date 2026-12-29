@@ -39,7 +39,7 @@ const sameShelved = (a: WorkspaceData["shelved"], b: WorkspaceData["shelved"]) =
   a.length === b.length && a.every((item, i) => item.task === b[i]?.task && item.lifecycle === b[i]?.lifecycle);
 const sameInfo = (a: WorkspaceInfo, b: WorkspaceInfo) =>
   a.root === b.root && a.rev === b.rev && a.writable === b.writable && a.migrationVerify === b.migrationVerify && a.checkpointAt === b.checkpointAt &&
-  a.automationsVersion === b.automationsVersion && a.automationPasses === b.automationPasses &&
+  a.automationsVersion === b.automationsVersion &&
   JSON.stringify(a.scopedSettingsRevisions) === JSON.stringify(b.scopedSettingsRevisions) &&
   JSON.stringify(a.policyRevisions) === JSON.stringify(b.policyRevisions) &&
   a.attachmentBytes === b.attachmentBytes &&

@@ -40,7 +40,6 @@ import { savedTimeZone } from '../receiver/person-state.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
-import { taskPassMarks } from './pass-marks.js';
 import { passById } from './passes.js';
 import { chooseAutomationResults, readAutomationResults } from './results.js';
 import { automationTarget, receiveSignal, recordTriggerReceipt } from './signals.js';
@@ -487,12 +486,6 @@ export const bundleCommands = {
       const automation = readBundleAutomation(db, input.automation);
       chooseAutomationResults(db, automation, input.choice);
       return view(db, root, automation, context);
-    }),
-  },
-  'automation/pass/list': {
-    run: (root, input, context) => bundleNowRead(root, db => {
-      authorize(db, caller(context), { name: 'automation.pass' }, { task: null, quote: null });
-      return { passes: taskPassMarks(db, input.task, input.from) };
     }),
   },
   'automation/pass/get': {

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { add, passFor, recorded, recordOf, sender, working } from './automation-before.fixture.ts';
-import { automationFlow, eventually } from './automation-flow.fixture.ts';
+import { automationFlow, bundle, eventually } from './automation-flow.fixture.ts';
 
 const describe = (words: string) => `export const run = async event => ({ ...event.value, description: event.value.description + ${JSON.stringify(words)} });`;
 const report = (hash: string, extra: object = {}) => ({ state: 'doing', title: 'Halfway', description: 'Two of four.', expectedTaskHash: hash, ...extra });
@@ -118,6 +118,25 @@ test('an operation ID given again with other words never takes the words of the 
   assert.equal((await recordOf(f, seat.id, opId))!.description, 'Other [checked]');
   assert.notEqual((await send('task/comment', comment(seat.id, await hash(), 'Third'), opId)).status, 200);
   assert.equal((await recordOf(f, seat.id, opId))!.description, 'Other [checked]', 'what is recorded stays');
+});
+
+test('a value that waited for a slot keeps to the time of the version it runs in', async t => {
+  const f = await automationFlow(t);
+  const source = `export const run = async event => { await new Promise(done => setTimeout(done, 1_800)); return { ...event.value, title: 'Late' }; };`;
+  const slow = await add(f, 'Slow', recorded('comment', {}), source);
+  const tasks = await Promise.all(['One', 'Two', 'Three', 'Four', 'Five'].map(title => f.task(title)));
+  const sent = [];
+  for (const task of tasks) {
+    sent.push(sender(f)('task/comment', comment(task.id, (await f.get(task.id)).hash, 'Mine')));
+    if (sent.length < 5) await eventually(() => f.runs(slow.id), runs => runs.length === sent.length);
+  }
+  await eventually(() => bundleNowRead(f.root, db => Number(db.prepare('SELECT count(*) AS n FROM automation_passes').get()!.n)), count => count === 5);
+  const saved = await f.save(slow, bundle(recorded('comment', {}, { valueWithinSeconds: 1 }), source.replace('export const run', '/** Changes the words. */\nexport const run')));
+  await f.enable(saved);
+  const last = (await Promise.all(sent)).at(-1)!;
+  assert.equal(last.status, 200, JSON.stringify(last.body));
+  assert.equal(passFor(f, last.opId)!.changed, false);
+  assert.equal((await recordOf(f, tasks[4]!.id, last.opId))!.title, 'Note');
 });
 
 test('two commands with the same words at the same time each keep their own way', async t => {
