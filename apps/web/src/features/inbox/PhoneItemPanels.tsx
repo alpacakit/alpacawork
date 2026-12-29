@@ -18,7 +18,7 @@ import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
 import { tabAddress, type FaceDeskKind, type InboxTab } from "./tab-kinds";
 import { PhoneTabRow } from "./PhoneTabRow";
-import { activatePhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
+import { activatePhoneTab, standsInRow, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
 type TabEdge = "start" | "end";
@@ -33,11 +33,13 @@ export type PhoneDockedTabProps = {
  * What a phone opens over the page: a sheet whose head, and foot where it has one, leave and come back as one with the
  * scroll of what it shows (`shown`), and which a swipe down or Escape puts away.
  */
-function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: {
+function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, children }: {
   id: string;
   shown: { id: string; kind: string } | null;
   /** The tab that names the panel. */
   labelledBy?: string;
+  /** Its head holds no title, so its tab names the whole sheet too. */
+  untitled?: boolean;
   head: ReactNode;
   foot?: ReactNode;
   onDismiss: () => void;
@@ -99,7 +101,7 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
   }, [shown?.id]);
 
   return (
-    <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={onDismiss}>
+    <DockedViewerSheet labelledBy={untitled && labelledBy || `${id}-title`} onDismiss={onDismiss}>
       {shown ? (
         <HeadScope>
           <header ref={headerRef} className="pane-side" data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
@@ -287,11 +289,12 @@ export function PhoneItemPanels({ data, tab, row }: {
   const [sources, setSources] = useState<Record<string, boolean>>({});
   const { titled, onShown } = useTitledTab(tab);
   const id = useId();
-  return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} onDismiss={closePhonePanel}
+  // The deliverables have their whole name in the row, as History and the Overview do, and a run says what it is itself, in the bar that holds its marks.
+  const untitled = !!tab && (standsInRow(tab) || tab.kind === "automation" && tab.run !== undefined);
+  return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} untitled={untitled} onDismiss={closePhonePanel}
     head={tab && <>
       <PhoneTabRow {...row} shown={tab} tabProps={{ id: `${id}-tab`, "aria-controls": `${id}-content` }} />
-      {/* A run says what it is itself, and its bar holds its marks. */}
-      {!(tab.kind === "automation" && tab.run !== undefined) && <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /><HeadActions /></div>}
+      {!untitled && <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /><HeadActions /></div>}
       <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
     </>}>
     {tab && <OpenedPlace id={tab.id} within={task} onShown={onShown}><ViewerReadingScope value={reading}><PanelBody>
