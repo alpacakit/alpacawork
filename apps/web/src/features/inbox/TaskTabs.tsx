@@ -16,14 +16,15 @@ import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
+import { closeTabShortcut } from "@/features/chrome/shortcut-label";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
+import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, frontDeskTab, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
-import { inboxTip } from "./ui/tooltip";
+import { inboxTip, tipKey } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { OpenedPlace } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -341,6 +342,9 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
 }) {
   const { t } = useTranslation("ui");
   const closeLabel = t("inbox.tabs.close", { name: accessibleName ?? name });
+  // Of the tabs several panes show, the key closes one, which moves with the focus: read as the pointer or focus comes.
+  const [front, setFront] = useState(false);
+  const readFront = desktopId ? () => setFront(frontDeskTab()?.id === desktopId) : undefined;
   return (
     <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined}
       className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "min-w-0 pe-0 outline -outline-offset-1 outline-line data-active:bg-tint")}>
@@ -369,6 +373,9 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         onClick={onClose}
         className={cn(ITEM_TAB_CLOSE, inStrip ? "size-9 touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
+        {...tipKey((desktopId ? front : active) ? closeTabShortcut() : undefined)}
+        onPointerEnter={readFront}
+        onFocus={readFront}
       >
         <Icon name="close" className="size-3" />
       </button>}

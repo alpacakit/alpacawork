@@ -935,7 +935,7 @@
     "binary": "Not a text file, so it cannot be opened",
     "browser": "Browser",
     "cannotOpen": "This file cannot be opened",
-    "close": "Close (Esc)",
+    "close": "Close",
     "copy": "Copy",
     "copyCommand": "Copy diff command",
     "copyText": "Copy contents",
@@ -966,7 +966,7 @@
       "unsupported": "Voice input is not available in this browser. Open the app over HTTPS",
       "unsupportedDesktop": "Voice input isn't available. Connect to an HTTPS server address to use it"
     },
-    "hint": "Voice input (Alt+Shift+M) · Up to 60 seconds",
+    "hint": "Voice input · Up to 60 seconds",
     "start": "Start voice input",
     "stop": "Stop voice input"
   },

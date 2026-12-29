@@ -19,7 +19,7 @@ import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { HEADER_CONTROL_H, HEADER_SPECS } from "./header-layout";
 import { moveMenuFocus } from "@/components/ui/menu-move";
-import { commandKey } from "./shortcut-label";
+import { MenuKey, shortcutLabel } from "./shortcut-label";
 import { usePresenceActivity } from "@/data/presence";
 import { countUse } from "@/features/telemetry/count";
 import { openSearchAndFocus } from "./search-ref";
@@ -178,7 +178,7 @@ function DesktopMenu({ open, setOpen, trigger }: { open: boolean; setOpen: (open
   const close = () => setOpen(false);
   const { rows, popups } = useMenuUtilities({ present, triggerRef: trigger, close,
     search: () => { countUse("search"); openSearchAndFocus(close, "tasks"); },
-    searchLabel: t("toolbar.searchLabel"), searchKey: `${commandKey()}K` });
+    searchLabel: t("toolbar.searchLabel") });
   return <>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} pad="groups" className="w-80" anchorRef={trigger}>
       <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}>
@@ -202,7 +202,6 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const all = useAllProjectCounts();
   const unread = useUnreadWaiting();
   const marks = useProjectMarks();
-  const key = commandKey();
   const multi = projects.length > 1;
   // Projects of one name are told apart by their IDs; any other's ID is in its tooltip.
   const sameName = (id: string, title: string) => projects.some((other) => other.id !== id && other.title === title);
@@ -258,7 +257,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
         </span>
       </> : itemBtn(multi && (
         <span className={trailingSlot}>
-          {shortcut <= 9 && <kbd className="pe-1 font-sans text-xs font-normal text-soft narrow:hidden">{`${key}${shortcut}`}</kbd>}
+          {shortcut <= 9 && <MenuKey className="pe-1">{shortcutLabel(shortcut)}</MenuKey>}
         </span>
       ))}
     </div>;

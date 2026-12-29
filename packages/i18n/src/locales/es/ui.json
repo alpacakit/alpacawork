@@ -95,7 +95,6 @@
     "filesExpired_other": "{{count}} archivos eliminados",
     "fold": "Cerrar la conversación",
     "foldExchange": "Contraer el intercambio ({{time}})",
-    "foldHint": "Cerrar la conversación (Esc)",
     "goToReply": "Ir a la respuesta original",
     "handoff": {
       "changed": "{{task}} actualizada",

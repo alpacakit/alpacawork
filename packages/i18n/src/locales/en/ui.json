@@ -92,7 +92,6 @@
     "filesExpired_other": "{{count}} files removed",
     "fold": "Close the conversation",
     "foldExchange": "Collapse the exchange at {{time}}",
-    "foldHint": "Close the conversation (Esc)",
     "goToReply": "Go to the original reply",
     "handoff": {
       "changed": "{{task}} updated",

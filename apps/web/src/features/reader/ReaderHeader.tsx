@@ -12,6 +12,7 @@ import type { Task } from "@/data/types";
 import { pathTo, type TaskIndex } from "@/domain/tasks";
 import { listNeighbours, useListNavigation, type ListNavigation } from "@/features/tree/list-navigation";
 import { closeReaderStep } from "@/state/history-step";
+import { tipKey } from "@/features/inbox/ui/tooltip";
 import type { ReaderMode } from "./Reader";
 import { navigate, readerNow } from "@/lib/history";
 import { useSheetControl } from "./TaskSheet";
@@ -168,7 +169,7 @@ export const FrameButtons = memo(function FrameButtons() {
   return <span data-reader-frame-buttons className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
     {sheet && <FrameButton data-reader-grow icon={sheet.whole ? "minimize" : "maximize"}
       label={t(sheet.whole ? "sheet.toShare" : "sheet.toWhole")} onPress={sheet.toggleWhole} />}
-    <FrameButton data-reader-frame-close icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
+    <FrameButton data-reader-frame-close icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} {...tipKey("Esc")} onPress={closeReaderStep} />
   </span>;
 });
 

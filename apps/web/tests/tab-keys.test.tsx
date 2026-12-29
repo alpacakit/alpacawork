@@ -5,6 +5,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { deskModel, openDeskTab, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
+import { ItemTab } from "@/features/inbox/TaskTabs";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
 import { HtmlFrame } from "@/features/reader/files/HtmlFrame";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -126,6 +127,24 @@ test("a key an HTML page passes on works only while the person is in that page",
   // The frame stands in the right pane, whose tab is not the newest.
   expect(ids()).not.toContain("file:a.md");
   expect(ids()).toContain("file:b.md");
+});
+
+test("of the tabs two panes show, only the one ⌘W closes names the key", () => {
+  vi.stubGlobal("alpacaworkDesktop", {});
+  const { getByTestId } = stand();
+  act(() => getByTestId("center.top").focus());
+  open("a.md", "center.top"); open("b.md", "right.top");
+  const at = shown();
+  const tabs = render(<>{(["center.top", "right.top"] as const).map(slot =>
+    <ItemTab key={slot} kind="file" icon="file" name={slot} desktopId={at[slot]!} active onPick={() => {}} onClose={() => {}} />)}</>);
+  const named = () => [...tabs.container.querySelectorAll("[data-inbox-tab-close]")].map(close => {
+    fireEvent.pointerEnter(close);
+    return !!close.getAttribute("data-inbox-tip-key");
+  });
+  act(() => getByTestId("center.top").focus());
+  const first = named();
+  act(() => getByTestId("right.top").focus());
+  expect([first, named()]).toEqual([[true, false], [false, true]]);
 });
 
 test("⌘W on a narrow window closes the tab its panel shows", async () => {

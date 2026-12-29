@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
+import { tipKey } from '@/features/inbox/ui/tooltip';
 import { COLUMN } from '@/features/reader/reading-column';
 import { useWorkspaceWritable, useWriteDisabled } from '@/data/queries';
 import { attachmentsOf } from '@/domain/attachments';
@@ -84,7 +85,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   return <div data-coordinator-capsule className={COORDINATOR_CAPSULE_FRAME}>
     <div data-reading-column className={cn(COLUMN.body, 'flex flex-wrap items-center gap-x-1')}>
     {/* What it says is its name (the draft, where to write); a press brings the input up. */}
-    <button type="button" data-coordinator-write title={t('coordinatorCard.open')} disabled={!writing && !loading}
+    <button type="button" data-coordinator-write title={t('coordinatorCard.open')} {...tipKey('/')} disabled={!writing && !loading}
       aria-label={!waiting && draftName ? `${t('coordinatorCard.draft')} ${draftName}` : undefined}
       aria-busy={loading && trying} data-coordinator-loading={waiting || undefined}
       onClick={press}
