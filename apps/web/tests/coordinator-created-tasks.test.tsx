@@ -95,13 +95,15 @@ test("words coming in at work move the slips under them, never the work's line; 
     expect(words.querySelectorAll("p")[0]).toBe(read);
     expect(words.querySelectorAll("p")[1]).toBe(cut);
     expect(moved.filter(([element, frame]) => element === words && "opacity" in frame)).toEqual([]);
-    // With no step taken, the work's line leaves as the answer comes: the words slide up from where they stood.
+    // With no step taken, the work's line leaves as the answer comes: its room closes over the words, and carries what comes new under them too.
     show({});
     view.rerender(page("Nothing to run."));
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(() => document.querySelector("[data-ask-answer]") ? 0 : 30);
     moved.length = 0;
-    act(() => show({ status: "succeeded", answer: "Nothing to run.", answeredAt: at }));
-    expect(moved.filter(([element]) => element.querySelector("[data-ask-answer]"))).toEqual([[document.querySelector("[data-ask-answer]")!.parentElement, { transform: "translateY(30px)" }]]);
+    act(() => show({ status: "succeeded", answer: "Nothing to run.", answeredAt: at, result: { writes: [], refused: [], automations: [] } }));
+    const reply = document.querySelector("[data-coordinator-reply]")!;
+    expect(reply.querySelector("[data-coordinator-handoff]")).not.toBeNull();
+    expect(moved.filter(([element]) => reply.contains(element))).toEqual([[document.querySelector("[data-ask-answer]")!.parentElement, { paddingTop: "30px" }]]);
     // An answer of other words is new there, and fades in.
     show({ written: writes });
     view.rerender(page("Checking the files."));

@@ -4,7 +4,7 @@ import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
-import { makeRoomForWords, wordsFade } from "@/lib/motion";
+import { closeRoomOver, makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
 import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -156,19 +156,20 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
 const goesOn = (drawn: string | null, said: string | null) => drawn !== null && said !== null && said.replace(/\r\n?/g, "\n").trimStart().startsWith(drawn);
 /** New words (`said`) fade in, and the slips under them go from where they stood to their place, as they do when the words
  * go (a reply that failed). Words that go on from those drawn, as the answer does from the last at work, are not new: what
- * is read stands as it is, the rest comes under it, and where the work's line over them leaves with the work (it took no
- * steps, so sent no slips), they slide up into its place. */
+ * is read stands as it is and the rest comes under it. Where the work's line over them leaves with the work (it took no
+ * steps), its room closes over them. */
 function useWordsArrive(said: string | null, answered: boolean, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
   // Where the slips and the words stood is read as the change is drawn, before the thread is laid out for it.
   const drawn = useRef({ said, answered }), stood = useRef<{ slips?: number; words?: number } | null>(null);
   if (drawn.current.said !== said || drawn.current.answered !== answered) stood.current ??= { slips: slips.current?.offsetTop, words: words.current?.offsetTop };
   useLayoutEffect(() => {
-    const from = stood.current, before = drawn.current.said, on = goesOn(before, said);
+    const from = stood.current, before = drawn.current.said;
     drawn.current = { said, answered }; stood.current = null;
+    // First, as it is laid out: the slips are then moved only by what the words themselves take.
+    if (from?.words !== undefined && words.current) closeRoomOver(words.current, from.words - words.current.offsetTop);
     if (from?.slips !== undefined && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from.slips - slips.current.offsetTop);
-    else if (from?.words !== undefined && words.current && on) makeRoomForWords(null, [words.current, foot.current], from.words - words.current.offsetTop);
     // Each time but the first: words the conversation opens with stand there.
-    if (before !== said && !on) wordsFade(words.current);
+    if (before !== said && !goesOn(before, said)) wordsFade(words.current);
   }, [said, answered]);
 }
 /** Who answered, when, and what can be done with the answer. */
