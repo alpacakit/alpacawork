@@ -770,8 +770,7 @@
       "loadError": "Não foi possível carregar as skills recomendadas.",
       "sections": {
         "own": {
-          "title": "Skills do alpacawork",
-          "note": "Ao atualizar o alpacawork, as que você instalou também são atualizadas."
+          "title": "Skills do alpacawork"
         },
         "thirdParty": {
           "title": "Skills de terceiros"
@@ -846,7 +845,7 @@
           "confirm": "Substituir e atualizar"
         }
       },
-      "lead": "Skills recomendadas para usar com o alpacawork. Instalar uma altera a forma como a IA trabalha e o que ela consegue fazer.",
+      "lead": "As skills alteram a forma como a IA trabalha e o que ela consegue fazer.",
       "busy": "Disponível quando a skill em andamento terminar",
       "recheck": "Verificar novamente"
     },

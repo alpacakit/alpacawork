@@ -91,7 +91,7 @@ export function SkillsSettingsTab() {
     onPress={() => press(row)} onRecheck={recheck} />);
 
   return <div data-settings-skills>
-    <SettingSection id="settings-skills-own" title={t("settings.skills.sections.own.title")} note={t("settings.skills.sections.own.note")}>
+    <SettingSection id="settings-skills-own" title={t("settings.skills.sections.own.title")}>
       {list(view.own)}
     </SettingSection>
     <SettingSection id="settings-skills-third-party" title={t("settings.skills.sections.thirdParty.title")}

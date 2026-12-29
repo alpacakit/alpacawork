@@ -756,8 +756,7 @@
       "loadError": "推奨スキルを読み込めませんでした。",
       "sections": {
         "own": {
-          "title": "alpacawork のスキル",
-          "note": "alpacawork を更新すると、インストールしたスキルも一緒に新しくなります。"
+          "title": "alpacawork のスキル"
         },
         "thirdParty": {
           "title": "他社製のスキル"
@@ -832,7 +831,7 @@
           "confirm": "置き換えて更新"
         }
       },
-      "lead": "alpacawork で使うことを勧めるスキルです。インストールすると、AI の進め方やできることが変わります。",
+      "lead": "スキルをインストールすると、AI の進め方やできることが変わります。",
       "busy": "処理中のスキルが終わると押せます",
       "recheck": "もう一度確認"
     },

@@ -763,8 +763,7 @@
       "loadError": "Could not load the recommended skills.",
       "sections": {
         "own": {
-          "title": "alpacawork skills",
-          "note": "Updating alpacawork also updates the ones you have installed."
+          "title": "alpacawork skills"
         },
         "thirdParty": {
           "title": "Third-party skills"
@@ -839,7 +838,7 @@
           "confirm": "Replace and update"
         }
       },
-      "lead": "Skills recommended for use with alpacawork. Installing one changes how the AI works and what it can do.",
+      "lead": "Skills change how the AI works and what it can do.",
       "busy": "Available once the skill in progress is done",
       "recheck": "Check again"
     },

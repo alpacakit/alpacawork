@@ -756,8 +756,7 @@
       "loadError": "无法加载推荐技能。",
       "sections": {
         "own": {
-          "title": "alpacawork 的技能",
-          "note": "更新 alpacawork 时，已安装的技能也会一起更新。"
+          "title": "alpacawork 的技能"
         },
         "thirdParty": {
           "title": "第三方技能"
@@ -832,7 +831,7 @@
           "confirm": "替换并更新"
         }
       },
-      "lead": "推荐与 alpacawork 一起使用的技能。安装后，AI 的工作方式和能做的事会改变。",
+      "lead": "安装技能后，AI 的工作方式和能做的事会改变。",
       "busy": "正在处理的技能完成后可用",
       "recheck": "重新检查"
     },
