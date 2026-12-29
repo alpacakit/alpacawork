@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { SKILL_OFFERS, type SkillJob, type SkillName, type SkillPress } from "@alpacawork/contract";
+import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
@@ -30,7 +31,7 @@ import { problemText } from "@/features/forms/problem-text";
  * except one that replaces files which may be the person's own, which asks first; nothing waits for a save.
  */
 export function SkillsSettingsTab() {
-  const { t } = useTranslation("panels");
+  const { t, i18n } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const skills = useSkills();
   const skillsFailure = useReadFailure(skills);
@@ -38,7 +39,6 @@ export function SkillsSettingsTab() {
   // The newest versions decide what the rows offer.
   useHoldsOpening(latest.isPending);
   const { install, start, follow } = useSkillInstall();
-  const started = useRef(false);
   const notifiedJobId = useRef<string | null>(null);
   const [replacing, setReplacing] = useState<Replacing | null>(null);
 
@@ -46,18 +46,17 @@ export function SkillsSettingsTab() {
   const server = skills.data?.job && !skills.data.job.finished ? skills.data.job : null;
   useEffect(() => { if (server && install.phase === "idle") void follow(server); }, [server?.id]);
 
-  // Announce once that what was started here finished with no failures: its row may be out of sight by then.
+  // Say once how what ran while the page was open ended: its row may be out of sight by then.
   useEffect(() => {
-    if (install.phase !== "finished" || !started.current) return;
-    const { press, items } = install.job;
-    started.current = false;
-    if (notifiedJobId.current === install.job.id) return;
-    if (!items.every(item => item.state === "done")) return;
-    notifiedJobId.current = install.job.id;
-    notify.success(items.length === 1
-      ? t(`settings.skills.press.${press}.finished`, { name: items[0]!.name })
-      : t("settings.skills.bulk.updated", { count: items.length }));
-  }, [install, t]);
+    if (install.phase !== "finished" || notifiedJobId.current === install.job.id) return;
+    const { id, press, items } = install.job;
+    notifiedJobId.current = id;
+    const done = items.filter(item => item.state === "done"), failed = items.filter(item => item.state === "failed").map(item => item.name);
+    const updated = () => t("settings.skills.bulk.updated", { count: done.length });
+    if (failed.length > 0) notify.error(t(`settings.skills.press.${press}.failedFor`, { names: new Intl.ListFormat(i18n.language).format(failed) }),
+      { id: TOAST, detail: done.length > 0 ? updated() : undefined });
+    else notify.success(items.length === 1 ? t(`settings.skills.press.${press}.finished`, { name: items[0]!.name }) : updated(), { id: TOAST });
+  }, [install, t, i18n]);
 
   if (!skills.data && skillsFailure.failed) return <SettingFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />;
   if (!skills.data) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>;
@@ -77,7 +76,8 @@ export function SkillsSettingsTab() {
   });
 
   const run = (names: SkillName[], press: SkillPress) => {
-    started.current = true;
+    // What failed before is being tried again, or no longer the news.
+    notify.dismiss(TOAST);
     void start({ press, names });
   };
   const press = (row: SkillRowView) => {
@@ -93,7 +93,7 @@ export function SkillsSettingsTab() {
     <SettingSection id="settings-skills-own" title={t("settings.skills.sections.own.title")} note={t("settings.skills.sections.own.note")}>
       {list(view.own)}
     </SettingSection>
-    <SettingSection id="settings-skills-third-party" title={t("settings.skills.sections.thirdParty.title")}
+    <SettingSection id="settings-skills-third-party" title={t("settings.skills.sections.thirdParty.title")} note={t("settings.skills.sections.thirdParty.note")}
       action={<BulkUpdate bulk={view.bulk} onRun={names => run(names, "update")} />}>
       {list(view.thirdParty)}
     </SettingSection>
@@ -102,6 +102,9 @@ export function SkillsSettingsTab() {
       onClose={() => setReplacing(null)} onConfirm={() => { setReplacing(null); run([replacing.name], replacing.press); }} />}
   </div>;
 }
+
+/** One slot: how a press ended takes the place of how the one before it did. */
+const TOAST = "skills-press";
 
 type Replacing = { name: SkillName; press: "takeOver" | "update" };
 
@@ -130,12 +133,18 @@ function SkillRow({ row, place, checking, busy, unreached, onPress, onRecheck }:
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const [open, setOpen] = useState(false);
-  const { offer, state, press, failed, incompleteUpdate, action } = row;
-  // While it runs, neither the day nor the link read meanwhile says how the skill stands, so what stood at the press stays.
-  const stood = useRef<SkillRowView | null>(null);
-  if (action.kind !== "running") stood.current = row;
+  const { offer, state, action } = row;
+  // While it runs or waits, neither the day nor the link read meanwhile says how the skill stands, and the press must not
+  // move from under the finger, so what stood at the press stays, a failure tried again included.
+  const active = action.kind === "running" || action.kind === "waiting";
+  const held = useRef<{ row: SkillRowView; unreached: typeof unreached } | null>(null);
+  if (!active) held.current = { row, unreached };
+  const stood = held.current?.row, missed = held.current?.unreached, failed = stood?.failed;
+  // A row that has said how it stands goes on saying it once there is nothing left to do, so it does not lose a line.
+  const spoke = useRef(false);
+  if (stood && standsApart(stood, checking)) spoke.current = true;
   const title = setup(`skills.items.${offer.name}.title`), body = `skill-${offer.name}-details`;
-  const reason = failed && (press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
+  const reason = failed && (stood!.press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
   return <div data-settings-skill={offer.name} data-skill-state={state}>
     <SettingOpenRow drop control={<RowControl row={row} busy={busy} onPress={onPress} onRecheck={onRecheck} />}
@@ -145,18 +154,18 @@ function SkillRow({ row, place, checking, busy, unreached, onPress, onRecheck }:
         <FieldHint className="mt-type-close"><span className={PARTS}>
           {/* In a line of the words' own type, so it is as high with how it stands beside it as without. */}
           <span><code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code></span>
-          {stood.current && <Standing row={stood.current} checking={checking} />}
+          {stood && <Standing row={stood} checking={checking} settled={spoke.current} />}
         </span></FieldHint>
         <FieldHint className="mt-type-close">{setup(`skills.items.${offer.name}.what`)}</FieldHint>
         {/* Installing runs at once, so what else it puts on the PC is said before the press. */}
         {"tool" in offer && <FieldHint className="mt-type-close"><SkillToolNote offer={offer} /></FieldHint>}
-        {failed && <FieldError className="mt-type-close"><span className="block [overflow-wrap:anywhere] [word-break:auto-phrase]">
-          {incompleteUpdate ? t("settings.skills.updateFailedIncomplete", { reason }) : t(`settings.skills.press.${press}.failed`, { reason })}
+        {failed && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
+          {stood!.incompleteUpdate ? t("settings.skills.updateFailedIncomplete", { reason }) : t(`settings.skills.press.${stood!.press!}.failed`, { reason })}
           {failed.reason === "other" && failed.detail && <span className="block text-muted">{failed.detail}</span>}
         </span></FieldError>}
-        {unreached && <FieldError className="mt-type-close"><span className="block [overflow-wrap:anywhere] [word-break:auto-phrase]">
-          {t(`settings.skills.press.${unreached.asked.press}.notStarted`)}
-          <span className="block text-muted">{problemText(unreached.error)}</span>
+        {missed && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
+          {t(`settings.skills.press.${missed.asked.press}.notStarted`)}
+          <span className="block text-muted">{problemText(missed.error)}</span>
         </span></FieldError>}
       </>}>
       <SkillOfferTitle offer={offer} />
@@ -207,17 +216,14 @@ function BulkUpdate({ bulk, onRun }: { bulk: SkillBulkView | null; onRun: (names
   const { t } = useTranslation("panels");
   return <div data-skills-bulk={bulk?.kind} role="status" className="flex min-h-(--control) items-center">
     {bulk?.kind === "busy" && <Working>{t("settings.skills.bulk.updating", { done: bulk.done, total: bulk.total })}</Working>}
-    {(bulk?.kind === "available" || bulk?.kind === "failed") && <Button data-skills-update-all className={FADES} disabled={bulk.disabled}
-      title={bulk.disabled ? t("settings.skills.busy") : undefined} onClick={() => onRun(bulk.names)}>
-      {bulk.kind === "failed" ? t("settings.skills.bulk.retryFailed", { count: bulk.names.length }) : t("settings.skills.updateAll")}</Button>}
+    {(bulk?.kind === "available" || bulk?.kind === "failed") && <BlockedButton data-skills-update-all
+      blocked={bulk.disabled ? t("settings.skills.busy") : undefined} onClick={() => onRun(bulk.names)}>
+      {bulk.kind === "failed" ? t("settings.skills.bulk.retryFailed", { count: bulk.names.length }) : t("settings.skills.updateAll")}</BlockedButton>}
   </div>;
 }
 
-/** The presses go out together while one runs and come back after it, so they fade instead of blinking. */
-const FADES = "transition-[background-color,border-color,color,translate,opacity]";
-
 function Working({ children }: { children: ReactNode }) {
-  return <span data-skill-working className="inline-flex shrink-0 items-baseline gap-1.5 text-sm font-medium whitespace-nowrap tabular-nums text-working">
+  return <span data-skill-working className="inline-flex shrink-0 items-baseline gap-1.5 text-sm font-medium whitespace-nowrap tabular-nums text-accent">
     <TextMark><Icon name="pending" className="size-4 animate-spin-slow" /></TextMark>
     {children}
   </span>;
@@ -248,11 +254,11 @@ function RowState({ row: { action, press, state, status }, busy, onPress, onRech
     case "running":
       return <Working>{t(`settings.skills.press.${press!}.running`)}</Working>;
     case "recheck":
-      return <Button data-skill-recheck variant="outline" className={cn("shrink-0", FADES)} disabled={action.disabled} onClick={onRecheck}>{t("settings.skills.recheck")}</Button>;
+      return <Button data-skill-recheck variant="outline" className="shrink-0" disabled={action.disabled} onClick={onRecheck}>{t("settings.skills.recheck")}</Button>;
     case "retry": case "press":
-      return <Button data-skill-action variant="outline" className={cn("shrink-0", FADES)} disabled={action.disabled}
-        title={action.disabled && busy ? t("settings.skills.busy") : undefined}
-        onClick={onPress}>{action.kind === "retry" ? t("settings.skills.retry") : t(`settings.skills.press.${press!}.label`)}</Button>;
+      return <BlockedButton data-skill-action variant="outline" className="shrink-0" disabled={action.disabled}
+        blocked={busy ? t("settings.skills.busy") : undefined}
+        onClick={onPress}>{action.kind === "retry" ? t("settings.skills.retry") : t(`settings.skills.press.${press!}.label`)}</BlockedButton>;
   }
 }
 
@@ -270,25 +276,36 @@ function LatestLink({ offer, latestAt, className }: { offer: SkillRowView["offer
     {t("settings.skills.versions.latest", { version: day(latestAt) })}</a>;
 }
 
-/** How an installed skill stands, beside its name in the row. One that is up to date says so at the row's end instead. */
-function Standing({ row: { offer, status, state, latestAt, incompleteUpdate }, checking }: { row: SkillRowView; checking: boolean }): ReactNode {
+/** Whether how a skill stands calls for a word beside its name. Its latest version being read is no word on it yet. */
+const standsApart = ({ state, incompleteUpdate }: SkillRowView, checking: boolean) =>
+  incompleteUpdate || state !== "absent" && state !== "current" && state !== "withApp" && !(state === "unread" && checking);
+
+/** On a phone it stands on a line of its own, so its length does not decide how high the row is. */
+const STANDING = cn(PARTED, "@max-[32rem]/setting-list:basis-full");
+
+/** How an installed skill stands, beside its name. One with nothing to do says so at the row's end, and here only once `settled` from what it said before. */
+function Standing({ row: { offer, status, state, latestAt, incompleteUpdate }, checking, settled }: { row: SkillRowView; checking: boolean; settled: boolean }): ReactNode {
   const { t } = useTranslation("panels");
   const day = useDay();
-  if (incompleteUpdate) return <span className={cn(PARTED, "font-medium text-warn")}>{t("settings.skills.versions.incomplete")}</span>;
+  if (incompleteUpdate) return <span className={cn(STANDING, "font-medium text-warn")}>{t("settings.skills.versions.incomplete")}</span>;
   switch (state) {
-    case "absent": case "current": case "withApp": return null;
+    case "absent": return null;
+    case "current":
+      return settled && <span className={cn(STANDING, "tabular-nums")}>{t("settings.skills.versions.installed", { version: day(status.installedAt!) })}</span>;
+    case "withApp":
+      return settled && <span className={cn(STANDING, "[word-break:auto-phrase]")}>{t("settings.skills.standing.withApp")}</span>;
     case "conflict": case "unlinked":
-      return <span className={cn(PARTED, "text-warn [word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
+      return <span className={cn(STANDING, "text-warn [word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
     case "behind":
       // The two days stand as one part; the arrow ends the first, so a line never starts with it.
-      return <span className={cn(PARTED, "flex min-w-0 flex-wrap items-baseline gap-x-1")}>
+      return <span className={cn(STANDING, "flex min-w-0 flex-wrap items-baseline gap-x-1")}>
         <span className="tabular-nums">{t("settings.skills.versions.installed", { version: day(status.installedAt!) })}
           <TextMark className="ms-1 text-soft"><Icon name="arrowRight" className="size-3" /></TextMark></span>
         <LatestLink offer={offer} latestAt={latestAt!} className="font-semibold" />
       </span>;
     case "unread":
-      return <span className={PARTED}>{checking ? t("settings.skills.versions.checking") : t("settings.skills.standing.unread")}</span>;
+      return <span className={STANDING}>{checking ? t("settings.skills.versions.checking") : t("settings.skills.standing.unread")}</span>;
     case "undated": case "apart":
-      return <span className={cn(PARTED, "[word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
+      return <span className={cn(STANDING, "[word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
   }
 }

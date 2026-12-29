@@ -7,8 +7,8 @@ import type { ObservedStep } from './step-evidence.js';
  */
 export type RunGitObservation = { ref: string; at: string | null } & (
   | { action: 'committed'; branch: string | null; title: string; remote: string | null; /** The commit it amended. */ replaces: string | null }
-  | { action: 'created' }
-  | { action: 'merged'; sha: string });
+  | { action: 'created'; title?: string }
+  | { action: 'merged'; sha: string; title?: string });
 
 /** Every commit and pull request of the steps, in their order. */
 export function runGitObservations(steps: Iterable<ObservedStep>): RunGitObservation[] {
@@ -16,9 +16,10 @@ export function runGitObservations(steps: Iterable<ObservedStep>): RunGitObserva
   for (const { entry, evidence, git, completed } of steps) {
     for (const { sha, at, branch, subject, remote, previous } of git?.commits ?? [])
       observations.push({ action: 'committed', ref: sha, at, branch, title: subject, remote, replaces: previous ?? null });
-    if (completed && entry.state === 'done') for (const url of evidence?.created ?? [])
-      observations.push({ action: 'created', ref: pullRequestReference(url).ref, at: entry.endedAt });
-    for (const { url, sha, at } of git?.merged ?? []) observations.push({ action: 'merged', ref: url, at, sha });
+    const created = completed && entry.state === 'done' && evidence?.created || [], opened = created.length === 1 && evidence?.createsPr?.title;
+    for (const url of created)
+      observations.push({ action: 'created', ref: pullRequestReference(url).ref, at: entry.endedAt, ...(opened && { title: opened }) });
+    for (const { url, sha, at, title } of git?.merged ?? []) observations.push({ action: 'merged', ref: url, at, sha, ...(title && { title }) });
   }
   return observations;
 }

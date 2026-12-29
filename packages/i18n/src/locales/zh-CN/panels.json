@@ -761,7 +761,8 @@
           "note": "更新 alpacawork 时，已安装的技能也会一起更新。"
         },
         "thirdParty": {
-          "title": "第三方技能"
+          "title": "第三方技能",
+          "note": "在此处更新，不随 alpacawork 一起更新。"
         }
       },
       "details": {
@@ -777,28 +778,32 @@
           "running": "正在安装",
           "finished": "已安装“{{name}}”",
           "failed": "无法安装。{{reason}}",
-          "notStarted": "无法开始安装。"
+          "notStarted": "无法开始安装。",
+          "failedFor": "无法安装 {{names}}"
         },
         "connect": {
           "label": "重新连接",
           "running": "正在重新连接",
           "finished": "已将“{{name}}”重新连接到 Claude Code",
           "failed": "无法重新连接到 Claude Code。{{reason}}",
-          "notStarted": "无法开始重新连接。"
+          "notStarted": "无法开始重新连接。",
+          "failedFor": "无法将 {{names}} 重新连接到 Claude Code"
         },
         "update": {
           "label": "更新",
           "running": "正在更新",
           "finished": "已更新“{{name}}”",
           "failed": "无法更新。{{reason}}",
-          "notStarted": "无法开始更新。"
+          "notStarted": "无法开始更新。",
+          "failedFor": "无法更新 {{names}}"
         },
         "takeOver": {
           "label": "替换为附带的版本",
           "running": "正在替换",
           "finished": "已将“{{name}}”替换为附带的版本",
           "failed": "无法替换为附带的版本。{{reason}}",
-          "notStarted": "无法开始替换。"
+          "notStarted": "无法开始替换。",
+          "failedFor": "无法将 {{names}} 替换为附带的版本"
         }
       },
       "standing": {
@@ -806,7 +811,8 @@
         "unlinked": "未连接到 Claude Code",
         "unread": "无法检查最新版本",
         "undated": "无法判断是否为最新",
-        "apart": "不随 alpacawork 一起更新"
+        "apart": "不随 alpacawork 一起更新",
+        "withApp": "随 alpacawork 一起更新"
       },
       "remove": {
         "notAlone": "安装后，无法单独移除此技能。",

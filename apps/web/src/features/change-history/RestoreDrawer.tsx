@@ -26,7 +26,7 @@ import {
   projectsNow,
   refsBesideTitle,
   restoreItemEffect,
-  targetOpenIcon,
+  KIND_ICON,
   undoBlocked,
   valuesBesideTitle,
 } from "./format";
@@ -461,7 +461,7 @@ function RestoreItemRow({
               className="self-start"
               onClick={() => onOpenAutomation(item.entry)}
             >
-              <Icon name={targetOpenIcon("automation")} className="size-3.5 flex-none" />
+              <Icon name={KIND_ICON.automation} className="size-3.5 flex-none" />
               {t("detail.openAutomation")}
             </Button>
           )}

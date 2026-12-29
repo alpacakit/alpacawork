@@ -134,7 +134,7 @@ test('a merge that prints nothing is found once the main branch is fetched, in t
   const { repo, mergedThere, step } = scene(t);
   let sha = '';
   assert.deepEqual(step(100, 110, `cd ${repo} && gh pr merge 7 --squash && git fetch -q`, () => { sha = mergedThere(105, 'Add a page (#7)'); }),
-    { commits: [], merged: [{ url: pull(7), sha, at: new Date(at(105)).toISOString() }] });
+    { commits: [], merged: [{ url: pull(7), sha, at: new Date(at(105)).toISOString(), title: 'Add a page' }] });
 
   assert.equal(step(200, 205, `cd ${repo} && gh pr merge ${pull(8)} --squash >/dev/null 2>&1`), undefined);
   assert.deepEqual(step(250, 260, `cd ${repo} && git merge --ff-only origin/main; gh pr merge 12 --squash --subject 'Fix 0 rows' && git fetch`, () => mergedThere(255, 'After another merge (#12)'))

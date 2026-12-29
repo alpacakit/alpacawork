@@ -5,7 +5,7 @@ import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   FILE_CHANGE_KINDS, gitLineKey, isCommitRef, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
-  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
+  type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryUndoState, type HistoryValue,
 } from '@alpacawork/contract';
 import {
@@ -23,7 +23,7 @@ import {
 } from './change-history-record.js';
 import { shownFiles } from './change-exclusions.js';
 import { fileTest, type FileTest } from './file-tests.js';
-import { commitUrl, pullRequestReference } from '../git-references.js';
+import { commitTitle, commitUrl, pullRequestReference } from '../git-references.js';
 import { policyTextOf, readPolicy, writePolicy } from './policies.js';
 import { taskTreeIds } from './task-store.js';
 import type { ControlTx } from './task-transition.js';
@@ -34,7 +34,9 @@ type PlanItem = HistoryRestorePlan['items'][number];
 
 /** The recorded rows, each with its task's present title, its mark while the reader has yet to open it, and why alpacawork made it, if it did so by itself. */
 const ENTRIES = `(SELECT c.*,(SELECT t.title FROM tasks t WHERE t.external_id=c.task) AS task_title,(SELECT u.mark FROM change_unread u WHERE u.seq=c.seq) AS unread,
-  (SELECT r.body FROM change_reasons r WHERE r.id=c.reason_id AND r.source='system') AS system_reason FROM change_history c)`;
+  g.remote AS git_remote,g.merge_sha AS git_merge_sha,v.deliverable_id AS git_deliverable,v.number AS git_deliverable_version,
+  (SELECT r.body FROM change_reasons r WHERE r.id=c.reason_id AND r.source='system') AS system_reason FROM change_history c LEFT JOIN git_refs g ON c.kind='git' AND g.ref=c.target_id
+  LEFT JOIN deliverable_versions v ON v.id=c.deliverable_version_id)`;
 
 function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
   const changes = checkChanges(db, rows);
@@ -42,7 +44,7 @@ function mapEntries(db: DatabaseSync, rows: readonly Row[]): HistoryEntry[] {
     FROM json_each(?) j JOIN change_times w ON w.seq=j.value GROUP BY w.seq,w.actor,w.task ORDER BY min(w.started_at)`)
     .all(JSON.stringify(rows.filter(row => FILE_KINDS.has(String(row.kind))).map(row => row.seq)));
   const madeBy = automationsBehind(db, new Set([...rows, ...writers].flatMap(({ task }) => typeof task === 'string' ? [task] : [])));
-  return rows.map(row => ({ ...mapEntry(row, changes.get(row), madeBy), writers: writers.filter(({ seq }) => seq === row.seq).map(writer => mapMaker(writer, madeBy)) }));
+  return rows.map(row => ({ ...mapEntry(row, changes.get(row), madeBy), ...row.kind === 'git' && gitFacts(db, row), writers: writers.filter(({ seq }) => seq === row.seq).map(writer => mapMaker(writer, madeBy)) }));
 }
 const FILE_KINDS: ReadonlySet<string> = new Set(FILE_CHANGE_KINDS);
 const mapMaker = (row: Row, madeBy: ReadonlyMap<string, AutomationOrigin>): HistoryMaker => ({
@@ -63,8 +65,32 @@ const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: ReadonlyMap<
   unread: row.unread === null ? null : Number(row.unread),
   check: check ? { folder: check.path.split('/').find(Boolean) ?? null } : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
+  git: null,
   files: null, fileNames: [], reason: typeof row.system_reason === 'string' ? { source: 'system', text: row.system_reason } : null,
 });
+
+/**
+ * What is known of the commit or pull request a Git entry is about, the same whichever entry shows it. One recorded
+ * without its title takes the newest another record knows, or else goes by its number or short SHA.
+ */
+function gitFacts(db: DatabaseSync, row: Row): Pick<HistoryEntry, 'title' | 'git'> {
+  const ref = String(row.target_id), own = String(row.title);
+  const recorded = {
+    branch: row.git_branch === null ? null : String(row.git_branch),
+    deliverable: row.git_deliverable === null ? null
+      : { id: `D${Number(row.git_deliverable)}`, version: Number(row.git_deliverable_version), part: String(row.deliverable_part) },
+  };
+  if (row.action === 'uncommitted') return { title: own, git: { url: null, merged: false, titled: true, ...recorded } };
+  const commit = isCommitRef(ref), pull = commit ? null : pullRequestReference(ref), bare = pull ? pull.title : commitTitle(ref);
+  // A commit saved before its subject was kept is titled by its SHA after a word for it.
+  const known = (title: string) => pull ? title !== bare : !title.endsWith(bare);
+  const title = known(own) ? own : db.prepare("SELECT title FROM change_history WHERE kind='git' AND target_id=? ORDER BY seq DESC").all(ref)
+    .map(other => String(other.title)).find(known);
+  return { title: title ?? bare, git: {
+    url: pull ? pull.url : commitUrl(row.git_remote as string | null, ref),
+    merged: !commit && (row.action === 'merged' || row.git_merge_sha !== null), titled: title !== undefined, ...recorded,
+  } };
+}
 
 function historyRow(db: DatabaseSync, seq: number): Row {
   const row = db.prepare(`SELECT * FROM ${ENTRIES} WHERE seq=?`).get(seq);
@@ -172,7 +198,7 @@ function reasonStart(db: DatabaseSync, reasonId: SQLOutputValue | undefined, can
 
 const whereClause = (where: readonly string[]) => where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,unread,work_copy,reason_id,system_reason,before_check_seq,after_check_seq';
+const ENTRY_COLUMNS = 'seq,at,kind,target_id,project,title,action,actor,task,task_title,minor,unread,work_copy,git_remote,git_merge_sha,git_branch,git_deliverable,git_deliverable_version,deliverable_part,reason_id,system_reason,before_check_seq,after_check_seq';
 
 /** How many of the latest changes a summary names. */
 const SUMMARY_LATEST = 3;
@@ -432,18 +458,6 @@ function folderReader(db: DatabaseSync, seqs: readonly (SQLOutputValue | undefin
   };
 }
 
-/** What a Git entry shows beyond its target: what is known of the commit or pull request, and the deliverable part or Run it came from. */
-function gitDetail(db: DatabaseSync, row: Row): HistoryGit {
-  const ref = String(row.target_id), known = db.prepare('SELECT remote,merge_sha FROM git_refs WHERE ref=?').get(ref);
-  const about: Pick<HistoryGit, 'type' | 'url' | 'status'> = row.action === 'uncommitted' || isCommitRef(ref)
-    ? { type: 'commit', url: commitUrl(known?.remote as string | null | undefined, ref), status: 'unknown' }
-    : { type: 'pr', url: pullRequestReference(ref).url,
-      status: row.action === 'merged' || known && known.merge_sha !== null ? 'merged' : row.action === 'created' ? 'open' : 'unknown' };
-  if (row.deliverable_version_id === null) return { ...about, ...(row.git_branch === null ? {} : { branch: String(row.git_branch) }) };
-  const version = db.prepare('SELECT deliverable_id,number FROM deliverable_versions WHERE id=?').get(row.deliverable_version_id!)!;
-  return { ...about, deliverable: `D${Number(version.deliverable_id)}`, version: Number(version.number), part: String(row.deliverable_part) };
-}
-
 /** What of a change's kind no restore here puts back, whatever stands now. */
 function undoNever(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry): HistoryUndoState | null {
   const { kind, id } = entry.target;
@@ -480,7 +494,7 @@ export function readChangeHistory(db: DatabaseSync, root: string, seq: number, c
   // A change to files is undone in the files.
   if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], undo: 'files' };
   const later = laterRestorable(db, root, entry), restorable = later === undefined ? {} : { laterRestorable: later };
-  if (kind === 'git') return { entry, changes: [], ...restorable, git: gitDetail(db, row) };
+  if (kind === 'git') return { entry, changes: [], ...restorable };
   const standing = kind === 'check' && !isFolder(entry.target.id) ? checkStanding(db, entry.project, entry.target.id) : null;
   const targetGone = kind === 'automation' ? readBundleAutomation(db, entry.target.id).deleted
     : standing ? !standing.exists : false;

@@ -769,7 +769,8 @@
           "note": "Updating alpacawork also updates the ones you have installed."
         },
         "thirdParty": {
-          "title": "Third-party skills"
+          "title": "Third-party skills",
+          "note": "These are updated here, separately from alpacawork."
         }
       },
       "details": {
@@ -785,28 +786,32 @@
           "running": "Installing",
           "finished": "Installed “{{name}}”",
           "failed": "Could not install. {{reason}}",
-          "notStarted": "Could not start the installation."
+          "notStarted": "Could not start the installation.",
+          "failedFor": "Could not install {{names}}"
         },
         "connect": {
           "label": "Reconnect",
           "running": "Reconnecting",
           "finished": "Reconnected “{{name}}” to Claude Code",
           "failed": "Could not reconnect to Claude Code. {{reason}}",
-          "notStarted": "Could not start reconnecting."
+          "notStarted": "Could not start reconnecting.",
+          "failedFor": "Could not reconnect {{names}} to Claude Code"
         },
         "update": {
           "label": "Update",
           "running": "Updating",
           "finished": "Updated “{{name}}”",
           "failed": "Could not update. {{reason}}",
-          "notStarted": "Could not start the update."
+          "notStarted": "Could not start the update.",
+          "failedFor": "Could not update {{names}}"
         },
         "takeOver": {
           "label": "Replace with bundled version",
           "running": "Replacing",
           "finished": "Replaced “{{name}}” with the bundled version",
           "failed": "Could not replace it with the bundled version. {{reason}}",
-          "notStarted": "Could not start replacing it."
+          "notStarted": "Could not start replacing it.",
+          "failedFor": "Could not replace {{names}} with the bundled version"
         }
       },
       "standing": {
@@ -814,7 +819,8 @@
         "unlinked": "Not connected to Claude Code",
         "unread": "Could not check for the latest",
         "undated": "Cannot tell if it is up to date",
-        "apart": "Not updated with alpacawork"
+        "apart": "Not updated with alpacawork",
+        "withApp": "Updated with alpacawork"
       },
       "remove": {
         "notAlone": "Once installed, this skill cannot be removed on its own.",

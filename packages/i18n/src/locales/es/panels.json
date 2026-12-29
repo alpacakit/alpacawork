@@ -777,7 +777,8 @@
           "note": "Al actualizar alpacawork, también se actualizan las que tengas instaladas."
         },
         "thirdParty": {
-          "title": "Skills de terceros"
+          "title": "Skills de terceros",
+          "note": "Se actualizan aquí, por separado de alpacawork."
         }
       },
       "details": {
@@ -793,28 +794,32 @@
           "running": "Instalando",
           "finished": "Se instaló «{{name}}»",
           "failed": "No se pudo instalar. {{reason}}",
-          "notStarted": "No se pudo iniciar la instalación."
+          "notStarted": "No se pudo iniciar la instalación.",
+          "failedFor": "No se pudo instalar {{names}}"
         },
         "connect": {
           "label": "Volver a conectar",
           "running": "Conectando",
           "finished": "«{{name}}» vuelve a estar conectada a Claude Code",
           "failed": "No se pudo volver a conectar a Claude Code. {{reason}}",
-          "notStarted": "No se pudo iniciar la conexión."
+          "notStarted": "No se pudo iniciar la conexión.",
+          "failedFor": "No se pudo volver a conectar {{names}} a Claude Code"
         },
         "update": {
           "label": "Actualizar",
           "running": "Actualizando",
           "finished": "Se actualizó «{{name}}»",
           "failed": "No se pudo actualizar. {{reason}}",
-          "notStarted": "No se pudo iniciar la actualización."
+          "notStarted": "No se pudo iniciar la actualización.",
+          "failedFor": "No se pudo actualizar {{names}}"
         },
         "takeOver": {
           "label": "Usar la versión incluida",
           "running": "Sustituyendo",
           "finished": "Se sustituyó «{{name}}» por la versión incluida",
           "failed": "No se pudo sustituir por la versión incluida. {{reason}}",
-          "notStarted": "No se pudo empezar la sustitución."
+          "notStarted": "No se pudo empezar la sustitución.",
+          "failedFor": "No se pudo sustituir {{names}} por la versión incluida"
         }
       },
       "standing": {
@@ -822,7 +827,8 @@
         "unlinked": "No conectada a Claude Code",
         "unread": "No se pudo comprobar la última",
         "undated": "No se sabe si está al día",
-        "apart": "No se actualiza con alpacawork"
+        "apart": "No se actualiza con alpacawork",
+        "withApp": "Se actualiza con alpacawork"
       },
       "remove": {
         "notAlone": "Una vez instalada, esta skill no se puede quitar por separado.",

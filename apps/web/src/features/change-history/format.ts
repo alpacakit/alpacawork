@@ -1,6 +1,6 @@
 import { exclusionText } from "@/domain/model-exclusion";
 import { GLOBAL_POLICY, isCommitRef, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
-import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryUndoState, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryMaker, HistoryRestorePlan, HistoryUndoState, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
@@ -11,23 +11,13 @@ import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/tim
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { followsFiles, gitForm, type HistoryLine } from "./grouping";
+import { followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   check: "checks", automation: "automation", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
   skill: "book", file: "file", git: "changes",
 };
-
-/** The ink a kind takes where kinds are told apart by it. Files and Git, which are not settings, keep the second ink. */
-export const KIND_INK: Record<ChangeHistoryKind, string> = {
-  check: "text-kind-check", automation: "text-auto", "automation-approval": "text-auto", policy: "text-kind-policy",
-  "model-rule": "text-kind-model", skill: "text-muted", file: "text-muted", git: "text-muted",
-};
-
-export function targetOpenIcon(kind: ChangeHistoryKind): IconName {
-  return kind === "git" ? "file" : KIND_ICON[kind];
-}
 
 export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): string {
   return t(`kind.${kind}`);
@@ -86,13 +76,13 @@ export function historyEntryTitle(
   return entry.title;
 }
 
-/** How many references there are of each form, a lone pull request by its name, as a bare SHA says nothing here. */
-function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
+/** How many references there are of each form. `named`: a lone pull request goes by its name, as a bare SHA says nothing here. */
+export function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[], named = true): string {
   const pulls = refs.filter((ref) => gitForm(ref) === "pull");
   const commits = refs.filter((ref) => gitForm(ref) === "commit");
   return [
     refs.some((ref) => gitForm(ref) === "uncommitted") && t("action.uncommitted"),
-    pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
+    named && pulls.length === 1 ? gitRefId(pulls[0]!) : pulls.length > 0 && t("git.pulls", { count: pulls.length }),
     commits.length > 0 && t("git.commits", { count: commits.length }),
   ].filter(Boolean).join(" · ");
 }
@@ -108,7 +98,7 @@ const gitDone = (ref: HistoryEntry) => gitForm(ref) === "commit" ? "committed"
 function gitDeed(t: TFunction<"changes">, { entry, refs }: Pick<HistoryLine, "entry" | "refs">): Pick<LineEffect, "did" | "from"> & { beside: string } {
   const form = gitForm(entry), done = gitDone(entry);
   const told = entry.taskTitle ? refs.filter((ref) => gitForm(ref) === form && gitDone(ref) === done) : [entry];
-  const thing = told.length > 1 ? gitRefsLabel(t, told) : entry.taskTitle && form === "pull" ? entry.title : t(`git.thing.${form === "pull" ? "pull" : "commit"}`);
+  const thing = told.length > 1 ? gitRefsLabel(t, told) : form === "pull" && (entry.taskTitle || entry.git?.titled) ? gitRefId(entry) : t(`git.thing.${form === "pull" ? "pull" : "commit"}`);
   const rest = refs.filter((ref) => !told.includes(ref));
   return {
     did: t(`git.did.${done}`, { thing }), from: done === "created" ? done : "changed",
@@ -211,10 +201,6 @@ export const groupTitle = (t: TFunction<"changes">, group: Pick<ChangeGroup, "na
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
   return t(`action.${action}`);
-}
-
-export function gitStatusLabel(t: TFunction<"changes">, status: HistoryGit["status"]): string {
-  return t(`gitStatus.${status}`);
 }
 
 export function fieldLabel(t: TFunction<"changes">, label: HistoryValue["label"]): string {

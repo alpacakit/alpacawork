@@ -193,7 +193,7 @@ function DayButton({ day, today, shown, failing, onPick }: { day: string; today:
   const at = dayTime(day), date = useDayName()(day);
   return <button type="button" data-calendar-day={day} aria-pressed={shown} aria-current={today ? "date" : undefined} onClick={onPick}
     aria-label={failing ? `${date}${t("join")}${t("calendar.failing")}` : date}
-    className={cn("relative flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control text-xs tabular-nums text-muted hover:bg-hover active:bg-press aria-pressed:bg-tint narrow:h-13 narrow:flex-col narrow:gap-0", today && "text-working")}>
+    className={cn("relative flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control text-xs tabular-nums text-muted hover:bg-hover active:bg-press aria-pressed:bg-tint narrow:h-13 narrow:flex-col narrow:gap-0", today && "text-accent")}>
     <span>{formatWeekday(at, i18n.language)}</span>
     <span className={cn("text-sm font-medium", !today && "text-ink", shown && "font-semibold")}>{new Date(at).getDate()}</span>
     {failing && <Icon name="error" aria-hidden="true" className="absolute end-1 top-1 size-2.5 text-error" />}
@@ -251,8 +251,8 @@ function OftenRowLine({ row: { id, name, count, failed, unresolved: open }, day,
 function DayPlan({ entries, today, within }: { entries: readonly Entry[]; today: boolean; within: Within }) {
   const now = useNow();
   const slots = slotsOf(entries), next = slots.findIndex(slot => slot.at > now);
-  const nowLine: ReactNode = today && <div key="now" data-calendar-now className={cn(GUTTER, "my-1 items-center text-end text-xs font-semibold tabular-nums text-working")}>
-    <time dateTime={new Date(now).toISOString()}>{formatClock(new Date(now).toISOString())}</time><span aria-hidden="true" className="h-px bg-working" />
+  const nowLine: ReactNode = today && <div key="now" data-calendar-now className={cn(GUTTER, "my-1 items-center text-end text-xs font-semibold tabular-nums text-accent")}>
+    <time dateTime={new Date(now).toISOString()}>{formatClock(new Date(now).toISOString())}</time><span aria-hidden="true" className="h-px bg-accent" />
   </div>;
   return <div data-calendar-times>
     {slots.map((slot, index) => <div key={slot.at} className="contents">
@@ -290,7 +290,7 @@ function WeekDay({ day, today, rows, within }: { day: string; today: boolean; ro
   const { i18n } = useTranslation(), at = dayTime(day), date = useDayName()(day);
   return <section data-calendar-week-day={day} aria-label={date} className={cn(GUTTER, "border-t border-line py-1 first:border-t-0")}>
     <button type="button" data-calendar-to-day={day} title={date} aria-label={date} aria-current={today ? "date" : undefined} onClick={() => within.onDay(day)}
-      data-calendar-now={today ? "" : undefined} className={cn("touch-target-y flex h-8 cursor-pointer items-center justify-end gap-1 rounded-control pe-1 text-xs tabular-nums text-muted hover:bg-hover active:bg-press", today && "font-semibold text-working")}>
+      data-calendar-now={today ? "" : undefined} className={cn("touch-target-y flex h-8 cursor-pointer items-center justify-end gap-1 rounded-control pe-1 text-xs tabular-nums text-muted hover:bg-hover active:bg-press", today && "font-semibold text-accent")}>
       <span className="min-w-0 truncate">{formatWeekday(at, i18n.language)}</span><span className={cn("min-w-4 text-end text-sm font-medium", today ? "font-semibold" : "text-ink")}>{new Date(at).getDate()}</span>
     </button>
     <div className="grid min-h-8 gap-1">{rows.map(row => <WeekRow key={row.id} row={row} within={within} />)}</div>
@@ -338,7 +338,7 @@ function DayMarks({ day, today, shown, outside, rows, failing, within, onPick }:
   const ran = rows.filter(row => row.ran && !isFailing(row)).length, marks = [...failing ? ["failed"] : [], ...Array<string>(ran).fill("ran"), ...rows.filter(row => !row.ran).map(row => aheadOf(row.id, within)).sort()].slice(0, 3);
   return <button type="button" data-calendar-pick={day} data-calendar-now={today ? "" : undefined} aria-pressed={shown} aria-current={today ? "date" : undefined} onClick={onPick}
     aria-label={[date, rows.length > 0 && t("filter.count", { count: rows.length }), off > 0 && t("calendar.offCount", { count: off }), failing && t("calendar.failing")].filter(Boolean).join(t("join"))}
-    className={cn("flex h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-sm tabular-nums hover:bg-hover active:bg-press aria-pressed:bg-tint aria-pressed:font-semibold", today ? "font-semibold text-working" : outside && "text-soft")}>
+    className={cn("flex h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-sm tabular-nums hover:bg-hover active:bg-press aria-pressed:bg-tint aria-pressed:font-semibold", today ? "font-semibold text-accent" : outside && "text-soft")}>
     {new Date(dayTime(day)).getDate()}
     <span aria-hidden="true" className="flex h-2 items-center gap-0.5">{marks.map((mark, index) => mark === "failed" ? <Icon key={index} name="error" className="size-2.5 text-error" />
       : <span key={index} className={mark === "off" ? "h-px w-1.5 bg-muted" : cn("size-1.5 rounded-full", mark === "ran" ? "bg-muted" : "border border-muted")} />)}</span>
@@ -351,7 +351,7 @@ function MonthWeekRow({ week: { days, bars, lanes, cells }, month, day: chosen, 
     {days.map((day, column) => {
       const date = nameOf(day);
       return <button key={day} type="button" data-calendar-to-day={day} data-calendar-now={day === today ? "" : undefined} title={date} aria-label={date} aria-current={day === today ? "date" : undefined} onClick={() => within.onDay(day)} style={{ gridArea: `1 / ${column + 1}` }}
-        className={cn("mx-0.5 h-7 cursor-pointer rounded-control text-center text-sm tabular-nums hover:bg-hover active:bg-press", day === today ? "font-semibold text-working" : !inMonth(day, month) && "text-soft")}>
+        className={cn("mx-0.5 h-7 cursor-pointer rounded-control text-center text-sm tabular-nums hover:bg-hover active:bg-press", day === today ? "font-semibold text-accent" : !inMonth(day, month) && "text-soft")}>
         <span className={cn("rounded-control px-2 py-1", day === chosen && "bg-tint")}>{new Date(dayTime(day)).getDate()}</span>
       </button>;
     })}

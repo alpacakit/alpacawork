@@ -61,6 +61,7 @@ test("Update all sends only behind installed repository skills, tracks progress,
   });
   const postedBodies: { names: SkillName[] }[] = [];
   const successSpy = vi.spyOn(notify, "success").mockImplementation(() => "");
+  const errorSpy = vi.spyOn(notify, "error").mockImplementation(() => "");
 
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -141,14 +142,17 @@ test("Update all sends only behind installed repository skills, tracks progress,
   );
   expect(desktopRow.textContent).toContain(i18n.t("panels:settings.skills.versions.incomplete"));
   expect(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") })).toBeTruthy();
+  // Its row may be out of sight, so the end says which one failed too.
   expect(successSpy).not.toHaveBeenCalled();
+  expect(errorSpy.mock.calls.map(([text, options]) => [text, options?.detail])).toEqual([[
+    i18n.t("panels:settings.skills.press.update.failedFor", { names: "agent-desktop" }), i18n.t("panels:settings.skills.bulk.updated", { count: 1 })]]);
 
   // Retry posts only the failed skill; done, no update is left and its row says it is up to date.
   fireEvent.click(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") }));
   await waitFor(() => expect(postedBodies).toHaveLength(2));
   expect(postedBodies[1]).toEqual({ press: "update", names: ["agent-desktop"] });
   await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-desktop"]')!.textContent).toContain(i18n.t("panels:settings.skills.upToDate")));
-  expect(successSpy.mock.calls).toEqual([[i18n.t("panels:settings.skills.press.update.finished", { name: "agent-desktop" })]]);
+  expect(successSpy.mock.calls.map(([text]) => text)).toEqual([i18n.t("panels:settings.skills.press.update.finished", { name: "agent-desktop" })]);
   expect(container.querySelector("[data-skills-bulk]")).toBeNull();
   expect(container.querySelector("[data-skills-update-all]")).toBeNull();
   expect(fetchMock).toHaveBeenCalled();
@@ -202,8 +206,8 @@ test("says before the press that installing a skill also puts a tool on the PC, 
   const install = await screen.findByRole("button", { name: i18n.t("panels:settings.skills.press.install.label") });
   expect(container.querySelector('[data-settings-skill="agent-browser"]')!.textContent).toContain(i18n.t("setup:skills.from.tool"));
   fireEvent.click(install);
-  await waitFor(() => expect(successSpy.mock.calls).toEqual([
-    [i18n.t("panels:settings.skills.press.install.finished", { name: "agent-browser" })],
+  await waitFor(() => expect(successSpy.mock.calls.map(([text]) => text)).toEqual([
+    i18n.t("panels:settings.skills.press.install.finished", { name: "agent-browser" }),
   ]));
 });
 
@@ -300,6 +304,34 @@ test("a row keeps how it stood at the press while its update runs", async () => 
   fireEvent.click(press);
   await waitFor(() => expect(row.getAttribute("data-skill-state")).toBe("undated"), { timeout: 3000 });
   expect(row.textContent!.replace(row.querySelector("[data-skill-working]")!.textContent!, "")).toBe(words);
+});
+
+test("trying a failed update again keeps its reason while it runs, and the other presses say what they wait for", async () => {
+  const failed: SkillJob = { id: "run-1", press: "update", finished: true, items: [{ name: "agent-browser", state: "failed", reason: "npm" }] };
+  let payload = skillsPayload({ "agent-browser": { installedAt: null }, "agent-desktop": { installedAt: OLD } }, failed);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
+    if (url.endsWith("/api/skills/install")) {
+      const { names: [name] } = JSON.parse(String(init!.body)) as { names: [SkillName] };
+      const job: SkillJob = { id: "run-2", press: "update", finished: false, items: [{ name, state: "installing" }] };
+      payload = { ...payload, job };
+      return json({ job });
+    }
+    return json(payload);
+  });
+  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-desktop"][data-skill-state="behind"]')).not.toBeNull());
+  const row = container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
+  const retry = row.querySelector<HTMLElement>("[data-skill-action]")!, words = row.textContent!.replace(retry.textContent!, "");
+  expect(words).toContain(i18n.t("panels:settings.skills.updateReason.npm"));
+  fireEvent.click(retry);
+  await waitFor(() => expect(row.querySelector("[data-skill-working]")).not.toBeNull());
+  expect(row.textContent!.replace(row.querySelector("[data-skill-working]")!.textContent!, "")).toBe(words);
+  const other = container.querySelector<HTMLElement>('[data-settings-skill="agent-desktop"] [data-skill-action]')!;
+  expect(other.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(other);
+  expect(await screen.findByText(i18n.t("panels:settings.skills.busy"))).toBeTruthy();
 });
 
 test("looks again on request where the latest version could not be read", async () => {

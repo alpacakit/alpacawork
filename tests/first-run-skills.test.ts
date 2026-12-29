@@ -286,7 +286,6 @@ test('files placed by hand that are the ones of this release join its updates wi
 
 test('joining the updates by itself writes the record alone, and a folder it cannot read holds no other skill up', { skip: process.platform === 'win32' }, async t => {
   const f = await fixture(t), [name, closed] = ['alpacawork-betterquality', 'alpacawork-betterreport'], locked: string[] = [];
-  t.after(() => { for (const path of locked) chmodSync(path, 0o700); });
   for (const [skill, mode] of [[name, 0o500], [closed, 0o000]] as const) for (const at of [join(f.release, 'skills', skill), join(f.root, skill)]) {
     mkdirSync(join(at, 'references'), { recursive: true }); writeFileSync(join(at, 'SKILL.md'), skill); writeFileSync(join(at, 'references/more.md'), 'more');
     if (at.startsWith(f.root)) { chmodSync(join(at, 'references'), mode); locked.push(join(at, 'references')); }
@@ -294,7 +293,8 @@ test('joining the updates by itself writes the record alone, and a folder it can
   const files = ['SKILL.md', 'references/more.md'].map(file => join(f.root, name, file)), stamps = () => files.map(file => { const { ino, mtimeMs, mode } = lstatSync(file); return { ino, mtimeMs, mode }; });
   const before = stamps(), service = new FirstRunSkills({ ...f, run: async () => { throw new Error('No process is needed'); } });
   t.after(() => service.close());
-  const { skills } = await service.status();
+  // Opened again before the folders are removed, whatever is found.
+  const { skills } = await service.status().finally(() => { for (const path of locked) chmodSync(path, 0o700); });
   assert.deepEqual([name, closed].map(each => skills.find(skill => skill.name === each)!.updatesWithApp), [true, false]);
   assert.deepEqual(stamps(), before);
   assert.equal(new InstalledSkillsStore(f.root).read()!.receipt.state, 'complete');

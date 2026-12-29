@@ -761,7 +761,8 @@
           "note": "alpacawork を更新すると、インストールしたスキルも一緒に新しくなります。"
         },
         "thirdParty": {
-          "title": "他社製のスキル"
+          "title": "他社製のスキル",
+          "note": "alpacawork とは別に、ここで更新します。"
         }
       },
       "details": {
@@ -777,28 +778,32 @@
           "running": "インストール中",
           "finished": "「{{name}}」をインストールしました",
           "failed": "インストールできませんでした。{{reason}}",
-          "notStarted": "インストールを始められませんでした。"
+          "notStarted": "インストールを始められませんでした。",
+          "failedFor": "{{names}} をインストールできませんでした"
         },
         "connect": {
           "label": "つなぎ直す",
           "running": "つなぎ直し中",
           "finished": "「{{name}}」を Claude Code につなぎ直しました",
           "failed": "Claude Code につなぎ直せませんでした。{{reason}}",
-          "notStarted": "つなぎ直しを始められませんでした。"
+          "notStarted": "つなぎ直しを始められませんでした。",
+          "failedFor": "{{names}} を Claude Code につなぎ直せませんでした"
         },
         "update": {
           "label": "更新",
           "running": "更新中",
           "finished": "「{{name}}」を更新しました",
           "failed": "更新できませんでした。{{reason}}",
-          "notStarted": "更新を始められませんでした。"
+          "notStarted": "更新を始められませんでした。",
+          "failedFor": "{{names}} を更新できませんでした"
         },
         "takeOver": {
           "label": "付属の版に置き換える",
           "running": "置き換え中",
           "finished": "「{{name}}」を付属の版に置き換えました",
           "failed": "付属の版に置き換えられませんでした。{{reason}}",
-          "notStarted": "置き換えを始められませんでした。"
+          "notStarted": "置き換えを始められませんでした。",
+          "failedFor": "{{names}} を付属の版に置き換えられませんでした"
         }
       },
       "standing": {
@@ -806,7 +811,8 @@
         "unlinked": "Claude Code につながっていません",
         "unread": "最新版を確認できませんでした",
         "undated": "最新かどうか分かりません",
-        "apart": "alpacawork と一緒には更新されません"
+        "apart": "alpacawork と一緒には更新されません",
+        "withApp": "alpacawork と一緒に更新されます"
       },
       "remove": {
         "notAlone": "入れた後は、このスキルだけを外すことはできません。",
