@@ -113,7 +113,8 @@
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
    Checks   verdicts that change in a list of checks, the Overview's card or a turn's (features/reader/turns/check-playback.ts): each where its row stands, one
            by one up to three and all at once beyond that, a sweep apart: the mark pops in over base, the row is lit
-           when it alone changed, and the bar's parts glide over rise, ease-out. Then the rows take their new places as
+           when it alone changed, and the bar's parts glide on, a verdict that follows speeding them up from the pace they
+           have (lib/motion.ts glide). Then the rows take their new places as
            one belt over sweep, ease-move (lib/row-belt.ts). Reduced motion, or a hidden page: they are simply what they are
    Figures  the folded In progress heading's number and bars, each time output is counted (features/tree/moving-figures.tsx):
            the digits that changed turn over sweep, ease-out, up as the number rises and down as it falls. Every five
