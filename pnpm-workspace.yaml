@@ -53,6 +53,11 @@ minimumReleaseAgeExclude:
 
 overrides:
   'mermaid@12.2.0>dompurify': 3.5.0
-  'minimatch@^11': 11.0.10
-  # ts-morph's glob matcher still requires minimatch 10, which has no patched release.
-  '@ts-morph/common@0.27.0>minimatch': 11.0.10
+  # ts-morph and electron-builder still require minimatch 9 or 10, which have no patched release.
+  'minimatch@>=7': 11.0.10
+  # electron-builder still requires tar 7, which has no patched release.
+  'tar@^7': 8.2.3
+  # @electron/rebuild still requires node-gyp 12, which cannot use tar 8.
+  'node-gyp@^12': 13.2.0
+  # electron-builder and electron-updater still require semver 7.7.
+  'semver@^7': 7.8.6
