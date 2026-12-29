@@ -1,3 +1,4 @@
+import { PassMarks } from "@/features/automations/PassMarks";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
@@ -97,6 +98,7 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
         onClick={() => setWhole(!whole)}>{t(whole ? "coordinatorCard.messageShort" : "coordinatorCard.messageWhole")}</Button>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
+    <PassMarks passes={turn.passes?.filter(({ kind }) => kind !== "reply")} className="mt-1.5" />
   </div>;
 }
 // One body for the words at work and the answer they become, so what is read stays drawn as the answer comes. Its document
@@ -149,6 +151,7 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
     {said !== null && <div ref={words} data-coordinator-reply-words><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
     {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
+    <PassMarks passes={turn.passes?.filter(({ kind }) => kind === "reply")} className="mt-1.5" />
     <Attempts turn={turn} />
   </>;
 }

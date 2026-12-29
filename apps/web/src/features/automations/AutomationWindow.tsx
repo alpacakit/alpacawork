@@ -56,7 +56,7 @@ import { localDay, type Result, type ResultFilter } from "./results";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
-import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText, changesTexts } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
@@ -546,7 +546,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const missing = missingDestination(latest);
   const [reason, setReason] = useState("");
   const held = writeDisabled || busy || missing;
-  const intents = latest.preview?.intents ?? [];
+  const intents = latest.preview?.intents ?? [], changes = changesTexts(t, latest.facts.when);
   const block = missing ? t("band.destinationsMissing") : null;
   // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
   const [entering, setEntering] = useState(0);
@@ -564,6 +564,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     {base && <NewVersion id={automation.id} latest={latest} base={base} />}
     <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
+      {changes.length > 0 && <Fact name={t("band.changes")}>{changes.map(text => <p key={text} data-automation-changes className="m-0">{text}</p>)}</Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
       {outsideEffects(latest).length > 0 && <Fact name={t("band.direct")}><DirectEffects version={latest} /></Fact>}
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}

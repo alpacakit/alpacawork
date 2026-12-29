@@ -79,7 +79,13 @@
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version.",
     "checkVersion": "Review and switch",
-    "writeReason": "Add a reason"
+    "writeReason": "Add a reason",
+    "changes": "Changes",
+    "changesYours": "Rewrites your words before they reach an AI.",
+    "changesToAi": "Rewrites requests, answers and send-backs before they reach an AI.",
+    "changesReply": "Rewrites the coordinator’s replies before they reach you.",
+    "changesResult": "Rewrites members’ results before they reach the owner.",
+    "changesRecord": "Rewrites AI reports, questions and notes before they are recorded. It may also have the AI write them again."
   },
   "cancel": "Cancel",
   "calendar": {
@@ -231,7 +237,8 @@
       "tasksPerRun": "Task creation",
       "timeout": "Time limit per run",
       "timezone": "Time zone",
-      "until": "Active until"
+      "until": "Active until",
+      "valueWithin": "Wait per change"
     },
     "perDay_one": "Up to {{count}} a day",
     "perDay_other": "Up to {{count}} a day",
@@ -239,7 +246,9 @@
     "tasksPerRun_other": "Up to {{count}} per run",
     "tasksPerRunZero": "None (0)",
     "until": "Until {{date}}",
-    "waitsForPrevious": "Wait until it finishes"
+    "waitsForPrevious": "Wait until it finishes",
+    "valueWithin_one": "Up to {{count, number}} second",
+    "valueWithin_other": "Up to {{count, number}} seconds"
   },
   "list": {
     "failed": "Could not load automations",
@@ -431,7 +440,19 @@
       "temporary": "Failed due to a temporary error",
       "unknown": "Could not create the task",
       "unknown_result": "Could not confirm the result (check the destination to see if it arrived)",
-      "version_changed": "The version changed"
+      "version_changed": "The version changed",
+      "value_invalid": "It returned no value that can be passed on",
+      "value_timeout": "Timed out",
+      "value_total_timeout": "The total wait reached its limit",
+      "passed_as_is": "“Pass on as written” was pressed",
+      "restarted": "Interrupted by a restart",
+      "landing_failed": "The changed value was not accepted",
+      "reject_limit": "It was already sent back 3 times",
+      "background_limit": "The result is recorded. Work it left running was cut off at the limit on how much can run at once.",
+      "background_interrupted": "The result is recorded. Work it left running was cut off.",
+      "background_failed": "The result is recorded. Work it left running failed.",
+      "background_cancelled": "Its result is recorded. The work left running was stopped by hand.",
+      "background_timeout": "Its result is recorded. The work left running was stopped at its time limit."
     },
     "rejected": "Condition not met ({{reason}})",
     "seconds": "{{seconds}}s",
@@ -470,7 +491,8 @@
     "earlier": "Show earlier",
     "from": "From {{task}}",
     "besides_one": "and {{count, number}} more run",
-    "besides_other": "and {{count, number}} more runs"
+    "besides_other": "and {{count, number}} more runs",
+    "background": "The result is recorded. Work it left running goes on."
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -561,6 +583,9 @@
         "unheld": "When a task is taken off hold",
         "archived": "When a task is archived",
         "restored": "When a task is restored"
+      },
+      "reply": {
+        "sent": "When an AI replies"
       }
     },
     "what": {
@@ -593,6 +618,30 @@
         "unheld": "task taken off hold",
         "archived": "task archived",
         "restored": "task restored"
+      },
+      "reply": {
+        "sent": "reply"
+      }
+    },
+    "manyBefore": "Before one of these arrives: {{items}}",
+    "before": {
+      "request": {
+        "sent": "Before a request reaches an AI"
+      },
+      "question": {
+        "asked": "Before an AI’s question is recorded",
+        "answered": "Before an answer reaches the AI"
+      },
+      "report": {
+        "progress": "Before an AI’s progress report is recorded",
+        "done": "Before an AI’s completion report is recorded",
+        "sent_back": "Before the text that sends a result back reaches the AI"
+      },
+      "comment": {
+        "added": "Before a note is added"
+      },
+      "reply": {
+        "sent": "Before an AI’s reply arrives"
       }
     }
   },
@@ -623,7 +672,11 @@
     "startFailed": "Could not start the trial.",
     "which": "Event to test",
     "write": "Enter JSON manually",
-    "writeLabel": "Trial data (JSON)"
+    "writeLabel": "Trial data (JSON)",
+    "change": "Change",
+    "unchanged": "No change (passed on as written)",
+    "rejected": "Sent back to the AI ({{reason}})",
+    "valueStays": "A test hands the changed text to no one."
   },
   "toggleDialog": {
     "enableTitle": "Turn on {{id}} \"{{name}}\"?",
@@ -679,7 +732,8 @@
       "comment": "Notes",
       "run": "AI runs",
       "task": "Task changes",
-      "signal": "External call"
+      "signal": "External call",
+      "reply": "AI replies"
     },
     "triggerHint": {
       "schedule": "At a set time",
@@ -689,7 +743,8 @@
       "comment": "When a note is added to a task",
       "run": "When an AI run starts or ends",
       "task": "When a task is created, changes state, is held, archived, and so on",
-      "signal": "When called over HTTP or CLI"
+      "signal": "When called over HTTP or CLI",
+      "reply": "Before or when the coordinator’s reply or a member’s result arrives"
     },
     "from": "From",
     "to": "To",
@@ -820,5 +875,14 @@
     "comment": "Notes",
     "signal": "External call",
     "empty": "No enabled automation starts on what happens to a task or on an external call"
+  },
+  "pass": {
+    "passing": "{{name}} is changing this",
+    "passAsIs": "Pass on as written",
+    "changed": "Changed by {{name}} on its way",
+    "skipped": "{{name}} could not change this ({{reason}}). It was skipped.",
+    "asWritten": "Passed on as written, unchanged.",
+    "failed": "Could not load the text before and after the change",
+    "compare": "Before and after the change"
   }
 }

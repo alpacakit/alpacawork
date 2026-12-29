@@ -419,7 +419,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
 });
 
 test("a scheduled automation previews a run now without asking for an event", async () => {
-  const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } },
+  const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { on: [{ event: "schedule", before: false, where: { cron: "0 9 * * *" } }], filter: null } },
     docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, condition: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
   const data = screenData(tree());
   seedAutomations(data, listOf([clocked]), { A4: [] });
@@ -461,9 +461,9 @@ test("direct outside effects are listed in the before-on band", () => {
 
 test("list stages intersect with search and read the running version", () => {
   const schedule = version({ facts: { ...version().facts,
-    when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } } });
+    when: { on: [{ event: "schedule", before: false, where: { cron: "0 9 * * *" } }], filter: null } } });
   const state = version({ facts: { ...version().facts,
-    when: { on: [{ event: "task", where: { action: ["doing", "done"], userRequestedOnly: true } }], filter: "Checks page changes" } } });
+    when: { on: [{ event: "task", before: false, where: { action: ["doing", "done"], userRequestedOnly: true } }], filter: "Checks page changes" } } });
   const signal = version();
   const data = screenData();
   seedAutomations(data, listOf([
@@ -571,7 +571,7 @@ test("overview places judge AI under condition, worker AI under run, and lists a
     latest: version({
       facts: {
         ...base.facts,
-        limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
+        limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, valueWithinSeconds: null, waitForPrevious: false },
         ai: [
           { name: "judge", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent", stage: "condition", costHint: null },
           { name: "worker", agent: "claude", model: "opus", effort: "low", purpose: null, use: "task", stage: "run", costHint: null },
@@ -1067,7 +1067,7 @@ test("the results of every automation are named by theirs, under one heading a d
 
 test("what calls from outside start is counted in calls, on its row and in its window alike", () => {
   const data = screenData();
-  const called = version({ facts: { ...version().facts, when: { on: [{ event: "signal", where: {} }], filter: null } } });
+  const called = version({ facts: { ...version().facts, when: { on: [{ event: "signal", before: false, where: {} }], filter: null } } });
   const hook = automation({ id: "A4", latest: called, live: called, stats: { calls: 1428, durationMs: 55_000, tokens: 0 } });
   seedAutomations(data, listOf([hook]));
   seedOne(data, hook);
@@ -1123,7 +1123,7 @@ test("a view with no automation of its kind offers requests that make one it sho
     return document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples") ?? null;
   };
   const { facts, ...rest } = version();
-  const timed = automation({ latest: { ...rest, facts: { ...facts, when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } } } });
+  const timed = automation({ latest: { ...rest, facts: { ...facts, when: { on: [{ event: "schedule", before: false, where: { cron: "0 9 * * *" } }], filter: null } } } });
   expect(offered({ tab: "list" }, [])).toBe("any");
   expect(offered({ tab: "lifecycle" }, [])).toBe("any");
   expect(offered({ tab: "lifecycle" }, [timed])).toBe("event");
@@ -1279,7 +1279,7 @@ test("when it runs is said from the events, actions and actors the configuration
     .toBe("When an AI asks a question, or when a task becomes Awaiting review (only tasks you requested)");
   // A skill's name keeps its letters also where it leads the words.
   await i18n.loadLanguages("ja");
-  expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
+  expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", before: false, where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
     .toBe("タスクが完了になったとき（Hallmark を使用したタスク）");
 });
 

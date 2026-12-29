@@ -80,7 +80,13 @@
     "turnOn": "Activar",
     "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva.",
     "checkVersion": "Revisar y cambiar",
-    "writeReason": "Añadir motivo"
+    "writeReason": "Añadir motivo",
+    "changes": "Cambios",
+    "changesYours": "Reescribe tus palabras antes de que lleguen a una IA.",
+    "changesToAi": "Reescribe solicitudes, respuestas y devoluciones antes de que lleguen a una IA.",
+    "changesReply": "Reescribe las respuestas del coordinador antes de que te lleguen.",
+    "changesResult": "Reescribe los resultados de los miembros antes de que lleguen al responsable.",
+    "changesRecord": "Reescribe informes, preguntas y registros de la IA antes de guardarlos. También puede pedir a la IA que los vuelva a escribir."
   },
   "cancel": "Cancelar",
   "calendar": {
@@ -237,7 +243,8 @@
       "tasksPerRun": "Creación de tareas",
       "timeout": "Tiempo límite por ejecución",
       "timezone": "Zona horaria",
-      "until": "Activa hasta"
+      "until": "Activa hasta",
+      "valueWithin": "Espera por cambio"
     },
     "perDay_many": "Hasta {{count}} veces al día",
     "perDay_one": "Hasta {{count}} vez al día",
@@ -247,7 +254,10 @@
     "tasksPerRun_other": "Hasta {{count}} por ejecución",
     "tasksPerRunZero": "Ninguna (0)",
     "until": "Hasta el {{date}}",
-    "waitsForPrevious": "Esperar a que termine"
+    "waitsForPrevious": "Esperar a que termine",
+    "valueWithin_one": "Hasta {{count, number}} segundo",
+    "valueWithin_many": "Hasta {{count, number}} segundos",
+    "valueWithin_other": "Hasta {{count, number}} segundos"
   },
   "list": {
     "failed": "No se pudieron cargar las automatizaciones",
@@ -448,7 +458,19 @@
       "temporary": "Falló por un error temporal",
       "unknown": "No se pudo crear la tarea",
       "unknown_result": "No se pudo confirmar el resultado (comprueba en el destino si llegó)",
-      "version_changed": "Cambió la versión"
+      "version_changed": "Cambió la versión",
+      "value_invalid": "No devolvió un valor que se pueda entregar",
+      "value_timeout": "Se agotó el tiempo",
+      "value_total_timeout": "La espera total llegó al límite",
+      "passed_as_is": "Se pulsó «Entregar sin cambios»",
+      "restarted": "Se interrumpió por un reinicio",
+      "landing_failed": "No se aceptó el valor modificado",
+      "reject_limit": "Ya se había devuelto 3 veces",
+      "background_limit": "El resultado está registrado. El trabajo que seguía en segundo plano se cortó por el límite de trabajos simultáneos.",
+      "background_interrupted": "El resultado está registrado. El trabajo que seguía en segundo plano se cortó.",
+      "background_failed": "El resultado está registrado. El trabajo que seguía en segundo plano falló.",
+      "background_cancelled": "El resultado está registrado. El trabajo que seguía en segundo plano se detuvo manualmente.",
+      "background_timeout": "El resultado está registrado. El trabajo que seguía en segundo plano se detuvo al llegar a su límite de tiempo."
     },
     "rejected": "No cumple la condición ({{reason}})",
     "seconds": "{{seconds}} s",
@@ -491,7 +513,8 @@
     "from": "Por {{task}}",
     "besides_one": "y {{count, number}} más",
     "besides_many": "y {{count, number}} más",
-    "besides_other": "y {{count, number}} más"
+    "besides_other": "y {{count, number}} más",
+    "background": "El resultado está registrado. El trabajo en segundo plano continúa."
   },
   "schedule": {
     "betweenHours_many": "Cada {{count}} horas de {{from}} a {{to}}",
@@ -588,6 +611,9 @@
         "unheld": "Cuando se quita la pausa de una tarea",
         "archived": "Cuando se archiva una tarea",
         "restored": "Cuando se restaura una tarea"
+      },
+      "reply": {
+        "sent": "Cuando una IA responde"
       }
     },
     "what": {
@@ -620,6 +646,30 @@
         "unheld": "fin de la pausa",
         "archived": "tarea archivada",
         "restored": "tarea restaurada"
+      },
+      "reply": {
+        "sent": "respuesta de una IA"
+      }
+    },
+    "manyBefore": "Antes de que llegue algo de esto: {{items}}",
+    "before": {
+      "request": {
+        "sent": "Antes de que una solicitud llegue a una IA"
+      },
+      "question": {
+        "asked": "Antes de registrar la pregunta de una IA",
+        "answered": "Antes de que una respuesta llegue a la IA"
+      },
+      "report": {
+        "progress": "Antes de registrar el informe de progreso de una IA",
+        "done": "Antes de registrar el informe de finalización de una IA",
+        "sent_back": "Antes de que la devolución de un resultado llegue a la IA"
+      },
+      "comment": {
+        "added": "Antes de añadir un registro"
+      },
+      "reply": {
+        "sent": "Antes de que llegue la respuesta de una IA"
       }
     }
   },
@@ -650,7 +700,11 @@
     "startFailed": "No se pudo iniciar la prueba.",
     "which": "Evento de prueba",
     "write": "Introducir JSON manualmente",
-    "writeLabel": "Datos de prueba (JSON)"
+    "writeLabel": "Datos de prueba (JSON)",
+    "change": "Cambio",
+    "unchanged": "Sin cambios (se entrega tal como está)",
+    "rejected": "Se devuelve a la IA ({{reason}})",
+    "valueStays": "En una prueba, el texto modificado no se entrega a nadie."
   },
   "toggleDialog": {
     "enableTitle": "¿Activar {{id}} «{{name}}»?",
@@ -711,7 +765,8 @@
       "comment": "Registros",
       "run": "Ejecuciones de IA",
       "task": "Cambios en la tarea",
-      "signal": "Llamada externa"
+      "signal": "Llamada externa",
+      "reply": "Respuestas de la IA"
     },
     "triggerHint": {
       "schedule": "A una hora programada",
@@ -721,7 +776,8 @@
       "comment": "Cuando se añade un registro a una tarea",
       "run": "Al empezar o terminar una ejecución de IA",
       "task": "Cuando una tarea se crea, cambia de estado, se pone en pausa, se archiva, etc.",
-      "signal": "Al recibir una llamada por HTTP o CLI"
+      "signal": "Al recibir una llamada por HTTP o CLI",
+      "reply": "Antes o al llegar la respuesta del coordinador o el resultado de un miembro"
     },
     "from": "Desde",
     "to": "Hasta",
@@ -855,5 +911,14 @@
     "comment": "Registro",
     "signal": "Llamada externa",
     "empty": "Ninguna automatización activa se inicia con los cambios de una tarea ni con una llamada externa"
+  },
+  "pass": {
+    "passing": "{{name}} está modificando esto",
+    "passAsIs": "Entregar sin cambios",
+    "changed": "Modificado por {{name}} antes de entregarse",
+    "skipped": "{{name}} no pudo modificar esto ({{reason}}). Se omitió.",
+    "asWritten": "Se entregó tal como se escribió.",
+    "failed": "No se pudo cargar el texto antes y después del cambio",
+    "compare": "Antes y después del cambio"
   }
 }

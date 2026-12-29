@@ -24,5 +24,12 @@ export const taskCalendarSurface = defineLazySurface(
   <PendingRegion pending shape="rows" />,
 );
 
+export const passCompareSurface = defineLazySurface(
+  () => import("./PassCompare"),
+  (mod) => mod.PassCompare,
+  <PendingRegion pending shape="rows" />,
+);
+
+export const LazyPassCompare = passCompareSurface.Surface;
 export const LazyAutomationsFace = automationsFaceSurface.Surface;
 export const LazyAutomationWindow = automationWindowSurface.Surface;

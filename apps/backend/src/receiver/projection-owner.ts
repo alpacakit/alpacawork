@@ -679,12 +679,14 @@ export class ProjectionOwner {
     const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
       ? pv : before!.meta.finishedMarksPv;
     // The automations are not Tasks: any write of one, of an approval setting, or of a run, moves their one version.
-    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run' || key.kind === 'automation_pass') ? String(through) : before!.meta.automationsVersion;
+    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
+    const automationPassesVersion = full || keys.some(key => key.kind === 'automation_pass')
+      ? db.prepare('SELECT 1 FROM automation_passes LIMIT 1').get() ? String(through) : null : before!.meta.automationPassesVersion;
     const policyRevisions = full || keys.some(key => key.kind === 'policy') ? readPolicyRevisions(db) : before!.meta.policyRevisions;
     const scopedSettingsRevisions = full || keys.some(key => key.kind === 'scoped_settings') ? scopedRevisions(db) : before!.meta.scopedSettingsRevisions;
     const migrationVerify = personal.migrationVerify === true;
     const meta: ProjectionMeta = { ...environment, writable: environment.writable && !migrationVerify, migrationVerify,
-      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, scopedSettingsRevisions, policyRevisions, staleIds: [...taskFailures.keys()],
+      finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, automationPassesVersion, scopedSettingsRevisions, policyRevisions, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let proofs = full ? new RecordsMap<TaskProof>() : applyRebuiltProofs(before!.proofs, before!.rebuiltProofs);

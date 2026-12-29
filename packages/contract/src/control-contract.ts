@@ -562,6 +562,8 @@ const indexFields = {
   projectShelfVersion: digestSchema,
   /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
   automationsVersion: z.string(),
+  /** Moves whenever words go through an automation on their way; null while none ever have, so a screen asks nothing. */
+  automationPassesVersion: z.string().nullable(),
   /**
    * The revision of each scope that has saved settings, `global` or a project's ID: a screen rereads the scoped settings
    * it shows when their own scope or one above it moves.

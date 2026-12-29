@@ -8,7 +8,8 @@ import { problemText } from "@/features/forms/problem-text";
 import { cn } from "@/lib/utils";
 import { useAutomationAct } from "./data";
 import { openAutomationForEnable } from "./open";
-import type { Automation } from "./shape";
+import type { Automation, ListedVersion, Version } from "./shape";
+import { changesTexts } from "./words";
 
 /** Server refusals from `automation/enable` that mean the person must complete setup in the before-on band. */
 function needsSetupBeforeEnable(error: unknown): boolean {
@@ -16,7 +17,10 @@ function needsSetupBeforeEnable(error: unknown): boolean {
   return error.reason?.kind === "automation_destination_missing";
 }
 
-type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "needsBeforeEnable">;
+type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "needsBeforeEnable"> & {
+  /** Its row has the trigger alone; its window, the version whole. */
+  latest: Pick<ListedVersion, "when"> | Pick<Version, "facts">;
+};
 
 /**
  * Single owner of on/off toggling across the automation list (`row`) and detail meta row (`detail`). Every automation
@@ -85,6 +89,8 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
     ask("enable");
   };
 
+  const { latest } = automation;
+  const changes = asking === "enable" ? changesTexts(t, "when" in latest ? latest.when : latest.facts.when) : [];
   const dialog = asking && (
     <ChangeReasonDialog
       title={t(asking === "enable" ? "toggleDialog.enableTitle" : "toggleDialog.disableTitle", {
@@ -93,6 +99,7 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
       })}
       confirmLabel={t(asking === "enable" ? "band.turnOn" : "actions.disable")}
       cancelLabel={t("cancel")}
+      description={changes.length > 0 && <div data-automation-changes className="text-sm">{changes.map(text => <p key={text} className="m-0">{text}</p>)}</div>}
       pending={act.isPending}
       error={act.error ? problemText(act.error) : undefined}
       dialogData={{ "data-automation-toggle-confirm": asking }}

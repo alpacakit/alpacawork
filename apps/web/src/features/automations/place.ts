@@ -14,7 +14,7 @@ export const periods = ["day", "week", "month"] as const;
 export type CalendarPeriod = typeof periods[number];
 /** The scope of an automation that belongs to no project. */
 export const GLOBAL_SCOPE = "global";
-export const triggers = ["schedule", "request", "question", "report", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
+export const triggers = ["schedule", "request", "question", "report", "reply", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
 /** Who can be chosen as the one behind it: anyone over every trigger, and whose AI among runs. */
 export const actors = { any: ["user", "coordinator", "ai"], run: ["owner", "member"] } as const;
 const allActors = [...actors.any, ...actors.run] as const;

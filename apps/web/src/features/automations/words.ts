@@ -8,8 +8,9 @@ import { formatLogDay } from "@/domain/time";
 import { workTimeWords } from "@/domain/work-time-words";
 import type { Facts, Operation, Run } from "./shape";
 import { outcomeWord } from "./home-data";
+import { knownWords, reasonWords, say } from "./reason-words";
 
-export { outcomeWord };
+export { knownWords, outcomeWord, reasonWords };
 
 /**
  * An automation said in the screen's words, made here from the facts the server took from its `config` and from its
@@ -17,8 +18,6 @@ export { outcomeWord };
  * may use is what will be held to. Only what each function does is the AI's own words (its JSDoc).
  */
 type T = TFunction<"automations">;
-/** The same words by a key made at run time (i18next.config.ts keeps these keys). */
-const say = (t: T, key: string, options?: Record<string, unknown>): string => (t as unknown as (key: string, options?: Record<string, unknown>) => string)(key, options);
 
 export function taskStateText(t: T, value: string): string {
   const state = taskStateSchema.safeParse(value);
@@ -115,7 +114,7 @@ function either(t: T, texts: string[]): string {
 }
 
 /** What one trigger starts on, a sentence for each: the state a task came to, and what else happened to it. */
-function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string[] {
+function triggerTexts(t: T, { event, before, where }: Trigger, timezone: string): string[] {
   if (event === "schedule") return [t("trigger.schedule", { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) })];
   if (event === "signal") return [t("trigger.signal")];
   if (!automationEventKindSchema.safeParse(event).success) return [t("trigger.other", { event })];
@@ -128,9 +127,12 @@ function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string
     const to = words(states);
     texts.push(where.from ? t("trigger.stateFromTo", { from: words(listOf(where.from)), to }) : t("trigger.state", { to }));
   }
-  if (others.length > 1) texts.push(t("trigger.many", { items: anyOf(t, others.map(action => happeningText(t, event, action))) }));
+  if (others.length > 1) {
+    const items = anyOf(t, others.map(action => happeningText(t, event, action)));
+    texts.push(before ? t("trigger.manyBefore", { items }) : t("trigger.many", { items }));
+  }
   // An event with one action may leave it out.
-  else if (others.length || !states.length) texts.push(say(t, `trigger.when.${event}.${others[0] ?? (event === "request" ? "sent" : "added")}`));
+  else if (others.length || !states.length) texts.push(say(t, `trigger.${before ? "before" : "when"}.${event}.${others[0] ?? (event === "comment" ? "added" : "sent")}`));
   return texts;
 }
 
@@ -149,6 +151,19 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
 
 /** What else must hold for its one trigger, a line under the sentence. */
 export const whenNotes = (t: T, when: Facts["when"]): string[] => when.on.length === 1 ? conditionsOf(t, when.on[0]!.where) : [];
+
+/** What turning it on lets it change on its way, a sentence for each: the person's own words are named when they are among it. */
+export function changesTexts(t: T, when: Facts["when"]): string[] {
+  const texts = when.on.filter(({ before }) => before).flatMap(({ event, where }) => {
+    const actions = listOf(where.action), by = listOf(where.by), roles = listOf(where.role);
+    if (event === "reply") return (["coordinator", "member"] as const).filter(role => !roles.length || roles.includes(role))
+      .map(role => role === "coordinator" ? t("band.changesReply") : t("band.changesResult"));
+    const toAi = event === "request" ? ["sent"] : event === "comment" ? [] : [event === "question" ? "answered" : "sent_back"].filter(action => !actions.length || actions.includes(action));
+    return [...toAi.length ? [!by.length || by.includes("user") ? t("band.changesYours") : t("band.changesToAi")] : [],
+      ...event !== "request" && (!actions.length || actions.length > toAi.length) ? [t("band.changesRecord")] : []];
+  });
+  return [...new Set(texts)];
+}
 
 /** When the next run starts, in the screen's own time: "tomorrow 9:00". */
 export function nextText(t: T, next: string, now: Date, locale: string): string {
@@ -183,6 +198,8 @@ export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   items.push({ key: "tasksPerRun", label: t("limits.label.tasksPerRun"),
     value: limits.tasksPerRun > 0 ? t("limits.tasksPerRun", { count: limits.tasksPerRun }) : t("limits.tasksPerRunZero") });
   items.push({ key: "timeoutMinutes", label: t("limits.label.timeout"), value: minutesText(t, limits.timeoutMinutes) });
+  if (limits.valueWithinSeconds !== null)
+    items.push({ key: "valueWithinSeconds", label: t("limits.label.valueWithin"), value: t("limits.valueWithin", { count: limits.valueWithinSeconds }) });
   if (limits.waitForPrevious)
     items.push({ key: "waitForPrevious", label: t("limits.label.overlap"), value: t("limits.waitsForPrevious") });
   if (limits.cooldownMinutes > 0)
@@ -268,26 +285,6 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 /** Whether the program itself failed, so its reason is what it wrote rather than words of the screen's. */
 export const programFailed = (run: Pick<Run, "reasonKind"> & { httpStatus?: number | null }) =>
   run.httpStatus == null && !!run.reasonKind && GENERAL_FAILURES.has(run.reasonKind);
-
-/** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
-export function reasonWords(t: T, kind: string): string | null {
-  if (kind === "limit:agent.run" || kind === "limit:coordinator.run") return t("runs.reason.limitAsk");
-  if (kind === "limit:tasks.create" || kind === "limit:tasks.createAndRequest" || kind === "limit:tasks.request") return t("runs.reason.limitTasks");
-  if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
-  switch (kind) {
-    case "destination_missing": return t("runs.reason.destination_missing");
-    case "timeout": return t("runs.reason.program_timeout");
-    case "unavailable": return t("runs.reason.ai_unavailable");
-    case "skipped": return t("runs.state.skipped");
-    default: return knownWords(t, `runs.reason.${kind}`);
-  }
-}
-
-/** The screen's words for a key made from a server's kind, or null when it has none (a kind newer than the screen). */
-export function knownWords(t: T, key: string): string | null {
-  const words = say(t, key);
-  return words && words !== key && !words.endsWith(key) ? words : null;
-}
 
 function operationAiLabel(value: unknown, facts?: Facts): string | null {
   const aliases = typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];

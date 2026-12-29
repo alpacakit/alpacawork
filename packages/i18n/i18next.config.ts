@@ -15,7 +15,7 @@ export default defineConfig({
       // The token speed's helper receives useTranslation("tree").t the same way.
       if (/\/features\/tree\/token-speed\.tsx$/.test(path)) return code.replace(/\bt\((["`])speed\./g, "t($1tree:speed.");
       // These receive useTranslation("automations").t the same way.
-      if (/\/features\/automations\/(?:words|filters)\.ts$/.test(path)) return code.replace(/\bt\((["`])(?![a-z]+:)/g, "t($1automations:");
+      if (/\/features\/automations\/(?:words|reason-words|filters)\.ts$/.test(path)) return code.replace(/\bt\((["`])(?![a-z]+:)/g, "t($1automations:");
     },
     onEnd(keys) {
       // The History context passes the reader translator through custom hooks and expressions.

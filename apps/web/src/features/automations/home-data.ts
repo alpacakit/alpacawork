@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { automationInputResultSchema } from "@alpacawork/contract/automation";
+import { automationInputResultSchema, automationPassListResultSchema, automationPassSkipResultSchema, type AutomationPassMark } from "@alpacawork/contract/automation";
+import { workspaceWriteBasis } from "@/data/connection";
 import { api } from "@/data/resources";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
@@ -29,6 +30,28 @@ async function fetchAutomation<Raw, Out>(
   const runtime = automationRuntimeModule.load();
   const answer = await api.request(path, runtime.then(schemaOf), signal);
   return map(answer, await runtime);
+}
+
+/** Where the words of a task stand on their way through the automations: said under the record each belongs to. */
+export function useTaskPasses(task: string | null) {
+  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationPassesVersion);
+  return useQuery<AutomationPassMark[]>({ queryKey: ["automation-passes", root, task, version], enabled: !!root && task !== null && version !== null, staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[2] === task ? previous : undefined,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/pass/list")}?task=${encodeURIComponent(task!)}`, automationPassListResultSchema, signal)
+      .then(answer => answer.passes) }).data;
+}
+
+/** One value as it was written and as it arrived. Read on a press: neither changes once it has arrived. */
+export function usePassView(pass: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ queryKey: ["automation-pass", root, pass], enabled: !!root, staleTime: Infinity,
+    queryFn: ({ signal }) => fetchAutomation(`${commandRoute("automation/pass/get")}?pass=${pass}`, mod => mod.automationPassViewSchema, view => view, signal) });
+}
+
+/** Stops waiting for the automations: the words go on as they were written. */
+export function usePassAsWritten() {
+  return useMutation({ mutationFn: (pass: string) =>
+    api.request(commandRoute("automation/pass/skip"), automationPassSkipResultSchema, undefined, { pass }, crypto.randomUUID(), workspaceWriteBasis()) });
 }
 
 /**

@@ -22,6 +22,7 @@ import { watchCut } from "@/lib/words-cut";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
+import { ResultPassMarks } from "@/features/automations/PassMarks";
 import { AgentNames, historyRecordHeading } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { followReference } from "@/state/reader-position";
@@ -317,6 +318,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, header }: 
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
       : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}
+    {part === null && job.report && <ResultPassMarks task={home} run={job.report.run} className="mt-2" />}
     {(shownText?.length ?? 0) > 600 && <Button variant="quiet" size="small" onClick={event => {
       const row = event.currentTarget.closest("li"), body = event.currentTarget.closest("[data-disclosure-body]");
       close();

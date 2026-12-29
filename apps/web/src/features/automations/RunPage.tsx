@@ -65,6 +65,8 @@ function RunNote({ automation, run, onSettings }: { automation: Automation; run:
   const now = useNow();
   const settings = <Button variant="ref" data-run-settings onClick={onSettings}>{t("runs.openSettings")}</Button>;
   if (run.state === "skipped") return <p className="m-0 mb-4 text-sm">{reasonText(t, run)} {settings}</p>;
+  // Its result stands whatever became of the work it left running.
+  if (run.state === "done" && (run.phase === "background" || run.reasonKind)) return <p data-run-background className="m-0 mb-4 text-sm">{run.phase === "background" ? t("runs.background") : reasonText(t, run)}</p>;
   if (run.state !== "failed") return null;
   const { recoveredAt } = run;
   if (recoveredAt) return <p data-run-recovered className="m-0 mb-4 text-sm">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p>;

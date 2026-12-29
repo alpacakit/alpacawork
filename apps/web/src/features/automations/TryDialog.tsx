@@ -15,6 +15,7 @@ import { watchCut } from "@/lib/words-cut";
 import { toEvent } from "./adapt";
 import { eventTemplate, trialPreviewExpired, useTrialCandidateDetail, useTrialCandidates, useTrialPreview, useTry, writtenEvent } from "./data";
 import { Fact, Fields, IntentLine, askText, fieldsText } from "./RunParts";
+import { ValueDiff, wordsOf } from "./PassCompare";
 import type { Automation, Preview } from "./shape";
 import { reasonText, usd, whenText } from "./words";
 
@@ -33,7 +34,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const { latest } = automation;
   const { facts } = latest;
   const kind = facts.when.on[0]!.event;
-  const scheduled = kind === "schedule";
+  const scheduled = kind === "schedule", before = facts.when.on.some(trigger => trigger.before);
   useEffect(() => {
     if (written === null) return;
     const timer = setTimeout(() => {
@@ -104,12 +105,13 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 border-t border-line pt-4 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
           {shown.condition && <Fact name={t("try.passes")}>{t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })}</Fact>}
-          <Fact name={t("try.intent")}>{declined ? t("try.nothing") : failed
+          {!declined && !failed && shown.outcome.returned !== undefined && <Fact name={t("try.change")}><ValueChange received={shown.received} returned={shown.outcome.returned} /></Fact>}
+          {(!before || declined || failed || intents.length > 0) && <Fact name={t("try.intent")}>{declined ? t("try.nothing") : failed
             ? <span className="text-error">{previewFailure(t, shown)}</span>
             : <>{intents.length
               ? intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)
               : shown.outcome.summary || t("band.intentNothing")}</>}
-          </Fact>
+          </Fact>}
           {shown.judgments.map((judgment, at) =>
             <Fact key={at} name={t("runs.judged")}>{askText(t, judgment)}</Fact>)}
         </SummaryGrid>}
@@ -129,6 +131,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             : declined ? <p data-automation-try-blocked="condition" className="m-0">{t("try.declined")}</p>
             : directEffects ? <p data-automation-try-blocked="program" className="m-0">{t("try.directEffects")}</p>
             : (read.data?.trial.dailyLimit ?? candidates.data?.trial.dailyLimit) && <p className="m-0">{t("try.dailyLimit", { limit: facts.limits.perDay })}</p>}
+          {before && ready && <p data-automation-try-value-stays className="m-0">{t("try.valueStays")}</p>}
           {ready && acts && <p data-automation-try-real className="m-0 text-ink">{t("try.realEffects")}</p>}
           {go.checking ? <p role="status" className="m-0 text-error">{t("forms:writeFailure.operationUnconfirmed")}</p>
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
@@ -144,6 +147,13 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
       </DialogFooter>
     </DialogContent>
   </Dialog>;
+}
+
+/** What the program made of the value: what it changed, that it left it alone, or what it told the AI to put right. */
+function ValueChange({ received, returned }: { received: unknown; returned: unknown }) {
+  const { t } = useTranslation("automations");
+  if (returned && typeof returned === "object" && "rejected" in returned) return t("try.rejected", { reason: String(returned.rejected) });
+  return wordsOf(received) === wordsOf(returned) ? t("try.unchanged") : <ValueDiff before={received} after={returned} />;
 }
 
 function previewFailure(t: ReturnType<typeof useTranslation<"automations">>["t"], shown: Preview) {
