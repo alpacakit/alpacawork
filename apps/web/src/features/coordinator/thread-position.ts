@@ -376,8 +376,10 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     const scrolled = () => {
       takeOverIfMoved();
-      // Its own keeping (settle, end) has already remembered where it put the reading; the browser's hold is not a move.
-      if (!movedByReader()) { if (held()) noteHeld(); return; }
+      // Its own keeping (settle, end) has already remembered where it put the reading. The browser's hold is not a move but
+      // a new layout, whose size may be yet to be reported: settle takes both together. Noted here alone, a pane made
+      // taller would look settled, and the words held at its end would glide there though the pane has drawn them there.
+      if (!movedByReader()) { if (held()) settle(); return; }
       // A scrollbar moves no reading-move event: having left the question, the end follows growth again.
       movedAt = performance.now(); forgoIfUp(area.scrollTop < rememberedTop);
       leaveQuestion();
