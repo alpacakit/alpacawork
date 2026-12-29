@@ -193,6 +193,37 @@ test('the input growing under a reply read to its end keeps the end in sight', a
   await expect.poll(() => endGap(page)).toBeLessThan(2);
 });
 
+// A pane made taller than what is left under the words is held at its end by the browser, and drawn there with the pane:
+// the words stand where they will from the first frame, rather than gliding there once the pane has grown.
+test('maximizing the pane read short of the end puts its words in place at once', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const edge = page.locator('[data-inbox-chat-edge]');
+  await edge.focus();
+  for (let step = 0; step < 8; step++) await edge.press('ArrowDown');
+  const box = (await scroller(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => endGap(page)).toBeGreaterThan(90);
+  await still(page);
+  await scroller(page).evaluate(area => {
+    const said = [...area.querySelectorAll('[data-coordinator-said]')].at(-1)!, frames: { room: number; top: number }[] = (window as any).frames = [];
+    const read = () => { frames.push({ room: area.clientHeight, top: said.getBoundingClientRect().top }); requestAnimationFrame(read); };
+    read();
+  });
+  const room = await scroller(page).evaluate(area => area.clientHeight);
+  await page.locator('[data-coordinator-panel] [data-coordinator-maximize]').click();
+  await expect.poll(() => scroller(page).evaluate(area => area.clientHeight)).toBeGreaterThan(room + 100);
+  await still(page);
+  const frames = await page.evaluate(() => (window as any).frames as { room: number; top: number }[]);
+  const last = frames.at(-1)!, tall = frames.filter(frame => frame.room === last.room);
+  expect(frames[0]!.top - last.top).toBeGreaterThan(50);
+  expect(Math.max(...tall.map(frame => Math.abs(frame.top - last.top)))).toBeLessThan(2);
+});
+
 test('folding the latest exchange at the end starts from where it stands rather than swapping in one frame', async ({ page, runtime }) => {
   await seed(page, runtime, 2, [2]);
   await openCoordinator(page); await settleMotion(page);

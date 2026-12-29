@@ -122,7 +122,9 @@
    Figures  the folded In progress heading's number and bars, each time output is counted (features/tree/moving-figures.tsx):
            the digits that changed turn over sweep, ease-out, up as the number rises and down as it falls. Every five
            seconds the bars go one place left over sweep, ease-out; one whose output grew springs up over slow ×1.6,
-           ease-pop, and a past one is lit meanwhile, fading back within tint ×0.7, ease-unfold. Reduced motion: they are simply what they are
+           ease-pop, and a past one is lit meanwhile, fading back within tint ×0.7, ease-unfold. The open heading's
+           total counts from what it said to what it says now over slow (components/ui/rising.tsx). Reduced motion: they are
+           simply what they are
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp has gone and the card saying so can be seen, rising as any next card does, a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base and it settles with

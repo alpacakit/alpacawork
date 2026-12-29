@@ -43,6 +43,17 @@ test('unknown and duplicate skill names start no processes and preserve the setu
   assert.deepEqual(skillInstallCommand('agent-browser'), ['--yes', 'skills@1.8.1', 'add', 'https://github.com/vercel-labs/agent-browser.git', '--global', '--agent', 'codex', '--skill', 'agent-browser', '--yes', '--json']);
 });
 
+test('each folder a press writes is told around the write alone, also when it fails', async t => {
+  const f = await fixture(t), told: string[] = [];
+  const service = new FirstRunSkills({ ...f, run: async command => { told.push(command); if (command === 'npx') throw new FirstRunCommandFailure('exit'); return ''; },
+    writing: path => { told.push(`begin ${path}`); return () => told.push(`end ${path}`); } });
+  t.after(() => service.close());
+  service.install({ press: 'install', names: ['alpacawork-betterquality', 'agent-browser'] });
+  await settled(service);
+  const [bundled, fetched] = ['alpacawork-betterquality', 'agent-browser'].map(name => join(f.root, name));
+  assert.deepEqual(told, [`begin ${bundled}`, `end ${bundled}`, 'npm', `begin ${fetched}`, 'npx', `end ${fetched}`]);
+});
+
 test('selected bundled and repository skills share the update lock; private skills stay outside the managed receipt', async t => {
   const f = await fixture(t), writer = new ManagedSkillsWriter({ root: f.root });
   await writer.install({ version: 2, operationId: randomUUID(), release: f.release, intent: { place: ['alpacawork'], remove: [] } });
