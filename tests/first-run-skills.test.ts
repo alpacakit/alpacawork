@@ -348,3 +348,23 @@ test('installing or reconnecting a GitHub skill keeps the files already there; a
   assert.deepEqual((await settled(service)).job!.items.map(item => item.state === 'failed' && item.reason), ['folder_in_use', 'folder_in_use']);
   assert.deepEqual(notes.map(note => readFileSync(note, 'utf8')), ['mine', 'mine']);
 });
+
+test('a failure stays with its skill through a job on another, until a press on it ends well', async t => {
+  const f = await fixture(t), failing = new Set(['agent-browser']);
+  const service = new FirstRunSkills({ ...f, run: async (command, args) => {
+    const name = args[args.indexOf('--skill') + 1]!;
+    if (command !== 'npx') return '';
+    if (failing.has(name)) throw new FirstRunCommandFailure('exit');
+    mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'SKILL.md'), name);
+    return '';
+  } });
+  t.after(() => service.close());
+  const failed = async () => (await settled(service)).skills.find(skill => skill.name === 'agent-browser')!.failed;
+  service.install({ press: 'install', names: ['agent-browser'] });
+  assert.deepEqual(await failed(), { press: 'install', reason: 'npm' });
+  service.install({ press: 'install', names: ['agent-desktop'] });
+  assert.deepEqual(await failed(), { press: 'install', reason: 'npm' });
+  failing.clear();
+  service.install({ press: 'install', names: ['agent-browser'] });
+  assert.equal(await failed(), null);
+});

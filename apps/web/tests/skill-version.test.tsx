@@ -8,7 +8,7 @@ const offer = (name: SkillName) => SKILL_OFFERS.find(each => each.name === name)
 
 function status(name: SkillName, over: Partial<SkillStatus> = {}): SkillStatus {
   const repo = offer(name).from.kind === "repo";
-  return { name, installed: true, available: repo ? "unknown" : "yes", claudeLink: "ok", installedAt: repo ? OLD : null, updatesWithApp: !repo, ...over };
+  return { name, installed: true, available: repo ? "unknown" : "yes", claudeLink: "ok", installedAt: repo ? OLD : null, updatesWithApp: !repo, failed: null, ...over };
 }
 type Input = Parameters<typeof deriveSkillsSettingsView>[0];
 function view(over: Partial<Record<SkillName, Partial<SkillStatus>>> = {}, input: Partial<Omit<Input, "latest">> & { latest?: Partial<Record<SkillName, string | null>> } = {}) {
@@ -16,7 +16,7 @@ function view(over: Partial<Record<SkillName, Partial<SkillStatus>>> = {}, input
   const derived = deriveSkillsSettingsView({
     offers: SKILL_OFFERS, statuses: SKILL_OFFERS.map(each => status(each.name, over[each.name])),
     latest: SKILL_OFFERS.filter(each => each.from.kind === "repo").map(each => ({ name: each.name, latestAt: each.name in latest ? latest[each.name]! : NEW })),
-    job: null, sending: null, busy: false, checking: false, ...rest,
+    job: null, sending: null, busy: false, checking: false, checked: true, ...rest,
   });
   const rows = [...derived.own, ...derived.thirdParty];
   return { ...derived, rows, row: (name: SkillName) => rows.find(row => row.offer.name === name)! };
@@ -75,8 +75,8 @@ describe("deriveSkillsSettingsView", () => {
     expect(view({}, unread).row("agent-browser").action).toEqual({ kind: "recheck", disabled: false });
     // Read once already: its press stays, out while it looks, instead of passing for a skill that is in.
     expect(view({}, { ...unread, checking: true }).row("agent-browser").action).toEqual({ kind: "recheck", disabled: true });
-    const first = deriveSkillsSettingsView({ offers: SKILL_OFFERS, statuses: SKILL_OFFERS.map(each => status(each.name)), latest: null, job: null, sending: null, busy: false, checking: true });
-    expect(first.thirdParty.map(row => row.action)).toEqual([{ kind: "none" }, { kind: "none" }]);
+    const none = { latest: { "agent-browser": null, "agent-desktop": null }, checking: true };
+    expect(view({}, { ...none, checked: false }).thirdParty.map(row => row.action)).toEqual([{ kind: "none" }, { kind: "none" }]);
   });
 
   it("offers only to look again while another item is in the way, and does not repeat it as a failure", () => {
@@ -116,6 +116,21 @@ describe("deriveSkillsSettingsView", () => {
     const { bulk, row } = view({ "agent-browser": { installed: false }, "agent-desktop": { installed: false } }, { job: failedInstalls });
     expect(bulk).toBeNull();
     expect(row("agent-browser")).toMatchObject({ press: "install", action: { kind: "retry" } });
+  });
+
+  it("keeps a failure on its row, and with the others to try again, while a press on another skill runs and after", () => {
+    const failed = { press: "update", reason: "npm" } as const, cleared = { installedAt: null, failed };
+    const over = { "agent-browser": cleared, "agent-desktop": cleared };
+    for (const input of [
+      { busy: true, sending: { press: "install" as const, names: ["alpacawork-betterquality" as const] } },
+      { busy: true, job: { ...job(false, { name: "alpacawork-betterquality", state: "installing" }), press: "install" as const } },
+      { job: { ...job(true, { name: "alpacawork-betterquality", state: "done" }), press: "install" as const } },
+    ]) {
+      const { bulk, row } = view(over, input);
+      expect(row("agent-browser")).toMatchObject({ press: "update", failed, incompleteUpdate: true, action: { kind: "retry", disabled: !!input.busy } });
+      expect(bulk).toMatchObject({ kind: "failed", names: ["agent-browser", "agent-desktop"] });
+    }
+    expect(view(over, { job: job(true, { name: "agent-browser", state: "done" }) }).row("agent-browser").failed).toBeNull();
   });
 
   it("tells a running or failed press by what was pressed, not by the state it left halfway", () => {

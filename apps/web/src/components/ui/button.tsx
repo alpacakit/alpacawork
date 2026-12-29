@@ -29,9 +29,9 @@ const BASE = "inline-flex cursor-pointer touch-manipulation items-center justify
 const FACE = "gap-1.5 text-sm whitespace-nowrap";
 
 const VARIANT = {
-  primary: [FACE, "border [--frame-line:1px] border-solid border-accent bg-accent font-medium text-on-accent hover:border-accent-hover hover:bg-accent-hover active:translate-y-px disabled:translate-y-0 disabled:hover:border-accent disabled:hover:bg-accent"],
-  outline: [FACE, "border [--frame-line:1px] border-solid border-lit-line bg-(--surface) hover:bg-(--surface-hover) active:bg-[linear-gradient(var(--press),var(--press))] disabled:hover:bg-(--surface) disabled:active:bg-none"],
-  quiet: [FACE, "text-muted hover:bg-hover hover:text-ink active:bg-press disabled:hover:bg-transparent disabled:hover:text-muted aria-pressed:bg-tint aria-pressed:text-ink aria-pressed:hover:bg-tint aria-pressed:active:bg-tint-strong"],
+  primary: [FACE, "border [--frame-line:1px] border-solid border-accent bg-accent font-medium text-on-accent hover:border-accent-hover hover:bg-accent-hover active:translate-y-px disabled:translate-y-0 disabled:hover:border-accent disabled:hover:bg-accent aria-disabled:translate-y-0 aria-disabled:hover:border-accent aria-disabled:hover:bg-accent"],
+  outline: [FACE, "border [--frame-line:1px] border-solid border-lit-line bg-(--surface) hover:bg-(--surface-hover) active:bg-[linear-gradient(var(--press),var(--press))] disabled:hover:bg-(--surface) disabled:active:bg-none aria-disabled:hover:bg-(--surface) aria-disabled:active:bg-none"],
+  quiet: [FACE, "text-muted hover:bg-hover hover:text-ink active:bg-press disabled:hover:bg-transparent disabled:hover:text-muted aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted aria-disabled:active:bg-transparent aria-pressed:bg-tint aria-pressed:text-ink aria-pressed:hover:bg-tint aria-pressed:active:bg-tint-strong"],
   ref: ["inline-link text-left"],
 } as const;
 

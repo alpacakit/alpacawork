@@ -748,9 +748,6 @@
         "retryFailed_one": "Reintentar 1 skill fallida",
         "retryFailed_many": "Reintentar {{count}} skills fallidas",
         "retryFailed_other": "Reintentar {{count}} skills fallidas",
-        "updated_one": "Se actualizó 1 skill",
-        "updated_many": "Se actualizaron {{count}} skills",
-        "updated_other": "Se actualizaron {{count}} skills",
         "updating": "Actualizando {{done}} / {{total}}"
       },
       "retry": "Reintentar",
@@ -791,7 +788,7 @@
         "install": {
           "label": "Instalar",
           "running": "Instalando",
-          "finished": "Se instaló «{{name}}»",
+          "finished": "Se instaló «{{names}}»",
           "failed": "No se pudo instalar. {{reason}}",
           "notStarted": "No se pudo iniciar la instalación.",
           "failedFor": "No se pudo instalar {{names}}"
@@ -799,7 +796,7 @@
         "connect": {
           "label": "Volver a conectar",
           "running": "Conectando",
-          "finished": "«{{name}}» vuelve a estar conectada a Claude Code",
+          "finished": "«{{names}}» vuelve a estar conectada a Claude Code",
           "failed": "No se pudo volver a conectar a Claude Code. {{reason}}",
           "notStarted": "No se pudo iniciar la conexión.",
           "failedFor": "No se pudo volver a conectar {{names}} a Claude Code"
@@ -807,7 +804,7 @@
         "update": {
           "label": "Actualizar",
           "running": "Actualizando",
-          "finished": "Se actualizó «{{name}}»",
+          "finished": "Se actualizó «{{names}}»",
           "failed": "No se pudo actualizar. {{reason}}",
           "notStarted": "No se pudo iniciar la actualización.",
           "failedFor": "No se pudo actualizar {{names}}"
@@ -815,7 +812,7 @@
         "takeOver": {
           "label": "Usar la versión incluida",
           "running": "Sustituyendo",
-          "finished": "Se sustituyó «{{name}}» por la versión incluida",
+          "finished": "Se sustituyó «{{names}}» por la versión incluida",
           "failed": "No se pudo sustituir por la versión incluida. {{reason}}",
           "notStarted": "No se pudo empezar la sustitución.",
           "failedFor": "No se pudo sustituir {{names}} por la versión incluida"

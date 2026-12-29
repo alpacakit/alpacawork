@@ -30,6 +30,8 @@ export function skillInstallCommand(raw: unknown, sha?: string): string[] {
 }
 export class FirstRunSkills {
   private job: SkillJob | null = null;
+  /** What the jobs before this one left failed. */
+  private readonly failures = new Map<SkillName, NonNullable<SkillStatus['failed']>>();
   private work: Promise<void> | undefined;
   private request: { opId: string; asked: SkillInstallRequest } | undefined;
   /** The placed skill whose files the job is replacing: its folder is empty for a moment, yet it is still installed. */
@@ -119,9 +121,16 @@ export class FirstRunSkills {
       const installed = this.installed(name) || this.replacing === name;
       return { name, installed, installedAt: installed && from.kind === 'repo' ? versions[name] ?? null : null,
         available: from.kind === 'bundled' ? statSync(join(this.release(), 'skills', name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? 'yes' : 'no' : 'unknown',
-        claudeLink: this.linkStatus(name), updatesWithApp: from.kind === 'bundled' && recorded.has(name) };
+        claudeLink: this.linkStatus(name), updatesWithApp: from.kind === 'bundled' && recorded.has(name), failed: this.failure(name) };
     });
     return { skills, place: this.root, job: this.job ? structuredClone(this.job) : null };
+  }
+  /** The job has the newest word on a skill it is through with; for any other, the one before it stands. */
+  private failure(name: SkillName): SkillStatus['failed'] {
+    const item = this.job?.items.find(item => item.name === name);
+    if (item?.state === 'done') return null;
+    if (item?.state !== 'failed') return this.failures.get(name) ?? null;
+    return { press: this.job!.press, reason: item.reason, ...(item.detail ? { detail: item.detail } : {}) };
   }
   latest() { return this.repositoryVersions.latest(); }
   install(raw: unknown, opId?: string): { job: SkillJob } {
@@ -135,6 +144,10 @@ export class FirstRunSkills {
       { reason: { kind: 'skill_installation_running' } });
     if (this.abort.signal.aborted) throw new Problem(PROBLEM_CODE.unavailable, 'Server is closing', undefined,
       { reason: { kind: 'server_closing' } });
+    for (const { name } of this.job?.items ?? []) {
+      const failed = this.failure(name);
+      if (failed) this.failures.set(name, failed); else this.failures.delete(name);
+    }
     this.job = { id: randomUUID(), press, items: names.map((name, at) => ({ name, state: at === 0 ? 'installing' : 'waiting' })), finished: false };
     this.request = opId ? { opId, asked } : undefined;
     const response = { job: structuredClone(this.job) };

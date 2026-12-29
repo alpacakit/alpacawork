@@ -14,7 +14,7 @@ import { SummaryGrid } from "@/components/ui/summary-grid";
 import { TextMark } from "@/components/ui/text-mark";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import { useSkillInstall, useSkillLatest, useSkills } from "@/data/skills";
+import { useSkillInstall, useSkillLatest, useSkills, type SkillsMissed } from "@/data/skills";
 import { formatCalendarDate } from "@/domain/time";
 import { asksToReplace, deriveSkillsSettingsView, type SkillBulkView, type SkillRowView } from "@/domain/skill-version";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
@@ -22,7 +22,7 @@ import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { hasMore, PARTED, PARTS, SkillOfferTitle, SkillToolNote } from "@/features/setup/SkillOfferRow";
-import { problemText } from "@/features/forms/problem-text";
+import { describeProblem, problemText } from "@/features/forms/problem-text";
 
 /**
  * The skills setup offers, here to install one or bring them up to date at any time: alpacawork's own, which its updates
@@ -38,7 +38,7 @@ export function SkillsSettingsTab() {
   const latest = useSkillLatest();
   // The newest versions decide what the rows offer.
   useHoldsOpening(latest.isPending);
-  const { install, start, follow } = useSkillInstall();
+  const { install, missed, start, follow } = useSkillInstall();
   const notifiedJobId = useRef<string | null>(null);
   const [replacing, setReplacing] = useState<Replacing | null>(null);
 
@@ -51,11 +51,10 @@ export function SkillsSettingsTab() {
     if (install.phase !== "finished" || notifiedJobId.current === install.job.id) return;
     const { id, press, items } = install.job;
     notifiedJobId.current = id;
-    const done = items.filter(item => item.state === "done"), failed = items.filter(item => item.state === "failed").map(item => item.name);
-    const updated = () => t("settings.skills.bulk.updated", { count: done.length });
-    if (failed.length > 0) notify.error(t(`settings.skills.press.${press}.failedFor`, { names: new Intl.ListFormat(i18n.language).format(failed) }),
-      { id: TOAST, detail: done.length > 0 ? updated() : undefined });
-    else notify.success(items.length === 1 ? t(`settings.skills.press.${press}.finished`, { name: items[0]!.name }) : updated(), { id: TOAST });
+    const named = (state: "done" | "failed") => new Intl.ListFormat(i18n.language).format(items.filter(item => item.state === state).map(item => item.name));
+    const done = named("done"), failed = named("failed"), finished = done && t(`settings.skills.press.${press}.finished`, { names: done });
+    if (failed) notify.error(t(`settings.skills.press.${press}.failedFor`, { names: failed }), { id: TOAST, detail: finished || undefined });
+    else notify.success(finished, { id: TOAST });
   }, [install, t, i18n]);
 
   if (!skills.data && skillsFailure.failed) return <SettingFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />;
@@ -73,6 +72,7 @@ export function SkillsSettingsTab() {
     sending: install.phase === "sending" ? install.asked : null,
     busy,
     checking: latest.isFetching,
+    checked: latest.isFetched,
   });
 
   const run = (names: SkillName[], press: SkillPress) => {
@@ -86,7 +86,7 @@ export function SkillsSettingsTab() {
   };
   const recheck = () => { void skills.refetch(); void latest.refetch(); };
   const list = (rows: readonly SkillRowView[]) => rows.map(row => <SkillRow key={row.offer.name} row={row} place={place} checking={latest.isFetching} busy={busy}
-    unreached={install.phase === "failed" && install.asked.names.includes(row.offer.name) ? install : null}
+    missed={missed[row.offer.name]}
     onPress={() => press(row)} onRecheck={recheck} />);
 
   return <div data-settings-skills>
@@ -128,8 +128,8 @@ function ReplaceDialog({ press, folder, name, onClose, onConfirm }: { press: Rep
 }
 
 /** One skill: its name, which skill it is and how it stands, what it does, and its press or that it is in. The rest opens under it. */
-function SkillRow({ row, place, checking, busy, unreached, onPress, onRecheck }: { row: SkillRowView; place: string; checking: boolean; busy: boolean;
-  unreached: { error: unknown; asked: { press: SkillPress } } | null; onPress: () => void; onRecheck: () => void }) {
+function SkillRow({ row, place, checking, busy, missed, onPress, onRecheck }: { row: SkillRowView; place: string; checking: boolean; busy: boolean;
+  missed: SkillsMissed[SkillName]; onPress: () => void; onRecheck: () => void }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const [open, setOpen] = useState(false);
@@ -137,14 +137,14 @@ function SkillRow({ row, place, checking, busy, unreached, onPress, onRecheck }:
   // While it runs or waits, neither the day nor the link read meanwhile says how the skill stands, and the press must not
   // move from under the finger, so what stood at the press stays, a failure tried again included.
   const active = action.kind === "running" || action.kind === "waiting";
-  const held = useRef<{ row: SkillRowView; unreached: typeof unreached } | null>(null);
-  if (!active) held.current = { row, unreached };
-  const stood = held.current?.row, missed = held.current?.unreached, failed = stood?.failed;
+  const held = useRef<SkillRowView | null>(null);
+  if (!active) held.current = row;
+  const stood = held.current, failed = stood?.failed;
   // A row that has said how it stands goes on saying it once there is nothing left to do, so it does not lose a line.
   const spoke = useRef(false);
   if (stood && standsApart(stood, checking)) spoke.current = true;
   const title = setup(`skills.items.${offer.name}.title`), body = `skill-${offer.name}-details`;
-  const reason = failed && (stood!.press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
+  const reason = failed && (failed.press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
   return <div data-settings-skill={offer.name} data-skill-state={state}>
     <SettingOpenRow drop control={<RowControl row={row} busy={busy} onPress={onPress} onRecheck={onRecheck} />}
@@ -160,12 +160,13 @@ function SkillRow({ row, place, checking, busy, unreached, onPress, onRecheck }:
         {/* Installing runs at once, so what else it puts on the PC is said before the press. */}
         {"tool" in offer && <FieldHint className="mt-type-close"><SkillToolNote offer={offer} /></FieldHint>}
         {failed && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
-          {stood!.incompleteUpdate ? t("settings.skills.updateFailedIncomplete", { reason }) : t(`settings.skills.press.${stood!.press!}.failed`, { reason })}
+          {stood!.incompleteUpdate ? t("settings.skills.updateFailedIncomplete", { reason }) : t(`settings.skills.press.${failed.press}.failed`, { reason })}
           {failed.reason === "other" && failed.detail && <span className="block text-muted">{failed.detail}</span>}
         </span></FieldError>}
         {missed && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
-          {t(`settings.skills.press.${missed.asked.press}.notStarted`)}
-          <span className="block text-muted">{problemText(missed.error)}</span>
+          {t(`settings.skills.press.${missed.press}.notStarted`)}
+          {/* Only what the server said about it: no answer at all is the connection notice's to tell. */}
+          {describeProblem(missed.error).refusal && <span className="block text-muted">{problemText(missed.error)}</span>}
         </span></FieldError>}
       </>}>
       <SkillOfferTitle offer={offer} />

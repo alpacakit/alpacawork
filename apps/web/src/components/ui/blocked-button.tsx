@@ -16,6 +16,9 @@ export function BlockedButton({ blocked, className, disabled, onClick, ...props 
   const [asked, setAsked] = useState(false);
   const { open, setOpen, box, resting } = useTip(next => { if (next) setAsked(true); });
   if (!blocked && open) setOpen(false);
+  // A press takes the focus into the reason, so closing gives it back; resting a mouse here moves it neither way.
+  const opened = useRef(open);
+  if (open) opened.current = open;
   return <>
     <Button ref={button} {...props} {...(blocked ? {
       ...resting, "aria-disabled": true, "aria-description": blocked,
@@ -26,6 +29,12 @@ export function BlockedButton({ blocked, className, disabled, onClick, ...props 
       <PopoverAnchor virtualRef={button} />
       {/* A press on the button itself is not one outside: it leaves the reason open, as a Tip's does. */}
       <TipBox ref={box} scrim={open === "press"} align="end" side="bottom"
+        onOpenAutoFocus={event => { if (open === "hover") event.preventDefault(); }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          const page = button.current?.ownerDocument;
+          if (opened.current === "press" && page?.activeElement === page?.body) button.current?.focus({ preventScroll: true });
+        }}
         onInteractOutside={event => { if (button.current?.contains(event.target as Node)) event.preventDefault(); }}>{blocked}</TipBox>
     </Popover>}
   </>;
