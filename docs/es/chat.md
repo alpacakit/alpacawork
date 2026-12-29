@@ -12,7 +12,7 @@ Pon `/alpacawork` delante solo en la primera petición de la conversación (`$al
 
 Desde entonces, la IA de esa conversación actúa como punto de contacto (el coordinador). En el cuadro de entrada de la pantalla de alpacawork, `/alpacawork` no hace falta.
 
-El trabajo que pides lo hacen las IA encargadas, así que no se detiene aunque cierres la conversación. Las preguntas y los informes llegan a "Por revisar" en la pantalla.
+El trabajo que pides lo hacen las IA responsables de las tareas, así que no se detiene aunque cierres la conversación. Las preguntas y los informes llegan a "Por revisar" en la pantalla.
 
 ## Ejemplos de qué pedir sobre las tareas
 
@@ -38,10 +38,10 @@ Puedes señalar una tarea por su número (como T12) o por palabras de su título
 | Ver si está en marcha | `mira si está en marcha` | `alpacawork status` |
 | Cambiar la configuración | `ejecuta como máximo 4 IA a la vez` | — |
 | Cambiar el modelo principal | `usa opus normalmente para las tareas` | — |
-| Hacer disponible un modelo nuevo | `salió un modelo nuevo de Codex; actualiza la lista de modelos y actívalo` | — |
+| Actualizar la lista de modelos | `actualiza la lista de modelos de Codex` | — |
 | Cambiar la política del proyecto | `añade "usa opus para el diseño" a la política del proyecto` | — |
 | Cambiar la política de todos los proyectos | `añade "responde con brevedad" a la política global` | — |
-| Guardar un fragmento (texto que se inserta en el cuadro de texto con `;` y su clave o sus primeras palabras) | `guarda "Haz que otra persona lo revise" como el fragmento review` | — |
+| Guardar un fragmento (texto que se inserta en el cuadro de texto con `;` y su clave o sus primeras palabras) | `guarda "Haz que otro agente lo revise" como el fragmento review` | — |
 | Actualizar a la última versión | `actualiza a la última versión` | `alpacawork deploy npm:alpacawork` |
 | Detener, iniciar o reiniciar | `reinicia alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Desinstalar | `desinstala alpacawork` | `alpacawork uninstall` y después `npm uninstall -g alpacawork` |

@@ -176,5 +176,5 @@ test.each([
   render(<TestWorkspace data={screenData(tree())}><TryDialog automation={one} onClose={() => {}} onSettings={() => {}} onTried={() => {}} /></TestWorkspace>);
   fireEvent.click(await waitFor(() => { const input = document.querySelector('[data-automation-try-event="s1"] input'); expect(input).not.toBeNull(); return input!; }));
   await waitFor(() => expect(text(place)).toContain(words));
-  expect(text("[data-automation-try-value-stays]")).toBe("A trial hands the changed text to no one.");
+  expect(text("[data-automation-try-value-stays]")).toBe("In a trial, the changed text isn't passed on to anyone.");
 });

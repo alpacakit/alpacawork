@@ -635,7 +635,7 @@
         "policyGlobal": "Nada foi configurado.\nAs instruções configuradas chegam a todos os agentes.",
         "policyProject": "Nada foi configurado.\nAs instruções configuradas chegam a todos os agentes deste projeto.",
         "automations": "Trabalho da IA que começa sozinho.\nAdicione um para iniciar por horário ou evento.",
-        "checklist": "Verificações dos resultados.\nRegistre uma e a IA a conferirá antes de terminar.",
+        "checklist": "Verificações dos entregáveis.\nRegistre uma e a IA a conferirá antes de terminar.",
         "projectContext": "Resumo do projeto.\nEscreva-o e as IAs que trabalham aqui o receberão.",
         "context": "Objetivo e contexto da tarefa.\nA IA os escreve enquanto trabalha.",
         "artifacts": "Telas e documentos que a IA cria.\nAparecem aqui quando ficam prontos.",
@@ -647,7 +647,7 @@
         "group": "Mudanças no que este grupo abrange.\nAs de hoje aparecem aqui."
       },
       "orderHint": "Arraste uma seção pelo título para mudar a ordem.",
-      "contextOf": "Objetivo e histórico"
+      "contextOf": "Objetivo e contexto"
     },
     "side": "Resumo",
     "history": "Histórico",

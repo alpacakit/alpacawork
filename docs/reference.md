@@ -36,7 +36,7 @@ These appear on rows under "Needs attention". What to do is in [Troubleshooting]
 | Receipt unconfirmed | It can't be confirmed that the AI received it. See how far it got in "History" |
 | Refused | A follow-up request was not accepted |
 | No launch profile | That AI agent isn't in the settings, or isn't enabled |
-| Can't start | The AI that takes on the task can't be started |
+| Can't start | The AI that owns the task can't be started |
 | Can't resume | The earlier conversation can't be continued. Tell it to "Continue in a new conversation" |
 | Depth limit, Request limit | The number of levels of subtasks, or of requests in one run, reached its limit |
 | Timed out | One run went over its time limit |

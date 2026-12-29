@@ -12,7 +12,7 @@ Put `/alpacawork` in front of only the first request in the conversation (`$alpa
 
 From then on, the AI in that conversation acts as the point of contact (the coordinator). In the input box on the alpacawork screen, you don't need `/alpacawork`.
 
-The work you request is carried out by the AIs in charge, so closing the conversation does not stop it. Questions and reports arrive under "Awaiting review" on the screen.
+The work you request is carried out by the AI that owns each task, so closing the conversation does not stop it. Questions and reports arrive under "Awaiting review" on the screen.
 
 ## Examples of task requests
 
@@ -41,7 +41,7 @@ You can point to a task by its number (such as T12) or by words from its title. 
 | Refresh the model list | `refresh the Codex model list` | — |
 | Change the project policy | `add "use opus for design work" to the project policy` | — |
 | Change the policy for every project | `add "reply briefly" to the global policy` | — |
-| Save a snippet (text called in the input with `;` and its key or first words) | `save "Have someone else review it" as the snippet review` | — |
+| Save a snippet (text called in the input with `;` and its key or first words) | `save "Have another agent review it" as the snippet review` | — |
 | Update to the latest version | `update to the latest version` | `alpacawork deploy npm:alpacawork` |
 | Stop, start or restart | `restart alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Uninstall | `uninstall alpacawork` | `alpacawork uninstall`, then `npm uninstall -g alpacawork` |

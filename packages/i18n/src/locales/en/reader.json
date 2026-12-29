@@ -351,7 +351,7 @@
     "contextHelpOthersBody": "Passed when starting new work. Subtasks receive it as the parent task's context.",
     "contextHelpOthersTitle": "Members (helper AIs) and subtasks",
     "contextHelpOwnerBody": "Included with its current content each time a request is sent.",
-    "contextHelpOwnerTitle": "The task's owner AI",
+    "contextHelpOwnerTitle": "Task owner",
     "contextHelpUserNote": "The top task's \"User instructions\" are passed to the AIs of every task under it.",
     "createdAt": "Created {{time}}",
     "empty": "No body yet.",

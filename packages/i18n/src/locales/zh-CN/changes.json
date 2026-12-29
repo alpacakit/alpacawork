@@ -64,7 +64,7 @@
     "modelRow": "模型表的行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",
-    "modelTrial": "试用审查人",
+    "modelTrial": "审查试用的 AI",
     "modelReturnVersion": "恢复版本",
     "editApproval": "切换到新版本",
     "ai": "AI",
@@ -247,7 +247,7 @@
     "pointInTask": "要回到此时间点，请选择“{{only}}”以外的范围",
     "blocked": {
       "changed-later": "此后有更新的变更，因此无法单独撤销这一项",
-      "live-automation": "此自动化正在运行，因此不能从这里删除。请打开自动化，关闭后再删除",
+      "live-automation": "此自动化已开启，因此不能从这里删除。请打开自动化，关闭后再删除",
       "live-version": "运行版本的切换无法从这里撤销。请打开自动化将其关闭或切换版本",
       "project-gone": "此项目已不再使用，因此无法撤销此变更",
       "catalog-conflict": "与当前的检查列表不符，因此无法撤销。请在检查列表中修改",
@@ -386,7 +386,7 @@
   },
   "versionHelp": {
     "about": "关于“{{name}}”",
-    "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于执行。",
-    "liveVersion": "用于执行的版本。"
+    "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于运行。",
+    "liveVersion": "用于运行的版本。"
   }
 }
