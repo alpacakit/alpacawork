@@ -254,7 +254,7 @@ test('the / list keeps the skill chosen with the arrows while more is typed', as
 });
 test('the / list matches skill names, not their descriptions', async () => {
   catalog.skills = [
-    { name: 'alpacamemo', description: 'Use this skill whenever a request depends on earlier work', invocation: '/' },
+    { name: 'alpacamemo', description: 'Says what to wait for', invocation: '/' },
     { name: 'what-just-happened', description: 'Fetch the screen', invocation: '/' },
   ] as typeof catalog.skills;
   try {
