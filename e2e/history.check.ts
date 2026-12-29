@@ -424,7 +424,25 @@ checklistPlaceTest.describe('phone task details', () => {
     await keepShot(page, 'phone-checklist-after-close');
   });
 
-  checklistPlaceTest('the turn list scrolls under its header: a finger turning back moves neither the text nor a stuck turn head by itself', async ({ page, runtime }) => {
+  checklistPlaceTest('opened tabs close one after another in the phone row\'s menu', async ({ page, runtime }) => {
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]'), menu = page.getByRole('dialog').filter({ has: page.locator('[data-add-tab-menu]') });
+    await reader.locator('[data-phone-more]').tap();
+    await menu.locator('[data-add-tab="context"]').tap();
+    const panel = page.locator('[data-viewer-dock-sheet][data-open]');
+    await panel.locator('[data-phone-more]').tap();
+    await menu.locator('[data-add-tab="turns"]').tap();
+    await panel.locator('[data-phone-more]').tap();
+    await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(2);
+    // A finger's press outside is told after its click, which takes this row's × away.
+    await menu.locator('[data-phone-close-tab]').last().tap();
+    await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(1);
+    await settleMotion(page, menu, true);
+    await expect(menu).toBeVisible();
+  });
+
+  checklistPlaceTest('the turn list scrolls under its header: a stuck turn head keeps to the header\'s lower edge as it leaves and comes back', async ({ page, runtime }) => {
     await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
     await open(page, runtime, '?task=T111&agent=1');
     const reader = page.locator('aside[data-reader-mode="sheet"]');
@@ -440,25 +458,28 @@ checklistPlaceTest.describe('phone task details', () => {
     const more = scroller.locator('[data-widget-more]').first();
     if (await more.isVisible()) await more.tap();
     await settleMotion(page, sheet, true);
-    // Scrolled in steps down and back up, each stuck head goes at most as far as the text went in that frame.
-    const jumps = await scroller.evaluate(async element => {
-      const heads = [...element.querySelectorAll('[data-panel-sticky]')], out: number[] = [];
-      const places = () => heads.map(head => head.getBoundingClientRect().top);
-      let at = element.scrollTop, before = places();
+    // Scrolled in steps down and back up, a head stuck well inside its turn is never under the header, nor away from it.
+    const seen = await scroller.evaluate(async element => {
+      const sheet = element.closest('[data-viewer-dock-sheet]')!, header = sheet.querySelector('[data-viewer-dock-grip]')!;
+      const heads = [...element.querySelectorAll('[data-panel-sticky]')], off: number[] = [], states = new Set<string>();
+      const measure = () => {
+        const edge = Math.max(header.getBoundingClientRect().bottom, sheet.getBoundingClientRect().top);
+        for (const head of heads) {
+          const box = head.getBoundingClientRect(), turn = head.parentElement!.getBoundingClientRect();
+          if (turn.top > edge - 60 || turn.bottom - box.height < edge + 60) continue;
+          off.push(Math.abs(box.top - edge));
+          states.add(sheet.getAttribute('data-panel-chrome-away')!);
+        }
+      };
       const frame = (by: number) => new Promise<void>(resolve => requestAnimationFrame(() => {
         element.scrollTop += by;
-        requestAnimationFrame(() => {
-          const now = places(), went = Math.abs(element.scrollTop - at);
-          now.forEach((top, index) => out.push(Math.abs(top - before[index]!) - went));
-          at = element.scrollTop; before = now;
-          resolve();
-        });
+        requestAnimationFrame(() => { measure(); resolve(); });
       }));
-      for (const by of [...Array(20).fill(12), ...Array(10).fill(-12), ...Array(12).fill(0), ...Array(10).fill(12), ...Array(12).fill(0)]) await frame(by);
-      return { most: Math.max(...out), heads: heads.length, scrolled: at };
+      for (const by of [...Array(30).fill(12), ...Array(12).fill(-6), ...Array(12).fill(0), ...Array(12).fill(6), ...Array(12).fill(0)]) await frame(by);
+      return { most: Math.max(...off), frames: off.length, states: [...states].sort() };
     });
-    expect(jumps.scrolled).toBeGreaterThan(100);
-    expect(jumps.most).toBeLessThanOrEqual(1);
+    expect(seen.states).toEqual(['hidden', 'shown']);
+    expect(seen.most).toBeLessThanOrEqual(2);
   });
 });
 

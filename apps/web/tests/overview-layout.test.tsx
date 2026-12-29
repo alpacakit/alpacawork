@@ -68,12 +68,16 @@ test("the list of cards moves one with the arrow keys on its handle, and puts th
   fireEvent.click(view.container.querySelector("[data-overview-choose]")!);
   const listed = () => [...document.querySelectorAll("[data-overview-choice]")].map((choice) => choice.getAttribute("data-overview-choice"));
   expect(listed()).toEqual(keys);
-  expect(document.querySelector("[data-overview-order-reset]")).toBeNull();
+  const reset = document.querySelector<HTMLElement>("[data-overview-order-reset]")!;
+  expect(reset.getAttribute("aria-disabled")).toBe("true");
   const handle = document.querySelector<HTMLElement>('[data-overview-move="stats"]')!;
   handle.focus();
   fireEvent.keyDown(handle, { key: "ArrowUp" });
   expect(listed()).toEqual(["artifacts", "stats", "checklist"]);
   expect(document.activeElement?.getAttribute("data-overview-move")).toBe("stats");
-  fireEvent.click(document.querySelector("[data-overview-order-reset]")!);
+  expect(reset.getAttribute("aria-disabled")).toBe("false");
+  reset.focus();
+  fireEvent.click(reset);
   expect(listed()).toEqual(keys);
+  expect(document.activeElement).toBe(reset);
 });

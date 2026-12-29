@@ -1,14 +1,17 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head]';
+const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head], [data-panel-sticky]';
 
 type InsetState = {
   inset: number;
   apply?: (inset: number) => void;
 };
+
+/** The inset now, for a scroller drawn after the header over it was measured (a phone panel's content comes later). */
+export const StickyInsetContext = createContext<RefObject<number> | null>(null);
 
 const insetStates = new WeakMap<HTMLElement, InsetState>();
 const activeFlips = new WeakMap<HTMLElement, Animation>();
@@ -63,7 +66,8 @@ export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () =
     if (Math.abs(dy) < 0.5) continue;
     const anim = el.animate(
       [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-      { duration: ms, easing: ease },
+      // Backwards: a frame drawn before its clock has started shows its first place, not its last.
+      { duration: ms, easing: ease, fill: "backwards" },
     );
     activeFlips.set(el, anim);
     const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
@@ -83,6 +87,7 @@ export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () =
  * per-frame `scroll-state` container re-evaluation.
  */
 export function useStickyHeads(content: RefObject<HTMLElement | null>, active = true) {
+  const over = useContext(StickyInsetContext);
   useLayoutEffect(() => {
     const area = content.current;
     if (!active || !area || typeof IntersectionObserver === "undefined") return;
@@ -111,6 +116,7 @@ export function useStickyHeads(content: RefObject<HTMLElement | null>, active = 
       });
     };
     const state = getInsetState(area);
+    if (over) state.inset = over.current;
     let observer = createObserver(state.inset);
     state.apply = (inset: number) => {
       observer.disconnect();
@@ -154,5 +160,5 @@ export function useStickyHeads(content: RefObject<HTMLElement | null>, active = 
       for (const sentinel of watched) headingOf(sentinel)?.removeAttribute("data-stuck");
       watched.clear();
     };
-  }, [content, active]);
+  }, [content, active, over]);
 }

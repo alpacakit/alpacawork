@@ -12,12 +12,14 @@ import { Icon } from "@/components/ui/icon";
 import { barsHeight } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
+import { flipStickyHeads, setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
 import { tabAddress, type FaceDeskKind, type InboxTab } from "./tab-kinds";
 import { PhoneTabRow } from "./PhoneTabRow";
+import { useIsOfTask } from "./use-beside-scope";
 import { activatePhoneTab, standsInRow, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
@@ -48,11 +50,12 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
   const panelRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const stickyInset = useRef(0);
 
   useInboxTabEscape(!!shown, onDismiss);
   // One scroll decision retracts all that stands over the text and its foot together: the header, and the bars of what is
   // shown (panelBar). As a task's header does (useReaderHeaderAway), they lie over the text: they move, the text never
-  // does, nor a head that stays at the top of it, which the header covers while it stands.
+  // does. A head that stays at the top of it keeps to their lower edge.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const header = headerRef.current;
@@ -63,18 +66,30 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
     // The body on screen comes before the one that is still being read (OpenedPlace).
     const body = () => panel.querySelector("[data-panel-body]");
     const height = () => { const now = body(); return headerHeight + (now ? barsHeight(now) : 0); };
+    const scroller = () => panel.querySelector<HTMLElement>("[data-sheet-scroll]");
+    const insetHeads = (area: HTMLElement | null) => {
+      stickyInset.current = sheet.dataset.panelChromeAway === "hidden" ? 0 : height();
+      if (area) setStickyHeadInset(area, stickyInset.current);
+    };
     const setHidden = (hidden: boolean) => {
       const next = hidden ? "hidden" : "shown";
       if (sheet.dataset.panelChromeAway === next) return;
-      sheet.style.setProperty("--phone-panel-away", `${height()}px`);
-      sheet.dataset.panelChromeAway = next;
-      header.inert = hidden;
-      if (footer) footer.inert = hidden;
+      const area = scroller();
+      const write = () => {
+        sheet.style.setProperty("--phone-panel-away", `${height()}px`);
+        sheet.dataset.panelChromeAway = next;
+        header.inert = hidden;
+        if (footer) footer.inert = hidden;
+      };
+      if (area) flipStickyHeads(area, hidden, write);
+      else write();
+      insetHeads(area);
     };
     setHidden(false);
     const stopHeaderHeight = watchLayerHeight(header, measured => {
       headerHeight = measured;
       sheet.style.setProperty("--phone-panel-header-h", `${measured}px`);
+      insetHeads(scroller());
     });
     const stopFooterHeight = footer && watchLayerHeight(footer, measured => {
       sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
@@ -109,7 +124,7 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
             {head}
           </header>
           <div ref={panelRef} data-phone-panel={shown.kind} className="pane-side" id={`${id}-content`} role="tabpanel" aria-labelledby={labelledBy}>
-            {children}
+            <StickyInsetContext value={stickyInset}>{children}</StickyInsetContext>
           </div>
           {foot && <div ref={footerRef} data-phone-panel-footer>{foot}</div>}
         </HeadScope>
@@ -289,8 +304,8 @@ export function PhoneItemPanels({ data, tab, row }: {
   const [sources, setSources] = useState<Record<string, boolean>>({});
   const { titled, onShown } = useTitledTab(tab);
   const id = useId();
-  // The deliverables have their whole name in the row, as History and the Overview do, and a run says what it is itself, in the bar that holds its marks.
-  const untitled = !!tab && (standsInRow(tab) || tab.kind === "automation" && tab.run !== undefined);
+  // A run says what it is itself, in the bar that holds its marks.
+  const untitled = tab?.kind === "automation" && tab.run !== undefined;
   return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} untitled={untitled} onDismiss={closePhonePanel}
     head={tab && <>
       <PhoneTabRow {...row} shown={tab} tabProps={{ id: `${id}-tab`, "aria-controls": `${id}-content` }} />
@@ -355,13 +370,16 @@ function KeptTabsButton({ face, tab, count }: { face: FaceDeskKind; tab: InboxTa
   );
 }
 
-/** What the panel shows and the task it is of, whose own title it covers: on one line, or on two where the name is long. */
+/**
+ * What the panel shows and the task it is of, whose own title it covers: on one line, or on two where the name is long.
+ * The deliverables have their whole name in the row, as History and the Overview do; what is not the task's stands alone.
+ */
 function PanelTitle({ id, tab, describe, task }: {
   id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>; task: Task;
 }) {
-  const { name } = usePresentedTab(tab, describe);
-  return <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-    <h2 id={id} title={name}>{name}</h2>
-    <p data-phone-panel-task className="m-0 min-w-0 flex-1 basis-28 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>
+  const { name } = usePresentedTab(tab, describe), ofTask = useIsOfTask(tab);
+  return <div data-panel-title className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+    <h2 id={id} title={name} className={standsInRow(tab) ? "sr-only" : undefined}>{name}</h2>
+    {ofTask && <p data-phone-panel-task className="m-0 min-w-0 flex-1 basis-28 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>}
   </div>;
 }

@@ -133,8 +133,9 @@ export function Popup({
     return true;
   }, [host]);
   // The moving portal host is physically inside the surface but outside its React subtree.
+  // A finger's press is told apart after its click, which may have taken the pressed row away (a closed tab's).
   const keepHostInteraction = (event: Event) => {
-    if (event.target instanceof Node && host.contains(event.target)) event.preventDefault();
+    if (event.target instanceof Node && (host.contains(event.target) || !event.target.isConnected)) event.preventDefault();
   };
   return (
     <>

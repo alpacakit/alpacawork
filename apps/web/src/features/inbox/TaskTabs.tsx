@@ -482,7 +482,7 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "files") {
-    return files ? <FilesPane key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane inPanel={inPanel} key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {
@@ -615,8 +615,8 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 }
 
 /** The list of the deliverables and the other files, and the file the URL opens over it. */
-function FilesPane({ task, project, path, view, entry }: {
-  task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>;
+function FilesPane({ task, project, path, view, entry, inPanel }: {
+  task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>; inPanel?: boolean;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
@@ -630,7 +630,7 @@ function FilesPane({ task, project, path, view, entry }: {
         <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]"
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
-            <FilesTab task={task} path={path} />
+            <FilesTab task={task} path={path} named={inPanel} />
           </div>
         </div>
       </div>

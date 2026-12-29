@@ -112,11 +112,13 @@ function CardChoices({ cards, shown, onShow }: ChoiceProps) {
         </li>;
       })}
     </ul>
-    {placed && <div className="mt-1 border-t border-line pt-1">
-      <button type="button" data-overview-order-reset className={menuRow(false)} onClick={() => overviewLayout.set({ ...overviewLayout.get(), placed: [] })}>
+    {/* Always there, so that no row moves as the first one is placed; `aria-disabled` leaves it the focus once pressed. */}
+    <div className="mt-1 border-t border-line pt-1">
+      <button type="button" data-overview-order-reset aria-disabled={!placed} className={cn(menuRow(false), "aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent")}
+        onClick={() => { if (placed) overviewLayout.set({ ...overviewLayout.get(), placed: [] }); }}>
         <span className="size-3.5 flex-none" />{t("inbox.widgets.resetOrder")}
       </button>
-    </div>}
+    </div>
     <span role="status" className="sr-only">{moved}</span>
   </>;
 }

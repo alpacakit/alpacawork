@@ -92,7 +92,9 @@
      pressing anywhere unfolds it in place. Unfolded, the press is the heading's own box: the room above its line (the
      section's top padding) and under it are the heading's padding, so the rows under it keep the whole of their own. */
   [data-phone-details] section[data-widget-fold] {
-    padding-block-start: 0;
+    /* A heading folded alone keeps 8px under it. */
+    min-height: --spacing(12);
+    padding-block: 0;
   }
 
   [data-phone-details] [data-widget-fold] > [data-widget-caption] {
@@ -144,15 +146,9 @@
     @apply hang;
   }
 
-  /* What unfolds is clipped to its own box, so a body pressed as a whole holds the room at the card's end itself. */
-  [data-phone-details] [data-widget-body]:has(> button) {
+  /* What unfolds is clipped to its own box, so the body holds the room at the card's end: a press covers it too. */
+  [data-phone-details] [data-widget-body] {
     padding-block-end: --spacing(1);
-  }
-  [data-phone-details] section[data-widget-fold] {
-    transition: padding-block-end var(--motion-base) var(--ease-out);
-  }
-  [data-phone-details] section[data-widget-fold="open"]:has([data-widget-body] > button) {
-    padding-block-end: 0;
   }
 
   [data-phone-details] [data-widget-body] > button {
@@ -173,9 +169,9 @@
     opacity: 0;
   }
 
-  /* Role: gist. With the section's own 4px, 12px stand under its last line, as over the heading. */
+  /* Role: gist. 12px stand under its last line, as over the heading. */
   [data-phone-details] [data-widget-gist] {
-    padding-bottom: --spacing(2);
+    padding-bottom: --spacing(3);
   }
 
   /* The checklist's heading has no room under it (unfolded, its figure brings its own), so its gist brings it. */
@@ -263,16 +259,17 @@
     min-block-size: var(--control);
     padding: --spacing(1) var(--pane-inset) --spacing(2);
   }
-  /* Under a tab row's line the title keeps the room it has over its own line. */
+  /* Under a tab row's line the words bring the room over and under them, so a mark beside them fits within it. */
   [data-phone-nav] + [data-viewer-dock-head] {
-    padding-block-start: --spacing(2);
+    min-block-size: --spacing(10);
+    padding-block: 0;
   }
-  /* A mark at the heading's end adds no height to the line, and its icon stands on the words' edge. */
-  [data-head-actions] {
-    margin-block: calc((var(--text-base) * var(--text-base--line-height) - var(--control)) / 2);
+  [data-panel-title] {
+    padding-block: --spacing(2);
   }
-  [data-head-actions]:last-child {
-    margin-inline-end: --spacing(-2.5);
+  /* A mark at the heading's end: its icon stands on the words' edge. */
+  [data-viewer-dock-head]:has(> [data-head-actions]:last-child:not(:empty)) {
+    padding-inline-end: calc(var(--pane-inset) - (var(--control) - --spacing(4)) / 2);
   }
   [data-viewer-dock-head] > h2 {
     flex: 1;
@@ -366,7 +363,7 @@
     }
   }
   [data-phone-details] [data-widget-gist]:empty {
-    padding-bottom: --spacing(1);
+    padding-bottom: --spacing(2);
   }
   [data-phone-link] {
     display: flex;
