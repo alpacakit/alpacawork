@@ -46,7 +46,8 @@ function Passing({ pass }: { pass: AutomationPassMark }) {
   const name = named(pass.steps.find(({ outcome }) => outcome === null) ?? pass.steps.at(-1)!), { kind, title } = pass;
   return <div data-pass="passing" className={LINE}>
     <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{title !== null && (kind === "report" || kind === "question" || kind === "comment") ? t(`pass.waiting.${kind}`, { name, title }) : t("pass.passing", { name })}</span>
-    <WorkSeconds at={pass.at} />
+    {/* As wide as three digits from the start, so that the button beside it stays where it is. */}
+    <span className="min-w-[calc(3ch+1.5em)] flex-none"><WorkSeconds at={pass.at} /></span>
     <Button variant="ref" size="note" data-pass-as-written className="touch-target-y [--touch-room-y:--spacing(3)]" disabled={disabled || asWritten.isPending || asWritten.data?.asWritten}
       onClick={() => asWritten.mutate(pass.id)}>{t("pass.passAsWritten")}</Button>
   </div>;

@@ -36,7 +36,7 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
   brief?: boolean;
   onNeedSetup?: () => void;
 }) {
-  const { t } = useTranslation("automations");
+  const { t, i18n } = useTranslation("automations");
   const switchId = useId();
   const writeDisabled = useWriteDisabled();
   const act = useAutomationAct({ errorToast: false });
@@ -90,7 +90,7 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
   };
 
   const { latest } = automation;
-  const changes = asking === "enable" ? changesTexts(t, "when" in latest ? latest.when : latest.facts.when) : [];
+  const changes = asking === "enable" ? changesTexts(t, "when" in latest ? latest.when : latest.facts.when, i18n.language) : [];
   const dialog = asking && (
     <ChangeReasonDialog
       title={t(asking === "enable" ? "toggleDialog.enableTitle" : "toggleDialog.disableTitle", {

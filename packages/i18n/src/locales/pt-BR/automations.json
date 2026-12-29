@@ -100,7 +100,11 @@
         "reports": "os relatórios da IA"
       },
       "replies": "as respostas do coordenador",
-      "results": "os resultados dos membros"
+      "results": "os resultados dos membros",
+      "automations": {
+        "requests": "as solicitações das automações",
+        "notes": "os registros das automações"
+      }
     }
   },
   "cancel": "Cancelar",
@@ -476,7 +480,7 @@
       "version_changed": "A versão mudou",
       "value_invalid": "Não retornou um valor que possa ser entregue",
       "value_timeout": "Tempo esgotado",
-      "value_total_timeout": "A espera total de um texto atingiu o limite (5 minutos para solicitações, respostas e devoluções; 60 segundos para relatórios, perguntas e registros)",
+      "value_total_timeout": "A espera total pelas alterações atingiu o limite",
       "passed_as_written": "“Entregar sem alterar” foi acionado",
       "restarted": "Interrompida por uma reinicialização",
       "landing_failed": "O valor alterado não foi aceito",
@@ -530,7 +534,8 @@
     "besides_many": "e mais {{count, number}}",
     "besides_other": "e mais {{count, number}}",
     "background": "O resultado está registrado. O trabalho em segundo plano continua.",
-    "passedOn": "O texto não ficou retido: seguiu adiante sem as alterações desta automação."
+    "passedOn": "O texto não ficou retido: seguiu adiante sem as alterações desta automação.",
+    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas e instruções de devolução, e por até 60 segundos em relatórios, perguntas e registros."
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",

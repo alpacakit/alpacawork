@@ -539,7 +539,7 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
 
 /** What turning on would do, and the button that does it. */
 function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?: () => void }) {
-  const { t } = useTranslation("automations");
+  const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
   const busy = useAutomationBusy(automation.id);
   const writeDisabled = useWriteDisabled();
@@ -547,7 +547,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const missing = missingDestination(latest);
   const [reason, setReason] = useState("");
   const held = writeDisabled || busy || missing;
-  const intents = latest.preview?.intents ?? [], changes = changesTexts(t, latest.facts.when);
+  const intents = latest.preview?.intents ?? [], changes = changesTexts(t, latest.facts.when, i18n.language);
   const block = missing ? t("band.destinationsMissing") : null;
   // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
   const [entering, setEntering] = useState(0);

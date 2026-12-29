@@ -100,7 +100,11 @@
         "reports": "los informes de la IA"
       },
       "replies": "las respuestas del coordinador",
-      "results": "los resultados de los miembros"
+      "results": "los resultados de los miembros",
+      "automations": {
+        "requests": "las solicitudes de las automatizaciones",
+        "notes": "los registros de las automatizaciones"
+      }
     }
   },
   "cancel": "Cancelar",
@@ -476,7 +480,7 @@
       "version_changed": "Cambió la versión",
       "value_invalid": "No devolvió un valor que se pueda entregar",
       "value_timeout": "Se agotó el tiempo",
-      "value_total_timeout": "La espera total de un texto llegó al límite (5 minutos para solicitudes, respuestas y devoluciones; 60 segundos para informes, preguntas y registros)",
+      "value_total_timeout": "La espera total por los cambios llegó al límite",
       "passed_as_written": "Se pulsó «Entregar sin cambios»",
       "restarted": "Se interrumpió por un reinicio",
       "landing_failed": "No se aceptó el valor modificado",
@@ -530,7 +534,8 @@
     "besides_many": "y {{count, number}} más",
     "besides_other": "y {{count, number}} más",
     "background": "El resultado está registrado. El trabajo en segundo plano continúa.",
-    "passedOn": "El texto no quedó retenido: siguió adelante sin los cambios de esta automatización."
+    "passedOn": "El texto no quedó retenido: siguió adelante sin los cambios de esta automatización.",
+    "valueTotalLimits": "Los cambios pueden retener un texto hasta 5 minutos en total si es una solicitud, una respuesta o una instrucción de devolución, y hasta 60 segundos si es un informe, una pregunta o un registro."
   },
   "schedule": {
     "betweenHours_many": "Cada {{count}} horas de {{from}} a {{to}}",

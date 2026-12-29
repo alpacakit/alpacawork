@@ -153,13 +153,16 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
 export const whenNotes = (t: T, when: Facts["when"]): string[] => when.on.length === 1 ? conditionsOf(t, when.on[0]!.where) : [];
 
 /** What turning it on lets it change on its way, whose words they are said with each, and whether an AI may have to write them again. */
-export function changesTexts(t: T, when: Facts["when"]): string[] {
+export function changesTexts(t: T, when: Facts["when"], locale: string): string[] {
   let sendsBack = false;
   const changed = when.on.filter(({ before }) => before).flatMap(({ event, where }) => {
     const takes = (values: unknown, value: string) => { const listed = listOf(values as Trigger["where"][string]); return !listed.length || listed.includes(value); };
-    const yours = takes(where.by, "user"), ais = !listOf(where.by).length || listOf(where.by).some(each => each !== "user");
+    // Only an AI has a role; what automations write is left alone unless it is asked for.
+    const roles = listOf(where.role).length > 0, yours = !roles && takes(where.by, "user"), ais = takes(where.by, "ai") || takes(where.by, "coordinator");
+    const automated = !roles && !!where.includeAutomated && takes(where.by, "automation");
     const words = (kind: "requests" | "answers" | "sendBacks" | "notes", toYou = true) =>
-      [...yours && toYou ? [t(`band.change.your.${kind}`)] : [], ...ais ? [t(`band.change.ai.${kind}`)] : []];
+      [...yours && toYou ? [t(`band.change.your.${kind}`)] : [], ...ais ? [t(`band.change.ai.${kind}`)] : [],
+        ...automated && (kind === "requests" || kind === "notes") ? [t(`band.change.automations.${kind}`)] : []];
     switch (event) {
       case "request": return listOf(where.to).length && !takes(where.to, "coordinator") && !takes(where.to, "owner") ? words("requests", false)
         : listOf(where.to).length === 1 && takes(where.to, "coordinator") ? [t("band.change.your.requests")] : words("requests");
@@ -172,7 +175,7 @@ export function changesTexts(t: T, when: Facts["when"]): string[] {
       default: return [];
     }
   });
-  return changed.length ? [t("band.changesWords", { items: [...new Set(changed)].join(t("listJoin")) }), ...sendsBack ? [t("band.changesSendBack")] : []] : [];
+  return changed.length ? [t("band.changesWords", { items: new Intl.ListFormat(locale).format(new Set(changed)) }), ...sendsBack ? [t("band.changesSendBack")] : []] : [];
 }
 
 /** When the next run starts, in the screen's own time: "tomorrow 9:00". */

@@ -98,7 +98,11 @@
         "reports": "AI 的报告"
       },
       "replies": "协调员的回复",
-      "results": "成员的结果"
+      "results": "成员的结果",
+      "automations": {
+        "requests": "自动化的委托",
+        "notes": "自动化的记录"
+      }
     }
   },
   "cancel": "取消",
@@ -440,7 +444,7 @@
       "version_changed": "版本已更新",
       "value_invalid": "没有返回可传递的值",
       "value_timeout": "超时",
-      "value_total_timeout": "单条文本的等待总时间已达上限（委托、回答和回复为 5 分钟，报告、提问和记录为 60 秒）",
+      "value_total_timeout": "加工等待的总时间已达上限",
       "passed_as_written": "已按下“按原文传递”",
       "restarted": "因重启而中断",
       "landing_failed": "加工后的内容未被接受",
@@ -486,7 +490,8 @@
     "from": "来自 {{task}}",
     "besides_other": "另有 {{count, number}} 次",
     "background": "结果已记录。后台处理仍在继续。",
-    "passedOn": "文本没有被搁置，已跳过此自动化的加工继续传递。"
+    "passedOn": "文本没有被搁置，已跳过此自动化的加工继续传递。",
+    "valueTotalLimits": "一条文本因加工而等待的总时间，委托、回答、退回说明和回复最多 5 分钟，报告、提问和记录最多 60 秒。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
@@ -664,7 +669,7 @@
     "change": "加工结果",
     "unchanged": "无改动（按原文传递）",
     "rejected": "退回给 AI（{{reason}}）",
-    "valueStays": "测试时，修改后的文本不会交给任何人。"
+    "valueStays": "试运行时，加工后的文本不会交给任何人。"
   },
   "toggleDialog": {
     "enableTitle": "确定要开启 {{id}}“{{name}}”吗？",

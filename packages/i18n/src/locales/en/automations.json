@@ -99,7 +99,11 @@
         "reports": "AI reports"
       },
       "replies": "the coordinator’s replies",
-      "results": "members’ results"
+      "results": "members’ results",
+      "automations": {
+        "requests": "automations’ requests",
+        "notes": "automations’ notes"
+      }
     }
   },
   "cancel": "Cancel",
@@ -458,7 +462,7 @@
       "version_changed": "The version changed",
       "value_invalid": "It returned no value that can be passed on",
       "value_timeout": "Timed out",
-      "value_total_timeout": "The total wait for one text reached its limit (5 minutes for requests, answers and replies; 60 seconds for reports, questions and notes)",
+      "value_total_timeout": "The total wait for changes reached its limit",
       "passed_as_written": "“Pass on as written” was pressed",
       "restarted": "Interrupted by a restart",
       "landing_failed": "The changed value was not accepted",
@@ -508,7 +512,8 @@
     "besides_one": "and {{count, number}} more run",
     "besides_other": "and {{count, number}} more runs",
     "background": "The result is recorded. Work it left running goes on.",
-    "passedOn": "The text was not held up. It went on without this automation’s changes."
+    "passedOn": "The text was not held up. It went on without this automation’s changes.",
+    "valueTotalLimits": "Changes can hold a text for up to 5 minutes in total for requests, answers, send-back instructions and replies, and 60 seconds for reports, questions and notes."
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -692,7 +697,7 @@
     "change": "Change",
     "unchanged": "No change (passed on as written)",
     "rejected": "Sent back to the AI ({{reason}})",
-    "valueStays": "A test hands the changed text to no one."
+    "valueStays": "A trial hands the changed text to no one."
   },
   "toggleDialog": {
     "enableTitle": "Turn on {{id}} \"{{name}}\"?",

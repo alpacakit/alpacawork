@@ -98,7 +98,11 @@
         "reports": "AI の報告"
       },
       "replies": "コーディネーターの返事",
-      "results": "作業者の結果"
+      "results": "作業者の結果",
+      "automations": {
+        "requests": "自動化の依頼",
+        "notes": "自動化の記録"
+      }
     }
   },
   "cancel": "キャンセル",
@@ -440,7 +444,7 @@
       "version_changed": "版が更新されました",
       "value_invalid": "渡せる値が返りませんでした",
       "value_timeout": "時間切れ",
-      "value_total_timeout": "1つの文を待つ時間の合計が上限に達しました（依頼・回答・返事は5分、報告・質問・記録は60秒）",
+      "value_total_timeout": "加工の待ち時間の合計が上限に達しました",
       "passed_as_written": "「元のまま渡す」が押されました",
       "restarted": "再起動で中断されました",
       "landing_failed": "加工した値を受け付けられませんでした",
@@ -486,7 +490,8 @@
     "from": "きっかけ {{task}}",
     "besides_other": "ほか{{count, number}}回",
     "background": "結果は記録済みです。裏の処理が続いています。",
-    "passedOn": "文は止まっていません。この自動化で加工せずに、次へ渡しました。"
+    "passedOn": "文は止まっていません。この自動化で加工せずに、次へ渡しました。",
+    "valueTotalLimits": "1件の文を加工で待たせる時間は、依頼・回答・差し戻しの指示・返事で合計5分、報告・質問・記録で合計60秒までです。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",

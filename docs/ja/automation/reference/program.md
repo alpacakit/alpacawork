@@ -75,7 +75,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 | `waitForPrevious` | `boolean` | 任意 | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が `todo`・`doing`・`error`・保留の間、次の回を見合わせるか |
 | `until` | `string` | 任意 | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
 | `timeoutMinutes` | `number` | 任意 | `10` | `run` と、返した後も続く処理を合わせた時間の上限（整数 `1`〜`60` 分） |
-| `valueWithinSeconds` | `number` | 任意 | `30` | `before` だけ。値を返すまでの時間の上限（整数 `1`〜`300` 秒、枠や AI の空き待ちを含む）。過ぎるとこの自動化を飛ばして渡す |
+| `valueWithinSeconds` | `number` | 任意 | `30` | `before` だけ。値を返すまでの時間の上限（整数 `1`〜`300` 秒、枠や AI の空き待ちを含む）。AI の報告・質問・コメントは、長く書いても[合計 60 秒](triggers.md#うまく返らなかったとき)まで。過ぎるとこの自動化を飛ばして渡す |
 | `aiCallsPerDay` | `number` | 任意 | `20` | 1 日に `agent.run` と `coordinator.run` を呼べる合計回数（整数 `1`〜`200`） |
 | `tasksPerRun` | `number` | 任意 | `0` | 1 回に作成・依頼できるタスク数（整数 `0`〜`5`）。新規作成して依頼しても既存タスクへ依頼しても 1 件。`coordinator.run` の分も含む |
 

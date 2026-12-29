@@ -67,12 +67,12 @@ function RunNote({ automation, run, onSettings }: { automation: Automation; run:
   const facts = (automation.live ?? automation.latest).facts;
   // Nothing was held up by it: whoever waits for the words has them.
   const passedOn = run.kind !== "trial" && facts.when.on.some(({ before }) => before) && <p data-run-passed-on className="m-0">{t("runs.passedOn")}</p>;
-  if (run.state === "skipped") return <div className="mb-4 text-sm"><p className="m-0">{reasonText(t, run)} {settings}</p>{passedOn}</div>;
+  if (run.state === "skipped") return <div className="mb-4 text-sm"><p className="m-0">{run.reasonKind === "value_total_timeout" ? t("runs.valueTotalLimits") : reasonText(t, run)} {settings}</p>{passedOn}</div>;
   // Its result stands whatever became of the work it left running.
   if (run.state === "done" && (run.phase === "background" || run.reasonKind)) return <p data-run-background className="m-0 mb-4 text-sm">{run.phase === "background" ? t("runs.background") : reasonText(t, run)}</p>;
   if (run.state !== "failed") return null;
   const { recoveredAt } = run;
-  if (recoveredAt) return <p data-run-recovered className="m-0 mb-4 text-sm">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p>;
+  if (recoveredAt) return <div data-run-recovered className="mb-4 text-sm">{passedOn}<p className="m-0">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p></div>;
   const [next] = automation.enabled ? automation.next : [];
   return <div data-run-failed className="mb-4 rounded-control border border-error-line bg-error-wash px-3 py-2 text-sm">
     {passedOn}

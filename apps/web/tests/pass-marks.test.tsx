@@ -103,20 +103,22 @@ const when = (on: Partial<Facts["when"]["on"][number]>[]): Facts["when"] => ({ o
 
 test("turning one on that changes words says whose words it changes; one that runs afterwards says nothing", () => {
   const t = i18n.getFixedT("en", "automations");
-  expect(changesTexts(t, when([{ before: false }]))).toEqual([]);
-  expect(changesTexts(t, when([{ where: { to: "owner" } }]))).toEqual(["Rewrites your requests and messages, AI requests before they are passed on."]);
-  expect(changesTexts(t, when([{ where: { to: "member" } }]))).toEqual(["Rewrites AI requests before they are passed on."]);
-  expect(changesTexts(t, when([{ where: { to: "coordinator" } }]))).toEqual(["Rewrites your requests and messages before they are passed on."]);
-  expect(changesTexts(t, when([{ event: "comment", where: { by: ["user"] } }]))).toEqual(["Rewrites your notes before they are passed on."]);
-  expect(changesTexts(t, when([{ event: "question", where: { action: "answered", by: "user" } }]))).toEqual(["Rewrites your answers before they are passed on."]);
-  expect(changesTexts(t, when([{ event: "reply", where: { role: "coordinator" } }, { event: "report", where: { action: ["done"] } }]))).toEqual([
-    "Rewrites the coordinator’s replies, AI reports before they are passed on.",
+  expect(changesTexts(t, when([{ before: false }]), "en")).toEqual([]);
+  expect(changesTexts(t, when([{ where: { to: "owner" } }]), "en")).toEqual(["Rewrites your requests and messages and AI requests before they are passed on."]);
+  expect(changesTexts(t, when([{ where: { to: "member" } }]), "en")).toEqual(["Rewrites AI requests before they are passed on."]);
+  expect(changesTexts(t, when([{ where: { to: "coordinator" } }]), "en")).toEqual(["Rewrites your requests and messages before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "comment", where: { by: ["user"] } }]), "en")).toEqual(["Rewrites your notes before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "comment", where: { role: "owner" } }]), "en")[0]).toBe("Rewrites AI notes before they are passed on.");
+  expect(changesTexts(t, when([{ event: "comment", where: { by: "automation", includeAutomated: true } }]), "en")).toEqual(["Rewrites automations’ notes before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "question", where: { action: "answered", by: "user" } }]), "en")).toEqual(["Rewrites your answers before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "reply", where: { role: "coordinator" } }, { event: "report", where: { action: ["done"] } }]), "en")).toEqual([
+    "Rewrites the coordinator’s replies and AI reports before they are passed on.",
     "It may also have the AI write them again."]);
   expect(whenText(t, when([{ event: "report", where: { action: "done" } }]), "UTC")).toContain("Before an AI’s completion report is recorded");
   const one = automation({ enabled: false, latest: version({ facts: { ...version().facts, when: when([{}]) } }) });
   render(<TestWorkspace data={screenData(tree())}><AutomationToggle automation={one} variant="detail" /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-automation-toggle]")!);
-  expect(text("[data-automation-changes]")).toBe("Rewrites your requests and messages, AI requests before they are passed on.");
+  expect(text("[data-automation-changes]")).toBe("Rewrites your requests and messages and AI requests before they are passed on.");
 });
 
 test.each([
@@ -136,5 +138,5 @@ test.each([
   render(<TestWorkspace data={screenData(tree())}><TryDialog automation={one} onClose={() => {}} onSettings={() => {}} onTried={() => {}} /></TestWorkspace>);
   fireEvent.click(await waitFor(() => { const input = document.querySelector('[data-automation-try-event="s1"] input'); expect(input).not.toBeNull(); return input!; }));
   await waitFor(() => expect(text(place)).toContain(words));
-  expect(text("[data-automation-try-value-stays]")).toBe("A test hands the changed text to no one.");
+  expect(text("[data-automation-try-value-stays]")).toBe("A trial hands the changed text to no one.");
 });
