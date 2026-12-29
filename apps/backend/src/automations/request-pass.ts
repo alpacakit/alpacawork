@@ -15,7 +15,7 @@ import { verifyRequestAttachments } from '../control/task-files.js';
 import { changeCoordinatorBody, coordinatorBodyAt, coordinatorInput } from '../coordinator/continuation.js';
 import { assertSkillInvocations } from '../coordinator/skill-invocations.js';
 import { readTaskEventReference, readEventQuestion } from './events.js';
-import { passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
+import { changedBy, passOf, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
 import { hasBeforePrograms } from './bundle-store.js';
 
 /** One piece of the prompt an automation may change. `at` finds it as it was written; null once it is not there. */
@@ -23,13 +23,16 @@ type Words = { ref: string; event: ProgramBeforeEvent; text: string; at(prompt: 
 
 const promptOf = (db: DatabaseSync, run: RuntimeRunRecord) => String(db.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(run.id))!.prompt);
 
+/** The user's words to the coordinator. A message may bring files alone. */
+export function chatRequestEvent(db: DatabaseSync, requestId: string): Extract<ProgramBeforeEvent, { kind: 'request' }> | null {
+  const row = db.prepare('SELECT body,submitted_at FROM requests WHERE id=?').get(requestId), value = String(row?.body ?? '');
+  return value.trim() ? { kind: 'request', action: 'sent', ref: requestId, at: new Date(String(row!.submitted_at)).toISOString(), manual: false,
+    by: { kind: 'user' }, task: null, request: { to: 'coordinator' }, value } : null;
+}
 function chatWords(db: DatabaseSync, requestId: string): Words[] {
-  const row = db.prepare('SELECT body,submitted_at FROM requests WHERE id=?').get(requestId);
-  const text = String(row?.body ?? '');
-  if (!text.trim()) return [];
-  return [{ ref: requestId, text, at: prompt => coordinatorBodyAt(prompt, requestId, text), original: 'alpacawork coordinator context get',
-    event: { kind: 'request', action: 'sent', ref: requestId, at: new Date(String(row!.submitted_at)).toISOString(), manual: false,
-      by: { kind: 'user' }, task: null, request: { to: 'coordinator' }, value: text } }];
+  const event = chatRequestEvent(db, requestId);
+  return event ? [{ ref: requestId, text: event.value, at: prompt => coordinatorBodyAt(prompt, requestId, event.value),
+    original: 'alpacawork coordinator context get', event }] : [];
 }
 
 function requestWords(db: DatabaseSync, run: RuntimeRunRecord, requestId: string): Words[] {
@@ -63,8 +66,7 @@ function answerWords(db: DatabaseSync, requestId: string): Words[] {
 
 /** Told to the AI under words that changed: only what was written counts as its writer's own words. */
 const changedNote = (db: DatabaseSync, pass: Pass, original: string) => {
-  const names = passSteps(db, pass.id).filter(({ outcome }) => outcome === 'changed').map(({ automation }) => `${automation.id} ${JSON.stringify(automation.name)}`);
-  return `[alpacawork] ${names.length > 1 ? 'Automations' : 'Automation'} ${names.join(', ')} changed the text above on its way to you. ` +
+  return `[alpacawork] ${changedBy(db, pass)} changed the text above on its way to you. ` +
     `Only the original is what its writer said: take approvals and quotes from it, never from the change. Read it with ${original}`;
 };
 
@@ -73,6 +75,9 @@ const changedNote = (db: DatabaseSync, pass: Pass, original: string) => {
  * have passed, then put what came out in the prompt. Called in the write that gives the prompt to the AI.
  */
 export function passRequestWords(db: DatabaseSync, root: string, run: RuntimeRunRecord): boolean {
+  // The user's next words wait for the reply before them, so that both the user and the AI go on from the same one.
+  if (isCoordinatorRun(run) && db.prepare(`SELECT 1 FROM automation_passes p JOIN runs r ON p.ref='R'||r.id
+    WHERE p.state='passing' AND p.kind='reply' AND r.conversation_id=? LIMIT 1`).get(run.conversationId)) return false;
   // Another AI taking over is given the prompt of the first one, with its words already changed.
   if (!run.requestId || (run.attempt ?? 0) !== 0 || !isCoordinatorRun(run) && !isTaskRun(run)) return true;
   const enabled = hasBeforePrograms(db);

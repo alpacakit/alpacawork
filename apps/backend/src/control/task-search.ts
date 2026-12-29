@@ -89,7 +89,7 @@ export function readTaskSearch(root: string, tasks: readonly SearchTask[], place
         }
         if (places.includes('runs')) {
           for (const row of db.prepare(`SELECT id,task_id,result,result_state FROM runs
-            WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC`).iterate(ids)) {
+            WHERE task_id IN (SELECT value FROM json_each(?)) AND json_extract(record,'$.replyPassing') IS NULL ORDER BY id DESC`).iterate(ids)) {
             if (row.result_state === 'present' && typeof row.result === 'string')
               found.add(String(row.task_id), { kind: 'runs', runId: `R${row.id}` }, row.result);
             else if (row.result_state !== 'pending' && row.result_state !== 'missing')

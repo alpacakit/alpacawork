@@ -393,7 +393,7 @@ function taskExample(rows: EventRows, where: EventFilters | undefined) {
 }
 
 type EventDefinition<W extends z.ZodType, E extends z.core.$ZodTypeDiscriminable> = {
-  source: 'schedule' | 'task_event' | 'signal' | 'value'; coalesce?: boolean; candidates: 'next' | 'task' | 'retained';
+  source: 'schedule' | 'task_event' | 'signal' | 'reply' | 'value'; coalesce?: boolean; candidates: 'next' | 'task' | 'words' | 'retained';
   onDescription: string;
   whereDescription: string;
   matches: (where: z.output<W>, event: z.output<E>, evidence?: MatchEvidence) => boolean;
@@ -492,7 +492,20 @@ const eventQuestion = namedSchema('EventQuestion', z.strictObject({
 }).describe('Question an event is about.'), 'output');
 const stateActions = ['doing', 'waiting', 'done', 'error', 'stopped'] as const;
 const otherTaskActions = ['created', 'held', 'unheld', 'archived', 'restored'] as const;
-
+const speaker = namedSchema('Speaker', z.enum(['coordinator', ...automationAiRoleSchema.options])
+  .describe('The coordinator, or the role an AI has on its own task: its owner, or a member the owner placed.'), 'output');
+const speakerFilter = oneOrMoreSchema(speaker).optional();
+const replyWhere = taskWhere('reply', automationBeforeEvents.reply, {
+  action: actionFilter(automationBeforeEvents.reply).optional().describe('Always "sent"; may be left out.'),
+  role: oneOrMoreSchema(z.enum(['coordinator', 'member'])).optional()
+    .describe('Whose reply: "coordinator" for its reply in the chat, or "member" for the result a member returns to the owner (defaults to either).'),
+}).optional();
+/** What a reply and a value on its way are listed as: their Task, when they have one, and their first words. */
+const wordsDisplay = ({ task, action, by, title, description }: EventFacts): EventDisplay => {
+  const words = title || description.trim().split('\n', 1)[0]!.slice(0, 120);
+  return { title: task ? `${task.id} ${words}` : words, fields: [...task ? [['task', task.id] as [string, string]] : [],
+    ['action', action], ['by', by.kind === 'ai' ? by.role : by.kind]] };
+};
 export const automationEvents = {
   request: taskEvent(
     'request',
@@ -566,6 +579,30 @@ export const automationEvents = {
     'Run when a task is created, changes state, is held, archived or restored.',
     event => event.change ? [['from', event.change.from], ['to', event.change.to]] : [],
   ),
+  reply: eventDefinition(
+    'reply',
+    replyWhere,
+    eventBase.extend({
+      ref: text(256).describe('Run ID of the reply (for example, R1).'),
+      at: date.describe('ISO 8601 UTC timestamp when the reply arrived.'),
+      kind: z.literal('reply').describe('What the event is about (the event name in config.on).'),
+      action: z.enum(actionsOf(automationBeforeEvents.reply)).describe('What happened.'),
+      by: eventActor.describe('Who replied.'),
+      task: task.nullable().describe('Task the member works on, or null in the coordinator chat.'),
+      description: bytes(AUTOMATION_MAX_BYTES).describe('The reply as it arrived, truncated to 65,536 UTF-8 bytes.'),
+      descriptionTruncated: words.descriptionTruncated,
+    }).describe('Occurs when the coordinator has replied in the chat, or a member has returned its result to the owner.'),
+    {
+      source: 'reply', candidates: 'words',
+      onDescription: 'Run when the coordinator has replied, or a member has returned its result.', whereDescription: 'Filters for "reply" events.',
+      matches: (where, event, evidence) => taskEventMatches(where as EventFilters | undefined, { ...event, title: '' }, evidence),
+      example: (_at, where) => {
+        const { title: _title, ...example } = taskExample(automationBeforeEvents.reply, { role: 'coordinator', ...where as EventFilters | undefined });
+        return { ...example, description: 'Text', ...example.by.kind === 'coordinator' && { task: null } };
+      },
+      display: event => wordsDisplay({ ...event, title: '' }),
+    },
+  ),
   schedule: eventDefinition(
     'schedule',
     z.strictObject({
@@ -601,9 +638,6 @@ export const automationEvents = {
   ),
 } as const;
 
-const speaker = namedSchema('Speaker', z.enum(['coordinator', ...automationAiRoleSchema.options])
-  .describe('The coordinator, or the role an AI has on its own task: its owner, or a member the owner placed.'), 'output');
-const speakerFilter = oneOrMoreSchema(speaker).optional();
 const textValue = z.string().describe('The text. Return it, changed or as it is, and that is what goes on.');
 const entryValue = namedSchema('EntryValue', z.strictObject({
   title: z.string().describe('Title of the report or comment.'),
@@ -635,7 +669,7 @@ const beforeEvent = <const K extends BeforeKind, W extends z.ZodType, E extends 
   kind: K, where: W, event: E, onDescription: string, details: (where: EventFilters | undefined) => object = () => ({})) => {
   const rows: Record<string, EventRow & { value: keyof typeof beforeValues }> = automationBeforeEvents[kind];
   const definition: EventDefinition<W, E> = {
-    source: 'value', candidates: 'task', onDescription, whereDescription: `Filters for a ${kind} on its way.`,
+    source: 'value', candidates: 'words', onDescription, whereDescription: `Filters for a ${kind} on its way.`,
     matches: (where, event) => taskEventMatches(where as EventFilters | undefined, valueFacts(event as ProgramBeforeEvent)),
     example: (_at, where) => {
       const { title: _title, description: _description, descriptionTruncated: _truncated, ...example } =
@@ -643,12 +677,7 @@ const beforeEvent = <const K extends BeforeKind, W extends z.ZodType, E extends 
       return { ...example, ...(example.by.kind === 'coordinator' || list((where as EventFilters | undefined)?.to)[0] === 'coordinator') && kind !== 'comment' && { task: null },
         ...details(where as EventFilters | undefined), value: beforeExampleValues[rows[example.action]!.value] };
     },
-    display: event => {
-      const { task, action, by, title, description } = valueFacts(event as ProgramBeforeEvent);
-      const words = title || description.trim().split('\n', 1)[0]!.slice(0, 120);
-      return { title: task ? `${task.id} ${words}` : words, fields: [...task ? [['task', task.id] as [string, string]] : [],
-        ['action', action], ['by', by.kind === 'ai' ? by.role : by.kind]] };
-    },
+    display: event => wordsDisplay(valueFacts(event as ProgramBeforeEvent)),
   };
   return { ...definition, source: 'value' as const, kind, where, event,
     on: z.strictObject({ before: z.literal(kind).describe(onDescription), where: where.describe(definition.whereDescription) }) };
@@ -694,11 +723,7 @@ export const automationBefore = {
     beforeEventObject('comment', actionsOf(automationBeforeEvents.comment), entryValue, 'A comment, before it is recorded.', {}),
     'Change a comment before it is recorded.'),
   reply: beforeEvent('reply',
-    taskWhere('reply', automationBeforeEvents.reply, {
-      action: actionFilter(automationBeforeEvents.reply).optional().describe('Always "sent"; may be left out.'),
-      role: oneOrMoreSchema(z.enum(['coordinator', 'member'])).optional()
-        .describe('Whose reply: "coordinator" for its reply in the chat, or "member" for the result a member returns to the owner (defaults to either).'),
-    }).optional(),
+    replyWhere,
     beforeEventObject('reply', actionsOf(automationBeforeEvents.reply), textValue,
       'The coordinator’s reply before it is shown as final, or a member’s result before the owner gets it.', {}),
     'Change the coordinator’s reply, or the result a member returns, before it arrives.'),
@@ -764,7 +789,7 @@ export const automationEventSchema = z.union([eventUnion(eventRows), automationB
 export const automationEventInputSchema = z.preprocess(
   // An agent hands back the event it read, whose times it was given in the workspace's time zone.
   value => value && typeof value === 'object' && !Array.isArray(value) ? { ...zonedTimes(value, 'UTC') as object, manual: true } : value,
-  z.union([eventUnion([...taskEventRows, automationEvents.schedule, { event: signalEventSchema(signalItemInput) }]), automationBeforeEventSchema])
+  z.union([eventUnion([...taskEventRows, automationEvents.reply, automationEvents.schedule, { event: signalEventSchema(signalItemInput) }]), automationBeforeEventSchema])
     .describe('Hand-supplied trigger event input.'),
 );
 export type ProgramAutomationEvent = z.infer<typeof automationEventSchema>;
@@ -1655,6 +1680,7 @@ const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ na
 });
 export const automationSavedPreviewSchema = z.strictObject({ intents: z.array(automationPreviewIntentSchema) });
 export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, condition: true }).extend({
+  received: z.unknown().optional().describe('With on.before, the value given to run() as event.value.'),
   intents: z.array(automationPreviewIntentSchema.extend({ request: z.boolean().nullable() })),
   judgments: z.array(automationPreviewOperationSchema.pick({ result: true, usage: true }).extend({ durationMs: count.nullable() })),
   outcome: automationProgramOutcomeSchema.pick({ state: true, summary: true }).extend({

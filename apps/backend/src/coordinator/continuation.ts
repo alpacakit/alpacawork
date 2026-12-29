@@ -1,3 +1,4 @@
+import { changedReplyNote } from '../automations/reply-pass.js';
 import { zonedTimes } from '@alpacawork/contract/zoned-time';
 import type { DatabaseSync } from 'node:sqlite';
 import { type AiRow } from '@alpacawork/contract';
@@ -351,8 +352,12 @@ export function bindCoordinatorLaunch(db: DatabaseSync, tx: RunTransaction, conf
     ? prepareCoordinatorStart(db, run.conversationId, turn, [current], next.launch.adapter)
     : coordinatorInputText(current, next.launch.adapter);
   if (prompt === undefined) return { kind: 'failed' as const };
+  // Its own conversation holds the reply as it wrote it, so it is told what the user read instead.
+  const shown = next.continued ? changedReplyNote(db, next.continued.id) : '';
+  const told = shown && `${prompt}\n\n${shown}`;
   const bound = { ...run, agent: next.row.agent, launch: next.launch, resumes: next.continued?.id ?? null, session };
-  tx.rebindQueued(bound, { aiStack: [next.row, ...next.following], prompt });
+  tx.rebindQueued(bound, { aiStack: [next.row, ...next.following],
+    prompt: told && Buffer.byteLength(told) <= PROTOCOL_LIMITS.prompt ? told : prompt });
   if (next.kind === 'start' && next.reset) {
     const reset = reserveCoordinatorReset(db, run.conversationId, next.reset, new Date().toISOString());
     startCoordinatorReset(db, reset, bound);

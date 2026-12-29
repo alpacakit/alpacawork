@@ -25,6 +25,12 @@ export type PassStep = {
 /** What the place a value goes to says against it, such as its length. */
 export type PassProblem = (db: DatabaseSync, pass: Pass, value: ProgramValue) => string | null;
 
+/**
+ * What has to happen where a value arrives once it has passed. It is made ready outside the write, and its answer runs
+ * in the write that ends the pass. A value that goes on as it was written needs nothing made ready, so it lands at once.
+ */
+export type PassLanding = (pass: Pass) => (db: DatabaseSync) => void;
+
 /** An AI waits with its command open for what it writes; the rest waits before an AI or the user gets it. */
 const COMMAND_VALUE_MS = 60_000, DELIVERED_VALUE_MS = 5 * 60_000;
 const waitMs = ({ value }: ProgramBeforeEvent) => typeof value === 'string' ? DELIVERED_VALUE_MS : COMMAND_VALUE_MS;
@@ -50,6 +56,12 @@ export const passSteps = (db: DatabaseSync, id: string): PassStep[] => db.prepar
   outcome: row.outcome as PassStep['outcome'], reasonKind: row.reason_kind === null ? null : String(row.reason_kind),
 }));
 
+/** The automations that changed a value, as an AI is told of them. */
+export const changedBy = (db: DatabaseSync, pass: Pass): string => {
+  const names = passSteps(db, pass.id).filter(({ outcome }) => outcome === 'changed').map(({ automation }) => `${automation.id} ${JSON.stringify(automation.name)}`);
+  return `${names.length > 1 ? 'Automations' : 'Automation'} ${names.join(', ')}`;
+};
+
 const takes = (config: Pick<RunnableConfig, 'on'>, automationId: string, event: ProgramBeforeEvent) =>
   !(event.by.kind === 'automation' && event.by.automationId === automationId)
   && automationTriggers(config.on).some(trigger => automationTriggerMatches(trigger, event));
@@ -71,9 +83,11 @@ export function startPass(db: DatabaseSync, root: string, ref: string, event: Pr
   return passById(db, id);
 }
 
-function finish(db: DatabaseSync, id: string, state: 'passed' | 'rejected', reason: string | null = null): void {
-  if (db.prepare("UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'")
-    .run(state, reason, new Date().toISOString(), id).changes) touch(db, { kind: 'automation_pass', id });
+function finish(db: DatabaseSync, id: string, state: 'passed' | 'rejected', reason: string | null = null): boolean {
+  const ended = db.prepare("UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'")
+    .run(state, reason, new Date().toISOString(), id).changes > 0;
+  if (ended) touch(db, { kind: 'automation_pass', id });
+  return ended;
 }
 const skipRest = (db: DatabaseSync, id: string, reasonKind: string) =>
   db.prepare("UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND outcome IS NULL").run(reasonKind, id);
@@ -82,16 +96,6 @@ const skipRest = (db: DatabaseSync, id: string, reasonKind: string) =>
 function leaveOut(db: DatabaseSync, id: string, ordinal: number): void {
   db.prepare('DELETE FROM automation_pass_steps WHERE pass_id=? AND ordinal=?').run(id, ordinal);
   touch(db, { kind: 'automation_pass', id });
-}
-
-/** The value goes on as it was written, whatever the automations made of it so far. */
-function letAsIs(db: DatabaseSync, id: string): boolean {
-  const pass = passById(db, id);
-  if (pass?.state !== 'passing') return false;
-  skipRest(db, id, 'passed_as_is');
-  db.prepare('UPDATE automation_passes SET as_is=1,value=? WHERE id=?').run(JSON.stringify(pass.event.value), id);
-  finish(db, id, 'passed');
-  return true;
 }
 
 type OrderedWrite = <T>(work: () => T | Promise<T>) => Promise<T>;
@@ -104,16 +108,22 @@ export class PassEngine {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(readonly root: string, private readonly runtime: Pick<BundleRuntime, 'passValue'>, private readonly orderedWrite: OrderedWrite,
-    private readonly checks: { problem: PassProblem; /** The writer has had enough of its words back. */ sentBackEnough(db: DatabaseSync, pass: Pass): boolean }) {}
+    private readonly checks: { problem: PassProblem; /** The writer has had enough of its words back. */ sentBackEnough(db: DatabaseSync, pass: Pass): boolean; landing: PassLanding }) {}
 
   private write<T>(work: (db: DatabaseSync) => T) { return this.orderedWrite(() => bundleNowWrite(this.root, work)); }
 
-  /** What a stopped server left on its way goes on with what the automations had made of it. */
+  /**
+   * What a stopped server left on its way goes on with what the automations had made of it. A reply is already written
+   * down, so it arrives as it was written.
+   */
   start() {
     this.opened = this.write(db => {
       for (const { id } of db.prepare("SELECT id FROM automation_passes WHERE state='passing'").all()) {
-        skipRest(db, String(id), 'restarted');
-        finish(db, String(id), 'passed');
+        if (passById(db, String(id))!.event.kind === 'reply') this.letAsIs(db, String(id), 'restarted');
+        else {
+          skipRest(db, String(id), 'restarted');
+          finish(db, String(id), 'passed');
+        }
       }
     }).then(() => this.scan()).catch(error => console.error('Values left on their way could not go on', error));
     this.timer = setInterval(() => this.kick(), 5_000);
@@ -154,9 +164,31 @@ export class PassEngine {
   }
 
   async passAsIs(id: string): Promise<boolean> {
-    const passed = await this.write(db => letAsIs(db, id));
+    const passed = await this.write(db => this.letAsIs(db, id, 'passed_as_is'));
     if (passed) this.under.get(id)?.asIs.abort();
     return passed;
+  }
+
+  /** The value goes on as it was written, whatever the automations made of it so far. */
+  private letAsIs(db: DatabaseSync, id: string, reasonKind: 'passed_as_is' | 'restarted' | 'landing_failed'): boolean {
+    const pass = passById(db, id);
+    if (pass?.state !== 'passing') return false;
+    db.prepare(`UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND (outcome IS NULL OR outcome='changed')`).run(reasonKind, id);
+    db.prepare('UPDATE automation_passes SET as_is=1,value=? WHERE id=?').run(JSON.stringify(pass.event.value), id);
+    finish(db, id, 'passed');
+    this.checks.landing({ ...pass, value: pass.event.value })(db);
+    return true;
+  }
+
+  /** The value has been through all of its automations. One that cannot arrive as they left it arrives as it was written. */
+  private async land(pass: Pass): Promise<void> {
+    try {
+      const arrive = await this.orderedWrite(() => this.checks.landing(pass));
+      await this.write(db => { if (finish(db, pass.id, 'passed')) arrive(db); });
+    } catch (error) {
+      console.error('A changed value could not arrive', error);
+      await this.write(db => this.letAsIs(db, pass.id, 'landing_failed'));
+    }
   }
 
   async close() {
@@ -172,7 +204,7 @@ export class PassEngine {
         const pass = passById(db, id);
         if (pass?.state !== 'passing') return null;
         const step = passSteps(db, id).find(each => each.outcome === null);
-        if (!step) { finish(db, id, 'passed'); return null; }
+        if (!step) return { passed: pass } as const;
         const event = { ...pass.event, value: pass.value } as ProgramBeforeEvent;
         const program = activeBundlePrograms(db, this.root, savedTimeZone(this.root), 'before').find(({ automation }) => automation.id === step.automation.id);
         // Its filters are asked again: an automation before it may have changed the words they look for.
@@ -182,6 +214,7 @@ export class PassEngine {
       });
       if (next === null) return;
       if (next === 'left_out') continue;
+      if (next.passed) return this.land(next.passed);
       const { pass, step, event } = next;
       const outcome = await this.runtime.passValue({ passId: id, automation: step.automation.id, event, asIs,
         until: Date.parse(pass.at) + waitMs(event), problem: (db, value) => this.checks.problem(db, pass, value),

@@ -604,6 +604,8 @@
       "automation_version_does_not_exist": "未找到此自动化的该版本。",
       "automation_contract_changed": "此自动化由旧版 alpacawork 保存。请让$t(ui:role.coordinator)重新保存。",
       "automation_expired": "此自动化已过有效期。",
+      "automation_chat_needs_workspace": "与协调者的聊天不属于任何项目。请将此自动化创建为适用于所有项目。",
+      "automation_runs_on_values": "此自动化在文本传递时运行。请用预览进行测试。",
       "automation_passing": "{{automation}} {{name}} 仍在修改此内容，尚未记录。",
       "automation_sent_back": "{{automation}} {{name}} 已退回: {{words}}",
       "automation_delete_while_on": "请先关闭此自动化再删除。",

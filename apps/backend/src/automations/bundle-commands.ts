@@ -7,7 +7,8 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Action, Caller } from '@alpacawork/contract/command-access';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationOnEvent, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationOnEvent, automationRunsBefore, automationTrialExpiredDetailSchema, automationTriggers,
+  type AutomationConfig } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
@@ -105,6 +106,14 @@ function messageFor(db: DatabaseSync, context: Context, request: string | undefi
   return sourceMessage(db, source.runId, request);
 }
 
+/** The chat belongs to no project, so a project's automation that only takes its words would never run. */
+function assertChatIsWorkspaceWide(config: AutomationConfig, project: string | null): void {
+  const only = (names: unknown) => names !== undefined && [names].flat().every(name => name === 'coordinator');
+  if (project !== null && automationTriggers(config.on).some(({ where }) => where && ('to' in where && only(where.to) || 'role' in where && only(where.role))))
+    throw new Problem(PROBLEM_CODE.invalidInput, "The coordinator's chat belongs to no project; create this automation without a project",
+      undefined, { reason: { kind: 'automation_chat_needs_workspace' } });
+}
+
 function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
   const opId = context.opId;
   if (!opId) throw new Error('Automation save must have an operation ID');
@@ -118,6 +127,7 @@ function saved(root: string, input: CommandInput<'automation/new'> | CommandInpu
       const now = new Date(), at = now.toISOString();
       const reason = validateChangeReason(caller(context), input.reason);
       const bundle = prepareAutomationVersion(root, input.files, now);
+      assertChatIsWorkspaceWide(bundle.config, isNew ? input.under ?? null : readBundleAutomation(db, input.automation).project);
       const message = messageFor(db, context, input.sourceRequest);
       const source = message ? { message, scheduleTimezone: scheduleTimezone(root, bundle.config) } : undefined;
       const { automation } = isNew
@@ -431,6 +441,8 @@ export const bundleCommands = {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it', undefined,
         { reason: { kind: 'automation_not_enabled' } });
       const version = bundleRunnableVersion(db, root, automation.uuid, automation.live);
+      if (automationRunsBefore(version.config.on)) throw new Problem(PROBLEM_CODE.invalidInput, 'This automation runs when a value passes; test it with a preview instead',
+        undefined, { reason: { kind: 'automation_runs_on_values' } });
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
         { reason: { kind: 'automation_event_required' } });

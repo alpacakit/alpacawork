@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test, type TestContext } from 'node:test';
+import type { AutomationConfig } from '@alpacawork/contract/automation-program';
+import { coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
+import { controlRunFilesSchema } from '@alpacawork/contract/control';
+import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { add, append, passFor, recorded, sender, working } from './automation-before.fixture.ts';
+import { automationFlow, bundle, eventually } from './automation-flow.fixture.ts';
+
+type Flow = Awaited<ReturnType<typeof automationFlow>>;
+/** An automation for every project: the chat belongs to none. */
+async function everywhere(f: Flow, name: string, config: AutomationConfig, source: string) {
+  const draft = await f.edit('new', { name, reason: 'Synthetic setup', files: bundle(config, source.replace('export const run', '/** Changes the words. */\nexport const run')) });
+  return f.enable(draft);
+}
+const waits = (ms: number, words: string) => `export const run = async event => { await new Promise(done => setTimeout(done, ${ms})); return event.value + ${JSON.stringify(words)}; };`;
+const conversation = async (f: Flow) => coordinatorSnapshotSchema.parse(await (await fetch(new URL('/api/coordinator', f.url))).json()).conversation;
+async function say(f: Flow, text: string) {
+  const id = randomUUID();
+  const sent = await fetch(new URL('/api/coordinator/messages', f.url), { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ conversationId: (await conversation(f)).id, id, text, attachments: [] }) });
+  assert.equal(sent.status, 200, await sent.clone().text());
+  return id;
+}
+const turnOf = async (f: Flow, id: string) => (await conversation(f)).turns.find(turn => turn.id === id);
+const answered = (f: Flow, id: string) => eventually(() => turnOf(f, id), turn => turn?.status === 'succeeded').then(turn => turn!);
+const runOf = (f: Flow, request: string) => `R${f.store(runs => runs.connection.prepare('SELECT id FROM runs WHERE request_id=?').get(request)!.id)}`;
+
+/** A member of a Task whose owner is at work, asked for something: its Run goes through a real launch. */
+async function askMember(t: TestContext, f: Flow, title: string) {
+  const seat = await working(t, f, title), send = sender(f, seat.runId);
+  const revision = f.store(runs => runs.getPlacement(seat.placementId)!.revision);
+  const assigned = await send('agent/assign', { task: seat.id, role: 'member', expectedTaskHash: (await f.get(seat.id)).hash, expectedResponsibleRevision: revision, placedAs: 'default' });
+  assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
+  const member = f.store(runs => runs.connection.prepare('SELECT id,revision FROM placements WHERE task_id=? AND id<>?').get(seat.id, seat.placementId)!);
+  const asked = await send('task/request', { task: seat.id, agent: String(member.id), instruction: 'Look into it', expectedTaskHash: (await f.get(seat.id)).hash,
+    expectedPlacementRevision: Number(member.revision) });
+  assert.equal(asked.status, 200, JSON.stringify(asked.body));
+  const runId = `R${f.store(runs => runs.connection.prepare('SELECT max(id) AS id FROM runs').get()!.id)}`;
+  const read = async (kind?: string) => {
+    const url = new URL('/api/commands/run/get', f.url);
+    url.search = new URLSearchParams({ run: runId, ...(kind && { kind }) }).toString();
+    const response = await fetch(url, { headers: { authorization: `Alpacawork-Run ${seat.runId}:${issueRunCredential(f.root, seat.runId)}` } });
+    assert.equal(response.status, 200, await response.clone().text());
+    return controlRunFilesSchema.parse(await response.json());
+  };
+  return { seat, runId, read, returns: () => f.store(runs => Number(runs.connection.prepare('SELECT count(*) AS n FROM returns').get()!.n)) };
+}
+
+test("the coordinator's reply is shown as the automations left it, and the coordinator is told", async t => {
+  const f = await automationFlow(t, true);
+  await everywhere(f, 'Wording', recorded('reply', { role: 'coordinator' }), waits(1_500, ' [checked]'));
+  const first = await say(f, 'What is left?');
+  await eventually(() => passFor(f, runOf(f, first)), pass => pass?.state === 'passing');
+  assert.deepEqual([(await turnOf(f, first))!.status, (await turnOf(f, first))!.answer], ['running', null], 'the reply has not arrived');
+  const second = await say(f, 'And then?');
+  assert.equal((await answered(f, first)).answer, 'Yes [checked]');
+  assert.equal(f.prompts.length, 1, 'the next words wait for the reply before them');
+  assert.equal((await answered(f, second)).answer, 'Yes [checked]');
+  assert.match(f.prompts[1]!, /And then\?\s+\[alpacawork\] Automation A\d+ "Wording" changed your previous reply before the user saw it\. What the user read:\n<shown-reply>\n"Yes \[checked\]"/);
+  assert.equal(passFor(f, runOf(f, first))!.event.value, 'Yes');
+});
+
+test("a member's result reaches its owner once the automations are through with it, and stays readable as written", async t => {
+  const f = await automationFlow(t, true);
+  await add(f, 'Shorter', recorded('reply', { role: 'member' }), waits(1_500, ' [short]'));
+  const member = await askMember(t, f, 'Asks a member');
+  await eventually(() => passFor(f, member.runId), pass => pass?.state === 'passing');
+  assert.equal((await member.read()).files[0]!.state, 'pending');
+  assert.equal((await member.read('result_original')).files[0]!.text, 'Yes');
+  assert.equal(member.returns(), 0, 'the owner is not told before the result has arrived');
+  await eventually(() => member.returns(), returns => returns === 1);
+  const read = await member.read();
+  assert.equal(read.files[0]!.text, 'Yes [short]');
+  assert.match(read.note!, new RegExp(`^Automation A\\d+ "Shorter" changed this result on its way\\. Read what the agent wrote with alpacawork run get --run ${member.runId} --kind result_original$`));
+  assert.equal((await member.read('result_original')).files[0]!.text, 'Yes');
+});
+
+test('a restart lets a reply arrive as it was written', async t => {
+  const f = await automationFlow(t, true);
+  await everywhere(f, 'First', recorded('reply', {}), append(' [first]'));
+  await everywhere(f, 'Slow', recorded('reply', {}), waits(20_000, ' [slow]'));
+  const id = await say(f, 'What is left?');
+  await eventually(() => passFor(f, runOf(f, id)), pass => pass?.steps[1]?.run != null);
+  await f.restart();
+  assert.equal((await answered(f, id)).answer, 'Yes');
+  const pass = passFor(f, runOf(f, id))!;
+  assert.deepEqual([pass.state, pass.asIs, ...pass.steps.map(step => step.reasonKind)], ['passed', true, 'restarted', 'restarted']);
+});
+
+test('a reply that nothing changes in time arrives as it was written', async t => {
+  const f = await automationFlow(t, true);
+  await everywhere(f, 'Slow', recorded('reply', {}, { valueWithinSeconds: 1 }), waits(20_000, ' [slow]'));
+  const id = await say(f, 'What is left?'), turn = await answered(f, id);
+  assert.equal(turn.answer, 'Yes');
+  const { finished } = f.store(runs => runs.connection.prepare('SELECT (julianday(finished_at)-julianday(at))*86400 AS finished FROM automation_passes').get())!;
+  assert.ok(Number(finished) < 3, `it waited ${finished} s`);
+});
+
+test('an automation can run once a reply has arrived, with the words that arrived', async t => {
+  const f = await automationFlow(t, true);
+  const on = (where: object) => ({ on: { event: 'reply', where }, timezone: 'UTC', limits: { perDay: 5 } }) as AutomationConfig;
+  const echo = "export const run = async event => `${event.by.kind} ${event.task?.id ?? 'chat'}: ${event.description}`;";
+  await everywhere(f, 'Wording', recorded('reply', { role: 'coordinator' }), append(' [checked]'));
+  const chat = await everywhere(f, 'After the chat', on({ role: 'coordinator' }), echo), members = await add(f, 'After a member', on({ role: 'member' }), echo);
+  await answered(f, await say(f, 'What is left?'));
+  const member = await askMember(t, f, 'Asks a member');
+  const done = (id: string) => eventually(() => f.runs(id), runs => runs[0]?.state === 'done').then(runs => runs.map(run => run.summary));
+  assert.deepEqual(await done(chat.id), ['coordinator chat: Yes [checked]']);
+  assert.deepEqual(await done(members.id), [`ai ${member.seat.id}: Yes`]);
+});
+
+test('a trial chooses from the real words that went by, and only what can happen is saved', async t => {
+  const f = await automationFlow(t, true);
+  const reply = await everywhere(f, 'Reply', recorded('reply', {}), append(' [checked]'));
+  const request = await everywhere(f, 'Request', recorded('request', {}), append(' [more]'));
+  const id = await say(f, 'What is left?');
+  await answered(f, id);
+  const member = await askMember(t, f, 'Asks a member');
+  await eventually(() => member.returns(), returns => returns === 1);
+  const candidates = async (view: typeof reply) => (await f.request('trial-candidates', undefined, { automation: view.id, version: view.latest.digest })) as
+    { candidates: { ref: string; title: string }[]; example: { value: string } };
+  const replies = await candidates(reply);
+  assert.deepEqual(replies.candidates.map(each => each.ref), [member.runId, runOf(f, id)]);
+  assert.equal(replies.example.value, 'Yes', 'as it was before the automations');
+  const requests = await candidates(request);
+  assert.deepEqual(requests.candidates.map(each => each.title.replace(/^T\d+ /, '')), ['Look into it', 'Do the work', 'What is left?']);
+  const preview = await f.request('preview', { automation: reply.id, version: reply.latest.digest, trial: true, event: runOf(f, id) }) as
+    { preview: { received: string; outcome: { state: string; returned: string } } };
+  assert.equal(preview.preview.received, 'Yes');
+  assert.deepEqual([preview.preview.outcome.state, preview.preview.outcome.returned], ['done', 'Yes [checked]']);
+
+  const chatOnly = await f.send('new', { name: 'Chat of a project', under: f.project, reason: 'Synthetic setup',
+    files: bundle(recorded('reply', { role: 'coordinator' }), `/** Changes the words. */\n${append('!')}`) });
+  assert.equal((await chatOnly.json() as { error: { reason: { kind: string } } }).error.reason.kind, 'automation_chat_needs_workspace');
+  const now = await f.send('run/now', { automation: reply.id });
+  assert.equal((await now.json() as { error: { reason: { kind: string } } }).error.reason.kind, 'automation_runs_on_values');
+});

@@ -7,6 +7,7 @@ import { attachmentLimit } from '../agents-settings.js';
 import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { PassEngine } from '../automations/passes.js';
+import { replyLanding, replyProblem } from '../automations/reply-pass.js';
 import { passRecordWords, recordWordsProblem, sentBackEnough } from '../automations/record-pass.js';
 import { requestWordsProblem } from '../automations/request-pass.js';
 import { BundleEngine } from '../automations/bundle-engine.js';
@@ -1533,8 +1534,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
       passWords: words => passRecordWords(root, passEngine, words),
     });
     const requestProblem = requestWordsProblem(root), recordProblem = recordWordsProblem(root);
-    passEngine = new PassEngine(root, context.bundleRuntime, ordered, { sentBackEnough,
-      problem: (db, pass, value) => (typeof value === 'string' ? requestProblem : recordProblem)(db, pass, value) });
+    passEngine = new PassEngine(root, context.bundleRuntime, ordered, { sentBackEnough, landing: replyLanding(root),
+      problem: (db, pass, value) => (pass.event.kind === 'reply' ? replyProblem
+        : typeof value === 'string' ? requestProblem : recordProblem)(db, pass, value) });
     context.passEngine = passEngine;
     passEngine.start();
     context.bundleRuntime.start();

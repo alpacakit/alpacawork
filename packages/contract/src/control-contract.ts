@@ -858,7 +858,7 @@ const reviewDecision = {
 };
 export const reviewInputSchema = z.object({ action: z.literal('approve'), ...reviewDecision }).strict();
 
-export const runFileKindSchema = z.enum(['prompt', 'result', 'request']);
+export const runFileKindSchema = z.enum(['prompt', 'result', 'result_original', 'request']);
 export const runFileSchema = z.object({
   kind: runFileKindSchema, state: runResultStateSchema,
   source: z.literal('alpacawork.sqlite'), bytes: z.number().int().nonnegative().nullable(),
@@ -868,7 +868,9 @@ export const runFileSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['text'], message: 'Only present files carry text' });
 });
 export const controlRunFilesSchema = z.object({ run: runIdSchema, taskId: taskIdSchema, files: z.array(runFileSchema),
-  failure: runFailureSchema.optional() }).strict();
+  failure: runFailureSchema.optional(),
+  /** Automations changed the result: which ones, and how to read it as the agent wrote it. */
+  note: z.string().optional() }).strict();
 
 /** A parent Request links to its exact durable source set, independent of prompt size. */
 

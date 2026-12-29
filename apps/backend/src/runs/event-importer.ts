@@ -285,7 +285,7 @@ export class RunEventImporter {
       releaseReserved(db, attempt, { evidence: 'completed_without_attempt', completedDigest: digest });
       settleCompaction(db, attempt, observation.compaction ?? null, event.occurredAt);
       const next = reserveAiFallback(this.store, tx, run, end, attempt);
-      recordEnd(db, tx, run, end, event.occurredAt, answer, next);
+      recordEnd(db, this.store.root, tx, run, end, event.occurredAt, answer, next);
       if (isCoordinatorRun(run) && !next && outcome.state === 'succeeded' && answer !== 'unsaved')
         reserveAutomaticCoordinatorReset(db, this.store.root, run, event.occurredAt);
       // A Task Run stopped on a timed limit is continued by the server once the limit lifts (`acceptDueResume`).

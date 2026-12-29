@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { automationEventDisplay, automationEventInputSchema, automationEventTaskId, automationOnDeclares, automationOnEvent, automationSignalDataDisplay,
   automationSignalDisplay, automationSignalTitleKeys, automationTriggerKind, automationTriggerMatches, automationTriggers,
-  type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
+  type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramBeforeEvent, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { recentTaskEvents, readTaskEventReference, type TaskEvent, type TaskProgramEvent } from './events.js';
+import { arrivedReply } from './reply-pass.js';
 import { nextAutomationTimes } from './schedule.js';
+import { recentValues } from './value-events.js';
 import { readBundleEvent } from './bundle-runs.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
 import type { BundleAutomation, RunnableConfig } from './bundle-store.js';
@@ -127,6 +129,14 @@ function* candidateEvents(db: DatabaseSync, root: string, config: EventConfig, p
       }
       break;
     }
+    case 'words': {
+      for (const { event, arrived } of recentValues(db, project, new Set(triggers.map(trigger => automationTriggerKind(trigger) as ProgramBeforeEvent['kind'])),
+        since, now.toISOString(), ref)) {
+        const offered = row.source === 'reply' && event.kind === 'reply' ? arrivedReply({ ...event, value: arrived }) : event;
+        if (triggers.some(trigger => automationTriggerMatches(trigger, offered))) yield { ...offered, manual: true };
+      }
+      break;
+    }
     case 'retained': {
       if (!automation) break;
       const read = bundleRunScope(project);
@@ -216,11 +226,12 @@ export function bundleTrialCandidates(db: DatabaseSync, root: string, config: Ev
   switch (automationOnEvent(config.on).candidates) {
     case 'next': return { candidates: [], example: null };
     case 'retained': return signalTrialCandidates(db, automation, project, now);
-    case 'task': {
+    case 'task': case 'words': {
       const events = collectCandidates(candidateEvents(db, root, config, project, automation, now, undefined, true));
       const candidates = events.map(event => ({ ref: event.ref, at: event.at, kind: event.kind, hasMore: false, ...automationEventDisplay(event) }));
-      // The candidates leave out long words, so the example reads its record again.
-      const event = events[0] && readTaskEventReference(db, project, events[0].ref).find(({ event }) => event.kind === events[0]!.kind)?.event;
+      // A record's candidate leaves out long words, so the example reads it again.
+      const event = automationOnEvent(config.on).candidates === 'words' ? events[0]
+        : events[0] && readTaskEventReference(db, project, events[0].ref).find(({ event }) => event.kind === events[0]!.kind)?.event;
       if (!event) return { candidates, example: null };
       const { kind: _kind, at: _at, ref: _ref, manual: _manual, ...example } = event;
       return { candidates, example };

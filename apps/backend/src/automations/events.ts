@@ -10,7 +10,7 @@ import { publicOrigin } from './bundle-run-scope.js';
 import { questionItems } from './question-items.js';
 import { wordsPrefix } from './words-prefix.js';
 
-export type TaskProgramEvent = Exclude<Extract<ProgramAutomationEvent, { task: unknown }>, { value: unknown }>;
+export type TaskProgramEvent = Exclude<Extract<ProgramAutomationEvent, { task: unknown }>, { value: unknown } | { kind: 'reply' }>;
 /** One event read from the history, with its description before the cut that `event.description` has. */
 export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent };
 

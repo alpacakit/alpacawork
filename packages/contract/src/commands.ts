@@ -957,7 +957,7 @@ const definitions = {
     'A responsible is released only from a Task without children or work under way; replace any other ' +
       'by agent handover or agent assign --replace.') }),
   'run/get': command('read', 'Read a bounded run prompt, request or result with explicit file status', runGetInput,
-    [text('run', 'Run ID'), text('kind', 'result (default); prompt, the delivered start text; or request, the request as it was written, before automations changed it')], { output: controlRunFilesSchema }),
+    [text('run', 'Run ID'), text('kind', 'result (default); result_original, the result before automations changed it; prompt, the delivered start text; or request, the request as it was written, before automations changed it')], { output: controlRunFilesSchema }),
   'run/steps': command('read', 'Read a Run\'s steps (tool calls) in order: what each ran on one line, how it ended, when it started and ' +
     'ended and where those times came from (reported: the agent\'s output said it; observed: the time the line was read, within about a second; ' +
     'transcript: read afterwards from the agent\'s own conversation record), a ' +

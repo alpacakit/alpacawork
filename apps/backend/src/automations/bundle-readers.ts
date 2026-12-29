@@ -107,6 +107,8 @@ const readers: Record<ReturnType<typeof automationOnEvent>['source'], Reader> = 
       touchBundleRun(db, automation, number);
     },
   },
+  // Its Run hands a reply over as it arrives.
+  reply: { scan: () => undefined },
   // A value on its way is handed over where it passes, so nothing is read later.
   value: { scan: () => undefined },
 };

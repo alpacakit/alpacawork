@@ -17,7 +17,7 @@ import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageToken
 import { requestActionReasonSchema, type TaskActor } from '@alpacawork/raw';
 import { canTransition } from './rules.js';
 import { storageOperation } from './record-codec.js';
-import { parseRow, parseRuntimeRow, storeReads, transactionReads, type RunSnapshot, type RunStateSummary, type StoredRequest,
+import { parseRow, parseRuntimeRow, storeReads, transactionReads, type RunFileKind, type RunSnapshot, type RunStateSummary, type StoredRequest,
   type StoredReturn, type StoredPlacement, type TransactionReads } from './reads.js';
 
 export type CreateRunFields = Pick<RunRecord, 'task' | 'agent' | 'role' | 'resumes' | 'continues' | 'session' | 'caller' | 'cwd' | 'launch'> &
@@ -58,6 +58,8 @@ interface RunWrites {
   update(record: RuntimeRunRecord): void;
   rebindQueued(record: RuntimeRunRecord, choices: { aiStack?: readonly AiRow[]; prompt?: string }): void;
   finish(record: RuntimeRunRecord, result: RunResult): void;
+  /** Ends the wait for a reply still on its way (`replyPassing`), with what the automations made of it if they changed it. */
+  settleReply(id: RunId, reply: { text: string; answerFiles?: CoordinatorRunRecord['answerFiles'] } | null): void;
 }
 export type RunTransaction = TransactionReads & RunWrites;
 type RunResult = { state: 'present'; text: string } |
@@ -156,7 +158,7 @@ export class RunStore {
   runtimeGet(id: RunId): RuntimeRunRecord | null { return this.at(() => this.reads.runtimeGet(id)); }
   runtimeDecidingGet(id: RunId): ScreenRunRecord | null { return this.at(() => this.reads.runtimeDecidingGet(id)); }
   getText(id: RunId) { return this.at(() => this.storeReads.text(id)); }
-  getFileText(id: RunId, kind: 'prompt' | 'result' | 'request') { return this.at(() => this.storeReads.fileText(id, kind)); }
+  getFileText(id: RunId, kind: RunFileKind) { return this.at(() => this.storeReads.fileText(id, kind)); }
   resultHeads(ids: readonly RunId[], length: number) { return this.at(() => this.storeReads.resultHeads(ids, length)); }
   getPlacement(id: string): StoredPlacement | null { return this.at(() => this.reads.getPlacement(id)); }
   snapshot(project?: string, taskIds?: readonly string[]): RunSnapshot {
@@ -370,6 +372,23 @@ export class RunStore {
               .run(JSON.stringify(record), result.text, result.state, n);
             touch(db, { kind: 'run', id: record.id });
             if (record.task !== null) this.recordOriginAutomationRun(db, record.task, before, record);
+          });
+        },
+        settleReply: (id, reply) => {
+          check();
+          const run = this.reads.runtimeGet(id);
+          if (!run || !('replyPassing' in run) || !run.replyPassing) return;
+          if (reply && Buffer.byteLength(reply.text, 'utf8') > RUN_RESULT_LIMIT)
+            throw new Problem(PROBLEM_CODE.invalidInput, 'Final reply is too large', undefined, { reason: { kind: 'final_reply_too_large' } });
+          const { replyPassing: _passing, ...settled } = run;
+          if (reply && settled.role === RUN_ROLE.coordinator) {
+            delete settled.answerFiles;
+            if (reply.answerFiles?.length) settled.answerFiles = reply.answerFiles;
+          }
+          const record = runtimeRunRecordSchema.parse(settled);
+          storageOperation(() => {
+            db.prepare('UPDATE runs SET record=?,result=coalesce(?,result) WHERE id=?').run(JSON.stringify(record), reply?.text ?? null, runNumber(id));
+            touch(db, { kind: 'run', id });
           });
         },
       };

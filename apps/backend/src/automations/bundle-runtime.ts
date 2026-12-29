@@ -706,6 +706,7 @@ export class BundleRuntime {
           }));
           const view = automationTrialPreviewSchema.parse({
             ...common,
+            ...(isBeforeEvent(event) && { received: event.value }),
             intents: replaced.map(row => ({
               name: row.name, code: row.code, outcome: row.outcome,
               target: row.task === null && row.destination === null ? null : { task: row.task, name: row.destination, host: row.host },
