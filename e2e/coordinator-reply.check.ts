@@ -145,3 +145,29 @@ test('a reply that finishes over a waiting message goes up one way under what is
   }
   expect(Math.max(...steps('waits').map(Math.abs)), 'the waiting message').toBeLessThan(1);
 });
+test('folding a message while reading further up moves what is under it once, one way', async ({ page, runtime }) => {
+  await open(page, runtime, '?agent=1'); await openCoordinator(page);
+  const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
+  for (let count = 1; count <= 5; count++) {
+    await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'markdown-answer', attachments: [] } });
+    await expect(page.locator('[data-ask-answer]')).toHaveCount(count);
+  }
+  await page.locator('[data-coordinator-panel] [data-card-scroll]').hover();
+  await page.mouse.wheel(0, 5000); await page.waitForTimeout(600);
+  await page.mouse.wheel(0, -500); await page.waitForTimeout(900);
+  // The rows under the one folded that stay in sight, every frame as it is drawn, until well after the fold has ended.
+  const tops = await page.evaluate(() => new Promise<number[]>((resolve, reject) => {
+    const area = document.querySelector('[data-coordinator-panel] [data-card-scroll]')!.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('[data-coordinator-message]')];
+    const inSight = (element: Element) => { const box = element.getBoundingClientRect(); return box.top > area.top + 50 && box.bottom < area.bottom; };
+    const folds = [...document.querySelectorAll<HTMLElement>('[data-coordinator-turn] button[aria-expanded=true]')].filter(button => /collapse/i.test(button.textContent ?? '') && inSight(button));
+    const row = folds[0]?.closest('[data-coordinator-message]'), under = row && rows[rows.indexOf(row) + 1];
+    if (!folds[0] || !under || under.getBoundingClientRect().top > area.bottom) { reject(new Error('nothing to fold over a message in sight')); return; }
+    const frames: number[] = [], channel = new MessageChannel(), start = performance.now();
+    const later = () => requestAnimationFrame(() => channel.port2.postMessage(0));
+    channel.port1.onmessage = () => { frames.push(under.getBoundingClientRect().top); if (performance.now() - start < 1500) later(); else resolve(frames); };
+    folds[0].click(); later();
+  }));
+  expect(tops[0]! - tops.at(-1)!, 'what is under came up').toBeGreaterThan(50);
+  expect(Math.max(...tops.slice(1).map((top, index) => top - tops[index]!)), 'it never goes back down').toBeLessThan(1);
+});

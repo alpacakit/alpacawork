@@ -95,6 +95,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     const unfolding = () => isDisclosureMoving(body);
     const stopFolds = onFoldSettled(body, () => {
+      // The fold has drawn all it moved: where the messages stood before it is no place to draw them from again (carry).
+      seen = [];
       if (unfoldRoom <= 0 || unfolding()) return;
       const from = area.scrollTop;
       setRoom(bottomRoom - unfoldRoom); unfoldRoom = 0;
@@ -140,7 +142,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const held = () => { const end = extent() - area.clientHeight; return rememberedTop > end + 0.5 && area.scrollTop > end - 1 && area.scrollTop < rememberedTop; };
     const movedByReader = () => area.scrollTop !== rememberedTop && !held();
     // Held there, only where it stands is new; what is read and whether it follows are kept.
-    const noteHeld = () => { rememberedTop = area.scrollTop; rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth; markAway(); };
+    const noteHeld = () => { rememberedTop = area.scrollTop; seen = inSight(); rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth; markAway(); };
     // What was said last in a row, or in the thread. An opening puts it at the top, and following the end goes no further
     // than the thread's, so an answer that comes in long is read from its start, under what it answers.
     const saidIn = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>('[data-coordinator-said]')].at(-1) ?? row;
