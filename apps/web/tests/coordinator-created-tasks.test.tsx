@@ -85,6 +85,29 @@ test("words coming in at work move the slips under them, never the work's line; 
     act(() => show({ status: "succeeded", answer: "Done.", answeredAt: at, result: { writes, refused: [], automations: [] } }));
     expect(document.querySelector("[data-ask-answer]")!.parentElement).toBe(words);
     expect(moved.filter(([element]) => element === slips || element === words)).toEqual([]);
+    // Words at work are cut at a length: the whole answer goes on from them, so what is being read is neither faded in again nor drawn anew.
+    show({ written: writes });
+    view.rerender(page("The first part.\n\nThe second part is cu"));
+    const [read, cut] = words.querySelectorAll("p");
+    moved.length = 0;
+    act(() => show({ status: "succeeded", answer: "\nThe first part.\r\n\r\nThe second part is cut here.\r\n\r\nThe rest.\n", answeredAt: at, result: { writes, refused: [], automations: [] } }));
+    expect([...words.querySelectorAll("p")].map(each => each.textContent)).toEqual(["The first part.", "The second part is cut here.", "The rest."]);
+    expect(words.querySelectorAll("p")[0]).toBe(read);
+    expect(words.querySelectorAll("p")[1]).toBe(cut);
+    expect(moved.filter(([element, frame]) => element === words && "opacity" in frame)).toEqual([]);
+    // With no step taken, the work's line leaves as the answer comes: the words slide up from where they stood.
+    show({});
+    view.rerender(page("Nothing to run."));
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(() => document.querySelector("[data-ask-answer]") ? 0 : 30);
+    moved.length = 0;
+    act(() => show({ status: "succeeded", answer: "Nothing to run.", answeredAt: at }));
+    expect(moved.filter(([element]) => element.querySelector("[data-ask-answer]"))).toEqual([[document.querySelector("[data-ask-answer]")!.parentElement, { transform: "translateY(30px)" }]]);
+    // An answer of other words is new there, and fades in.
+    show({ written: writes });
+    view.rerender(page("Checking the files."));
+    moved.length = 0;
+    act(() => show({ status: "succeeded", answer: "All the files are in order.", answeredAt: at, result: { writes, refused: [], automations: [] } }));
+    expect(moved).toContainEqual([words, { opacity: 0 }]);
   } finally {
     for (const [name, had] of Object.entries(native)) if (had) Object.defineProperty(Element.prototype, name, had); else Reflect.deleteProperty(Element.prototype, name);
     vi.restoreAllMocks();

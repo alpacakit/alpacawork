@@ -99,15 +99,17 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
     </div>
   </div>;
 }
-// The answer's document is unchanged by opening or folding the conversation, or by unrelated turn metadata updates.
-const AnswerBody = memo(function AnswerBody({ id, answer, answerFiles, filesExpired }: Pick<CoordinatorTurn, "id" | "answerFiles" | "filesExpired"> & { answer: string }) {
+// One body for the words at work and the answer they become, so what is read stays drawn as the answer comes. Its document
+// is unchanged by opening or folding the conversation, or by unrelated turn metadata updates.
+const ReplyBody = memo(function ReplyBody({ id, text, answered, answerFiles, filesExpired }: Pick<CoordinatorTurn, "id" | "answerFiles" | "filesExpired"> & { text: string; answered: boolean }) {
   const files = useMemo(
     () => answerBodyFiles({ id, answerFiles, filesExpired }),
     [id, answerFiles, filesExpired],
   );
   // Scrolled to, it stops clear of the head (--pane-head, CoordinatorCard) and the 16px its edge fades over, 48px from
   // the top at least.
-  return <div data-ask-answer className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={answer} task={null} variant="note" onFollow={followTask} files={files} /></div>;
+  return <div data-ask-answer={answered ? "" : undefined} data-working-words={answered ? undefined : ""} dir="auto"
+    className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={text} task={null} variant="note" onFollow={followTask} files={files} /></div>;
 });
 /**
  * One message open: its words, the messages joined to it, and the one reply place under them. A press's own row and serve's
@@ -141,30 +143,33 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
   const answered = turn.status === "succeeded" && turn.answer !== null, work = useWorkOf(turn);
   const said = answered ? turn.answer! : turn.status === "running" ? work?.words ?? null : null;
   const words = useRef<HTMLDivElement>(null), slips = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
-  useWordsArrive(said, words, slips, foot);
+  useWordsArrive(said, answered, words, slips, foot);
   return <>
     <TurnWork turn={turn} work={work} />
-    {said !== null && <div ref={words}>{answered
-      ? <AnswerBody id={turn.id} answer={said} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
-      : <div data-working-words dir="auto" className="[overflow-wrap:anywhere]"><MarkdownBody text={said} task={null} variant="note" onFollow={followTask} /></div>}</div>}
+    {said !== null && <div ref={words}><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
     {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
     <Attempts turn={turn} />
   </>;
 }
+/** Whether `said` goes on from the words drawn: those at work are the answer's start, trimmed and cut at a length (serve's RUN_NOTE_LIMIT). */
+const goesOn = (drawn: string | null, said: string | null) => drawn !== null && said !== null && said.replace(/\r\n?/g, "\n").trimStart().startsWith(drawn);
 /** New words (`said`) fade in, and the slips under them go from where they stood to their place, as they do when the words
- * go (a reply that failed). The last words at work are the answer's already, so nothing moves as it comes. */
-function useWordsArrive(said: string | null, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
-  // Where the slips stood is read as the change is drawn, before the thread is laid out for it.
-  const drawn = useRef(said), stood = useRef<number | null>(null);
-  if (drawn.current !== said) stood.current ??= slips.current?.offsetTop ?? null;
+ * go (a reply that failed). Words that go on from those drawn, as the answer does from the last at work, are not new: what
+ * is read stands as it is, the rest comes under it, and where the work's line over them leaves with the work (it took no
+ * steps, so sent no slips), they slide up into its place. */
+function useWordsArrive(said: string | null, answered: boolean, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
+  // Where the slips and the words stood is read as the change is drawn, before the thread is laid out for it.
+  const drawn = useRef({ said, answered }), stood = useRef<{ slips?: number; words?: number } | null>(null);
+  if (drawn.current.said !== said || drawn.current.answered !== answered) stood.current ??= { slips: slips.current?.offsetTop, words: words.current?.offsetTop };
   useLayoutEffect(() => {
-    const from = stood.current, changed = drawn.current !== said;
-    drawn.current = said; stood.current = null;
-    if (from !== null && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from - slips.current.offsetTop);
+    const from = stood.current, before = drawn.current.said, on = goesOn(before, said);
+    drawn.current = { said, answered }; stood.current = null;
+    if (from?.slips !== undefined && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from.slips - slips.current.offsetTop);
+    else if (from?.words !== undefined && words.current && on) makeRoomForWords(null, [words.current, foot.current], from.words - words.current.offsetTop);
     // Each time but the first: words the conversation opens with stand there.
-    if (changed) wordsFade(words.current);
-  }, [said]);
+    if (before !== said && !on) wordsFade(words.current);
+  }, [said, answered]);
 }
 /** Who answered, when, and what can be done with the answer. */
 function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof typeof REPLY_FOOT; ref: Ref<HTMLDivElement> }) {
