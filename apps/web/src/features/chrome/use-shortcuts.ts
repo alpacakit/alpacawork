@@ -4,6 +4,7 @@ import { isComposingKey } from "@/components/ui/composing";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { isNarrow, isSearchShown, useViewStore } from "@/state/view-store";
 import { closeReaderStep, closeView } from "@/state/history-step";
+import { useConversation } from "@/features/coordinator/coordinator";
 import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer, focusReader } from "@/features/coordinator/editor/draft";
 import { closeFrontDeskTab } from "@/features/inbox/desk-tabs";
 import { closeShownPhoneTab } from "@/features/inbox/phone-tabs";
@@ -63,9 +64,10 @@ export function useGlobalShortcuts() {
       // Reaches the page in the desktop app and an installed window; a browser closes its own tab first.
       if (plain && event.key.toLowerCase() === "w") {
         const narrow = isNarrow();
-        // A held key, or one over a dialog, a menu or (a narrow window) the conversation, closes nothing, the window included.
-        const under = (narrow ? ESCAPE_LAYER.coordinator : ESCAPE_LAYER.popup) - 1;
-        if (event.repeat || dialogs.dialog || escapeLayerOver(under, document)) event.preventDefault();
+        // The unfolded conversation covers a narrow window's tabs; folded, its input stands under them.
+        const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1, document) || narrow && useConversation.getState().expanded;
+        // A held key, or one over what covers the tabs, closes nothing, the window included.
+        if (event.repeat || covered) event.preventDefault();
         else if (narrow ? closeShownPhoneTab() : closeFrontDeskTab()) event.preventDefault();
         return;
       }

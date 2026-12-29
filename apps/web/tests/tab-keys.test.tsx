@@ -1,6 +1,7 @@
 import { startI18n } from "@alpacawork/i18n";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { useConversation } from "@/features/coordinator/coordinator";
 import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { deskModel, openDeskTab, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
@@ -23,6 +24,7 @@ afterEach(() => {
   preferences.remove();
   useDialogStore.setState(useDialogStore.getInitialState());
   usePhoneTabs.setState(usePhoneTabs.getInitialState(), true);
+  useConversation.setState({ open: false, expanded: false });
   useViewStore.setState(useViewStore.getInitialState());
 });
 
@@ -133,6 +135,11 @@ test("⌘W on a narrow window closes the tab its panel shows", async () => {
   const tab = { kind: "files", id: "files", lastUsed: 1 } as const;
   act(() => usePhoneTabs.getState().show("T1", tab));
   expect(screenNavigation().pane).toBe("files");
+  // The unfolded conversation covers the panel; its input alone does not.
+  act(() => useConversation.setState({ open: true, expanded: true }));
+  expect(press("w")).toBe(false);
+  expect(usePhoneTabs.getState().tasks.T1).toBeDefined();
+  act(() => useConversation.setState({ expanded: false }));
   expect(press("w")).toBe(false);
   expect(usePhoneTabs.getState().tasks.T1).toBeUndefined();
   await waitFor(() => expect(screenNavigation().pane).toBe("task"));
