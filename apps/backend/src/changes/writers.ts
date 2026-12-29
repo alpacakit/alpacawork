@@ -10,7 +10,7 @@ import { copiesAt } from '../runs/step-git.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { realPath, slashed, within } from './places.js';
 
-export type Writer = { actor: 'run' | 'coordinator' | 'automation' | 'user' | 'deploy'; task: string | null };
+export type Writer = { actor: 'run' | 'coordinator' | 'automation' | 'human' | 'deploy'; task: string | null };
 /** When a change happened: between two looks, or at the time the file itself keeps. */
 export type Span = { from: number; to: number };
 /** The server writing at a path because a person pressed for it; `to` is null while it goes on. */
@@ -63,7 +63,7 @@ export class Writers {
 
   private latest(matches: (write: Write) => boolean, { from, to }: Span): Writer | null {
     let found: { writer: Writer; from: number } | null = null;
-    const pressed = { writer: { actor: 'user', task: null } satisfies Writer, writes: [...this.pressed.values()] };
+    const pressed = { writer: { actor: 'human', task: null } satisfies Writer, writes: [...this.pressed.values()] };
     for (const { writer, writes } of [...this.held.values(), pressed]) for (const write of writes)
       if (write.from - EARLY <= to && write.to + LATE >= from && (!found || write.from > found.from) && matches(write))
         found = { writer, from: write.from };

@@ -1,8 +1,8 @@
 /**
  * Finds what changes in the places the groups name. A notice from the file system only says when to look; what changed
- * comes from the files and from Git, and who changed it from the running agents' output and the server's own word. Every trigger (a notice, an
- * agent's end, a start of the server, a list being opened) leads to the same look, and what it finds is recorded
- * before it counts as seen.
+ * comes from the files and from Git, and who changed it from the running agents' output and the server's own word.
+ * Every trigger (a notice, an agent's end, a start of the server, a list being opened) leads to the same look, and what
+ * it finds is recorded before it counts as seen.
  */
 import { basename, join, relative } from 'node:path';
 import { faultReason } from '@alpacawork/core';

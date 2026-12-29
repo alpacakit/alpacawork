@@ -172,7 +172,8 @@ export class FirstRunSkills {
         job.items[at] = { name, state: 'installing' };
         // A fetched skill's date is recorded only once it is usable, its links included, so a failure is offered again.
         let installedAt: [RepositorySkillOffer['name'], string | null] | undefined;
-        const written = this.input.writing?.(join(this.root, name));
+        let written: (() => void) | undefined;
+        const writing = () => { written = this.input.writing?.(join(this.root, name)); };
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
           if (this.linkStatus(name) === 'conflict') {
@@ -194,6 +195,7 @@ export class FirstRunSkills {
             if (tool) await this.prepareTool(tool);
             const revision = await this.repositoryVersions.refresh(repository);
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
+            writing();
             try { await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 }); }
             catch (error) {
               // What a failed first install left would pass for a person's own files and be kept by the next one.
@@ -208,8 +210,11 @@ export class FirstRunSkills {
               !statSync(join(this.root, 'alpacawork/SKILL.md'), { throwIfNoEntry: false })?.isFile())) {
               throw new WordedFailure(this.words()('server:setup.skills.baseMissing'));
             }
-            if (bundled) await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
-              operationId: randomUUID(), release: this.release(), intent: { place: [bundled], remove: [] } }, session);
+            if (bundled) {
+              writing();
+              await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
+                operationId: randomUUID(), release: this.release(), intent: { place: [bundled], remove: [] } }, session);
+            }
           }
           if (!this.placed(name)) throw new WordedFailure(this.words()('server:setup.skills.notPlaced'));
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(platform.user.home(this.env), this.env));

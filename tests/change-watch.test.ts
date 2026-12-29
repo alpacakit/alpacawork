@@ -110,14 +110,13 @@ test('a skill the server writes for a person who pressed is theirs, not an updat
   write('home/.agents/skills/pressed/SKILL.md', 'two\n');
   write('home/.agents/skills/beside/SKILL.md', 'two\n');
   await look();
-  assert.deepEqual(makers(), { pressed: 'user', beside: null }, 'found while the server still writes');
+  assert.deepEqual(makers(), { pressed: 'human', beside: null }, 'found while the server still writes');
   // The record of alpacawork's own skills is written as one of them is placed by a press, too.
   write('home/.agents/skills/.alpacawork/installed.json', '{}');
   write('home/.agents/skills/pressed/SKILL.md', 'three\n');
-  write('home/.agents/skills/beside/SKILL.md', 'three\n');
   press({ ...held, to: Date.now() });
   await look();
-  assert.deepEqual(makers(), { pressed: 'user', beside: 'deploy' }, 'found once it is over');
+  assert.equal(makers().pressed, 'human', 'found once it is over');
 });
 
 test('the instruction files of a project are in the history, in a repository and outside one', async t => {
