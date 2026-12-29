@@ -1,6 +1,6 @@
 /**
  * Finds what changes in the places the groups name. A notice from the file system only says when to look; what changed
- * comes from the files and from Git, and who changed it from the running agents' output. Every trigger (a notice, an
+ * comes from the files and from Git, and who changed it from the running agents' output and the server's own word. Every trigger (a notice, an
  * agent's end, a start of the server, a list being opened) leads to the same look, and what it finds is recorded
  * before it counts as seen.
  */
@@ -14,7 +14,7 @@ import { FileReader } from './file-reader.js';
 import { commitFacts, ignoredFolders, ignoredPaths, knownCommits, loggedCommits, pullRequestMerges, remoteOf, uncommitted, workCopies, type LoggedCommit } from './git.js';
 import { gitLogFolder, PathWatch, watchFolder, type FolderBudget } from './path-watch.js';
 import { canonicalPath, entryAt, groupPlaces, isGone, outermost, slashed, subjectOf, within, workCopyOf, type Place, type WorkCopy } from './places.js';
-import { RunWriters, type Span, type Writer } from './writers.js';
+import { Writers, type PressedWrite, type Span, type Writer } from './writers.js';
 
 /** A burst of notices becomes one look, and changes that never pause are still looked at this often. */
 const PAUSE_MS = 1_000, LONGEST_MS = 5_000;
@@ -47,7 +47,7 @@ export class ChangeWatcher {
   private fileRoots = new Map<string, Watch>();
   private repositories = new Map<string, Repository>();
   private readonly budget: FolderBudget = { left: FOLDERS };
-  private readonly writers: RunWriters;
+  private readonly writers: Writers;
   private readonly files: FileReader;
   private readonly since: Map<string, number>;
   /** By work copy: the last line read of its commit log, and what it had not committed in each place. */
@@ -69,12 +69,15 @@ export class ChangeWatcher {
     unresolved: () => { ref: string; sha: string | null; at: number }[];
     save: (batch: ChangeBatch) => Promise<boolean>;
   }) {
-    this.writers = new RunWriters(options.root);
+    this.writers = new Writers(options.root);
     this.files = new FileReader(options.state.files);
     this.since = new Map(options.state.places);
     this.logs = new Map(options.state.logs);
     this.states = options.state.states;
   }
+
+  /** Known at once, so that a look under way already finds it. */
+  pressed(write: PressedWrite): void { this.writers.press(write); }
 
   /** Work goes one piece at a time, so what one look records is what the next compares with. */
   private queue(work: () => Promise<void>): Promise<void> {

@@ -1,6 +1,6 @@
 /**
- * Who changed a file: the running agent whose output says it was writing there at that moment. Output that only names
- * the place proves nothing, so a change no output accounts for has no writer.
+ * Who changed a file: the running agent whose output says it was writing there at that moment, or the person who had the
+ * server write there. Output that only names the place proves nothing, so a change neither accounts for has no writer.
  */
 import { faultReason } from '@alpacawork/core';
 import { isTaskRun, runFolder, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -10,9 +10,11 @@ import { copiesAt } from '../runs/step-git.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { realPath, slashed, within } from './places.js';
 
-export type Writer = { actor: 'run' | 'coordinator' | 'automation' | 'deploy'; task: string | null };
+export type Writer = { actor: 'run' | 'coordinator' | 'automation' | 'user' | 'deploy'; task: string | null };
 /** When a change happened: between two looks, or at the time the file itself keeps. */
 export type Span = { from: number; to: number };
+/** The server writing at a path because a person pressed for it; `to` is null while it goes on. */
+export type PressedWrite = { id: string; path: string; from: number; to: number | null };
 
 type Write = Span & { paths: string[]; /** The commits it made; while it goes on, the work copies it may commit in. */ commits: string[]; commitsIn: string[] };
 type Held = { index: RunStepIndex; writer: Writer; writes: Write[]; seen: number };
@@ -27,9 +29,15 @@ function writerOf(run: RuntimeRunRecord): Writer {
   return { actor: run.role === 'coordinator' ? 'coordinator' : 'automation', task: null };
 }
 
-export class RunWriters {
+export class Writers {
   private readonly held = new Map<string, Held>();
+  private readonly pressed = new Map<string, Write>();
   constructor(private readonly root: string) {}
+
+  /** Told as the write begins and again as it ends. */
+  press({ id, path, from, to }: PressedWrite): void {
+    this.pressed.set(id, { from, to: to ?? Infinity, paths: [slashed(realPath(path))], commits: [], commitsIn: [] });
+  }
 
   private reading: Promise<void> | undefined;
   /** Read on what every running agent has written out since the last look. Looks at the same moment share one read. */
@@ -43,6 +51,7 @@ export class RunWriters {
       if (adapter) this.held.set(run.id, { index: new RunStepIndex(runFolder(this.root, run.id), adapter, run.cwd, false),
         writer: writerOf(run), writes: [], seen: now });
     }
+    for (const [id, { to }] of this.pressed) if (now - to > KEPT) this.pressed.delete(id);
     for (const [id, held] of this.held) {
       if (now - held.seen > KEPT) { this.held.delete(id); continue; }
       try {
@@ -54,7 +63,8 @@ export class RunWriters {
 
   private latest(matches: (write: Write) => boolean, { from, to }: Span): Writer | null {
     let found: { writer: Writer; from: number } | null = null;
-    for (const { writer, writes } of this.held.values()) for (const write of writes)
+    const pressed = { writer: { actor: 'user', task: null } satisfies Writer, writes: [...this.pressed.values()] };
+    for (const { writer, writes } of [...this.held.values(), pressed]) for (const write of writes)
       if (write.from - EARLY <= to && write.to + LATE >= from && (!found || write.from > found.from) && matches(write))
         found = { writer, from: write.from };
     return found?.writer ?? null;

@@ -491,7 +491,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     finally { control.close(); }
   });
   context.firstRun = firstRun;
-  const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language) });
+  const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language),
+    writing: path => changeWatch?.pressed(path) });
   context.skills = firstRunSkills;
   void firstRunSkills.adopt();
   /** The screens subscribed to the index. */

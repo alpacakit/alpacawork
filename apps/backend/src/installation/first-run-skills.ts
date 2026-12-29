@@ -43,7 +43,9 @@ export class FirstRunSkills {
   private readonly repositoryVersions: RepositorySkillVersions;
   private readonly installedVersions: InstalledRepositorySkillVersions;
   constructor(private readonly input: { env?: NodeJS.ProcessEnv; release?: string; run?: FirstRunCommand;
-    fetchCommit?: typeof fetch; locale?: () => ServerLocale } = {}) {
+    fetchCommit?: typeof fetch; locale?: () => ServerLocale;
+    /** Told the folder a press is about to write, so the change history names the person; what it returns ends that. */
+    writing?: (path: string) => (() => void) | undefined } = {}) {
     this.env = { ...input.env ?? process.env, GIT_TERMINAL_PROMPT: '0', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1' };
     this.root = installationSkillsRoot(this.env);
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
@@ -170,6 +172,7 @@ export class FirstRunSkills {
         job.items[at] = { name, state: 'installing' };
         // A fetched skill's date is recorded only once it is usable, its links included, so a failure is offered again.
         let installedAt: [RepositorySkillOffer['name'], string | null] | undefined;
+        const written = this.input.writing?.(join(this.root, name));
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
           if (this.linkStatus(name) === 'conflict') {
@@ -223,7 +226,7 @@ export class FirstRunSkills {
           const detail = error instanceof WordedFailure ? error.message : this.words()('server:setup.skills.error',
             { message: redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error)) });
           job.items[at] = { name, state: 'failed', reason: 'other', detail: detail.slice(0, 4000) };
-        } finally { this.replacing = null; }
+        } finally { this.replacing = null; written?.(); }
       }
       // With its last item, not once the lock is let go: a read in between would see every item over and the job not.
       job.finished = true;
