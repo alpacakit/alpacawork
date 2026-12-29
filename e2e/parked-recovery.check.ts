@@ -39,24 +39,35 @@ const expectRowApart = (page: any) => expect.poll(() => page.locator('[data-coor
     cut: [...line.querySelectorAll('[data-coordinator-take-back-parked] span')].some(span => span.scrollWidth > span.clientWidth + 1),
   };
 })).toEqual({ opens: true, covered: false, outside: false, cut: false });
-/** The widths at which the open conversation's foot stands otherwise when narrowed to them than when widened to them, or
- * takes more than its two lines (the ways back, the tools). A pixel at a time: a width is wrong alone, between two right ones. */
-const footSwings = (page: any, from: number, to: number) => page.evaluate(async ({ from, to }: { from: number; to: number }) => {
-  const at = async (left: number) => {
-    const key = 'alpacawork.inbox.leftWidth';
-    localStorage.setItem(key, String(left)); dispatchEvent(new StorageEvent('storage', { key }));
-    // Each step of words given up or taken back is measured again in the next frame.
-    for (let frame = 0; frame < 5; frame += 1) await new Promise(done => requestAnimationFrame(done));
-    const boxes = [...document.querySelectorAll('[data-coordinator-end] button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
-    return { lines: new Set(boxes.map(box => Math.round(box.top))).size, drawn: boxes.map(box => [box.left, box.top, box.width].map(Math.round).join()).join(' ') };
-  };
-  const narrowed = new Map<number, string>(), wrong = new Set<number>();
-  await at(700);
-  for (let left = to; left >= from; left -= 1) { const { lines, drawn } = await at(left); narrowed.set(left, drawn); if (lines > 2) wrong.add(left); }
-  for (let left = from; left <= to; left += 1) { const { lines, drawn } = await at(left); if (lines > 2 || narrowed.get(left) !== drawn) wrong.add(left); }
-  localStorage.removeItem('alpacawork.inbox.leftWidth'); dispatchEvent(new StorageEvent('storage', { key: 'alpacawork.inbox.leftWidth' }));
-  return [...wrong];
-}, { from, to });
+/** The open conversation's foot at a column width once its words have settled: how many lines, and where each button stands. */
+const footAt = (page: any, left: number): Promise<{ lines: number; widths: string; drawn: string }> => page.evaluate(async (left: number) => {
+  const key = 'alpacawork.inbox.leftWidth';
+  localStorage.setItem(key, String(left)); dispatchEvent(new StorageEvent('storage', { key }));
+  // Each step of words given up or taken back is measured again in the next frame.
+  for (let frame = 0; frame < 5; frame += 1) await new Promise(done => requestAnimationFrame(done));
+  const boxes = [...document.querySelectorAll('[data-coordinator-end] button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
+  return { lines: new Set(boxes.map(box => Math.round(box.top))).size, widths: boxes.map(box => Math.round(box.width)).join(), drawn: boxes.map(box => [box.left, box.top, box.width].map(Math.round).join()).join(' ') };
+}, left);
+/** The foot stands one way at each width, in its two lines at most (the ways back, the tools): narrowed to it, widened to
+ * it, or opened there. A pixel at a time, since a width is wrong alone, between two right ones; opened only where the
+ * words change. */
+async function expectFootSettled(page: any, from: number, to: number) {
+  const narrowed = new Map<number, Awaited<ReturnType<typeof footAt>>>(), wrong: string[] = [];
+  const compare = (left: number, how: string, now: Awaited<ReturnType<typeof footAt>>) => { if (now.lines > 2 || now.drawn !== narrowed.get(left)!.drawn) wrong.push(`${left} ${how}: ${now.drawn} (narrowed: ${narrowed.get(left)!.drawn})`); };
+  await footAt(page, 700);
+  for (let left = to; left >= from; left -= 1) { narrowed.set(left, await footAt(page, left)); compare(left, 'narrowed', narrowed.get(left)!); }
+  for (let left = from; left <= to; left += 1) compare(left, 'widened', await footAt(page, left));
+  const turns = [...narrowed.keys()].filter(left => narrowed.has(left - 1) && narrowed.get(left)!.widths !== narrowed.get(left - 1)!.widths);
+  expect(turns, 'the words change somewhere in these widths').not.toEqual([]);
+  for (const left of turns.flatMap(turn => [turn - 1, turn, turn + 1])) {
+    await footAt(page, left); await fold(page); await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0); await ensureOpen(page);
+    // Its growing into place, and not what goes on inside it (a fade that follows the scroll never ends).
+    await page.locator('[data-coordinator-panel]').evaluate((panel: HTMLElement) => Promise.allSettled(panel.getAnimations().map(growing => growing.finished)));
+    compare(left, 'opened', await footAt(page, left));
+  }
+  expect(wrong).toEqual([]);
+  await page.evaluate(saveInboxWidths, { left: null });
+}
 /** How many stored drafts hold the words: the one saved original, never a copy. */
 const copies = (page: any, words: string) => page.evaluate((w: string) => Object.values({ ...sessionStorage }).reduce((n, v) => n + (String(v).split(w).length - 1), 0), words);
 
@@ -136,8 +147,7 @@ for (const width of [1440]) test.describe(`${width}`, () => {
       await expect(input(page)).toContainText('今の一般文'); await expect(input(page)).not.toContainText('PARKED A ORIGINAL');
       expect(await copies(page, 'PARKED A ORIGINAL')).toBe(1);
       await page.screenshot({ path: test.info().outputPath('kept-writing.png') });
-      // Its row stands one way at each width, wherever the column was dragged from.
-      expect(await footSwings(page, 284, 316)).toEqual([]);
+      await expectFootSettled(page, 284, 316);
       // Into an empty input it comes back once, with its answer, and the entrance is gone; folded, the same entrance
       // stands in the conversation's folded row.
       await empty(page); await fold(page);
