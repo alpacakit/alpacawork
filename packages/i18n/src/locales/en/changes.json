@@ -54,7 +54,7 @@
     "policy": "Policy",
     "summary": "Summary",
     "cwd": "Working folder",
-    "fields": "Fields",
+    "fields": "Context fields",
     "status": "Status",
     "branch": "Branch",
     "files": "Files",

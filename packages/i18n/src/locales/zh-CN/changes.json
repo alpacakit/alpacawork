@@ -54,7 +54,7 @@
     "policy": "准则",
     "summary": "摘要",
     "cwd": "工作文件夹",
-    "fields": "字段",
+    "fields": "上下文字段",
     "status": "状态",
     "branch": "分支",
     "files": "文件",

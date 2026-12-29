@@ -54,7 +54,7 @@
     "policy": "方針",
     "summary": "概要",
     "cwd": "作業フォルダ",
-    "fields": "項目",
+    "fields": "コンテキストの項目",
     "status": "状態",
     "branch": "ブランチ",
     "files": "ファイル",
