@@ -183,9 +183,9 @@
     "lead": "Escolha um exemplo para colocá-lo no campo de mensagem; mude o que quiser e envie.",
     "improve": "Crie uma automação que, todo dia às 6h, revise o trabalho do dia anterior e sugira melhorias",
     "week": "Crie uma automação que, toda sexta às 17h, resuma os resultados das tarefas concluídas na semana e me avise",
-    "finished": "Crie uma automação que, quando uma tarefa for concluída, resuma o resultado em uma linha e me avise",
-    "failed": "Crie uma automação que, quando uma tarefa falhar, descubra a causa e me avise",
-    "outside": "Crie uma automação que, quando chegar de fora um aviso de problema, abra uma tarefa para descobrir a causa"
+    "share": "Crie uma automação que, quando uma tarefa for concluída, envie o resultado para o Slack",
+    "learn": "Crie uma automação que, quando uma tarefa for concluída, leve para o AGENTS.md ou para as skills o que for útil da próxima vez",
+    "failed": "Crie uma automação que, quando uma tarefa der erro, descubra a causa e a solução e me avise"
   },
   "field": {
     "by": "Por",

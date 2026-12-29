@@ -177,9 +177,9 @@
     "lead": "Choose an example to put it in the input, then change it and send.",
     "improve": "Create an automation that reviews the previous day’s work every day at 6:00 and suggests improvements",
     "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",
-    "finished": "Create an automation that sums up the result in a line and tells me when a task is finished",
-    "failed": "Create an automation that finds out why and tells me when a task fails",
-    "outside": "Create an automation that makes a task to find the cause when a problem report arrives from outside"
+    "share": "Create an automation that sends the result to Slack when a task is finished",
+    "learn": "Create an automation that adds useful findings to AGENTS.md or skills when a task is finished",
+    "failed": "Create an automation that finds the cause and a fix and tells me when a task ends in an error"
   },
   "field": {
     "by": "By",

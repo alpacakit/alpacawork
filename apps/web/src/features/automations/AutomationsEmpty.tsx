@@ -12,9 +12,9 @@ import { SurfaceShown } from "@/features/inbox/desk-tabs";
 
 /** The requests to start from where a view has no automation to show: each makes one that view then shows. */
 const EXAMPLES = {
-  any: ["waiting", "improve", "finished"],
+  any: ["waiting", "improve", "share"],
   clock: ["waiting", "improve", "week"],
-  event: ["finished", "failed", "outside"],
+  event: ["share", "learn", "failed"],
 } as const;
 type Kind = keyof typeof EXAMPLES;
 
@@ -44,7 +44,7 @@ function Requests({ of }: { of: Kind }) {
   if (useWriteDisabled()) return null;
   const requests = {
     waiting: automationRequest(tree as TFunction), improve: t("examples.improve"), week: t("examples.week"),
-    finished: t("examples.finished"), failed: t("examples.failed"), outside: t("examples.outside"),
+    share: t("examples.share"), learn: t("examples.learn"), failed: t("examples.failed"),
   };
   return <div data-automation-examples={of} className="mx-auto w-full max-w-xl">
     <p className="m-0 mb-2 text-xs text-muted"><Sentences words={t("examples.lead")} /></p>
