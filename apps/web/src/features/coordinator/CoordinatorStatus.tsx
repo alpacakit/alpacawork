@@ -161,7 +161,7 @@ function SurfaceAction({ icon, name, about, tone = "text-ink", asking = false, d
   icon: "reload" | "clear" | "caution"; name: string; about: string; tone?: "text-ink" | "text-warn" | "text-error"; asking?: boolean; disabled?: boolean; onPress: (pressed: HTMLElement) => void } & Record<`data-${string}`, unknown>) {
   return <button type="button" {...data} disabled={disabled} onClick={event => onPress(event.currentTarget)}
     className={cn("flex min-h-13 w-full cursor-pointer gap-2 rounded-control px-2 py-2 text-left focus-inset hover:bg-hover active:bg-line disabled:cursor-default disabled:hover:bg-transparent",
-      tone, asking && "bg-error/15 hover:bg-error/20", disabled && "text-muted")}>
+      tone, asking && "bg-error-asking hover:bg-error-asking-hover", disabled && "text-muted")}>
     <span className="grid h-lh w-4 flex-none place-items-center"><Icon name={icon} className="size-4" /></span>
     <span className="grid min-w-0 gap-0.5"><span className="font-medium">{name}</span><span className="text-xs text-muted">{about}</span></span>
   </button>;

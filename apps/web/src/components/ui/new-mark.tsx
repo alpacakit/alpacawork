@@ -19,5 +19,5 @@ export function UnreadWord() {
  * an icon, or a name whose weight and ink already say something else (a tab, a card's heading).
  */
 export function NewDot({ className, ...props }: ComponentProps<"span">) {
-  return <span {...props} className={cn("inline-block size-1.5 flex-none rounded-full bg-accent", className)} />;
+  return <span {...props} className={cn("inline-block size-1.5 flex-none rounded-full bg-new", className)} />;
 }

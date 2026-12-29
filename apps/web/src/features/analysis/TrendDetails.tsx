@@ -91,7 +91,7 @@ function TurnChart({ activity, open }: AnalysisDetailProps & { activity: TurnsAc
   const metric = (name: string) => t(`overview.metric.${name}`);
   return <MetricTrend dated name="turns" head={activity.head} daily={activity.daily} kind="times" open={open} selection={{ source: "turnActivity", tab: "turns" }}
     series={ANALYSIS_TURN_LAUNCH_CLASSES.map((facet, at) => ({
-      name: metric(facet), color: [colors.stopped, colors.good, colors.choice][at]!,
+      name: metric(facet), color: [colors.part1, colors.part2, colors.part3][at]!,
       total: activity[facet], values: activity.daily.map(point => point[facet]), selection: { source: "turnActivity", facet, tab: "turns" },
     }))}
     lines={[{ scale: "tokens", lines: [{ name: metric("tokens"), values: activity.daily.map(point => usageTokens(point.attribution.assigned)), format: value => format("tokens", value) }] }]}>

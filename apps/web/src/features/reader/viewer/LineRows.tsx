@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { findScrollContainer } from "@/lib/motion";
 import { viewTop } from "@/lib/reading-scroll";
 import { useScrollMore } from "@/lib/scroll-more";
+import { CHANGE_INK } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
 
@@ -150,7 +151,7 @@ export function LineRows({
     }
     const { tone } = row;
     const diffTone = tone === "add" || tone === "del" ? tone : undefined;
-    const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : undefined;
+    const signColour = tone === "add" ? CHANGE_INK.added : tone === "del" ? CHANGE_INK.removed : undefined;
     return <div
       key={row.id}
       tabIndex={row.focusable ? -1 : undefined}
@@ -215,7 +216,7 @@ export function SideRows({ rows, wrap, frame, className }: { rows: readonly (Sid
     const edge = wrap && at === "right" ? "border-s border-line" : "";
     return <>
       <span className={cn(NUMBER, number, edge, at === "left" && "ps-4", side?.flag && FLAG_EDGE[side.flag])}>{side?.number}</span>
-      <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? "text-done" : side?.tone === "del" ? "text-error" : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>
+      <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? CHANGE_INK.added : side?.tone === "del" ? CHANGE_INK.removed : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>
       <span data-diff-flagged={side?.flag} className={cn("min-w-0 pe-3", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre", ground)}>{side?.text}</span>
     </>;
   };

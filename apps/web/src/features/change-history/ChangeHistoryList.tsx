@@ -116,7 +116,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
         {/* Its words stand on the line of the titles around it. */}
         <span aria-hidden="true" className="lead text-soft">{icon && <Icon name={icon} className="size-3.5" />}</span>
         <span data-unread={unread > 0 || undefined} className={cn("min-w-0 truncate", unread > 0 && readInk(true))}>{label}</span>
-        {unread > 0 && <span data-change-fold-unread className="flex-none font-medium text-accent tabular-nums">{t("day.unread", { count: unread })}</span>}
+        {unread > 0 && <span data-change-fold-unread className="flex-none font-medium text-new tabular-nums">{t("day.unread", { count: unread })}</span>}
       </DisclosureRow>
       <DisclosureBody open={open} release><ul className={cn(ROWS, "border-t border-line")}>{children}</ul></DisclosureBody>
     </li>;
@@ -128,7 +128,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
       const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
         <DayHead at={day.sampleAt} today={today} motionKey={motionKey(`day:${dayKey}`)}>
-          {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+          {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-new">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
           <span data-change-day-count className={cn("font-normal text-soft", unread > 0 ? "ms-1" : "ms-auto")}>{t(more ? "day.countMore" : "day.count", { count: all.length })}</span>
         </DayHead>
         <ul className={cn(ROWS, "isolate mt-1")}>

@@ -414,7 +414,7 @@ export function flashDeskChange(before: DeskStep | undefined, after: DeskStep | 
       const pane = document.querySelector<HTMLElement>(`[data-desk-slot="${slot}"]`);
       if (!pane?.getClientRects().length || pane.closest("[inert]")) continue;
       pane.animate([
-        { outline: "2px solid var(--working)", outlineOffset: "-2px" },
+        { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
         { outlineColor: "transparent", outlineOffset: "-2px" },
       ], { duration: duration("read"), easing: easing("out") });
     }
