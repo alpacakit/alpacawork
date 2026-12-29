@@ -44,7 +44,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      <TooltipLayer />
+      <TooltipLayer page={document} />
     </>
   );
 }
@@ -87,7 +87,7 @@ export function titleTipPlace(
 
 type TipSource = {
   kind: "data" | "title";
-  /** Original attribute text kept so a blanked native `title` is restored on release. */
+  /** Original attribute text kept so a blanked native `title` is given back once left. */
   raw: string;
   /** Text rendered in the shared tooltip layer, or `null` when native `title` is suppressed without showing a box. */
   text: string | null;
@@ -99,8 +99,11 @@ type TipSource = {
 };
 
 const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
+// By kind, not `instanceof`: an element of another window (the conversation's own) is of that window's classes.
+const isElement = (target: EventTarget | null): target is Element =>
+  !!target && "nodeType" in target && target.nodeType === Node.ELEMENT_NODE;
 const isSkipped = (node: Element) =>
-  node.hasAttribute("hidden") || node.classList.contains("sr-only") || node instanceof SVGElement;
+  node.hasAttribute("hidden") || node.classList.contains("sr-only") || node.namespaceURI === "http://www.w3.org/2000/svg";
 const isClipping = (overflow: string) => overflow !== "" && overflow !== "visible";
 
 function visibleText(element: Element): string {
@@ -110,7 +113,7 @@ function visibleText(element: Element): string {
       if (node.nodeValue) parts.push(node.nodeValue);
       return;
     }
-    if (!(node instanceof Element) || isSkipped(node)) return;
+    if (!isElement(node) || isSkipped(node)) return;
     for (const child of node.childNodes) walk(child);
   };
   walk(element);
@@ -157,13 +160,15 @@ function readTip(element: Element): TipSource | null {
   return { kind: "title", raw, text: raw, describe: true, side: "bottom", slow };
 }
 
-function findTipTarget(
-  target: EventTarget | null,
-  heldElement: Element | null,
-): { element: Element; source: TipSource | null } | null {
-  let node: Element | null = target instanceof Element ? target.closest("[data-inbox-tip], [title]") : null;
+/** An element whose tip this layer has taken over: its native `title` stays blank until the layer gives it back. */
+type Held = { element: Element; source: TipSource; watch: MutationObserver };
+
+/** The nearest element round `target` with a tip: one already held (its `title` is blank), or one to take. */
+function findTip(target: EventTarget | null, held: readonly (Held | null)[]): Held | { element: Element; source: TipSource } | null {
+  let node: Element | null = isElement(target) ? target.closest("[data-inbox-tip], [title]") : null;
   while (node) {
-    if (node === heldElement) return { element: node, source: null };
+    const known = held.find((each) => each?.element === node);
+    if (known) return known;
     const source = readTip(node);
     if (source) return { element: node, source };
     node = node.parentElement?.closest("[data-inbox-tip], [title]") ?? null;
@@ -172,26 +177,26 @@ function findTipTarget(
 }
 
 /**
- * Single document-level tooltip layer for both `data-inbox-tip` attributes and native `title` attributes.
- * For native `title`, blanks the attribute while held so the browser does not draw its own box and restores it on
- * release. Follows live attribute updates on the held element without observing `document.body` as a subtree.
+ * The tooltip layer of one window (`page`), for both `data-inbox-tip` attributes and native `title` attributes: the
+ * app's own (`TooltipProvider`), and one more for each window of its own it opens.
+ *
+ * The browser draws a box of its own for a `title` under the pointer whenever it finds one, so a native `title` is
+ * blank for as long as the pointer is on its element, whatever becomes of the tip meanwhile (a press, the focus moving
+ * to a panel that opened, another window coming forward), and is given back once the pointer has left. Follows live
+ * attribute updates on the held elements without observing `body` as a subtree.
  */
-function TooltipLayer() {
+export function TooltipLayer({ page }: { page: Document }) {
   const [tip, setTip] = useState<{ text: string; side: TipSide; describe: boolean; anchor: Element } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const releaseRef = useRef<() => void>(() => {});
+  const dismissRef = useRef<() => void>(() => {});
   const tipId = useId();
 
   useEffect(() => {
-    let held: {
-      element: Element;
-      kind: "data" | "title";
-      raw: string | null;
-      text: string | null;
-      describe: boolean;
-      side: TipSide;
-      watch: MutationObserver;
-    } | null = null;
+    const view = page.defaultView!;
+    // What the pointer is on, and what the keyboard walked to; the tip is of the one that came last.
+    let pointed: Held | null = null;
+    let focused: Held | null = null;
+    let current: Held | null = null;
     let timer = 0;
     let shown = false;
     let closedAt = Number.NEGATIVE_INFINITY;
@@ -201,110 +206,127 @@ function TooltipLayer() {
       shown = false;
       setTip(null);
     };
-    const release = () => {
+    const leave = () => {
       // Only a tip the pointer or the focus moved away from lets the next one show at once: after a press, a key or a
       // scroll closed it, what comes under a still pointer (the page moved) waits like any other.
       if (shown) closedAt = performance.now();
       hide();
-      if (!held) return;
+      current = null;
+    };
+    const show = (held: Held) => {
+      const { text, side, describe } = held.source;
+      if (!text || !held.element.isConnected) return;
+      shown = true;
+      setTip({ text, side, describe, anchor: held.element });
+    };
+
+    const take = ({ element, source }: { element: Element; source: TipSource }): Held => {
+      const native = source.kind === "title";
+      const watch = new MutationObserver(() => {
+        // Our own blank.
+        if (native && element.getAttribute("title") === "") return;
+        const next = readTip(element);
+        held.source = next?.kind === source.kind ? next : { ...held.source, raw: "", text: null };
+        if (native && next?.kind === "title") element.setAttribute("title", "");
+        if (held !== current) return;
+        if (!held.source.text) hide();
+        else if (shown) show(held);
+      });
+      const held: Held = { element, source, watch };
+      if (native) element.setAttribute("title", "");
+      watch.observe(element, { attributes: true, attributeFilter: native ? ["title"] : ["data-inbox-tip", "data-inbox-tip-side"] });
+      return held;
+    };
+    const giveBack = (held: Held | null) => {
+      if (!held || held === pointed || held === focused) return;
       held.watch.disconnect();
       // Only our own blank is filled again: a title the app set or removed meanwhile is the app's.
-      if (held.kind === "title" && held.raw !== null && held.element.getAttribute("title") === "") {
-        held.element.setAttribute("title", held.raw);
+      if (held.source.kind === "title" && held.source.raw && held.element.getAttribute("title") === "") {
+        held.element.setAttribute("title", held.source.raw);
       }
-      held = null;
     };
-    releaseRef.current = release;
-
-    const hold = (element: Element, source: TipSource, atOnce: boolean) => {
-      release();
-      const show = () => {
-        if (!held?.text || !held.element.isConnected) return;
-        shown = true;
-        setTip({ text: held.text, side: held.side, describe: held.describe, anchor: held.element });
-      };
-      const watch = new MutationObserver(() => {
-        if (!held) return;
-        if (held.kind === "title" && held.element.getAttribute("title") === "") return;
-        const next = readTip(held.element);
-        if (!next || next.kind !== held.kind) {
-          held.raw = null;
-          held.text = null;
-          return hide();
-        }
-        held.raw = next.raw;
-        held.text = next.text;
-        held.describe = next.describe;
-        held.side = next.side;
-        if (held.kind === "title") held.element.setAttribute("title", "");
-        if (!held.text) return hide();
-        if (shown) show();
-      });
-      held = {
-        element,
-        kind: source.kind,
-        raw: source.raw,
-        text: source.text,
-        describe: source.describe,
-        side: source.side,
-        watch,
-      };
-      if (source.kind === "title") {
-        element.setAttribute("title", "");
-        watch.observe(element, { attributes: true, attributeFilter: ["title"] });
-      } else {
-        watch.observe(element, { attributes: true, attributeFilter: ["data-inbox-tip", "data-inbox-tip-side"] });
-      }
-      if (!source.text) return;
-      // Read after the tip before this one closed (release, above): the next one nearby does not wait, unless it is slow.
-      if (atOnce || (!source.slow && performance.now() - closedAt < TIP_SKIP_MS)) show();
-      else timer = window.setTimeout(show, source.slow ? TIP_SLOW_DELAY_MS : TIP_DELAY_MS);
+    /** The pointer is on `next` now, and what the keyboard walked to is over. */
+    const pointAt = (next: Held | null) => {
+      const before = [pointed, focused];
+      pointed = next;
+      focused = null;
+      before.forEach(giveBack);
     };
+    const walkTo = (next: Held | null) => {
+      const before = focused;
+      focused = next;
+      giveBack(before);
+    };
+    const start = (held: Held, atOnce: boolean) => {
+      leave();
+      current = held;
+      const { text, slow } = held.source;
+      if (!text) return;
+      // Read after the tip before this one closed (leave, above): the next one nearby does not wait, unless it is slow.
+      if (atOnce || (!slow && performance.now() - closedAt < TIP_SKIP_MS)) show(held);
+      else timer = window.setTimeout(() => show(held), slow ? TIP_SLOW_DELAY_MS : TIP_DELAY_MS);
+    };
+    const dismiss = () => {
+      leave();
+      pointAt(null);
+    };
+    dismissRef.current = dismiss;
 
     // Focus that follows Escape, Enter or Space was not walked to: a surface that closed gave it back, or one that
     // opened took it, and its tip would only lie over what stands there.
     let handed = false;
 
-    const listeners = new AbortController();
+    const listeners = new view.AbortController();
     const options = { capture: true, signal: listeners.signal };
-    window.addEventListener("keydown", (event) => { handed = event.key === "Escape" || event.key === "Enter" || event.key === " "; }, options);
-    document.addEventListener("pointerover", (event) => {
+    view.addEventListener("keydown", (event) => { handed = event.key === "Escape" || event.key === "Enter" || event.key === " "; }, options);
+    const point = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
-      const found = findTipTarget(event.target, held?.element ?? null);
-      if (found?.element === (held?.element ?? null)) return;
-      if (found?.source) hold(found.element, found.source, false);
-      else release();
+      const found = findTip(event.target, [pointed, focused]);
+      if (found ? found.element === pointed?.element : !pointed && !focused) return;
+      if (!found) return dismiss();
+      const held = "watch" in found ? found : take(found);
+      // Onto what the keyboard already shows the tip of: it stays.
+      const same = held === current;
+      pointAt(held);
+      if (!same) start(held, false);
+    };
+    page.addEventListener("pointerover", point, options);
+    // An element given its title while the pointer is already on it (a button that turns off and says why) sends no
+    // pointerover; the browser would show that title at the pointer's next move.
+    page.addEventListener("pointermove", point, { ...options, passive: true });
+    page.addEventListener("focusin", (event) => {
+      if (handed || page.documentElement.dataset.input !== "keyboard") return;
+      const found = findTip(event.target, [pointed, focused]);
+      if (!found || found.element === current?.element) return;
+      const held = "watch" in found ? found : take(found);
+      walkTo(held);
+      start(held, true);
     }, options);
-    document.addEventListener("focusin", (event) => {
-      const found = findTipTarget(event.target, held?.element ?? null);
-      if (found?.source && found.element !== held?.element && !handed && document.documentElement.dataset.input === "keyboard") {
-        hold(found.element, found.source, true);
-      }
+    page.addEventListener("focusout", (event) => {
+      if (!current?.element.contains(event.target as Node)) return;
+      leave();
+      walkTo(null);
     }, options);
-    document.addEventListener("focusout", (event) => {
-      if (held && event.target instanceof Node && held.element.contains(event.target)) release();
-    }, options);
-    // A press, a key, a scroll or a window resize ends the tip; a native title stays blank until the pointer leaves,
-    // so the browser's grey box cannot follow.
+    // A press, a key, a scroll, a window resize or another window coming forward ends the tip.
     for (const type of ["pointerdown", "keydown", "scroll", "wheel", "resize"]) {
-      window.addEventListener(type, hide, { ...options, passive: true });
+      view.addEventListener(type, hide, { ...options, passive: true });
     }
-    document.documentElement.addEventListener("pointerleave", release, { signal: listeners.signal });
-    window.addEventListener("blur", release, { signal: listeners.signal });
+    view.addEventListener("blur", hide, { signal: listeners.signal });
+    page.documentElement.addEventListener("pointerleave", dismiss, { signal: listeners.signal });
     return () => {
       listeners.abort();
-      release();
-      releaseRef.current = () => {};
+      dismiss();
+      dismissRef.current = () => {};
     };
-  }, []);
+  }, [page]);
 
   useLayoutEffect(() => {
     const element = box.current;
     if (!tip || !element) return;
     const anchor = tip.anchor;
     const { left, top } = titleTipPlace(anchor.getBoundingClientRect(), element.offsetWidth, element.offsetHeight, {
-      width: document.documentElement.clientWidth,
-      height: document.documentElement.clientHeight,
+      width: page.documentElement.clientWidth,
+      height: page.documentElement.clientHeight,
     }, tip.side);
     element.style.transform = `translate(${left}px, ${top}px)`;
 
@@ -316,7 +338,7 @@ function TooltipLayer() {
 
     // Watch only direct child removals along the anchor's ancestor chain (no subtree observer on body).
     const watch = new MutationObserver(() => {
-      if (!anchor.isConnected) releaseRef.current();
+      if (!anchor.isConnected) dismissRef.current();
     });
     for (let parent = anchor.parentElement; parent; parent = parent.parentElement) {
       watch.observe(parent, { childList: true });
@@ -332,7 +354,7 @@ function TooltipLayer() {
         }
       }
     };
-  }, [tip, tipId]);
+  }, [page, tip, tipId]);
 
   return tip
     ? createPortal(
@@ -341,7 +363,7 @@ function TooltipLayer() {
             className="max-w-[min(20rem,calc(100vw-0.75rem))] rounded-control bg-ink-fill px-2 py-1 text-xs font-medium whitespace-pre-line wrap-anywhere text-on-ink-fill">
             {tip.text}</div>
         </div>,
-        document.body,
+        page.body,
       )
     : null;
 }

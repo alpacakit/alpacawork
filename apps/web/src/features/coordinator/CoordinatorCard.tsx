@@ -44,6 +44,7 @@ import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { usePageFlag } from "@/features/inbox/inbox-page";
+import { TooltipLayer } from "@/features/inbox/ui/tooltip";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
 import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-placement";
@@ -518,6 +519,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       <div className="contents" ref={drawn.holdFoot} />
       {/* What is done there (a file too large to attach, a copy) is said there too, and only there, in the one place. */}
       <SurfaceDocument value={own.document}><Toaster name="coordinator" /></SurfaceDocument>
+      <TooltipLayer page={own.document} />
     </div>, own.document.body) : <>
       <div ref={card} data-coordinator-card data-inbox-controls data-coordinator-folded={expanded ? undefined : true} role="region" aria-label={t("coordinatorCard.title")}
         // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer it lives in

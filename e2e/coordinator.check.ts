@@ -114,6 +114,12 @@ test('the coordinator moves into its own window and back, keeping its draft, and
   const input = moved.getByRole('textbox', { name: 'Message the coordinator' });
   await expect(input).toHaveText('Continue in another window');
   await expect(input).toBeFocused();
+  // A title there is shown by the app's tooltip, in that window, and kept from the browser's.
+  const attach = moved.getByRole('button', { name: 'Attach', exact: true });
+  await expect(attach).toHaveAttribute('title', /./);
+  await attach.hover();
+  await expect(own.locator('[data-inbox-title-tip]')).toBeVisible();
+  await expect(attach).toHaveAttribute('title', '');
   // A picture opens over the conversation in its own window; Esc there closes the picture, not the window.
   await moved.locator('input[type=file]').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: PNG });
   await expect(moved.locator('[data-attachment-state=saved]')).toHaveCount(1);

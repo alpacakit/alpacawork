@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { TaskLine } from "@/features/inbox/TaskLine";
-import { inboxTip, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { inboxTip, titleTipPlace, TooltipLayer, TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { startI18n } from "@alpacawork/i18n";
 
 beforeAll(() => startI18n());
@@ -146,4 +146,75 @@ test("shows matching native title only when text is truncated (without aria-desc
   expect(iconBtn.getAttribute("aria-describedby")).toBe(iconTip?.id);
   fireEvent(window, new Event("resize"));
   expect(tipEl()).toBeNull();
+});
+
+test("a native title stays off the browser until the pointer leaves, whatever ends the tip meanwhile", async () => {
+  vi.useFakeTimers();
+  const view = render(
+    <TooltipProvider>
+      <button type="button" title="Plan limits">limits</button>
+      <button type="button" title="Refresh">refresh</button>
+      <button type="button">save</button>
+    </TooltipProvider>,
+  );
+  const [limits, refresh, save] = view.getAllByRole("button") as [HTMLElement, HTMLElement, HTMLElement];
+  const tipText = () => document.querySelector("[data-inbox-tooltip]")?.textContent ?? null;
+  const point = (at: Element) => fireEvent.pointerOver(at, { pointerType: "mouse" });
+
+  // A press opens a panel that takes the focus, and the keyboard walks on in it.
+  point(limits);
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(tipText()).toBe("Plan limits");
+  fireEvent.pointerDown(limits);
+  fireEvent.focusIn(limits);
+  fireEvent.focusOut(limits);
+  expect(limits.getAttribute("title")).toBe("");
+  document.documentElement.dataset.input = "keyboard";
+  fireEvent.keyDown(document, { key: "Tab" });
+  fireEvent.focusIn(refresh);
+  expect(tipText()).toBe("Refresh");
+  expect(limits.getAttribute("title")).toBe("");
+  fireEvent.focusOut(refresh);
+  expect(tipText()).toBeNull();
+  expect(refresh.getAttribute("title")).toBe("Refresh");
+  expect(limits.getAttribute("title")).toBe("");
+
+  // Another window comes forward.
+  fireEvent.blur(window);
+  expect(limits.getAttribute("title")).toBe("");
+  point(document.body);
+  expect(limits.getAttribute("title")).toBe("Plan limits");
+
+  // A title that arrives under the resting pointer is taken at its next move.
+  point(save);
+  save.setAttribute("title", "Nothing to save");
+  fireEvent.pointerMove(save, { pointerType: "mouse" });
+  expect(save.getAttribute("title")).toBe("");
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(tipText()).toBe("Nothing to save");
+  // One that changes while held is followed, and is the one given back.
+  await act(async () => { save.setAttribute("title", "Saved"); await Promise.resolve(); });
+  expect(tipText()).toBe("Saved");
+  expect(save.getAttribute("title")).toBe("");
+  point(document.body);
+  expect(save.getAttribute("title")).toBe("Saved");
+});
+
+test("a window of its own has its own tooltip layer", () => {
+  vi.useFakeTimers();
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  const page = frame.contentDocument!;
+  const view = render(<TooltipLayer page={page} />);
+  try {
+    page.body.innerHTML = '<button title="Attach"><span class="sr-only">Attach</span></button>';
+    const button = page.querySelector("button")!;
+    fireEvent.pointerOver(button, { pointerType: "mouse" });
+    expect(button.getAttribute("title")).toBe("");
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(page.querySelector("[data-inbox-tooltip]")?.textContent).toBe("Attach");
+    expect(document.querySelector("[data-inbox-tooltip]")).toBeNull();
+  } finally {
+    view.unmount();
+    frame.remove();
+  }
 });
