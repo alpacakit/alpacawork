@@ -349,7 +349,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       if (selected >= catalog.skillLimit) return { items: [], skillLimitReached: true };
     }
     const foldedQuery = fold(query);
-    const items = (catalog.status === 'ready' ? catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
+    const items = (catalog.status === 'ready' ? catalog.skills : []).filter(skill => fold(skill.name).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
     return { items, skillLimitReached: false };
   };
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
