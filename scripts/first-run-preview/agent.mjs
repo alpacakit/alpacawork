@@ -102,7 +102,7 @@ try {
         const created = cli('task', 'new', '--from-user', '--parent', project, '--title', example.label);
         const id = created.task.id;
         saveState(id, { example: example.name, question, answered: false, revision: 0 });
-        cli('agent', 'assign', '--task', id, '--role', 'responsible', '--profile', 'codex', '--expected-task-hash', created.task.hash);
+        cli('agent', 'assign', '--task', id, '--role', 'responsible', '--placed-as', 'default', '--expected-task-hash', created.task.hash);
         request(id, words('試用の依頼です。記録を使って進めてください。', 'This is a preview request. Continue through real task records.'));
         reply = words(`${id}「${example.label}」を作り、Codex に任せました。`, `I created ${id}, “${example.label}”, and assigned Codex.`);
       }
