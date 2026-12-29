@@ -27,6 +27,21 @@ function show(text: string, { urlOwner = false } = {}) {
   return { ...view, follow, data };
 }
 
+test("a picture is left to its own shape only once it has loaded: Safari gives one with nothing loaded none", () => {
+  const data = screenData(tree({ tasks: [dto({ files: [{ name: "shaped.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] })] }));
+  const drawn = () => {
+    render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![shaped](shaped.png)" onFollow={() => {}} /></TestWorkspace>);
+    return screen.getByRole<HTMLImageElement>("img", { name: "shaped" });
+  };
+  const image = drawn();
+  expect(image.style.aspectRatio).not.toContain("auto");
+  Object.defineProperties(image, { naturalWidth: { value: 640 }, naturalHeight: { value: 160 } });
+  fireEvent.load(image);
+  expect(image.style.aspectRatio).toContain("auto");
+  cleanup();
+  expect(drawn().style.aspectRatio).toMatch(/^4\b/);
+});
+
 test("Markdown keeps the approved headings, lists, quotes, tables, bold and code blocks", () => {
   const { container } = show("# Heading\nText **bold** and `code`.\n- one\n- two\n> quote\n| a | b |\n|---|---|\n| c | d |\n```ts\nconst value = 1;\n```");
   expect(screen.getByRole("heading", { name: "Heading" })).toBeTruthy();

@@ -1,9 +1,8 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { Message } from "@/components/ui/message";
 import { useTranslation } from "react-i18next";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Pre } from "@/components/ui/pre";
-import { useKeptReading } from "@/lib/kept-reading";
 import { frontMatter } from "@/domain/front-matter";
 import { MarkdownBody, type MarkdownTask } from "../MarkdownBody";
 
@@ -18,13 +17,11 @@ export type MarkdownFileProps = {
 export function MarkdownFileView({ text, task, sourceFile, onFollow }: MarkdownFileProps) {
   const { t } = useTranslation("reader");
   const result = useMemo(() => frontMatter(text), [text]);
-  const file = useRef<HTMLDivElement>(null);
-  useKeptReading(file);
   const issueText = {
     unclosed: t("frontMatter.unclosed"), invalid: t("frontMatter.invalid"),
     unsupported: t("frontMatter.unsupported"), limit: t("frontMatter.limit"),
   };
-  return <div ref={file} data-markdown-file>
+  return <div data-markdown-file>
     {result.kind === "parsed" && <div data-front-matter className="mb-type-block">
       {result.rows.length > 0 && <table aria-label={t("frontMatter.label")} className="w-full table-fixed border-collapse text-sm">
         <colgroup><col className="w-[28%]" /><col /></colgroup>

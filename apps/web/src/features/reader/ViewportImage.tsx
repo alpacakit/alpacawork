@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { findScrollContainer } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { mediaSize, noteMediaSize } from "./media-size";
@@ -55,15 +55,16 @@ const UNKNOWN_SHAPE = 4 / 3;
 /**
  * A picture in its own shape, never larger than it is, within the width around it and the height `--picture-h` sets.
  * Its room depends on its size alone, so one whose size is known keeps the same room before and after it loads.
- * Once known, the shape is that of the picture inside its border (`auto`), so a border leaves no room beside it either;
- * until then `auto` would draw a picture just come in its own shape at the unknown one's width.
+ * Once loaded, the shape is that of the picture inside its border (`auto`), so a border leaves no room beside it either.
+ * Not before: Safari gives an image with nothing loaded yet no shape at all under `auto`, and a picture just come would be
+ * drawn in its own shape at the unknown one's width.
  */
 export function ShapedImage({ src, className, ...props }: { src: string } & Pick<ComponentProps<"img">, "alt" | "className" | "onError">) {
-  const [, sized] = useReducer((times: number) => times + 1, 0);
+  const [loaded, setLoaded] = useState(false);
   const size = mediaSize(src);
   const shape = size ? size.w / size.h : UNKNOWN_SHAPE;
   const byHeight = `var(--picture-h) * ${shape}`;
   return <ViewportImage src={src} {...props} className={cn("block h-auto max-w-full object-contain", className)}
-    style={{ aspectRatio: size ? `auto ${shape}` : shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }}
-    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => { noteMediaSize(src, naturalWidth, naturalHeight); sized(); }} />;
+    style={{ aspectRatio: loaded ? `auto ${shape}` : shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }}
+    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => { noteMediaSize(src, naturalWidth, naturalHeight); setLoaded(true); }} />;
 }

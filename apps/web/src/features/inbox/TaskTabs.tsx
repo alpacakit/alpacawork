@@ -3,6 +3,7 @@ import { drillWords, listTitle } from "@/features/analysis/lists";
 import { memo, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
+import { fileReading } from "@/features/reader/viewer/FilePages";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
@@ -738,7 +739,7 @@ function CenterFileViewer({
   const { body, failed, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
-  const attachScroll = useViewerScroll(useViewerReading());
+  const attachScroll = useViewerScroll(useViewerReading(), !showSource && fileReading(path) === "document");
   const fileScroll = useComposedRefs<HTMLDivElement>(attachScroll, measureScrollGutter);
   const date = file && formatLogTime(file.at, i18n.language);
   const hasTools = canToggleSource || takes.text !== null || !!takes.save;

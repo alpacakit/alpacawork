@@ -725,7 +725,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           dropped = snapshot;
           requestAnimationFrame(() => { if (dropped === snapshot) dropped = null; });
         }
-        remember(top);
+        remember(bottomClamped(top) ? top : carried(top));
         return;
       }
       const shift = topIn(anchor.row) - top - anchor.offset;
@@ -761,6 +761,17 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       anchors = anchors.filter(each => each.handoffOnly ? live(each.row) : held(each));
       for (const each of anchors) if (each !== anchor) each.offset = layoutTop(each.row) - columnTop - finalTop;
     };
+    // Scrolled in the frame its content changed in (a picture getting its size under a moving finger), the column goes on
+    // from where what is read stands now: the change is told apart from the scroll by where the row held is laid out.
+    const carried = (top: number) => {
+      if (placing.current || explicitMoves > 0 || pressed || top <= 0 || col.top <= 0) return top;
+      const anchor = anchors.find(each => !each.handoffOnly && live(each.row));
+      const moved = anchor ? topIn(anchor.row) - anchor.offset - col.top : 0;
+      if (Math.abs(moved) < 1) return top;
+      area.scrollTop = Math.max(0, top + moved);
+      rebaseRef.current();
+      return area.scrollTop;
+    };
     // A scroll that is its own compensation echoing back, or a clamp of a held target, is a layout change.
     const scrolled = (top: number) => {
       if (col.cancelReset) return;
@@ -770,7 +781,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         top = area.scrollTop;
       }
       if (dropped && dropped.to !== top) dropped = null;
-      remember(top);
+      remember(carried(top));
     };
     col.clearState = () => {
       cancelDeferredReads();
