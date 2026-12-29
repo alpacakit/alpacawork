@@ -16,7 +16,6 @@ import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-histor
 import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
-import { commandFetch } from './helpers/command-fetch.ts';
 import { postScopedSettings, setScopedSettings } from './helpers/scoped-settings.ts';
 import { scopedSettingsResultSchema } from '@alpacawork/contract';
 import { automationFlow as fixture, bundle, eventually } from './automation-flow.fixture.ts';
