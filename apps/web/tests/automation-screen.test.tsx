@@ -1136,6 +1136,19 @@ test("a view with no automation of its kind offers requests that make one it sho
   expect(document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples")).toBe("any");
 });
 
+test("the task list's column leaves the requests to a view beside it that shows them", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([]));
+  const column = <AutomationList groups={[]} failed={null} retry={() => {}} />;
+  const shown = () => [...document.querySelectorAll("[data-automation-examples]")].map(each => !!each.closest("[data-inbox-section]"));
+  const { rerender } = render(<TestWorkspace data={data}>{column}</TestWorkspace>);
+  expect(shown()).toEqual([true]);
+  rerender(<TestWorkspace data={data}>{column}<AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(shown()).toEqual([false]);
+  rerender(<TestWorkspace data={data}>{column}</TestWorkspace>);
+  expect(shown()).toEqual([true]);
+});
+
 test("top-bar help menu starts the walkthrough (switching from history to list) and links to overview and tutorial docs", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine]));

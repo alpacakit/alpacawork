@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { automationAttention } from "./attention";
 import { ROW_COVER } from "./AutomationMark";
-import { AutomationExamples } from "./AutomationsEmpty";
+import { AutomationColumnExamples } from "./AutomationsEmpty";
 import { useMadeTaskLook, useUpcoming } from "./data";
 import type { AutomationFacts } from "./filters";
 import { automationsFaceSurface, automationWindowSurface } from "./lazy";
@@ -107,7 +107,7 @@ export function AutomationList({ groups, failed, retry }: Pick<ReturnType<typeof
   return <section ref={list} data-inbox-section="automations" className="relative">
     {!groups.length && <div className="px-pane">
       <p className="m-0 py-3 text-xs text-soft">{t("list.none")}</p>
-      <AutomationExamples of="any" />
+      <AutomationColumnExamples />
     </div>}
     <div className="flex flex-col gap-6">
       {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>

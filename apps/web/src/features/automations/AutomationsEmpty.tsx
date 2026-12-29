@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { create } from "zustand";
 import { useWriteDisabled } from "@/data/queries";
 import { ExampleList } from "@/components/ui/example-list";
 import { Message } from "@/components/ui/message";
@@ -16,8 +17,25 @@ const EXAMPLES = {
 } as const;
 type Kind = keyof typeof EXAMPLES;
 
-/** Requests that make an automation, as they are asked: a press puts one in the input, for the person to change and send. */
+/** How many views show the requests now. */
+const useViewsShowing = create(() => 0);
+
+/** The requests in a view of its own. */
 export function AutomationExamples({ of }: { of: Kind }) {
+  useLayoutEffect(() => {
+    useViewsShowing.setState(count => count + 1);
+    return () => useViewsShowing.setState(count => count - 1);
+  }, []);
+  return <Requests of={of} />;
+}
+
+/** The requests in the task list's column, which stands beside those views: they are left to a view that shows them. */
+export function AutomationColumnExamples() {
+  return useViewsShowing(count => count > 0) ? null : <Requests of="any" />;
+}
+
+/** Requests that make an automation, as they are asked: a press puts one in the input, for the person to change and send. */
+function Requests({ of }: { of: Kind }) {
   const { t } = useTranslation("automations");
   const { t: tree } = useTranslation("tree");
   if (useWriteDisabled()) return null;
