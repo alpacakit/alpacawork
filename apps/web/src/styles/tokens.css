@@ -40,7 +40,7 @@
    lighter step and its edge. A surface's edge is a hairline (`border-hairline`) in lit-line; the rules
    inside the surfaces (rows, a head's foot, a rail) are rule, fainter than line.
    Only the image viewer's controls stay white and black over the picture,
-   which has no theme (its video row's seek and volume: `media-range`, parts.css). Opacity elsewhere fades a whole thing (disabled,
+   which has no theme (its video row's seek and volume: MediaRange.tsx). Opacity elsewhere fades a whole thing (disabled,
    reading, shown on hover, motion), never makes a colour.
    Every other colour is named for what it says, and components/ui/tone.ts
    is the one place that says which state, wait, change or emphasis takes which:
