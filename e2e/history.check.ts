@@ -99,7 +99,7 @@ test.describe('es-ES', () => {
     await page.locator('[data-add-tab="turns"]').click();
     const row = page.locator('[data-viewer-dock-sheet][data-open] [data-phone-tabbar]');
     await expect(row.locator('[data-phone-placed]')).toBeVisible();
-    for (const width of [360, 390, 430]) {
+    for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
       const at = await row.evaluate(bar => ({
         cut: [...bar.querySelectorAll('[data-phone-views] [data-text] > span')].filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent),
@@ -107,6 +107,9 @@ test.describe('es-ES', () => {
       }));
       expect(at, `${width}px`).toEqual({ cut: [], inside: true });
     }
+    await row.locator('[data-phone-more]').click();
+    await page.locator('[data-add-tab="turns"] ~ [data-phone-close-tab]').click();
+    await expect(page.locator('[data-phone-placed]:visible')).toHaveCount(0);
   });
 });
 

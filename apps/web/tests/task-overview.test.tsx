@@ -212,17 +212,28 @@ test("the phone's row always offers the deliverables, and keeps the tab last sho
     const task = useTask("T1");
     return task ? <PhoneDetails task={task} open={false} panel={null} onChange={() => {}} head={document.body} foldFlow={{ current: null }} /> : null;
   }
-  const tab = (kind: "files" | "turns" | "context") => ({ kind, id: tabId({ kind }), lastUsed: 0 }) as InboxTab;
+  const tab = (kind: "files" | "turns" | "context" | "stats") => ({ kind, id: tabId({ kind }), lastUsed: 0 }) as InboxTab;
   const names = () => [...document.querySelectorAll<HTMLElement>("[data-phone-tab]")].map(button => button.dataset.inboxTab);
   render(<TestWorkspace data={data()}><PhoneHost /></TestWorkspace>);
   await waitFor(() => expect(names()).toEqual(["history", "details", "files"]));
 
+  act(() => useViewStore.setState(state => ({ selected: "T1", reader: { ...state.reader, open: true } })));
   const { show } = usePhoneTabs.getState();
-  act(() => { show("T1", tab("turns")); show("T1", tab("context")); show("T1", tab("turns")); show("T1", tab("files")); });
+  act(() => { for (const kind of ["turns", "stats", "context", "turns", "files"] as const) show("T1", tab(kind)); });
   expect(names()).toEqual(["history", "details", "files", "turns"]);
 
   fireEvent.click(document.querySelector("[data-phone-more]")!);
   expect(document.querySelectorAll('[data-add-tab="files"]')).toHaveLength(0);
   expect(document.querySelectorAll('[data-add-tab="context"]')).toHaveLength(1);
   expect(document.querySelectorAll("[data-phone-other-tab]")).toHaveLength(0);
+
+  // What is open closes from its own row, and the place goes back to the one seen before it, then to the +.
+  const close = (kind: string) => fireEvent.click(document.querySelector(`[data-add-tab="${kind}"] ~ [data-phone-close-tab]`)!);
+  expect(document.querySelectorAll("[data-phone-close-tab]")).toHaveLength(3);
+  close("turns");
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files", "context"]));
+  close("context");
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files", "stats"]));
+  close("stats");
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files"]));
 });

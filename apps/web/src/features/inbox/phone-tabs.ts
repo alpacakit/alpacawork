@@ -9,8 +9,8 @@ import { carriedTab, isFaceDeskKind, nextTabId, tabAddress, tabFromView, tabId, 
 
 type PhoneTabs = {
   tabs: InboxTab[]; active: InboxTab;
-  /** The tab last shown of those the row has no place of their own for. */
-  placed?: string;
+  /** The ids of the tabs shown in the row's one place for everything else that are still open, the last shown last. */
+  seen: string[];
   openers: Map<string, string>; positions: Map<string, ViewerPosition>;
 };
 type PhoneTabStore = {
@@ -21,12 +21,12 @@ type PhoneTabStore = {
   turnTo: (task: string) => void;
 };
 
-/** The deliverables always stand in a task's row, beside History and the Overview. */
+/** The deliverables always stand in a task's row, beside History and the Overview. Every other tab is opened and closed. */
 export const standsInRow = (tab: TabRef) => tab.kind === "files" && !tab.owner;
 
-/** The tab in the row's one place for everything else: the one last shown there, else the one opened last. */
-export const placedTab = ({ tabs, placed }: Pick<PhoneTabs, "tabs" | "placed">) =>
-  tabs.find(tab => tab.id === placed) ?? tabs.filter(tab => !standsInRow(tab)).at(-1);
+/** The tab in the row's one place for everything else: the one last shown. */
+export const placedTab = ({ tabs, seen }: Pick<PhoneTabs, "tabs" | "seen">) =>
+  tabs.find(tab => tab.id === seen.at(-1));
 
 /**
  * Open tabs belong to the task, or to the face they stand over (its name in the task's place), for this workspace
@@ -41,7 +41,7 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
     const next = tabs.some(item => item.id === tab.id)
       ? tabs.map(item => item.id === tab.id ? tab : item)
       : [...tabs, tab];
-    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, placed: standsInRow(tab) ? open?.placed : tab.id, openers: open?.openers ?? new Map(), positions: open?.positions ?? new Map() } } };
+    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, seen: standsInRow(tab) ? open?.seen ?? [] : [...(open?.seen ?? []).filter(id => id !== tab.id), tab.id], openers: open?.openers ?? new Map(), positions: open?.positions ?? new Map() } } };
   }),
   turnTo: (task) => set(({ last, tasks }) => {
     if (last === task) return { last };
@@ -50,10 +50,11 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
       ({ ...carriedTab(ref as TabRef<ItemKind>, own, useViewStore.getState().project) as TabRef<ItemKind>, id, lastUsed }));
     const wanted = before && nextTabId(before.active, before.openers.get(before.active.id));
     const active = tabs.find(tab => tab.id === wanted) ?? tabs.find(tab => tab.id === own?.active.id) ?? tabs[0];
-    const placed = tabs.find(tab => tab.id === before?.placed)?.id ?? own?.placed;
+    const carried = before?.seen ?? [];
+    const seen = [...(own?.seen ?? []).filter(id => !carried.includes(id)), ...carried].filter(id => tabs.some(tab => tab.id === id));
     const { [task]: _own, ...others } = tasks;
     return { last: task, tasks: active
-      ? { ...others, [task]: { tabs, active, placed, openers: own?.openers ?? new Map(), positions: own?.positions ?? new Map() } } : others };
+      ? { ...others, [task]: { tabs, active, seen, openers: own?.openers ?? new Map(), positions: own?.positions ?? new Map() } } : others };
   }),
 }));
 
@@ -183,7 +184,7 @@ export function closePhoneTab(task: string, id: string) {
       else closePhonePanel();
       return;
     }
-    usePhoneTabs.setState({ tasks: { ...tasks, [task]: { ...open, tabs, active } } });
+    usePhoneTabs.setState({ tasks: { ...tasks, [task]: { ...open, tabs, active, seen: open.seen.filter(item => item !== id) } } });
     // Closed from beside History or the Overview, that stays in view.
     if (shown && active !== open.active) select(task, underlying?.id === active.id ? underlying : active);
   }, { bound: true, write: "over" });

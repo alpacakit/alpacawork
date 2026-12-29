@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
 import { useChangeGroups } from "@/features/change-history/data";
+import { cn } from "@/lib/utils";
 import { useDeskTabs } from "./desk-tabs";
 import { useOpenTaskCore } from "./side-shared";
 import { ADDED_TABS, addInboxTab, openInboxGroup, type AddedTab } from "./state";
@@ -13,7 +14,8 @@ import { useTabPresentation } from "./TaskTabs";
 import { inboxTip } from "./ui/tooltip";
 
 type AddedRow = { kind: AddedTab } | { kind: "app-group"; group: number };
-const sameRow = (row: AddedRow, tab: TabRef) => row.kind === "app-group" ? tab.kind === "app-group" && tab.group === row.group : tab.kind === row.kind && !("owner" in tab && tab.owner);
+/** Whether a row stands for a tab. */
+export const sameRow = (row: AddedRow, tab: TabRef) => row.kind === "app-group" ? tab.kind === "app-group" && tab.group === row.group : tab.kind === row.kind && !("owner" in tab && tab.owner);
 
 /** Whether the rows below offer a tab, open or not. */
 export const isAddedTab = (tab: TabRef) => tab.kind === "app-group" || Object.values(ADDED_TABS).flat().some(kind => sameRow({ kind }, tab));
@@ -39,21 +41,23 @@ export function AddTab({ task, at }: { task: string; at: Slot }) {
   </>;
 }
 
-export function AddTabRows({ task, at, without, shown, note, onDone }: {
+export function AddTabRows({ task, at, without, shown, note, end, onDone }: {
   task: string; at?: Slot;
-  /** The tab that stands beside the button already. */
-  without?: AddedTab;
+  /** The tabs that stand beside the button already. */
+  without?: (tab: TabRef) => boolean;
   /** The tab on screen, where the menu says where you are. */
   shown?: TabRef;
   /** What a row says after its name. */
   note?: (row: AddedRow) => string | undefined;
+  /** What stands at a row's end, outside its press. */
+  end?: (row: AddedRow, name: string) => React.ReactNode;
   onDone: () => void;
 }) {
   const { t } = useTranslation("ui");
   const changeGroups = useChangeGroups() ?? [];
   const describe = useTabPresentation(task, undefined, [], []);
   const sections: [name: string, rows: AddedRow[]][] = [
-    [t("inbox.tabs.scope.task"), ADDED_TABS.task.filter(kind => kind !== without).map(kind => ({ kind }))],
+    [t("inbox.tabs.scope.task"), ADDED_TABS.task.map(kind => ({ kind })).filter(row => !without?.(row))],
     [t("inbox.tabs.wholeApp"), [...ADDED_TABS.app.map(kind => ({ kind })), ...changeGroups.map(({ id }) => ({ kind: "app-group" as const, group: id }))]],
   ];
   return <div data-add-tab-menu>
@@ -62,15 +66,18 @@ export function AddTabRows({ task, at, without, shown, note, onDone }: {
         <div aria-hidden="true" className={MENU_GROUP}>{heading}</div>
         {rows.map(tab => {
           const { name, icon } = describe(tab), current = !!shown && sameRow(tab, shown), said = note?.(tab);
-          return <button key={tab.kind === "app-group" ? tab.group : tab.kind} type="button" data-add-tab={tab.kind} aria-current={current ? "page" : undefined} className={menuRow(current)}
-            onClick={() => { onDone(); if (tab.kind === "app-group") openInboxGroup(task, tab.group, undefined, at); else addInboxTab(task, tab.kind, at); }}>
-            <Icon name={icon} className="size-4 flex-none text-muted" />
-            {/* The amount goes under a name it has no room beside. */}
-            <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
-              <span>{name}</span>
-              {said && <span className="text-sm tabular-nums text-muted">{said}</span>}
-            </span>
-          </button>;
+          return <div key={tab.kind === "app-group" ? tab.group : tab.kind} className="flex items-center">
+            <button type="button" data-add-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
+              onClick={() => { onDone(); if (tab.kind === "app-group") openInboxGroup(task, tab.group, undefined, at); else addInboxTab(task, tab.kind, at); }}>
+              <Icon name={icon} className="size-4 flex-none text-muted" />
+              {/* The amount goes under a name it has no room beside. */}
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+                <span>{name}</span>
+                {said && <span className="text-sm tabular-nums text-muted">{said}</span>}
+              </span>
+            </button>
+            {end?.(tab, name)}
+          </div>;
         })}
       </div>)}
   </div>;

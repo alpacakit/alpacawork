@@ -22,32 +22,20 @@
     border-bottom: 0;
   }
 
-  /* The three tabs keep their whole names first: the opened one's shortens down to --placed-min before theirs do. Names
-     in words of letters are longer than Han ones, so they give up the room round them before they are cut. */
+  /* The three tabs keep their whole names first: the opened one's shortens down to --placed-min before theirs do. The
+     room round a name grows with the screen up to 12px. Names in words of letters are longer than Han ones, so they
+     start from less of it (and from smaller words, PhoneTabRow.tsx). */
   [data-phone-tabbar] {
     --row-gap: --spacing(1.5);
-    --placed-min: --spacing(20);
-    --row-tab-x: --spacing(2.5);
+    --placed-min: --spacing(16);
+    --row-tab-x: clamp(--spacing(1.5), --spacing(1.5) + (100vw - 320px) * 0.15, --spacing(3));
     display: flex;
     align-items: center;
     gap: var(--row-gap);
     min-height: var(--header-h);
   }
-
-  @media (width <= 430px) {
-    [data-phone-tabbar]:not(:lang(ja), :lang(zh)) {
-      --row-tab-x: --spacing(1.5);
-    }
-  }
-  @media (width <= 375px) {
-    [data-phone-tabbar]:not(:lang(ja), :lang(zh)) {
-      --row-tab-x: --spacing(1);
-    }
-  }
-  @media (width <= 340px) {
-    [data-phone-tabbar] {
-      --row-tab-x: --spacing(1.5);
-    }
+  [data-phone-tabbar]:not(:lang(ja), :lang(zh)) {
+    --row-tab-x: clamp(--spacing(1), (100vw - 330px) * 0.1, --spacing(3));
   }
 
   /* The glide can paint outside this box without extending the reader's scrollable overflow. */
