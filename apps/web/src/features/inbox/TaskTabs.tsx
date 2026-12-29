@@ -61,7 +61,7 @@ import { useAutomationTab } from "./automation-tab";
 import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
-import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryMoved, historyScopeLabel, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
@@ -173,7 +173,7 @@ export function useTabPresentation(
         icon = "changeHistory";
         break;
       case "change-list":
-        name = [t("inbox.view.changes"), shown.changes.target].filter(Boolean).join(" · ");
+        name = [t("inbox.view.changes"), historyScopeLabel(shown.changes, tc)].filter(Boolean).join(" · ");
         icon = "changeHistory";
         break;
       case "app-group":

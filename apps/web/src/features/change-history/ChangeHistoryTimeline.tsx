@@ -1,4 +1,3 @@
-import { GLOBAL_POLICY } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +27,7 @@ import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useR
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
 import { openChangeHistory } from "./open";
-import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
+import { changeHistoryPlace, changeHistoryValues, historyScopeLabel, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
 
@@ -121,7 +120,6 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   // Resolve a readable name for the scoped target banner (preferring loaded history entries, then project/automation catalogs).
   const scopedTargetLabel = useMemo(() => {
     if (!place.target) return null;
-    if (place.kind === "policy" && place.target === GLOBAL_POLICY) return t("panels:settings.policy.global");
     const matchedEntry = entries.find(
       (entry) => entry.target.id === place.target && (!place.kind || entry.target.kind === place.kind),
     );
@@ -135,11 +133,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
         ? cachedAutomations?.find((item) => item.id === place.target)?.name
         : undefined;
     const title = (fromEntries ?? fromProject ?? fromAutomation)?.trim();
-    if (title && title !== place.target) {
-      return `${place.target} · ${title}`;
-    }
-    return place.target;
-  }, [place.target, place.kind, entries, projects, cachedAutomations, t]);
+    return historyScopeLabel({ kind: place.kind, target: place.target }, t, title);
+  }, [place.kind, place.target, entries, projects, projectNames, cachedAutomations, t]);
 
   const clearAllFilters = () => update({ q: undefined, kind: undefined, target: undefined, day: undefined });
 

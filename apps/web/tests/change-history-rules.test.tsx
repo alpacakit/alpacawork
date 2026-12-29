@@ -34,6 +34,7 @@ import {
 import {
   changeHistoryMoved,
   changeHistoryValues,
+  historyScopeLabel,
   dayFilterBounds,
   localDayKey,
   readChangeHistory,
@@ -141,6 +142,13 @@ test("a task that made several lines in a row is named in full on the first alon
   const at = new Date(2026, 6, 23, 12).getTime(), by = (seq: number, task: string, taskTitle: string) => makeEntry({ seq, at: at + seq, target: { kind: "check", id: `K${seq}` }, actor: "run", task, taskTitle });
   const rows = renderList([by(4, "T1", "Tidy up"), by(3, "T1", "Tidy up"), by(2, "T2", "Sweep"), by(1, "T1", "Tidy up")]);
   expect([...rows.querySelectorAll("[data-change-maker]")].map((maker) => maker.textContent)).toEqual(["T1Tidy up", "T1", "T2Sweep", "T1Tidy up"]);
+});
+
+test("model history labels never expose the serialized filter while entries load or after they arrive", () => {
+  const place = { kind: "model-rule", target: JSON.stringify({ kind: "row", project: null, work: "W4" }) } as const;
+  const t = i18n.getFixedT(null, "changes");
+  expect(historyScopeLabel(place, t)).toBe(t("kind.model-rule"));
+  expect(historyScopeLabel(place, t, "Review")).toBe("Review");
 });
 
 describe("change history URL place rules", () => {
