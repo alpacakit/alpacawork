@@ -79,4 +79,3 @@ function TaskDates({ task }: { task: ContextTask }) {
     <ContextSettings task={task} />
   </p>;
 }
-
