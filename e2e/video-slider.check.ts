@@ -100,5 +100,13 @@ test.describe("phone video previews and the shared slider", () => {
     const play = await player.locator("[data-video-play]").boundingBox();
     const expand = await player.locator("[data-video-grow]").boundingBox();
     expect(expand!.y).toBeCloseTo(play!.y, 0);
+
+    // The preview fades below the title without moving the status it stands beside.
+    const head = page.locator("[data-record-head]").filter({ hasText: "Video review" });
+    const statusTop = () => head.evaluate(row => row.querySelector("[data-row-end-words]")!.getBoundingClientRect().top - row.getBoundingClientRect().top);
+    const opened = await statusTop();
+    await head.locator('[data-record-toggle][aria-expanded="true"]').tap();
+    await expect(head.locator("[data-row-attachments]")).toHaveCSS("opacity", "1");
+    expect(await statusTop()).toBeCloseTo(opened, 0);
   });
 });

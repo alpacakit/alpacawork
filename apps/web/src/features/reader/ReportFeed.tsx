@@ -1560,12 +1560,11 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const hasAttachments = !!shownMedia || fileCount > 0;
   const belowTitle = !bodySaysIt && hasAttachments;
   const footOpen = !footFolded && !!(ended || headFigures || (belowTitle && !open));
-  // Where the status stays, its fold measures just the status as the preview fades away.
+  // Where the status stays, the faded preview keeps its room, so the status stands still as the row turns.
   const attachments = hasAttachments && <span data-row-attachments
     aria-hidden={expanded || undefined}
     className={cn("pointer-events-none", belowTitle ? [
-      "ml-auto transition-opacity duration-(--motion-base) motion-reduce:transition-none",
-      expanded && "opacity-0", expanded && footOpen && "h-0 self-start",
+      "flex-none transition-opacity duration-(--motion-base) motion-reduce:transition-none", expanded && "opacity-0",
     ] : ["col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB])}>
     <span className={cn("flex items-center gap-1.5", shownMedia && "h-8")}>
       {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
@@ -1623,8 +1622,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {/* A report or a question stands ready to take that line while it is shown (a review begins to wait once its Run
           has ended): the line unfolds, so what stands under it slides down rather than jumping. */}
       {(ended || headFigures || takesFoot || belowTitle) && <DisclosureBody open={footOpen} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
-        <span data-row-foot className={cn("mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-xs", belowTitle ? "items-center" : "items-baseline")}>
-          {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}
+        <span data-row-foot className="mt-0.5 flex min-w-0 items-center gap-x-2 text-xs">
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+            {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}</span>
           {belowTitle && attachments}
         </span>
       </DisclosureBody>}
@@ -1997,7 +1997,7 @@ function RowEnd({ outcome }: { outcome: RowOutcome }) {
     : outcome.kind === "closed" ? t(`reportFeed.row.end.closed.${outcome.why}`)
     : t(`reportFeed.row.end.${outcome.kind as "again" | "replaced" | "resumed"}.${(outcome as { question: boolean }).question ? "question" : "review"}`);
   const yours = outcome.kind === "waiting" && outcome.on === "you";
-  return <span data-row-end-words className={`min-w-0 truncate ${yours ? "font-medium text-turn" : "text-soft"}`}>{words}</span>;
+  return <span data-row-end-words className={`min-w-0 break-words ${yours ? "font-medium text-turn" : "text-soft"}`}>{words}</span>;
 }
 
 const useTaskPeople = () => useContext(TaskPeople);
