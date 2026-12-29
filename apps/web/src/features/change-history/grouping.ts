@@ -46,6 +46,10 @@ export function gitRefId({ target, title }: Pick<HistoryEntry, "target" | "title
 export const followsFiles = (entry: Pick<HistoryEntry, "target" | "action">) =>
   entry.action === "uncommitted" || (FILE_CHANGE_KINDS as readonly ChangeHistoryKind[]).includes(entry.target.kind);
 
+/** Whether a thing is the one whose own changes are listed, which says no more what it is. */
+export const isShownThing = ({ kind, id }: HistoryEntry["target"], { shownTarget, shownAutomation }: { shownTarget?: string; shownAutomation?: string }) =>
+  id === shownTarget || kind === "automation" && id === shownAutomation;
+
 /** Whether the reader has yet to open something of the line. */
 export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
 
@@ -74,7 +78,9 @@ export function historyLines(entries: readonly HistoryEntry[], byTarget = false)
     if (newest.target.kind !== "git") return { ...line, entry: newest, refs: [] };
     // Not every record of a reference comes from a deliverable: the newest that does leads to it for them all.
     const deliverables = new Map([...members].reverse().flatMap(({ target, git }) => git?.deliverable ? [[target.id, git.deliverable]] : []));
-    const named = [...new Map([...members].reverse().map((entry) => [entry.target.id, entry])).values()]
+    // Nor does every record say what was done: the newest that does stands for a reference, over one that only names it again.
+    const told = [...members].reverse().sort((a, b) => Number(b.action === "referenced") - Number(a.action === "referenced"));
+    const named = [...new Map(told.map((entry) => [entry.target.id, entry])).values()]
       .map((entry) => ({ ...entry, git: entry.git && { ...entry.git, deliverable: deliverables.get(entry.target.id) ?? null } }))
       .sort((a, b) => GIT_FORMS.indexOf(gitForm(a)) - GIT_FORMS.indexOf(gitForm(b)) || b.at - a.at || b.seq - a.seq);
     return { ...line, entry: named[0]!, refs: named };

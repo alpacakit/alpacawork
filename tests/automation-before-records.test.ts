@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { add, passFor, recorded, recordOf, sender, working } from './automation-before.fixture.ts';
+import { bundleRunResults } from '@alpacawork/backend/test-dist/automations/bundle-run-results.js';
 import { automationFlow, bundle, eventually } from './automation-flow.fixture.ts';
 
 const describe = (words: string) => `export const run = async event => ({ ...event.value, description: event.value.description + ${JSON.stringify(words)} });`;
@@ -163,4 +164,26 @@ test('a value that comes back as it was counts as unchanged, whatever characters
   const pass = passFor(f, sent.opId)!;
   assert.deepEqual([pass.changed, pass.steps.map(step => step.outcome)], [false, ['unchanged']]);
   assert.equal((await recordOf(f, task.id, sent.opId))!.description, words);
+});
+
+test('the results say what became of the value, and a value that was changed is a result', async t => {
+  const f = await automationFlow(t);
+  await add(f, 'Cost', recorded('report', { action: 'progress' }), describe(' Cost: 3 USD.'));
+  await add(f, 'Same', recorded('report', { action: 'progress' }), 'export const run = async event => event.value;');
+  await add(f, 'Sends back', recorded('report', { action: 'progress' }), "export const run = async ({ value }, aw) => value.title === 'Too short' ? aw.reject('Say more') : value;");
+  for (const title of ['One', 'Another']) {
+    const seat = await working(t, f, title);
+    const sent = await sender(f, seat.runId)('task/report', report((await f.get(seat.id)).hash));
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    if (title === 'Another') await sender(f, seat.runId)('task/report', report((await f.get(seat.id)).hash, { title: 'Too short' }));
+  }
+  const results = (id: string) => bundleNowRead(f.root, db => bundleRunResults(db, { automation: readBundleAutomation(db, id), scope: null, timezone: 'UTC', now: new Date(), show: 'all', days: 7 }));
+  const rows = (id: string) => results(id).days.flatMap(day => day.rows.map(row => [row.outcome, row.run.passed, row.count]));
+  // A run's record ends a moment after its value has gone on.
+  await eventually(() => rows('A3'), found => !found.some(([outcome]) => outcome === 'active'));
+  // One row for each task whose words it changed; those it left alone share one.
+  assert.deepEqual(rows('A1'), [['result', 'changed', 2], ['result', 'changed', 1]]);
+  assert.deepEqual(rows('A2'), [['quiet', 'unchanged', 3]]);
+  assert.deepEqual(rows('A3'), [['result', 'rejected', 1], ['quiet', 'unchanged', 2]]);
+  assert.equal(results('A3').counts!.result, 1);
 });

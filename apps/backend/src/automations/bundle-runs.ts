@@ -157,9 +157,15 @@ const runStarterSQL = `CASE r.started_by WHEN 'ai' THEN (SELECT json_object('kin
 export const carriesValueSql = (run: string) =>
   `EXISTS(SELECT 1 FROM automation_pass_steps s WHERE s.automation_id=${run}.automation_id AND s.run_number=${run}.number)`;
 
+/** What became of the value the run `r` was given on its way, from the record of that value. */
+const runPassedSQL = `(SELECT step.outcome FROM automation_pass_steps step
+    WHERE step.automation_id=r.automation_id AND step.run_number=r.number)`;
+/** Everything `runFields` reads of the run `r`. */
+const RUN_COLUMNS = `r.*,${runStarterSQL} AS starter,${runPassedSQL} AS passed`;
+
 export function bundleRunRow(db: DatabaseSync, key: RunKey) {
   const number = resolveBundleRunNumber(db, key.uuid, key.number);
-  return db.prepare(`SELECT r.*,${runStarterSQL} AS starter,${carriesValueSql('r')} AS carries_value FROM automation_runs r WHERE r.automation_id=? AND r.number=?`).get(key.uuid, number);
+  return db.prepare(`SELECT ${RUN_COLUMNS},${carriesValueSql('r')} AS carries_value FROM automation_runs r WHERE r.automation_id=? AND r.number=?`).get(key.uuid, number);
 }
 
 export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomationEvent | null {
@@ -467,7 +473,7 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
 export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationProgramRun {
   const resolved = resolveBundleRunNumber(db, automation.uuid, number);
   const key = { uuid: automation.uuid, number: resolved }, scope = bundleRunScope(readProject);
-  const row = db.prepare(`SELECT r.*,${runStarterSQL} AS starter FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
+  const row = db.prepare(`SELECT ${RUN_COLUMNS} FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
     .get(scope.params, key.uuid, key.number);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
     { reason: { kind: 'automation_run_does_not_exist' } });
@@ -478,6 +484,17 @@ export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, nu
 export function bundleRunTasks(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationRunSummary['tasks'] {
   const key = [automation.uuid, resolveBundleRunNumber(db, automation.uuid, number)] as const;
   return automationRunSummarySchema.shape.tasks.parse(runListDetails(db, [key], 'history', bundleRunScope(readProject)).get(runKey(...key))?.tasks ?? []);
+}
+
+/** The runs on either side of one, among those its reader can see. */
+export function bundleRunNeighbours(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null) {
+  const scope = bundleRunScope(readProject), key = { $uuid: automation.uuid, $number: resolveBundleRunNumber(db, automation.uuid, number) };
+  const nearest = (of: 'min' | 'max', side: '<' | '>') => {
+    const found = db.prepare(`SELECT ${of}(r.number) AS number FROM automation_runs r WHERE r.automation_id=$uuid AND r.number${side}$number AND ${scope.owned('r')}`)
+      .get({ ...scope.params, ...key })!.number;
+    return found === null ? null : Number(found);
+  };
+  return { newer: nearest('min', '>'), older: nearest('max', '<') };
 }
 
 /** Fresh admissions have no operation or output records. A folded skip refers to an older run. */
@@ -502,7 +519,7 @@ function runFields(row: DbRow) {
     state: row.state, phase: row.phase, at: row.at, lastAt: row.last_at, count: row.count,
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
     reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
-    notify: Boolean(row.notify), delivery: row.delivery, error: json(row.error, null),
+    passed: row.passed, notify: Boolean(row.notify), delivery: row.delivery, error: json(row.error, null),
     triggerTask: row.task_id, recoveredAt: row.resolved_at,
   };
 }
@@ -597,7 +614,7 @@ export function runFilters(db: DatabaseSync, { automation, task, taskTree, scope
 }
 
 /** What a list row reads of a run `r` of the automation `a`. */
-export const RUN_SUMMARY_COLUMNS = `r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.started_by,${runStarterSQL} AS starter,
+export const RUN_SUMMARY_COLUMNS = `r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_action,r.trigger_ref,r.started_by,${runStarterSQL} AS starter,${runPassedSQL} AS passed,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
     r.condition_result,r.summary,r.notify,r.delivery,r.error,r.task_id,r.resolved_at,a.external_id AS automation_external_id,a.number AS automation_number`;
 

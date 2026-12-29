@@ -15,7 +15,9 @@ import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { kinds } from "../src/features/inbox/tab-kinds";
 import {
   buildCodeDiff,
+  changedWords,
   lineEffect,
+  makerOf,
   historyEntryName,
   resolveDiffValue,
   restoreItemEffect,
@@ -55,7 +57,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     unread: null,
     check: null,
     workCopy: null, git: null,
-    files: null, fileNames: [], reason: null,
+    files: null, fileNames: [], changes: null, reason: null,
     ...overrides,
   };
 }
@@ -111,7 +113,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null }), makeEntry({ seq: 5, at, actor: "system", reason: { source: "system", text: "builtin_update" } }), makeEntry({ seq: 6, at, actor: "deploy" })]))
     .toEqual(["Check updated · Updated by · T1Tidy up", "Check updated · Updated by · Nightly review", "Check updated · Updated by · you", "Check updated · Updated by · an unknown source", "Check updated · Reason · An app update changed the default", "Check updated · Reason · An app update changed the default"]);
   expect(said([byTask], { inTask: "T1" })).toEqual(["Check updated"]);
-  expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Check updated · Updated by · T1Tidy up"]);
+  expect(makerOf(byAutomation, { inAutomation: "A1" }), "beside the automation's own page, the task").toEqual({ by: "task", id: "T1", title: "Tidy up" });
   // Whoever is named did what the line says; the others are counted beside it, and an automation among them shows.
   const other = { actor: "run", task: "T2", taskTitle: "Sweep" }, sweep = { ...other, madeBy }, file = { kind: "file" as const, id: "/a/AGENTS.md" };
   const told = (made: Partial<HistoryEntry>[], props?: Parameters<typeof renderList>[1], when = at) =>
@@ -135,6 +137,24 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
   expect(told([{ ...human, writers: [writer(tidy), writer({ actor: "human" })] }])).toBe("File updated · Updated by · you · +1 more");
+});
+
+test("a line of an automation's own changes says what became what, and the versions only where no setting changed", () => {
+  const t = i18n.getFixedT("en", "changes"), sides = (label: "name" | "limits" | "savedVersion" | "liveVersion", before: string | null, after: string | null) => ({ label, before, after });
+  const said = (...times: NonNullable<HistoryEntry["changes"]>[]) =>
+    changedWords(t, { entries: times.map((changes, i) => makeEntry({ seq: 9 - i, at: 9 - i, target: { kind: "automation", id: "A1" }, changes })) }, "en");
+  expect(said([sides("name", "Old", "New")])).toBe("Name: Old → New");
+  // A setting saved with a new version came with a change to the code, which is said beside it.
+  expect(said([sides("name", "Old", "New"), sides("savedVersion", "1", "2")])).toBe("Name: Old → New, Code");
+  expect(said([sides("name", "Old", "New"), sides("limits", null, "{}"), sides("savedVersion", "1", "2")])).toMatch(/^Name, .*, Code$/);
+  expect(said([sides("name", "Old", "New"), sides("savedVersion", "2", "1")], [sides("savedVersion", "1", "2")]), "put back since").toBe("Name: Old → New");
+  // Several times on one line, newest first, tell what they came to together.
+  expect(said([sides("name", "Mid", "New")], [sides("name", "Old", "Mid")])).toBe("Name: Old → New");
+  expect(said([sides("name", "Old", "New"), sides("limits", null, "{}")])).toMatch(/^Name, /);
+  expect(said([sides("name", "Old", "N".repeat(41))])).toBe("Name");
+  expect(said([sides("savedVersion", "1", "2")])).toMatch(/1.* → .*2/);
+  expect(said([sides("liveVersion", null, "1")])).toBeNull();
+  expect(said([])).toBeNull();
 });
 
 test("a task that made several lines in a row is named in full on the first alone", () => {
@@ -361,6 +381,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(said(undefined, pull(12, "merged"), pull(11, "merged"))[1]).toBe("PR 2件のマージ");
     expect(said(undefined, pull(12, "created"), pull(11, "merged")).slice(1), "each came to something else").toEqual(["PR #12の作成", "ほか PR #11"]);
     expect(said(undefined, commit("abc1234"), commit("def5678", "referenced"))[1]).toBe("コミット 2件の追加");
+    expect(said(undefined, pull(12, "referenced"), pull(12, "created"))[1], "named again after it was made").toBe("PR #12の作成");
     expect(said("T1", pull(12, "created"), pull(11, "merged")), "named by one, it tells of that one").toEqual(["PR #12", "PRの作成", "ほか PR #11"]);
     expect(said("T1", commit("abc1234"))).toEqual(["コミット abc1234", "コミットの追加", "2ファイル"]);
   });

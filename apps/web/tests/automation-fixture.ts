@@ -1,8 +1,10 @@
+import { CHANGE_HISTORY_SCOPE_KEYS, type ChangeHistoryScope, type HistoryEntry } from "@alpacawork/contract";
 import { queryClient } from "../src/data/query-client";
+import { changeHistoryKey } from "../src/data/resources";
 import { listRowFromAutomation } from "../src/features/automations/adapt";
-import { madeTasksKey, type LatestResults } from "../src/features/automations/data";
+import { madeTasksKey, type LatestResults, type RunWork } from "../src/features/automations/data";
 import { localDay, type LatestResult, type Result } from "../src/features/automations/results";
-import type { Automation, AutomationList, Doc, ListedAutomation, Run, Version } from "../src/features/automations/shape";
+import type { Automation, AutomationList, Doc, ListedAutomation, Run, RunDetail, Version } from "../src/features/automations/shape";
 import type { screenData } from "./fixtures";
 
 const doc = (summary: string): Doc => ({ summary, body: "", params: [], returns: null, throws: [] });
@@ -39,7 +41,12 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   automationId: "A2", number, version: 1, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z",
   kind: "real", state: "done", phase: null,
   event: { kind: "signal", action: null, ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false,
-  reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, triggerTask: null, recoveredAt: null, ...extra,
+  reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, triggerTask: null, recoveredAt: null, passed: null, ...extra,
+});
+
+/** What reading one run whole adds to it. */
+export const runWhole = (one: Run, extra: Partial<RunDetail> = {}): RunDetail => ({
+  ...one, event: { ...one.event, fields: [] }, runStartedAt: null, operations: [], report: null, output: null, received: undefined, returned: undefined, newer: null, older: null, ...extra,
 });
 
 export const listOf = (automations: Automation[], aiLimit: AutomationList["aiLimit"] = null) => ({ automations, aiLimit });
@@ -72,6 +79,19 @@ export function seedResults(data: ReturnType<typeof screenData>, ask: Record<str
 export function seedLatest(data: ReturnType<typeof screenData>, ask: Record<string, string>, results: (Result & Partial<LatestResult>)[]) {
   queryClient.setQueryData(["automation-runs", data.info.root, "latest", new URLSearchParams(ask).toString(), data.info.automationsVersion, madeTasksKey(data.tasks, null)],
     { results: results.map(each => ({ running: false, ...each })), asked: ask } satisfies LatestResults);
+}
+
+/** Puts one run, read whole, where its page reads it. */
+export function seedRunWhole(data: ReturnType<typeof screenData>, one: RunDetail) {
+  queryClient.setQueryData(["automation-run", data.info.root, one.automationId, one.number, `${data.info.automationsVersion} ${madeTasksKey(data.tasks, one.automationId)}`], one);
+}
+
+/** Puts what the tasks of a run say, made and changed where the page of the run reads it. */
+export function seedRunWork(data: ReturnType<typeof screenData>, automationId: string, number: number, tasks: RunWork[], changes: HistoryEntry[] = []) {
+  const scope: ChangeHistoryScope = { madeBy: automationId, madeByRun: number };
+  queryClient.setQueryData([...changeHistoryKey, data.info.root, null, null, ...CHANGE_HISTORY_SCOPE_KEYS.map(key => scope[key] ?? null), "", null],
+    { pages: [{ entries: changes, nextBefore: null, through: null, asked: scope }], pageParams: [undefined] });
+  queryClient.setQueryData(["automation-run-work", data.info.root, automationId, number, `${data.info.automationsVersion} ${madeTasksKey(data.tasks, automationId)}`], { tasks });
 }
 
 /** Puts one automation, read whole, where its window reads it. */

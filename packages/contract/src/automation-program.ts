@@ -4,8 +4,9 @@ import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
 import { ANSWER_DECISIONS } from '@alpacawork/raw/reasons';
 import { TASK_BASE_STATES, type TaskBaseState } from '@alpacawork/raw/task-enums';
-import { AUTOMATION_SIGNAL_DATA_BYTES, automationAiRoleSchema, signalSenderSchema } from './automation.js';
+import { AUTOMATION_SIGNAL_DATA_BYTES, automationAiRoleSchema, automationPassOutcomeSchema, signalSenderSchema } from './automation.js';
 import { changeReasonInputSchema } from './change-reason.js';
+import { deliverableId } from './deliverables.js';
 import { zonedTimes } from './zoned-time.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
@@ -1792,6 +1793,8 @@ export const automationProgramRunSchema = z.strictObject({
   summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
   report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
   returned: automationReturnedSchema,
+  passed: automationPassOutcomeSchema.nullable()
+    .describe('What became of the value this run was given on its way: changed, unchanged, sent back (rejected), or passed on as it was (declined, skipped, failed). Null for a run that was given none, and once the record of the value is gone.'),
   notify: z.boolean().describe('Whether run() marked its result as urgent; always false for trials.'),
   delivery: automationRunDeliverySchema.nullable()
     .describe('How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history.'),
@@ -1828,7 +1831,7 @@ export const automationRunSummarySchema = automationProgramRunSchema.omit({ repo
 export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
 /**
  * What a run came to, as every list of runs reads it: still going (active), something came of it (result: a task, a
- * report, a send or a comment), it ended with nothing to show (quiet), or it was skipped, failed or was stopped.
+ * report, a send, a comment, or a value it changed or sent back), it ended with nothing to show (quiet), or it was skipped, failed or was stopped.
  */
 export const automationRunOutcomeSchema = z.enum(['active', 'result', 'quiet', 'skipped', 'failed', 'stopped']);
 export type AutomationRunOutcome = z.infer<typeof automationRunOutcomeSchema>;
@@ -1843,7 +1846,7 @@ export const automationResultRowSchema = z.strictObject({
   alike: z.boolean().describe('Whether every run said the very same; otherwise the row speaks of its newest run.'),
   received: receivedSignals,
   followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result: no later run asked them for work.'),
-  reported: z.string().nullable().describe('Title of what the only task followed last asked or reported at its end, or null.'),
+  reported: z.string().nullable().describe('Title of what the only task followed asks now or reported at its end, or null.'),
   deliverables: z.array(name).describe('Names of the newest deliverables of the tasks followed.'),
   usualMs: z.number().nonnegative().nullable().describe('How long this automation’s work usually takes, on a row still at work, or null.'),
 }).describe('Runs that came to the same result.');
@@ -2066,7 +2069,7 @@ export const automationCalendarSchema = z.strictObject({
     until: date.nullable().describe('Time of the last of several runs the entry stands for, or null for one.'), count: positive,
     outcome: z.enum(['scheduled', ...automationRunOutcomeSchema.exclude(['skipped']).options]),
     followed: z.array(taskIdSchema).describe('Tasks of the run whose state is still its result.'),
-    run: automationRunSummarySchema.pick({ number: true, state: true, tasks: true, recoveredAt: true }).nullable().describe('The newest run the entry stands for, or null for a time ahead.'),
+    run: automationRunSummarySchema.pick({ number: true, state: true, tasks: true, recoveredAt: true, phase: true, passed: true }).nullable().describe('The newest run the entry stands for, or null for a time ahead.'),
     received: receivedSignals,
     text: z.string().nullable(),
   })).describe('Times ahead and runs so far, in time order.'),
@@ -2135,8 +2138,21 @@ export const automationProgramInputs = {
 export const automationProgramRunViewSchema = z.strictObject({
   run: automationProgramRunSchema.describe('The requested automation run.'),
   tasks: automationRunSummarySchema.shape.tasks,
+  newer: positive.nullable().describe('Number of the next run of the automation that the caller can read, or null for the newest.'),
+  older: positive.nullable().describe('Number of the run before it that the caller can read, or null for the oldest one kept.'),
   event: automationEventSchema.nullable().describe('Retained full event data when available, or null when the event was not retained; run.event is always the compact reference.'),
 }).describe('Result returned by automation/run/get.');
+export const automationRunWorkSchema = z.strictObject({
+  tasks: z.array(z.strictObject({
+    id: taskIdSchema,
+    words: z.strictObject({
+      as: z.enum(['question', 'result', 'progress']).describe('What the task speaks of: a question it waits on, the result it handed over, or where it stands on the way.'),
+      title: z.string(), text: z.string(),
+    }).nullable().describe('What the task last said of itself, or null before it said anything.'),
+    made: z.array(z.strictObject({ id: deliverableId, name: z.string(), versioned: z.boolean().describe('Whether it has a version to open.') }))
+      .describe('Its deliverables, in the order they were declared.'),
+  })).describe('The tasks the run made or asked for work.'),
+}).describe('Result returned by automation/run/work.');
 export const automationProgramRunsViewSchema = z.strictObject({
   runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema.describe('ID of the automation that owns this run.') }))
     .describe('Matching automation runs, newest first.'),

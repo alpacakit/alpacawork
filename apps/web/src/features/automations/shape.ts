@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { automationPassOutcomeSchema } from "@alpacawork/contract/automation";
 import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
@@ -99,6 +100,8 @@ export const runSchema = z.object({
   triggerTask: z.string().nullable(),
   /** When a later run worked after this one failed. */
   recoveredAt: at.nullable(),
+  /** What became of the words it was given on their way; null for a run that was given none. */
+  passed: automationPassOutcomeSchema.nullable(),
   /** Skipped runs folded into this one (the same reason, one after another). */
   folded: z.number().optional(),
 });
@@ -108,6 +111,10 @@ export type Run = z.infer<typeof runSchema>;
 export const runDetailSchema = runSchema.extend({
   operations: z.array(operationSchema), report: z.string().nullable(),
   output: z.object({ stdout: z.string(), stderr: z.string() }).nullable(),
+  /** The words it was given, while they are kept, and what it handed back (`rejected`: why it sent them back). */
+  received: z.unknown(), returned: z.unknown(),
+  /** The runs beside it, by their numbers. */
+  newer: z.number().nullable(), older: z.number().nullable(),
 });
 export type RunDetail = z.infer<typeof runDetailSchema>;
 

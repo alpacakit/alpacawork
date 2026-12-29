@@ -11,7 +11,7 @@ import { automation, version } from "./automation-fixture";
 
 const entry = (id: string, day: string, outcome: Entry["outcome"] = "quiet", hour = 9): Entry => ({
   automationId: id, name: id, at: new Date(`${day}T${String(hour).padStart(2, "0")}:00:00`).toISOString(), until: null, count: 1, outcome, followed: [], received: null, text: null,
-  run: outcome === "scheduled" ? null : { number: 1, state: outcome === "failed" ? "failed" : "done", tasks: [], recoveredAt: null },
+  run: outcome === "scheduled" ? null : { number: 1, state: outcome === "failed" ? "failed" : "done", tasks: [], recoveredAt: null, phase: null, passed: null },
 });
 const week = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"];
 const laid = (entries: Entry[], off: string[] = []) => monthWeek(week, laidOut({ entries, busyDays: [] }, week).byDay, new Set(off));
@@ -64,10 +64,10 @@ test("what runs many times on most days has one row over them, which counts the 
 });
 
 test("a run that is open marks what holds it alone; the automation open as a whole marks all of it", () => {
-  const run = (hour: number, number: number) => ({ ...entry("A1", week[0]!, "quiet", hour), run: { number, state: "done" as const, tasks: [], recoveredAt: null } });
+  const run = (hour: number, number: number) => ({ ...entry("A1", week[0]!, "quiet", hour), run: { number, state: "done" as const, tasks: [], recoveredAt: null, phase: null, passed: null } });
   const marked = (open: Opened) => [[run(8, 1), run(9, 2)], [run(8, 3)], [entry("A1", week[2]!, "scheduled")]].map(entries => isOpened("A1", entries, open));
   expect(marked({ id: "A1", run: 2 })).toEqual([true, false, false]);
-  expect(marked({ id: "A1", runs: 3 })).toEqual([false, true, false]);
+  expect(marked({ id: "A1", run: 3 })).toEqual([false, true, false]);
   expect(marked({ id: "A1" })).toEqual([true, true, true]);
   expect(marked({ id: "A2" })).toEqual([false, false, false]);
 });

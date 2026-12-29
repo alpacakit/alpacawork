@@ -76,7 +76,7 @@ const run = {
   number: 1, version: 2, digest, activationRevision: 1,
   event: { ref: 'r1', manual: false, kind: 'signal', action: null },
   startedBy: null, mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
-  triggerTask: null, recoveredAt: null,
+  triggerTask: null, recoveredAt: null, passed: null,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;
@@ -129,7 +129,7 @@ const responses: Record<AutomationOperation, unknown> = {
   get: command('get').output.parse({ automation: view }),
   signal: automationSignalResultSchema.parse(signal),
   runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),
-  runGet: command('runGet').output.parse({ run, event: null, tasks: summary.tasks }),
+  runGet: command('runGet').output.parse({ run, event: null, tasks: summary.tasks, newer: 2, older: null }),
   runStop: command('runStop').output.parse({ automation: { id: 'A1', project }, run }),
   coordinatorGetContext: command('coordinatorGetContext').output.parse({
     memo: { text: 'Focus on T1', updatedAt: at },

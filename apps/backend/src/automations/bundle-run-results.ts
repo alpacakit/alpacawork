@@ -1,9 +1,12 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { z } from 'zod';
-import type { AutomationRunOutcome, AutomationResultRow, automationLatestResultsViewSchema, automationRunResultsViewSchema } from '@alpacawork/contract/automation-program';
+import type { AutomationRunOutcome, AutomationResultRow, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationRunWorkSchema } from '@alpacawork/contract/automation-program';
+import { openQuestions, type TaskLog } from '@alpacawork/raw';
+import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
 import { automationRunsWithTasks, lastRunAsking, taskOriginForRun, taskRequestForRun } from './automation-task-records.js';
 import { bundleRunScope, sqlOperationList, type RunScope } from './bundle-run-scope.js';
 import { resolveBundleRunNumber, RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
+import { QUESTION_RECORD_SQL, recordDescription } from './events.js';
 import { dayIn } from './recent-marks.js';
 
 /**
@@ -21,7 +24,7 @@ const USUAL_OF = 9;
 /** What a run did that a person can go and look at, besides the tasks it made or asked and the result it handed over. */
 const SHOWN_OPERATIONS_SQL = sqlOperationList(['destinations.send', 'tasks.comment', 'tasks.stop']);
 
-/** The runs of an automation that something came of; those that made a task or asked one for work are also in `tasks`. */
+/** The runs of an automation that something came of, a value changed or sent back on its way among them; those that made a task or asked one for work are also in `tasks`. */
 function gains(db: DatabaseSync) {
   const known = new Map<SQLOutputValue, { tasks: Set<number>; any: Set<number> }>();
   return (uuid: SQLOutputValue, id: string) => {
@@ -30,7 +33,8 @@ function gains(db: DatabaseSync) {
       const tasks = automationRunsWithTasks(db, id);
       const others = db.prepare(`SELECT number FROM automation_runs WHERE automation_id=? AND delivery IS NOT NULL
         UNION SELECT run_number FROM automation_operations WHERE automation_id=? AND run_number IS NOT NULL
-          AND outcome='done' AND name IN (${SHOWN_OPERATIONS_SQL})`).all(uuid, uuid);
+          AND outcome='done' AND name IN (${SHOWN_OPERATIONS_SQL})
+        UNION SELECT run_number FROM automation_pass_steps WHERE automation_id=? AND run_number IS NOT NULL AND outcome IN ('changed','rejected')`).all(uuid, uuid, uuid);
       found = { tasks, any: new Set([...tasks, ...others.map(row => Number(row.number))]) };
       known.set(uuid, found);
     }
@@ -49,7 +53,7 @@ export type RunGroup = { uuid: SQLOutputValue; automationId: string; key: string
 
 /**
  * The runs, given newest first, as the results of each day. A run at work and one with a task of its own never share a
- * row; what a run handed over is told apart by its words, and everything else by its words without their numbers. What
+ * row; what a run handed over is told apart by its words, a value it changed or sent back by the task it belongs to, and everything else by its words without their numbers. What
  * started them is part of the result, so that a run by hand stands beside those that signals started.
  */
 export function* resultDays(db: DatabaseSync, runs: Iterable<DbRow>, timezone: string): Generator<{ day: string; groups: RunGroup[] }> {
@@ -67,7 +71,7 @@ export function* resultDays(db: DatabaseSync, runs: Iterable<DbRow>, timezone: s
     day = at;
     const own = outcome === 'active' || outcome !== 'skipped' && tasks.has(number);
     const key = JSON.stringify([uuid, outcome, row.mode, ...own ? [number] : [row.trigger_kind, row.started_by !== null, row.reason_kind, row.resolved_at !== null,
-      outcome === 'result' ? row.summary : withoutNumbers(row.summary ?? row.error ?? row.condition_result ?? row.reason)]]);
+      row.passed, outcome === 'result' ? row.summary ?? row.task_id : withoutNumbers(row.summary ?? row.error ?? row.condition_result ?? row.reason)]]);
     const group = groups.get(key);
     if (group) group.rows.push(row);
     else groups.set(key, { uuid, automationId, key, alone: own || outcome === 'result', outcome, rows: [row] });
@@ -109,18 +113,56 @@ export function runRows(db: DatabaseSync, of: RunsOf, also: [string, ...(string 
     ORDER BY r.at DESC,${of.automation ? '' : 'a.number DESC,'}r.number DESC`).iterate(read.params, ...filters.flatMap(([, ...values]) => values));
 }
 
-/** What the tasks last asked or, once their work ended, reported, and what they handed over. */
-function taskWords(db: DatabaseSync, ids: ReadonlySet<string>) {
+/** The questions the tasks have open, by the IDs of their records, as JSON. */
+function openAsked(db: DatabaseSync, ids: string): string {
+  const logs = new Map<string, TaskLog[]>();
+  for (const row of db.prepare(`SELECT l.task_id,${TASK_RECORD_COLUMNS} FROM json_each(?) i JOIN tasks t ON t.external_id=i.value
+    JOIN task_log l ON l.task_id=t.id ${TASK_RECORD_JOINS}
+    WHERE EXISTS (SELECT 1 FROM task_log a WHERE a.task_id=t.id AND json_extract(a.entry,'$.kind')='asked') AND ${QUESTION_RECORD_SQL} ORDER BY l.task_id,l.ordinal`).iterate(ids)) {
+    const task = String(row.task_id);
+    logs.set(task, [...logs.get(task) ?? [], taskEvent(row, null)]);
+  }
+  return JSON.stringify([...logs.values()].flatMap(log => openQuestions(log).map(asked => asked.id)));
+}
+/** Whether the record `l` brought its task `t` to the end, or to the review, it stands at. */
+const SETTLED_SQL = `coalesce(l.kind='reported' AND CASE WHEN t.base_state IN ('waiting','done') THEN json_extract(l.entry,'$.toState') IN ('waiting','done')
+  ELSE t.base_state='stopped' AND json_extract(l.entry,'$.toState')='stopped' END,0)`;
+/**
+ * The record a task `t` speaks through, the one choice every reader of its words follows: a question while it is open ($open, openAsked),
+ * else what brought the task to where it stands, else the last it reported. So a result sent back gives way to what came after it.
+ */
+const SPEAKING_SQL = `(SELECT l.id FROM task_log l WHERE l.task_id=t.id AND (l.kind='reported' OR l.id IN (SELECT value FROM json_each($open)))
+  AND json_extract(l.entry,'$.title') IS NOT NULL ORDER BY l.kind='asked' DESC,${SETTLED_SQL} DESC,l.ordinal DESC LIMIT 1)`;
+
+/** What the tasks ask or, once their work ended, reported, and what they handed over. */
+function taskWords(db: DatabaseSync, tasks: ReadonlySet<string>) {
+  const $ids = JSON.stringify([...tasks]);
   const rows = db.prepare(`SELECT t.external_id AS id,
-      CASE WHEN t.base_state IN ('waiting','done','error','stopped') THEN (SELECT json_extract(l.entry,'$.title') FROM task_log l
-        WHERE l.task_id=t.id AND l.kind IN ('reported','asked') AND json_extract(l.entry,'$.title') IS NOT NULL
-        ORDER BY l.ordinal DESC LIMIT 1) END AS reported,
+      (SELECT json_extract(w.entry,'$.title') FROM task_log w WHERE w.id=${SPEAKING_SQL}
+        AND (w.kind='asked' OR t.base_state IN ('waiting','done','error','stopped'))) AS reported,
       (SELECT json_group_array(name) FROM (SELECT d.name FROM deliverables d WHERE d.task_id=t.id AND d.dropped_at IS NULL
         ORDER BY d.id DESC LIMIT 2)) AS deliverables
-    FROM json_each(?) i JOIN tasks t ON t.external_id=i.value WHERE t.lifecycle<>'deleted'`).all(JSON.stringify([...ids]));
+    FROM json_each($ids) i JOIN tasks t ON t.external_id=i.value WHERE t.lifecycle<>'deleted'`).all({ $ids, $open: openAsked(db, $ids) });
   return new Map(rows.map(row => [String(row.id), {
     reported: row.reported === null ? null : String(row.reported), deliverables: JSON.parse(String(row.deliverables)) as string[],
   }]));
+}
+
+/** What the tasks a run handed work to say in full, and what each made to be read. */
+export function describeWork(db: DatabaseSync, tasks: readonly string[]): z.infer<typeof automationRunWorkSchema>['tasks'] {
+  const $ids = JSON.stringify(tasks);
+  const rows = db.prepare(`SELECT t.id AS task_id,t.external_id,t.base_state,${SETTLED_SQL} AS settled,${TASK_RECORD_COLUMNS}
+    FROM json_each($ids) i JOIN tasks t ON t.external_id=i.value LEFT JOIN task_log l ON l.id=${SPEAKING_SQL} ${TASK_RECORD_JOINS}
+    WHERE t.lifecycle<>'deleted' ORDER BY i.key`).all({ $ids, $open: openAsked(db, $ids) });
+  const made = db.prepare(`SELECT d.id,d.name,EXISTS (SELECT 1 FROM deliverable_versions v WHERE v.deliverable_id=d.id) AS versioned
+    FROM deliverables d WHERE d.task_id=? AND d.dropped_at IS NULL ORDER BY d.id`);
+  return rows.map(row => {
+    const entry = row.id === null ? null : taskEvent(row, null);
+    return { id: String(row.external_id),
+      words: entry && { as: entry.kind === 'asked' ? 'question' : row.settled && row.base_state !== 'stopped' ? 'result' : 'progress',
+        title: entry.title!, text: recordDescription(entry, row) },
+      made: made.all(row.task_id!).map(({ id, name, versioned }) => ({ id: `D${id}`, name: String(name), versioned: Boolean(versioned) })) };
+  });
 }
 
 /** How long the automation's latest finished work took, up to the hand-off of the tasks it made or asked: the middle one. */

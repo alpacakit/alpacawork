@@ -47,6 +47,7 @@ if (typeof window !== "undefined") {
   };
   beforeEach(() => captures.clear());
   HTMLElement.prototype.scrollTo = () => {};
+  HTMLElement.prototype.scrollBy = () => {};
   HTMLElement.prototype.scrollIntoView = () => {};
   // jsdom has no Web Animations API; motion itself is checked in browser e2e. An animation ends at once (the
   // answered card's flight awaits its end).

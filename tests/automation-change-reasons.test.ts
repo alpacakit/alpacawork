@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { HistoryUndoState } from '@alpacawork/contract';
+import { historyListSchema, type HistoryUndoState } from '@alpacawork/contract';
 import { postScopedSettings } from './helpers/scoped-settings.ts';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -272,6 +272,14 @@ test('what a change says can be restored matches the restore plan across approva
   assertMatchesPlan(switchApprovalSeq, 'check-and-switch approval after later v3 save', { undo: 'settings', later: 1 });
   assertMatchesPlan(switchEnableSeq, 'check-and-switch enable after later v3 save', { undo: 'live-version', later: 1 });
   assertMatchesPlan(saveV3Seq, 'non-approval latest v3 save', { undo: 'ready', later: undefined });
+
+  // 5. Its own list says what each change did, but for the code; a list of many things does not.
+  await f.postAuto('rename', { automation: id, expectedHash: (await f.getAutomation(id)).automation.hash, name: 'Renamed rule check' });
+  const listed = async (query: string) => historyListSchema.parse(await (await fetch(new URL(`/api/change-history?${query}`, f.server.url))).json()).entries;
+  const [renamed, savedV3] = await listed(`kind=automation&target=${id}`);
+  assert.deepEqual(renamed!.changes, [{ label: 'name', before: 'Restore rule check', after: 'Renamed rule check' }]);
+  assert.deepEqual(savedV3!.changes!.map(({ label }) => label), ['savedVersion']);
+  assert.ok((await listed('kind=automation')).every(({ changes }) => changes === null));
 });
 
 test('screen automation changes follow the message, including badge mismatches but excluding unchanged settings', async t => {

@@ -135,7 +135,6 @@
     "failed": "Não foi possível carregar o histórico de alterações",
     "loadMore": "Alterações anteriores",
     "loadingMore": "Carregando…",
-    "back": "Todas as alterações",
     "readAll": "Marcar tudo como lido",
     "readAllNarrowed": "Indisponível enquanto uma busca ou data filtra a lista",
     "readAllNone": "Não há nada não lido",
@@ -364,6 +363,7 @@
     "git_other": "{{count}} PRs e commits"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
     "unread": "Não lido",

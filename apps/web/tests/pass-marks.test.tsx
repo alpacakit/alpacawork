@@ -12,7 +12,7 @@ import { changesTexts, whenText } from "../src/features/automations/words";
 import type { Facts } from "../src/features/automations/shape";
 import { historyWindow, replaceHistory, trimHistory, widenHistory } from "../src/data/history-window";
 import { useViewStore } from "../src/state/view-store";
-import { automation, result, run, seedResults, serverCandidate, serverPreview, version } from "./automation-fixture";
+import { automation, result, run, runWhole, seedResults, seedRunWhole, serverCandidate, serverPreview, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -145,8 +145,10 @@ test.each(["failed", "skipped", "stopped"] as const)("a run that was %s says the
   vi.spyOn(api, "request").mockReturnValue(new Promise(() => {}));
   const page = (before: boolean) => {
     const data = screenData(tree());
-    seedResults(data, { automation: "A2" }, [result(run(7, { state }))]);
-    render(<TestWorkspace data={data}><RunPages view={{ pane: "log", run: 7 }} show={() => {}}
+    const one = run(7, { state });
+    seedResults(data, { automation: "A2" }, [result(one)], "A2");
+    seedRunWhole(data, runWhole(one));
+    render(<TestWorkspace data={data}><RunPages number={7} show={() => {}}
       automation={automation({ latest: version({ facts: { ...version().facts, when: when([{ before }]) } }) })} /></TestWorkspace>);
     expect(document.querySelector('[data-run-page="7"]')).not.toBeNull();
   };

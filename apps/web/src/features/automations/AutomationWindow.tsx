@@ -26,11 +26,11 @@ import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { useNow } from "@/state/clock";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
-import { closeAutomationPage, closeReaderStep } from "@/state/history-step";
+import { closeAutomationRun, closeReaderStep } from "@/state/history-step";
 import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
-import { FrameButtons, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
+import { FrameButtons, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
 import { matchesAutomation } from "./filters";
 import { revealAutomationGroup, startsText, useAutomationFacts, useAutomationListLayout } from "./list";
 import { useListNavigation } from "@/features/tree/list-navigation";
@@ -39,20 +39,20 @@ import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reade
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useAutomationAct, useAutomationBusy, useAutomationRunResults, useAutomationVersions, useReadResults, useShownAutomation, useUpcoming, useVersionFiles } from "./data";
-import { clearFocusBeforeOn, useFocusBeforeOn, useOpenedResult } from "./open";
+import { clearFocusBeforeOn, useFocusBeforeOn } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { openAutomationCalendar } from "@/features/inbox/state";
 import { DestinationRows } from "./Destinations";
 import { approvalChoices, type AutomationApprovalSettingInput } from "./approval-data";
 import { problemText } from "@/features/forms/problem-text";
-import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { tokenText } from "@/domain/tokens";
 import { DeleteAutomationDialog } from "./DeleteAutomationDialog";
 import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine } from "./RunParts";
-import { automationPanes, automationResults, underPage, type AutomationPane, type AutomationView } from "./place";
+import { automationPanes, automationResults, type AutomationPane, type AutomationView } from "./place";
 import { localDay, type Result, type ResultFilter } from "./results";
+import { InsertAutomation, RunBar } from "./RunBar";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
@@ -104,7 +104,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     if (!area || !headerEl) return;
     syncScrolled(headerEl, area.scrollTop);
     return watchScrollEdge(area, headerEl);
-  }, [id, view.pane, view.runs, view.run, view.runChanges]);
+  }, [id, view.pane, view.run]);
   useStickyHeads(content);
   const group = automation ? groupOf(automation) : null;
   const beside = inTab && !tab.headed, browsing = !beside;
@@ -116,19 +116,21 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     {/* Beside a task, the tab's own bar stands above and the number stands with the status, so the name comes first. */}
     {!beside && <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
-        <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          <AutomationNumber id={id} automation={known} />
-        </span>
-        {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
-          <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
-        </span>}
+        {view.run !== undefined ? <div className="min-w-0 flex-1"><RunBar id={id} name={known?.name} run={view.run} show={show} onBack={inTab ? () => show(automationResults) : closeAutomationRun} /></div> : <>
+          <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
+            <AutomationNumber id={id} automation={known} />
+          </span>
+          {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
+            <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
+          </span>}
+        </>}
         {!inTab && <FrameButtons />}
       </div>
     </header>}
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} back={beside ? undefined : inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} inTab={beside} onDeleted={onDeleted} />
           : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
@@ -139,22 +141,19 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
 
 /** Whose automation it is, its number, and the way to put it in a message. */
 function AutomationNumber({ id, automation }: { id: string; automation: Pick<Automation, "name" | "project"> | null | undefined }) {
-  const openedResult = useOpenedResult(id);
   return <>
     {automation && <AutomationScopeTile project={automation.project} />}
     <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
       <TaskId id={id} />
-      <InsertButton key={id} id={id} disabled={!automation}
-        onInsert={() => automation ? automationInDraft({ id, name: automation.name, run: openedResult }, { pressed: true }) : false} />
+      <InsertAutomation id={id} name={automation?.name} />
     </div>
   </>;
 }
 
-function Opened({ automation, view, show, back, inTab, onDeleted }: {
-  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** None where the bar over it has the way back. */ back?: () => void; inTab: boolean; onDeleted?: () => void;
+function Opened({ automation, view, show, inTab, onDeleted }: {
+  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; inTab: boolean; onDeleted?: () => void;
 }) {
-  const { t } = useTranslation("automations");
-  const { pane, runs, run } = view;
+  const { pane, run } = view;
   const setPane = (next: AutomationPane) => show({ pane: next });
   const [trying, setTrying] = useState(false);
   const [filter, setFilter] = useState<ResultFilter>("all");
@@ -162,8 +161,7 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
   const [reading, setReading] = useState<{ digest: string } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const page = pane === "log" && (runs !== undefined || run !== undefined);
-  const { frame, open } = usePageOverResults(page, view, show);
+  const { frame, open, onShown } = useRunOverResults(run, show);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
   const shown = useOpeningState() === "shown";
@@ -209,66 +207,66 @@ function Opened({ automation, view, show, back, inTab, onDeleted }: {
   const failedBand = attention?.band && <FailedBand automation={automation} attention={attention}
     onRead={failedRun?.run ? () => show({ pane: "log", run: failedRun.run! }) : pane === "log" ? undefined : () => setPane("log")} />;
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
-  if (page) return <div ref={frame}>
-    <RunPages automation={automation} view={view} show={show} onBack={back} />
-  </div>;
-  return <div ref={frame}>
-    <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
-      {/* On a phone, the sheet a tab opens in is headed by the name already. */}
-      <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
-      <StartsLine automation={automation} />
-      <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
-        banded={beforeOn || !!automation.live} />
-      <PaneTabs pane={pane} setPane={setPane} />
-    </div>
-    <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
-      {pane === "log" ? <>
-        {failedBand}
-        {awaitingBand}
-        <LogPane automation={automation} filter={filter} onFilter={setFilter} onOpen={result => open(resultView(result))}
-          onTurnOn={beforeOn ? read : undefined} />
-      </>
-        : pane === "code" ? <CodePane key={automation.id} automation={automation} />
-        : pane === "files" ? <FilesPane automation={automation} />
-        : pane === "changes" ? <AutomationChanges automation={automation.id} scope={{ kind: "automation", target: automation.id }} empty={t("changes.emptySettings")} /> : <>
-        {failedBand}
-        {beforeOn ? <BeforeOnBand automation={automation} onBack={asked && !standing ? () => setReading(null) : undefined} />
-          : awaitingBand}
-        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
-          onDeleted={onDeleted} />
-      </>}
-    </div></OpenedPlace></div>
-    {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
-      onSettings={() => { setTrying(false); read(); }}
-      onTried={() => { setTrying(false); setPane("log"); }} />}
-  </div>;
+  return <div ref={frame}><OpenedPlace id={run === undefined ? "results" : `run:${run}`} within={automation.id} onShown={onShown}>
+    {run !== undefined ? <RunPages automation={automation} number={run} show={show} /> : <>
+      <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
+        {/* On a phone, the sheet a tab opens in is headed by the name already. */}
+        <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
+        <StartsLine automation={automation} />
+        <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
+          banded={beforeOn || !!automation.live} />
+        <PaneTabs pane={pane} setPane={setPane} />
+      </div>
+      <div ref={body} className={COLUMN.body}><OpenedPlace id={pane} within={automation.id}><div>
+        {pane === "log" ? <>
+          {failedBand}
+          {awaitingBand}
+          <LogPane automation={automation} filter={filter} onFilter={setFilter} onOpen={open}
+            onTurnOn={beforeOn ? read : undefined} />
+        </>
+          : pane === "code" ? <CodePane key={automation.id} automation={automation} />
+          : pane === "files" ? <FilesPane automation={automation} />
+          : pane === "changes" ? <AutomationChanges automation={automation.id} /> : <>
+          {failedBand}
+          {beforeOn ? <BeforeOnBand automation={automation} onBack={asked && !standing ? () => setReading(null) : undefined} />
+            : awaitingBand}
+          <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
+            onDeleted={onDeleted} />
+        </>}
+      </div></OpenedPlace></div>
+      {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
+        onSettings={() => { setTrying(false); read(); }}
+        onTried={() => { setTrying(false); setPane("log"); }} />}
+    </>}
+  </OpenedPlace></div>;
 }
 
-/** Opens a page over the results from its top, and coming back puts the results where they were read, on the row that was opened. */
-function usePageOverResults(page: boolean, { runs, run, runChanges }: AutomationView, show: (view: AutomationView) => void) {
+/** Opens a run over the results from its top, and coming back puts the results where they were read, on the row that was opened. */
+function useRunOverResults(run: number | undefined, show: (view: AutomationView) => void) {
   const frame = useRef<HTMLDivElement>(null);
   const left = useRef<{ top: number; run: number } | null>(null);
   const scroller = () => frame.current?.closest<HTMLElement>("[data-sheet-scroll]");
-  const open = (next: AutomationView) => {
-    left.current = { top: scroller()?.scrollTop ?? 0, run: (next.runs ?? next.run)! };
-    show(next);
+  const open = (result: Result) => {
+    const view = resultView(result);
+    left.current = { top: scroller()?.scrollTop ?? 0, run: view.run! };
+    show(view);
   };
-  const place = page ? `${runs}:${run}:${runChanges}` : null, before = useRef(place);
-  useLayoutEffect(() => {
-    if (before.current === place) return;
-    before.current = place;
-    const area = scroller(), from = left.current;
-    if (page) {
+  const before = useRef(run);
+  const onShown = () => {
+    const was = before.current, area = scroller(), from = left.current;
+    if (was === run) return;
+    before.current = run;
+    if (run !== undefined) {
       if (area) area.scrollTop = 0;
-      // Where the way back stands over the tab, the page's title takes the focus.
-      (frame.current?.querySelector<HTMLElement>("[data-run-back]") ?? frame.current?.querySelector<HTMLElement>("[data-reader-title]"))?.focus({ preventScroll: true });
+      // A step from run to run keeps the focus on its button.
+      if (was === undefined) frame.current?.querySelector<HTMLElement>("[data-reader-title]")?.focus({ preventScroll: true });
     } else if (from) {
       left.current = null;
       if (area) area.scrollTop = from.top;
       frame.current?.querySelector<HTMLElement>(`[data-automation-run$=":${from.run}"] [data-result-open]`)?.focus({ preventScroll: true });
     }
-  }, [place, page]);
-  return { frame, open };
+  };
+  return { frame, open, onShown };
 }
 
 /** When it starts, under its name whichever pane is read. The next run keeps its place where the rest is cut. */

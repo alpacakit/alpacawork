@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { automationCalendarSchema } from "@alpacawork/contract/automation-program";
 import { formatClock } from "@/domain/time";
-import { automationResults, runsView, type AutomationView, type CalendarPeriod, type OpenAutomation } from "./place";
+import { automationResults, runView, type AutomationView, type CalendarPeriod, type OpenAutomation } from "./place";
 import { dayTime, localDay } from "./results";
 
 /**
@@ -172,8 +172,8 @@ export function monthWeek(days: string[], byDay: ReadonlyMap<string, DayRow[]>, 
   }) };
 }
 
-/** The automation open where the calendar stands, and which run or runs of it. */
-export type Opened = Pick<OpenAutomation, "id" | "runs" | "run"> | null;
+/** The automation open where the calendar stands, and which run of it. */
+export type Opened = Pick<OpenAutomation, "id" | "run"> | null;
 /** The runs and times ahead an entry stands for, and how many runs there were where only that is known. */
 export type Stands = Pick<DayRow, "entries" | "busy">;
 export const only = (entry: Entry): Stands => ({ entries: [entry], busy: null });
@@ -182,11 +182,10 @@ export function viewOf({ entries, busy }: Stands): AutomationView {
   const ran = entries.filter(entry => entry.run);
   if (busy?.count) return automationResults;
   if (!ran.length) return { pane: "about" };
-  return entries.length === 1 ? runsView(ran[0]!.run!.number, ran[0]!.count) : automationResults;
+  return entries.length === 1 ? runView(ran[0]!.run!.number) : automationResults;
 }
 /** Whether what is open is here: the run open is among its own, or the automation is open as a whole. */
 export function isOpened(id: string, entries: readonly Entry[], open: Opened): boolean {
   if (open?.id !== id) return false;
-  const number = open.run ?? open.runs;
-  return number === undefined || entries.some(({ run }) => run?.number === number);
+  return open.run === undefined || entries.some(({ run }) => run?.number === open.run);
 }

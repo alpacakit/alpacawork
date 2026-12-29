@@ -125,7 +125,6 @@
     "failed": "変更履歴を読み込めませんでした",
     "loadMore": "さらに古い変更",
     "loadingMore": "読み込み中…",
-    "back": "変更の一覧",
     "readAll": "すべて既読にする",
     "readAllNarrowed": "検索や日付で絞り込んでいる間は使えません",
     "readAllNone": "未読はありません",
@@ -324,6 +323,7 @@
     "git_other": "PR・コミット {{count}}件"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "{{name}}の方針",
     "modelOf": "モデル: {{name}}",
     "unread": "未読",

@@ -491,10 +491,8 @@
     "usually": "usually {{time}}",
     "recovered": "recovered {{time}}",
     "recoveredNote": "{{time}}: a later run succeeded. Nothing needs doing.",
-    "times": "Run times",
     "newer": "Newer run",
     "older": "Older run",
-    "tasks": "Tasks created",
     "record": "Run record",
     "range": "{{from}} – {{to}}",
     "hour": "{{hour}}:00",
@@ -511,9 +509,33 @@
     "from": "From {{task}}",
     "besides_one": "and {{count, number}} more run",
     "besides_other": "and {{count, number}} more runs",
-    "background": "The result is recorded. Work it left running goes on.",
     "passedOn": "The text was not held up. It went on without this automation’s changes.",
-    "valueTotalLimits": "Changes can hold a text for up to 5 minutes in total for requests, answers, send-back instructions and replies, and 60 seconds for reports, questions and notes."
+    "valueTotalLimits": "Changes can hold a text for up to 5 minutes in total for requests, answers, send-back instructions and replies, and 60 seconds for reports, questions and notes.",
+    "alike": "Runs with the same result",
+    "changed": "Changes",
+    "changedNone": "No changes",
+    "changedNotYet": "No changes yet",
+    "items_one": "{{count, number}}",
+    "items_other": "{{count, number}}",
+    "made": "Deliverables",
+    "commits_one": "{{count, number}} commit",
+    "commits_other": "{{count, number}} commits",
+    "commitsHide_one": "Hide commit",
+    "commitsHide_other": "Hide commits",
+    "asksNote": "Waiting for your answer",
+    "reviewNote": "Waiting for your review",
+    "belowNote": "A child task is waiting",
+    "answer": "Answer in {{task}}",
+    "review": "Review {{task}}",
+    "openTask": "Open {{task}}",
+    "reportOf": "Final report of {{task}}",
+    "soFarOf": "Progress report of {{task}}",
+    "asksOf": "Question from {{task}}",
+    "workOf": "Work of {{task}}",
+    "sameBeside": "Same as in the history of {{task}}",
+    "ownReport": "Report of this run",
+    "goesOn": "{{word}}, still working",
+    "number": "Run #{{number}}"
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -858,11 +880,7 @@
     "body": "Automations cannot call AI until {{time}}. Automations that do not use AI, and AI working on tasks, keep running."
   },
   "changes": {
-    "run": "Changes from run #{{number}}",
-    "emptyRun": "No changes by the tasks this run created",
-    "emptySettings": "No settings changes",
-    "ofRun_one": "{{count}} change from this run",
-    "ofRun_other": "{{count}} changes from this run"
+    "emptySettings": "No settings changes"
   },
   "taskTab": {
     "empty": "No automations are linked to this task.",
@@ -909,6 +927,18 @@
       "report": "Report “{{title}}”: {{name}} is changing it",
       "question": "Question “{{title}}”: {{name}} is changing it",
       "comment": "Note “{{title}}”: {{name}} is changing it"
-    }
+    },
+    "word": {
+      "changed": "Changed and passed on",
+      "unchanged": "No change",
+      "rejected": "Sent back to the AI"
+    },
+    "head": {
+      "changed": "What it changed",
+      "unchanged": "Text passed on without changes",
+      "asWritten": "Text passed on as written",
+      "rejected": "Text sent back to the AI"
+    },
+    "sentBack": "Reason: {{reason}}"
   }
 }

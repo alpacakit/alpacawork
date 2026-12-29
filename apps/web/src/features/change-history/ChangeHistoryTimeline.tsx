@@ -166,7 +166,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           frame stands where a row's ground does: --hang outside the words' line. */}
       <PaneBar>
         <div className={cn("mx-auto flex flex-col gap-2", (place.seq ? DETAIL_WIDTH : LIST_WIDTH).band)}>
-          {place.seq ? <DetailBar back={t("list.back")} onBack={back}>
+          {place.seq ? <DetailBar back={t("title")} onBack={back}>
             <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
               <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
               <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>

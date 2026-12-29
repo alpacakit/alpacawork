@@ -18,14 +18,14 @@ import { restoreId } from '../release/journal.js';
 import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 import { bundleCalendar } from './bundle-calendar.js';
-import { bundleLatestResults, bundleRunResults } from './bundle-run-results.js';
+import { bundleLatestResults, bundleRunResults, describeWork } from './bundle-run-results.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_DESTINATION_OPERATIONS, AUTOMATION_DESTINATION_OPERATIONS_SQL,
   bundleRunScope, sqlOperationList,
 } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, bundleRunTasks, readBundleEvent, readBundleRun, type RunStarter,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, bundleRunNeighbours, bundleRunTasks, readBundleEvent, readBundleRun, type RunStarter,
 } from './bundle-runs.js';
 import { reachedAiLimit } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
@@ -327,7 +327,12 @@ export const bundleCommands = {
   },
   'automation/run/get': {
     run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a, scope) =>
-      ({ run: readBundleRun(db, a, input.number, scope), tasks: bundleRunTasks(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
+      ({ run: readBundleRun(db, a, input.number, scope), tasks: bundleRunTasks(db, a, input.number, scope),
+        ...bundleRunNeighbours(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
+  },
+  'automation/run/work': {
+    run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a, scope) =>
+      ({ tasks: describeWork(db, bundleRunTasks(db, a, input.number, scope).map(task => task.id)) })),
   },
   'automation/trial-candidates': {
     run: (root, input, context) => bundleNowRead(root, db => {
