@@ -504,7 +504,7 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
   startI18n();
   await i18n.changeLanguage("en");
   const base = version();
-  const taskEvent = { ...base, facts: { ...base.facts, when: { on: [{ event: "request" as const, where: {} }], filter: null } } };
+  const taskEvent = { ...base, facts: { ...base.facts, when: { on: [{ event: "request" as const, before: false, where: {} }], filter: null } } };
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
   seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
   const failed = result(automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" }));

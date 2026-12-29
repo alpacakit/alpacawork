@@ -6,6 +6,7 @@ import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preference
 import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, openDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
+import { startI18n } from "@alpacawork/i18n";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
@@ -783,6 +784,7 @@ test("different checklist items of the same task open separate tabs while switch
 });
 
 test("separate checklist tabs of the same task have distinct visible and accessible names", () => {
+  startI18n();
   let described!: ReturnType<typeof useTabPresentation>;
   function Probe() {
     described = useTabPresentation(ANALYSIS_DESK, undefined, [], []);
@@ -798,6 +800,10 @@ test("separate checklist tabs of the same task have distinct visible and accessi
   expect(loading1.accessibleName).not.toBe(loading2.accessibleName);
   expect(loading1.name).toContain("C1");
   expect(loading2.name).toContain("C2");
+  // A run goes by one name whichever kind of tab it was opened in.
+  const run = { id: "A1", pane: "log", run: 11 } as const;
+  expect(described({ kind: "automation-preview", ...run }).name).toBe("Run #11 · A1");
+  expect(described({ kind: "automation-preview", id: "A1", pane: "log" }).name).toBe("A1");
   expect(loading1.accessibleName).toContain("T1");
   expect(loading1.accessibleName).toContain("C1");
 

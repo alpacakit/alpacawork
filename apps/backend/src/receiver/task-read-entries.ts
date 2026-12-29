@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsInput, turnKeySchema } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
-import { withReadSession } from '@alpacawork/db';
+import { readControlDatabase, withReadSession } from '@alpacawork/db';
 import type { ChangeSeq } from '@alpacawork/db';
+import { historyPassMarks } from '../automations/pass-marks.js';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import { jsonHeaders } from './request-scope.js';
 import type { TaskFileListing } from './workspace-file-thread.js';
@@ -124,9 +125,12 @@ const historyEntry = defineEntry({ name: 'history', parameters: [query('task', '
 export const history = withAct(defineEntryEndpoint(historyEntry, {
   handler: (input: ReturnType<typeof historyEntry.project>, context: Context) => {
     const values = parseInput(historyWindowInput, input);
-    return answerOnFrame(context, frame => {
+    return answerOnFrame(context, async frame => {
       requireListedTask(frame, values.task);
-      return historyReads.readAsync(frame, values.task, values.window);
+      const window = await historyReads.readAsync(frame, values.task, values.window);
+      // Read with the records they are said under, so that a screen changes once.
+      const passes = readControlDatabase(requireRoot(context), db => historyPassMarks(db, values.task, window.events));
+      return passes.length ? { ...window, passes } : window;
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

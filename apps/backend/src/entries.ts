@@ -8,6 +8,7 @@ import { attachmentLimit } from './agents-settings.js';
 import { prepareFile } from './control/deliverable-versions.js';
 import { getCheck, getReferencedCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, startChecks, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
+import { passRecordWords, type PassedWords, type RecordWords } from './automations/record-pass.js';
 import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
 import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
@@ -67,7 +68,7 @@ import { readTaskReturns } from './control/return-views.js';
 import { assertActive, ControlTaskStore, TaskRepository, TaskTree } from './control/task-store.js';
 import { tasksIn, withControlWrite } from './control/task-transition.js';
 import { ControlTaskCommands } from './control/task-commands.js';
-import { reportedTask, TaskReportService } from './control/report.js';
+import { reportedTask, reportWords, TaskReportService } from './control/report.js';
 import { decideTask } from './control/task-decide.js';
 import { TaskRequestService } from './control/task-request.js';
 import { answer, comment } from './control/task-questions.js';
@@ -88,6 +89,11 @@ export interface Context {
   saveSettings?: ReturnType<typeof createPersonSettings>['save'];
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
+  passEngine?: import('./automations/pass-engine.js').PassEngine;
+  /** What automations made of the words this write records. */
+  passed?: PassedWords;
+  /** Called once this write has ended, whether or not it recorded them. */
+  releasePassed?: () => void | Promise<void>;
   hookOrigin?: string;
   bundleDestination?: { url: URL; signingKey: string; header: { name: string; value: string } | null };
   verifyAutomationHttp?: VerifyHttpDestination;
@@ -427,6 +433,19 @@ export type ServerCommand<Input, C extends Context = Context> = {
 };
 type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checklist/${string}` | `task/checklist/${string}` | `analysis/${string}` | `settings/${string}` | `scoped-settings/${string}` | `snippet/${string}` | 'host/measurements' | 'project/shelf' | 'workspace/url' | 'operation/get' | 'help' | 'guide'>;
 
+/** The CLI asks again when this passes, so that no answer takes longer than it waits for one. */
+const CLI_HOLD_MS = 20_000;
+async function passWords(root: string, context: Context, words: RecordWords | null): Promise<Partial<Context>> {
+  if (!words) return {};
+  const { passed, release } = await passRecordWords(root, context.passEngine, words, context.cliTransport ? CLI_HOLD_MS : undefined);
+  return { passed, releasePassed: release };
+}
+function commentWords(input: { task: string; title?: string; description?: string; expectedTaskHash?: string }, context: Context): RecordWords {
+  const caller = requireCaller(context);
+  return { id: operationId(context), actor: requireActor(context), writer: 'runId' in caller && caller.runId ? caller.runId : null, said: { kind: 'comment' },
+    task: input.task, title: input.title, description: input.description, expectedTaskHash: input.expectedTaskHash };
+}
+
 function lifecycleCommand(action: 'archive' | 'delete' | 'restore'): ServerCommand<CommandInput<'task/archive'>> {
   return {
     act: input => taskAct(`task.${action}`, input),
@@ -644,6 +663,7 @@ export const taskCommands = {
   },
   'sdk/task/comment': {
     act: input => ({ action: { name: 'task.comment', urgent: false }, task: input.taskId }),
+    prepareWrite: (root, { taskId, ...input }, context) => passWords(root, context, commentWords({ task: taskId, ...input }, context)),
     run: (root, input, context) => {
       const caller = requireCaller(context), actor = requireActor(context), id = operationId(context);
       return withControlWrite(root, tx => {
@@ -659,6 +679,7 @@ export const taskCommands = {
           expectedTaskHash: task.hash,
           title: input.title,
           description: input.description,
+          ...context.passed,
         });
         const updated = tasksIn(tx).get(task.id);
         const entry = updated.meta.log.find(item => item.id === id);
@@ -804,8 +825,10 @@ export const taskCommands = {
       const task = reportedTask(input, caller);
       return { action: commandAction('task.report', input), task, quote: input.quote };
     },
+    prepareWrite: (root, input, context) =>
+      passWords(root, context, reportWords(root, { ...input, opId: operationId(context) }, requireActor(context), requireCaller(context))),
     run: async (root, input, context) =>
-    new TaskReportService(root).report({ ...input, opId: operationId(context) }, requireActor(context), requireCaller(context)),
+      new TaskReportService(root).report({ ...input, ...context.passed, opId: operationId(context) }, requireActor(context), requireCaller(context)),
     limit: DOCUMENT_REQUEST_LIMIT,
     replayFromRun: true,
   },
@@ -840,12 +863,13 @@ export const taskCommands = {
   },
   'task/comment': {
     act: input => taskAct('task.comment', input),
+    prepareWrite: (root, input, context) => passWords(root, context, commentWords(input, context)),
     run: async (root, input, context) => {
       const caller = requireCaller(context), actor = requireActor(context), id = operationId(context);
       return withControlWrite(root, (tx, db) => {
         comment(tx, { actor, runId: caller.kind === 'run' ? caller.runId : null,
           taskId: input.task, opId: id, expectedTaskHash: input.expectedTaskHash, title: input.title,
-          description: input.description, urgentReason: input.urgent });
+          description: input.description, ...context.passed, urgentReason: input.urgent });
         return { task: controlTaskHead(new TaskRepository(root, db).get(input.task)) };
       });
     },

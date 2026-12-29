@@ -3,6 +3,7 @@
  * `@alpacawork/contract/automation-program` until an automation read or trial write runs.
  */
 export {
+  automationPassViewSchema,
   automationProgramListResultSchema,
   automationProgramViewResultSchema,
   automationTrialReceiptSchema,

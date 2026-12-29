@@ -9,6 +9,7 @@ import { useViewStore } from "@/state/view-store";
 import { openChangesBeside } from "../inbox/state";
 import { useChangeHistoryDetails } from "./data";
 import { KIND_ICON, undoBlocked } from "./format";
+import { isShownThing } from "./grouping";
 import { linkedTarget } from "./linked-target";
 
 /** What the list around an opened change gives its buttons to work with. */
@@ -53,7 +54,7 @@ export function ChangeActions({ shown, onRequestRestore, onOpenView, inTask, tas
     <Button type="button" variant="outline" {...mark} onClick={press(act)}>{icon && <Icon name={icon} className="size-3.5" />}{label}</Button>;
 
   const linked = !detail.gone && linkedTarget(detail.entry, onOpenView, { shownAutomation, project: viewed ?? projects[0]?.id ?? null });
-  const alone = git || id === shownTarget || kind === "automation" && id === shownAutomation;
+  const alone = git || isShownThing(detail.entry.target, { shownTarget, shownAutomation });
   // One change is put back at a time, and the point after it is a time to go back to: neither is there for a whole day.
   const canReturn = !whole && !shownAutomation && !!later && !inTask;
   const buttons = [

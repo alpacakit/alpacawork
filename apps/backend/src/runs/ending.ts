@@ -4,6 +4,7 @@ import type { RunTransaction } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
 import { isAutomationRun, isCoordinatorRun, isTaskRun, TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
 import { automationTerminalFailure } from './automation-lifetime.js';
+import { startReplyPass } from '../automations/reply-pass.js';
 import { captureAnswerFiles } from '../coordinator/answer-files.js';
 import type { AnswerFile } from '@alpacawork/contract';
 export { terminateAgent } from './termination.js';
@@ -51,7 +52,7 @@ export function captureAnswer(root: string, run: RuntimeRunRecord, succeeded: bo
  * Commit what `readEnd` read, inside the caller's transaction on `db`, with what `captureAnswer` kept. A Task Run's end
  * is left for routing to read (`dirty`); a coordinator's Run has nothing to route.
  */
-export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, end: EndObservation,
+export function recordEnd(db: DatabaseSync, root: string, tx: RunTransaction, run: RuntimeRunRecord, end: EndObservation,
   occurredAt = new Date().toISOString(), answer: AnswerCapture = undefined, supersededBy?: RuntimeRunRecord['id']): void {
   const { outcome, session, measuredUsage, usageEvidence } = end;
   if (!isCoordinatorRun(run) && usageEvidence) {
@@ -78,6 +79,9 @@ export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunR
       ? { ...latest, ...ended, ...availability }
       : { ...latest, ...ended, ...availability, ...continuation };
   if (settled.state === 'needs_review') tx.update(settled);
-  else tx.finish(settled, end.finalResult);
+  else {
+    const passing = end.finalResult.state === 'present' && startReplyPass(db, root, settled, end.finalResult.text, occurredAt);
+    tx.finish(passing ? { ...settled, replyPassing: true } as RuntimeRunRecord : settled, end.finalResult);
+  }
   if (isTaskRun(run)) db.prepare('UPDATE run_attempts SET dirty=1 WHERE run_no=?').run(runNumber(run.id));
 }

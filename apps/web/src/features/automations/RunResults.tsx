@@ -15,12 +15,12 @@ import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useLeadingTask, type ResultsRead } from "./data";
-import { runsView, type AutomationView } from "./place";
+import { runView, type AutomationView } from "./place";
 import { dayTime, isAtWork, isQuiet, offeredFilters, resultFilters, resultKey, shownOfDay, type Result, type ResultDay, type ResultFilter } from "./results";
 import type { Run } from "./shape";
 import { outcomeWord, runWords, statsDurationText } from "./words";
 
-/** What the row is read as: what its work last asked or reported, else the task it handed the work to, else what the run said of itself. */
+/** What the row is read as: what its work asks or reported, else the task it handed the work to, else what the run said of itself. */
 export function resultTitle(t: TFunction<"automations">, { run, outcome, reported, received }: Pick<Result, "run" | "outcome" | "reported" | "received">): string {
   if (run.state === "waiting" && received !== null) return t("runs.pending", { count: received });
   if (outcome !== "failed" && outcome !== "skipped") {
@@ -31,23 +31,31 @@ export function resultTitle(t: TFunction<"automations">, { run, outcome, reporte
 }
 
 export type ResultLook = { icon: IconName; tone: Tone; word: string; /** Its work is still going. */ working: boolean; /** The word says what the mark alone would leave unsaid. */ said: boolean };
+/** The states a task goes no further from by itself. */
+const OVER: ReadonlySet<LookTask["state"]> = new Set(["done", "stopped", "error"]);
 export const NO_TASK: LookTask = { state: "done", ball: null, rowFacts: null };
 
 /**
  * One state a row, whatever started it: that of the tasks its run handed the work to, while the run itself went
  * through. So a row turns until the work it started is over, and asks for the person where a task does.
  */
-export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome" | "followed"> & { run: Pick<Result["run"], "state" | "tasks" | "recoveredAt"> }): ResultLook {
+export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome" | "followed"> & { run: Pick<Result["run"], "state" | "tasks" | "recoveredAt" | "passed" | "phase"> }): ResultLook & { /** Nothing more will come of it. */ over: boolean } {
   const { t } = useTranslation("automations");
   const own = useLeadingTask({ run, followed });
   const look = useTaskLook(own ?? NO_TASK), working = isAtWork({ outcome, run }, own ? look.tone : undefined);
-  if (working) return { icon: "pending", tone: "working", word: outcome === "active" ? t("ui:state.doing") : look.word, working, said: true };
-  if (outcome === "active") return { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working, said: true };
-  if (outcome === "failed") return { icon: "error", tone: run.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true };
-  if (outcome === "stopped") return { icon: "stopped", tone: "quiet", word: outcomeWord(t, run), working: false, said: true };
-  if (outcome === "skipped") return { icon: "setAside", tone: "quiet", word: outcomeWord(t, run), working: false, said: false };
-  if (own) return { icon: look.icon, tone: look.tone, word: look.word, working, said: look.icon !== "done" };
-  return { icon: "done", tone: outcome === "quiet" ? "quiet" : "done", word: outcomeWord(t, run), working: false, said: false };
+  if (working) return { icon: "pending", tone: "working", word: outcome === "active" ? t("ui:state.doing") : look.word, working, said: true, over: false };
+  if (outcome === "active") return { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working, said: true, over: false };
+  if (outcome === "failed") return { icon: "error", tone: run.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true, over: true };
+  if (outcome === "stopped") return { icon: "stopped", tone: "quiet", word: outcomeWord(t, run), working: false, said: true, over: true };
+  if (outcome === "skipped") return { icon: "setAside", tone: "quiet", word: outcomeWord(t, run), working: false, said: false, over: true };
+  const word = run.passed === "changed" || run.passed === "unchanged" || run.passed === "rejected" ? t(`pass.word.${run.passed}`) : null;
+  // A task that is not plainly done says so itself, over what the run did with a value: it may ask for the person.
+  if (own && look.icon !== "done") return { icon: look.icon, tone: look.tone, word: look.word, working, said: true, over: OVER.has(own.state) };
+  // Its result stands; work it did not wait for goes on.
+  if (run.phase === "background") return { icon: "pending", tone: "working", word: t("runs.goesOn", { word: word ?? (own ? look.word : outcomeWord(t, run)) }), working: true, said: true, over: false };
+  if (word) return { icon: run.passed === "rejected" ? "answer" : "done", tone: outcome === "quiet" ? "quiet" : "done", word, working, said: true, over: true };
+  if (own) return { icon: look.icon, tone: look.tone, word: look.word, working, said: false, over: true };
+  return { icon: "done", tone: outcome === "quiet" ? "quiet" : "done", word: outcomeWord(t, run), working, said: false, over: true };
 }
 
 /** Whether the state's word stands beside the title: not where the title says it already, as the count a wait goes on for does. */
@@ -165,4 +173,5 @@ export function ResultFilters({ counts, value, onChange, height }: { counts?: Re
     items={offered.map(filter => [filter, t(`filter.result.${filter}`), counts?.[filter].toLocaleString(i18n.language)] as const)} />;
 }
 
-export const resultView = ({ runs }: Result): AutomationView => runsView(runs[0]![0], runs.length);
+/** Where a result opens: the run it speaks of, whose page leads to the others that came to the same. */
+export const resultView = ({ runs }: Result): AutomationView => runView(runs[0]![0]);

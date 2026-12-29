@@ -466,10 +466,12 @@ export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozen
   // Tasks whose records name its message are among the owners (RecordsChange.owners). Each shows the coordinator in its
   // History (H5: the coordinator end of a record, the dialogue's answer), whether or not its own records moved.
   const coordinator = coordinatorRequests.size > 0 || coordinatorRuns.size > 0 || change.keys.some(key => key.kind === 'conversation');
+  // What automations did with a Task's words is said under its records.
+  const passes = change.keys.some(key => key.kind === 'automation_pass');
   for (const y of owners) {
     yield;
     try {
-      if (coordinator) gather.add(y, ['history']);
+      if (coordinator || passes) gather.add(y, ['history']);
       const version = before.frozenVersion(y);
       if (version && version === after.frozenVersion(y)) continue;
       const frozen = frozenBefore?.(y);

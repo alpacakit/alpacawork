@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
 import { isFolding, isTurnClosing, settleFolds } from "@/components/ui/fold-motion";
-import { glideReading, type Held, type Put } from "@/lib/motion";
+import { glideReading, reducedMotion, type Held, type Put } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, keepScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
 import { observeSubtree } from "./observe-subtree";
@@ -1096,3 +1096,15 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
   }, [content, place, placing, foldFlow]);
 }
+
+/** What was opened under a press comes into view once it has opened: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half of what is seen of the column, whose foot the input stands over on a phone. */
+export const revealOpened = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
+  const area = row.closest<HTMLElement>("[data-reader-content]"), opened = row.nextElementSibling;
+  if (!area || !opened) return;
+  const { top, bottom } = area.getBoundingClientRect(), end = bottom - Math.max(24, Number.parseFloat(getComputedStyle(area).scrollPaddingBottom) || 0);
+  const below = Math.min(opened.getBoundingClientRect().bottom - end, row.getBoundingClientRect().top - (top + end) / 2);
+  if (below > 0) {
+    noteExplicitScroll(area);
+    area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
+  }
+});

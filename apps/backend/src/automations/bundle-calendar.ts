@@ -51,7 +51,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
     const times = result.runs, first = times.at(-1)![1];
     entries.push({ automationId: result.automationId, name: names.get(result.automationId) ?? result.automationId, at: first,
       until: times.length > 1 ? times[0]![1] : null, count: times.length, outcome: result.outcome as Entry['outcome'],
-      followed: result.followed, run: { number: result.run.number, state: result.run.state, tasks: result.run.tasks, recoveredAt: result.run.recoveredAt },
+      followed: result.followed, run: { number: result.run.number, state: result.run.state, tasks: result.run.tasks, recoveredAt: result.run.recoveredAt, phase: result.run.phase, passed: result.run.passed },
       received: result.received,
       text: (result.outcome === 'failed' ? null : result.reported ?? (result.run.tasks.length === 1 ? result.run.tasks[0]!.title : null)) ?? result.run.summary ?? result.run.error?.message ?? result.run.reason });
   }
@@ -62,7 +62,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
   for (const row of automations) {
     if (!row.enabled && !disabled || row.config === null) continue;
     const saved = JSON.parse(String(row.config)) as AutomationConfig;
-    if (Array.isArray(saved.on) || saved.on.event !== 'schedule') continue;
+    if (Array.isArray(saved.on) || !('event' in saved.on) || saved.on.event !== 'schedule') continue;
     const automationId = String(row.external_id), name = String(row.name);
     const config = runnableConfig(root, saved, timezone), { until } = config.limits;
     for (const [index, from] of days.entries()) {

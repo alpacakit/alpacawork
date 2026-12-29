@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { automationPassOutcomeSchema } from "@alpacawork/contract/automation";
 import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, automationResultsSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
@@ -23,10 +24,10 @@ export type Doc = z.infer<typeof docSchema>;
 
 /** The four lines of facts the server makes from `config`: when, the limits, the AI it may use, where it may send. */
 export const factsSchema = z.object({
-  /** The events it starts on, each with how it is narrowed, and the first line of `condition`, if any. */
-  when: z.object({ on: z.array(z.object({ event: automationEventKindSchema, where: z.record(z.string(), json) })), filter: z.string().nullable() }),
+  /** The events it starts on (after them, or `before` what is written arrives), each with how it is narrowed, and the first line of `condition`, if any. */
+  when: z.object({ on: z.array(z.object({ event: automationEventKindSchema, before: z.boolean(), where: z.record(z.string(), json) })), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
-    timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
+    timeoutMinutes: z.number(), valueWithinSeconds: z.number().nullable(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
   /** Each AI it may use: one row per call (with its purpose) or an unused declaration. The cost is the last 7 days' average per call. */
   ai: z.array(z.object({ name: z.string().nullable(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
     purpose: z.string().nullable(),
@@ -82,7 +83,7 @@ export const runStateSchema = z.enum(["waiting", "skipped", "running", "done", "
 /** One run, as listed: its event, how far it went, what `condition` said, the line `run` returned or why it failed. */
 export const runSchema = z.object({
   automationId: z.string(), number: z.number(), version: z.number(), at, lastAt: at,
-  kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["condition", "run", "stopping"]).nullable(),
+  kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["condition", "run", "background", "stopping"]).nullable(),
   event: eventSchema, digest: z.string(),
   condition: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
   summary: z.string().nullable(), notify: z.boolean(),
@@ -99,6 +100,8 @@ export const runSchema = z.object({
   triggerTask: z.string().nullable(),
   /** When a later run worked after this one failed. */
   recoveredAt: at.nullable(),
+  /** What became of the words it was given on their way; null for a run that was given none. */
+  passed: automationPassOutcomeSchema.nullable(),
   /** Skipped runs folded into this one (the same reason, one after another). */
   folded: z.number().optional(),
 });
@@ -108,6 +111,10 @@ export type Run = z.infer<typeof runSchema>;
 export const runDetailSchema = runSchema.extend({
   operations: z.array(operationSchema), report: z.string().nullable(),
   output: z.object({ stdout: z.string(), stderr: z.string() }).nullable(),
+  /** The words it was given, while they are kept, and what it handed back (`rejected`: why it sent them back). */
+  received: z.unknown(), returned: z.unknown(),
+  /** The runs beside it, by their numbers. */
+  newer: z.number().nullable(), older: z.number().nullable(),
 });
 export type RunDetail = z.infer<typeof runDetailSchema>;
 

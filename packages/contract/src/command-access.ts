@@ -84,7 +84,7 @@ export type Action =
       'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
       'automation.new' | 'automation.enable' | 'automation.disable' | 'automation.approval.set' |
-      'automation.result.set' | 'automation.result.read' |
+      'automation.result.set' | 'automation.result.read' | 'automation.pass' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
@@ -190,6 +190,8 @@ export const ACTIONS = {
   'automation.result.set': { grants: [['user']] },
   /** Only the person opening a result reads it. */
   'automation.result.read': { grants: [['human']] },
+  /** The person sees what automations did with words on the screen, and stops waiting for them. */
+  'automation.pass': { grants: [['human']] },
   'automation.disable': { grants: [['run', 'same_project'], ['user']] },
   'automation.restore': { grants: [['user']] },
   'automation.delete': { grants: [['user']] },

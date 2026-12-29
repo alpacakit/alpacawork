@@ -66,7 +66,7 @@ const mapEntry = (row: Row, check: CheckChange | undefined, madeBy: ReadonlyMap<
   check: check ? { folder: check.path.split('/').find(Boolean) ?? null } : null,
   workCopy: row.work_copy === null || row.work_copy === undefined ? null : String(row.work_copy),
   git: null,
-  files: null, fileNames: [], reason: typeof row.system_reason === 'string' ? { source: 'system', text: row.system_reason } : null,
+  files: null, fileNames: [], changes: null, reason: typeof row.system_reason === 'string' ? { source: 'system', text: row.system_reason } : null,
 });
 
 /**
@@ -323,8 +323,8 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
  * It reads only these, since a version saved under an earlier contract can lack what running one needs.
  */
 function automationVersionValues(db: DatabaseSync, root: string, uuid: string, digest: string) {
-  const row = db.prepare(`SELECT v.config,v.docs ->> '$.condition.summary' AS condition,b.files FROM automation_versions v
-    JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
+  const row = db.prepare(`SELECT config,docs ->> '$.condition.summary' AS condition FROM automation_versions
+    WHERE automation_id=? AND digest=?`).get(uuid, digest);
   if (!row) throw new Error(`Automation version is missing: ${digest}`);
   const config = runnableConfig(root, JSON.parse(String(row.config)) as SavedVersion['config']);
   const ai = Object.values(config.uses?.ai ?? {}), coordinator = Boolean(config.uses?.coordinator), destinations = config.uses?.destinations ?? [];
@@ -335,12 +335,15 @@ function automationVersionValues(db: DatabaseSync, root: string, uuid: string, d
     ai: ai.length ? JSON.stringify(ai) : null,
     destinations: destinations.length ? destinations.join('\n') : null,
     coordinator: coordinator ? 'true' : null,
-    code: String(row.files),
   } satisfies Partial<Record<HistoryValue['label'], string | null>>;
 }
 
+const automationCode = (db: DatabaseSync, digest: string) =>
+  String(db.prepare('SELECT files FROM automation_bundles WHERE digest=?').get(digest)!.files);
+
+/** `live`: which version runs and how a new one is approved are told too; `code`: so is the whole code, which is long. */
 function automationChanges(db: DatabaseSync, root: string, uuid: string, versions: ReturnType<typeof automationVersionLabels>,
-  beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, includeLive: boolean): HistoryValue[] {
+  beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, told: { live: boolean; code: boolean }): HistoryValue[] {
   const effective = (state: AutomationStateVersion | null) => state && !state.deleted ? state : null;
   const before = effective(beforeState), after = effective(afterState);
   const beforeValues = before && automationVersionValues(db, root, uuid, before.latest);
@@ -350,11 +353,13 @@ function automationChanges(db: DatabaseSync, root: string, uuid: string, version
     if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
   };
   push('name', before?.name ?? null, after?.name ?? null);
-  for (const label of ['trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code'] as const)
+  for (const label of ['trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator'] as const)
     push(label, beforeValues?.[label] ?? null, afterValues?.[label] ?? null);
+  if (told.code && before?.latest !== after?.latest)
+    push('code', before && automationCode(db, before.latest), after && automationCode(db, after.latest));
   const saved = automationVersionChange('savedVersion', versions(before?.latest), versions(after?.latest));
   if (saved) changes.push(saved);
-  if (includeLive) {
+  if (told.live) {
     push('editApproval', before?.editApproval ?? null, after?.editApproval ?? null);
     const live = automationVersionChange('liveVersion', versions(before?.live), versions(after?.live));
     if (live) changes.push(live);
@@ -538,7 +543,7 @@ function entryChanges(db: DatabaseSync, root: string, row: Row, entry: HistoryEn
     const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
     const after = readAutomationStateVersion(db, versionIdValue(row.after_version_id));
     const current = readBundleAutomation(db, entry.target.id);
-    return automationChanges(db, root, current.uuid, automationVersionLabels(db, current.uuid), before, after, true);
+    return automationChanges(db, root, current.uuid, automationVersionLabels(db, current.uuid), before, after, { live: true, code: true });
   }
   return checkChanges(db, [row]).get(row)!.changes;
 }
@@ -547,6 +552,20 @@ function entryChanges(db: DatabaseSync, root: string, row: Row, entry: HistoryEn
 export function readHistoryChanges(db: DatabaseSync, root: string, seq: number): HistoryValue[] {
   const row = historyRow(db, seq);
   return entryChanges(db, root, row, mapEntries(db, [row])[0]!);
+}
+
+/**
+ * The list of one automation's own changes, each with what it changed: its rows all name the same thing, so only that
+ * tells them apart. The caller has checked that its reader may read them.
+ */
+export function withAutomationChanges(db: DatabaseSync, root: string, automation: string, list: HistoryList): HistoryList {
+  if (!list.entries.length) return list;
+  const { uuid } = readBundleAutomation(db, automation), versions = automationVersionLabels(db, uuid);
+  return { ...list, entries: list.entries.map(entry => {
+    const row = historyRow(db, entry.seq);
+    return { ...entry, changes: automationChanges(db, root, uuid, versions, readAutomationStateVersion(db, versionIdValue(row.before_version_id)),
+      readAutomationStateVersion(db, versionIdValue(row.after_version_id)), { live: true, code: false }) };
+  }) };
 }
 
 // ---------------------------------------------------------------------------
@@ -623,7 +642,7 @@ function planAutomation(db: DatabaseSync, root: string, mode: 'undo' | 'point', 
   entry: HistoryEntry, latestSeq: number): Planned | null {
   const id = String(row.target_id), current = readBundleAutomation(db, id);
   const versions = automationVersionLabels(db, current.uuid);
-  const changes = automationChanges(db, root, current.uuid, versions, current, targetState, false);
+  const changes = automationChanges(db, root, current.uuid, versions, current, targetState, { live: false, code: true });
   const live = versions(current.live);
   let status: PlanItem['status'] = 'ready';
   const wantedDeleted = targetState === null || targetState.deleted;

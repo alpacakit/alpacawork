@@ -30,7 +30,7 @@ import { StopDeliveryOwner, coordinatorCwd } from '../runs/execution-control.js'
 import { agentTimeZone, createCoordinatorReadState } from '../receiver/person-state.js';
 import { assertSkillInvocations } from './skill-invocations.js';
 import { coordinatorSkills } from './skills.js';
-import { coordinatorInputText, coordinatorLaunchFor, coordinatorReplyLanguage, coordinatorTurnNumber, prepareCoordinatorStart } from './continuation.js';
+import { coordinatorInputText, coordinatorLaunchFor, coordinatorReplyLanguage, coordinatorTurnNumber, messageIdLine, prepareCoordinatorStart } from './continuation.js';
 import { activeCoordinatorRuns, visible } from './requests.js';
 import { coordinatorBoundary, coordinatorResetMemo, pendingCoordinatorReset, replayCoordinatorReset, reserveCoordinatorReset } from './resets.js';
 import { assertManagedSkillsVersion } from './managed-skills-version.js';
@@ -94,7 +94,7 @@ function takingInputRun(db: DatabaseSync, conversation: Conversation, active = a
  * press meant, the questions the words answer, the files.
  */
 function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string, written: string) {
-  const before = [reply, written, `Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`].filter(Boolean).join('\n');
+  const before = [reply, written, messageIdLine(id)].filter(Boolean).join('\n');
   const after = [
     message.automation === undefined ? '' : message.automationRun === undefined
       ? `Automation badge: ${message.automation} (the person's words are about this automation).`

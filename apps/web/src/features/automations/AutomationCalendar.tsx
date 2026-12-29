@@ -214,7 +214,7 @@ function OffTag({ id, within, className }: { id: string; within: Within; classNa
   return within.off.has(id) && <Tag className={cn("-my-px", className)}>{t("mark.off")}</Tag>;
 }
 /** What the look of a run is asked with where there is none. */
-const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null } };
+const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null, phase: null, passed: null } };
 
 const aheadOf = (id: string, within: Within): PlanGround => within.off.has(id) ? "off" : "ahead";
 /** How what stands looks: by the run it is read by, by how many there were where only that is known, or as ahead, once turned on where its automation is off. */

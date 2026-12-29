@@ -148,8 +148,8 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 | `lastRun` | `AutomationLastRun \| null` | 最後の実行の要約（`number`・`state`・`at`・`lastAt`・`httpStatus`・`tasks`。`get` では `event` も含む）。`tasks` はその回が作成または依頼したタスク、`httpStatus` は失敗として記録された送信先操作（`destinations.get`・`destinations.send`）の HTTP ステータス（該当なしなら `null`） |
 | `latest`・`live` | `list`: `{ when, timezone }` / `get`: `{ digest, savedAt, facts: { when, limits } }`（未有効なら `live` は `null`） | 保存した最新版と稼働中の版。`list` では `timezone` が直下にあり、`get` では `facts.limits.timezone` に入る |
 
-- `when`（`AutomationTriggerSummary`）: `{ on: { event: AutomationEventKind; where: Json }[] }`（`config.on` に書いたトリガー。1 つだけでも配列）。
-- `limits`（`AutomationLimits`）: `{ perDay, cooldownMinutes, waitForPrevious, until, timeoutMinutes, aiCallsPerDay, tasksPerRun, timezone }`（各上限の意味は [`config.limits`](../reference/program.md#configlimits)）。
+- `when`（`AutomationTriggerSummary`）: `{ on: { event: AutomationEventKind; before: boolean; where: Json }[] }`（`config.on` に書いたトリガー。1 つだけでも配列。[`before`](../reference/triggers.md#渡る前の値before) で書いたものは `before` が `true`）。
+- `limits`（`AutomationLimits`）: `{ perDay, cooldownMinutes, waitForPrevious, until, timeoutMinutes, valueWithinSeconds, aiCallsPerDay, tasksPerRun, timezone }`（各上限の意味は [`config.limits`](../reference/program.md#configlimits)）。
 
 ### 呼び出し（`automations.signal`）
 
@@ -190,7 +190,7 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 
 - `runs.list` の並び順は `at` 降順です。同じ時刻のときは、`automationId` 指定時は `number` 降順、`automationId` 省略時は自動化番号（`A` に続く番号）の降順が先で、その中で `number` 降順になります。次ページを読むときは前の戻り値の `nextCursor` を `cursor` に渡します（不正な `cursor` は `invalid`）。
 - `runs.list` の絞り込みと失敗: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。存在しない `automationId` は `not_found` です。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれ、存在しない `projectId` を渡しても `not_found` にならず全プロジェクト向けの履歴（なければ空配列）が返ります。
-- `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
+- `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)。`before` の自動化では `value` を持つ `RequestValueEvent` などの型になり、`'value' in event` で見分ける）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 - `runs.wait` は `run.state` が `'waiting'` でも `'running'` でもなくなるまで `automations.runs.get` をポーリングし、`{ run }` を返します（すでに終了していれば即座に返します）。待機中の `temporary` や 1 回の試行の時間切れは `timeoutMs` の範囲内で再試行し、`abortSignal` で中断すると `aborted` を投げます（自動化の実行自体は止まりません）。
 - まとめられたスキップ回（`skipped`）の扱い: 同じ日・同じ理由でスキップされた回は、先の回に 1 つへまとめられることがあります。テスト実行や「今すぐ 1 回実行」で始めた回は、まとめられません。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
@@ -205,16 +205,16 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 | `digest`・`activationRevision` | `string` / `number \| null` | 実行した版のダイジェストと有効化リビジョン |
 | `event` | `{ kind: AutomationEventKind; action: string \| null; ref: string; manual: boolean }` | きっかけになったイベントの参照。`action` は `schedule` と `signal` では `null` |
 | `mode` | `'live' \| 'trial'` | 本番実行かテスト実行か |
-| `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
+| `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'background' \| 'stopping' \| null` | 実行の状態と現在の段階。`background` は、結果が決まった後に[裏の処理](../reference/program.md#返した後も続く処理)が続いている間（`state` はもう終わった値になる） |
 | `at`・`lastAt` | `string` | 受付または最初の発生時刻と、最新のまとめ時刻（ISO 8601、UTC） |
-| `startedAt`・`phaseStartedAt`・`runStartedAt`・`finishedAt` | `string \| null` | 実行開始時刻・現在段階の開始時刻・`run` 開始時刻・終了時刻（未開始・未終了なら `null`） |
+| `startedAt`・`phaseStartedAt`・`runStartedAt`・`finishedAt` | `string \| null` | 実行開始時刻・現在段階の開始時刻・`run` 開始時刻・結果が決まった時刻（未開始・未終了なら `null`） |
 | `startedBy` | `{ kind: 'user' } \| { kind: 'coordinator'; runId: string \| null } \| { kind: 'ai'; runId: string; taskId: string; role: 'owner' \| 'member' } \| null` | テスト実行や「今すぐ 1 回実行」を始めた相手。AI なら、作業していたタスク・役割・Run の ID。コーディネーターなら、画面で返答していた Run の ID（外部の会話では `null`）。トリガーで始まった回は `null` |
 | `count` | `number` | まとまった回数（通常 `1`、同じ理由のスキップなどがまとまると増える） |
-| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` および停止処理中（`state: 'running'`・`phase: 'stopping'`）の理由の種類と説明 |
+| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` および停止処理中（`state: 'running'`・`phase: 'stopping'`）の理由の種類と説明。裏の処理が最後まで終わらなかった回では `background_` で始まる種類 |
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
 | `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と急ぎの指定 |
 | `delivery` | `'list' \| 'urgent' \| 'task' \| null` | 結果の届き方。`list` は「自動化」タブ、`urgent` は「自動化」タブと通知、`task` は確認待ちのタスク、`null` は「実行結果」タブだけ |
-| `error` | `AutomationRunError \| null` | `failed` 時の詳細（`code`・`message`・`file`・`line`。下述） |
+| `error` | `AutomationRunError \| null` | `failed` 時、または裏の処理が失敗した時の詳細（`code`・`message`・`file`・`line`。下述） |
 | `tasks` | `{ id: string; title: string; state: TaskState \| null }[]` | この回で作成または依頼したタスクの要約 |
 | `httpStatus` | `number \| null` | この回で失敗として記録された送信先操作（`destinations.get`・`destinations.send`）の HTTP ステータス（該当なし、または応答記録がなければ `null`） |
 
@@ -222,11 +222,12 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 
 #### `AutomationRun`（`runs.get` の `run`）
 
-`AutomationRunSummary` の項目（`automationId`・`tasks`・`httpStatus` を除く）に加えて、次の 3 つを含みます。
+`AutomationRunSummary` の項目（`automationId`・`tasks`・`httpStatus` を除く）に加えて、次の項目を含みます。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `report` | `string \| null` | `done` のときにプログラム（`run`）が返した詳細な報告 |
+| `returned` | 渡した値 \| `{ rejected: string }`（任意） | `before` の自動化が返した値、または `aw.reject` の理由。渡せる値が返らなかった回にはない |
 | `operations` | `AutomationRunOperation[]` | 各操作の記録（下表） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
 
