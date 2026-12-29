@@ -77,7 +77,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     let anchor: { block: HTMLElement; offset: number; short?: number; text?: { range: Range; offset: number } } | null = null;
     const oldAnchoring = area.style.overflowAnchor, oldPadding = body.style.paddingBottom;
     let bottomRoom = 0, unfoldRoom = 0;
-    // What following the end keeps at the top (the last thing said) and where it was laid out when last noted.
+    // The last thing said while the end is followed, and where it was laid out when last noted: how far what came in above moved it.
     let followed: { said: HTMLElement; top: number } | null = null;
     const releaseRoom = () => { bottomRoom = 0; unfoldRoom = 0; body.style.paddingBottom = oldPadding; };
     // Room lent for a jump to what is still unfolding (jump's `past`, never more) is taken back as far as it is out of
@@ -139,17 +139,19 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const movedByReader = () => area.scrollTop !== rememberedTop && !held();
     // Held there, only where it stands is new; what is read and whether it follows are kept.
     const noteHeld = () => { rememberedTop = area.scrollTop; rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth; markAway(); };
-    // What was said last in a row, or in the thread. An opening puts it at the top, and following the end goes no further
-    // than the thread's, so an answer that comes in long is read from its start, under what it answers.
+    // What was said last in a row, or in the thread. An opening puts it at the top.
     const saidIn = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>('[data-coordinator-said]')].at(-1) ?? row;
-    const lastSaid = () => {
-      const last = [...body.querySelectorAll<HTMLElement>('[data-coordinator-turn], [data-coordinator-local]')].at(-1);
-      return last && saidIn(last);
+    const lastRow = () => [...body.querySelectorAll<HTMLElement>('[data-coordinator-turn], [data-coordinator-local]')].at(-1);
+    const lastSaid = () => { const last = lastRow(); return last && saidIn(last); };
+    const atTop = (element: HTMLElement) => topIn(element) - headHeight() - OVER_MESSAGE;
+    // Following the end goes no further than the start of the last exchange's reply, so one that comes in long is read
+    // from its first line; until it has any words, no further than what was said.
+    const followTop = () => {
+      const last = lastRow(), start = last && (last.querySelector<HTMLElement>('[data-coordinator-reply-words]') ?? saidIn(last));
+      return Math.min(area.scrollHeight, start ? atTop(start) : area.scrollHeight);
     };
-    const saidAtTop = (said: HTMLElement) => topIn(said) - headHeight() - OVER_MESSAGE;
-    const followTop = () => { const said = lastSaid(); return Math.min(area.scrollHeight, said ? saidAtTop(said) : area.scrollHeight); };
-    // Following only ever goes on toward the end: a reader already past where it stops (reading the work under what
-    // they said) keeps what they read, and what comes appears under it.
+    // Following only ever goes on toward the end: a reader already past where it stops (reading on in the reply)
+    // keeps what they read, and what comes appears under it.
     const pastFollow = () => followTop() < area.scrollTop - 1;
     // Where it stands, as of now: cheap, read on every settle.
     const note = () => {
@@ -295,7 +297,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
         area.scrollTo({ top: area.scrollHeight });
       } else if (said) {
         stayOnQuestion = true;
-        area.scrollTo({ top: saidAtTop(said) });
+        area.scrollTo({ top: atTop(said) });
       } else area.scrollTo({ top: 0 });
       // Only from an exchange already shown: the first one stands where it is.
       if (placedAt !== null) glideReading(body, area.scrollTop - from, 'in-out');
@@ -372,7 +374,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     }, back: closing => {
       if (at(closing) >= headHeight()) return 0;
       const from = area.scrollTop;
-      area.scrollTop = saidAtTop(closing.closest<HTMLElement>('[data-coordinator-said]') ?? closing);
+      area.scrollTop = atTop(closing.closest<HTMLElement>('[data-coordinator-said]') ?? closing);
       remember();
       following = false; if (!anchor) findAnchor();
       return from - area.scrollTop;

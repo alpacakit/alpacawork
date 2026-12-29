@@ -334,8 +334,8 @@ test.describe('explicit sends and incoming answers share the reading position', 
     await expect(scroller(page).locator('[data-coordinator-turn]').filter({ hasText: 'OWN-LATEST' }).locator('[data-ask-answer]')).toHaveCount(1);
     await page.waitForTimeout(300);
     expect(Math.abs(await scroller(page).evaluate(element => element.scrollTop) - reading)).toBeLessThan(2);
-    // Latest readers follow the reply in place of its running placeholder, as far as what they asked at the top: the
-    // reply comes into sight from its start, under what it answers.
+    // Latest readers follow the reply in place of its running placeholder: a short one is in sight whole, under what
+    // it answers.
     await scroller(page).evaluate(element => { element.scrollTop = element.scrollHeight; });
     const gate = join(runtime.root, 'position-answer-now');
     await send(page, runtime, `wait:${gate}`);

@@ -144,7 +144,7 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
   useWordsArrive(said, words, slips, foot);
   return <>
     <TurnWork turn={turn} work={work} />
-    {said !== null && <div ref={words}>{answered
+    {said !== null && <div ref={words} data-coordinator-reply-words>{answered
       ? <AnswerBody id={turn.id} answer={said} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
       : <div data-working-words dir="auto" className="[overflow-wrap:anywhere]"><MarkdownBody text={said} task={null} variant="note" onFollow={followTask} /></div>}</div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
@@ -189,7 +189,7 @@ function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry
   const { t } = useTranslation("ui");
   const disabled = useWriteDisabled();
   // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
-  return <div ref={ref} role="alert" className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
+  return <div ref={ref} role="alert" data-coordinator-reply-words className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
     {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={disabled} className={LINE_ACTION}
       onClick={() => retry(turn)}>{t("coordinatorCard.retry")}</button>}
     {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;
