@@ -306,7 +306,6 @@
     },
     "inheritDefault": "Volver a la lista estándar de la app",
     "inheritFrom": "Volver a la lista de {{project}}",
-    "inheritsDefault": "Usa la lista de campos estándar de la app. Si añades, quitas o reordenas campos, este proyecto pasa a tener su propia lista.",
     "inheritsFrom": "Usa los campos de {{project}}. Si los cambias, pasan a ser propios de este proyecto.",
     "kind": {
       "list": "Texto (varios)",

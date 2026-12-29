@@ -302,7 +302,6 @@
     },
     "inheritDefault": "Go back to the app's standard list",
     "inheritFrom": "Go back to the list of {{project}}",
-    "inheritsDefault": "Uses the app's standard field list. Adding, removing or reordering fields gives this project its own list.",
     "inheritsFrom": "Uses the fields of {{project}}. Changing them makes them this project's own.",
     "kind": {
       "list": "Text (multiple)",
