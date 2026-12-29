@@ -56,7 +56,9 @@
     "nextHide": "Hide",
     "analysis": "Not sure how to get more out of AI",
     "analysisLead": "AI reads the Analysis records and suggests what to fix.",
-    "roles": "Not sure which AI does what"
+    "roles": "Not sure which AI does what",
+    "resume": "Continue",
+    "restart": "Start over"
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",

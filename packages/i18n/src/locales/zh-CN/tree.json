@@ -11,7 +11,6 @@
       "working": "负责的 AI 已收到指示，正在继续推进。有给你的提问或报告时，它会再次移到“{{section}}”。"
     },
     "close": "结束教程",
-    "confirmExitDescription": "结束后，仍可在“使用方法”中从头再试一次。",
     "confirmExitTitle": "结束教程？",
     "continue": "继续",
     "draftKept": "{{words}}没写完的内容会在引导结束后恢复。",
@@ -137,7 +136,12 @@
       "records": "记录",
       "proposal": "AI 建议",
       "attempt": "尝试"
-    }
+    },
+    "paused": "教程已暂停",
+    "pausedDetail": "可从“使用方法”继续",
+    "pause": "暂停",
+    "confirmPauseTitle": "要暂停教程吗？",
+    "confirmPauseDescription": "可以从“使用方法”接着这里继续。"
   },
   "home": {
     "awaited": "等待中",

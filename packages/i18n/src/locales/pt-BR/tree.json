@@ -11,7 +11,6 @@
       "working": "A IA responsável recebeu suas instruções e continua trabalhando. Quando chegar uma pergunta ou um relatório, a tarefa volta para “{{section}}”."
     },
     "close": "Encerrar o tutorial",
-    "confirmExitDescription": "Você pode testá-lo de novo desde o início em “Como usar”.",
     "confirmExitTitle": "Encerrar o tutorial?",
     "continue": "Continuar",
     "draftKept": "{{words}} Seu rascunho volta quando o guia terminar.",
@@ -137,7 +136,12 @@
       "records": "Registros",
       "proposal": "A IA sugere",
       "attempt": "Você testa"
-    }
+    },
+    "paused": "Tutorial pausado",
+    "pausedDetail": "Continue em “Como usar”",
+    "pause": "Pausar",
+    "confirmPauseTitle": "Pausar o tutorial?",
+    "confirmPauseDescription": "Você pode continuar daqui em “Como usar”."
   },
   "home": {
     "awaited": "Aguardando",

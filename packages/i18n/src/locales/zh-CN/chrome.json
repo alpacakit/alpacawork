@@ -55,7 +55,9 @@
     "nextHide": "隐藏",
     "analysis": "不知道怎样才能把 AI 用得更好",
     "analysisLead": "AI 读取“分析”中的记录，提出可改进的地方。",
-    "roles": "分不清哪个 AI 在做什么"
+    "roles": "分不清哪个 AI 在做什么",
+    "resume": "继续",
+    "restart": "从头开始"
   },
   "limits": {
     "barLabel": "AI 用量上限：{{agent}}，{{window}} 已用 {{percent}}",

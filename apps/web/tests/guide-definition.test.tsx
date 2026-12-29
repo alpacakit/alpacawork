@@ -4,7 +4,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import type { Task } from "../src/data/types";
 import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, tour, type GuideDefinition, type GuideFacts } from "../src/features/guide/guide-definition";
-import { closeGuide, going, guideStage, moveGuide, putAway, startGuide, type GoingStage } from "../src/features/guide/guide-state";
+import { going, guideStage, moveGuide, pauseGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff, useMade } from "../src/features/guide/use-guide";
@@ -189,14 +189,14 @@ function Offered() {
   return <>{useNextSteps() ? "next steps offered" : "not offered"}</>;
 }
 
-test("a feature tried over a half-done first guide ends that one: no first guide follows, and the next steps do", () => {
+test("a feature tried over a half-done first guide puts that one aside: no first guide follows, and the next steps do", () => {
   render(<Offered />);
   act(() => guideStage(FIRST_GUIDE).set({ ...started, cursor: "send" }));
   act(() => startGuide("policy"));
   expect(going(guideStage(FIRST_GUIDE).get())).toBeNull();
-  // Nothing is offered after one closed by hand; after one read to its end, what is left is.
+  // Nothing is offered after one put aside by hand; after one read to its end, what is left is.
   expect(screen.getByText("not offered")).toBeTruthy();
-  act(() => closeGuide(guideOf("policy")));
+  act(() => pauseGuide(guideOf("policy")));
   expect(screen.getByText("not offered")).toBeTruthy();
   act(() => guideStage(guideOf("policy")).set({ stage: "done", read: true }));
   expect(screen.getByText("next steps offered")).toBeTruthy();
@@ -442,13 +442,36 @@ test("what a walkthrough made and is cleared away stays made: its steps pass ove
   expect(said.say(i18n.t, facts({ made }))).toBe(i18n.t("tree:guide.tour.cleared"));
 });
 
-test("a guide finished once stays finished: started again, closed, or left for another one", () => {
+test("a guide finished once stays finished: started again, put aside, or left for another one", () => {
   const policy = guideStage(guideOf("policy"));
   act(() => { policy.set({ stage: "done", read: true }); startGuide("policy"); });
-  act(() => closeGuide(guideOf("policy")));
-  expect(policy.get()).toEqual({ stage: "done", read: true, closed: true });
+  act(() => pauseGuide(guideOf("policy")));
+  expect(policy.get()).toMatchObject({ paused: true, read: true });
   act(() => { startGuide("policy"); startGuide("checks"); });
-  expect(policy.get()).toEqual({ stage: "done", read: true, closed: true });
+  expect(policy.get()).toMatchObject({ paused: true, read: true });
+});
+
+test("a walkthrough left partway goes on from its step once its request went out, and from its start before that", () => {
+  const policy = guideOf("policy"), stored = guideStage(policy);
+  const at = { stage: "started", at: 1, seen: ["policy-intro", "policy-ask"], cursor: "policy-wait", known: ["policy:1"] } as const;
+  act(() => { stored.set({ ...at, sent: true }); startGuide("checks"); });
+  expect(going(stored.get())).toBeNull();
+  // Read back from the browser, as after a reload.
+  act(() => { stored.set(JSON.parse(JSON.stringify(stored.get()))); startGuide("policy"); });
+  expect(stored.get()).toEqual({ ...at, sent: true });
+  expect(going(guideStage(guideOf("checks")).get())).toBeNull();
+  // Its request not sent yet, one sent for another walkthrough meanwhile is not taken for its own: it begins again now.
+  act(() => { stored.set(at); startGuide("checks"); startGuide("policy"); });
+  expect(stored.get()).toMatchObject({ seen: [], intro: true });
+  expect((stored.get() as GoingStage & { at: number }).at).toBeGreaterThan(1);
+  act(() => { stored.set({ ...at, sent: true }); startGuide("policy", GUIDES, true); });
+  expect(stored.get()).toMatchObject({ seen: [], intro: true });
+});
+
+test("taking back a pause leaves one walkthrough going on, though another was begun meanwhile", () => {
+  const policy = guideOf("policy"), before = { stage: "started", at: 1, seen: [], sent: true } as const;
+  act(() => { guideStage(policy).set(before); pauseGuide(policy); startGuide("checks"); resumeGuide(policy, before); });
+  expect(GUIDES.filter(guide => going(guideStage(guide).get())).map(guide => guide.id)).toEqual(["policy"]);
 });
 
 test("a request put in whole is not the person's own while it reads as put in, and their writing comes back over nothing of theirs", () => {

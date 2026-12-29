@@ -397,7 +397,7 @@ export const stepsLeft = (guide: GuideDefinition, seen: readonly string[]) =>
  * reading, against what is stored now, so a step put away in another tab, or the guide ended, reads nothing more.
  */
 export const stillReads = (guide: GuideDefinition, stage: GuideStage | null, read: GuideRead) =>
-  !!stage && stage.stage !== "done" && stepsLeft(guide, stage.seen).some(step => step.reads?.includes(read));
+  !!stage && stage.stage !== "done" && !stage.paused && stepsLeft(guide, stage.seen).some(step => step.reads?.includes(read));
 
 export type GuideProgress = { entry: GuideStep | null; again: boolean; acknowledge: boolean; next: GuideStage };
 
@@ -452,7 +452,7 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
 }
 
 function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideStep | undefined, active: string | undefined, seen: string[]): Exclude<GuideStage, { stage: "done" }> {
-  const progress = { seen, cursor: step?.id, active, finished: stage.finished, ...stage.read && { read: stage.read } };
+  const progress = { seen, cursor: step?.id, active, finished: stage.finished, ...stage.read && { read: stage.read }, ...stage.sent && { sent: stage.sent } };
   if (stage.stage === "turn" || (step?.turn && active !== undefined)) return { stage: "turn", ...progress };
   return { stage: "started", at: stage.at, ...progress, ...stage.known && { known: stage.known }, ...stage.made && { made: stage.made },
     ...(stage.intro && step?.fresh ? { intro: true as const } : {}) };

@@ -55,7 +55,9 @@
     "nextHide": "隠す",
     "analysis": "AI の使い方を、どう良くすればよいか分からない",
     "analysisLead": "「分析」の記録を AI が読み、直す所を提案します。",
-    "roles": "どの AI が何をしているか分からない"
+    "roles": "どの AI が何をしているか分からない",
+    "resume": "続きから",
+    "restart": "最初から"
   },
   "limits": {
     "barLabel": "AI の利用上限: {{agent}} の{{window}}は {{percent}} 使用",

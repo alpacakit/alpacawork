@@ -11,7 +11,6 @@
       "working": "The AI on the task has your instructions and is continuing. When a question or report arrives, the task moves back to \"{{section}}\"."
     },
     "close": "End the tutorial",
-    "confirmExitDescription": "You can try it again from the beginning in How to use.",
     "confirmExitTitle": "End the tutorial?",
     "continue": "Continue",
     "draftKept": "{{words}} Your draft comes back when the guide ends.",
@@ -137,7 +136,12 @@
       "records": "Records",
       "proposal": "AI suggests",
       "attempt": "You try"
-    }
+    },
+    "paused": "Tutorial paused",
+    "pausedDetail": "Pick it up again from How to use",
+    "pause": "Pause",
+    "confirmPauseTitle": "Pause the tutorial?",
+    "confirmPauseDescription": "You can pick it up from here in How to use."
   },
   "home": {
     "awaited": "Waiting",

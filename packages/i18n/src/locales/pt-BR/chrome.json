@@ -57,7 +57,9 @@
     "nextHide": "Ocultar",
     "analysis": "Não sei como aproveitar melhor a IA",
     "analysisLead": "A IA lê os registros de “Análise” e sugere o que melhorar.",
-    "roles": "Não sei qual IA faz o quê"
+    "roles": "Não sei qual IA faz o quê",
+    "resume": "Continuar",
+    "restart": "Começar de novo"
   },
   "limits": {
     "barLabel": "Limites de uso da IA: {{agent}}, {{window}}: {{percent}} usado",

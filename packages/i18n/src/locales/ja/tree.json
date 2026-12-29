@@ -11,7 +11,6 @@
       "working": "責任者が指示を受け取り、続きを進めています。質問や報告が届くと、また「{{section}}」に移ります。"
     },
     "close": "チュートリアルを終了する",
-    "confirmExitDescription": "終了しても、「使い方」から、最初からもう一度試せます。",
     "confirmExitTitle": "チュートリアルを終了しますか？",
     "continue": "続ける",
     "draftKept": "{{words}}書きかけの文は、案内が終わると戻ります。",
@@ -137,7 +136,12 @@
       "records": "記録",
       "proposal": "AI が提案",
       "attempt": "試す"
-    }
+    },
+    "paused": "チュートリアルを中断しました",
+    "pausedDetail": "続きは「使い方」から",
+    "pause": "中断する",
+    "confirmPauseTitle": "チュートリアルを中断しますか？",
+    "confirmPauseDescription": "「使い方」から、ここから続けられます。"
   },
   "home": {
     "awaited": "待機中",

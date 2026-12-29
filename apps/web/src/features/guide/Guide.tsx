@@ -24,7 +24,7 @@ import {
   useBalloonPlacement,
   type Placed,
 } from "./balloon-frame";
-import { acted, closeGuide, going, guideStage, putAway, resumeGuide, type GoingStage } from "./guide-state";
+import { acted, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { PARTS, partSelector, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
@@ -36,17 +36,17 @@ export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefinition; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
   const continueButton = useRef<HTMLButtonElement>(null);
-  // One the lists offer can be started again from there.
-  const canRestart = !!guide.offer;
+  // One the lists offer goes on from here when it is started there again.
+  const offered = !!guide.offer;
   const endTutorial = () => {
     const before = going(guideStage(guide).get());
     dismiss();
     if (!before) return;
-    closeGuide(guide);
+    pauseGuide(guide);
     tutorialOver(t, guide, { label: t("guide.reopen"), run: () => { resumeGuide(guide, before); notify.hide("guide-closed"); } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
-    <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
+    <DialogContent {...(offered ? {} : { "aria-describedby": undefined })}
       onOpenAutoFocus={event => {
         event.preventDefault();
         continueButton.current?.focus();
@@ -56,11 +56,11 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefiniti
         event.preventDefault();
         returnFocus();
       }}>
-      <DialogHeading title={t("guide.confirmExitTitle")}
-        description={canRestart ? t("guide.confirmExitDescription") : undefined} />
+      <DialogHeading title={offered ? t("guide.confirmPauseTitle") : t("guide.confirmExitTitle")}
+        description={offered ? t("guide.confirmPauseDescription") : undefined} />
       <DialogBody>
         <DialogFooter className="mt-2 flex-wrap narrow:mt-2">
-          <Button variant="outline" onClick={endTutorial}>{t("guide.end")}</Button>
+          <Button variant="outline" onClick={endTutorial}>{offered ? t("guide.pause") : t("guide.end")}</Button>
           <DialogClose asChild><Button ref={continueButton}>{t("guide.continue")}</Button></DialogClose>
         </DialogFooter>
       </DialogBody>
@@ -174,7 +174,7 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
         </p>
         {entry.picture && !again && <PhoneSwipePicture answer={entry.picture(facts)} />}
       </div>
-      <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={t("guide.close")} title={t("guide.close")}
+      <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={guide.offer ? t("guide.pause") : t("guide.close")} title={guide.offer ? t("guide.pause") : t("guide.close")}
         onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each

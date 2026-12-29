@@ -4,7 +4,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
-import { askApartFromGuides, closeGuide, guideStage } from "../src/features/guide/guide-state";
+import { askApartFromGuides, pauseGuide, guideStage } from "../src/features/guide/guide-state";
 import { draftDocument, emptyDocument, serialize, textDocument } from "../src/features/coordinator/editor/document";
 import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
@@ -59,13 +59,13 @@ test("a walkthrough's request waits while a file is being sent: nothing is put i
   expect(said).toHaveBeenCalledOnce();
 });
 
-test("asking from past conversations ends the walkthrough going on, and says the writing it sets aside comes back", async () => {
+test("asking from past conversations puts the walkthrough going on aside, and says the writing it sets aside comes back", async () => {
   const said = vi.spyOn(notify, "info");
   const policy = GUIDES.find(guide => guide.id === "policy")!;
   guideStage(policy).set({ stage: "started", at: 1, seen: [] });
   const input = openInput({ doc: JSON.stringify(textDocument("Agenda")), phase: "composing" });
   act(() => askApartFromGuides("Find checks"));
-  expect(guideStage(policy).get()).toMatchObject({ stage: "done", closed: true });
+  expect(guideStage(policy).get()).toMatchObject({ stage: "started", paused: true });
   await waitFor(() => expect(serialize(draftDocument(input()))).toBe("Find checks"));
   expect(said).toHaveBeenCalledOnce();
   inputSetAside.remove();
@@ -98,7 +98,7 @@ test("a word said in passing does not follow a walkthrough on the same load of t
   guideStage(PHONE_GUIDE).set(phone);
   render(<TestWorkspace><GuideHost /></TestWorkspace>);
   act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
-  act(() => closeGuide(policy));
+  act(() => pauseGuide(policy));
   await act(() => new Promise(resolve => setTimeout(resolve, 500)));
   expect(guideStage(PHONE_GUIDE).get()).toEqual(phone);
 });

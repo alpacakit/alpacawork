@@ -11,7 +11,6 @@
       "working": "La IA asignada recibió tus instrucciones y sigue trabajando. Cuando llegue una pregunta o un informe, la tarea volverá a «{{section}}»."
     },
     "close": "Terminar el tutorial",
-    "confirmExitDescription": "Puedes volver a probarlo desde el principio en «Cómo usarlo».",
     "confirmExitTitle": "¿Terminar el tutorial?",
     "continue": "Continuar",
     "draftKept": "{{words}} Tu borrador volverá cuando termine la guía.",
@@ -137,7 +136,12 @@
       "records": "Registros",
       "proposal": "La IA propone",
       "attempt": "Pruebas"
-    }
+    },
+    "paused": "Tutorial en pausa",
+    "pausedDetail": "Continúalo desde «Cómo usarlo»",
+    "pause": "Pausar",
+    "confirmPauseTitle": "¿Pausar el tutorial?",
+    "confirmPauseDescription": "Puedes seguir desde aquí en «Cómo usarlo»."
   },
   "home": {
     "awaited": "En espera",

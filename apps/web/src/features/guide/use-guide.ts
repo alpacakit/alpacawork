@@ -190,7 +190,7 @@ function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>
 export const useGuideScreen = (): GuideScreen | null => guideScreen(useNarrow(), useCoarsePointer());
 
 export const useGuideStage = (guide: GuideDefinition) => useDeviceValue(guideStage(guide));
-/** This browser's guide while it goes on; null when it never started or is over (then nothing else is read for it). */
+/** This browser's guide while it goes on; null when it never started, is put aside or is over (then nothing else is read for it). */
 export const useGoingGuide = (guide: GuideDefinition): GoingStage | null => going(useGuideStage(guide));
 
 /**
@@ -354,7 +354,8 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
     (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
   const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
-  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, asked, theirs, aside, reading: selected !== null, open,
+  const sent = coordinator.sent || stage.stage === "started" && !!stage.sent;
+  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, labelled, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;
@@ -362,7 +363,9 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const next = advanced.stage !== "started" ? advanced : { ...advanced, ...noting && { known: noting },
     ...Object.keys(found).length && { made: { ...advanced.made, ...found } } };
   const adding = fresh.filter(id => !stage.finished?.includes(id));
-  const saved = next.stage !== "done" && adding.length ? { ...next, finished: [...stage.finished ?? [], ...adding] } : next;
+  // Noted once it can no longer be taken back.
+  const saved = next.stage === "done" ? next : { ...next, ...sent && !soon && { sent: true as const },
+    ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);
   useEffect(() => { if (ready && from !== to) moveGuide(guide, stage, saved); }, [ready, from, to]);
   return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts };

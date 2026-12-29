@@ -13,10 +13,10 @@ import { useGuideScreen, useGuideStage } from "./use-guide";
 type LearnAction = { label: string; run: () => void };
 /**
  * A thing to learn: the trouble it takes away (`title`), what the person gets (`lead`), about how long its walkthrough
- * takes (`minutes`, none where it only opens a screen), and its button. `also` is a second way into the same thing,
- * offered as a link under the row's line.
+ * takes (`minutes`, none where it only opens a screen), and its button. `links` are other ways into the same thing,
+ * offered under the row's line.
  */
-export type LearnRow = { key: string; title: string; lead: string; minutes?: number; done?: boolean; action: LearnAction; also?: LearnAction };
+export type LearnRow = { key: string; title: string; lead: string; minutes?: number; done?: boolean; action: LearnAction; links?: readonly LearnAction[] };
 
 /** A guide read to its end on this browser. */
 const useDone = (guide: GuideDefinition) => {
@@ -34,10 +34,14 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): (L
   return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
     const { trouble, gain, minutes, also } = guide.offer;
     // The list is fixed, so these are the same hooks every render.
-    const done = useDone(guide), shown = also?.useShown();
-    return { key: guide.id, title: trouble(t), lead: gain(t), minutes, done, starts: !!guide.starts, on: guide.on,
-      action: { label: t("chrome:howItWorks.try"), run: () => { before(); startGuide(guide.id, guides); } },
-      also: also && shown ? { label: also.label(t), run: () => { before(); askApartFromGuides(also.request(t)); } } : undefined };
+    const stage = useGuideStage(guide), shown = also?.useShown();
+    // Put aside or still going, it goes on where it is; from its start only where that is asked for.
+    const begun = !!stage && stage.stage !== "done";
+    const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
+    return { key: guide.id, title: trouble(t), lead: gain(t), minutes, done: !!stage?.read, starts: !!guide.starts, on: guide.on,
+      action: { label: begun ? t("chrome:howItWorks.resume") : t("chrome:howItWorks.try"), run: start() },
+      links: [...begun ? [{ label: t("chrome:howItWorks.restart"), run: start(true) }] : [],
+        ...also && shown ? [{ label: also.label(t), run: () => { before(); askApartFromGuides(also.request(t)); } }] : []] };
   }).filter(row => !row.on || row.on === screen);
 }
 
@@ -54,7 +58,8 @@ export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primar
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold"><span><Sentences words={row.title} /></span>
           {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</span>
         <span className="text-muted"><Sentences words={row.lead} /></span>
-        {row.also && <Button variant="ref" data-how-to-also className="touch-target-y" onClick={row.also.run}>{row.also.label}</Button>}
+        {!!row.links?.length && <span className="flex flex-wrap gap-x-4">{row.links.map(link =>
+          <Button key={link.label} variant="ref" data-how-to-also className="touch-target-y" onClick={link.run}>{link.label}</Button>)}</span>}
       </span>
       <span className="flex flex-col items-stretch gap-1 text-center">
         <Button data-how-to-action variant={row.key === primary ? "primary" : "outline"} onClick={row.action.run}>{row.action.label}</Button>
