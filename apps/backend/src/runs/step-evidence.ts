@@ -5,13 +5,16 @@ import { runOutputSize, type RunStepEntry, type StepFingerprint, type StepGit } 
 import { object } from '../agents/adapters/output.js';
 import { stepEventFingerprint } from './step-journal.js';
 import { evidenceDigest, rawInputDigest, isTestCommand, shellInput, shellTargets } from './shell-evidence.js';
+import { literalInvocation } from './shell-command.js';
 import { mayCommit, shellPlaces } from './step-git.js';
 import type { ActivityEvent } from './activity-events.js';
 
 import { prLinks } from '../references.js';
 
 /** A command that opens a pull request, where a command can stand: also in `$(…)`, a condition or a loop. */
-const CREATES_PR = /(?:^|[\n;&|({`]|\b(?:then|do|else)\b)\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?gh\s+pr\s+create\b/;
+const CREATES_PR = /(?:^|[\n;&|({`]|\b(?:then|do|else)\b)\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?gh\s+pr\s+create\b/g;
+/** The title such a command gives, up to where its next command may begin. */
+const PR_TITLE = /^(?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|[^"'\\;&|\n])*?\s(?:--title|-t)(?:\s+|=)((?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|[^\s"'\\;&|])+)/;
 const editTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const bounded = (ref: string) => ref.length > 0 && ref.length <= 300 && !/[\x00-\x1f]/.test(ref);
 
@@ -20,7 +23,8 @@ type Evidence = {
   test?: { digest: string };
   /** Where a step that may commit works. */
   commitsIn?: string[];
-  createsPr?: true;
+  /** It opens a pull request, under this title where the command says one. */
+  createsPr?: { title?: string };
   /** The pull requests a completed step says it opened. */
   created?: string[];
   writes?: string[];
@@ -52,7 +56,8 @@ export function stepEvidence(evidence: Evidence | undefined, event: ActivityEven
     if (fingerprint) known.input = { fingerprint, ...(digest && { digest }) };
   }
   if (script && readTests && !known.test && isTestCommand(script)) known.test = { digest: evidenceDigest(script) };
-  if (script && CREATES_PR.test(script)) known.createsPr = true;
+  const creates = script ? prCreation(script) : undefined;
+  if (creates) known.createsPr = creates;
   if (shell && !known.commitsIn && mayCommit(shell.script)) known.commitsIn = shellPlaces(cwd, shell);
   if (shell && script && !known.targets) {
     const targets = shellTargets(cwd, shell as { script: string; cwd: string | null });
@@ -73,6 +78,15 @@ export function stepEvidence(evidence: Evidence | undefined, event: ActivityEven
     }
   }
   return Object.keys(known).length ? known : undefined;
+}
+
+/** Whether a script opens a pull request. A title only the shell can work out, or one of several, is left out. */
+function prCreation(script: string): Evidence['createsPr'] {
+  const [found, ...others] = script.matchAll(CREATES_PR);
+  if (!found) return;
+  const word = others.length ? undefined : PR_TITLE.exec(script.slice(found.index + found[0].length))?.[1];
+  const title = word && literalInvocation(word)?.[0]?.trim();
+  return title && bounded(title) ? { title } : {};
 }
 
 /** `gh pr create` ends with the address on a line of its own; a script may print it within other words. */
