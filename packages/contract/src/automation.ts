@@ -35,7 +35,7 @@ export const automationMessageChangeSchema = z.strictObject({
     'hook_created']),
   schedule: z.strictObject({ cron: z.string(), timezone: z.string() }).optional(),
   // Null if there is no distinct history entry linked to this operation (e.g. hook creation).
-  seq: sequence.nullable(), name: z.string().optional(), deleted: z.boolean(), revision, badgeMatch: automationBadgeMatchSchema,
+  seq: sequence.nullable(), name: z.string().optional(), deleted: z.boolean(), badgeMatch: automationBadgeMatchSchema,
 });
 export type AutomationMessageChange = z.infer<typeof automationMessageChangeSchema>;
 

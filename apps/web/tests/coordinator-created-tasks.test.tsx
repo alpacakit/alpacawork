@@ -101,7 +101,7 @@ function showReceipts(turns: CoordinatorTurn[]) {
 
 test("only a change with details unfolds and a mismatched selection stays visible", () => {
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
-    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, seq: 1, kind: "created", badgeMatch: "mismatch",
+    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, seq: 1, kind: "created", badgeMatch: "mismatch",
       schedule: { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" } }],
     changes: [{ kind: "setting", project: null, area: "notifications" }],
   } })];
@@ -192,7 +192,7 @@ test("distinct automation actions have their own links without numbering", () =>
   const automation = { automationId: "A3", deleted: false, badgeMatch: "match" } as const;
   const slips = showReceipts([turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
     writes: [], refused: [], automations: [
-      { ...automation, seq: 2, revision: 1, kind: "enabled" }, { ...automation, seq: 3, revision: 2, kind: "disabled" },
+      { ...automation, seq: 2, kind: "enabled" }, { ...automation, seq: 3, kind: "disabled" },
     ],
   } })]);
   expect(within(slips).getAllByRole("button")).toHaveLength(2);

@@ -362,7 +362,10 @@ export function openViewBeside(view: string) {
 export function openChangesBeside(place: ChangeHistoryPlace) {
   leaveSettingsFace(() => {
     const task = hostTask(), state = useViewStore.getState();
-    if (!task && state.changes) return openChangeHistory(place.settings ? { ...state.changes, ...place } : place);
+    // Opening a tab from the task list can put the history face behind it.
+    if (!task && state.changes && besideTab(state.beside)?.kind !== "change-list") {
+      return openChangeHistory(place.settings ? { ...state.changes, ...place } : place);
+    }
     // Settings sit over the existing list, including a tab covered by another one.
     if (place.settings) {
       const desk = task ?? faceOf(state);

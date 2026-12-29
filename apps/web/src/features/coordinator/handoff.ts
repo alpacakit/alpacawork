@@ -11,7 +11,7 @@ type TaskSlip = { task: string; handed: true; did: "request" | "answer" | "creat
 /** Whether the Task was told something, rather than only created or changed. */
 export const toldSlip = (slip: TaskSlip) => slip.handed && (slip.did === "request" || slip.did === "answer");
 type Automation = CoordinatorResult["automations"][number];
-export type SlipChange = CoordinatorChange | (Pick<Automation, "seq" | "name" | "deleted" | "revision" | "schedule"> & {
+export type SlipChange = CoordinatorChange | (Pick<Automation, "seq" | "name" | "deleted" | "schedule"> & {
   kind: "automation"; id: string; action: Automation["kind"]; mismatch?: string;
 });
 type ChangeGroup = { handed: true; changes: [SlipChange, ...SlipChange[]] };

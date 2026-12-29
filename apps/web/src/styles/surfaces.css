@@ -73,6 +73,7 @@ html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --coordinator-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --detail-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
 :root { --foot-gap: 0.5rem; }
 /* Minimum headroom kept above the composer for the conversation or folded row (registered as a length so viewport placement reads it in px). */
@@ -83,7 +84,7 @@ html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--bg); }
 html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-ground]) { --foot-ground: var(--sheet); }
 [data-list-scroll] {
-  --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-foot, 0px)) + var(--foot-gap));
+  --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-foot, 0px), var(--detail-cover, 0px)) + var(--foot-gap));
 }
 [data-reader-mode] [data-reader-content],
 [data-viewer] [data-viewer-scroll] {

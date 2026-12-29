@@ -114,6 +114,14 @@ test("another mark moves the one change history beside the analysis", () => {
   expect(open.map(tab => tab.ref)).toMatchObject([{ changes: { group: 1, day: "2026-12-24" } }]);
 });
 
+test("successive changes from the task list update the same history tab", () => {
+  stand("/", "changes");
+  act(() => openChangesBeside({ kind: "policy", target: "P1", seq: 1 }));
+  act(() => openChangesBeside({ kind: "automation", target: "A1", seq: 2 }));
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { seq: 2 } });
+  expect(screenNavigation().changes?.seq).toBeUndefined();
+});
+
 test("on the change history itself an item's history is that list, brought forward", () => {
   stand(over("changes"), "changes");
   act(() => openViewBeside("check-catalog:P1/K12"));

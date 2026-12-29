@@ -739,7 +739,7 @@ export const automationLocalDay = (timezone: string, now: Date): string =>
 // are produced at run time, so a settings change has no request text to expose.
 export function automationMessageChanges(db: DatabaseSync, messageIdsJson: string): Map<string, AutomationMessageChange[]> {
   const changes = new Map<string, AutomationMessageChange[]>();
-  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.revision,c.badge_match,h.seq,
+  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.badge_match,h.seq,
       c.schedule_timezone,CASE WHEN c.schedule_timezone IS NOT NULL THEN (
         SELECT v.config ->> '$.on.where.cron' FROM automation_versions v
         WHERE v.automation_id=c.automation_id AND v.digest=c.digest
@@ -756,7 +756,7 @@ export function automationMessageChanges(db: DatabaseSync, messageIdsJson: strin
       ...(typeof row.cron === 'string' && typeof row.schedule_timezone === 'string'
         ? { schedule: { cron: row.cron, timezone: row.schedule_timezone } } : {}),
       kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
-      seq: row.seq === null ? null : Number(row.seq), revision: Number(row.revision),
+      seq: row.seq === null ? null : Number(row.seq),
       badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
     changes.set(id, list);
   }

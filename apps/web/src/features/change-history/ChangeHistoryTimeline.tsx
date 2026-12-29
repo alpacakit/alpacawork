@@ -209,7 +209,9 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
         ref={timelineRef}
         data-change-timeline-scroll
         {...(beside ? { "data-sheet-scroll": "" } : { "data-list-scroll": "" })}
-        className={cn("min-h-0 flex-1 overflow-y-auto pb-8 scroll-gutter", !beside && "narrow:scroll-pb-(--list-foot) narrow:pb-(--list-foot)")}
+        className={cn("min-h-0 flex-1 overflow-y-auto pb-8 scroll-gutter",
+          place.seq && "[--detail-cover:var(--coordinator-dock)]",
+          !beside && "narrow:scroll-pb-(--list-foot) narrow:pb-(--list-foot)")}
       >
         <ChangeHistoryList
           listQuery={listQuery}

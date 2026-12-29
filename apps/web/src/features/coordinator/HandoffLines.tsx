@@ -83,7 +83,6 @@ const SlipWords = ({ task, answer, own = false }: { task: string; answer?: boole
 export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; answer?: boolean; own?: boolean; bare?: boolean }) =>
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
-/** One disclosure and one link per destination, even when several messages changed it. */
 const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<ReturnType<typeof displaySlips>[number], { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
