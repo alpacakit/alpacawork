@@ -774,7 +774,7 @@
         "install": {
           "label": "インストール",
           "running": "インストール中",
-          "finished": "「{{names}}」をインストールしました",
+          "finished": "{{names}} をインストールしました",
           "failed": "インストールできませんでした。{{reason}}",
           "notStarted": "インストールを始められませんでした。",
           "failedFor": "{{names}} をインストールできませんでした"
@@ -782,7 +782,7 @@
         "connect": {
           "label": "つなぎ直す",
           "running": "つなぎ直し中",
-          "finished": "「{{names}}」を Claude Code につなぎ直しました",
+          "finished": "{{names}} を Claude Code につなぎ直しました",
           "failed": "Claude Code につなぎ直せませんでした。{{reason}}",
           "notStarted": "つなぎ直しを始められませんでした。",
           "failedFor": "{{names}} を Claude Code につなぎ直せませんでした"
@@ -790,7 +790,7 @@
         "update": {
           "label": "更新",
           "running": "更新中",
-          "finished": "「{{names}}」を更新しました",
+          "finished": "{{names}} を更新しました",
           "failed": "更新できませんでした。{{reason}}",
           "notStarted": "更新を始められませんでした。",
           "failedFor": "{{names}} を更新できませんでした"
@@ -798,7 +798,7 @@
         "takeOver": {
           "label": "付属の版に置き換える",
           "running": "置き換え中",
-          "finished": "「{{names}}」を付属の版に置き換えました",
+          "finished": "{{names}} を付属の版に置き換えました",
           "failed": "付属の版に置き換えられませんでした。{{reason}}",
           "notStarted": "置き換えを始められませんでした。",
           "failedFor": "{{names}} を付属の版に置き換えられませんでした"

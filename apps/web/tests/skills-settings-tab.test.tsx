@@ -365,6 +365,36 @@ test("a press that did not reach the server stays told on its row while another 
   expect(missed()).toBe(true);
   await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-desktop"][data-skill-state="current"]')).not.toBeNull());
   expect(missed()).toBe(true);
+  // Its answer was lost, not the update: read again, the row offers nothing to press.
+  payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW } }, payload.job);
+  await act(() => queryClient.invalidateQueries({ queryKey: ["skills"] }));
+  await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-browser"][data-skill-state="current"]')).not.toBeNull());
+  expect(missed()).toBe(false);
+});
+
+test("a failure seen here ends when the skill is updated from another screen", async () => {
+  let payload = skillsPayload({ "agent-browser": { installedAt: OLD }, "agent-desktop": { installedAt: NEW } });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
+    if (url.endsWith("/api/skills/install")) {
+      const job: SkillJob = { id: "here", press: "update", finished: true, items: [{ name: "agent-browser", state: "failed", reason: "npm" }] };
+      payload = skillsPayload({ "agent-browser": { installedAt: null, failed: { press: "update", reason: "npm" } }, "agent-desktop": { installedAt: NEW } }, job);
+      return json({ job });
+    }
+    return json(payload);
+  });
+  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  const row = () => container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
+  await waitFor(() => expect(row()?.dataset.skillState).toBe("behind"));
+  fireEvent.click(row().querySelector("[data-skill-action]")!);
+  await waitFor(() => expect(row().textContent).toContain(i18n.t("panels:settings.skills.updateReason.npm")));
+  payload = skillsPayload({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: NEW } },
+    { id: "elsewhere", press: "update", finished: true, items: [{ name: "agent-browser", state: "done" }] });
+  await act(() => queryClient.invalidateQueries({ queryKey: ["skills"] }));
+  await waitFor(() => expect(row().dataset.skillState).toBe("current"));
+  expect(row().textContent).not.toContain(i18n.t("panels:settings.skills.updateReason.npm"));
+  expect(row().querySelector("[data-skill-action]")).toBeNull();
 });
 
 test("looks again on request where the latest version could not be read", async () => {

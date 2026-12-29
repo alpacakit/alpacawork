@@ -61,8 +61,9 @@ export function SkillsSettingsTab() {
   if (!skills.data) return <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>;
 
   const { place } = skills.data;
-  // The server's last job, finished too: a failure outlives reopening the page.
-  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data.job ?? null;
+  // The server's last job, finished too: a failure outlives reopening the page. The one followed here speaks while it
+  // runs, and after it only when the server lost it by starting again: another screen may have run a later one.
+  const job: SkillJob | null = install.phase === "running" ? install.job : skills.data.job ?? (install.phase === "finished" ? install.job : null);
   const busy = install.phase === "running" || install.phase === "sending" || !!server;
   const view = deriveSkillsSettingsView({
     offers: SKILL_OFFERS,
@@ -143,6 +144,8 @@ function SkillRow({ row, place, checking, busy, missed, onPress, onRecheck }: { 
   // A row that has said how it stands goes on saying it once there is nothing left to do, so it does not lose a line.
   const spoke = useRef(false);
   if (stood && standsApart(stood, checking)) spoke.current = true;
+  // An answer that got lost may have been a press that worked: once the row no longer offers it, it is not missed.
+  const unsent = missed?.press === row.press ? missed : undefined;
   const title = setup(`skills.items.${offer.name}.title`), body = `skill-${offer.name}-details`;
   const reason = failed && (failed.press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
@@ -163,10 +166,10 @@ function SkillRow({ row, place, checking, busy, missed, onPress, onRecheck }: { 
           {stood!.incompleteUpdate ? t("settings.skills.updateFailedIncomplete", { reason }) : t(`settings.skills.press.${failed.press}.failed`, { reason })}
           {failed.reason === "other" && failed.detail && <span className="block text-muted">{failed.detail}</span>}
         </span></FieldError>}
-        {missed && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
-          {t(`settings.skills.press.${missed.press}.notStarted`)}
+        {unsent && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
+          {t(`settings.skills.press.${unsent.press}.notStarted`)}
           {/* Only what the server said about it: no answer at all is the connection notice's to tell. */}
-          {describeProblem(missed.error).refusal && <span className="block text-muted">{problemText(missed.error)}</span>}
+          {describeProblem(unsent.error).refusal && <span className="block text-muted">{problemText(unsent.error)}</span>}
         </span></FieldError>}
       </>}>
       <SkillOfferTitle offer={offer} />

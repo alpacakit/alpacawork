@@ -66,6 +66,7 @@ export function useSkillInstall() {
     while (live.current && !job.finished) {
       setInstall({ phase: "running", job });
       await wait(POLL_MS);
+      if (!live.current) return;
       try {
         const read = await api.request("skills", skillsResponseSchema);
         client.setQueryData(["skills", root], read);

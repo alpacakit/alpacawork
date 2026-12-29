@@ -774,7 +774,7 @@
         "install": {
           "label": "安装",
           "running": "正在安装",
-          "finished": "已安装“{{names}}”",
+          "finished": "已安装 {{names}}",
           "failed": "无法安装。{{reason}}",
           "notStarted": "无法开始安装。",
           "failedFor": "无法安装 {{names}}"
@@ -782,7 +782,7 @@
         "connect": {
           "label": "重新连接",
           "running": "正在重新连接",
-          "finished": "已将“{{names}}”重新连接到 Claude Code",
+          "finished": "已将 {{names}} 重新连接到 Claude Code",
           "failed": "无法重新连接到 Claude Code。{{reason}}",
           "notStarted": "无法开始重新连接。",
           "failedFor": "无法将 {{names}} 重新连接到 Claude Code"
@@ -790,7 +790,7 @@
         "update": {
           "label": "更新",
           "running": "正在更新",
-          "finished": "已更新“{{names}}”",
+          "finished": "已更新 {{names}}",
           "failed": "无法更新。{{reason}}",
           "notStarted": "无法开始更新。",
           "failedFor": "无法更新 {{names}}"
@@ -798,7 +798,7 @@
         "takeOver": {
           "label": "替换为附带的版本",
           "running": "正在替换",
-          "finished": "已将“{{names}}”替换为附带的版本",
+          "finished": "已将 {{names}} 替换为附带的版本",
           "failed": "无法替换为附带的版本。{{reason}}",
           "notStarted": "无法开始替换。",
           "failedFor": "无法将 {{names}} 替换为附带的版本"
