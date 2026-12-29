@@ -196,7 +196,7 @@ function Ending({ guide, entry, facts }: { guide: GuideDefinition; entry: GuideS
   const next = useNextRow(guide.id);
   const cleared = !guide.achieved || guide.achieved(facts);
   const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
-  return <div data-guide-ending className="mt-1 pr-1 text-sm">
+  return <div data-guide-ending className="mt-1 pr-2 text-sm">
     {(cleared || next) && <div className="flex flex-col gap-1 border-t border-raised/25 pt-2">
       {cleared && <span data-guide-cleared className="flex items-center gap-1.5 font-semibold"><Icon name="check" className="size-4" />{t("chrome:howItWorks.done")}</span>}
       {next && <span className="text-raised/75">{t("guide.nextUp", { level: t(`chrome:howItWorks.level.${next.level}`), title: next.title })}</span>}

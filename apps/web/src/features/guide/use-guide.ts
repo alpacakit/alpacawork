@@ -308,6 +308,32 @@ export function useReturnSetAside() {
 }
 
 /**
+ * What the coordinator has from the person: sent from here and not in its conversation yet (its grace, "about to
+ * send", included), and the conversation's own messages.
+ */
+function useCoordinatorTurns() {
+  const root = useConversation(state => state.root);
+  const turns = useConversation(state => state.conversation?.turns) ?? NO_TURNS;
+  const { sendingKey, soon } = useDraftStore(useShallow(state => {
+    const leaving = outgoing(state.entries, root)
+      .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId));
+    return {
+      sendingKey: leaving.map(item => item.requestId).join("\0"),
+      // Still within the moment it can be taken back in (it leaves that stage as the moment ends, which redraws this).
+      soon: leaving.some(stillHeld),
+    };
+  }));
+  const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
+  return { turns, sending, soon };
+}
+
+/** Whether something the person sent is not answered yet (coordinatorFacts). */
+export function useCoordinatorBusy() {
+  const { turns, sending } = useCoordinatorTurns();
+  return coordinatorFacts({ since: null, turns, sending }).busy;
+}
+
+/**
  * The step of a guide going on (guide-definition.ts), from what the screen already holds: the Tasks in the workspace,
  * its rows awaiting the person (a question, or a report) and those still worked on (and whether an AI is on them), what
  * the coordinator has from the person (coordinatorFacts), what the input holds, and whether the Task open in the detail
@@ -342,20 +368,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const opened = selected ? index.byId.get(selected) : undefined;
   // Seen in the detail and not the person's turn: being worked on, where the AI on it can be stopped.
   if (!open && opened?.state === "doing") open = "working";
-  // What the coordinator has from the person: sent from here and not in its conversation yet (its grace, "about to
-  // send", included), and the conversation's own messages.
-  const root = useConversation(state => state.root);
-  const turns = useConversation(state => state.conversation?.turns) ?? NO_TURNS;
-  const { sendingKey, soon } = useDraftStore(useShallow(state => {
-    const leaving = outgoing(state.entries, root)
-      .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId));
-    return {
-      sendingKey: leaving.map(item => item.requestId).join("\0"),
-      // Still within the moment it can be taken back in (it leaves that stage as the moment ends, which redraws this).
-      soon: leaving.some(stillHeld),
-    };
-  }));
-  const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
+  const { turns, sending, soon } = useCoordinatorTurns();
   // What the input holds now: anything to send (foundDraft), and a label.
   const draftKey = useInputDraftKey();
   const introAt = stage.stage === "started" && stage.intro ? stage.at : null;

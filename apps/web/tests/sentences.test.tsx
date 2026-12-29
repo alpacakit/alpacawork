@@ -46,5 +46,7 @@ describe("Sentences", () => {
     await japaneseUi.changeLanguage("ja");
     const { container } = render(<I18nextProvider i18n={japaneseUi}><p><Sentences words="「方針」に書けば、<b>どの AI も守ります。</b>" /></p></I18nextProvider>);
     expect(container.textContent).toBe("「方針」\u2060に書けば、どの AI\u00a0も守ります。");
+    const title = render(<I18nextProvider i18n={japaneseUi}><p><Sentences words="alpacawork へようこそ" /></p></I18nextProvider>);
+    expect(title.container.textContent).toBe("alpacawork へようこそ");
   });
 });

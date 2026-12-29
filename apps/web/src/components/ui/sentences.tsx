@@ -1,8 +1,11 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
-/** Kana right after a closing quote or a Latin word (「…」を, AI も) is the end of its phrase, which the browser does not see: kept on its line. */
-const heldKana = (text: string) => text.replace(/([」』）A-Za-z0-9]) ?(?=[ぁ-ん])/g, held => held.trimEnd() + (held.endsWith(" ") ? "\u00a0" : "\u2060"));
+/**
+ * A particle right after a closing quote or a Latin word (「…」を, AI も) ends its phrase, which the browser does not see:
+ * kept on its line. Longer kana is a word of its own (alpacawork へようこそ), which a narrow line may need to break before.
+ */
+const heldKana = (text: string) => text.replace(/([」』）A-Za-z0-9]) ?(?=[ぁ-ん]{1,3}(?![ぁ-ん]))/g, held => held.trimEnd() + (held.endsWith(" ") ? "\u00a0" : "\u2060"));
 
 /** Words by sentence (`gap`: a space follows it); a bold mark's end right after a sentence's end stays with it. A mark inside a name or a number (`AGENTS.md`, `1.5`) ends none. */
 export const sentences = (words: string) => [...words.matchAll(/((?:[^。！？.!?]|[.!?]+(?=[A-Za-z0-9]))+(?:[。！？.!?]+(?:<\/b>)?[)）」』”’"»]*|$))(\s*)/g)]

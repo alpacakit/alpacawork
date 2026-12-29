@@ -86,6 +86,8 @@ const PHONE_GUIDE: GuideDefinition = {
   on: "phone",
   starts: at => at.screen === "phone",
   steps: [
+  { id: "phone-working", part: "doingFolded", side: "bottom", next: true, nextLabel: close, past: f => f.questions > 0 || f.results > 0, when: f => f.working > 0 && !f.reading,
+    say: t => t("tree:guide.say.working", { section: turnSection(t) }) },
   // Said once a choice is made: until then the question is what is read.
   { id: "phone-swipe", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true, nextLabel: close, swipe: true,
     past: f => f.open === "result", when: f => f.open === "question" && f.drafting,

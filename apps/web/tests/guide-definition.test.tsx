@@ -110,6 +110,10 @@ test("a report with no question leads to the report steps, and confirmed complet
 test("phone notifications wait through unloaded and closed cards until both card instructions are read", () => {
   const list = { pushOff: true } as const;
   const phone = (cursor: string, over: Partial<GuideFacts> = {}) => step(cursor, { ...list, ...over }, PHONE_GUIDE).entry?.id;
+  // While the first work goes on, before anything comes back.
+  expect(phone("phone-working", { working: 1 })).toBe("phone-working");
+  expect(phone("phone-working", { working: 1, reading: true })).toBeUndefined();
+  expect(phone("phone-working", { questions: 1, open: "question", drafting: true })).toBe("phone-swipe");
   expect(phone("phone-swipe")).toBeUndefined();
   // The question is read first: how to send is said once a choice is made.
   expect(phone("phone-swipe", { open: "question" })).toBeUndefined();

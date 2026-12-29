@@ -3,11 +3,12 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import { Sentences } from "@/components/ui/sentences";
 import { askInDraft } from "@/features/coordinator/editor/draft";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
-import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
+import { useCoordinatorBusy, useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 import { useNarrow } from "@/state/view-store";
 
 /**
@@ -16,12 +17,13 @@ import { useNarrow } from "@/state/view-store";
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
  * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
- * guide is not shown (useGuideScreen), a button under the picture puts its request in the input. A
+ * guide is not shown (useGuideScreen), a button under the picture puts its request in the input, and what was sent is
+ * said to be on its way until its Task is listed. A
  * phone has no column beside the list, so the next steps after a walkthrough that made no Task stand here too.
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
-  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer";
+  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer", sent = useCoordinatorBusy();
   const next = useNextSteps(), narrow = useNarrow();
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
@@ -33,7 +35,8 @@ export function Welcome() {
         <WorkPicture />
       </div>
       {going && !shown && <div className="mt-6 text-center">
-        <Button data-welcome-try onClick={() => askInDraft(firstRequest(t as TFunction))}>{t("welcome.try")}</Button>
+        {!sent && <Button data-welcome-try onClick={() => askInDraft(firstRequest(t as TFunction))}>{t("welcome.try")}</Button>}
+        <p className={cn("m-0 text-sm text-muted", !sent && "mt-3")}><Sentences words={t(sent ? "welcome.sent" : "welcome.tryNote")} /></p>
       </div>}
       {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>
