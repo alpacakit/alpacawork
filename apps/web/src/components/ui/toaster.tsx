@@ -145,7 +145,7 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
     className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2 rounded-(--toast-radius) bg-(--toast) py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
     <Icon data-toast-pin="mark" name={mark.icon} className={cn("flex-none", mark.className)} />
     <div ref={words} className="min-w-0 flex-1 py-1">
-      <p data-toast-text className="text-balance [word-break:auto-phrase] [overflow-wrap:anywhere]">{toast.text}</p>
+      <p data-toast-text className="[overflow-wrap:anywhere]">{toast.text}</p>
       {toast.detail && <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">{toast.detail}</p>}
     </div>
     {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent font-medium active:border-(--press-line)")}
