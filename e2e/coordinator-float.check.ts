@@ -81,8 +81,8 @@ test('the phone composer and saved sheet height follow a visual viewport change'
 });
 
 // The open conversation's foot has what closes it at its left, on a phone and on a computer; pressed, the conversation
-// closes as it does any other way and the input stays. A computer has its maximize in the head, a phone has none.
-test('the conversation closes from its foot; only a computer has a maximize, in its head', async ({ page, runtime }) => {
+// closes as it does any other way and the input stays. A computer has its maximize beside it, a phone has none.
+test('the conversation closes from its foot; only a computer has a maximize, beside it', async ({ page, runtime }) => {
   configureCoordinator(runtime.root);
   await readyCoordinator(page, runtime);
   await page.setViewportSize({ width: 412, height: 915 });
@@ -99,16 +99,18 @@ test('the conversation closes from its foot; only a computer has a maximize, in 
   await page.setViewportSize({ width: 1280, height: 900 });
   await openCoordinator(page);
   await expect(page.locator('[data-coordinator-phone]')).toHaveCount(0);
-  // On a computer the pane's own controls stand in its head, clear of the thread; what closes it stands in its foot alone, before the end row.
+  // On a computer the pane's own controls stand together at the left of its foot, and its head keeps no room for any.
   const head = page.locator('[data-coordinator-panel] [data-coordinator-panel-head]');
-  const maximize = head.locator('[data-coordinator-maximize]');
+  const maximize = page.locator('[data-coordinator-panel] [data-coordinator-maximize]');
   await expect(maximize).toBeVisible();
   const close = page.locator('[data-coordinator-panel] [data-coordinator-fold]');
   await expect(close).toHaveCount(1);
   await settled(page);
-  const [closeBox, endBox, headBox] = await Promise.all([close, page.locator('[data-coordinator-end]'), head].map(part => part.boundingBox()));
-  expect(closeBox!.y).toBeGreaterThan(headBox!.y + headBox!.height);
-  expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(endBox!.x);
+  const [closeBox, maximizeBox, latestBox] = await Promise.all([close, maximize, page.locator('[data-coordinator-to-latest]')].map(part => part.boundingBox()));
+  expect(maximizeBox!.y).toBe(closeBox!.y);
+  expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(maximizeBox!.x);
+  expect(maximizeBox!.x + maximizeBox!.width).toBeLessThanOrEqual(latestBox!.x);
+  expect(await head.evaluate(element => (element as HTMLElement).offsetHeight)).toBe(0);
   // Maximized, the same button names the way back, and pressing it brings the first height back.
   const height = () => page.locator('[data-coordinator-panel]').evaluate(element => (element as HTMLElement).offsetHeight);
   await settled(page);
@@ -116,6 +118,9 @@ test('the conversation closes from its foot; only a computer has a maximize, in 
   await maximize.click();
   await expect(maximize).not.toHaveAttribute('aria-label', name);
   expect(await height()).toBeGreaterThan(first);
+  // The pane grows from its foot, so the button is still under the pointer that pressed it.
+  await settled(page);
+  expect(await maximize.boundingBox()).toEqual(maximizeBox);
   await maximize.click();
   await expect(maximize).toHaveAttribute('aria-label', name);
   expect(await height()).toBe(first);
@@ -179,8 +184,8 @@ test.describe('in a language whose Done is long', () => {
     await expect(foot.locator('[data-task-state] span')).toBeVisible();
     await page.evaluate(saveInboxWidths, { left: 296 });
     await expect.poll(() => foot.evaluate(row => {
-      const tools = [...row.querySelectorAll('[data-coordinator-to-latest], [data-task-action-slot] button')].map(tool => tool.getBoundingClientRect());
-      return { narrow: row.clientWidth < 260, tools: tools.length > 2, apart: tools.every((box, at) => !at || box.left >= tools[at - 1]!.right) };
+      const tools = [...row.querySelectorAll('[data-coordinator-pane-controls] button, [data-coordinator-to-latest], [data-task-action-slot] button')].map(tool => tool.getBoundingClientRect());
+      return { narrow: row.clientWidth < 280, tools: tools.length > 4, apart: tools.every((box, at) => !at || box.left >= tools[at - 1]!.right) };
     })).toEqual({ narrow: true, tools: true, apart: true });
   });
 });

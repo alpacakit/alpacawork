@@ -117,7 +117,8 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
     const fit = () => {
       const style = getComputedStyle(line);
       const inner = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const items = beside().filter(item => width(item.element) > 0);
+      // What gives way may have been left no width at all: it still stands there and wants its room back.
+      const items = beside().filter(item => item.element.getClientRects().length > 0);
       // A way back counts for its whole words, cut now or not.
       const whole = (element: Element) => [...element.querySelectorAll('span')]
         .reduce((sum, span) => sum + Math.max(0, span.scrollWidth - span.clientWidth), width(element));
