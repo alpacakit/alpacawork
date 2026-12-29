@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
-import { userTurn } from "@alpacawork/contract";
+import { SAMPLE_PROJECT_NAME, userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { askInDraft, requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
+import { inPractice } from "./practice";
 import type { GuideRecord, RecordKind } from "./records";
 
 /**
@@ -44,8 +45,6 @@ export const PARTS = {
   asked: "[data-waiting-report-actions]",
   /** Done, which accepts a report, once it can be pressed. */
   finish: "[data-task-done]:not(:disabled)",
-  /** Change state in the detail, where a Task (and the AI on it) is stopped. */
-  taskState: "[data-task-state]:not(:disabled)",
   /** The project's name (a phone's menu button), whose menu holds the settings. */
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
@@ -86,12 +85,9 @@ export const PARTS = {
   choosing: "[data-trigger-list]",
   /** An open Task's close button, at the head of a phone's sheet of it. */
   sheetClose: "[data-reader-frame-close]",
-  /** The check the request registered, in settings' list of checks. */
-  madeCheck: '[data-check="{check}"]',
   /** The analysis face's figures, under its tabs. */
   figures: "[data-analysis-tab]",
-  /** In settings: the policy of the project the request wrote, and the model order it changed. */
-  madePolicy: '[data-policy-project="{policy}"]',
+  /** In settings: the model order the request changed. */
   madeOrder: "[data-model-row]:has([data-model-order='{order}'])",
 } as const;
 export type GuidePart = keyof typeof PARTS;
@@ -126,6 +122,8 @@ export type GuideFacts = {
   busy: boolean;
   /** What the person sent can still be taken back ("about to send"): the coordinator does not have it yet. */
   soon: boolean;
+  /** The guide is gone through in the practice project, and that is not the one in view. */
+  away: boolean;
   /** The input holds something to send (written since the first step was shown again, while it is). */
   drafting: boolean;
   /** The guide whose request is in the input, as put in or written on; null for none. */
@@ -150,7 +148,7 @@ export type GuideFacts = {
   made: Partial<Record<RecordKind, GuideRecord | null>>;
   /** The reply has ended, with no work begun by it still under way, long enough ago for what it changed to be read. */
   settled: boolean;
-  /** Whether a step's part (`part` or `until`) is on the screen, in view or scrolled out of it. */
+  /** Whether one of the steps' parts (`part`, `until` or `clear`) is on the screen, in view or scrolled out of it. */
   on: (part: GuidePart) => boolean;
 };
 
@@ -165,6 +163,8 @@ export type GuideScreen = "computer" | "phone";
  * one with a pointer (a window made small on a computer).
  */
 export const guideScreen = (narrow: boolean, coarse: boolean): GuideScreen | null => !narrow ? "computer" : coarse ? "phone" : null;
+/** Whether a guide's steps are said on this kind of screen. */
+export const saidOn = (guide: GuideDefinition, screen: GuideScreen | null) => !guide.on || guide.on === screen;
 /** What a guide starts by: the screen it is seen on, whether the welcome is on the screen, and the Tasks in the whole workspace. */
 export type GuideOpening = { screen: GuideScreen | null; welcome: boolean; tasks: number };
 
@@ -183,6 +183,8 @@ export type GuideStep = {
    * said again each time, and the guide stays where it was.
    */
   anytime?: true;
+  /** Said whatever project is in view: it asks for nothing there, and points at nothing of the guide's own. */
+  anywhere?: true;
   /** The head can be shown now. Otherwise it stays pending. */
   when: (facts: GuideFacts) => boolean;
   part?: GuidePart;
@@ -266,8 +268,11 @@ export type GuideDefinition = {
   offer?: GuideOffer;
   /** Puts up the screen it starts on, where that is not the page's own. */
   screen?: () => void;
-  /** It is gone through in the practice project, so nothing it sets touches the person's own work. */
-  practice?: true;
+  /**
+   * It is gone through in the practice project, so nothing it sets touches the person's own work: while another is in
+   * view, this is said in place of any step but those said anywhere.
+   */
+  practice?: GuideStep;
   /** What it was for came of it, so reading it to its end clears it; always, without. */
   achieved?: (facts: GuideFacts) => boolean;
   /** The kinds of thing its request makes or changes (records.ts); the first is what the walkthrough waits for. */
@@ -392,7 +397,7 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
       { id: `${name}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right", past: over,
         completed: f => f.sent, repeatWhen: f => ready(f) && !f.sent, when: ready,
         say: (t, f) => withDraftKept(t, t("tree:guide.tour.send"), f.aside) },
-      { id: `${name}-wait`, part: "coordinator", clear: ["foot", "overInput"], side: "top", past: over,
+      { id: `${name}-wait`, anywhere: true, part: "coordinator", clear: ["foot", "overInput"], side: "top", past: over,
         completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
         next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
       ...open ? [opening(open)] : [],
@@ -405,18 +410,20 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
         ...run && { action: { label: t => t("tree:guide.open"), run: (_t, f) => { const made = f.made[kind]; if (made) run(made); } } } };
     }
   };
+  const away: GuideStep = { id: `${id}-away`, part: "input", ...AT_INPUT, align: "end", when: () => true,
+    action: { label: t => t("tree:guide.toPractice"), run: inPractice, primary: true }, say: t => t("tree:guide.tour.away", { project: SAMPLE_PROJECT_NAME }) };
   const steps: readonly GuideStep[] = [
     { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", story, minutes: offer.minutes, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // A Task the request made may ask back: its question, or its row while the question is not open.
     // A question that came back is the person's to answer before anything more happens; not while what they just sent is
     // still with the coordinator, which is how an answer travels.
-    { id: `${id}-asked`, anytime: true, say: t => t("tree:guide.tour.asked"), part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
+    { id: `${id}-asked`, anytime: true, anywhere: true, say: t => t("tree:guide.tour.asked"), part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
       when: f => !f.busy && f.on("askingBox") },
     { id: `${id}-asking`, anytime: true, say: t => t("tree:guide.tour.asking"), part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     ...beats.flatMap(round),
-    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, leave: showHome, ...end },
+    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, leave: showHome, ...end },
   ];
-  return { id, kind: "course", offer, screen, practice, achieved: f => !!f.made[target],
+  return { id, kind: "course", offer, screen, practice: practice && away, achieved: f => !!f.made[target],
     makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const])], steps };
 }
 
@@ -453,10 +460,15 @@ export const stillReads = (guide: GuideDefinition, stage: GuideStage | null, rea
 
 export type GuideProgress = { entry: GuideStep | null; again: boolean; acknowledge: boolean; next: GuideStage };
 
-/** Nothing is said while what the person sent can still be taken back; the guide goes on meanwhile all the same. */
+/**
+ * Nothing is said while what the person sent can still be taken back; the guide goes on meanwhile all the same. Where the
+ * practice project is not in view, the way back to it is said instead of what is to be done there.
+ */
 export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: string | null = null): GuideProgress {
   const progress = headOf(guide, f, presented);
-  return f.soon ? { ...progress, entry: null, again: false, acknowledge: false } : progress;
+  const instead = (entry: GuideStep | null) => ({ ...progress, entry, again: false, acknowledge: false });
+  if (f.soon) return instead(null);
+  return guide.practice && f.away && progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress;
 }
 
 /** Resolve the head before looking at its target. A missing element only hides its balloon. */
@@ -508,7 +520,7 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
 
 function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideStep | undefined, active: string | undefined, seen: string[]): Exclude<GuideStage, { stage: "done" }> {
   const progress = { seen, cursor: step?.id, active, finished: stage.finished, ...stage.read && { read: stage.read }, ...stage.sent && { sent: stage.sent } };
-  if (stage.stage === "turn" || (step?.turn && active !== undefined)) return { stage: "turn", ...progress };
+  if (stage.stage === "turn" || (step?.turn && active !== undefined)) return { stage: "turn", at: stage.at, ...progress };
   return { stage: "started", at: stage.at, ...progress, ...stage.known && { known: stage.known }, ...stage.made && { made: stage.made },
     ...(stage.intro && step?.fresh ? { intro: true as const } : {}) };
 }

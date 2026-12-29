@@ -7,22 +7,25 @@ import { indexKey } from "@/data/resources";
 import { intentKey } from "@/data/write-intent";
 import { navigateWhen } from "@/features/forms/accept-write";
 import { notify } from "@/lib/notify";
+import { useProjects } from "@/data/queries";
+import { admissionError } from "@/data/write-intent";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { useViewStore } from "@/state/view-store";
 
 const projects = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects ?? [];
 /** The project a new workspace comes with, where walkthroughs set and ask for things without touching the person's own. */
-const practice = () => projects().find(each => each.title === SAMPLE_PROJECT_NAME)?.id;
+const practiceIn = (listed: readonly { id: string; title: string }[]) => listed.find(each => each.title === SAMPLE_PROJECT_NAME)?.id;
+export const usePracticeProject = () => practiceIn(useProjects());
 
-/** Shows the practice project; one cleared away since is made again. */
+/** Shows the practice project; one cleared away since is made again, and it is said when that could not be done. */
 export function inPractice() {
   const show = (id: string) => useViewStore.getState().setProject(id);
-  const there = practice();
+  const there = practiceIn(projects());
   if (there) { show(there); return; }
+  const failed = (error: unknown) => notify.failure(error, { about: "practice project", id: "practice-project" });
   const submission = admitDirectIntent(queryClient, intentKey(useConversation.getState().root, "project/new", null),
     { path: "task/new", response: "task", label: SAMPLE_PROJECT_NAME, outcomes: "all" },
     () => ({ kind: "project", parent: "none", title: SAMPLE_PROJECT_NAME, color: newProjectColor(projects().map(({ color }) => color)) }), workspaceWriteBasis());
-  if (submission.kind === "rejected") return;
-  submission.result.then(({ task }) => navigateWhen(() => projects().some(each => each.id === task.id), () => show(task.id)),
-    error => notify.failure(error, { about: "practice project", id: "practice-project" }));
+  if (submission.kind === "rejected") { failed(admissionError(submission.reason)); return; }
+  submission.result.then(({ task }) => navigateWhen(() => projects().some(each => each.id === task.id), () => show(task.id)), failed);
 }

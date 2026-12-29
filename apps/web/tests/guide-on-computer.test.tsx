@@ -13,7 +13,7 @@ import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides"
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
-import { screenData, TestWorkspace } from "./fixtures";
+import { dto, homeFixture, screenData, TestWorkspace, tree } from "./fixtures";
 
 const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
@@ -35,20 +35,39 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   expect(document.querySelector("[data-welcome] [data-next-steps]")).not.toBeNull();
 });
 
-test("on a phone, where the first request's guide is not shown, a finished Task leads to the next step in its place", () => {
+test("on a phone, where the first request's guide is not shown, a Task finished since it began clears it, and leads to the next step", async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
-  const offered = (finished: number, stage: Parameters<ReturnType<typeof guideStage>["set"]>[0]) => {
-    const data = screenData();
-    data.info.counts.closed = { root: { finished, shelved: 0 } };
-    act(() => guideStage(FIRST_GUIDE).set(stage));
-    const { unmount } = render(<TestWorkspace data={data}><Welcome /></TestWorkspace>);
+  const value = tree({ tasks: [dto({ state: "done" })], home: homeFixture([{ taskId: "T1", section: "done" }]) });
+  const offered = async (at: number | null) => {
+    act(() => guideStage(FIRST_GUIDE).set(at === null ? null : { stage: "started", at, seen: [] }));
+    const data = screenData(value);
+    data.info.counts.closed = { root: { finished: 1, shelved: 0 } };
+    const { unmount } = render(<TestWorkspace data={data}><Welcome /><GuideHost /></TestWorkspace>);
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
     const row = document.querySelector("[data-next-steps] [data-how-to-row]")?.getAttribute("data-how-to-row");
     unmount();
     return row;
   };
-  const begun = { stage: "started", at: 1, seen: [] } as const;
-  expect([offered(0, begun), offered(1, begun), offered(1, null)]).toEqual([undefined, "snippet", undefined]);
+  // Finished before it began, or never begun here: not what this guide asked for.
+  expect([await offered(Date.now()), await offered(null)]).toEqual([undefined, undefined]);
+  expect(await offered(1)).toBe("snippet");
+  expect(guideStage(FIRST_GUIDE).get()).toEqual({ stage: "done", read: true });
+});
+
+test("on a phone, writing the welcome's request took the place of comes back once that is sent, and it was said that it would", async () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
+  const said = vi.spyOn(notify, "info");
+  guideStage(FIRST_GUIDE).set({ stage: "started", at: 1, seen: [] });
+  render(<TestWorkspace><Welcome /><GuideHost /></TestWorkspace>);
+  const input = openInput({ doc: JSON.stringify(textDocument("Agenda")), phase: "composing" });
+  act(() => document.querySelector<HTMLElement>("[data-welcome-try]")!.click());
+  expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never));
+  expect(said).toHaveBeenCalledOnce();
+  // Sent: the input is empty again.
+  openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe("Agenda"));
 });
 
 test("How to use on a phone lists the first request too, which its button puts in the input", async () => {
@@ -60,6 +79,8 @@ test("How to use on a phone lists the first request too, which its button puts i
   const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
   act(() => result.current[0]!.action.run());
   await waitFor(() => expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never)));
+  // It goes on from here, so that what comes of it clears it.
+  expect(guideStage(FIRST_GUIDE).get()).toMatchObject({ stage: "started" });
 });
 
 const openInput = (values: Record<string, string>) => {

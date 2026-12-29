@@ -17,9 +17,9 @@ import { PhoneSwipePicture } from "../src/features/guide/PhoneSwipePicture";
 import { TestWorkspace } from "./fixtures";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
-const turn = { stage: "turn", seen: [] } as const;
+const turn = { stage: "turn", at: 1, seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, asked: null, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, sent: false, busy: false, settled: false, drafting: false,
+  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, away: false, asked: null, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, sent: false, busy: false, settled: false, drafting: false,
     open: null, reading: false, pushOff: false, ...over });
 const guideOf = (id: string) => GUIDES.find(guide => guide.id === id)!;
 const PHONE_GUIDE = guideOf("phone");
@@ -531,7 +531,7 @@ test("a feature's guide goes by its own request, passes over a Task put on hold,
   const madeBy = (state: string, ball: object | null) => renderHook(() => useMade(["task"], { ...started, known: [] },
     new Map([["T9", { id: "T9", state, ball, projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task]]))).result.current.made.task;
   expect([madeBy("waiting", { holder: "owner" }), madeBy("waiting", { holder: "user", reason: "question" })]).toEqual([null, null]);
-  expect([madeBy("waiting", { holder: "user", reason: "review" }), madeBy("done", null)]).toEqual([{ key: "T9", id: "T9", project: "P1" }, { key: "T9", id: "T9", project: "P1" }]);
+  expect([madeBy("waiting", { holder: "user", reason: "review" }), madeBy("done", null)]).toEqual([{ key: "T9", id: "T9", project: "P1" }, { key: "T9", id: "T9", project: "P1", gone: true }]);
 
   const held = { id: "T9", state: "held", projectId: "P1", createdAt: new Date().toISOString() } as Task;
   const stage = { ...started, seen, made: { task } };
@@ -548,4 +548,30 @@ test("work handed on counts until the person's turn begins there, a report just 
     handedOnSince([{ state, ball, createdAt } as Task], Date.parse("2026-11-01T00:00:00Z"));
   expect([on("todo"), on("doing"), on("waiting")]).toEqual([true, true, true]);
   expect([on("waiting", user("review")), on("done"), on("held"), on("doing", null, "2026-10-31T00:00:00Z")]).toEqual([false, false, false, false]);
+});
+
+test("a Task finished while its walkthrough was put aside counts as made, and one an agent split it into does not", () => {
+  const stage = { ...started, cursor: "fiction-2-wait", seen: ["fiction-intro"], known: [] };
+  const at = (over: object) => {
+    const task = { id: "T9", state: "done", ball: null, parent: null, projectId: "P1", createdAt: new Date().toISOString(), ...over } as unknown as Task;
+    return renderHook(() => useMade(["task"], stage, new Map([["T9", task]]))).result.current.made.task;
+  };
+  const made = { automation: { key: "A1", id: "A1" }, task: at({}) };
+  expect(advanceGuide(FICTION, facts({ stage, sent: true, settled: true, made })).entry?.id).toBe("fiction-end");
+  expect(at({ parent: "T8" })).toBeNull();
+});
+
+test("a walkthrough of the practice project goes on only there: elsewhere it says the way back, and nothing there counts as made", () => {
+  const checks = guideOf("checks");
+  const at = (cursor: string, over: Partial<GuideFacts>) => {
+    const seen = ["checks-intro", "checks-ask", "checks-send", "checks-wait"].slice(0, ["checks-ask", "checks-send", "checks-wait", "checks-open"].indexOf(cursor) + 1);
+    return advanceGuide(checks, facts({ stage: { ...started, cursor, seen }, away: true, ...over })).entry?.id;
+  };
+  expect([at("checks-ask", {}), at("checks-send", { asked: "checks" }), at("checks-wait", { sent: true }), at("checks-open", { sent: true, made: { task: { key: "T9", id: "T9" } } })])
+    .toEqual(["checks-away", "checks-away", "checks-wait", "checks-away"]);
+  // One that asks where the person is has nowhere to go back to.
+  expect(advanceGuide(guideOf("analysis"), facts({ stage: { ...started, cursor: "analysis-ask", seen: ["analysis-intro"] }, away: true })).entry?.id).toBe("analysis-ask");
+  const task = { id: "T9", state: "waiting", ball: { holder: "user", reason: "review" }, parent: null, projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task;
+  const madeIn = (project: string) => renderHook(() => useMade(["task"], { ...started, known: [] }, new Map([["T9", task]]), project)).result.current.made.task;
+  expect([madeIn("P1")?.id, madeIn("P2")]).toEqual(["T9", null]);
 });

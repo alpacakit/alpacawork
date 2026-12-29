@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
-import { requestInDraft } from "@/features/coordinator/editor/draft";
+import { askInDraft } from "@/features/coordinator/editor/draft";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
@@ -33,7 +33,7 @@ export function Welcome() {
         <WorkPicture />
       </div>
       {going && !shown && <div className="mt-6 text-center">
-        <Button data-welcome-try onClick={() => requestInDraft(firstRequest(t as TFunction))}>{t("welcome.try")}</Button>
+        <Button data-welcome-try onClick={() => askInDraft(firstRequest(t as TFunction))}>{t("welcome.try")}</Button>
       </div>}
       {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>

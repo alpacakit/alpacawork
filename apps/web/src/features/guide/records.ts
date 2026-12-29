@@ -9,43 +9,47 @@ import type { Task } from "@/data/types";
 import { useAutomationList } from "@/features/automations/home-data";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
-import { useViewStore } from "@/state/view-store";
 import type { Made } from "./guide-state";
 
 /** The kinds of things a walkthrough's request makes or changes, or comes back with. */
 export type RecordKind = "policy" | "order" | "snippet" | "task" | "check" | "automation" | "delivered" | "reply" | "question";
 /**
  * One thing of a kind, as the screen holds it now: a `key` that is new once a request has made or changed it, the `id`
- * it is pointed at by, its project where that is needed to open it, and whether it is switched on where it has a switch.
+ * it is pointed at by, and the project it is in, where it is in one.
  * `pending`: it is there but not yet what was asked for. `working`: it is what was asked for, and an AI is still at it. `gone` (of one already made, as the guide reads it): it is not
  * there any more.
  */
-export type GuideRecord = { key: string; id: string; project?: string; enabled?: boolean; pending?: true; working?: true; gone?: true };
+export type GuideRecord = { key: string; id: string; project?: string; pending?: true; working?: true; gone?: true };
 
-/** What a kind is read by: when the walkthrough began, the Tasks, and what of it is already made. */
-type RecordAt = { since: number; tasks: ReadonlyMap<string, Task>; made: Made };
+/**
+ * What a kind is read by: when the walkthrough began, the Tasks (those finished since included, once read), what of it is
+ * already made, and the project it is gone through in, null where that is not there (every project's, without one).
+ */
+type RecordAt = { since: number; tasks: ReadonlyMap<string, Task>; made: Made; project?: string | null };
 /** How often what nothing tells the screen about (the model settings, a Task's checks) is read again. */
 const RECORD_READ_MS = 2000;
 const madeSince = ({ since, tasks }: RecordAt) => [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since);
 
-/** `unfinished`: what one counts as until its report is the person's to review (as its row says) or it is finished. */
+/**
+ * What was asked for itself, not the Tasks an agent split it into. `unfinished`: what one counts as until its report is
+ * the person's to review (as its row says) or it is finished; finished, it was made and has left the list.
+ */
 const taskRecords = (at: RecordAt, own: (task: Task) => boolean, unfinished: "pending" | "working"): readonly GuideRecord[] =>
-  madeSince(at).filter(each => own(each) && each.state !== "held").map(({ id, state, ball, projectId }) => ({ key: id, id, project: projectId,
-    ...state !== "done" && userTurn(ball)?.reason !== "review" && { [unfinished]: true as const } }));
+  madeSince(at).filter(each => own(each) && !each.parent && each.state !== "held").map(({ id, state, ball, projectId }) => ({ key: id, id, project: projectId,
+    ...state === "done" ? { gone: true as const } : userTurn(ball)?.reason !== "review" && { [unfinished]: true as const } }));
 
 /** Every thing of each kind there is now; undefined until read. Each is a hook. */
 export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[] | undefined> = {
   // A project's own policy, as saved at a revision.
   policy: function usePolicyRecords() {
     return usePolicies(null).query.data?.policies.flatMap(each => each.project && each.text?.trim()
-      ? [{ key: `${each.project}@${each.revision}`, id: each.project }] : []);
+      ? [{ key: `${each.project}@${each.revision}`, id: each.project, project: each.project }] : []);
   },
   // A model order, at a version.
-  order: function useOrderRecords() {
+  order: function useOrderRecords({ project }) {
     const root = useWorkspaceInfo(info => info.root);
-    const project = useViewStore(state => state.project);
     const rows = useQuery({
-      queryKey: ["guide-model-rules", root, project], enabled: !!root, staleTime: 0, refetchInterval: RECORD_READ_MS,
+      queryKey: ["guide-model-rules", root, project], enabled: !!root && project !== null, staleTime: 0, refetchInterval: RECORD_READ_MS,
       queryFn: ({ signal }) => api.request(`${commandRoute("model/rules/list")}?${new URLSearchParams({ editor: "settings", ...project && { project } })}`,
         modelRulesReadResultSchema, signal),
     }).data?.rows;
@@ -84,7 +88,7 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
     return kept && !found.some(each => each.id === kept.id) ? [...found, kept] : found;
   },
   automation: function useAutomationRecords() {
-    return useAutomationList().data?.automations.map(({ id, enabled }) => ({ key: id, id, enabled }));
+    return useAutomationList().data?.automations.map(({ id }) => ({ key: id, id }));
   },
   // A reply of the coordinator to what was sent since the walkthrough began.
   reply: function useReplyRecords({ since }) {

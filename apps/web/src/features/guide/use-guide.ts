@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useIsMutating, useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery, useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { useShallow } from "zustand/react/shallow";
 import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
 import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
-import { api } from "@/data/resources";
+import { api, resources } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
 import { useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
-import { useNarrow, useCurrentReader } from "@/state/view-store";
+import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent } from "@/features/coordinator/editor/document";
@@ -26,6 +26,7 @@ import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
+import { usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
@@ -192,6 +193,26 @@ function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>
 }
 
 /**
+ * The Tasks asked for and finished since `at`, as the server lists them, so one finished while the guide was put aside,
+ * or before this load of the page, is known. Read only for a time given, and where any Task is finished; the rows read
+ * join the workspace's Tasks (serverReadFacts). `reading`: they are not in yet.
+ */
+function useFinishedSince(at: number | null) {
+  const { root, any } = useWorkspaceInfo(useShallow(info => ({ root: info.root, any: (info.counts.closed.root?.finished ?? 0) > 0 })));
+  const wanted = at !== null && any;
+  const { data, isPending } = useInfiniteQuery({ ...resources.finished(root, null), enabled: wanted });
+  const ids = wanted ? data?.pages.flatMap(page => page.rows).filter(row => !row.madeBy && !!row.createdAt && Date.parse(row.createdAt) >= at).map(row => row.id) : undefined;
+  return { ids: ids ?? NO_TASKS, reading: wanted && isPending };
+}
+
+/** Clears a guide going on where its steps are not said, once what was asked for from there is finished. */
+export function useClearElsewhere(guide: GuideDefinition) {
+  const stage = useGoingGuide(guide);
+  const finished = useFinishedSince(stage?.at ?? null).ids.length > 0;
+  useEffect(() => { if (stage && finished) moveGuide(guide, stage, { stage: "done", read: true }); }, [finished]);
+}
+
+/**
  * This screen's kind (guideScreen), by the app's one rule for a phone's layout (useNarrow). A guide of the other kind of
  * screen keeps its stage as it is, so it goes on once the screen is opened on that kind; a computer's, on a phone, the
  * welcome says so (Welcome).
@@ -220,14 +241,15 @@ export function useGuideStart() {
 /**
  * What the guide's request made or changed, by kind: the first thing of it that was not there before (`known`, noted as
  * the guide begins), kept in the stage from then on (`made`) and `gone` once it is not there any more. A question is the
- * person's turn only while it stands, so it is not kept. The balloon is mounted per guide, so the readers, and the hooks
+ * person's turn only while it stands, so it is not kept. Gone through in one `project`, only what is there counts. The balloon is mounted per guide, so the readers, and the hooks
  * they are, stay the same ones for its whole life.
  */
-export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>) {
+export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>, project?: string | null) {
   const at = stage.stage === "started" ? stage.at : null;
   const known = stage.stage === "started" ? stage.known : undefined;
   const kept: Made = stage.stage === "started" && stage.made || {};
-  const read = makes.map(kind => [kind, RECORDS[kind]({ since: at ?? Infinity, tasks, made: kept })] as const);
+  const read = makes.map(kind => [kind, RECORDS[kind]({ since: at ?? Infinity, tasks, made: kept, project })
+    ?.filter(each => project === undefined || !each.project || each.project === project)] as const);
   const all = makes.length > 0 && read.every(([, records]) => records !== undefined);
   const made: GuideFacts["made"] = {};
   /** Made and not yet kept. */
@@ -353,21 +375,24 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(guide, reads.has("push"));
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
-  const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
+  const sent = coordinator.sent || !!stage.sent;
+  const finished = useFinishedSince(sent ? stage.at : null);
+  const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh, ...finished.ids])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId);
-  const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId);
+  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
+  const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice);
   const on = usePresent(guide, made, held);
   const handedOn = stage.stage === "started" && handedOnSince(index.byId.values(), stage.at);
-  const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
-  const sent = coordinator.sent || !!stage.sent;
+  const settled = useHeldFor(read && !finished.reading && !coordinator.busy && !handedOn, SETTLE_MS);
+  // What is read now is noted on the round it was read for: a round begun by this very step leaves it behind.
+  const noted: GoingStage = stage.stage !== "started" ? stage : { ...stage, ...noting && { known: noting },
+    ...Object.keys(found).length && { made: { ...stage.made, ...found } } };
   // Kept once it can no longer be taken back, on the round it was sent in: one begun by this very step leaves it behind.
-  const facts: GuideFacts = { made, on, settled, stage: sent && !soon ? { ...stage, sent: true } : stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
+  const facts: GuideFacts = { made, on, settled, stage: sent && !soon ? { ...noted, sent: true } : noted, away: inView !== practice, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;
-  const advanced = progress?.next ?? stage;
-  const next = advanced.stage !== "started" ? advanced : { ...advanced, ...noting && { known: noting },
-    ...Object.keys(found).length && { made: { ...advanced.made, ...found } } };
+  const next = progress?.next ?? stage;
   const adding = fresh.filter(id => !stage.finished?.includes(id));
   const saved = next.stage === "done" ? next : { ...next, ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);

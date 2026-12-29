@@ -11,7 +11,7 @@ import type { GuideRecord, RecordKind } from "./records";
  * writing: a guide the person just started, until its request goes in), got as far as the person's turn (with the steps read and put away
  * since: `seen`), or over (read to its end). `paused`: put aside partway, by hand or for another walkthrough, to go on
  * from there later. `sent`: its request went out, so a request sent for something else while it is paused is not taken
- * for  `read`: it was cleared once (read to its end, with what it was for come of it), which stays however it is started again. `finished`: the Tasks the person pressed Done on since it began. `known`: what
+ * for its own. `read`: it was cleared once (read to its end, with what it was for come of it), which stays however it is started again. `finished`: the Tasks the person pressed Done on since it began. `known`: what
  * there was before the guide's request (`kind:key`), so what it makes or changes is known; `made`: the first of each
  * kind it did, kept so that one gone since is not taken for one never made.
  * Nothing stored is a browser that has never seen it.
@@ -19,7 +19,7 @@ import type { GuideRecord, RecordKind } from "./records";
 type Progress = { seen: readonly string[]; cursor?: string; active?: string; finished?: readonly string[]; read?: true; sent?: true; paused?: true };
 export type Made = Partial<Record<RecordKind, GuideRecord>>;
 export type GuideStage = ({ stage: "started"; at: number; intro?: true; known?: readonly string[]; made?: Made } & Progress)
-  | ({ stage: "turn" } & Progress) | { stage: "done"; read?: true };
+  | ({ stage: "turn"; at: number } & Progress) | { stage: "done"; read?: true };
 
 const check = (value: unknown): GuideStage | null => {
   if (typeof value !== "object" || value === null) return null;
@@ -33,7 +33,7 @@ const check = (value: unknown): GuideStage | null => {
     ...sent === true ? { sent: true as const } : {}, ...paused === true ? { paused: true as const } : {} };
   if (stage === "started" && typeof at === "number") return { stage, at, seen: put, ...intro === true ? { intro } : {},
     ...Array.isArray(known) ? { known: ids(known) } : {}, ...typeof made === "object" && made ? { made: madeOf(made) } : {}, ...kept };
-  if (stage === "turn") return { stage, seen: put, ...kept };
+  if (stage === "turn" && typeof at === "number") return { stage, at, seen: put, ...kept };
   return stage === "done" ? { stage, ...once } : null;
 };
 const madeOf = (stored: object): Made => Object.fromEntries(Object.entries(stored).filter(([, record]) => {
@@ -83,10 +83,14 @@ export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides =
   if (guide.kind === "course") goingCourses(guides, guide).forEach(pauseGuide);
   moveGuide(guide, { ...before, paused: true }, before);
 }
-/** Asks what a screen offers apart from any walkthrough: one going on is put aside first. */
-export function askApartFromGuides(request: string, guides = GUIDES) {
+/**
+ * Asks what a screen offers apart from any walkthrough: one going on is put aside first. `of`: the guide whose request
+ * it is, where its steps are not said on this kind of screen; it goes on from here, so that what comes of it clears it.
+ */
+export function askApartFromGuides(request: string, of?: GuideDefinition, guides = GUIDES) {
   if (!requestFits()) return;
-  goingCourses(guides).forEach(pauseGuide);
+  goingCourses(guides, of).forEach(pauseGuide);
+  if (of && !going(guideStage(of).get())) guideStage(of).set(fromStart(guideStage(of).get()));
   askOnHome(request);
 }
 /** A guide going on, or none (never started, put aside, or over): what decides whether anything else is read for it. */
