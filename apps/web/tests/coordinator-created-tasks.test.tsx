@@ -103,7 +103,7 @@ test("words coming in at work move the slips under them, never the work's line; 
     act(() => show({ status: "succeeded", answer: "Nothing to run.", answeredAt: at, result: { writes: [], refused: [], automations: [] } }));
     const reply = document.querySelector("[data-coordinator-reply]")!;
     expect(reply.querySelector("[data-coordinator-handoff]")).not.toBeNull();
-    expect(moved.filter(([element]) => reply.contains(element))).toEqual([[document.querySelector("[data-ask-answer]")!.parentElement, { paddingTop: "30px" }]]);
+    expect(moved.filter(([element]) => reply.contains(element))).toEqual([[reply, { paddingTop: "30px", marginBottom: "-30px" }]]);
     // An answer of other words is new there, and fades in.
     show({ written: writes });
     view.rerender(page("Checking the files."));

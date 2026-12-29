@@ -166,7 +166,7 @@ function useWordsArrive(said: string | null, answered: boolean, words: RefObject
     const from = stood.current, before = drawn.current.said;
     drawn.current = { said, answered }; stood.current = null;
     // First, as it is laid out: the slips are then moved only by what the words themselves take.
-    if (from?.words !== undefined && words.current) closeRoomOver(words.current, from.words - words.current.offsetTop);
+    if (from?.words !== undefined && words.current) closeRoomOver(words.current.parentElement, from.words - words.current.offsetTop);
     if (from?.slips !== undefined && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from.slips - slips.current.offsetTop);
     // Each time but the first: words the conversation opens with stand there.
     if (before !== said && !goesOn(before, said)) wordsFade(words.current);
@@ -364,7 +364,8 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
   const { t, i18n } = useTranslation("ui");
   const { row, body, turned, turnOver } = useTurnOver();
   const [rises] = useState(() => drawn.current);
-  const place = cn("relative border-b border-line pl-(--gutter) last:border-b-0", rises && "animate-rise");
+  // The line between two messages is the lower one's: it stands with it while the one above makes room (thread-position.ts carry).
+  const place = cn("relative border-line pl-(--gutter) [[data-coordinator-message]+&]:border-t", rises && "animate-rise");
   // Both forms of a row, and a press's own row and serve's that takes it, stand in the same box.
   const framed = (content: ReactNode) => <SwapBody ref={body} turn={turned}><div ref={row} className="py-3">{content}</div></SwapBody>;
   if (local) {

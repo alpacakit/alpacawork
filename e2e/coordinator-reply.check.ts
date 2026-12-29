@@ -1,3 +1,5 @@
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { labelLayer } from './editor-surface.ts';
 import { test as base, expect, open, openCoordinator, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
@@ -104,4 +106,42 @@ test('reply icon → document label → disclosure → send → explicit jump an
   await page.locator('[data-reply-return]').click(); await expect(page.locator('[data-reply-return]')).toHaveCount(0);
   await expect(message.locator(`[data-coordinator-origin="${body.id}"][data-reply-flash]`)).toBeInViewport();
   await expect(page.locator('[data-reply-flash]')).toHaveCount(1);
+});
+test('a reply that finishes over a waiting message goes up one way under what is read, and what waits stands still', async ({ page, runtime }) => {
+  await open(page, runtime, '?agent=1'); await openCoordinator(page);
+  const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
+  const post = (text: string) => page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text, attachments: [] } });
+  for (let count = 1; count <= 4; count++) { await post('markdown-answer'); await expect(page.locator('[data-ask-answer]')).toHaveCount(count); }
+  const folder = join(runtime.root, 'say'), answer = 'It is ready.\n\nNothing else is left.';
+  mkdirSync(folder); writeFileSync(join(runtime.root, 'answer.md'), answer);
+  await post(`say:${folder}`);
+  writeFileSync(join(folder, 'next'), answer); renameSync(join(folder, 'next'), join(folder, '1'));
+  await expect(page.locator('[data-working-words]')).toContainText('Nothing else is left.');
+  await post(`wait:${join(runtime.root, 'never')}`);
+  await expect(page.locator('[data-coordinator-message]')).toHaveCount(6);
+  const area = page.locator('[data-coordinator-panel] [data-card-scroll]');
+  await expect.poll(() => area.evaluate(each => each.scrollHeight - each.clientHeight - each.scrollTop)).toBeLessThan(2);
+  await page.waitForTimeout(600);
+  // Every frame as it is drawn (after the frame's own observers), from before the answer until it stands.
+  const drawn = page.evaluate(() => new Promise<{ asked: number; words: number; waits: number }[]>(resolve => {
+    const [row, next] = [...document.querySelectorAll('[data-coordinator-message]')].slice(-2) as [Element, Element];
+    const top = (element: Element) => element.getBoundingClientRect().top, frames: { asked: number; words: number; waits: number }[] = [], channel = new MessageChannel();
+    let after = 0;
+    const later = () => requestAnimationFrame(() => channel.port2.postMessage(0));
+    channel.port1.onmessage = () => {
+      frames.push({ asked: top(row.querySelector('[data-sent-message]')!), words: top(row.querySelector('[data-working-words], [data-ask-answer]')!), waits: top(next) });
+      if (row.querySelector('[data-ask-answer]')) after++;
+      if (after < 40) later(); else resolve(frames);
+    };
+    later();
+  }));
+  writeFileSync(join(folder, 'done'), '');
+  const frames = await drawn, steps = (key: 'asked' | 'words' | 'waits') => frames.slice(1).map((frame, index) => frame[key] - frames[index]![key]);
+  for (const key of ['asked', 'words'] as const) {
+    const moved = frames[0]![key] - frames.at(-1)![key];
+    expect(moved, key).toBeGreaterThan(20);
+    expect(Math.max(...steps(key)), `${key} never comes back down`).toBeLessThan(1);
+    expect(-Math.min(...steps(key)), `${key} does not jump there`).toBeLessThan(moved * 0.8);
+  }
+  expect(Math.max(...steps('waits').map(Math.abs)), 'the waiting message').toBeLessThan(1);
 });
