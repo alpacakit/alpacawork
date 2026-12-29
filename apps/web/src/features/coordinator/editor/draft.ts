@@ -171,9 +171,8 @@ export function applyCoordinatorFocus() {
   // A connected surface can precede React's next draft render. Commit the canonical
   // document before resolving its end/answer position or consuming this handoff.
   registered.commit();
-  // Consume before calling into the editor: reparenting must not replay a user request.
+  // Consume before calling into the editor: a redraw must not replay a user request.
   useConversation.setState({ focusRequested: false });
-  field.ownerDocument.defaultView?.focus();
   const editor = (field as HTMLElement & { editor?: Editor }).editor;
   if (editor) {
     editor.commands.focus(at === true ? 'end' : afterAtom(editor, at) ?? 'end');

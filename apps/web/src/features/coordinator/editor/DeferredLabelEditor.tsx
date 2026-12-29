@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isComposingKey, observeComposition } from '@/components/ui/composing';
+import { isComposingKey } from '@/components/ui/composing';
 import { defineLazyModule, useLazyModule } from '@/lib/lazy-module';
 import { LazyFailureView } from '@/lib/lazy-surface';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
@@ -490,10 +490,6 @@ function LightweightEditorShell({
     }
   }, [readyModule, tryFinishHandoff]);
 
-  useLayoutEffect(() => {
-    observeComposition(document);
-  }, []);
-
   // Register the shell with coordinator focus so external actions (e.g. "Add task to input") commit latest store state
   // into the shell DOM before placing the caret, matching LabelEditor's commitDraft registration.
   useLayoutEffect(() => {
@@ -557,7 +553,7 @@ function LightweightEditorShell({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const isComposing = composingRef.current || isComposingKey(event.nativeEvent);
-    if (resolveEnterAction(event, isComposing, document) !== 'send') return;
+    if (resolveEnterAction(event, isComposing) !== 'send') return;
     event.preventDefault();
     if (!disabled) {
       if (editingRef.current) syncShellToDraft();

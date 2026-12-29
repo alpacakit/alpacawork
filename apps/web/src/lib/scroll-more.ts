@@ -67,7 +67,7 @@ export function watchScrollMore(box: HTMLElement, target: HTMLElement = box, axi
 /**
  * Which ends of a scrolling box have more beyond them: "start", "end", both, or none (undefined), for its
  * `data-more` (`scroll-more-x` or `scroll-more-y` fades those edges). Read again as it scrolls and as it or its
- * children change size, and when the same box moves to another surface document.
+ * children change size.
  */
 export function useScrollMore(box: HTMLElement | null, axis: "x" | "y" = "x") {
   const [more, setMore] = useState<string | undefined>(undefined);

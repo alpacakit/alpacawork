@@ -41,7 +41,7 @@ const PROBE = ["bg-bg", "text-ink", "text-muted", "bg-line", "bg-grass-0", "bg-g
 function readPalette(box: HTMLElement): CardPalette {
   const read = (name: typeof PROBE[number], ground?: string) => {
     const style = getComputedStyle(box.querySelector(`[data-token="${name}"]`)!);
-    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, document, ground);
+    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, ground);
   };
   // The line is see-through, so every colour is painted over the card's own ground.
   const ground = read("bg-bg");

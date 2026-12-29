@@ -239,12 +239,12 @@ export function closeDeskTab(task: string, tab: Entry) {
 }
 
 /**
- * Closes the tab in front: the one in the pane the person is in, or one opened or chosen since they went there. Where
- * that one never closes (History), the newest other tab in view. False when no tab in view closes.
+ * The tab in front, which the key closes: the one in the pane the person is in, or one opened or chosen since they went there. Where
+ * that one never closes (History), the newest other tab in view.
  */
-export function closeFrontDeskTab(): boolean {
+export function frontDeskTab(): { desk: string; id: string } | undefined {
   const key = deskTask(screenNavigation());
-  if (!key) return false;
+  if (!key) return undefined;
   const { layout, tabs } = deskInView(key);
   const visible = visibleSlots(layout, tabs);
   const shown = shownIn(layout, tabs, visible).sort((a, b) => b.lastUsed - a.lastUsed);
@@ -254,7 +254,13 @@ export function closeFrontDeskTab(): boolean {
   const at = inFrame ?? (shown[0] && shown[0].lastUsed > focusedAt ? undefined : focusedSlot);
   const here = at && visible.includes(at) ? shownAt(layout, tabs, at) : undefined;
   const front = [here, ...shown].find(tab => tab && !isFixedKind(tab.ref.kind));
-  return !!front && closeDeskTabById(key, front.id);
+  return front && { desk: key, id: front.id };
+}
+
+/** False when no tab in view closes. */
+export function closeFrontDeskTab(): boolean {
+  const front = frontDeskTab();
+  return !!front && closeDeskTabById(front.desk, front.id);
 }
 
 /** Closes the tabs beside `keep` in its pane, in one step. `keep` comes forward where one of them was shown. */

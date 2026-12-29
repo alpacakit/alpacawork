@@ -7,6 +7,7 @@ import { Bar } from "@/components/ui/skeleton";
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { HEADER_CONTROL_SIZE, type HeaderLayout, type HeaderPopupHandle } from "@/features/chrome/header-layout";
+import { MenuKey, shortcutLabel } from "@/features/chrome/shortcut-label";
 import { moveMenuFocus } from "@/components/ui/menu-move";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
@@ -242,6 +243,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                 >
                   <Icon name="left" className="size-4 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{t("reader:readerHeader.back")}</span>
+                  <MenuKey>{shortcutLabel("[")}</MenuKey>
                 </button>
                 <button
                   type="button"
@@ -258,6 +260,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                 >
                   <Icon name="right" className="size-4 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{t("reader:readerHeader.forward")}</span>
+                  <MenuKey>{shortcutLabel("]")}</MenuKey>
                 </button>
               </div>
             )}

@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
-import { isComposingKey, observeComposition } from '@/components/ui/composing';
+import { isComposingKey } from '@/components/ui/composing';
 import { taskIndex, useProjects } from '@/data/queries';
 import { useWorkspaceStore } from '@/data/workspace-store';
 import { currentReader, useCurrentReader } from '@/state/view-store';
@@ -452,7 +452,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.
         const menu = menuRef.current;
-        const action = resolveEnterAction(event, composing(event, view), view.dom.ownerDocument, chosenFrom(menu));
+        const action = resolveEnterAction(event, composing(event, view), chosenFrom(menu));
         if (action === 'none') return false;
         event.preventDefault();
         if (action === 'choose') {
@@ -481,7 +481,6 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       latest.current.onLong(isEditorLong(editor.view.dom));
     },
   });
-  useLayoutEffect(() => { observeComposition(document); if (editor && !editor.isDestroyed) editor.view.updateRoot(); }, [editor]);
   useLayoutEffect(() => { editorRef.current = editor; return () => { editorRef.current = null; }; }, [editor, editorRef]);
   // Toggling editability is not a document edit; suppress Tiptap's default update emission.
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false); }, [editor, disabled]);

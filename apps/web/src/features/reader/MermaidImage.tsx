@@ -15,7 +15,7 @@ export function MermaidImage({ source, fallback, renderImage, enlarge, fit, styl
   source: string; fallback: ReactNode; renderImage?: (image: ReactNode) => ReactNode; enlarge?: number; fit?: string;
 }) {
   const { t } = useTranslation("reader");
-  const palette = useSyncExternalStore(subscribeAppliedTheme, () => diagramPalette(document));
+  const palette = useSyncExternalStore(subscribeAppliedTheme, diagramPalette);
   const [rendered, setRendered] = useState<{ source: string; palette: DiagramPalette; result: DiagramResult }>();
   const result = rendered?.source === source && rendered.palette === palette ? rendered.result : undefined;
   useEffect(() => {

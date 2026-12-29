@@ -79,7 +79,6 @@ const setPending = (key: string, change: (list: Pending[]) => Pending[]) => {
 type AttachmentDraft = { identity: string; locate: () => string; project?: (entries: Record<string, DraftEntry>, input: string) => Record<string, string> | undefined };
 export function useAttachments(key: string, destination: AttachmentDestination, locked: boolean, owner?: AttachmentDraft) {
   const { t } = useTranslation("people");
-  // What happens to these files is said in the window they were attached in.
   const destinationKey = destination.kind === "task" ? `task:${destination.taskId}` : `coordinator:${destination.conversationId}`;
   const slice = useDraftStore(useShallow(state => {
     const values = owner?.project ? owner.project(state.entries, key) : state.entries[key]?.values;
@@ -377,7 +376,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     }
     for (const item of failed) {
       if (said.current.get(item.id) === item.error) continue;
-      const options = { id: `attachment-upload:${item.id}`, ongoing: true, from: document,
+      const options = { id: `attachment-upload:${item.id}`, ongoing: true,
         action: item.file && item.uncertain ? { label: t("translation:retry"), run: () => retryUpload.current(item.id) } : undefined };
       if (typeof item.error === "string") notify.error(`${item.name}: ${item.error}`, options);
       else notify.failure(item.error, { ...options, about: "attachment save or check",

@@ -14,6 +14,7 @@ import { ApiError } from '@/data/client';
 import { i18n } from '@alpacawork/i18n';
 import { desktopShell } from '@/lib/desktop-shell';
 import { useHoldReload } from '@/features/update/reload-holds';
+import { tipKey } from '@/features/inbox/ui/tooltip';
 export const VOICE_TRANSACTION = 'coordinator-voice-text';
 
 /** One recording freezes a selection. Incremental finals replace that selection once, then append at its cursor. */
@@ -90,7 +91,7 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
 }
 
 /**
- * A recording that ended without its words, said once as a toast in the window it was made in: the kind in the
+ * A recording that ended without its words, said once as a toast: the kind in the
  * person's words, serve's own reason under it where it gave one (a missing key names what to set), and Try again where
  * pressing again can help. The cause is recorded once (recordFailure). Nothing is left over the input.
  */
@@ -116,6 +117,6 @@ export function VoiceInput({ voice, disabled, round = false, className }: { voic
   const { t } = useTranslation('reader');
   if (!voice.enabled) return null;
   return <Button type="button" variant={round ? 'primary' : 'quiet'} disabled={disabled || voice.state === 'finalizing'}
-    aria-label={t('voiceInput.start')} title={t('voiceInput.hint')} data-voice-state={voice.state} onClick={voice.toggle}
+    aria-label={t('voiceInput.start')} title={t('voiceInput.hint')} {...tipKey('Alt+Shift+M')} data-voice-state={voice.state} onClick={voice.toggle}
     className={cn(round ? 'size-8 flex-none rounded-full p-0 pointer-coarse:size-10' : 'size-8 flex-none rounded-full p-0 text-muted pointer-coarse:size-10', className)}><Icon name="microphone" className="size-4" /></Button>;
 }

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { TaskLine } from "@/features/inbox/TaskLine";
-import { inboxTip, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { inboxTip, tipKey, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { startI18n } from "@alpacawork/i18n";
 
 beforeAll(() => startI18n());
@@ -223,4 +223,28 @@ test("the keyboard's tip outlasts a small move of a resting pointer, and its ele
   await act(async () => { refresh.remove(); await Promise.resolve(); });
   expect(tipText()).toBeNull();
   expect(limits.getAttribute("title")).toBe("");
+});
+
+test("a tip ends with its element's key, from a native title and from inboxTip alike", async () => {
+  vi.useFakeTimers();
+  const view = render(<TooltipProvider>
+    <button type="button" aria-label="Back" title="Back" {...tipKey("⌘[")} />
+    <button type="button" aria-label="Close tab" {...inboxTip("Close tab")} {...tipKey("⌘W")} />
+    <button type="button" aria-label="Plain" title="Plain" />
+  </TooltipProvider>);
+  const said = (name: string) => {
+    fireEvent.pointerOver(view.getByRole("button", { name }), { pointerType: "mouse" });
+    act(() => { vi.advanceTimersByTime(600); });
+    const tip = document.querySelector("[data-inbox-tooltip]");
+    return [tip?.textContent, tip?.querySelector("kbd")?.textContent];
+  };
+  expect(said("Back")).toEqual(["Back ⌘[", "⌘["]);
+  expect(said("Close tab")).toEqual(["Close tab ⌘W", "⌘W"]);
+  expect(said("Plain")).toEqual(["Plain", undefined]);
+
+  // A tab that is no longer the one shown stops naming the key, the pointer still on its button.
+  const close = view.getByRole("button", { name: "Close tab" });
+  said("Close tab");
+  await act(async () => { close.removeAttribute("data-inbox-tip-key"); await Promise.resolve(); });
+  expect(document.querySelector("[data-inbox-tooltip]")?.textContent).toBe("Close tab");
 });

@@ -40,6 +40,7 @@ import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { usePageFlag } from "@/features/inbox/inbox-page";
+import { tipKey } from "@/features/inbox/ui/tooltip";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
 import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-placement";
@@ -204,7 +205,7 @@ function FootControls({ column }: { column?: CoordinatorColumn }) {
   const maximized = column?.maximize.maximized;
   return <div data-coordinator-pane-controls className="flex flex-none items-center gap-1 narrow:gap-2">
     {!column && <SheetGrip />}
-    <FootButton data-coordinator-fold icon="down" label={t("coordinatorCard.fold")} title={t("coordinatorCard.foldHint")} aria-expanded
+    <FootButton data-coordinator-fold icon="down" label={t("coordinatorCard.fold")} {...tipKey("Esc")} aria-expanded
       onPress={() => { countUse('coord.fold'); foldConversation(!column); }} />
     {column && <FootButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
       onPress={() => { if (!maximized) countUse('coord.max'); column.maximize.toggle(); }} />}

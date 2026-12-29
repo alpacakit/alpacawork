@@ -986,7 +986,7 @@
     "binary": "No es un archivo de texto, así que no se puede abrir",
     "browser": "Navegador",
     "cannotOpen": "Este archivo no se puede abrir",
-    "close": "Cerrar (Esc)",
+    "close": "Cerrar",
     "copy": "Copiar",
     "copyCommand": "Copiar comando diff",
     "copyText": "Copiar contenido",
@@ -1017,7 +1017,7 @@
       "unsupported": "La entrada de voz no está disponible en este navegador. Abre la app por HTTPS",
       "unsupportedDesktop": "La entrada de voz no está disponible. Conéctate a una dirección HTTPS para usarla"
     },
-    "hint": "Entrada de voz (Alt+Shift+M) · Hasta 60 segundos",
+    "hint": "Entrada de voz · Hasta 60 segundos",
     "start": "Iniciar entrada de voz",
     "stop": "Detener entrada de voz"
   },

@@ -431,7 +431,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           <span className="flex flex-none">
             <CoordinatorPrimaryAction type="submit" action={primary} className={action}
               // The Enter-to-send hint shows only after a long hover on this button, not on the input.
-              title={primary === 'checking' ? undefined : t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(document))}
+              title={primary === 'checking' ? undefined : t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey())}
               {...!closing && primary !== 'checking' && SLOW_TIP}
               disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable}
               onClick={steady.press()} />
