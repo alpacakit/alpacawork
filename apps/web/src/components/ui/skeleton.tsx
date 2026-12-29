@@ -393,6 +393,8 @@ const SHAPES = {
     {[0, 1].map(row => <Fragment key={row}><dt><Bar className="h-lh w-16" /></dt><dd><Bar className="h-lh w-48 max-w-full" /></dd></Fragment>)}
   </SummaryGrid>,
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
+  // One line of words, as a card says that it has nothing (CardGuide).
+  cardLine: () => <div data-card-words className="flex h-lh items-center text-sm"><Bar className="h-3.5 w-3/5" /></div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
   runSteps: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">
     {[0, 1, 2].map(row => <div key={row} className="flex items-center gap-1.5"><Bar className="size-2.5 flex-none rounded-full" /><Bar className={cn("h-3", length(row + 1))} /></div>)}

@@ -5,7 +5,7 @@ import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { CardGuide } from "@/features/inbox/CardGuide";
+import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { openInboxChanges } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,7 @@ export function ChangesCardBody({ task }: { task: string }) {
   const version = useTaskChangeVersion(task);
   const { data, error, refetch, isPlaceholderData } = useChangeHistorySummary({ taskTree, taskProject }, version), dim = useDimmed(isPlaceholderData);
   const latest = useMemo(() => historyLines(data?.latest ?? []), [data]);
-  if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : <RegionSkeleton shape="rows" rows={5} />;
+  if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : <CardWaiting task={!!taskTree} rows={5} />;
   if (data.lines === 0) return <CardGuide say={data.asked.taskTree ? t("empty.task") : data.asked.taskProject ? t("empty.project") : t("inbox.widgets.guide.changes", { ns: "ui" })} />;
   const more = (left: number) => t("card.more", { count: left }), gitLines = data.lines - data.settings;
   return <div className={cn("@container/changes", dim)}>
