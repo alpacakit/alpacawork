@@ -45,7 +45,7 @@ test('return facts stay bounded by the selected IDs and read a batch in constant
     boundaryRunId: null, causeLogId: questionId };
   h.store.write(tx => {
     const life = new ReturnLifecycle(db, tx, [task], h.project);
-    const one = returnLinesOf(life, [closure, question]);
+    const one = returnLinesOf(life, [closure, question], 'UTC');
     assert.deepEqual(one[0], { id: closure.id, outcome: 'failed', request: { id: work.requestId, body: 'Investigate' },
       from: { by: 'worker', placementId: h.worker.id, runId: work.runId, reason: 'Start failed' } });
     const notice = one[1]!;
@@ -55,15 +55,15 @@ test('return facts stay bounded by the selected IDs and read a batch in constant
       const selected = Array.from({ length: count }, () => [closure, question]).flat();
       const measured = executions(t, db);
       try {
-        assert.deepEqual(returnLinesOf(life, selected), Array.from({ length: count }, () => one).flat());
+        assert.deepEqual(returnLinesOf(life, selected, 'UTC'), Array.from({ length: count }, () => one).flat());
         assert.ok(measured.count() <= 4, `${count} pairs made ${measured.count()} queries`);
       } finally { measured.restore(); }
     }
-    assert.throws(() => returnLinesOf(life, [{ ...closure, requestId: 'missing' }]), /has no Request/);
+    assert.throws(() => returnLinesOf(life, [{ ...closure, requestId: 'missing' }], 'UTC'), /has no Request/);
     const withoutText = { ...task, meta: { ...task.meta, log: [...task.meta.log,
       { ...task.meta.log.find(log => log.id === questionId)!, id: 'missing-text', kind: 'answered' as const, questionId }] } };
     assert.throws(() => returnLinesOf(new ReturnLifecycle(db, tx, [withoutText], h.project),
-      [{ ...question, outcome: 'answer', causeLogId: 'missing-text' }]), /has no fixed text/);
+      [{ ...question, outcome: 'answer', causeLogId: 'missing-text' }], 'UTC'), /has no fixed text/);
   });
 });
 

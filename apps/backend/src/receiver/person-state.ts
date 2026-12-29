@@ -182,6 +182,8 @@ export function createPersonSettings(root: string, definitions: readonly Setting
 export function savedTimeZone(root: string): string {
   return String(createPersonSettings(root).values().timezone);
 }
+/** The time zone agents are told times in: as `savedTimeZone`, but settings that cannot be read stop no message or answer. */
+export const agentTimeZone = (root: string): string => String(savedPersonSettings(root)?.timezone ?? serverZone());
 /** The settings the SDK reads and changes, as its contract names them. */
 export const sdkSettings = (values: SettingValues): SdkSettings =>
   ({ timezone: String(values.timezone), language: uiLocaleOrDefault(values.language) });

@@ -178,25 +178,14 @@
     "other": "Outros",
     "process": "Outros programas"
   },
-  "empty": {
-    "title": "Ainda não há automações",
-    "lead": "Peça no campo de mensagem e a IA escreve o código que cria a automação.",
-    "examplesTitle": "Outras coisas para pedir",
-    "examples": {
-      "schedule": "Crie uma automação que me avise das tarefas em andamento toda segunda às 9h",
-      "task": "Crie uma automação que resuma em uma linha cada tarefa concluída e me avise",
-      "signal": "Crie uma automação que, ao ser chamada de fora, abra uma tarefa para conferir o que chegou"
-    },
-    "example": "Exemplo",
-    "request": "O que você pede",
-    "try": "Testar",
-    "made": "A automação que a IA cria",
-    "madeWhen": "Quando",
-    "madeWhenValue": "Todo dia às 9h",
-    "madeDoes": "O que faz",
-    "madeDoesValue": "Reúne as tarefas aguardando revisão e avisa você",
-    "madeCode": "Código",
-    "madeCodeValue": "Para quem quiser ver como foi feita"
+  "examples": {
+    "about": "A IA começa sozinha o trabalho que você sempre pede, em um horário definido ou quando algo acontece em uma tarefa.",
+    "lead": "Escolha um exemplo para colocá-lo no campo de mensagem; mude o que quiser e envie.",
+    "improve": "Crie uma automação que, todo dia às 6h, revise o trabalho do dia anterior e sugira melhorias",
+    "week": "Crie uma automação que, toda sexta às 17h, resuma os resultados das tarefas concluídas na semana e me avise",
+    "share": "Crie uma automação que, quando uma tarefa for concluída, envie o resultado para o Slack",
+    "learn": "Crie uma automação que, quando uma tarefa for concluída, inclua no AGENTS.md ou nas skills o aprendizado útil para a próxima vez",
+    "failed": "Crie uma automação que, quando uma tarefa der erro, descubra a causa e a solução e me avise"
   },
   "field": {
     "by": "Por",

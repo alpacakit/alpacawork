@@ -4,7 +4,7 @@ import { LazyChangeHistoryFace } from "@/features/change-history/lazy";
 import { useViewStore } from "@/state/view-store";
 import { OpenedFaceTab } from "./OpenedFaceTab";
 import { DeskWorkspace, deskColumnClass, useSurface, type DeskShape } from "./DeskWorkspace";
-import { DeskTabsContext } from "./desk-tabs";
+import { DeskTabsContext, SurfaceShown } from "./desk-tabs";
 import { type ResourceDeskKind } from "./resource-desk-address";
 import { useOpenTaskCore } from "./side-shared";
 
@@ -23,8 +23,10 @@ export function ResourceDesk({ desk, ...shape }: { desk: ResourceDeskKind } & De
     />
     <div hidden ref={surface.parked} />
     {surface.element && createPortal(
-      changes ? <LazyChangeHistoryFace place={changes} /> : automations &&
-        <LazyAutomationsFace place={automations} inlineSearch />,
+      <SurfaceShown value={surface.shown}>
+        {changes ? <LazyChangeHistoryFace place={changes} /> : automations &&
+          <LazyAutomationsFace place={automations} inlineSearch />}
+      </SurfaceShown>,
       surface.element,
     )}
   </DeskTabsContext>;

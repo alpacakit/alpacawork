@@ -5,7 +5,7 @@ import { deliverablePartPath } from "@alpacawork/contract";
 import { cliSync } from "../tests/helpers/http-cli.ts";
 import { seedCheckedDeliverable } from "./fixture-writes.ts";
 import { seedReview } from "./fixture/task-state.ts";
-import { expect, open, test } from "./fixtures.ts";
+import { expect, open, test, writeCoordinator } from "./fixtures.ts";
 
 const name = "Interactive mockups";
 const first = "画面設定";
@@ -95,8 +95,14 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     const sheetScroll = stage.locator("[data-sheet-scroll]");
     const lastOption = document.getByRole("button", { name: "Last option" });
     if (phone) {
-      await sheetScroll.evaluate(sheet => { sheet.scrollTop = sheet.scrollHeight; });
-      await document.locator("section").evaluate(section => { section.scrollTop = section.scrollHeight; });
+      // The room under the page is still being laid out: scrolled too early, the button stays under the conversation's.
+      const conversation = page.locator("[data-coordinator-pill]:visible");
+      await expect(async () => {
+        await sheetScroll.evaluate(sheet => { sheet.scrollTop = sheet.scrollHeight; });
+        await document.locator("section").evaluate(section => { section.scrollTop = section.scrollHeight; });
+        const [button, over] = [await lastOption.boundingBox(), await conversation.boundingBox()];
+        expect(button!.y + button!.height).toBeLessThanOrEqual(over!.y);
+      }).toPass();
     }
     await lastOption.click({ timeout: 5000 });
     await expect(document.getByRole("button", { name: "Option selected" })).toBeVisible();
@@ -178,4 +184,51 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await htmlTab.locator("[data-inbox-tab-close]").click();
     await expect(embeddedPreview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
   });
+});
+
+test("the tab and history keys work from the screen and from inside an HTML page", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1680, height: 1000 });
+  const files = mkdtempSync(join(tmpdir(), "alpacawork-e2e-keys-"));
+  let id: string;
+  try {
+    const file = join(files, "page.html");
+    writeFileSync(file, "<!doctype html><p>Sample page</p><input>");
+    const result = cliSync(runtime.origin, ["deliverable", "add", "--task", "T113", "--new", name, "--file", `${file}=${first}`]);
+    expect(result.code, result.stderr || result.stdout).toBe(0);
+    id = JSON.parse(result.stdout).id;
+  } finally { rmSync(files, { recursive: true, force: true }); }
+
+  await open(page, runtime, "?agent=1&task=T111");
+  const taskId = page.locator("[data-reader-head-row] [data-reader-task-id]");
+  await page.locator('[data-read="T113"]:visible').first().click();
+  await expect(taskId).toHaveText("T113");
+  await page.keyboard.press("Control+[");
+  await expect(taskId).toHaveText("T111");
+  await page.keyboard.press("Control+]");
+  await expect(taskId).toHaveText("T113");
+
+  const tab = page.locator(`[data-desk-tab="deliverable:${id}"]:visible`);
+  for (const inside of [false, true]) {
+    await page.goto(`${runtime.origin}/?agent=1&task=T113&view=deliverable:${id}`);
+    await expect(tab).toBeVisible();
+    if (inside) await page.frameLocator("[data-deliverable-stage] iframe:visible").getByRole("textbox").click();
+    await page.keyboard.press("Control+w");
+    await expect(tab).toHaveCount(0);
+    await expect(taskId).toHaveText("T113");
+  }
+
+  // From the input box, and on a window narrow enough for the phone layout.
+  await page.goto(`${runtime.origin}/?agent=1&task=T113&view=deliverable:${id}`);
+  await expect(tab).toBeVisible();
+  await writeCoordinator(page);
+  await page.keyboard.press("Control+w");
+  await expect(tab).toHaveCount(0);
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto(`${runtime.origin}/?agent=1&task=T113&view=deliverable:${id}`);
+  const panel = page.locator("[data-phone-panel]:visible");
+  await expect(panel).toBeVisible();
+  await writeCoordinator(page);
+  await page.keyboard.press("Control+w");
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator("[data-reader-task-id]:visible").first()).toHaveText("T113");
 });

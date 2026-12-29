@@ -21,6 +21,7 @@ import { applyStateLink, stateLinks } from './task-reports.js';
 import { TaskTransition, type ControlTx } from './task-transition.js';
 import { deliverable, seatFactsOf, seatSettings } from './wake.js';
 import { automaticLimits } from './scoped-settings.js';
+import { agentTimeZone } from '../receiver/person-state.js';
 
 export type ReturnDispatch = { acceptedRequestIds: string[]; held: Array<{ taskId: string; reason: string; project?: string }> };
 /** Legacy project entry points expand to task slices; catch-up passes a work set directly. */
@@ -233,6 +234,7 @@ export class ReturnRouter {
         if (block?.human) held.push({ taskId: task.id, reason: block.code });
         return block ? [] : [{ task, rows }];
       });
+      const timeZone = agentTimeZone(this.root);
       const wakes = ready.flatMap(({ task, rows }): Wake[] => {
         const ids = rows.map(row => row.id), placement = seats.responsible(task.id);
         if (!placement) {
@@ -242,7 +244,7 @@ export class ReturnRouter {
         }
         return [{ taskId: task.id, placementId: placement.id, expectedTaskHash: task.hash,
           expectedPlacementRevision: placement.revision, ids,
-          body: returnLines(returnLinesOf(lifecycle, rows), MAX_INSTRUCTION_BYTES).body }];
+          body: returnLines(returnLinesOf(lifecycle, rows, timeZone), MAX_INSTRUCTION_BYTES).body }];
       });
       return { tasks, wakes };
     });

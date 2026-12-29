@@ -1,9 +1,7 @@
 import type { TFunction } from "i18next";
-import { i18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
-import { inputSetAside, requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
-import { notify } from "@/lib/notify";
+import { askInDraft, requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
@@ -307,9 +305,7 @@ export function showHome(then?: () => void) {
  */
 export function askOnHome(request: string): boolean {
   if (!requestFits()) return false;
-  showHome(() => { requestAnimationFrame(() => {
-    if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t("tree:guide.draftAside"), { from: "coordinator" });
-  }); });
+  showHome(() => { requestAnimationFrame(() => askInDraft(request)); });
   return true;
 }
 /** A step's words, followed by what becomes of the person's own writing while it is, or is about to be, set aside. */

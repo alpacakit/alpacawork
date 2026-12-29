@@ -1,4 +1,3 @@
-import type { CSSProperties, PointerEvent } from "react";
 import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -7,6 +6,7 @@ import { Tip } from "@/components/ui/tip";
 import { isComposingKey } from "@/components/ui/composing";
 import { cn } from "@/lib/utils";
 import { durationText } from "@/lib/media-time";
+import { MediaRange } from "./MediaRange";
 
 /**
  * The viewer's own round button (close, ‹ ›, and the video's row): white over the picture in either theme, a 44px
@@ -22,7 +22,6 @@ export const viewerPill = "flex min-h-11 items-center rounded-full border border
  */
 export const viewerRow = "mt-2 h-11 flex-none tightrow:mt-0 tightrow:h-22";
 export const viewerVideoHeight = "max-h-[calc(100cqh-52px)] tightrow:max-h-[calc(100cqh-88px)]";
-const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.focus({ preventScroll: true });
 
 /**
  * What the row draws, read from the video at each of its events (the video is the only owner of play, time and sound).
@@ -145,18 +144,16 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
     <span data-video-time className="flex-none px-1 font-medium tabular-nums tightrow:flex-1 @max-[18rem]/media-row:text-xs">
       {timeWords}{known && <> <span className="inline-block whitespace-nowrap font-normal opacity-70">/ {durationWords}</span></>}
     </span>
-    <input type="range" name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
-      min={0} max={known ? look.duration : 0} step="any" value={known ? time : 0} disabled={!known}
-      style={{ "--played": `${known && look.duration ? (time / look.duration) * 100 : 0}%` } as CSSProperties}
-      onPointerDown={focusRange} onChange={event => act.seek(Number(event.currentTarget.value))} className={cn("media-range mx-1.5 min-w-0 flex-1 tightrow:order-first tightrow:basis-full",
+    <MediaRange name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
+      max={look.duration ?? 0} step="any" value={known ? time : 0} pace={look.paused || look.waiting ? 0 : look.speed} disabled={!known}
+      onChange={event => act.seek(Number(event.currentTarget.value))} className={cn("mx-1.5 min-w-0 flex-1 tightrow:order-first tightrow:basis-full",
         !viewer && "tightrow:h-6 tightrow:pointer-coarse:h-9")} />
     <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
       onClick={act.toggleMute} className={face}>
       <Icon name={quiet ? "muted" : "sound"} /></Button>
     {/* The level is the viewer's; a phone's width keeps the mute button alone, as the device sets the level. */}
-    {viewer && look.volumeSettable && <input type="range" name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
-      min={0} max={1} step={0.05} value={level} style={{ "--played": `${level * 100}%` } as CSSProperties}
-      onPointerDown={focusRange} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="media-range mr-1 w-20 flex-none tightrow:hidden low:hidden" />}
+    {viewer && look.volumeSettable && <MediaRange name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
+      max={1} step={0.05} value={level} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="mr-1 w-20 flex-none tightrow:hidden low:hidden" />}
     <VideoSpeed speed={look.speed} choose={act.setSpeed} className={cn("flex-none px-1",
       viewer ? "min-h-11 min-w-11 rounded-full hover:bg-white/10 focus-visible:outline-white" : "h-(--control) min-w-(--control) rounded-control text-muted hover:bg-hover hover:text-ink")} />
     <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn("pointer-coarse:hidden", face)} />

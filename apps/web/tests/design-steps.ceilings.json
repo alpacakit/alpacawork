@@ -223,7 +223,7 @@
     "counts": {
       "raw-color": 3,
       "off-scale-spacing": 1,
-      "old-radius": 6,
+      "old-radius": 1,
       "unlayered-rule": 1
     }
   },

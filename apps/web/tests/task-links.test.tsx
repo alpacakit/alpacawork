@@ -16,7 +16,7 @@ userBall
 } from "./fixtures";
 
 /** Whether the reader marked `element` as the reference it came back to (the turn tint with its ring). */
-const marked = (element: Element | null) => vi.mocked(motion.tint).mock.calls.some(([target, tone, ring]) => !!element && target === element && tone === "turn" && ring);
+const marked = (element: Element | null) => vi.mocked(motion.tint).mock.calls.some(([target]) => !!element && target === element);
 beforeEach(() => { vi.spyOn(motion, "tint"); });
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });

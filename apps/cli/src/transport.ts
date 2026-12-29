@@ -1,6 +1,7 @@
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { problemSchema } from '@alpacawork/contract/problem';
 import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
+import { TIME_ZONE_HEADER, zonedTimes } from '@alpacawork/contract/zoned-time';
 
 const runCredentialPattern = /^R[1-9][0-9]*:[a-f0-9]{64}$/;
 
@@ -70,6 +71,15 @@ function refusal(body: unknown): Error {
   return parsed.success ? new RemoteProblem(parsed.data) : new LostAnswer('incomplete');
 }
 
+/** The workspace's time zone as the server's latest answer named it. */
+let answeredTimeZone: string | null = null;
+/**
+ * A result as the CLI prints it: its times in the workspace's time zone. An automation's program reads the SDK's
+ * contract instead, whose times are UTC, and what no server answered stays as it is.
+ */
+export const printable = (result: unknown): unknown =>
+  answeredTimeZone === null || process.env.ALPACAWORK_PROGRAM_TOKEN !== undefined ? result : zonedTimes(result, answeredTimeZone);
+
 export async function request(origin: string, path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   input: Record<string, unknown> | Uint8Array | undefined, headers: Headers, timeoutMs = 30_000): Promise<unknown> {
   return sendPrepared(prepareRequest(origin, path, method, input, headers),timeoutMs);
@@ -106,6 +116,7 @@ export async function sendPrepared(prepared: PreparedRequest, timeoutMs = ATTEMP
     throw code === 'ECONNREFUSED' || code === 'ENOTFOUND' ? unavailable('Server not reached') : new LostAnswer('no_answer');
   }
   refuseRedirect(response);
+  answeredTimeZone = response.headers.get(TIME_ZONE_HEADER) ?? answeredTimeZone;
   let text: string;
   try { text = await response.text(); }
   catch { throw new LostAnswer('no_answer'); }

@@ -68,7 +68,7 @@ export default defineConfig({
       "automations:trigger.*", "automations:runs.state.*",
       "automations:attention.*", "automations:group.*", "automations:mark.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
       "automations:approval.*", // Edit approval descriptions and status lines are chosen from the setting and status value.
-      "automations:filter.*", "automations:empty.examples.*",
+      "automations:filter.*",
       "automations:list.recent.*", "automations:list.mark.*", // How the last runs went, by the server's marks.
       "automations:guide.steps.*", // The guide looks up each step by its ID.
       "panels:update.card.failedBody.*", // A failed update said by its category (features/update/UpdateView.tsx).

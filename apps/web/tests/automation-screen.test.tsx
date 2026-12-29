@@ -12,9 +12,11 @@ import { formatLogTime } from "../src/domain/time";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
+import { AutomationList } from "../src/features/automations/AutomationList";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { useFocusBeforeOn } from "../src/features/automations/open";
+import { SurfaceShown } from "../src/features/inbox/desk-tabs";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -1110,6 +1112,48 @@ test("a paused automation says when its new version came and what it changes; ea
   fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
   act(() => useFocusBeforeOn.setState("A9", true));
   await waitFor(() => expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
+});
+
+test("a view with no automation of its kind offers requests that make one it shows", () => {
+  const offered = (place: Parameters<typeof AutomationsFace>[0]["place"], automations: ReturnType<typeof automation>[]) => {
+    cleanup();
+    const data = screenData();
+    seedAutomations(data, listOf(automations));
+    render(<TestWorkspace data={data}><AutomationsFace place={place} /></TestWorkspace>);
+    return document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples") ?? null;
+  };
+  const { facts, ...rest } = version();
+  const timed = automation({ latest: { ...rest, facts: { ...facts, when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } } } });
+  expect(offered({ tab: "list" }, [])).toBe("any");
+  expect(offered({ tab: "lifecycle" }, [])).toBe("any");
+  expect(offered({ tab: "lifecycle" }, [timed])).toBe("event");
+  expect(offered({ tab: "lifecycle", trigger: "task" }, [timed])).toBe("event");
+  expect(offered({ tab: "list" }, [timed])).toBeNull();
+  // One that is there but off, or narrowed out, is not asked for again.
+  expect(offered({ tab: "lifecycle" }, [{ ...fine, enabled: false }])).toBeNull();
+  expect(offered({ tab: "lifecycle", trigger: "task" }, [fine])).toBeNull();
+  cleanup();
+  render(<TestWorkspace data={screenData()}><AutomationList groups={[]} failed={null} retry={() => {}} /></TestWorkspace>);
+  expect(document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples")).toBe("any");
+});
+
+test("the task list's column leaves the requests to a view beside it that shows them", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([]));
+  const column = <AutomationList groups={[]} failed={null} retry={() => {}} />;
+  const shown = () => [...document.querySelectorAll("[data-automation-examples]")].map(each => !!each.closest("[data-inbox-section]"));
+  const { rerender } = render(<TestWorkspace data={data}>{column}</TestWorkspace>);
+  expect(shown()).toEqual([true]);
+  const beside = (surface: boolean) => <TestWorkspace data={data}>{column}<SurfaceShown value={surface}><AutomationsFace place={{ tab: "list" }} /></SurfaceShown></TestWorkspace>;
+  rerender(beside(true));
+  expect(shown()).toEqual([false]);
+  // Behind another tab it stays mounted, unseen.
+  rerender(beside(false));
+  expect(shown()).toEqual([true, false]);
+  rerender(beside(true));
+  expect(shown()).toEqual([false]);
+  rerender(<TestWorkspace data={data}>{column}</TestWorkspace>);
+  expect(shown()).toEqual([true]);
 });
 
 test("top-bar help menu starts the walkthrough (switching from history to list) and links to overview and tutorial docs", () => {
