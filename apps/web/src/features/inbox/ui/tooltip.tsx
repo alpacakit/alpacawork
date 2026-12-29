@@ -188,7 +188,7 @@ function findTip(target: EventTarget | null, held: readonly (Held | null)[]): He
 export function TooltipLayer({ page }: { page: Document }) {
   const [tip, setTip] = useState<{ text: string; side: TipSide; describe: boolean; anchor: Element } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const dismissRef = useRef<() => void>(() => {});
+  const forgetRef = useRef<(gone: Element) => void>(() => {});
   const tipId = useId();
 
   useEffect(() => {
@@ -270,7 +270,12 @@ export function TooltipLayer({ page }: { page: Document }) {
       leave();
       pointAt(null);
     };
-    dismissRef.current = dismiss;
+    // The element of the tip shown has left the page; what the pointer is on, if that is another, stays held.
+    forgetRef.current = (gone) => {
+      if (current?.element === gone) leave();
+      if (pointed?.element === gone) return pointAt(null);
+      if (focused?.element === gone) walkTo(null);
+    };
 
     // Focus that follows Escape, Enter or Space was not walked to: a surface that closed gave it back, or one that
     // opened took it, and its tip would only lie over what stands there.
@@ -282,7 +287,8 @@ export function TooltipLayer({ page }: { page: Document }) {
     const point = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       const found = findTip(event.target, [pointed, focused]);
-      if (found ? found.element === pointed?.element : !pointed && !focused) return;
+      // Entering nothing with a tip ends what the keyboard walked to; only moving about on it does not.
+      if (found?.element === pointed?.element && (found || !focused || event.type === "pointermove")) return;
       if (!found) return dismiss();
       const held = "watch" in found ? found : take(found);
       // Onto what the keyboard already shows the tip of: it stays.
@@ -316,7 +322,7 @@ export function TooltipLayer({ page }: { page: Document }) {
     return () => {
       listeners.abort();
       dismiss();
-      dismissRef.current = () => {};
+      forgetRef.current = () => {};
     };
   }, [page]);
 
@@ -338,7 +344,7 @@ export function TooltipLayer({ page }: { page: Document }) {
 
     // Watch only direct child removals along the anchor's ancestor chain (no subtree observer on body).
     const watch = new MutationObserver(() => {
-      if (!anchor.isConnected) dismissRef.current();
+      if (!anchor.isConnected) forgetRef.current(anchor);
     });
     for (let parent = anchor.parentElement; parent; parent = parent.parentElement) {
       watch.observe(parent, { childList: true });

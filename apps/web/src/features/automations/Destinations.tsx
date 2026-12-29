@@ -91,8 +91,7 @@ function Destination({ project, name, host, ready, others, onEnter }: {
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}
-    {/* noValidate: Save is off until there is a URL, so the browser has nothing to say in a box of its own over the field. */}
-    {editing && <form noValidate data-automation-destination-form className="mt-2 flex flex-col gap-4" onSubmit={event => {
+    {editing && <form data-automation-destination-form className="mt-2 flex flex-col gap-4" onSubmit={event => {
       event.preventDefault();
       if (!writeDisabled && !save.isPending) save.mutate({ name, url, header }, { onSuccess: close });
     }}>

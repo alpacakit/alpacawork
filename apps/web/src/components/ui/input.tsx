@@ -30,12 +30,17 @@ export function useControlId(id?: string) {
   return id ?? own;
 }
 
-function Input({ className, type, id, ...props }: React.ComponentProps<"input">) {
+/**
+ * With no `title`, the browser says what is wrong with a value (empty, out of range) in a tooltip of its own; an empty one
+ * keeps it quiet, as the form says it in the app's words.
+ */
+function Input({ className, type, id, title = "", ...props }: React.ComponentProps<"input">) {
   const controlId = useControlId(id);
   return (
     <input
       id={controlId}
       type={type}
+      title={title}
       data-slot="input"
       autoComplete="off"
       className={cn(singleLineControl, className)}

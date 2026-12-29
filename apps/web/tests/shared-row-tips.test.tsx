@@ -200,6 +200,31 @@ test("a native title stays off the browser until the pointer leaves, whatever en
   expect(save.getAttribute("title")).toBe("Saved");
 });
 
+test("the keyboard's tip outlasts a small move of a resting pointer, and its element going leaves the pointer's title held", async () => {
+  vi.useFakeTimers();
+  const view = render(
+    <TooltipProvider>
+      <button type="button" title="Plan limits">limits</button>
+      <div><button type="button" title="Refresh">refresh</button></div>
+    </TooltipProvider>,
+  );
+  const [limits, refresh] = view.getAllByRole("button") as [HTMLElement, HTMLElement];
+  const tipText = () => document.querySelector("[data-inbox-tooltip]")?.textContent ?? null;
+  document.documentElement.dataset.input = "keyboard";
+  fireEvent.focusIn(refresh);
+  fireEvent.pointerMove(document.body, { pointerType: "mouse" });
+  expect(tipText()).toBe("Refresh");
+  fireEvent.pointerOver(document.body, { pointerType: "mouse" });
+  expect(tipText()).toBeNull();
+
+  fireEvent.pointerOver(limits, { pointerType: "mouse" });
+  fireEvent.focusIn(refresh);
+  expect(tipText()).toBe("Refresh");
+  await act(async () => { refresh.remove(); await Promise.resolve(); });
+  expect(tipText()).toBeNull();
+  expect(limits.getAttribute("title")).toBe("");
+});
+
 test("a window of its own has its own tooltip layer", () => {
   vi.useFakeTimers();
   const frame = document.body.appendChild(document.createElement("iframe"));
