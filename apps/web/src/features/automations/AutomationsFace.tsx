@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { useWriteDisabled } from "@/data/queries";
 import { Button } from "@/components/ui/button";
