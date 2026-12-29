@@ -202,13 +202,13 @@ test("the overview accordion says which checks are unread, on the folds over the
     initialVisibleTurns={1} unread={id => id === "C1"} onSelectItem={() => {}} />));
   const bold = () => [...container.querySelectorAll("[data-turn-check-row]")].filter(row => row.querySelector(".font-semibold.text-ink")).map(row => row.getAttribute("data-turn-check-row"));
   const toggle = (key: string) => container.querySelector<HTMLButtonElement>(`[data-turn-accordion-toggle="${key}"]`)!;
-  expect(toggle("T2").querySelector(".bg-accent")).not.toBeNull();
+  expect(toggle("T2").querySelector(".bg-new")).not.toBeNull();
   fireEvent.click(toggle("T2"));
-  expect(toggle("T2").querySelector(".bg-accent")).toBeNull();
+  expect(toggle("T2").querySelector(".bg-new")).toBeNull();
   expect(bold()).toEqual(["C1"]);
   // The older turn holds C1's first failure, which is not the news.
   fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }));
-  expect(toggle("T1").querySelector(".bg-accent")).toBeNull();
+  expect(toggle("T1").querySelector(".bg-new")).toBeNull();
   fireEvent.click(toggle("T1"));
   expect(container.querySelectorAll('[data-turn-check-row="C1"]')).toHaveLength(2);
   expect(bold()).toEqual(["C1"]);

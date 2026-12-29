@@ -6,6 +6,7 @@ import { ANSWER_DECISIONS } from '@alpacawork/raw/reasons';
 import { TASK_BASE_STATES, type TaskBaseState } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, automationAiRoleSchema, signalSenderSchema } from './automation.js';
 import { changeReasonInputSchema } from './change-reason.js';
+import { zonedTimes } from './zoned-time.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
@@ -45,6 +46,8 @@ export function automationDeclarationTypeName(schema: z.core.$ZodType): string |
 }
 
 const date = z.iso.datetime();
+/** A time a caller names, often one it read in the workspace's time zone. */
+const givenTime = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const name = z.string().min(1).max(128);
@@ -593,7 +596,8 @@ export const automationOnSchema = namedSchema('AutomationTrigger', z.union([
 ]).describe('What starts the automation: one event, or a list of task events.'), 'input');
 export const automationEventSchema = eventUnion(eventRows).describe('Trigger event delivered to an automation.');
 export const automationEventInputSchema = z.preprocess(
-  value => value && typeof value === 'object' && !Array.isArray(value) ? { ...value, manual: true } : value,
+  // An agent hands back the event it read, whose times it was given in the workspace's time zone.
+  value => value && typeof value === 'object' && !Array.isArray(value) ? { ...zonedTimes(value, 'UTC') as object, manual: true } : value,
   eventUnion([...taskEventRows, automationEvents.schedule, { event: signalEventSchema(signalItemInput) }]).describe('Hand-supplied trigger event input.'),
 );
 export type ProgramAutomationEvent = z.infer<typeof automationEventSchema>;
@@ -1803,14 +1807,14 @@ export const automationCalendarSchema = z.strictObject({
 /** The longest stretch the calendar is read for: a month in whole weeks. */
 export const CALENDAR_DAYS = 42;
 export const automationProgramInputs = {
-  calendar: z.strictObject({ under: project.optional(), automation: automationIdSchema.optional(), start: date, end: date, timezone: timezone.optional(), disabled: z.boolean().optional() }).refine(({ start, end }) => {
+  calendar: z.strictObject({ under: project.optional(), automation: automationIdSchema.optional(), start: givenTime, end: givenTime, timezone: timezone.optional(), disabled: z.boolean().optional() }).refine(({ start, end }) => {
     const duration = Date.parse(end) - Date.parse(start);
     // A month in whole weeks, with a possible daylight-saving transition.
     return duration > 0 && duration <= CALENDAR_DAYS * 86_400_000 + 3_600_000;
   }, `Choose a calendar range of up to ${CALENDAR_DAYS} days`),
   results: z.strictObject({ automation: automationIdSchema.optional(), under: project.optional(),
     taskTree: taskIdSchema.optional(), ids: runIds.optional(), timezone: timezone.optional(), show: z.enum(['all', 'result', 'failed']).optional(),
-    days: z.coerce.number().int().min(1).max(14).optional(), cursor: date.optional(),
+    days: z.coerce.number().int().min(1).max(14).optional(), cursor: givenTime.optional(),
     run: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional() })
     .refine(input => input.run === undefined || input.automation !== undefined && input.cursor === undefined && input.show === undefined, 'Use run with one automation and nothing else'),
   runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),

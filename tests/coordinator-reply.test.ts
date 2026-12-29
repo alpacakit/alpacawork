@@ -51,7 +51,7 @@ test('reply admission stores only its Request reference, builds the bounded prom
   assert.equal(prompt.match(/<\/reply-source>/g)?.length, 1);
   assert.equal(prompt.includes('中'.repeat(1201)), false); assert.match(prompt, /My current words/);
   assert.match(prompt, /\/tmp\/photo.png/); assert.deepEqual(run.message.attachments, []);
-  assert.ok(Buffer.byteLength(replyPrompt(replySource(db, f.id, source))) < 8192);
+  assert.ok(Buffer.byteLength(replyPrompt(replySource(db, f.id, source), 'UTC')) < 8192);
   assert.doesNotThrow(() => f.conversation.ask(message));
   assert.throws(() => f.conversation.ask({ ...message, replyTo: null }), { code: 'idempotency_conflict' });
   const second = f.source('Another answer');

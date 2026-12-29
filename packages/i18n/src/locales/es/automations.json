@@ -178,25 +178,14 @@
     "other": "Otros",
     "process": "Otros programas"
   },
-  "empty": {
-    "title": "Aún no hay automatizaciones",
-    "lead": "Pídelo en el cuadro de texto y la IA escribe el código que crea la automatización.",
-    "examplesTitle": "Otras cosas que puedes pedir",
-    "examples": {
-      "schedule": "Crea una automatización que me avise de las tareas en curso cada lunes a las 9:00",
-      "task": "Crea una automatización que resuma en una línea cada tarea terminada y me avise",
-      "signal": "Crea una automatización que, cuando la llamen desde fuera, abra una tarea para revisar lo recibido"
-    },
-    "example": "Ejemplo",
-    "request": "Lo que pides",
-    "try": "Probar",
-    "made": "La automatización que crea la IA",
-    "madeWhen": "Cuándo",
-    "madeWhenValue": "Cada día a las 9:00",
-    "madeDoes": "Qué hace",
-    "madeDoesValue": "Reúne las tareas por revisar y te avisa",
-    "madeCode": "Código",
-    "madeCodeValue": "Para quien quiera ver cómo está hecha"
+  "examples": {
+    "about": "La IA empieza por sí sola el trabajo que pides una y otra vez, a una hora fija o cuando pasa algo en una tarea.",
+    "lead": "Elige un ejemplo para ponerlo en el cuadro de texto; cámbialo y envíalo.",
+    "improve": "Crea una automatización que cada día a las 6:00 repase el trabajo del día anterior y proponga mejoras",
+    "week": "Crea una automatización que cada viernes a las 17:00 resuma los resultados de las tareas terminadas esta semana y me avise",
+    "share": "Crea una automatización que, cuando termine una tarea, envíe el resultado a Slack",
+    "learn": "Crea una automatización que, cuando termine una tarea, incorpore a AGENTS.md o a las skills lo aprendido que sirva para la próxima vez",
+    "failed": "Crea una automatización que, cuando una tarea dé error, busque la causa y la solución y me avise"
   },
   "field": {
     "by": "Por",

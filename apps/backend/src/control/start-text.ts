@@ -11,6 +11,7 @@ import { digest, MAX_INSTRUCTION_BYTES, questionsOf, type ChildObservations, typ
 import { eventOf, GLOBAL_POLICY, PARENT_VISIBLE_EVENTS, isReviewMark, type HistoryEventKind, type Policy } from '@alpacawork/contract';
 import { terminal } from '@alpacawork/contract/task-policy';
 import { isRunInTrouble } from '@alpacawork/contract/run';
+import { promptTime, zonedTimes } from '@alpacawork/contract/zoned-time';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import type { ControlSource } from './task-views.js';
 import type { ControlSnapshot, TaskTree } from './task-store.js';
@@ -193,14 +194,14 @@ function obligationsPart(taskId: string, obligations: Obligations): Part {
   return { full: () => section('Open work', [lines.full]), short: section('Open work', [lines.short]) };
 }
 
-function examplesPart(source: LaunchSource, taskId: string, condition: EstimateCondition, voidsEstimate: boolean): Part {
+function examplesPart(source: LaunchSource, taskId: string, condition: EstimateCondition, voidsEstimate: boolean, timeZone: string): Part {
   const heading = 'Estimate examples (read before you estimate)';
   const lines = [
     // Said in the one text every request carries, whether it starts a conversation or joins a running one.
     ...voidsEstimate ? ['Any estimate you gave earlier is void with this request. Using the examples below, give a new one first, following the owner procedure in the alpacawork skill.'] : [],
     'Up to the 3 most recent tasks run by the same agent with all the same launch selections. For what the values mean and how to estimate, see the owner procedure in the alpacawork skill.',
   ];
-  return { full: () => section(heading, [...lines, JSON.stringify(source.estimates?.(condition) ?? estimateExamples(source, condition))]),
+  return { full: () => section(heading, [...lines, JSON.stringify(zonedTimes(source.estimates?.(condition) ?? estimateExamples(source, condition), timeZone))]),
     short: section(heading, [...lines,
       `The examples are too large to include. Get them with alpacawork task get --task ${taskId} --include estimateExamples.`]) };
 }
@@ -230,7 +231,8 @@ export type StartTextInput = {
   checklist?: ReturnType<typeof taskChecklistPreview>;
   review?: readonly string[];
   source: LaunchSource; taskId: string; responsible: boolean;
-  mode: 'new' | 'continue'; at: string; body: string;
+  /** When the Request was accepted, as recorded, and the time zone every time in the text is told in. */
+  mode: 'new' | 'continue'; at: string; timeZone: string; body: string;
   condition?: EstimateCondition;
   /** This request is logged as an instruction or send-back to the responsible, which voids its earlier estimate. */
   voidsEstimate?: boolean;
@@ -300,10 +302,11 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
 export const showsEstimateExamples = (responsible: boolean, mode: StartTextInput['mode'], voidsEstimate: boolean) =>
   responsible && (mode === 'new' || voidsEstimate);
 
-export function startText({ source, taskId, responsible, mode, at, body, condition, voidsEstimate = false, since,
+export function startText({ source, taskId, responsible, mode, at, timeZone, body, condition, voidsEstimate = false, since,
   carried, openObligations, observedChildren, childVersions, previousChildren, heldSnapshot, onSnapshotSupplied,
   author, written, checklist, review, deliverables }: StartTextInput): string {
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
+  const accepted = promptTime(at, timeZone);
   const sinceAt = since === null ? null : Date.parse(since);
   // A new conversation's system instructions carry the policy chain; a continuation repeats it when it changed.
   const changed = continued && (sinceAt === null || policiesChanged(source, task, sinceAt));
@@ -319,7 +322,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   } : null;
   if (!responsible) {
     const head = `[alpacawork] Request for task ${taskId}.\n` +
-      `Below are the records as of ${at}, when the request was accepted. When you need the task's values, read them with alpacawork task get --task ${taskId}.\n\n`;
+      `Below are the records as of ${accepted}, when the request was accepted. When you need the task's values, read them with alpacawork task get --task ${taskId}.\n\n`;
     const parent = continued ? null : parentOf(tree, task);
     const guide = continued ? '' : READ_GUIDE;
     const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, !continued);
@@ -330,12 +333,12 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const head = continued
     ? `[alpacawork] Request for task ${taskId} (continuing the same conversation).\n` +
       (voidsEstimate ? OWNER_SKILL_GUIDE : '') +
-      `Below are the records as of ${at}, when the request was accepted.\n\n`
+      `Below are the records as of ${accepted}, when the request was accepted.\n\n`
     : `[alpacawork] Request for task ${taskId}.\n` + OWNER_SKILL_GUIDE +
-      `Below are the records as of ${at}, when the request was accepted. For the current questions, placements and other records, read alpacawork task get --task ${taskId}.\n\n`;
+      `Below are the records as of ${accepted}, when the request was accepted. For the current questions, placements and other records, read alpacawork task get --task ${taskId}.\n\n`;
   const guide = continued ? '' : READ_GUIDE + WRITE_GUIDE;
   const parent = continued ? null : parentOf(tree, task);
-  const openWork = questionPart(source, taskId, sinceAt, carried);
+  const openWork = questionPart(source, taskId, sinceAt, carried, timeZone);
   const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, true);
   const [projects, kept, questions, obligations, original, checklistText, deliverableText, own, changes, above, examples] = fit(head + message + guide, [
     policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks, artifacts,
@@ -343,12 +346,12 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
       !source.errors.length ? onSnapshotSupplied : undefined),
     childrenPart(source, taskId, sinceAt, childVersions, observedChildren, previousChildren),
     parent && taskPart(source, parent, 'Parent task'),
-    condition && showsEstimateExamples(responsible, mode, voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
+    condition && showsEstimateExamples(responsible, mode, voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate, timeZone) : null]);
   return head + projects + original + own + above + changes + kept + questions + obligations + examples + deliverableText + checklistText + message + guide;
 }
 
 /** Open questions are supplied from their logs even after their notification was consumed, including handover. */
-function questionPart(source: LaunchSource, taskId: string, since: number | null, carried: readonly ReturnLine[]): Part | null {
+function questionPart(source: LaunchSource, taskId: string, since: number | null, carried: readonly ReturnLine[], timeZone: string): Part | null {
   const tasks = questionSnapshot(source.tree.byId.values()), task = tasks.get(taskId)!;
   const own = questionsOf(task.log).filter(q => q.closing === null).map(q => questionView(task, q, tasks));
   // Carry the waits closed since the owner's last publication, regardless of cancelled/unreceived Requests.
@@ -388,7 +391,7 @@ function questionPart(source: LaunchSource, taskId: string, since: number | null
   const read = `alpacawork task get --task ${taskId}`;
   const total = own.length + incoming.length + relevant.length + closed.length + withdrawn.length + Number(review !== null);
   const short = resumed + section(heading, [`${total} in all. ${source.errors.length ? 'Unverified because a read failed. ' : ''}Read questions/incomingQuestions/relevantAnswers with ${read}, and each fixed full text with its readCommand.`]);
-  const content = section(heading, [JSON.stringify({ questions: own, incomingQuestions: source.errors.length ? null : incoming,
-    relevantAnswers: source.errors.length ? null : relevant, closedQuestions: closed, withdrawnQuestions: withdrawn, invalidatedReview: review })]);
+  const content = section(heading, [JSON.stringify(zonedTimes({ questions: own, incomingQuestions: source.errors.length ? null : incoming,
+    relevantAnswers: source.errors.length ? null : relevant, closedQuestions: closed, withdrawnQuestions: withdrawn, invalidatedReview: review }, timeZone))]);
   return { full: () => total <= 20 && size(content) <= 4096 ? resumed + content : short, short };
 }

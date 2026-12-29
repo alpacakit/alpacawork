@@ -31,10 +31,7 @@
     "uncommitted": "Not committed yet"
   },
   "gitStatus": {
-    "merged": "Merged",
-    "open": "Open",
-    "closed": "Closed",
-    "unknown": "Status unknown"
+    "merged": "Merged"
   },
   "field": {
     "title": "Title",
@@ -55,7 +52,6 @@
     "summary": "Summary",
     "cwd": "Working folder",
     "fields": "Context fields",
-    "status": "Status",
     "branch": "Branch",
     "files": "Files",
     "version": "Version",
@@ -189,8 +185,6 @@
     "openProjectSettings": "Open project settings",
     "openDeliverable": "Open deliverable",
     "openGeneralSettings": "Open general settings",
-    "openOnGitHub": "Open on GitHub",
-    "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
     "day": "Whole day",
     "updates": "Changes",

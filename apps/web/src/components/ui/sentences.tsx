@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
-/** Words by sentence (`gap`: a space follows it); a bold mark's end right after a sentence's end stays with it. */
-export const sentences = (words: string) => [...words.matchAll(/([^。！？.!?]+(?:[。！？.!?]+(?:<\/b>)?[)）」』”’"»]*|$))(\s*)/g)]
+/** Words by sentence (`gap`: a space follows it); a bold mark's end right after a sentence's end stays with it. A mark inside a name or a number (`AGENTS.md`, `1.5`) ends none. */
+export const sentences = (words: string) => [...words.matchAll(/((?:[^。！？.!?]|[.!?]+(?=[A-Za-z0-9]))+(?:[。！？.!?]+(?:<\/b>)?[)）」』”’"»]*|$))(\s*)/g)]
   .map(([, sentence = "", gap = ""]) => ({ sentence, gap: gap.length > 0 }));
 
 /**

@@ -56,15 +56,15 @@ test('the migration replaces the copy in saved Git entries with their source and
   const store = new ControlStore(root);
   t.after(() => store.close());
   const shown = store.read(db => listGit(db, 'P2').entries.map(({ seq }) => {
-    const { entry, git } = readChangeHistory(db, root, seq, () => true);
-    return [entry.target.id, entry.title, entry.action, git];
+    const { entry } = readChangeHistory(db, root, seq, () => true);
+    return [entry.target.id, entry.title, entry.action, entry.git];
   }));
   const sha = 'a'.repeat(40), pr = 'https://github.com/acme/app/pull/7';
   assert.deepEqual(shown, [
-    [pr, 'PR #7', 'merged', { type: 'pr', url: pr, status: 'merged' }],
-    ['bbbbbbbbb', 'コミット bbbbbbb', 'committed', { type: 'commit', url: null, status: 'unknown', branch: 'feature/example' }],
-    [sha, 'コミット aaaaaaa', 'referenced', { type: 'commit', url: `https://github.com/acme/app/commit/${sha}`, status: 'unknown',
-      deliverable: 'D4', version: 1, part: 'commit' }],
+    [pr, 'PR #7', 'merged', { url: pr, merged: true, titled: false, branch: null, deliverable: null }],
+    ['bbbbbbbbb', 'bbbbbbb', 'committed', { url: null, merged: false, titled: false, branch: 'feature/example', deliverable: null }],
+    [sha, 'aaaaaaa', 'referenced', { url: `https://github.com/acme/app/commit/${sha}`, merged: false, titled: false, branch: null,
+      deliverable: { id: 'D4', version: 1, part: 'commit' } }],
   ]);
   const found = (q: string) => store.read(db => listChangeHistory(db, { q, limit: 10 })).entries.map(entry => entry.target.id);
   assert.deepEqual([found('PR #7'), found('feature/exam'), found(sha)], [[pr], ['bbbbbbbbb'], [sha]]);
@@ -168,20 +168,14 @@ test('deliverable saves record new commit and PR references once with the save t
   assert.equal(commit.entry.project, project);
   assert.equal(commit.entry.task, task.id);
   assert.equal(commit.entry.actor, 'human');
-  assert.deepEqual(commit.git, {
-    type: 'commit', url: `https://github.com/acme/app/commit/${sha1}`, status: 'unknown',
-    deliverable: `D${first.body.id}`, version: 1, part: 'fix',
-  });
+  assert.deepEqual(commit.entry.git, { url: `https://github.com/acme/app/commit/${sha1}`, merged: false, titled: false, branch: null,
+    deliverable: { id: `D${first.body.id}`, version: 1, part: 'fix' } });
   const pull = byRef.get('https://github.com/acme/app/pull/42')!;
-  assert.equal(pull.git?.type, 'pr');
-  assert.equal(pull.git?.url, 'https://github.com/acme/app/pull/42');
-  assert.equal(pull.git?.status, 'unknown');
-  assert.equal(pull.git?.deliverable, `D${first.body.id}`);
-  assert.equal(pull.git?.version, 1);
-  assert.equal(pull.git?.part, 'pull');
+  assert.deepEqual(pull.entry.git, { url: 'https://github.com/acme/app/pull/42', merged: false, titled: false, branch: null,
+    deliverable: { id: `D${first.body.id}`, version: 1, part: 'pull' } });
   const replacement = byRef.get(sha2)!;
-  assert.equal(replacement.git?.version, 3);
-  assert.equal(replacement.git?.part, 'fix');
+  assert.equal(replacement.entry.git?.deliverable?.version, 3);
+  assert.equal(replacement.entry.git?.deliverable?.part, 'fix');
 });
 
 test('a PR saved as a report-diff file links its existing diff part and ignores non-header mentions', async t => {
@@ -207,10 +201,8 @@ test('a PR saved as a report-diff file links its existing diff part and ignores 
   const detail = store.read(db => readChangeHistory(db, root, entries[0]!.seq, () => true));
   assert.equal(detail.entry.title, 'PR #42');
   assert.equal(detail.entry.action, 'referenced');
-  assert.deepEqual(detail.git, {
-    type: 'pr', url: 'https://github.com/acme/app/pull/42',
-    status: 'unknown', deliverable: `D${added.body.id}`, version: 1, part: 'pr',
-  });
+  assert.deepEqual(detail.entry.git, { url: 'https://github.com/acme/app/pull/42', merged: false, titled: false, branch: null,
+    deliverable: { id: `D${added.body.id}`, version: 1, part: 'pr' } });
   await writeDeliverable(store, human, randomUUID(), {
     kind: 'add', target: { id: added.body.id },
     ...prepareVersion(root, { parts: [
@@ -249,7 +241,7 @@ test('Run Git history records observed occurrences once from Runs, independent o
   const made: RunGitObservation = { action: 'committed', ref: commitSha('abc'), at: '2026-12-18T23:00:00.000Z', branch: 'feature/history',
     title: 'Keep the history', remote: 'https://github.com/acme/app.git', replaces: null };
   const observations: RunGitObservation[] = [made,
-    { action: 'created', ref: prUrl, at: '2026-12-19T06:05:20.000Z' },
+    { action: 'created', ref: prUrl, at: '2026-12-19T06:05:20.000Z', title: 'Faster export' },
     { action: 'merged', ref: prUrl, at: '2026-12-19T06:05:30.000Z', sha: commitSha('def') }];
   const batch = [{ runId: first, observations }];
   store.write(db => recordRunGitHistory(db, batch));
@@ -262,18 +254,16 @@ test('Run Git history records observed occurrences once from Runs, independent o
   assert.deepEqual(summary('UTC'), { lines: 2, settings: 0, git: 2, latest: [] });
   assert.deepEqual(summary('Asia/Tokyo'), { lines: 1, settings: 0, git: 2, latest: [] });
   const details = entries.map(entry => store.read(db => readChangeHistory(db, root, entry.seq, () => true)));
-  const commit = details.find(detail => detail.git?.type === 'commit')!;
+  const commit = details.find(detail => detail.entry.action === 'committed')!;
   assert.equal(commit.entry.at, Date.parse('2026-12-18T23:00:00.000Z'));
   assert.equal(commit.entry.action, 'committed');
   assert.equal(commit.entry.project, project);
   assert.equal(commit.entry.task, task.id);
   assert.equal(commit.entry.actor, 'run');
-  assert.deepEqual(commit.git, {
-    type: 'commit', url: `https://github.com/acme/app/commit/${made.ref}`, status: 'unknown', branch: 'feature/history',
-  });
+  assert.deepEqual(commit.entry.git, { url: `https://github.com/acme/app/commit/${made.ref}`, merged: false, titled: true, branch: 'feature/history', deliverable: null });
   assert.deepEqual([commit.entry.target.id, commit.entry.title], [made.ref, 'Keep the history']);
   const created = details.find(detail => detail.entry.action === 'created')!;
-  assert.equal(created.git?.status, 'merged', 'how a pull request stands is said once for it, whichever entry shows it');
+  assert.equal(created.entry.git?.merged, true, 'how a pull request stands is said once for it, whichever entry shows it');
   assert.equal(created.entry.at, Date.parse('2026-12-19T06:05:20.000Z'));
   assert.equal(created.entry.action, 'created');
   assert.equal(created.entry.target.id, 'https://github.com/acme/app/pull/9');
@@ -281,6 +271,7 @@ test('Run Git history records observed occurrences once from Runs, independent o
   assert.equal(merged.entry.at, Date.parse('2026-12-19T06:05:30.000Z'));
   assert.equal(merged.entry.action, 'merged');
   assert.equal(merged.entry.target.id, 'https://github.com/acme/app/pull/9');
+  assert.deepEqual([created.entry.title, merged.entry.title], ['Faster export', 'Faster export'], 'an entry recorded without the title takes it from another');
 
   store.write(db => {
     db.prepare('INSERT INTO analysis_run_skills(run_id,parser_version,state,names,observed_at) VALUES (?,?,?,?,?)')
@@ -298,7 +289,7 @@ test('Run Git history records observed occurrences once from Runs, independent o
     .map(entry => store.read(db => readChangeHistory(db, root, entry.seq, () => true)));
   for (const detail of newer) assert.equal(detail.entry.at, Date.parse('2026-12-19T06:07:00.000Z'),
     'without a step end time the ended Run observation time is used');
-  assert.equal(newer.find(detail => detail.git?.type === 'pr')?.git?.status, 'open');
+  assert.equal(newer.find(detail => detail.entry.action === 'created')?.entry.git?.merged, false);
   store.write(db => recordRunGitHistory(db, batch));
   assert.deepEqual(store.read(db => listGit(db, project)).entries.filter(entry => entry.action === 'committed').map(entry => entry.target.id),
     [amended], 'an amended commit gives its place to the new one, and does not come back');
@@ -391,7 +382,7 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
     assert.equal(latest?.entry.target.id, commitSha('bbb0000'));
     const initial = rest.filter(detail => detail.entry.target.id !== commitSha('fff0000'));
     assert.ok(initial.every(detail => detail.entry.at === Date.parse(at('06:05:02'))));
-    assert.equal(initial.find(detail => detail.git?.type === 'commit')?.git?.branch, 'history');
+    assert.equal(initial.find(detail => detail.entry.action === 'committed')?.entry.git?.branch, 'history');
 
     appendFileSync(journal, readable.journal);
     appendFileSync(stdout, readable.stdout + late.stdout.slice(0, tail));

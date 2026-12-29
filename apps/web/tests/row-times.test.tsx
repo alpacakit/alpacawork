@@ -191,7 +191,8 @@ test("an Awaiting review row shows only its work time with the child count and b
     const reviewed = time("T1")!;
     // 25 + 40 minutes of work, not the 40 minutes since the review was asked for.
     expect(reviewed.textContent).toBe("1時間");
-    expect(reviewed.classList.contains("text-working")).toBe(true);
+    // Nobody is at work on it: the time is worked time, not work going on.
+    expectQuiet(reviewed);
     expect(row("T1").querySelector("[data-row-progress]")?.textContent).toContain("7/7");
     expect(row("T1").querySelector("[data-read]")?.textContent).toContain(title);
     fireEvent.click(reviewed);
@@ -204,12 +205,13 @@ test("an Awaiting review row shows only its work time with the child count and b
     // A question waiting for its answer shows its work time the same way.
     const asked = time("T2")!;
     expect(asked.textContent).toBe("12分");
-    expect(asked.classList.contains("text-working")).toBe(true);
+    expectQuiet(asked);
     expect(asked.getAttribute("aria-label")).toContain("エージェント総稼働時間");
     // No recorded work time: the row says nothing, not the state's elapsed time.
     expect(time("T3")).toBeNull();
-    // A review row whose Run still goes follows the clock.
+    // A review row whose Run still goes follows the clock, in the working colour.
     expect(time("T4")?.textContent).toBe("8分");
+    expect(time("T4")!.classList.contains("text-working")).toBe(true);
     act(() => { vi.advanceTimersByTime(5 * minute); });
     expect(time("T4")?.textContent).toBe("13分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }

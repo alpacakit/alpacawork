@@ -6,7 +6,7 @@ import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, useBucket, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { daysBetween, decimalText, delta, duration, format, inUnit, previousName, share, shareDelta } from "./format";
 import { Before, Compare, ReadPart, gapTone } from "./parts";
-import { ageColors, Figure, InfoCard, Rate, SubTitle } from "./OverviewParts";
+import { ageColors, colors, Figure, InfoCard, Rate, SubTitle } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
 type ListCondition = Omit<ListPlace, "days">;
@@ -68,7 +68,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
   const timeSeries: DetailSeries[] = [
     { label: t("time.you"), color: "bg-turn", total: userWait, values: points.map(point => analysisUserWaitMs(point.accepted.time)),
       list: listCondition("accepted", "you") },
-    { label: t("time.ai"), color: "bg-working", total: time.ai, values: points.map(point => point.accepted.time.ai),
+    { label: t("time.ai"), color: colors.total, total: time.ai, values: points.map(point => point.accepted.time.ai),
       list: listCondition("accepted", "ai") },
     { label: t("time.other"), color: "bg-rest", total: time.other, values: points.map(point => point.accepted.time.other),
       list: listCondition("accepted", "other") },

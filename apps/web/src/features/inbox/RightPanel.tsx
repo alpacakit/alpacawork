@@ -45,7 +45,7 @@ import { CardGuide } from "./CardGuide";
 import { PolicyCardBody, PolicyCardGear, useOpenShownPolicy } from "./PolicyCard";
 import { useDialogStore } from "@/state/dialog-store";
 import { glanceOf } from "./glance";
-import { CheckCatalogButton, CheckFolderTag, countChecks } from "@/features/reader/turns/Checklist";
+import { CheckCatalogButton, CheckFolderTag, CheckOrigin, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { OverviewPlacement } from "./column-fit";
@@ -1500,6 +1500,11 @@ function GistBody({ gist, unread }: { gist: Gist; unread?: readonly string[] }) 
   );
 }
 
+/** A check named in a row: where it comes from, as a task's line starts with its ID, then its words. */
+function CheckName({ item }: { item: Pick<CheckItem, "source" | "text"> }) {
+  return <><span className="text-xs"><CheckOrigin source={item.source} /></span> {item.text}</>;
+}
+
 /** What a line says of a record: its mark, its name, and what ends the line. */
 function useRecordLine(item: Item, quiet: boolean) {
   const { t, i18n } = useTranslation("ui");
@@ -1513,7 +1518,7 @@ function useRecordLine(item: Item, quiet: boolean) {
   switch (item.kind) {
     case "check":
       mark = marked(icon(CHECK_MARK[item.item.status], CHECK_TONE[item.item.status]));
-      name = item.item.text;
+      name = <CheckName item={item.item} />;
       end = <CheckFolderTag path={item.item.path} className="max-w-24" />;
       break;
     case "deliverable": {
@@ -1736,7 +1741,7 @@ function CheckRow({
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-start gap-1">
-            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere", readInk(fresh || active))}>{fresh && <UnreadWord />}{item.text}</span>
+            <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere", readInk(fresh || active))}>{fresh && <UnreadWord />}<CheckName item={item} /></span>
           </span>
           {(item.path || trail || subjectLabel) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">

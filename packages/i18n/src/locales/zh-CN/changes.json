@@ -31,10 +31,7 @@
     "uncommitted": "未提交"
   },
   "gitStatus": {
-    "merged": "已合并",
-    "open": "开放中",
-    "closed": "已关闭",
-    "unknown": "状态未知"
+    "merged": "已合并"
   },
   "field": {
     "title": "标题",
@@ -55,7 +52,6 @@
     "summary": "摘要",
     "cwd": "工作文件夹",
     "fields": "上下文字段",
-    "status": "状态",
     "branch": "分支",
     "files": "文件",
     "version": "版本",
@@ -184,8 +180,6 @@
     "openProjectSettings": "打开项目设置",
     "openDeliverable": "打开交付物",
     "openGeneralSettings": "打开常规设置",
-    "openOnGitHub": "在 GitHub 中打开",
-    "openOnHost": "在 {{host}} 中打开",
     "gitRefs": "该任务的 PR 和提交",
     "day": "全天",
     "updates": "变更",

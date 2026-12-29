@@ -108,6 +108,23 @@ export function settle(from: number, velocity = 0) {
 /** How long a settle() path takes, in ms. */
 export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME;
 
+/** Something on its way: where it is, and how far it goes in a ms. */
+export type Moving = { at: number; speed: number };
+/**
+ * Where something gliding to `to` is `ms` after it was at `from`. A spring damped just enough not to swing: it sets off
+ * and settles gently, and is nine tenths of the way there after --motion-rise. Sent to another place on its way, it
+ * goes on from the speed it has, so one move grows out of the other instead of starting anew.
+ */
+export function glide(from: Moving, to: number, ms: number): Moving {
+  const rate = 3.9 / duration("rise"), off = from.at - to, pull = from.speed + rate * off, left = Math.exp(-rate * ms);
+  return { at: to + (off + pull * ms) * left, speed: (from.speed - rate * pull * ms) * left };
+}
+/** How long a glide takes until nothing of it is seen any more, in ms, and its keyframes: `frame` for each 60th of a second. */
+export function glideFrames(frame: (ms: number) => Keyframe) {
+  const time = 2.5 * duration("rise"), count = Math.ceil(time / FRAME);
+  return { time, frames: Array.from({ length: count + 1 }, (_, at) => frame(at / count * time)) };
+}
+
 /** Whether a Web Animation would be seen on this element: it is there and the page is shown. */
 export const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
   !!element && typeof element.animate === "function" && !element.ownerDocument.hidden;
@@ -1406,7 +1423,7 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
 }
 
 /** How much of its colour a tint lays over the element's own ground. */
-const TINT = { changed: ["--changed", 15], turn: ["--turn", 22] } as const;
+const TINT = { turn: ["--turn", 22] } as const;
 const tints = new WeakMap<Element, Animation>();
 /**
  * "This changed here": the element's ground takes a little of the tone, holds it, then lets it go, over --motion-tint.
@@ -1871,6 +1888,16 @@ export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTM
   const timing = { id: "words-room", duration: duration("base"), easing: easing("move") };
   for (const element of under) if (element) flipTranslateY(element, from, timing);
   if (from < 0 && words) clipBottom(words, -from, 0, timing);
+}
+/**
+ * What stood at the top of `element` left `by` px of room: the room stays and closes, in the same time and on the same
+ * curve. It is laid out, not drawn, so all that `element` holds, new there or not, comes up with it, and a reading held in
+ * place there can stay held (thread-position.ts). Outside `element` everything is laid out as it will be from the start
+ * (the margin takes the room back), so what follows the thread's end goes there once. Reduced motion: it closes at once.
+ */
+export function closeRoomOver(element: HTMLElement | null, by: number) {
+  if (!canAnimate(element) || reducedMotion() || by < 1) return;
+  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { duration: duration("base"), easing: easing("move") });
 }
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom

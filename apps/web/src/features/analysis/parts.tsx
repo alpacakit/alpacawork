@@ -88,7 +88,7 @@ export const Before = ({ gap, children }: { gap?: ReactNode; children: ReactNode
   <span className="whitespace-nowrap">{children}</span>{gap && <b className="font-normal whitespace-nowrap text-muted">{gap}</b>}</div>;
 /** The colour of a gap: green toward better, orange toward worse, grey when the direction says neither (or no change). */
 export const gapTone = (value: number, previous: number, better?: "up" | "down") =>
-  !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";
+  !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-(--sent-back)";
 
 export const tip = (words: string) => ({ "data-tip": words, "aria-label": words });
 /**

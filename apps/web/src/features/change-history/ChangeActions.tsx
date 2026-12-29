@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
 import { useProjects } from "@/data/queries";
 import { useViewStore } from "@/state/view-store";
 import { openChangesBeside } from "../inbox/state";
 import { useChangeHistoryDetails } from "./data";
-import { targetOpenIcon, undoBlocked } from "./format";
+import { KIND_ICON, undoBlocked } from "./format";
 import { linkedTarget } from "./linked-target";
 
 /** What the list around an opened change gives its buttons to work with. */
@@ -30,8 +31,6 @@ const SAID_BY_GONE: Record<NonNullable<HistoryDetail["gone"]>, readonly HistoryU
   project: ["unchanged", "project-gone", "settings", "folder"], target: ["unchanged"],
 };
 
-const GITHUB_URL = /^https?:\/\/(www\.)?github\.com\//i;
-
 /**
  * What can be done from an opened change: first what is read (what it is about, its other changes), then what changes
  * something (undoing it, or all after it). What cannot be done is said in words in place of its button.
@@ -44,25 +43,21 @@ export function ChangeActions({ shown, onRequestRestore, onOpenView, inTask, tas
   const query = useChangeHistoryDetails(shown.map(({ seq }) => seq));
   const projects = useProjects(), viewed = useViewStore((state) => state.project);
   const detail = query.data?.at(-1);
-  if (!detail) return null;
+  // Without what was read there is no telling what can be done, which must not look like nothing can.
+  if (!detail) return query.isError ? <ReadFailure what={t("detail.failed")} error={query.error} retry={() => void query.refetch()} /> : null;
   const entry = shown.at(-1)!, { kind, id } = entry.target, git = kind === "git", whole = shown.length > 1;
-  const { undo, laterRestorable: later } = detail, url = detail.git?.url;
+  const { undo, laterRestorable: later } = detail;
   // While the next change is read the last one still shows, and must not be acted on in its place.
   const press = (act: () => void) => query.isPlaceholderData ? undefined : act;
   const button = (mark: Record<`data-${string}`, string | number | boolean>, icon: IconName | null, label: string, act: () => void) =>
     <Button type="button" variant="outline" {...mark} onClick={press(act)}>{icon && <Icon name={icon} className="size-3.5" />}{label}</Button>;
 
-  const linked = !detail.gone && linkedTarget(detail.entry, onOpenView, { git: detail.git, shownAutomation, project: viewed ?? projects[0]?.id ?? null });
+  const linked = !detail.gone && linkedTarget(detail.entry, onOpenView, { shownAutomation, project: viewed ?? projects[0]?.id ?? null });
   const alone = git || id === shownTarget || kind === "automation" && id === shownAutomation;
   // One change is put back at a time, and the point after it is a time to go back to: neither is there for a whole day.
   const canReturn = !whole && !shownAutomation && !!later && !inTask;
   const buttons = [
-    linked && button({ "data-change-open-target": entry.seq }, targetOpenIcon(kind), t(linked.label), linked.open),
-    url && <Button asChild variant="outline" className="no-underline">
-      <a data-change-git-url href={query.isPlaceholderData ? undefined : url} target="_blank" rel="noreferrer" title={url}>
-        {GITHUB_URL.test(url) ? t("detail.openOnGitHub") : t("detail.openOnHost", { host: new URL(url).host })}
-      </a>
-    </Button>,
+    linked && button({ "data-change-open-target": entry.seq }, KIND_ICON[kind], t(linked.label), linked.open),
     !alone && button({ "data-change-item-history": id }, "changeHistory", t("openItemHistory"), () => openChangesBeside({ kind, target: id })),
     !whole && undo === "ready" && button({ "data-change-restore-undo": entry.seq }, null, t("restore.titleUndo"), () => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)),
     canReturn && button({ "data-change-restore-point": entry.seq }, null, t("restore.titlePointCount", { count: later }), () => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)),

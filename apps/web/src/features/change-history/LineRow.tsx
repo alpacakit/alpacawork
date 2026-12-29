@@ -5,14 +5,15 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
+import { CHANGE_INK } from "@/components/ui/tone";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { useProjectNames } from "./data";
 import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, type LineEffect, type LineMaker, type ListedFor } from "./format";
-import { gitForm, isUnread, type HistoryLine } from "./grouping";
+import { gitRefId, gitForm, isUnread, type HistoryLine } from "./grouping";
 
-const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered", plain: "text-muted" };
+const EFFECT_INK: Record<LineEffect["tone"], string> = { ...CHANGE_INK, plain: "text-muted" };
 
 const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordinator: "human" };
 
@@ -127,7 +128,7 @@ export function LineRow({ line, above, dated = false, own = false, partial = fal
     data-change-line={entry.seq}
     data-unread={unread || undefined}
     className={cn(
-      "focus-inset hang grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 rounded-control py-2 text-left not-data-active:hover:bg-hover not-data-active:active:bg-press data-active:bg-tint",
+      "hang row-lit grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 py-2 text-left active:[--row-ground:var(--press)] data-active:[--row-ground:var(--tint)]",
       "@2xl/changes:grid-cols-[auto_minmax(0,3fr)_minmax(0,2fr)_auto]",
       className,
     )}
@@ -159,7 +160,7 @@ export function GitRefName({ entry }: { entry: HistoryEntry }) {
   const { t } = useTranslation("changes");
   switch (gitForm(entry)) {
     case "uncommitted": return <>{t("action.uncommitted")} · {entry.title}</>;
-    case "pull": return entry.title;
-    case "commit": return <span className="font-mono">{entry.target.id.slice(0, 7)}</span>;
+    case "pull": return gitRefId(entry);
+    case "commit": return <span className="font-mono">{gitRefId(entry)}</span>;
   }
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -14,7 +15,6 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { failureRecovery } from "./attention";
-import { LIST_ROW, ROW_COVER } from "./AutomationMark";
 import { AutomationChanges } from "./AutomationChanges";
 import { useMadeTaskLook, useRunDetail, useRunRow, useRunStop } from "./data";
 import { noteOpenedRun } from "./open";
@@ -69,7 +69,7 @@ function RunNote({ automation, run, onSettings }: { automation: Automation; run:
   const { recoveredAt } = run;
   if (recoveredAt) return <p data-run-recovered className="m-0 mb-4 text-sm">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p>;
   const [next] = automation.enabled ? automation.next : [];
-  return <div data-run-failed className="mb-4 rounded-control border border-error/50 bg-error-wash px-3 py-2 text-sm">
+  return <div data-run-failed className="mb-4 rounded-control border border-error-line bg-error-wash px-3 py-2 text-sm">
     <p className="m-0">{t(failureRecovery(run).next)}</p>
     <p className="m-0 mt-1 flex flex-wrap gap-x-3">{next && <span>{t("runs.nextRun", { time: nextText(t, next, new Date(now), i18n.language) })}</span>}{settings}</p>
   </div>;

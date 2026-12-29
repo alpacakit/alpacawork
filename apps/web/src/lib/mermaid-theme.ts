@@ -2,7 +2,7 @@ import { appliedTheme } from "@/state/theme";
 import { contrast, srgb, tint } from "./mermaid-colors";
 import type { DiagramPalette } from "./mermaid-protocol";
 
-const tokens = ["raised", "hover", "line", "bg", "ink", "muted", "soft", "working", "done", "turn", "changed", "stopped", "todo"] as const;
+const tokens = ["raised", "hover", "line", "bg", "ink", "muted", "soft", "working", "done", "turn", "new", "stopped", "todo"] as const;
 const palettes = new WeakMap<Document, { signature: string; palette: DiagramPalette }>();
 
 /** One CSS→sRGB boundary. The stable snapshot also changes when CSS/font values change within a theme. */
@@ -20,7 +20,7 @@ export function diagramPalette(at: Document): DiagramPalette {
   const node = theme === "dark" ? colors.line : colors.hover, cluster = theme === "dark" ? colors.raised : colors.bg;
   const cardContrast = contrast(soft, card);
   const border = (ground: string) => Math.min(contrast(soft, ground), cardContrast) >= 3 ? soft : muted;
-  const series = ["working", "done", "turn", "changed", "stopped", "todo"]
+  const series = ["working", "done", "turn", "new", "stopped", "todo"]
     .map(name => tint(colors[name as keyof typeof colors], card, theme === "dark" ? 0.45 : 0.40));
   const palette: DiagramPalette = { theme, fontFamily, card, node, note, cluster, ink, muted,
     nodeBorder: border(node), noteBorder: border(note), clusterBorder: border(cluster),

@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { LIST_BOX } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ITEM_LABEL, SummaryGrid } from "@/components/ui/summary-grid";
@@ -14,9 +15,9 @@ import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
-import { actionLabel, formatEntryClock, gitStatusLabel, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
+import { actionLabel, formatEntryClock, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
 import { changesTogether, linesAcrossDays, type HistoryLine } from "./grouping";
-import { GitRefName, LineRow, TaskLink } from "./LineRow";
+import { LineRow, TaskLink } from "./LineRow";
 
 /** One line of the opened change's name and value table. */
 type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
@@ -40,7 +41,7 @@ function Facts({ facts }: { facts: readonly Fact[] }) {
 /** Whether the day's changes show as one, and how to choose so. */
 export type DayView = { on: boolean; choose: (on: boolean) => void };
 
-/** The entries one line stands for, the shown one pressed. */
+/** The changes of a day one line stands for, the shown one pressed. */
 export function LineMembers({ entry, members, day, onSelectEntry }: {
   entry: HistoryEntry;
   members: readonly HistoryEntry[];
@@ -48,10 +49,9 @@ export function LineMembers({ entry, members, day, onSelectEntry }: {
   onSelectEntry: (seq: number) => void;
 }) {
   const { t } = useTranslation("changes");
-  const git = entry.target.kind === "git";
   const options = day ? [...members].reverse() : members;
   return (
-    <div data-change-git-refs={git || undefined} role="group" aria-label={t(git ? "detail.gitRefs" : "detail.updates")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
+    <div role="group" aria-label={t("detail.updates")} className="flex flex-wrap gap-1.5 narrow:gap-y-3">
       {day && <Button type="button" variant="outline" size="note" aria-pressed={day.on} data-change-day-option onClick={() => day.choose(true)}>
         {t("detail.day")}
       </Button>}
@@ -61,14 +61,11 @@ export function LineMembers({ entry, members, day, onSelectEntry }: {
           type="button"
           variant="outline"
           size="note"
-          aria-pressed={!day?.on && member.seq === entry.seq || git && member.target.id === entry.target.id}
-          data-change-git-ref-option={member.seq}
+          aria-pressed={!day?.on && member.seq === entry.seq}
+          data-change-update-option={member.seq}
           onClick={() => { day?.choose(false); onSelectEntry(member.seq); }}
         >
-          {git && <GitRefName entry={member} />}
-          <span className={git ? "font-normal text-soft tabular-nums" : undefined}>
-            {[formatEntryClock(member.at), member.action !== "referenced" && actionLabel(t, member.action)].filter(Boolean).join(" ")}
-          </span>
+          {formatEntryClock(member.at)} {actionLabel(t, member.action)}
         </Button>
       ))}
     </div>
@@ -127,28 +124,24 @@ export function FollowedRowDetail({ entry, group, ...context }: {
 } & ActionContext) {
   const { kind, id } = entry.target;
   const { t } = useTranslation("changes");
-  const files = useChangeFiles(entry.seq, group).data?.files.length, tracked = kind === "skill" || kind === "file";
+  const files = useChangeFiles(entry.seq, group).data?.files.length;
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      {tracked && <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1">
         <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>
         {kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
-      </div>}
+      </div>
       <Facts facts={tasksFact(t, [entry], context.inTask)} />
       <EntryFiles key={entry.seq} entry={entry} group={group} times />
-      {tracked && <>
-        {!byApp(entry) && <ReasonPart><p data-change-reason-none="files" className="m-0 text-muted">{t("detail.reasonFiles")}</p></ReasonPart>}
-        <ChangeActions shown={[entry]} {...context} />
-      </>}
+      {!byApp(entry) && <ReasonPart><p data-change-reason-none="files" className="m-0 text-muted">{t("detail.reasonFiles")}</p></ReasonPart>}
+      <ChangeActions shown={[entry]} {...context} />
     </div>
   );
 }
 
-export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectEntry, ...context }: {
+export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, ...context }: {
   /** The entries that are open, oldest first: a day's changes to one setting, or one. */
   shown: readonly HistoryEntry[];
-  /** The group it is seen through. */
-  group?: number;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
 } & ActionContext) {
@@ -176,19 +169,12 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
   }
 
   const details = detailQuery.data, detail = details.at(-1)!;
-  const { target } = entry, isGit = target.kind === "git", { git } = detail;
+  const { target } = entry;
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
-  const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
   const together = changesTogether(details), changes = valuesBesideTitle(together, entry, true);
 
   const facts: Fact[] = [];
-  if (git && git.status !== "unknown") {
-    facts.push({ name: t("field.status"), "data-change-git-status": true, value: gitStatusLabel(t, git.status) });
-  }
-  if (git?.branch) {
-    facts.push({ name: t("field.branch"), value: <span className="font-mono">{git.branch}</span> });
-  }
   if (target.kind === "model-rule" && detail.modelKey) {
     facts.push({
       name: t("detail.appliesTo"),
@@ -212,13 +198,12 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
 
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      {/* The one framed block: the field diff (Git entries have no setting fields). */}
-      {isGit ? <EntryFiles key={entry.seq} entry={entry} group={group} />
-        : changes.length > 0 ? <FieldDiffList changes={changes} variant="detail" />
+      {/* The one framed block: the field diff. */}
+      {changes.length > 0 ? <FieldDiffList changes={changes} variant="detail" />
         // Values left out because the title gives them are not a change without any.
         : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
 
-      {!isGit && <Reasons details={details} />}
+      <Reasons details={details} />
 
       <Facts facts={facts} />
 
@@ -231,14 +216,17 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
         </div>
       )}
 
-      {/* Sibling changes linked to the same task */}
-      {taskRelated.length > 0 && (
-        <div data-change-related>
-          <LinkedEntries title={t("detail.relatedTitle")} lines={taskRelated} inTask={entry.task ?? undefined} onSelectEntry={onSelectEntry} />
-        </div>
-      )}
+      <RelatedChanges entries={relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq))} inTask={entry.task ?? undefined} onSelectEntry={onSelectEntry} />
     </div>
   );
+}
+
+/** What else the same task changed. */
+export function RelatedChanges({ entries, inTask, onSelectEntry }: { entries: readonly HistoryEntry[]; inTask: string | undefined; onSelectEntry: (seq: number) => void }) {
+  const { t } = useTranslation("changes");
+  return entries.length > 0 && <div data-change-related>
+    <LinkedEntries title={t("detail.relatedTitle")} lines={linesAcrossDays(entries)} inTask={inTask} onSelectEntry={onSelectEntry} />
+  </div>;
 }
 
 /** Linked changes as rows of the list; a press opens that change. */
@@ -258,7 +246,7 @@ function LinkedEntries({
       <h3 className={cn("m-0", ITEM_LABEL)}>{title}</h3>
       <ul className="m-0 list-none p-0">
         {lines.map((line, index) => (
-          <li key={line.id}>
+          <li key={line.id} className={LIST_BOX}>
             <LineRow
               line={line}
               above={lines[index - 1]}

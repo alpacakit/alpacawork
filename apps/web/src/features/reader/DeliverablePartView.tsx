@@ -7,6 +7,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { CHANGE_FILL, CHANGE_INK } from "@/components/ui/tone";
 import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { useWidthBucket } from "@/lib/element-width";
@@ -79,10 +80,8 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
 const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
 
 const PART_MARK_CLASS: Record<PairMark, string> = {
-  changed: "bg-accent",
-  added: "bg-done",
-  same: "ring-[1.5px] ring-inset ring-(--done)",
-  removed: "bg-(--sent-back)",
+  ...CHANGE_FILL,
+  same: "ring-[1.5px] ring-inset ring-muted",
 };
 
 /** The small dot that carries a comparison part's status in the item list, headings and tags. */
@@ -96,13 +95,12 @@ function PairTagView({ tag }: { tag: PairTag }) {
     return <span className="text-micro whitespace-nowrap text-muted">{t("deliverable.sameAs", { n: tag.version })}</span>;
   }
   const mark = tag.kind === "added" ? "added" : tag.kind === "changedSince" ? "changed" : "removed";
-  const tone = tag.kind === "added" ? "text-done" : tag.kind === "changedSince" ? "text-accent" : "text-(--sent-back)";
   const text = tag.kind === "added"
     ? t("deliverable.added", { n: tag.version })
     : tag.kind === "changedSince"
       ? t("deliverable.changedSince", { n: tag.version })
       : t("deliverable.removed", { n: tag.version });
-  return <span className={cn("inline-flex items-center gap-1.5 text-micro whitespace-nowrap", tone)}><PartMark mark={mark} />{text}</span>;
+  return <span className={cn("inline-flex items-center gap-1.5 text-micro whitespace-nowrap", CHANGE_INK[mark])}><PartMark mark={mark} />{text}</span>;
 }
 
 function AbsentBox({ content, onShowBeside }: {

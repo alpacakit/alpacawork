@@ -7,12 +7,13 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
-import type { ActionContext } from "./ChangeActions";
-import { ChangeHistoryRowDetail, FollowedRowDetail, LineMembers } from "./ChangeHistoryRowDetail";
+import { ChangeActions, type ActionContext } from "./ChangeActions";
+import { ChangeHistoryRowDetail, FollowedRowDetail, LineMembers, RelatedChanges } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
-import { formatOpenedTime, historyEntryName, isCheckFolder, KIND_ICON, severalMakers } from "./format";
+import { formatOpenedTime, gitRefsLabel, historyEntryName, isCheckFolder, KIND_ICON, kindLabel, severalMakers } from "./format";
+import { GitRefs } from "./GitRefs";
 import { followsFiles, historyLines, listedForTask, relatedTaskEntries, type HistoryLine, type ListedLine } from "./grouping";
-import { Deed, Makers } from "./LineRow";
+import { Deed, Makers, TaskLink } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
 
 type Actions = {
@@ -21,7 +22,6 @@ type Actions = {
   /** Goes to another change: one of the same line, or a related one. */
   onOpen: (seq: number) => void;
 } & ActionContext;
-
 
 /** An opened change names who made it wherever it was opened from. */
 const NOWHERE = {};
@@ -67,36 +67,45 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
   const projectNames = useProjectNames();
   const now = useNow(), { inTask } = context;
   const entry = line.entries.find((each) => each.seq === seq) ?? line.entry;
-  const git = entry.target.kind === "git", follows = followsFiles(entry), members = git ? line.refs : line.entries;
+  const git = entry.target.kind === "git", follows = followsFiles(entry), members = line.entries;
   const related = useMemo(() => inTask === undefined ? relatedTaskEntries(entries, { ...line, entry }) : [], [entries, line, entry, inTask]);
   // A line opens onto its whole day, and onto one change where that one was asked for.
   const [on, choose] = useState(seq === line.entry.seq);
   const day = group !== undefined && !git && !follows && members.length > 1 ? { on, choose } : undefined;
   // One of the line's changes is said for itself.
-  const said = day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!;
+  const said = git || day?.on || line.entries.length === 1 ? line : historyLines([entry], group !== undefined)[0]!;
   const shown = day?.on ? [...members].reverse() : [entry];
-  // The one reference that is open titles its change, not the task it is listed under, which is named as who made it.
-  const titled = git ? { ...said, entry: { ...said.entry, taskTitle: null } } : said;
+  // A task's work in Git is listed whole under its name, and any other under what it holds, as each row has a title of its own.
+  const refs = gitRefsLabel(t, line.refs, false), branches = [...new Set(line.entries.flatMap((each) => each.git?.branch ?? []))];
+  const by = git && line.entry.task && line.entry.taskTitle ? { id: line.entry.task, title: line.entry.taskTitle } : undefined;
   return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto flex flex-col gap-4 pt-2 pb-6", DETAIL_WIDTH.column)}>
     <header className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
           <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
-          <Deed line={titled} className="font-medium text-muted" />
+          {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <Deed line={said} className="font-medium text-muted" />}
           {entry.check?.folder && !isCheckFolder(entry.target) && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
         </span>
         <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>
       </div>
-      <h2 dir="auto" className="m-0 text-lg font-semibold wrap-anywhere text-ink">{historyEntryName(titled.entry, t, projectNames)}</h2>
+      <h2 dir="auto" className="m-0 text-lg font-semibold wrap-anywhere text-ink">{by ? <TaskLink {...by} /> : git ? refs : historyEntryName(said.entry, t, projectNames)}</h2>
       {/* Where several made it, each is named with its times below, and opens its task there. */}
       {!severalMakers(said.entries) && <div data-change-made className="flex min-w-0 items-baseline gap-2 text-xs text-soft">
         <Makers line={said} linked listedFor={NOWHERE} />
       </div>}
+      {branches.length > 0 && <p data-change-branch className="m-0 text-xs wrap-anywhere text-soft">{t("field.branch")} {branches.join(t("join"))}</p>}
       {entry.target.kind === "check" && <AddedByAi shown={shown} />}
     </header>
-    {members.length > 1 && <LineMembers entry={entry} members={members} day={day} onSelectEntry={onOpen} />}
-    {follows
-      ? <FollowedRowDetail entry={entry} group={group} {...context} />
-      : <ChangeHistoryRowDetail shown={shown} group={group} relatedEntries={related} onSelectEntry={onOpen} {...context} />}
+    {git ? <>
+      <GitRefs refs={line.refs} opened={entry.target.id} group={group} onOpenView={context.onOpenView} />
+      <RelatedChanges entries={related} inTask={entry.task ?? undefined} onSelectEntry={onOpen} />
+      {/* Read apart from the list, so it comes in under all that stands. */}
+      <ChangeActions shown={line.entries.slice(0, 1)} {...context} />
+    </> : <>
+      {members.length > 1 && <LineMembers entry={entry} members={members} day={day} onSelectEntry={onOpen} />}
+      {follows
+        ? <FollowedRowDetail entry={entry} group={group} {...context} />
+        : <ChangeHistoryRowDetail shown={shown} relatedEntries={related} onSelectEntry={onOpen} {...context} />}
+    </>}
   </article>;
 }

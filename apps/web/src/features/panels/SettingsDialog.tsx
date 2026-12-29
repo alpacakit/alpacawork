@@ -85,7 +85,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     className="scroll-more-x min-w-0 flex-auto gap-0.5 border-b-0 py-1">
     {SETTINGS_TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
       className={cn(value === "update" && updateMarked
-        && "pe-5 after:absolute after:end-2 after:top-1/2 after:size-2 after:-translate-y-1/2 after:rounded-full after:bg-accent after:content-['']")}>
+        && "pe-5 after:absolute after:end-2 after:top-1/2 after:size-2 after:-translate-y-1/2 after:rounded-full after:bg-new after:content-['']")}>
       {t(`settings.tabs.${value}`)}
     </TabsTrigger>)}
   </TabsList>;

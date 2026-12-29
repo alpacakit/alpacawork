@@ -773,8 +773,8 @@ export class ModelRules {
   }
 
   preview(input: SolveInput, path = process.env.PATH ?? '') {
-    const result = this.select({ ...input, requireCandidate: false });
-    return { ...result.record, availability: this.availability(result, path, aiHolds(this.db, Date.parse(this.now))) };
+    const result = this.select({ ...input, requireCandidate: false }), { summary: modelSummary, ...pick } = result.record;
+    return { ...pick, modelSummary, availability: this.availability(result, path, aiHolds(this.db, Date.parse(this.now))) };
   }
 
   private assertWritable(edit: Pick<ModelRuleEdit, 'key' | 'expectedVersion' | 'expectedActiveVersion' | 'replaceTemporary'>) {

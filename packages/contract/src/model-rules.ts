@@ -189,7 +189,7 @@ export const modelRulesReadResultSchema = z.strictObject({
   }).optional(),
   rows: z.array(inspectedRule), definition: inspectedRule.optional(), definitionHistory: z.array(versionDetail).optional(), version: versionDetail.optional(), history: z.array(versionDetail).optional(),
 });
-export const modelRulesPreviewResultSchema = requestModelPickSchema.extend({ availability: modelAvailability });
+export const modelRulesPreviewResultSchema = requestModelPickSchema.omit({ summary: true }).extend({ modelSummary: z.string(), availability: modelAvailability });
 export type ModelRuleSelector = z.infer<z.ZodObject<typeof ruleKeyFields>>;
 export type ModelRuleSetInput = z.infer<typeof modelRulesSetInput>;
 export type ModelRuleListInput = z.infer<typeof modelRulesListInput>;

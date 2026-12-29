@@ -43,9 +43,9 @@ const BUSY_PRESS = "aria-disabled:cursor-default aria-disabled:opacity-38";
 const AT = "absolute -right-1.5 -top-1.5 inline-flex size-[11px] items-center justify-center rounded-full";
 const MARK = {
   attention: { icon: "warn", style: "bg-warn" },
-  busy: { icon: null, style: "border-2 border-changed bg-[color:var(--bg)]" },
-  reload: { icon: "reload", style: "bg-changed" },
-  available: { icon: "arrowDown", style: "bg-changed" },
+  busy: { icon: null, style: "border-2 border-new bg-[color:var(--bg)]" },
+  reload: { icon: "reload", style: "bg-new" },
+  available: { icon: "arrowDown", style: "bg-new" },
 } as const;
 
 export function UpdateMark() {

@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Tag } from "@/components/ui/tag";
+import { CHANGE_INK } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import { lineMatchesEvidence } from "../deliverable-data";
 import { DiffCode, LineRows, paint, SideRows, type Band, type DiffSigns, type Half, type Line, type SideLine } from "../viewer/LineRows";
@@ -12,7 +13,7 @@ export type DiffHeadingFile = Pick<DiffEntry, "path" | "oldPath" | "change" | "b
 
 export function DiffLineCounts({ added, deleted }: Pick<DiffHeadingFile, "added" | "deleted">) {
   return <span className="tabular-nums">
-    {!!added && <span className="text-done">+{added}</span>}{!!added && !!deleted && " "}{!!deleted && <span className="text-error">−{deleted}</span>}
+    {!!added && <span className={CHANGE_INK.added}>+{added}</span>}{!!added && !!deleted && " "}{!!deleted && <span className={CHANGE_INK.removed}>−{deleted}</span>}
   </span>;
 }
 
@@ -30,8 +31,8 @@ function DiffFileBadge({ change }: Pick<DiffHeadingFile, "change">) {
   const label = change === "new" ? t("diff.new") : change === "deleted" ? t("diff.deleted")
     : change === "rename" ? t("diff.renamed") : t("diff.copied");
   return <span className={cn("inline-flex shrink-0 items-center rounded-mark border px-1.5 text-xs font-medium",
-    change === "new" ? "border-diff-add-line bg-diff-add text-done"
-      : change === "deleted" ? "border-diff-del-line bg-diff-del text-error"
+    change === "new" ? cn("border-diff-add-line bg-diff-add", CHANGE_INK.added)
+      : change === "deleted" ? cn("border-diff-del-line bg-diff-del", CHANGE_INK.removed)
         : "border-line bg-transparent text-muted")}>{label}<span className="sr-only"> </span></span>;
 }
 

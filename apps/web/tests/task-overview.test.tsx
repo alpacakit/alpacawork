@@ -195,6 +195,7 @@ test("a task with a checklist keeps History free of the old checklist bar when a
     expect(found).toBeTruthy();
     return found!;
   });
+  expect(check.querySelector("[data-check-origin]")?.textContent).toContain("Task only");
   expect(check.querySelector("[data-check-folder-tag]")?.textContent).toBe("Screens");
   fireEvent.click(check);
   await waitFor(() => expect(selected("checklist:T1/C1")).toBe("true"));
