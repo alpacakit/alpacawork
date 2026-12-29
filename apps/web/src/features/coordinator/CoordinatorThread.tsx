@@ -27,7 +27,7 @@ import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
 import { replyInDraft } from './editor/draft';
 import { useReplyNavigationOwner } from './reply-navigation';
-import { backToSaid, keepThreadPosition } from './thread-position';
+import { backToSaid, newThreadWords, keepThreadPosition } from './thread-position';
 import { Button } from '@/components/ui/button';
 import { MessageDelivery } from "./MessageDelivery";
 import { LINE_ACTION } from "./delivery-presentation";
@@ -146,7 +146,7 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
   useWordsArrive(said, answered, words, slips, foot);
   return <>
     <TurnWork turn={turn} work={work} />
-    {said !== null && <div ref={words}><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
+    {said !== null && <div ref={words} data-coordinator-reply-words><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
     {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
     <Attempts turn={turn} />
@@ -169,7 +169,7 @@ function useWordsArrive(said: string | null, answered: boolean, words: RefObject
     if (from?.words !== undefined && words.current) closeRoomOver(words.current.parentElement, from.words - words.current.offsetTop);
     if (from?.slips !== undefined && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from.slips - slips.current.offsetTop);
     // Each time but the first: words the conversation opens with stand there.
-    if (before !== said && !goesOn(before, said)) wordsFade(words.current);
+    if (before !== said && !goesOn(before, said)) { wordsFade(words.current); if (words.current) newThreadWords(words.current); }
   }, [said, answered]);
 }
 /** Who answered, when, and what can be done with the answer. */
@@ -195,7 +195,7 @@ function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry
   const { t } = useTranslation("ui");
   const disabled = useWriteDisabled();
   // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
-  return <div ref={ref} role="alert" className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
+  return <div ref={ref} role="alert" data-coordinator-reply-words className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
     {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={disabled} className={LINE_ACTION}
       onClick={() => retry(turn)}>{t("coordinatorCard.retry")}</button>}
     {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;

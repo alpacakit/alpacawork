@@ -118,14 +118,14 @@ test('a long answer is read from its start, and what is read stays where it was 
   await expect(page.locator('[data-coordinator-turn=running]')).toHaveCount(0);
   await expect(area.locator('[data-ask-answer]')).toHaveCount(1);
   await settleMotion(page, page.locator('[data-coordinator-panel]'), true);
-  // The answer came in longer than the conversation: what it answers and its start stay in sight, its end below.
+  // The answer came in longer than the conversation: its first line stands right under the head, its end below.
   const place = await page.evaluate(() => {
-    const area = document.querySelector<HTMLElement>('[data-coordinator-panel] [data-card-scroll]')!, box = area.getBoundingClientRect();
-    const said = [...area.querySelectorAll('[data-sent-message]')].at(-1)!.getBoundingClientRect();
-    const first = area.querySelector('[data-ask-answer] p')!.getBoundingClientRect();
-    return { said: said.top >= box.top, start: first.bottom <= box.bottom, end: area.scrollHeight - area.clientHeight - area.scrollTop > 48 };
+    const area = document.querySelector<HTMLElement>('[data-coordinator-panel] [data-card-scroll]')!;
+    const head = area.querySelector<HTMLElement>('[data-coordinator-panel-head]')?.offsetHeight ?? 0;
+    const start = area.querySelector('[data-ask-answer]')!.getBoundingClientRect().top - area.getBoundingClientRect().top - head;
+    return { start: Math.round(start), below: area.scrollHeight - area.clientHeight - area.scrollTop > 48 };
   });
-  expect(place).toEqual({ said: true, start: true, end: true });
+  expect(place).toEqual({ start: 8, below: true });
   // Read 150px above the end of what is below it, that shrinks by more and grows back (the browser holds the reading at
   // the shrunken end meanwhile): the same words are read where they were, not taken for the person's own move.
   const resize = (height: number) => page.evaluate(height => {
