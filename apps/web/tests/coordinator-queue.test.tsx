@@ -212,7 +212,7 @@ function localQueue(text = 'Local words', attachments: string[] = [], grace = 0,
   window.__ALPACAWORK_WRITE_GRACE_MS__ = grace;
   freeze(root, { conversationId, text, attachments }, values,
     { from: key });
-  if (grace) offerOutgoingUndo(root, id, document);
+  if (grace) offerOutgoingUndo(root, id);
   return { root, id, key };
 }
 function sharedQueue() { return render(<TestWorkspace><ShownConversationProvider><QueueRows /></ShownConversationProvider></TestWorkspace>); }

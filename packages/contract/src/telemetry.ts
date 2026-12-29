@@ -44,7 +44,7 @@ export const TELEMETRY_OPS = [
   'w.responsible', 'w.project', 'w.archive', 'w.delete', 'w.restore', 'w.stop', 'w.runStop',
   // Inputs and dialogs opened (one count where the one open dialog changes).
   'form.report', 'form.edit', 'form.responsible', 'form.move', 'open.settings', 'open.diagnostics', 'open.project',
-  // The coordinator's window.
+  // The coordinator's conversation (coord.pip: moved into a window of its own, which the app no longer has).
   'coord.pip', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow',
   // Reading and moving around (reader.back: Back, named before it left the reader's head for the page's).
   'tree.go', 'tree.fold', 'tree.more', 'reader.back', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',

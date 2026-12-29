@@ -2,7 +2,6 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
-import { useSurfaceDocument } from "@/lib/surface";
 import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
 import { Popover, PopoverAnchor, PopoverContent, type PopoverPad } from "./popover";
 
@@ -54,10 +53,7 @@ export function Popup({
   pad?: PopoverPad;
   children: React.ReactNode;
 }) {
-  // The document it opens in (the conversation's own window, when it is drawn there): its focus is what opened it.
-  const page = useSurfaceDocument();
-  // That window keeps a computer's sizes however narrow it is (variants.css), so it has no sheet.
-  const narrow = useNarrow() && page === document;
+  const narrow = useNarrow();
   const [host] = React.useState(() => document.createElement("div"));
   const headingId = React.useId();
   // The element focused when this opened (and, should it go, what opened the surface it stood in), to give the
@@ -111,12 +107,12 @@ export function Popup({
   const within = React.useRef<HTMLElement | null>(null);
   React.useLayoutEffect(() => {
     if (open && !wasOpen.current) {
-      opener.current = openerChain(page.activeElement);
+      opener.current = openerChain(document.activeElement);
       remember();
       within.current = null;
     }
     wasOpen.current = open;
-  }, [open, page, remember]);
+  }, [open, remember]);
   React.useEffect(() => {
     const note = (event: FocusEvent) => { within.current = event.target as HTMLElement; };
     host.addEventListener("focusin", note);
@@ -167,7 +163,7 @@ export function Popup({
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                giveFocusBackLater(opener.current, page.defaultView);
+                giveFocusBackLater(opener.current);
               }}>
               {heading && <h2 id={headingId} className={POPUP_HEADING}>{heading}</h2>}
               <div ref={attach} />

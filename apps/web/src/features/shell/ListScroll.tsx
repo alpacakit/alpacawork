@@ -1,7 +1,6 @@
 import { BarRoom } from "@/features/chrome/Bar";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { watchScrollMore } from "@/lib/scroll-more";
-import { useSurfaceDocument } from "@/lib/surface";
 import { useComposedRefs } from "radix-ui/internal";
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type Ref } from "react";
 import { cn } from "@/lib/utils";
@@ -19,7 +18,6 @@ export function ListScroll({ ref, className, children, style, overlaid = false, 
   fade?: "both" | "start";
 }) {
   const cover = useSheetCover(state => overlaid ? state.height : 0);
-  const at = useSurfaceDocument();
   const frameRef = useRef<HTMLDivElement>(null);
   const [scroller, setScrollerEl] = useState<HTMLDivElement | null>(null);
   const measure = useComposedRefs<HTMLDivElement>(ref, measureScrollGutter);
@@ -29,7 +27,7 @@ export function ListScroll({ ref, className, children, style, overlaid = false, 
     const frame = frameRef.current;
     if (!fade || !scroller || !frame) return;
     return watchScrollMore(scroller, frame, "y");
-  }, [fade, scroller, at]);
+  }, [fade, scroller]);
 
   const box = <div ref={fade ? setScroller : measure} data-list-scroll={overlaid || undefined} {...props}
     style={cover ? { ...style, "--sheet-cover": `${cover}px` } as CSSProperties : style}

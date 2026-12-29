@@ -136,33 +136,3 @@ for (const screen of [
   });
 
 });
-
-test.describe('conversation in its own window', () => {
-  test.use({ isolated: true, viewport: { width: 1440, height: 900 } });
-  test('hover uses that window for the card and pointer corridor', async ({ page, runtime, context }) => {
-    await talking(page, runtime);
-    test.skip(!(await page.evaluate(() => 'documentPictureInPicture' in window)), 'Document PiP unavailable');
-    const pending = context.waitForEvent('page');
-    await page.locator('[data-coordinator-pop-out]').focus();
-    await page.keyboard.press('Enter');
-    const own = await pending;
-    try {
-      const reference = own.locator('[data-ask-answer] [data-task-reference="T11"]').first();
-      await reference.hover();
-      const card = own.getByRole('dialog', { name: 'T11', exact: true });
-      await expect(card).toBeVisible();
-      await expect(page.locator('[data-badge-card]')).toHaveCount(0);
-      const from = (await reference.boundingBox())!, to = (await card.boundingBox())!;
-      const x = Math.max(to.x + 4, Math.min(from.x + from.width / 2, to.x + to.width - 4));
-      const edge = to.y < from.y ? to.y + to.height : to.y;
-      await own.mouse.move(x, (edge + (to.y < from.y ? from.y : from.y + from.height)) / 2, { steps: 10 });
-      await own.waitForTimeout(700);
-      await expect(card).toBeVisible();
-      await card.locator('[data-task-card-open]').hover();
-      await own.waitForTimeout(700);
-      await expect(card).toBeVisible();
-      await card.locator('[data-task-card-open]').click();
-      await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
-    } finally { await own.close(); }
-  });
-});

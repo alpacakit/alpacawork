@@ -689,10 +689,9 @@
   --container-pane-lg: 64rem;
 }
 
-/* A phone's steps (Type steps, above) under the narrow variant, the same names everywhere. They are set on the body,
-   not the root, so the coordinator's own window on a computer (picture-in-picture, a body marked data-surface="pip")
-   keeps a computer's steps, as the narrow variant says it does. */
-body:not([data-surface="pip"]) {
+/* A phone's steps (Type steps, above) under the narrow variant, the same names everywhere. They are set on the body:
+   what the root works out from these names itself stays as on a computer. */
+body {
   @variant narrow {
     --control: 2.25rem;
     --touch-size: 2.75rem;

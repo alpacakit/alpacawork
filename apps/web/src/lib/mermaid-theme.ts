@@ -7,7 +7,7 @@ const palettes = new WeakMap<Document, { signature: string; palette: DiagramPale
 
 /** One CSS→sRGB boundary. The stable snapshot also changes when CSS/font values change within a theme. */
 export function diagramPalette(at: Document): DiagramPalette {
-  const theme = appliedTheme(at), style = at.defaultView!.getComputedStyle(at.documentElement);
+  const theme = appliedTheme(), style = at.defaultView!.getComputedStyle(at.documentElement);
   const values = tokens.map(name => style.getPropertyValue(`--${name}`).trim());
   const fontFamily = style.getPropertyValue("--font-sans").trim();
   const signature = JSON.stringify([theme, fontFamily, values]);

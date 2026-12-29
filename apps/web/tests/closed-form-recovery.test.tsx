@@ -52,7 +52,7 @@ async function admitForm(kind:Kind) {
   expect(fetcher.mock.calls.filter(([,init])=>init?.method==='POST')).toHaveLength(0);
   return {key,entry,fetcher,surface,data};
 }
-async function due() { await act(async()=>{flushSendGrace(document);}); }
+async function due() { await act(async()=>{flushSendGrace();}); }
 
 test.each(kinds)('%s closes at admission and exposes one global check for an unknown result',async kind=>{
   const {key,entry,fetcher}=await admitForm(kind);

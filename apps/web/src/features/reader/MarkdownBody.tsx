@@ -29,7 +29,6 @@ import { bareUrls, webTarget } from "@/domain/web-link";
 import { openScreenLink, type FollowLink } from "@/state/bootstrap";
 import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
-import { useSurfaceDocument } from "@/lib/surface";
 import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { CONTAINERS, decodeEntities, htmlPieces, headingAnchor, htmlNodes, inlineNodes, nodeWords, type InlineNode } from "@/domain/markdown";
@@ -245,7 +244,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
       if (slide) slides.push(slide);
     }
     return slides.length ? slides : EMPTY_SLIDES;
-  }, [document, key, scope, sourceFile, root, queryClient, overrides, t]);
+  }, [key, scope, sourceFile, root, queryClient, overrides, t]);
   const open = useCallback((from: HTMLElement | null, medium: string | SliderImage) => {
     const images = typeof medium === "string" ? (gallery?.() ?? readBodyImages()) : [medium];
     const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
@@ -466,7 +465,6 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   const tree = block ? htmlNodes(content.text) : inlineNodes(content.text, { markdown: true });
   // The node the body ends on, when it does: no words follow a frame drawn for it, so it keeps no space after it.
   const closing = endsBody ? [...tree].reverse().find(node => node.kind !== "text" || node.text.trim()) : undefined;
-  const view = useSurfaceDocument().defaultView ?? window;
   const reference = (written: string, label?: ReactNode) => {
     const target = parseEntityReference(written);
     return target ? <EntityReference reference={target} task={task?.id ?? null} origin={origin} label={label} onFollow={onFollow} />
@@ -488,7 +486,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     // on a phone the copy's 44px press reaches past its 20px mark instead of making its line taller.
     if (target.kind === "outside") {
       const copy = <CapCentred className="ms-0.5"><Button variant="quiet" size="icon" className="size-5 min-h-5" aria-label={`${t("files.copyPath")}: ${target.path}`} title={target.path}
-        onClick={() => void writeClip(textClip(target.path), { view })}><Icon name="copy" className="size-3" /></Button></CapCentred>;
+        onClick={() => void writeClip(textClip(target.path))}><Icon name="copy" className="size-3" /></Button></CapCentred>;
       // A file in the task's code places opens in the viewer; any other place is its path to copy.
       const opens = !!task && !target.path.endsWith("/") && codeRoots.some(top => target.path.startsWith(top.endsWith("/") ? top : `${top}/`));
       const press = (inner: ReactNode, named: boolean) => opens ? <button type="button" onClick={() => openView(task!.id, target.path)}

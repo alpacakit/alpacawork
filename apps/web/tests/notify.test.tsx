@@ -6,16 +6,15 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
 import { notify, recordFailure, SHOWN, useToasts } from "../src/lib/notify";
-import { SurfaceDocument } from "../src/lib/surface";
 import { ApiError } from "../src/data/client";
 import { clearCoordinator } from "../src/data/coordinator";
 import { admitAttachmentRemoval, removeAttachment } from "../src/data/attachments";
 import { describeProblem } from "../src/features/forms/problem-text";
 
-/** The one owner of toasts — how long, how many, what replaces what, which window, and what a failure says. */
+/** The one owner of toasts — how long, how many, what replaces what, and what a failure says. */
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("ja"); });
-beforeEach(() => { vi.useFakeTimers(); useToasts.setState({ toasts: [], held: new Map(), covered: new Map(), hidden: new Set() }); });
-afterEach(() => { cleanup(); act(() => useToasts.setState({ toasts: [], held: new Map(), covered: new Map(), hidden: new Set() })); vi.useRealTimers(); vi.restoreAllMocks(); });
+beforeEach(() => { vi.useFakeTimers(); useToasts.setState({ toasts: [], held: null, covered: null, hidden: new Set() }); });
+afterEach(() => { cleanup(); act(() => useToasts.setState({ toasts: [], held: null, covered: null, hidden: new Set() })); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 /** What is shown, in the order it came (drawn newest first, at the top). */
 const shown = () => [...document.querySelectorAll<HTMLElement>("[data-toast]")].map(toast => toast.textContent).reverse();
@@ -152,25 +151,6 @@ test("a failure is read as an alert, the rest politely, and nothing takes the fo
   expect(document.activeElement).toBe(input);
 });
 
-test("a toast is shown in the window its press was in; when that window goes, only what stays moves to the app's", () => {
-  const own = document.implementation.createHTMLDocument("pip");
-  render(<Toaster />);
-  const pip = render(<SurfaceDocument value={own}><Toaster name="coordinator" /></SurfaceDocument>, { container: own.body });
-  act(() => {
-    notify.success("コピーしました", { from: own.body });
-    notify.error("送れませんでした", { from: "coordinator" });
-    notify.error("回答が保存されたか分かりません", { from: "coordinator" });
-    notify.success("アーカイブしました");
-  });
-  expect(own.querySelectorAll("[data-toast]")).toHaveLength(3);
-  expect(shown()).toEqual(["アーカイブしました"]);
-  pip.unmount();
-  expect(shown()).toEqual(["送れませんでした", "回答が保存されたか分かりません", "アーカイブしました"]);
-  // With the coordinator back in the app's window, what it says is said there.
-  act(() => { notify.info("限度です", { from: "coordinator" }); });
-  expect(shown()).toContain("限度です");
-});
-
 test("a failure is said in the person's words: a refusal with serve's reason, a fault without its technical words", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -237,14 +217,14 @@ test("while a dialog is open, what stayed from before waits (kept); what goes by
   render(<Toaster />);
   act(() => { notify.error("unknown の結果を確認できません", { id: "u", action: { label: "確かめる", run: () => {} } }); });
   let uncover = () => {}, inner = () => {};
-  act(() => { uncover = notify.cover(document); });
+  act(() => { uncover = notify.cover(); });
   expect(shown()).toEqual([]);
   act(() => { notify.info("限度です"); });
   expect(shown()).toEqual(["限度です"]);
   act(() => vi.advanceTimersByTime(60_000));
   // A failure of what is done in the dialog is said over it, and stays; a dialog over that one does not send it away.
   act(() => { notify.error("保存できませんでした"); });
-  act(() => { inner = notify.cover(document); });
+  act(() => { inner = notify.cover(); });
   expect(shown()).toEqual(["保存できませんでした"]);
   act(() => inner());
   act(() => uncover());
@@ -258,7 +238,7 @@ test("the same failure again while a dialog is open is a new one, said over it; 
     notify.error("読み直せませんでした", { id: "reload", ongoing: true });
   });
   let uncover = () => {};
-  act(() => { uncover = notify.cover(document); });
+  act(() => { uncover = notify.cover(); });
   expect(shown()).toEqual([]);
   act(() => {
     notify.error("コピーできません");
@@ -276,7 +256,7 @@ test("what was not shown when a hold began does not come in while it lasts, thou
     notify.error("確かめられません", { action: { label: "確かめる", run: () => {} } });
   });
   let uncover = () => {};
-  act(() => { uncover = notify.cover(document); });
+  act(() => { uncover = notify.cover(); });
   expect(shown()).toEqual(["アーカイブしました元に戻す"]);
   const undo = screen.getByRole("button", { name: "元に戻す" });
   fireEvent.pointerOver(undo);
@@ -336,7 +316,7 @@ test("what its owner keeps stands until its owner ends it, under a dialog and a 
   const list = document.querySelector("[data-toaster] ol")!;
   fireEvent.pointerOver(list);
   let uncover = () => {};
-  act(() => { uncover = notify.cover(document); });
+  act(() => { uncover = notify.cover(); });
   // Pointed at and under a dialog, an offer still comes in, under what is there.
   act(() => { notify.success("T1 を保留にしました", { id: "undo:1", ongoing: true, kept: true, line: { at: now, until: now + 5000 },
     action: { label: "取り消す", run: () => {} } }); });
@@ -383,8 +363,8 @@ test("a failure wrapped as another's cause is the same failure, recorded once", 
 test("a dialog opened while the toasts are pointed at still sends what stays to wait", () => {
   render(<Toaster />);
   act(() => { notify.error("unknown の結果を確認できません", { id: "u", action: { label: "確かめる", run: () => {} } }); });
-  act(() => notify.hold(document, true));
-  act(() => { notify.cover(document); });
+  act(() => notify.hold(true));
+  act(() => { notify.cover(); });
   expect(shown()).toEqual([]);
 });
 

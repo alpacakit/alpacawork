@@ -316,7 +316,7 @@ export const inputSetAside = deviceValue<Record<string, string> | null>('alpacaw
 export function requestFits(): boolean {
   const { root, conversation } = useConversation.getState();
   if (!currentInputDraftValues(draftKey(root, 'coordinator', conversation?.id ?? 'loading')).uploadOps) return true;
-  notify.info(i18n.t('ui:coordinatorCard.filesSending'), { from: 'coordinator' });
+  notify.info(i18n.t('ui:coordinatorCard.filesSending'));
   return false;
 }
 /**
@@ -336,7 +336,7 @@ export function requestInDraft(words: string, guide = ''): boolean {
 
 /** A request a screen offers to ask, put in as `requestInDraft` does; what becomes of the person's own writing is said. */
 export function askInDraft(request: string) {
-  if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'), { from: 'coordinator' });
+  if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'));
 }
 
 /** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */

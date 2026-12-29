@@ -25,7 +25,7 @@ export function deliveryNotice(root: string, requestId: string, text: string, op
   const notice = { ...options, kind: options.kind ?? 'operation', checked: !!options.confirmation && !!notices.get(id)?.checked };
   notices.set(id, notice);
   if (visible(id, notice.kind)) { notify.dismiss(id); return; }
-  notify.error(text, { id, from: 'coordinator', ongoing: true, action: options.action && {
+  notify.error(text, { id, ongoing: true, action: options.action && {
     label: options.action.label, run: () => { const current = notices.get(id); if (current?.confirmation) current.checked = true; options.action!.run(); }
   } });
 }
@@ -39,7 +39,7 @@ export function acceptDeliveryNotice(root: string, requestId: string) {
   const id = deliveryNoticeId(root, requestId), notice = notices.get(id);
   if (!notice) return;
   notices.delete(id);
-  if (notice.checked && notice.confirmation) notify.success(notice.confirmation, { id, from: 'coordinator' });
+  if (notice.checked && notice.confirmation) notify.success(notice.confirmation, { id });
   else notify.dismiss(id);
 }
 /** Cancellation/refusal/closed scope ends both the card and any pending check confirmation. */

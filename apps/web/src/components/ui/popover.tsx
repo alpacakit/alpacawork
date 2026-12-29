@@ -6,7 +6,6 @@ import { useCloseOnPhoneBack } from "@/lib/close-on-back";
 import { openerChain, rememberOpener } from "@/lib/focus-return";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { useComposedRefs } from "radix-ui/internal";
-import { useSurfaceDocument } from "@/lib/surface";
 import { steadyAnchor, type Measurable } from "@/lib/steady-anchor";
 import { SurfaceScrim, useIsolatedSurface } from "./surface-scrim";
 
@@ -55,19 +54,17 @@ function Popover({ open, onOpenChange, children, ...props }: Omit<React.Componen
 
 /** A press inside a page drawn in a frame tells this document nothing but that the frame took the focus. */
 function useCloseOnFramePress(shown: boolean, dismiss: () => void) {
-  const page = useSurfaceDocument();
   const latest = React.useRef(dismiss);
   React.useLayoutEffect(() => { latest.current = dismiss; });
   React.useEffect(() => {
-    const view = page.defaultView;
-    if (!shown || !view) return;
+    if (!shown) return;
     const listeners = new AbortController();
-    view.addEventListener("blur", () => {
-      const frame = page.activeElement;
+    window.addEventListener("blur", () => {
+      const frame = document.activeElement;
       if (frame?.tagName === "IFRAME" && !frame.closest('[data-slot="popover-content"]')) latest.current();
     }, { signal: listeners.signal });
     return () => listeners.abort();
-  }, [shown, page]);
+  }, [shown]);
 }
 
 /** Tells the popover the element (or virtual element) it stands against. */
@@ -124,8 +121,6 @@ function PopoverContent({
   /** Renders a transparent backdrop catcher so an outside press only dismisses the popover without activating elements behind it. */
   scrim?: boolean;
 }) {
-  // Opened in the coordinator's own window, it opens there.
-  const page = useSurfaceDocument().body;
   const { layer } = React.useContext(PopoverOver);
   const leaving = useLeaveMotion("popover");
   // What a row of it opens gives the focus back to what opened the popover, as the popover has gone by then.
@@ -138,11 +133,11 @@ function PopoverContent({
   return (
     <>
       {scrim && (
-        <PopoverPrimitive.Portal container={page}>
+        <PopoverPrimitive.Portal>
           <SurfaceScrim slot="popover-scrim" blockScroll={false} className={layer} />
         </PopoverPrimitive.Portal>
       )}
-      <PopoverPrimitive.Portal container={page}>
+      <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
           data-slot="popover-content"
           align={align}

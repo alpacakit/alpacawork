@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { TaskLine } from "@/features/inbox/TaskLine";
-import { inboxTip, titleTipPlace, TooltipLayer, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { inboxTip, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { startI18n } from "@alpacawork/i18n";
 
 beforeAll(() => startI18n());
@@ -223,23 +223,4 @@ test("the keyboard's tip outlasts a small move of a resting pointer, and its ele
   await act(async () => { refresh.remove(); await Promise.resolve(); });
   expect(tipText()).toBeNull();
   expect(limits.getAttribute("title")).toBe("");
-});
-
-test("a window of its own has its own tooltip layer", () => {
-  vi.useFakeTimers();
-  const frame = document.body.appendChild(document.createElement("iframe"));
-  const page = frame.contentDocument!;
-  const view = render(<TooltipLayer page={page} />);
-  try {
-    page.body.innerHTML = '<button title="Attach"><span class="sr-only">Attach</span></button>';
-    const button = page.querySelector("button")!;
-    fireEvent.pointerOver(button, { pointerType: "mouse" });
-    expect(button.getAttribute("title")).toBe("");
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(page.querySelector("[data-inbox-tooltip]")?.textContent).toBe("Attach");
-    expect(document.querySelector("[data-inbox-tooltip]")).toBeNull();
-  } finally {
-    view.unmount();
-    frame.remove();
-  }
 });

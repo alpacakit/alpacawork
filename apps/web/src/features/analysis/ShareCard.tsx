@@ -206,7 +206,7 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
   const card = place.card!;
   const choice = useDeviceValue(cardChoice);
   const choose = (next: Partial<CardChoice>) => cardChoice.set({ ...choice, ...next });
-  const [appTheme] = useState<Theme>(() => appliedTheme(document));
+  const [appTheme] = useState<Theme>(() => appliedTheme());
   const theme = choice.theme ?? appTheme;
   const probe = useRef<HTMLDivElement>(null);
   const [looks, setLooks] = useState<Record<Theme, CardLook> | null>(null);

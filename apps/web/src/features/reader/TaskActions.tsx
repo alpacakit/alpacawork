@@ -10,7 +10,6 @@ import { StateControl } from '@/features/forms/ReportInputs';
 import { useTaskActionSlot, useRowTool, markTool, type ActionLook } from '@/features/coordinator/task-action-slot';
 import { closeInput, openInput, useOpenInput } from '@/state/open-input';
 import { cn } from '@/lib/utils';
-import { SurfaceDocument } from '@/lib/surface';
 import { notify } from '@/lib/notify';
 import { answeringTurn } from '@/features/coordinator/reader-send';
 import { setAutoSwipe, useAutoSwipe, useReaderCard } from './next-question';
@@ -27,12 +26,10 @@ import { taskInDraft } from '@/features/coordinator/editor/draft';
  * on the person, auto-swipe stands first, so Change state and Done keep their place. A finished task has Continue in
  * their place: more words to it carry on its work. On hover each says what it does and names the task it acts on.
  * Once opened, the state form stands in the same place at the reader's foot (R opens it), so what is typed in it
- * stays whichever opener is shown; it grows out of the opener that is shown, in that opener's window (the conversation's
- * own window when it has gone into one).
+ * stays whichever opener is shown; it grows out of the opener that is shown.
  */
 export function TaskActions({ task, phone, waitingQuestion = false }: { task: Task; phone: boolean; waitingQuestion?: boolean }) {
   const slot = useTaskActionSlot(state => state.element);
-  const page = useTaskActionSlot(state => state.page);
   const opener = useRef<HTMLButtonElement>(null);
   const reportOpen = useOpenInput('report', task.id) !== null;
   const [usedReport, setUsedReport] = useState(reportOpen);
@@ -47,9 +44,7 @@ export function TaskActions({ task, phone, waitingQuestion = false }: { task: Ta
   // While a question waits, Done keeps its word, where the row can hold it, even when the other tools are marks alone.
   const doneLook = waitingQuestion && words !== 'none' ? 'tool' : look;
   return <>
-    {usedReport && <SurfaceDocument value={page !== document ? page : null}>
-      <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
-    </SurfaceDocument>}
+    {usedReport && <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>}
     {slot && createPortal(<>{shown && <>{turn && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={doneLook} />}</>}
       {finished && <ContinueTask task={task} look={look} />}</>, slot)}
   </>;
@@ -75,7 +70,7 @@ function AutoSwipe({ look }: { look: ActionLook }) {
       event.stopPropagation(); setAutoSwipe(!on); countUse(on ? 'pin.off' : 'pin.on');
       // What it does now, said once per press for whoever meets it first; a press again replaces it in its one slot.
       notify.info(t(on ? 'nextQuestion.autoSwipe.toastOff' : 'nextQuestion.autoSwipe.toastOn'),
-        { id: AUTO_SWIPE_TOAST, detail: t(on ? 'nextQuestion.autoSwipe.toastOffDetail' : 'nextQuestion.autoSwipe.toastOnDetail'), from: event.currentTarget });
+        { id: AUTO_SWIPE_TOAST, detail: t(on ? 'nextQuestion.autoSwipe.toastOffDetail' : 'nextQuestion.autoSwipe.toastOnDetail') });
     }}>
     <Icon name="autoSwipe" fill={on ? 'currentColor' : 'none'} className="size-4 flex-none" />
     {look !== 'mark' && <span className="cap-box">{t('nextQuestion.autoSwipe.label')}</span>}

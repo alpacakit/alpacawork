@@ -3,7 +3,6 @@ import { ReactRenderer, type Editor } from '@tiptap/react';
 import type { NodeViewRendererProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView, NodeView } from '@tiptap/pm/view';
-import { sizeObserver } from '@/lib/surface';
 import { createLabelSlot, DRAFT_HINT_CLASS, LABEL_FACE_CLASS, layoutAtomLayer } from './editor-surface';
 
 export type LabelProps = Pick<NodeViewRendererProps, 'editor' | 'node' | 'getPos'>;
@@ -49,7 +48,7 @@ class AtomSurface {
     this.hint.className = DRAFT_HINT_CLASS;
     this.hint.hidden = true;
     layer.append(this.hint);
-    this.sizes = sizeObserver(layer, this.schedule);
+    this.sizes = new ResizeObserver(this.schedule);
     this.sizes.observe(this.view.dom);
     for (const entry of this.entries) this.sizes.observe(entry.face);
     this.changes = new MutationObserver(this.schedule);

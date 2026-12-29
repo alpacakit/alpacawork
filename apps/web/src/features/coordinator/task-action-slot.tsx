@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { create } from 'zustand';
 import { cn } from '@/lib/utils';
-import { sizeObserver, useSurfaceDocument } from '@/lib/surface';
 import { useConversation } from './coordinator';
 
 /** How many of its words the row's tools have room for (useRowWords): all of them (never on a phone), only the one a tool
@@ -10,10 +9,9 @@ type RowWords = 'none' | 'kept' | 'all';
 /** Until a row has measured itself, the tool that keeps a word says it. */
 const UNMEASURED: RowWords = 'kept';
 
-/** The visible conversation controls' DOM anchor, and the document it is drawn in (the conversation's own window, when it
- * has gone into one: the same element moves there). The reader keeps ownership of its task action. `words`: what the row
+/** The visible conversation controls' DOM anchor. The reader keeps ownership of its task action. `words`: what the row
  * the tools stand in now has room to say beside their marks. */
-export const useTaskActionSlot = create<{ element: HTMLSpanElement | null; page: Document | null; words: RowWords }>(() => ({ element: null, page: null, words: UNMEASURED }));
+export const useTaskActionSlot = create<{ element: HTMLSpanElement | null; words: RowWords }>(() => ({ element: null, words: UNMEASURED }));
 
 /** The coordinator input's quiet square tools (#, /, a recording's cancel): 32px under a pointer, the 44px a finger takes on a
  * phone or a touch screen (`narrow` or `pointer-coarse`, the same for every part of the row: inputFinger). Its “+” (AttachButton), model, microphone and send keep the same height and centre. */
@@ -55,12 +53,11 @@ export function useRowTool() {
   return rowTool;
 }
 
-/** Where the conversation's own tools stand now: its folded row while it is folded here, else the open conversation
- * (or its own window). Each tool is drawn in that one place. */
+/** Where the conversation's own tools stand now: its folded row while it is folded here, else the open
+ * conversation. Each tool is drawn in that one place. */
 export function useToolsHere(folded: boolean) {
   const expanded = useConversation(state => state.expanded);
-  const own = useSurfaceDocument() !== document;
-  return folded ? !expanded && !own : expanded || own;
+  return folded ? !expanded : expanded;
 }
 
 /** What gives way in the conversation's row to what stands in it (the last words): it may shrink, so the
@@ -90,7 +87,6 @@ const ROW_WORDS: readonly RowWords[] = ['none', 'kept', 'all'];
  * (only one measures at a time).
  */
 export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject<HTMLElement | null>, on: boolean, phone: boolean) {
-  const page = useSurfaceDocument();
   useLayoutEffect(() => {
     const line = row.current, tools = group.current;
     const set = (words: RowWords) => { if (useTaskActionSlot.getState().words !== words) useTaskActionSlot.setState({ words }); };
@@ -126,7 +122,7 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
       // A way back counts for its whole words, cut now or not: read from the text itself and to the fraction (a scroll
       // width is rounded), so that they are the same wide either way and a width of the row has one answer.
       const whole = (element: Element) => [...element.querySelectorAll('span')].reduce((sum, span) => {
-        const words = page.createRange();
+        const words = document.createRange();
         words.selectNodeContents(span);
         return sum + Math.max(0, width(words) - width(span));
       }, width(element));
@@ -144,37 +140,35 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
       else if (at < most && more && holds(wanted[more] ?? 0, room)) set(more);
       else set(ROW_WORDS[at]!);
     };
-    const view = page.defaultView ?? window;
-    const sizes = sizeObserver(line, fit);
+    const sizes = new ResizeObserver(fit);
     // The slot stands as wide as its tools (flex-none), so each step of words given up or taken back is measured again;
     // the group round it may be held to the room left, and stays as wide through a step that is not enough.
     const slot = tools.matches('[data-task-action-slot]') ? tools : tools.querySelector('[data-task-action-slot]');
     const watch = () => { sizes.disconnect(); sizes.observe(line); if (slot) sizes.observe(slot); for (const { element } of beside()) sizes.observe(element); };
     watch();
     // What else stands in the row coming or going, or its words changing (the last words): measured again.
-    const around = new view.MutationObserver(records => { if (records.some(record => !tools.contains(record.target))) { watch(); fit(); } });
+    const around = new MutationObserver(records => { if (records.some(record => !tools.contains(record.target))) { watch(); fit(); } });
     around.observe(line, { childList: true, subtree: true, characterData: true });
     // The tools themselves changing (a task action coming or going): tried with words again.
-    const changed = new view.MutationObserver(() => { wanted = {}; fit(); });
+    const changed = new MutationObserver(() => { wanted = {}; fit(); });
     changed.observe(tools, { childList: true });
     if (slot && slot !== tools) changed.observe(slot, { childList: true });
     fit();
     return () => { sizes.disconnect(); around.disconnect(); changed.disconnect(); line.removeAttribute('data-row-split'); set(UNMEASURED); };
-  }, [row, group, on, phone, page]);
+  }, [row, group, on, phone]);
 }
 
 /** Only the visible controls register a slot: the folded row, or the conversation in its current document. */
 export function TaskActionSlot({ className, ref }: { className?: string; ref?: RefObject<HTMLSpanElement | null> } = {}) {
-  const page = useSurfaceDocument();
   const anchor = useCallback((element: HTMLSpanElement | null) => {
     if (!element) return;
     if (ref) ref.current = element;
-    useTaskActionSlot.setState({ element, page });
+    useTaskActionSlot.setState({ element });
     return () => {
       if (ref?.current === element) ref.current = null;
-      if (useTaskActionSlot.getState().element === element) useTaskActionSlot.setState({ element: null, page: null });
+      if (useTaskActionSlot.getState().element === element) useTaskActionSlot.setState({ element: null });
     };
-  }, [page, ref]);
+  }, [ref]);
   // Change state and Done side by side (TaskActions); what else stands in the row gives way to them.
   return <span ref={anchor} data-task-action-slot className={cn("pointer-events-auto flex flex-none items-center gap-1 narrow:gap-2 empty:hidden", className)} />;
 }

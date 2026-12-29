@@ -25,9 +25,7 @@ export type Clip = { plain: string; html: string | null };
 export const textClip = (text: string): Clip => ({ plain: text, html: null });
 
 const MARK = "data-alpacawork";
-/** The app's origin: the coordinator's own window (about:blank) is the app's too. */
-const appOrigin = () => location.origin;
-const taskHref = (address: string) => new URL(screenLink({ task: address }), appOrigin()).href;
+const taskHref = (address: string) => new URL(screenLink({ task: address }), location.origin).href;
 const markdownLabel = (label: string) => label.replace(/[\\[\]]/g, "\\$&");
 const escape = (text: string) => text.replace(/[&<>"]/g, letter => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[letter]!);
 const htmlText = (text: string) => escape(text).replaceAll("\n", "<br>");
@@ -49,7 +47,7 @@ export function piecesClip(pieces: readonly Piece[], copy?: string): Clip {
       html += `<span ${MARK}="kept" ${MARK}-at="${piece.at}">${htmlText(piece.text)}</span>`;
     }
   }
-  return { plain, html: `<span style="white-space:pre-wrap" ${MARK}-origin="${escape(appOrigin())}"${copy ? ` ${MARK}-copy="${escape(copy)}"` : ""}>${html}</span>` };
+  return { plain, html: `<span style="white-space:pre-wrap" ${MARK}-origin="${escape(location.origin)}"${copy ? ` ${MARK}-copy="${escape(copy)}"` : ""}>${html}</span>` };
 }
 
 /**
@@ -62,13 +60,11 @@ let latest = 0;
  * Copy and say whether it worked. A failure is always said, as it names what to do instead; a place that marks its
  * own success (`CopyButton`'s ✓) passes `said: false` so it is not said twice. A clip with references goes as both
  * text/plain and text/html where the browser takes several (`ClipboardItem`), else as its text/plain alone.
- * `view`: the window the press was in. The browser copies only for the focused window, and the coordinator's
- * conversation can be in a window of its own.
  */
-export async function writeClip(clip: Clip, { said = true, view = window }: { said?: boolean; view?: Window } = {}): Promise<boolean> {
+export async function writeClip(clip: Clip, { said = true }: { said?: boolean } = {}): Promise<boolean> {
   const copy = ++latest;
-  const clipboard = view.navigator.clipboard;
-  const Item = (view as Window & { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
+  const clipboard = navigator.clipboard;
+  const Item = (window as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem;
   try {
     if (clip.html !== null && Item) {
       try {
@@ -80,11 +76,11 @@ export async function writeClip(clip: Clip, { said = true, view = window }: { sa
     } else await clipboard.writeText(clip.plain);
     // Copied, but a later copy started meanwhile: what that one comes to is what is said, and shown.
     if (copy !== latest) return false;
-    if (said) notify.success(i18n.t("ui:copied"), { from: view });
+    if (said) notify.success(i18n.t("ui:copied"));
     return true;
   } catch (error) {
     recordFailure(error, "clipboard");
-    if (copy === latest) notify.error(i18n.t("ui:copyFailed"), { from: view });
+    if (copy === latest) notify.error(i18n.t("ui:copyFailed"));
     return false;
   }
 }
@@ -108,14 +104,14 @@ const MAX_HTML = 256 * 1024;
  * kept piece its key), else they are their words. A line is begun between blocks of another place's HTML; this app's
  * own breaks are its `<br>`s, kept as they are.
  */
-export function readPieces(data: DataTransfer, at: Document = document): Piece[] | null {
+export function readPieces(data: DataTransfer): Piece[] | null {
   const html = data.getData("text/html");
   if (!html.includes(MARK) || html.length > MAX_HTML) return null;
-  const template = at.createElement("template");
+  const template = document.createElement("template");
   template.innerHTML = html;
   const root = template.content;
   if (!root.querySelector(`[${MARK}="task"], [${MARK}="skill"], [${MARK}="kept"]`)) return null;
-  const origin = appOrigin();
+  const origin = location.origin;
   const pieces: Piece[] = [];
   let line = false;
   const append = (piece: Piece) => {
