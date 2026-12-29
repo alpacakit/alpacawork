@@ -1,0 +1,60 @@
+import type { InputHTMLAttributes, PointerEvent } from "react";
+import { useLayoutEffect, useRef } from "react";
+import type { DataAttributes } from "@/lib/data-attributes";
+import { cn } from "@/lib/utils";
+
+/** Further off than this, the drawn place was left behind (a PC that slept, a hidden page) and is set anew. */
+const LOST = 500;
+const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.focus({ preventScroll: true });
+
+type MediaRangeProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "min" | "max" | "value" | "className"> & DataAttributes & {
+  value: number; max: number; className?: string;
+  /** How much the value grows in a second by itself: a playing video's speed. 0 or left out, it stands at `value`. */
+  pace?: number;
+};
+
+/**
+ * A Task video's seek and volume, in the colour of the words beside them (white in the viewer). The browser's range
+ * takes the pointer and the keys, unseen; the line and the knob are drawn over it, since a range's own parts can be
+ * neither moved between two pixels nor animated.
+ * A playing video tells its time about four times a second. Between two of them the bar runs on at the video's pace.
+ */
+export function MediaRange({ value, max, pace = 0, className, disabled, ...input }: MediaRangeProps) {
+  const played = useRef<HTMLSpanElement>(null);
+  const knob = useRef<HTMLSpanElement>(null);
+  const runs = useRef<Animation[]>([]);
+  const running = pace > 0 && max > 0;
+  const share = max > 0 ? value / max : 0;
+  const latest = useRef(value);
+  latest.current = value;
+  useLayoutEffect(() => {
+    if (!running) return;
+    runs.current = ([[played.current!, -100], [knob.current!, 0]] as const).flatMap(([part, from]) => {
+      const run = part.animate?.({ transform: [`translateX(${from}%)`, `translateX(${from + 100}%)`] }, { duration: max * 1000, fill: "both" });
+      if (!run) return [];
+      run.currentTime = latest.current * 1000;
+      return [run];
+    });
+    return () => { runs.current.forEach(run => run.cancel()); runs.current = []; };
+  }, [running, max]);
+  // The time told corrects the pace, not the place, so the bar never jumps for the few ms the two are apart.
+  useLayoutEffect(() => {
+    for (const run of runs.current) {
+      const off = value * 1000 - Number(run.currentTime);
+      const lost = Math.abs(off) > LOST;
+      if (lost) run.currentTime = value * 1000;
+      run.updatePlaybackRate(Math.max(0, lost ? pace : pace + off / 1000));
+    }
+  }, [value, pace, running, max]);
+  return <span className={cn("relative flex h-11 items-center", disabled && "opacity-40", className)}>
+    <input type="range" min={0} max={max} value={value} disabled={disabled} onPointerDown={focusRange} {...input} className="media-range peer absolute inset-0 size-full" />
+    <span aria-hidden="true" className="pointer-events-none relative h-[3px] flex-1 overflow-hidden rounded-full">
+      <span className="absolute inset-0 bg-current opacity-25" />
+      <span ref={played} className="absolute inset-0 bg-current" style={{ transform: `translateX(${(share - 1) * 100}%)` }} />
+    </span>
+    {/* As wide as the knob's way, so that its own width is how far it goes. */}
+    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-0 right-[11px] flex peer-focus-visible:*:outline-2" style={{ transform: `translateX(${share * 100}%)` }}>
+      <span className="size-[11px] flex-none rounded-full bg-current outline-offset-2 outline-current" />
+    </span>
+  </span>;
+}
