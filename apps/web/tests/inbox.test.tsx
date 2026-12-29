@@ -891,7 +891,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
   };
   const slot = document.createElement("div");
   document.body.appendChild(slot);
-  useTaskActionSlot.setState({ element: slot, page: document });
+  useTaskActionSlot.setState({ element: slot });
   startDeskAtTask();
   const view = render(
     <TestWorkspace data={makeData("step-initial")}>

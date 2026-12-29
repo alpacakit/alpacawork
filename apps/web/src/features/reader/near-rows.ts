@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { sizeObserver } from "@/lib/surface";
 import { preserveClampedScroll } from "./reading-position";
 
 /** The rows reader.css skips off the screen and draws near it: a History record, a turn's own work row inside one, and a
@@ -143,7 +142,7 @@ export function watchNearRows(feed: HTMLElement, root: HTMLElement | null) {
   feed.addEventListener("loadedmetadata", loaded, true);
   const unsize = () => { for (const row of watched) row.removeAttribute("data-sized"); };
   let width = feed.clientWidth;
-  const widths = sizeObserver(feed, () => {
+  const widths = new ResizeObserver(() => {
     if (feed.clientWidth === width) return;
     width = feed.clientWidth;
     unsize();

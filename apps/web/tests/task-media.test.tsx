@@ -180,25 +180,18 @@ test("volume zero can be unmuted, volume changes unmute, and labels follow the e
   expect(element().volume).toBe(.3);
 });
 
-test("one registry stops videos in both documents, pagehide stops the detached-window element, and cleanup unregisters it", async () => {
-  const frame = document.createElement("iframe"); document.body.append(frame);
-  const at = frame.contentDocument!;
-  const main = render(<TaskVideo src="main.webm" />);
-  const other = render(<TaskVideo src="other.webm" />, { container: at.body });
-  const a = main.container.querySelector("video")!, b = at.querySelector("video")!;
-  // jsdom gives the iframe its own unimplemented media prototype too.
-  b.play = a.play.bind(b); b.pause = a.pause.bind(b);
+test("one video plays at a time, a page put away stops it, and those that are gone are left alone", async () => {
+  const main = render(<TaskVideo src="main.webm" />), other = render(<TaskVideo src="other.webm" />);
+  const a = main.container.querySelector("video")!, b = other.container.querySelector("video")!;
   await act(async () => { await a.play(); await b.play(); });
   expect(a.paused).toBe(true); expect(b.paused).toBe(false);
-  act(() => { at.defaultView!.dispatchEvent(new Event("pagehide")); });
+  act(() => { window.dispatchEvent(new Event("pagehide")); });
   expect(b.paused).toBe(true);
-  other.unmount();
+  main.unmount(); other.unmount();
   const pause = vi.spyOn(b, "pause"); pause.mockClear();
   act(() => pauseTaskMedia());
   expect(pause).not.toHaveBeenCalled();
-  frame.remove();
 });
-
 
 test("a media write failure reports its cause and draws the real value, then a successful action recovers", () => {
   render(<TaskVideo viewer src="clip.webm" />);

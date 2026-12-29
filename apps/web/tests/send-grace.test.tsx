@@ -181,7 +181,7 @@ function queued(text: string, id = crypto.randomUUID()) {
   useDraftStore.setState(state => ({ entries: { ...state.entries, [input]: {status:'editing',values} } }));
   const fixed = { conversationId:'C1',text,attachments:[] };
   expect(freeze(root,fixed,values,{from:input})).toBe(id);
-  offerOutgoingUndo(root,id,document);
+  offerOutgoingUndo(root,id);
   return {id,input};
 }
 test('the coordinator head and begin share the deadline; later requests never overtake a pending predecessor', async () => {
@@ -275,7 +275,7 @@ function showQueuedConversation() {
 
 test('cancelling grace from its message preserves newer input and never dispatches after the deadline', async () => {
   useOutbox.setState({ live: new Set(), resend: null });
-  useToasts.setState({ toasts: [], held: new Map(), covered: new Map(), hidden: new Set() });
+  useToasts.setState({ toasts: [], held: null, covered: null, hidden: new Set() });
   const stop = watchUndoOffers();
   try {
     showQueuedConversation();
@@ -307,7 +307,7 @@ test('inline undo of a card send retains its terminal identity across reload and
   showQueuedConversation();
   act(() => {
     expect(freeze(root, fixed, values)).toBe(id);
-    offerOutgoingUndo(root, id, document);
+    offerOutgoingUndo(root, id);
   });
   const fetcher = vi.spyOn(globalThis, 'fetch');
   fireEvent.click(document.querySelector('[data-coordinator-cancel-unsent]')!);

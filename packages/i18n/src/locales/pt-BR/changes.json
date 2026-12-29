@@ -351,8 +351,7 @@
     "instructionsIn": {
       "home": "Comuns a todos os projetos",
       "project": "Pasta de trabalho de cada projeto"
-    },
-    "autosave": "As alterações são salvas na hora."
+    }
   },
   "card": {
     "all": "Ver tudo",

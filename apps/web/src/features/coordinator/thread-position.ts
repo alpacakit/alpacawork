@@ -5,7 +5,6 @@ import { isDisclosureClosing, isDisclosureMoving, onFoldSettled } from '@/compon
 import { glideReading, makeRoomForWords, reducedMotion, roomClosingOver } from '@/lib/motion';
 import { firstRead } from '@/lib/keep-reading';
 import { layoutTop } from '@/lib/reading-scroll';
-import { sizeObserver } from '@/lib/surface';
 import { useConversation } from './coordinator';
 import { arrive, stand, type Opening } from './read-boundary';
 
@@ -61,7 +60,7 @@ export function scrollThreadTo(thread: HTMLElement, target: HTMLElement, options
  * person has moved. Growth does not take it to the end until the person moves. Neither a late GET nor an
  * image acquiring its height can restore an old position.
  */
-export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, active: boolean, surface: Window | boolean,
+export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, active: boolean, onPhone: boolean,
   local: readonly { id: string }[]) {
   const scope = useConversation(state => `${state.root}/${state.conversation?.id ?? ''}`);
   // One opening is placed for each exchange it opens at: any other snapshot or a history toggle does not place it again.
@@ -397,7 +396,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     area.addEventListener('touchstart', hold, { capture: true, passive: true });
     for (const [type, listener] of handEvents) view.addEventListener(type, listener, { capture: true, passive: true });
     area.addEventListener('scroll', scrolled, { passive: true });
-    const sizes = sizeObserver(area, settle);
+    const sizes = new ResizeObserver(settle);
     // The rows and blocks whose size is watched, kept by what each change puts in or takes out: the thread is long, and
     // it changes with every word that comes in.
     const watched = new Set<Element>();
@@ -475,7 +474,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       near?.stop();
       releaseRoom();
     };
-  }, [body, host, active, surface, openingId, scope]);
+  }, [body, host, active, onPhone, openingId, scope]);
   // DOM and size observers own content movement. Parent geometry commits do not move the thread.
-  useLayoutEffect(() => { owner.current?.update(); }, [body, host, active, surface, scope, local, openingId, openingAt]);
+  useLayoutEffect(() => { owner.current?.update(); }, [body, host, active, onPhone, scope, local, openingId, openingAt]);
 }

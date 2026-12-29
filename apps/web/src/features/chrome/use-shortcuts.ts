@@ -65,7 +65,7 @@ export function useGlobalShortcuts() {
       if (plain && event.key.toLowerCase() === "w") {
         const narrow = isNarrow();
         // The unfolded conversation covers a narrow window's tabs; folded, its input stands under them.
-        const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1, document) || narrow && useConversation.getState().expanded;
+        const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1) || narrow && useConversation.getState().expanded;
         // A held key, or one over what covers the tabs, closes nothing, the window included.
         if (event.repeat || covered) event.preventDefault();
         else if (narrow ? closeShownPhoneTab() : closeFrontDeskTab()) event.preventDefault();

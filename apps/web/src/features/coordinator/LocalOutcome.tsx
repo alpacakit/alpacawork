@@ -25,7 +25,7 @@ export function CancelUnsent({ turn, className, children }: { turn: LocalTurn; c
       if (cancelUnsent(root, turn.id) !== 'cancelled') return;
       takeBack(root, turn.id, conversationId ? draftKey(root, 'coordinator', conversationId) : null);
       focusCoordinator();
-    } catch (error) { notify.failure(error, { about: 'cancel unsent message', from: 'coordinator' }); }
+    } catch (error) { notify.failure(error, { about: 'cancel unsent message' }); }
   };
   return <button type="button" data-coordinator-cancel-unsent className={className} onClick={cancel}>{children}</button>;
 }

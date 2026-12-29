@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
-import { useSurfaceDocument } from '@/lib/surface';
 import { isComposingKey } from '@/components/ui/composing';
 import { captureVoice, type VoiceState } from './voice-capture';
 import type { VoiceFailure, VoiceFailureKind } from './voice-stream';
@@ -15,6 +14,7 @@ import { ApiError } from '@/data/client';
 import { i18n } from '@alpacawork/i18n';
 import { desktopShell } from '@/lib/desktop-shell';
 import { useHoldReload } from '@/features/update/reload-holds';
+import { tipKey } from '@/features/inbox/ui/tooltip';
 export const VOICE_TRANSACTION = 'coordinator-voice-text';
 
 /** One recording freezes a selection. Incremental finals replace that selection once, then append at its cursor. */
@@ -74,10 +74,9 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
         cursor.current += next.length; end.current = cursor.current; inserted.current = text.length;
       },
       ended() { release(); requestAnimationFrame(() => { if (!editor.isDestroyed) editor.chain().focus().setTextSelection(cursor.current).run(); }); },
-      failed(failure) { release('failed'); sayVoiceFailure(failure, at, () => latest.current()); },
+      failed(failure) { release('failed'); sayVoiceFailure(failure, () => latest.current()); },
     });
   };
-  const at = useSurfaceDocument();
   const latest = useRef(toggle); latest.current = toggle;
   useEffect(() => {
     if (!enabled || disabled) return;
@@ -86,13 +85,13 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
         event.preventDefault(); latest.current();
       }
     };
-    at.addEventListener('keydown', key); return () => at.removeEventListener('keydown', key);
-  }, [at, enabled, disabled]);
+    document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
+  }, [enabled, disabled]);
   return { enabled, active, state, partial, seconds, at: cursor.current, toggle, stop, cancel };
 }
 
 /**
- * A recording that ended without its words, said once as a toast in the window it was made in: the kind in the
+ * A recording that ended without its words, said once as a toast: the kind in the
  * person's words, serve's own reason under it where it gave one (a missing key names what to set), and Try again where
  * pressing again can help. The cause is recorded once (recordFailure). Nothing is left over the input.
  */
@@ -103,12 +102,12 @@ const SAID: Record<VoiceFailureKind, () => string> = {
   lost: () => i18n.t('reader:voiceInput.failure.lost'), noSpeech: () => i18n.t('reader:voiceInput.failure.noSpeech'),
   tooLarge: () => i18n.t('reader:voiceInput.failure.tooLarge'), audio: () => i18n.t('reader:voiceInput.failure.audio'),
 };
-function sayVoiceFailure(failure: VoiceFailure, at: Document, again: () => void) {
+function sayVoiceFailure(failure: VoiceFailure, again: () => void) {
   const heard = failure.kind === 'noSpeech';
   recordFailure(failure, `voice input: ${failure.kind}`);
   const restore = failure.cause instanceof ApiError && failure.cause.code === 'restore_changed' ? failure.cause : null;
   const text = restore ? restore.displayMessage : SAID[failure.kind]();
-  const options = { id: 'voice-input', from: at, detail: restore ? undefined : failure.said,
+  const options = { id: 'voice-input', detail: restore ? undefined : failure.said,
     action: failure.kind === 'unreachable' || failure.kind === 'lost' || failure.kind === 'audio' || heard ? { label: i18n.t('reader:voiceInput.again'), run: again } : undefined };
   if (heard) notify.info(text, options); else notify.error(text, options);
 }
@@ -118,6 +117,6 @@ export function VoiceInput({ voice, disabled, round = false, className }: { voic
   const { t } = useTranslation('reader');
   if (!voice.enabled) return null;
   return <Button type="button" variant={round ? 'primary' : 'quiet'} disabled={disabled || voice.state === 'finalizing'}
-    aria-label={t('voiceInput.start')} title={t('voiceInput.hint')} data-voice-state={voice.state} onClick={voice.toggle}
+    aria-label={t('voiceInput.start')} title={t('voiceInput.hint')} {...tipKey('Alt+Shift+M')} data-voice-state={voice.state} onClick={voice.toggle}
     className={cn(round ? 'size-8 flex-none rounded-full p-0 pointer-coarse:size-10' : 'size-8 flex-none rounded-full p-0 text-muted pointer-coarse:size-10', className)}><Icon name="microphone" className="size-4" /></Button>;
 }

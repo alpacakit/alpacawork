@@ -885,7 +885,7 @@
     "binary": "テキストファイルではないため表示できません",
     "browser": "ブラウザ",
     "cannotOpen": "このファイルは開けません",
-    "close": "閉じる（Esc）",
+    "close": "閉じる",
     "copy": "コピー",
     "copyCommand": "差分のコマンドをコピー",
     "copyText": "内容をコピー",
@@ -916,7 +916,7 @@
       "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます。",
       "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先を使用してください。"
     },
-    "hint": "音声入力 (Alt+Shift+M)・1回60秒まで",
+    "hint": "音声入力・1回60秒まで",
     "start": "音声入力を開始",
     "stop": "音声入力を停止"
   },

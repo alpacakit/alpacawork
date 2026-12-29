@@ -171,9 +171,8 @@ export function applyCoordinatorFocus() {
   // A connected surface can precede React's next draft render. Commit the canonical
   // document before resolving its end/answer position or consuming this handoff.
   registered.commit();
-  // Consume before calling into the editor: reparenting must not replay a user request.
+  // Consume before calling into the editor: a redraw must not replay a user request.
   useConversation.setState({ focusRequested: false });
-  field.ownerDocument.defaultView?.focus();
   const editor = (field as HTMLElement & { editor?: Editor }).editor;
   if (editor) {
     editor.commands.focus(at === true ? 'end' : afterAtom(editor, at) ?? 'end');
@@ -316,7 +315,7 @@ export const inputSetAside = deviceValue<Record<string, string> | null>('alpacaw
 export function requestFits(): boolean {
   const { root, conversation } = useConversation.getState();
   if (!currentInputDraftValues(draftKey(root, 'coordinator', conversation?.id ?? 'loading')).uploadOps) return true;
-  notify.info(i18n.t('ui:coordinatorCard.filesSending'), { from: 'coordinator' });
+  notify.info(i18n.t('ui:coordinatorCard.filesSending'));
   return false;
 }
 /**
@@ -336,7 +335,7 @@ export function requestInDraft(words: string, guide = ''): boolean {
 
 /** A request a screen offers to ask, put in as `requestInDraft` does; what becomes of the person's own writing is said. */
 export function askInDraft(request: string) {
-  if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'), { from: 'coordinator' });
+  if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'));
 }
 
 /** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */

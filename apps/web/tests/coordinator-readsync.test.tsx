@@ -301,7 +301,7 @@ test("the open conversation reads folded history beyond one transport batch and 
   });
   vi.stubGlobal("fetch", fetcher);
   setConversationState({ expanded: true, opening: opening(turns) });
-  function Reading() { useConversationReading(document, "fixture", "conversation"); return null; }
+  function Reading() { useConversationReading("fixture", "conversation"); return null; }
   // A person at the page: an open conversation reads only then.
   const mounted = render(<Reading />); fireEvent.pointerDown(document); await flush();
   expect(pending()).toHaveLength(260); expect(seen()).toEqual([]);
@@ -333,7 +333,7 @@ test("a reply read in the open conversation is sent once", async () => {
   setConversationState({ conversation: snapshot([turn("a", { seen: true })]) });
   await waitFor(() => expect(useConversation.getState().conversation?.turns).toHaveLength(1));
   setConversationState({ expanded: true, opening: opening([turn("a", { seen: true })]) });
-  function Reading() { useConversationReading(document, "fixture", "conversation"); return null; }
+  function Reading() { useConversationReading("fixture", "conversation"); return null; }
   render(<Reading />); fireEvent.pointerDown(document);
   try {
     setConversationState({ conversation: snapshot([turn("a", { seen: true }), turn("b")]) });

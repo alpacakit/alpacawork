@@ -10,7 +10,7 @@ const reply = (id: string, seen = false): CoordinatorTurn => servedTurn('convers
   waiting: false, answer: "Done", answeredAt: "2026-10-21T10:00:00Z", seen, error: null, result: null });
 let observed: ReturnType<typeof vi.fn<(ids: readonly string[]) => void>>, flushed: ReturnType<typeof vi.fn<(keepalive?: boolean) => void>>;
 let visibility: DocumentVisibilityState;
-function Harness() { useConversationReading(document, "fixture", "conversation"); return null; }
+function Harness() { useConversationReading("fixture", "conversation"); return null; }
 const conversation = (turns: CoordinatorTurn[]) => ({ id: "conversation", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns });
 const read = () => observed.mock.calls.flatMap(call => call[0]);
 const touch = (type = "pointerdown") => act(() => { document.dispatchEvent(new Event(type)); });

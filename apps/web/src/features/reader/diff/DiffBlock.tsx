@@ -17,7 +17,7 @@ export function DiffBlock({ text, signs = "patch", className, codeClassName }: {
   const diff = useMemo(() => describeDiff(text), [text]);
   const [wrapped, setWrapped] = useState(false);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  // One highlight request for the patch, once its frame is visible in the window that owns it.
+  // One highlight request for the patch, once its frame is visible.
   const colours = useDiffColours(diff.kind === "structured" ? diff : null, frame);
   const preamble = useMemo(() => {
     const first = diff.kind === "structured" ? diff.parts[0] : undefined;

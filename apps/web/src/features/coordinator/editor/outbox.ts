@@ -320,10 +320,10 @@ function outgoingOperation(root: string, fixed: Fixed, reader?: readonly ReaderS
     subject: { action: fixed.intent?.action ?? 'message', taskId: fixed.intent?.task ?? reader?.[0]?.taskId, label: reader?.[0]?.title ?? fixed.text } };
 }
 /** Called only after freeze and local reader admission succeeded. */
-export function offerOutgoingUndo(root: string, requestId: string, document: globalThis.Document) {
+export function offerOutgoingUndo(root: string, requestId: string) {
   const key = outgoingKey(root, requestId), entry = useDraftStore.getState().entries[key], item = entry && read(key, entry);
   if (!item || item.stage !== 'queued' || !item.due) return;
-  holdSendGrace({ id: requestId, until: item.due, document, cancel: () => cancelUnsent(root, requestId),
+  holdSendGrace({ id: requestId, until: item.due, cancel: () => cancelUnsent(root, requestId),
     start: (keepalive, leaving) => {
       const current = useDraftStore.getState().entries[key];
       if (current?.values.stage !== 'queued') return;
@@ -657,7 +657,7 @@ export function cancelOutgoing(root: string, requestId: string, visibleInput: st
   const message = unknown
     ? back.input === visibleInput ? 'ui:coordinatorCard.withdrawRestoredUnknown' : 'ui:coordinatorCard.withdrawRecoveredUnknown'
     : back.input === visibleInput ? 'ui:coordinatorCard.withdrawRestored' : 'ui:coordinatorCard.withdrawn';
-  notify.success(i18n.t(message), { id: deliveryNoticeId(root, requestId), from: 'coordinator' });
+  notify.success(i18n.t(message), { id: deliveryNoticeId(root, requestId) });
   return 'restored';
 }
 /** The local queue never reached serve, so cancellation needs no HTTP and never touches its predecessor. */

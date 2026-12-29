@@ -11,7 +11,6 @@ import { Icon } from "@/components/ui/icon";
 import { PopoverOver } from "@/components/ui/popover";
 import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { useSurfaceDocument } from "@/lib/surface";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify, recordFailure } from "@/lib/notify";
 import { cn } from "@/lib/utils";
@@ -35,7 +34,6 @@ const player = "video,audio";
  * does not move. Pinch-zoomed, no touch or wheel reaches here: the page is the browser's to pan (lib/pinch-zoom.ts).
  */
 const canDrag = (embla: EmblaCarouselType, event: MouseEvent | TouchEvent) => {
-  // Asked without `instanceof`: in the coordinator's own window, events and elements are that window's, not this one's.
   const target = event.target;
   if (embla.slideNodes().length < 2 || viewerInFullscreen(embla.rootNode()) || within(target, `${input},audio`)) return false;
   if ("button" in event) return (target === embla.containerNode() || within(target, "[data-image-slider-large]")) && !within(target, "video");
@@ -81,25 +79,23 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one carousel per open viewer; `active` is only where it starts
   }, []);
   useEscapeLayer(true, ESCAPE_LAYER.image, () => { if (!viewerInFullscreen(dialog.current)) close(); });
-  // Over what opened it, in that window (the coordinator's own window too).
-  const at = useSurfaceDocument();
   // Sticky toasts wait while the viewer covers its window; position is always the viewport's top centre.
-  useLayoutEffect(() => notify.cover(at), [at]);
+  useLayoutEffect(() => notify.cover(), []);
   // Keep input ownership while a subtree is removed or disabled: the browser may already have moved focus to BODY
   // when a child's error callback runs. A later focusin elsewhere relinquishes ownership, so valid controls are never stolen.
   useLayoutEffect(() => {
     const root = dialog.current!;
-    let owned = root.contains(at.activeElement) ? at.activeElement as HTMLElement : null;
-    const remember = (event: FocusEvent) => { if (event.target !== at.body) owned = root.contains(event.target as Node) ? event.target as HTMLElement : null; };
+    let owned = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const remember = (event: FocusEvent) => { if (event.target !== document.body) owned = root.contains(event.target as Node) ? event.target as HTMLElement : null; };
     const repair = () => {
       if (owned && (!root.contains(owned) || (owned.matches(":disabled") || !!owned.closest("[hidden]"))) &&
-        (at.activeElement === at.body || at.activeElement === owned)) root.focus({ preventScroll: true });
+        (document.activeElement === document.body || document.activeElement === owned)) root.focus({ preventScroll: true });
     };
-    const observer = new at.defaultView!.MutationObserver(repair);
-    at.addEventListener("focusin", remember);
+    const observer = new window.MutationObserver(repair);
+    document.addEventListener("focusin", remember);
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "hidden"] });
-    return () => { observer.disconnect(); at.removeEventListener("focusin", remember); };
-  }, [at]);
+    return () => { observer.disconnect(); document.removeEventListener("focusin", remember); };
+  }, []);
   // The viewer itself, not Close: Space plays the video rather than closing what was just opened.
   useEffect(() => { dialog.current?.focus({ preventScroll: true }); }, []);
   const leaving = useLeaveMotion("viewer");
@@ -165,9 +161,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       event.stopPropagation();
       if (event.key === "ArrowLeft") embla?.scrollPrev(instant()); else embla?.scrollNext(instant());
     };
-    at.addEventListener("keydown", onKey, true);
-    return () => at.removeEventListener("keydown", onKey, true);
-  }, [embla, multiple, at]);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [embla, multiple]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation(); // Portals still bubble through the opener's React tree (forms and expandable reports).
     if (event.key !== "Tab" || !dialog.current || viewerInFullscreen(dialog.current)) return;
@@ -178,9 +174,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       });
     const first = focusable[0], last = focusable.at(-1);
     if (!first || !last) return;
-    if (event.shiftKey && (at.activeElement === first || at.activeElement === dialog.current || !dialog.current.contains(at.activeElement))) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current || !dialog.current.contains(document.activeElement))) {
       event.preventDefault(); last.focus();
-    } else if (!event.shiftKey && (at.activeElement === last || at.activeElement === dialog.current || !dialog.current.contains(at.activeElement))) {
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog.current || !dialog.current.contains(document.activeElement))) {
       event.preventDefault(); first.focus();
     }
   };
@@ -273,7 +269,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
           className={cn(viewerButton, pagerBeside, "low:col-start-3 low:justify-self-start")}><Icon name="right" /></Button>
       </div>}
     </div>
-  </div></PopoverOver.Provider>, container ?? at.body);
+  </div></PopoverOver.Provider>, container ?? document.body);
 }
 
 /**

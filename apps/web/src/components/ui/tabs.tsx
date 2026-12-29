@@ -2,7 +2,6 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
-import { sizeObserver } from "@/lib/surface";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
 /**
@@ -138,7 +137,7 @@ export const TabMarker = React.memo(function TabMarker({ current, scope, place }
       if (immediate) apply(next, to, from);
       else cancelWrite = scheduleFrame(writeKey, "write", () => { cancelWrite = null; apply(next, to, from); });
     };
-    const sized = sizeObserver(row, () => place(true));
+    const sized = new ResizeObserver(() => place(true));
     const watch = () => {
       sized.disconnect();
       sized.observe(row);

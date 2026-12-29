@@ -282,13 +282,6 @@ const paths = {
   flag: <><path d="M6.5 20.5v-16" /><path d="M6.5 4.5h12l-3 4.25 3 4.25h-12z" fill="currentColor" /></>,
   /* Change state: a state's ring with its point. */
   state: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /></>,
-  /* The coordinator's own window (picture-in-picture): out of the screen into it, and back. */
-  popOut: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
-      <rect x="12" y="11.5" width="6" height="5" rx="0.75" fill="currentColor" stroke="none" />
-    </>
-  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type ImgHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ImgHTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useSurfaceDocument } from "@/lib/surface";
 import { renderMermaid, type DiagramResult } from "@/lib/mermaid";
 import { diagramPalette } from "@/lib/mermaid-theme";
 import type { DiagramPalette } from "@/lib/mermaid-protocol";
@@ -8,7 +7,7 @@ import { subscribeAppliedTheme } from "@/state/theme";
 import { cn } from "@/lib/utils";
 
 /**
- * Body and slider share the same image and failure state; the applied surface theme is authoritative. `enlarge`: a
+ * Body and slider share the same image and failure state; the applied theme is authoritative. `enlarge`: a
  * drawing is vector, so where there is room (the slider) it grows up to that many times its own size, still fitting
  * `fit` (the height it may take) and the width.
  */
@@ -16,8 +15,7 @@ export function MermaidImage({ source, fallback, renderImage, enlarge, fit, styl
   source: string; fallback: ReactNode; renderImage?: (image: ReactNode) => ReactNode; enlarge?: number; fit?: string;
 }) {
   const { t } = useTranslation("reader");
-  const at = useSurfaceDocument();
-  const palette = useSyncExternalStore(useCallback(notify => subscribeAppliedTheme(at, notify), [at]), () => diagramPalette(at));
+  const palette = useSyncExternalStore(subscribeAppliedTheme, diagramPalette);
   const [rendered, setRendered] = useState<{ source: string; palette: DiagramPalette; result: DiagramResult }>();
   const result = rendered?.source === source && rendered.palette === palette ? rendered.result : undefined;
   useEffect(() => {

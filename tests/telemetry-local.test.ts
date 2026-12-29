@@ -22,7 +22,7 @@ import { commandCatalog } from '@alpacawork/contract/commands';
 import { writeJson } from '../apps/backend/test-dist/telemetry/files.js';
 import { dayRange, deadline, sizeBucket, telemetryEventKey, TELEMETRY_CONSENT_VERSION, TELEMETRY_DAY_MS, TELEMETRY_ENDPOINT,
   telemetryHistorySchema, TELEMETRY_EVENT_ATTRIBUTES, TELEMETRY_MAX_COUNT, TELEMETRY_MAX_EVENTS, TELEMETRY_OPS,
-  TELEMETRY_FIELDS, type TelemetryAttempt } from '@alpacawork/contract/telemetry';
+  TELEMETRY_FIELDS, utcDay, type TelemetryAttempt } from '@alpacawork/contract/telemetry';
 
 const at = Date.parse('2026-11-03T12:00:00.000Z'), day = '2026-11-03';
 const ID = '3f2b9c4e-8a1d-4f6b-9c2e-7d5a1b3c9e01';
@@ -566,6 +566,19 @@ test('every blocked gate refuses screen opt-in without writing consent, but acce
   const damaged = service(undefined, paths, () => at);
   assert.equal(damaged.status().blockedBy, 'invalid_state');
   damaged.choose('off', 'cli'); assert.equal(damaged.store.read()!.choice, 'off');
+});
+
+test('counts kept by another version of the app do not stop later reports', async t => {
+  const { root, copy } = workspace(t, 'telemetry-other-version'), paths = { consent: join(root, 'consent.json'), state: join(root, 'state') };
+  const now = at + TELEMETRY_DAY_MS, telemetry = service(copy, paths, () => now);
+  writeJson(paths.consent, consent);
+  const queued = join(paths.state, 'queue', `day-${day}.json`);
+  writeJson(queued, { report: { ...report, events: [['gone', 1, 'desktop.linux', 'screen', 'en', 'light']] }, notBefore: at, nextAttempt: at, createdAt: at, attempts: 0 });
+  writeJson(join(paths.state, 'marks', `${utcDay(now)}.json`), { since: consent.decidedAt, active: true, times: {},
+    events: { 'gone desktop.linux screen en light': 1, 'search desktop.linux screen en light': 2 } });
+  assert.equal(telemetry.gate().state, 'on');
+  assert.equal(existsSync(queued), false);
+  assert.deepEqual(telemetry.preview()?.events.filter(([op]) => !op.startsWith('effort.')), [['search', 2, 'desktop.linux', 'screen', 'en', 'light']]);
 });
 
 test('screen preview includes pending use, stays read-only and never queues or sends a report', async t => {

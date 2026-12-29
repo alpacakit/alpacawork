@@ -173,7 +173,7 @@ It sends 20 Workspace update notifications that concern only other Tasks, 20 unu
 and counts executions of the target components with the React commit hook. The frequency of the diagnostic notifications does not represent real use. Keep this distinct from the app-wide render reduction rate and perceived speed.
 Real backend updates of another Task and title/state changes of the referenced Task are also recorded, in separate series.
 
-After fixing the real editor's initial document, it checks keyboard/CDP IME, keeping the selection position, read state, scroll and focus, round trips to the PC's real Document PiP,
+After fixing the real editor's initial document, it checks keyboard/CDP IME, keeping the selection position, read state, scroll and focus,
 and real WebM play, stop, speed, mute and seek. The coordinator GET/warm/read ACK use a fixed fixture; Task updates and media fetches use an isolated backend.
 Results are saved per operation, and traces, recordings, images and server stop records are also left near the output location.
 Use the same script and settings before and after.

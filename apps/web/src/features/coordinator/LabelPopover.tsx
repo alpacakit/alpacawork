@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { sizeObserver, useSurfaceDocument } from '@/lib/surface';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { Icon } from '@/components/ui/icon';
@@ -50,13 +49,11 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
   const own = useRef<HTMLDivElement>(null);
   const card = cardRef ?? own;
   const inside = useRef<HTMLDivElement>(null);
-  const at = useSurfaceDocument();
   useEscapeLayer(true, ESCAPE_LAYER.popup, () => { close(); return true; });
   useCloseOnPhoneBack(true, close);
   useLayoutEffect(() => {
-    // The focus as the card's document holds it: an element of the conversation's own window is not this window's HTMLElement.
     if (!autoFocus) return;
-    const active = at.activeElement as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
     const opener = active && anchor.current?.contains(active) ? active : null;
     if (!opener) return;
     // A reference belongs to the task it was read in. Another task taking its place retires that
@@ -66,24 +63,24 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
     card.current?.querySelector<HTMLElement>('button, a[href]')?.focus({ preventScroll: true });
     return () => {
       stop?.();
-      if (restore && opener.isConnected && (!at.activeElement || at.activeElement === at.body || card.current?.contains(at.activeElement))) opener.focus({ preventScroll: true });
+      if (restore && opener.isConnected && (!document.activeElement || document.activeElement === document.body || card.current?.contains(document.activeElement))) opener.focus({ preventScroll: true });
     };
-  }, [at, autoFocus]);
+  }, [autoFocus]);
   useEffect(() => {
     const away = (event: PointerEvent) => {
       const own = card.current, target = event.target;
       if (!own || !target) return;
       // The moving card's own box only receives input inside what it paints, so DOM containment is the visible boundary.
-      // A card opened from inside this one is drawn in it, and containment also holds for another window's nodes.
+      // A card opened from inside this one is drawn in it.
       if (own.contains(target as globalThis.Node) || anchor.current?.contains(target as globalThis.Node)) return;
       close();
     };
-    at.addEventListener('pointerdown', away, true);
-    return () => at.removeEventListener('pointerdown', away, true);
-  }, [at]);
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, []);
   useLayoutEffect(() => {
     if (!card.current || !anchor.current || !inside.current) return;
-    const view = at.defaultView!, popup = card.current, content = inside.current;
+    const view = window, popup = card.current, content = inside.current;
     const rectOf = (element: HTMLElement): BoxRect => {
       const box = element.getBoundingClientRect();
       return { left: box.left, top: box.top, width: box.width, height: box.height };
@@ -191,14 +188,14 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       move(drawn, next, measured.content!);
     };
     place();
-    const resize = sizeObserver(content, sized);
+    const resize = new ResizeObserver(sized);
     resize.observe(content);
     view.addEventListener('resize', place);
     // Scrolling inside the card itself keeps where it was read; only the page around it moves the card away from its label.
     const follow = (event: Event) => { if (!popup.contains(event.target as Node)) place(); };
-    at.addEventListener('scroll', follow, true);
-    return () => { stop(); resize.disconnect(); view.removeEventListener('resize', place); at.removeEventListener('scroll', follow, true); };
-  }, [at]);
+    document.addEventListener('scroll', follow, true);
+    return () => { stop(); resize.disconnect(); view.removeEventListener('resize', place); document.removeEventListener('scroll', follow, true); };
+  }, []);
   return createPortal(<div ref={card} data-badge-card onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} role="dialog" aria-label={name}
     className="fixed z-(--layer-popover) w-80 max-w-[calc(100vw-16px)] overflow-visible rounded-box border border-lit-line surface-raised p-3 text-sm text-ink shadow-float"
     style={{ left: 8, top: 8 }}>
@@ -206,5 +203,5 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       <div data-badge-head className="flex items-center gap-1.5 text-xs text-muted">{header}</div>
       {children}<div className="mt-2 flex gap-2">{actions}</div>
     </div>
-  </div>, anchor.current?.closest<HTMLElement>('[data-badge-card]') ?? at.body);
+  </div>, anchor.current?.closest<HTMLElement>('[data-badge-card]') ?? document.body);
 }

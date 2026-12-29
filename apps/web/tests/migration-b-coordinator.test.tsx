@@ -12,12 +12,6 @@ import { activateEditor } from './editor-helper';
 
 setupCoordinator();
 
-test('unavailable PiP: Close remains available and no pop-out is offered', async () => {
-  vi.stubGlobal('documentPictureInPicture', undefined); transport(); await mountCoordinator();
-  expect(await screen.findByRole('button', { name: 'Close the conversation' })).toBeTruthy();
-  expect(document.querySelector('[data-coordinator-pop-out]')).toBeNull();
-});
-
 test('draft storage failure explains duplicates, disables Send and keeps copyable words', async () => {
   transport();
   const put = Storage.prototype.setItem;

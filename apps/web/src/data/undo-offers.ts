@@ -13,8 +13,6 @@ export type UndoOffer = {
   text: string;
   /** success: the screen already shows it (a card left); info: nothing has gone yet (a message). */
   mark: 'success' | 'info';
-  /** Where it was pressed: the window the toast is drawn in (lib/notify's `from`). */
-  from?: Document | Window | Element | string | null;
   /** Epoch ms: admitted, and when its grace ends and it goes. Never extended. */
   at: number;
   until: number;

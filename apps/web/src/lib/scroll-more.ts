@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { sizeObserver, useSurfaceDocument } from "./surface";
 
 /**
  * Which ends of a scrolling axis have more content beyond them: "start", "end", "start end", or undefined when
@@ -17,7 +16,7 @@ function readScrollMore(box: HTMLElement, axis: "x" | "y"): string | undefined {
 }
 
 function observeScrollContent(box: HTMLElement, onMeasure: () => void): () => void {
-  const sizes = sizeObserver(box, onMeasure);
+  const sizes = new ResizeObserver(onMeasure);
   const observed = new Set<Element>();
   const syncChildren = () => {
     const current = new Set(Array.from(box.children));
@@ -68,15 +67,14 @@ export function watchScrollMore(box: HTMLElement, target: HTMLElement = box, axi
 /**
  * Which ends of a scrolling box have more beyond them: "start", "end", both, or none (undefined), for its
  * `data-more` (`scroll-more-x` or `scroll-more-y` fades those edges). Read again as it scrolls and as it or its
- * children change size, and when the same box moves to another surface document.
+ * children change size.
  */
 export function useScrollMore(box: HTMLElement | null, axis: "x" | "y" = "x") {
-  const at = useSurfaceDocument();
   const [more, setMore] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (!box) return;
     return observeScrollContent(box, () => setMore(readScrollMore(box, axis)));
-  }, [box, axis, at]);
+  }, [box, axis]);
   return more;
 }
 

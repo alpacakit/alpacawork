@@ -1,4 +1,3 @@
-import { sizeObserver } from "@/lib/surface";
 import { standAt } from "@/lib/scroll-away";
 import { cn } from "@/lib/utils";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
@@ -730,7 +729,7 @@ const TURN_HEAD_STAYS = "stick-top z-1 bg-surface after:absolute after:inset-x-2
 function measureTurnHead(head: HTMLElement | null) {
   const turn = head?.closest<HTMLElement>("[data-turn-index-row]");
   if (!head || !turn) return;
-  const sizes = sizeObserver(head, () => turn.style.setProperty("--turn-head", `${head.offsetHeight}px`));
+  const sizes = new ResizeObserver(() => turn.style.setProperty("--turn-head", `${head.offsetHeight}px`));
   sizes.observe(head);
   return () => sizes.disconnect();
 }

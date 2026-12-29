@@ -98,16 +98,15 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
     onClose();
     void shown.press(conversation.id, "reset", () => useConversation.getState().reset()).catch(error => recordFailure(error, "coordinator reset"));
   };
-  const clear = (pressed: HTMLElement) => {
+  const clear = () => {
     if (!asking) { setAsking(true); return; }
-    const surface = anchorRef.current?.ownerDocument ?? pressed.ownerDocument;
     onClose(); countUse("coord.clear");
     // Emptied, the conversation is written to next: the input takes the focus the closing surface would give back (by the
     // press that cleared it; a press while it clears adds nothing).
     void shown.press(conversation.id, "clear", async () => {
       await useConversation.getState().clear();
       // After the closed surface has given the focus back to its button, and the emptied conversation's input is drawn.
-      setTimeout(() => surface.querySelector<HTMLElement>("[data-one-input]")?.focus({ preventScroll: true }));
+      setTimeout(() => document.querySelector<HTMLElement>("[data-one-input]")?.focus({ preventScroll: true }));
     })
       .catch(error => recordFailure(error, "coordinator clear"));
   };
@@ -158,8 +157,8 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
 
 /** One of the surface's actions: its mark, its name, and under it what it does. `asking`: pressed once, on its own ground. */
 function SurfaceAction({ icon, name, about, tone = "text-ink", asking = false, disabled = false, onPress, ...data }: {
-  icon: "reload" | "clear" | "caution"; name: string; about: string; tone?: "text-ink" | "text-warn" | "text-error"; asking?: boolean; disabled?: boolean; onPress: (pressed: HTMLElement) => void } & Record<`data-${string}`, unknown>) {
-  return <button type="button" {...data} disabled={disabled} onClick={event => onPress(event.currentTarget)}
+  icon: "reload" | "clear" | "caution"; name: string; about: string; tone?: "text-ink" | "text-warn" | "text-error"; asking?: boolean; disabled?: boolean; onPress: () => void } & Record<`data-${string}`, unknown>) {
+  return <button type="button" {...data} disabled={disabled} onClick={onPress}
     className={cn("flex min-h-13 w-full cursor-pointer gap-2 rounded-control px-2 py-2 text-left focus-inset hover:bg-hover active:bg-line disabled:cursor-default disabled:hover:bg-transparent",
       tone, asking && "bg-error-asking hover:bg-error-asking-hover", disabled && "text-muted")}>
     <span className="grid h-lh w-4 flex-none place-items-center"><Icon name={icon} className="size-4" /></span>

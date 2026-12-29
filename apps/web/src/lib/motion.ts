@@ -3992,7 +3992,6 @@ function endFold(button: Element) {
  */
 export function growBack(was: GrowShape, surface: Element, button: HTMLElement) {
   endFold(button);
-  // Drawn in the window the button is in (the coordinator's own window, too), not always the app's.
   const at = button.ownerDocument;
   if (reducedMotion() || !button.isConnected || typeof at.body.animate !== "function" || at.hidden) return;
   const to = button.getBoundingClientRect();

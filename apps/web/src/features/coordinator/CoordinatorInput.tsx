@@ -7,7 +7,7 @@ import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
-import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { onceShownOrMovedOn } from '@/lib/later';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +45,6 @@ import { useShownConversation } from './shown';
 import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
-import { SurfaceDocument } from '@/lib/surface';
 import { useViewStore } from '@/state/view-store';
 import { FieldError } from '@/components/ui/field';
 import { inputFinger, /* inputSpeak, */ inputTool } from './task-action-slot';
@@ -146,11 +145,8 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // The one line's microphone brings this input up and records into it at once,
   // as its own microphone does: the words go after what is there (the task's label it starts with), as typing would.
   const listen = useConversation(state => state.listen);
-  // The conversation is shown: opened, or in its own window (which shows nothing else). Shown, the input stays up.
+  // While the conversation is open, the input stays up.
   const expanded = useConversation(state => state.expanded);
-  const providedDocument = useContext(SurfaceDocument);
-  const surface = providedDocument ?? document;
-  const own = providedDocument !== null, shown = own || expanded;
   useEffect(() => {
     if (!listen || !voice.enabled) return;
     let timer = 0, tries = 0;
@@ -228,7 +224,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const frozen = freeze(root, fixed, values, input, accept.reader);
     if (!frozen) { sendError(t('input.storageUnavailable')); return null; }
     const admitted = accept() ? 'retired' as const : 'retained' as const;
-    offerOutgoingUndo(root, frozen, surface);
+    offerOutgoingUndo(root, frozen);
     return admitted;
   };
   /**
@@ -279,13 +275,13 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
       from: draftKey }, stays ? null : card);
     if (!local) return 'rejected';
     const view = useViewStore.getState();
-    expectWorkAfterSend(stays && !own && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
+    expectWorkAfterSend(stays && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
       && !view.image && !view.view ? card.taskId : undefined, values.requestId!);
     // How it was sent (a swipe counts itself, as the gesture); and the sends kept on the card, auto-swipe being off.
     if (way === 'input') { countUse(by === 'key' ? 'send.key' : 'send.button'); if (stays) countUse('send.pinned'); }
     notify.dismiss(SEND_ERROR); setLong(false); setTall(false);
-    // Sent is handed over: where it goes down by itself, the input goes down to its one line (shown, or staying, it stays).
-    if (!shownNow.current && !stays && goesDownByItself()) useConversation.getState().setOpen(false);
+    // Sent is handed over: where it goes down by itself, the input goes down to its one line (the conversation open, or staying, it stays).
+    if (!expandedNow.current && !stays && goesDownByItself()) useConversation.getState().setOpen(false);
     // Staying, the open input keeps the focus for the next words, whichever of its ways sent (its button takes it).
     else if (stays && useConversation.getState().open) focusCoordinator();
     return local;
@@ -324,7 +320,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const requestId = crypto.randomUUID(), doc = textDocument(text);
     return fix(conversation.id, doc, [], { intent }, { doc: JSON.stringify(doc), requestId }, undefined, card) ?? 'rejected';
   };
-  const place = { root, client, surface, draw: shownConversation.send };
+  const place = { root, client, draw: shownConversation.send };
   const deliver = (requestId: string, keepalive?: boolean, leaving?: boolean) => deliverOutgoing(place, requestId, keepalive, leaving);
   const latestDeliver = useRef(deliver);
   latestDeliver.current = deliver;
@@ -334,15 +330,15 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const cancelled = (requestId: string) => cancelLocalReaderSend(requestId, { root, conversationId: useConversation.getState().conversation?.id ?? '' });
     useOutbox.setState({ resend, cancelled });
     const leaving = () => flushLeavingOutbox(root);
-    surface.defaultView?.addEventListener('pagehide', leaving);
-    return () => { surface.defaultView?.removeEventListener('pagehide', leaving); if (useOutbox.getState().resend === resend) useOutbox.setState({ resend: null, cancelled: undefined }); };
+    window.addEventListener('pagehide', leaving);
+    return () => { window.removeEventListener('pagehide', leaving); if (useOutbox.getState().resend === resend) useOutbox.setState({ resend: null, cancelled: undefined }); };
   }, []);
   // The button's short waits (serve reached again, the last message's admission) do not dim it; a press in one sends once
   // the wait ends, what was written then and no more: written on since, it is not sent (useSteadyControl). Having
   // nothing to send shows at once, as does a draft storage that refuses writes, which lasts for the page.
   const steady = useSteadyControl(!canSend, () => writtenIn(currentInputDraftValues(draftKey)));
-  const shownNow = useRef(shown);
-  shownNow.current = shown;
+  const expandedNow = useRef(expanded);
+  expandedNow.current = expanded;
   const latestSend = useRef(send);
   latestSend.current = send;
   // The folded input uses this same sender and readiness gate, independently of the reader's current card.
@@ -435,7 +431,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           <span className="flex flex-none">
             <CoordinatorPrimaryAction type="submit" action={primary} className={action}
               // The Enter-to-send hint shows only after a long hover on this button, not on the input.
-              title={primary === 'checking' ? undefined : t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))}
+              title={primary === 'checking' ? undefined : t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey())}
               {...!closing && primary !== 'checking' && SLOW_TIP}
               disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable}
               onClick={steady.press()} />

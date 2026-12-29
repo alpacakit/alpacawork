@@ -415,7 +415,7 @@ export function useBalloonPlacement({
     const update = () => {
       if (over || latest.current.isPaused?.()) return;
       // While a popup or a dialog lies over the page no balloon stands over it, whatever its step points at.
-      const covered = windowOver(document);
+      const covered = windowOver();
       let target = covered ? null : shownPart(selector);
       const away = settled || covered ? null : outOfPane(selector);
       // A part still being carried (a sheet sliding in) is neither pointed at nor scrolled to until it has arrived.
