@@ -5,7 +5,7 @@ import { commandPost } from "./command-post.ts";
 import { errors, type Page } from '@playwright/test';
 import { test, expect, open, settleMotion, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, startFakeCoordinator, foldConversation } from './coordinator-fixture.ts';
-import { patchTask, seedQuestion, seedReview } from './fixture/task-state.ts';
+import { patchTask, seedProgress, seedQuestion, seedReview } from './fixture/task-state.ts';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import type { Runtime } from './server.ts';
 import { visibleReaderContentTop } from './fixtures.ts';
@@ -235,4 +235,61 @@ test('answer spacing in History keeps the question and its choices anchored to t
   await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
   await settleMotion(page, reader(page));
   expect(await positions()).toEqual(waiting);
+});
+
+/** An answered question of the open Task, long enough to read down, and where History stands on it. */
+async function readAnswered(page: Page, runtime: Runtime) {
+  const description = Array.from({ length: 40 }, (_, at) => `Paragraph ${at + 1} of it.`).join('\n\n');
+  const task = await prepare(page, runtime, { description, choicesInView: true });
+  const { questions } = await (await page.request.get(runtime.origin + '/api/task/view?task=' + task.id)).json();
+  await poster(page, runtime)('task/answer', { task: task.id, question: questions[0].id, instruction: '1-Option1' });
+  const key = `log:${task.id}:${questions[0].id}`;
+  const question = reader(page).locator(`[data-report-key="${key}"]`);
+  await expect(question.locator('[data-closed-question]')).toBeVisible();
+  await settleMotion(page, reader(page));
+  return {
+    question,
+    /** The next report takes the place of the one that stands open, so the question folds. */
+    goOn: () => seedProgress(runtime.root, task.id, { title: 'Going on with the answer', description: 'The work goes on.' }),
+    place: () => reader(page).locator('[data-reader-content]').evaluate((area, key) => ({
+      rowTop: area.querySelector(`[data-report-key="${key}"]`)!.getBoundingClientRect().top - area.getBoundingClientRect().top,
+      lent: (area as HTMLElement).style.getPropertyValue('--reader-scroll-floor'),
+    }), key),
+  };
+}
+
+test('a question folded while it is read leaves History at its start, not between lines over an empty screen', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { question, goOn, place } = await readAnswered(page, runtime);
+  expect((await place()).rowTop, 'the question is read from its middle').toBeLessThan(-300);
+  goOn();
+  await expect(question.locator('button[aria-expanded]').first()).toHaveAttribute('aria-expanded', 'false');
+  await settleMotion(page, reader(page));
+  const after = await place();
+  expect(after.rowTop, 'the folded question shows from its start').toBeGreaterThanOrEqual(0);
+  expect(after.lent, 'no empty room is left under the end').toBe('');
+});
+
+test('a question folded while Overview covers History shows from its start on the way back', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { question, goOn, place } = await readAnswered(page, runtime);
+  // Read from its first lines, what is left of the row once folded still reaches into the view. The phone's heading
+  // gives its own height back as the column moves, so the row ends about 100px over the top.
+  await question.evaluate(row => {
+    const area = row.closest('[data-reader-content]')!;
+    area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top + 215;
+  });
+  await expect.poll(async () => (await place()).rowTop).toBeLessThan(0);
+  await settleMotion(page, reader(page));
+  await page.getByText('Overview', { exact: true }).first().click();
+  await expect(question).toBeHidden();
+  const arrived = page.waitForResponse(response => new URL(response.url()).pathname === '/api/task/history');
+  goOn();
+  await (await arrived).finished();
+  await page.getByText('History', { exact: true }).first().click();
+  await expect(question.locator('button[aria-expanded]').first()).toHaveAttribute('aria-expanded', 'false');
+  await settleMotion(page, reader(page));
+  const after = await place();
+  expect(after.rowTop, 'the folded question shows from its start').toBeGreaterThanOrEqual(0);
+  expect(after.lent, 'no empty room is left under the end').toBe('');
 });

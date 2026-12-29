@@ -35,6 +35,8 @@ export type FoldAnchorHost = {
    * held by `keepRow`. Otherwise a fold moves its whole height.
    */
   foldsWhereSeen: boolean;
+  /** Told before `body` goes down to `to` px, moving or at once, while it is still laid out at its height. */
+  onShrink?: (body: HTMLElement, to: number) => void;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
   onHeightCommit: () => void;
   /**
@@ -347,6 +349,7 @@ export function startFold({
   const landsOutOfView = !!seen && !grows && body.getBoundingClientRect().top + to < seen.top;
   const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
   if (kept) anchor?.host.keepRow(kept);
+  if (!grows) anchor?.host.onShrink?.(body, to);
   // What changes by itself above what a kept column is read from is not drawn moving: it lands at once, and the column's
   // keeper holds what is read below it.
   const read = swapped && !anchor && scrollRoot ? readingKeeper(scrollRoot)?.first() : null;
