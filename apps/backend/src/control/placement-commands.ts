@@ -3,6 +3,7 @@
  * decided and check only the Task's and the placements' facts. A change's record goes through TaskTransition, and a
  * Task at work tells its new responsible in the same write by a handover notice, whose line return-lines draws.
  */
+import { agentTimeZone } from '../receiver/person-state.js';
 import { recordResultDecision, type DecisionOptions } from './result-decisions.js';
 import { givesLaunchValues, placementReason, type PlacementOptions } from './action-reasons.js';
 import { randomUUID } from 'node:crypto';
@@ -44,7 +45,7 @@ export class PlacementCommands {
     const settings = readAgentsSettings(this.root);
     if (!settings.ok) throw settings.error;
     const placed = placementReason(input, actor, { given: givesLaunchValues(input), asked: true });
-    const rules = new ModelRules(db, settings.config);
+    const rules = new ModelRules(db, settings.config, undefined, agentTimeZone(this.root));
     if (!input.aiStack && input.profileKey) rules.requireProfile(input.profileKey);
     const key = rules.keyFor(input.taskId, project, input);
     const userNamed = placed?.code === 'user' || actor.kind === 'human' || actor.kind === 'automation';

@@ -14,6 +14,7 @@ import { RunStore } from '@alpacawork/runs';
 import {
   automationRunListTasks, coordinatorCallTaskIds,
 } from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { bundleRunScope } from '@alpacawork/backend/test-dist/automations/bundle-run-scope.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
@@ -31,6 +32,7 @@ async function coordinatorRunFixture(t: TestContext, stubOptions: AutomationAiSt
 
 test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes & reads, tracks taskIds/origin/awaitReview, and runs.get reads automation Runs', { timeout: 30_000 }, async t => {
   const f = await coordinatorRunFixture(t);
+  await createPersonSettings(f.root).save({ timezone: 'Asia/Tokyo' }, null);
   // Add project policy so we can verify it reaches the coordinator Run's system instructions.
   await f.post('policy/set', {
     project: f.project,
@@ -116,7 +118,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
             } },
           ],
         }),
-        data: { sourceEvent: event.kind, tag: 'happy-data-42' },
+        data: { sourceEvent: event.kind, tag: 'happy-data-42', at: '2026-12-29T03:24:59.000Z' },
       });
 
       const coord2 = await context.coordinator.run({
@@ -228,6 +230,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   assert.match(sysPrompt, /--from-user/);
   assert.match(sysPrompt, /--quote/);
   assert.match(metaRows[0]!.prompt, /happy-data-42/);
+  assert.match(metaRows[0]!.prompt, /"at": "2026-12-29T12:24:59\.000\+09:00"/, 'the time an agent reads is in the time zone');
 
   // Verify runs.get returns automation metadata & taskId: null for both agent.run and coordinator.run Runs.
   assert.equal(out.agentRunRead.id, out.agentRes.runId);

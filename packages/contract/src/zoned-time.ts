@@ -29,15 +29,14 @@ export function zonedTime(at: string, timeZone: string): string {
 /** A record's time as a prompt's sentence says it: in the time zone, to the second. */
 export const promptTime = (at: string, timeZone: string): string => zonedTime(at.replace(/\.\d+(?=Z$)/, ''), timeZone);
 
-/**
- * What is handed on exactly as recorded: an event's `ref` can be a scheduled time but names the event, and `data` is
- * whatever JSON a sender gave.
- */
-const VERBATIM = new Set(['ref', 'data']);
-/** A JSON value with every moment in it in a time zone, but for what is handed on as recorded. */
-export function zonedTimes(value: unknown, timeZone: string): unknown {
-  if (typeof value === 'string') return zonedTime(value, timeZone);
-  if (Array.isArray(value)) return value.map(item => zonedTimes(item, timeZone));
+/** The fields that hold moments. Any other text that looks like one is someone's own words. */
+const MOMENT = /^(?:at|since|until|from|to|start|end|firstSeen|recordedFrom|editsInHistory|ruleChanges|runs|.*(?:At|_at|Until|Since))$/;
+/** What a person, an agent or a sender wrote, whatever its fields are called: a Task's values and a signal's data. */
+const VERBATIM = new Set(['values', 'data']);
+/** A JSON value with the moments its fields hold in a time zone. */
+export function zonedTimes(value: unknown, timeZone: string, field = ''): unknown {
+  if (typeof value === 'string') return MOMENT.test(field) ? zonedTime(value, timeZone) : value;
+  if (Array.isArray(value)) return value.map(item => zonedTimes(item, timeZone, field));
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, VERBATIM.has(key) ? item : zonedTimes(item, timeZone)]));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, VERBATIM.has(key) ? item : zonedTimes(item, timeZone, key)]));
 }

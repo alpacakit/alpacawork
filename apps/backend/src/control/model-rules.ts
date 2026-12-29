@@ -1,3 +1,4 @@
+import { promptTime } from '@alpacawork/contract/zoned-time';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
@@ -188,7 +189,9 @@ type ViewCache = {
 /** Owns the durable model matrix, rules in effect at one instant, and the candidate order frozen at admission. */
 export class ModelRules {
   private readonly ancestry = new Map<string, readonly (string | null)[]>();
-  constructor(readonly db: DatabaseSync, readonly config: AgentsSettings, readonly now = new Date().toISOString()) {}
+  constructor(readonly db: DatabaseSync, readonly config: AgentsSettings, readonly now = new Date().toISOString(),
+    /** The time zone the summary of a selection, a sentence for agents, tells its times in. */
+    private readonly timeZone = 'UTC') {}
 
   private chain(project: string | null) {
     if (project === null) return [null];
@@ -543,7 +546,7 @@ export class ModelRules {
     if (source !== 'selected' && first?.named) source = record.inputs.automation ? 'automation' : 'user';
     const fallback = (firstSource === 'root' || firstSource === 'completion')
       ? record.workVersion === null ? ' (root: no matching work row)' : ' (root: no eligible work candidate)' : '';
-    const expiry = chosen?.expiresAt ? ` · ${this.ending(chosen) ? 'ending soon, until' : 'until'} ${chosen.expiresAt}` : '';
+    const expiry = chosen?.expiresAt ? ` · ${this.ending(chosen) ? 'ending soon, until' : 'until'} ${promptTime(chosen.expiresAt, this.timeZone)}` : '';
     const trial = chosen?.trial ? ` · trial, reviewer ${chosen.trial.reviewer.agent} ${Object.values(chosen.trial.reviewer.values).filter(Boolean).join(' ')}` : '';
     const rule = chosen?.key.kind === 'order' ? chosen.key : undefined;
     const row = rule ? ` · ${rule.project ?? 'workspace'}/${rule.coordinator ? 'coordinator' : rule.work ?? 'default'}${rule.target

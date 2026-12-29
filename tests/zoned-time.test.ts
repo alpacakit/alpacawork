@@ -15,15 +15,16 @@ test('a moment is told in the time zone with its offset, as precisely as it was 
   assert.equal(promptTime('2026-12-29T03:24:59.120Z', 'Asia/Tokyo'), '2026-12-29T12:24:59+09:00');
 });
 
-test('every moment in a value is converted; other text, dates and what is handed on as recorded are not', () => {
+test('the moments the fields of a value hold are converted; what a person or an agent wrote is not', () => {
   const value = { at: '2026-12-29T03:24:59Z', log: [{ endedAt: null, title: 'At 2026-12-29T03:24:59Z' }], day: '2026-12-29',
-    changes: ['2026-12-29T03:24:59Z'], broken: '2026-99-99T03:24:59Z', event: { ref: '2026-12-29T03:24:59.000Z', data: { sent: '2026-12-29T03:24:59Z' } }, count: 2 };
-  assert.deepEqual(zonedTimes(value, 'Asia/Tokyo'), { ...value, at: '2026-12-29T12:24:59+09:00', changes: ['2026-12-29T12:24:59+09:00'] });
+    ruleChanges: ['2026-12-29T03:24:59Z'], until: '2026-99-99T03:24:59Z', title: '2026-12-29T03:24:59Z',
+    values: { goal: '2026-12-29T03:24:59Z', at: '2026-12-29T03:24:59Z' }, event: { ref: '2026-12-29T03:24:59.000Z', data: { at: '2026-12-29T03:24:59Z' } }, count: 2 };
+  assert.deepEqual(zonedTimes(value, 'Asia/Tokyo'), { ...value, at: '2026-12-29T12:24:59+09:00', ruleChanges: ['2026-12-29T12:24:59+09:00'] });
 });
 
 test('an event read in the time zone can be handed back to an automation', () => {
   const at = '2026-12-29T03:00:00.000Z', schedule = { kind: 'schedule', ref: at, at, scheduledAt: at };
-  const signal = { kind: 'signal', ref: 'synthetic-1', at, count: 1, firstAt: at, lastAt: at, items: [{ at, by: { kind: 'user' }, key: null, data: { sent: at } }] };
+  const signal = { kind: 'signal', ref: 'synthetic-1', at, count: 1, firstAt: at, lastAt: at, items: [{ at, by: { kind: 'user' }, key: null, data: { at } }] };
   for (const event of [schedule, signal])
     assert.deepEqual(automationEventInputSchema.parse(zonedTimes(event, 'Asia/Tokyo')), { ...event, manual: true });
 });

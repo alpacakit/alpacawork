@@ -283,6 +283,7 @@ export class RequestService {
           const plan = fixed ? fixedRequestAiPlan(settings.config, fixed.source, runs) : requestAiPlan(db, settings.config, placement, input, project, head, runs, {
             userNamed: placed?.code === 'user' || author.kind === 'human',
             automation: author.kind === 'automation',
+            timeZone: agentTimeZone(this.root),
             initial: initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode),
           });
           const profile = plan.agent;
