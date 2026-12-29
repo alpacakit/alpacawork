@@ -382,6 +382,8 @@ test('an answer that comes over working words moves the thread one way only', as
   work.say(1, '- 1: read');
   await expect(scroller(page).locator('[data-working-words] li')).toHaveCount(1);
   await still(page);
+  // On a slow computer each frame covers more of the way, and one drawn from a wrong place shows.
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await scroller(page).evaluate(area => {
     const said = [...area.querySelectorAll('[data-coordinator-said]')].at(-1)!, tops: number[] = (window as any).tops = [];
     const read = () => { tops.push(said.getBoundingClientRect().top); requestAnimationFrame(read); };
