@@ -46,8 +46,6 @@ export const PARTS = {
   finish: "[data-task-done]:not(:disabled)",
   /** Change state in the detail, where a Task (and the AI on it) is stopped. */
   taskState: "[data-task-state]:not(:disabled)",
-  /** A label in that box, at its left end: the project or Task a message goes to. */
-  label: ":is([data-coordinator-capsule], [data-composer-frame]) [data-label=task] [data-label-face]",
   /** The project's name (a phone's menu button), whose menu holds the settings. */
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
@@ -67,13 +65,25 @@ export const PARTS = {
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
   evidence: "[data-verdict-note]",
+  /** The open Task's reports. */
+  report: "[data-report-feed]",
+  /** The mark at the input's foot that lists the snippets; the input itself while it is folded. */
+  snippetMark: '[data-composer-frame] [data-input-trigger=";"], [data-coordinator-capsule]',
   /**
-   * That automation open, its trigger, conditions and actions as read from its code, and what turns it on: its switch,
-   * or before the first time a button.
+   * That automation open, and its trigger, conditions and actions as read from its code.
    */
   automationWindow: '[data-automation-window="{automation}"]',
   flow: '[data-automation-window="{automation}"] [data-automation-flow]',
-  turnOn: '[data-automation-window="{automation}"] :is([data-automation-toggle], [data-automation-band="before-on"] [data-automation-band-act])',
+  /** What tries that automation once, while no run of it goes on; the dialog it opens says the rest itself. */
+  tryOut: '[data-automation-window="{automation}"]:not(:has([data-result="active"])) [data-automation-try]',
+  /**
+   * The row of the Task an automation made: in the list, or, with that automation open over it, its result's or the one
+   * in that result's record; and that Task open.
+   */
+  sentRow: '[data-row="{delivered}"], [data-automation-window="{automation}"] :is([data-automation-run], [data-run-task="{delivered}"])',
+  openSent: '[data-reader-task="{delivered}"]',
+  /** The list a mark typed in that box opens, while something is chosen from it. */
+  choosing: "[data-trigger-list]",
   /** An open Task's close button, at the head of a phone's sheet of it. */
   sheetClose: "[data-reader-frame-close]",
   /** The check the request registered, in settings' list of checks. */
@@ -104,8 +114,6 @@ export type GuideFacts = {
   questions: number; results: number;
   /** Rows still being worked on or about to be, in the list (In progress, Not started, Waiting). */
   working: number;
-  /** The input holds a label (a project's or a Task's). */
-  labelled: boolean;
   /** The server says a Task the person pressed Done on since the guide began is finished, or undefined while that confirmation is pending. */
   doneHere: boolean | undefined;
   /** Listed review rows whose projection has not arrived yet. */
@@ -135,8 +143,6 @@ export type GuideFacts = {
    * and when no step left reads it; undefined while it is being read.
    */
   pushOff: boolean | undefined;
-  /** Settings hold the guide to the phone here (not on a touch screen). */
-  apps: boolean;
   /**
    * What the guide's request made or changed, by kind (the definition's `makes`): undefined until read, null while nothing
    * new. Once made it stays, `gone` when it is not there any more; a question only while it stands.
@@ -148,11 +154,9 @@ export type GuideFacts = {
   on: (part: GuidePart) => boolean;
 };
 
-/**
- * A role a step's picture of who does what can light (`roles`): the coordinator (the conversation and the input), or a
- * Task's owner; or, as "sent", the way what the person sends goes: to the coordinator, and from it on to a Task's owner.
- */
-export type GuideRole = "coordinator" | "owner" | "sent";
+/** How far along someone is who is offered a guide, in the order they are gone through. */
+export const GUIDE_LEVELS = ["first", "rules", "hands-off"] as const;
+export type GuideLevel = typeof GUIDE_LEVELS[number];
 
 /** The kinds of screen: a computer's (a wide screen), and a phone's (a narrow one, touched). */
 export type GuideScreen = "computer" | "phone";
@@ -207,6 +211,13 @@ export type GuideStep = {
   action?: { label: (t: TFunction) => string; run: (t: TFunction, facts: GuideFacts) => boolean | void; primary?: true };
   /** What the input held as the guide began (again) is not the person writing, while this step holds (foundDraft). */
   fresh?: true;
+  /**
+   * A new round of asking begins here: as the guide reaches it, what was sent and what was there so far count as before
+   * it, and these kinds are waited for anew (newRound).
+   */
+  begins?: readonly RecordKind[];
+  /** The guide ends here: its words are followed by the next guide not cleared yet, which the person can go on to. */
+  last?: true;
   /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
   story?: (t: TFunction) => GuideStory;
   minutes?: number;
@@ -217,19 +228,24 @@ export type GuideStep = {
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
   reads?: readonly GuideRead[];
-  roles?: GuideRole;
+  /** A picture of who does what over the words, with the way what the person sent goes. */
+  roles?: true;
   picture?: (facts: GuideFacts) => GuidePicture;
 };
 
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
 export type GuideOffer = {
-  /** The trouble it takes away, and what the person gets. */
+  level: GuideLevel;
+  /** The trouble it takes away, what the person gets, and, once cleared, what they can do from now on. */
   trouble: (t: TFunction) => string;
   gain: (t: TFunction) => string;
+  cleared: (t: TFunction) => string;
   /** About how long it takes, in minutes. */
   minutes: number;
-  /** A second way into the same thing, offered where `useShown` says: it puts `request` in the input. */
-  also?: { useShown: () => boolean | undefined; label: (t: TFunction) => string; request: (t: TFunction) => string };
+  /** Where it can be offered at all; everywhere, without. A hook. */
+  useShown?: () => boolean | undefined;
+  /** Further things to ask for on the same subject: each puts its `request` in the input. */
+  tips?: readonly { label: (t: TFunction) => string; request: (t: TFunction) => string }[];
 };
 
 export type GuideDefinition = {
@@ -250,6 +266,10 @@ export type GuideDefinition = {
   offer?: GuideOffer;
   /** Puts up the screen it starts on, where that is not the page's own. */
   screen?: () => void;
+  /** It is gone through in the practice project, so nothing it sets touches the person's own work. */
+  practice?: true;
+  /** What it was for came of it, so reading it to its end clears it; always, without. */
+  achieved?: (facts: GuideFacts) => boolean;
   /** The kinds of thing its request makes or changes (records.ts); the first is what the walkthrough waits for. */
   makes?: readonly RecordKind[];
   /** In the order they are said. */
@@ -286,9 +306,9 @@ export function partSelector(part: GuidePart, made: GuideFacts["made"]): string 
 
 /**
  * Every step at the input stands clear of the foot, what stands in the row over it, the conversation's panel while it is
- * open, and the detail: what is read and pressed there stays seen.
+ * open, the detail, and the list a mark opens: what is read and pressed there stays seen.
  */
-export const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail"], side: "top" } as const;
+export const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail", "choosing"], side: "top" } as const;
 
 /** Closes what lies over the page's own screen: settings, an open Task or automation, and a face other than the list. */
 export function showHome(then?: () => void) {
@@ -314,70 +334,103 @@ export const withDraftKept = (t: TFunction, words: string, kept: boolean) => kep
 /** A step looking at what was made; `of`: which kind of it, where not the first. */
 type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"]; of?: RecordKind };
 /**
- * A feature's walkthrough, the same shape for every one: what it changes is said, with a picture (`intro`); what will be
- * asked (`ask`), which its button puts in the input (`request`); sending it; the wait; the person opens what the reply
- * made or changed (`open`) and looks at it (`looks`); and, back on the page's own screen, what has changed for them
- * (`end`). Where the reply brought nothing to open, the wait offers to finish there, and the person may ask again
- * instead. Where what it made is gone since, the steps looking at it are passed over, and the end says so when that is
- * the last of `makes` (what stays for the person).
+ * One round of a walkthrough: something is asked for, waited for, opened and looked at. `request` is put in the input by
+ * the step's button; without it, the person writes it themselves, at the part `ask` names. `makes`: the kinds of thing
+ * it makes or changes; the first is what is waited for. Without `open`, what it made is not opened: the next round (or
+ * the end) shows what it does.
  */
-export function tour({ id, offer, screen, request, story, intro, ask, wait, makes, open, looks, end }: {
-  id: string;
-  offer: GuideOffer;
-  screen?: () => void;
-  request: (t: TFunction) => string;
-  story: (t: TFunction) => GuideStory;
-  intro: (t: TFunction) => string;
-  ask: (t: TFunction) => string;
+type Beat = {
+  request?: (t: TFunction) => string;
+  ask: Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "part" | "side" | "align">>;
   wait: (t: TFunction) => string;
   makes: readonly [RecordKind, ...RecordKind[]];
   /** `run`, where one button gets there. */
-  open: Pick<GuideStep, "part" | "side" | "align" | "say"> & { until: GuidePart; run?: (made: GuideRecord) => void };
-  looks: readonly Look[];
-  end: Pick<GuideStep, "say" | "action">;
+  open?: Pick<GuideStep, "part" | "side" | "align" | "say"> & { until: GuidePart; run?: (made: GuideRecord) => void };
+  looks?: readonly Look[];
+};
+/**
+ * A feature's walkthrough, the same shape for every one: what it changes is said, with a picture (`intro`); its rounds
+ * (`beats`), mostly one that sets something and one that asks as before, so the person sees it hold without being told;
+ * and, back on the page's own screen, what has changed for them (`end`). Where a round's reply brought nothing, its wait
+ * offers to finish there, uncleared, and the person may ask again instead. Where what a round made is gone since (its
+ * Task finished, say), the steps looking at it are passed over. It is cleared once the last kind of thing its last
+ * round makes was made.
+ */
+export function tour({ id, offer, screen, practice, story, intro, beats, end }: {
+  id: string;
+  offer: GuideOffer;
+  screen?: () => void;
+  practice?: true;
+  story: (t: TFunction) => GuideStory;
+  intro: (t: TFunction) => string;
+  beats: readonly [Beat, ...Beat[]];
+  end: Pick<GuideStep, "say">;
 }): GuideDefinition {
-  const { run, ...pointed } = open;
-  const [kind] = makes;
-  const lasting = makes[makes.length - 1]!;
   const gone = (of: RecordKind, f: GuideFacts) => !!f.made[of]?.gone;
-  /** What it made is being worked on again (a fix asked for), and is waited for once more. */
-  const redoing = (f: GuideFacts) => !!f.made[kind]?.pending;
-  const finish = (t: TFunction) => t("tree:guide.finishTour");
-  /** The request was answered and nothing it was to make or change came of it. */
-  const cameToNothing = (f: GuideFacts) => f.sent && f.settled && !f.made[kind];
+  /** What the walkthrough was for. */
+  const target = beats.at(-1)!.makes.at(-1)!;
+  /** What was asked for was answered, and nothing it was to make or change came of it, in one of the first `rounds`. */
+  const cameToNothing = (rounds: number) => (f: GuideFacts) =>
+    f.sent && f.settled && beats.slice(0, rounds).some(({ makes: [kind] }) => !f.made[kind]);
   /** Its own request is in the input. */
   const asked = (f: GuideFacts) => f.asked === id;
+  const finish = (t: TFunction) => t("tree:guide.finishTour");
   // A question that came back is the person's to answer before anything more happens; not while what they just sent is
   // still with the coordinator, which is how an answer travels.
   const asking = { anytime: true, say: (t: TFunction) => t("tree:guide.tour.asked") } as const;
-  return { id, kind: "course", offer, screen, makes: [...makes, "question"], steps: [
-    { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", story, minutes: offer.minutes,
-      completed: f => f.sent, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
-    // Its request put in the input (nothing is read or made until it is sent), then sending it.
-    { id: `${id}-ask`, part: "input", ...AT_INPUT, align: "end",
-      completed: f => asked(f) || f.sent, repeatWhen: f => !asked(f) && !f.sent, when: f => !asked(f) && !f.sent,
-      action: { label: t => t("tree:guide.fillRequest"), run: t => requestInDraft(request(t), id) },
-      say: (t, f) => withDraftKept(t, ask(t), f.theirs || f.aside) },
-    { id: `${id}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right",
-      completed: f => f.sent, repeatWhen: f => asked(f) && !f.sent, when: asked,
-      say: (t, f) => withDraftKept(t, t("tree:guide.tour.send"), f.aside) },
-    { id: `${id}-wait`, part: "coordinator", clear: ["foot", "overInput"], side: "top",
-      completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
-      next: cameToNothing, nextLabel: finish, leave: showHome, say: (t, f) => cameToNothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
+  const round = ({ request, ask, wait, makes, open, looks = [] }: Beat, at: number): GuideStep[] => {
+    const [kind] = makes, name = at ? `${id}-${at + 1}` : id;
+    // Finished at a wait, the steps of that round and of those after it are passed over.
+    const over = cameToNothing(at), nothing = cameToNothing(at + 1);
+    /** What it made is being worked on again (a fix asked for), and is waited for once more. */
+    const redoing = (f: GuideFacts) => !!f.made[kind]?.pending;
+    /** The input holds what this round sends; not while part of it is still being chosen from a list. */
+    const ready = (f: GuideFacts) => request ? asked(f) : f.drafting && !f.on("choosing");
+    return [
+      // Its request put in the input (nothing is read or made until it is sent), then sending it.
+      { id: `${name}-ask`, part: "input", ...AT_INPUT, align: "end", ...ask, begins: makes, fresh: true, past: over,
+        completed: f => ready(f) || f.sent, repeatWhen: f => !ready(f) && !f.sent, when: f => !ready(f) && !f.sent,
+        ...request && { action: { label: (t: TFunction) => t("tree:guide.fillRequest"), run: (t: TFunction) => requestInDraft(request(t), id) } },
+        say: (t, f) => withDraftKept(t, ask.say(t, f), !!request && f.theirs || f.aside) },
+      { id: `${name}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right", past: over,
+        completed: f => f.sent, repeatWhen: f => ready(f) && !f.sent, when: ready,
+        say: (t, f) => withDraftKept(t, t("tree:guide.tour.send"), f.aside) },
+      { id: `${name}-wait`, part: "coordinator", clear: ["foot", "overInput"], side: "top", past: over,
+        completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
+        next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
+      ...open ? [opening(open)] : [],
+      // The last look, put away, goes back to where the next round is asked for.
+      ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
+        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...index === looks.length - 1 && { leave: showHome } })),
+    ];
+    function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
+      return { id: `${name}-open`, ...pointed, past: f => nothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
+        ...run && { action: { label: t => t("tree:guide.open"), run: (_t, f) => { const made = f.made[kind]; if (made) run(made); } } } };
+    }
+  };
+  const steps: readonly GuideStep[] = [
+    { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", story, minutes: offer.minutes, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // A Task the request made may ask back: its question, or its row while the question is not open.
     { id: `${id}-asked`, ...asking, part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
       when: f => !f.busy && f.on("askingBox") },
     { id: `${id}-asking`, ...asking, part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
-    // Finished at the wait, the steps about what was made are passed over.
-    { id: `${id}-open`, ...pointed, past: f => cameToNothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
-      ...run && { action: { label: (t: TFunction) => t("tree:guide.open"), run: (_t: TFunction, f: GuideFacts) => { const made = f.made[kind]; if (made) run(made); } } } },
-    ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, at): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
-      past: f => cameToNothing(f) || gone(of, f) || !!look.past?.(f), ...at === looks.length - 1 && { leave: showHome } })),
-    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing, when: () => true,
-      next: true, nextLabel: finish, leave: showHome, ...end,
-      say: (t, f) => gone(lasting, f) ? t("tree:guide.tour.cleared") : end.say(t, f) },
-  ] };
+    ...beats.flatMap(round),
+    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, leave: showHome, ...end },
+  ];
+  return { id, kind: "course", offer, screen, practice, achieved: f => !!f.made[target],
+    makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const])], steps };
 }
+
+/**
+ * The stage as a new round of asking begins on it: what was sent and what there was so far came before, and `makes` is
+ * waited for anew. What the input holds now is not the person writing.
+ */
+export function newRound(stage: Started, makes: readonly RecordKind[] = []): Started {
+  const { sent: _sent, known: _known, active: _active, made, ...kept } = stage;
+  const left = Object.entries(made ?? {}).filter(([kind]) => !makes.includes(kind as RecordKind));
+  return { ...kept, at: Date.now(), intro: true, ...left.length && { made: Object.fromEntries(left) } };
+}
+type Started = Extract<GuideStage, { stage: "started" }>;
 
 const completed = (step: GuideStep, f: GuideFacts) => step.until ? f.on(step.until) : !!step.completed?.(f);
 const comesRound = (step: GuideStep, f: GuideFacts) => step.until ? !f.on(step.until) && step.when(f) : !!step.repeatWhen?.(f);
@@ -425,6 +478,9 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
     const step = steps[index]!;
     if (step.anytime || seen.has(step.id) || (close && !step.closing)) continue;
     if (step.closing && (!close || f.drafting)) break;
+    // What is on the screen was read for the round before: this one's is read once it is stored as begun.
+    if (step.begins && stage.stage === "started" && stage.cursor !== step.id && !step.past?.(f))
+      return { entry: null, again: false, acknowledge: false, next: newRound({ ...stage, seen: [...seen], cursor: step.id }, step.begins) };
     if (completed(step, f)) {
       seen.add(step.id);
       continue;
@@ -444,7 +500,7 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
     return { entry: prior, again: !!prior, acknowledge: false, next };
   }
   // Each step of it read or passed over (a closing one only once a confirmed completion has opened the close).
-  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", read: true } };
+  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", ...(stage.read || !guide.achieved || guide.achieved(f)) && { read: true as const } } };
   // Before the close, familiar hints can accompany subsequent turns.
   const next = progressAt(stage, steps[index], undefined, [...seen]);
   const repeat = reminder(index);

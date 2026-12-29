@@ -1,39 +1,35 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import type { GuideRole } from "./guide-definition";
 
 /**
  * Who does what: you, over the coordinator (the AI you chat with) → two Tasks. Each Task holds its owner; beside it, in the
- * first a member, drawn dashed since a Task may have none, and in the second a child Task, which holds an owner of its own. The role
- * `lit` (filled) is the one the guide's balloon points at, so what is on the screen there and its place in the whole are
- * seen together. The same picture stands in the guide's balloon (`tone` "balloon", drawn in its inverted colours) and in
+ * first a member, drawn dashed since a Task may have none, and in the second a child Task, which holds an owner of its own. The same picture stands in the guide's balloon (`tone` "balloon", drawn in its inverted colours) and in
  * the card the bar's How it works opens ("page"). The words beside it say the same, so the picture is hidden from a
  * screen reader. The names are the ones the detail's history shows (reader's party tags).
  *
- * `lit` "sent" lights no one role but the way what you send goes, played over and over: you light, a dot runs down the
+ * `sent` lights the way what you send goes, played over and over: you light, a dot runs down the
  * line to the coordinator, which lights, then on along the lines to the first Task's owner, which lights; each part
  * stays lit as the dot leaves it, then all go out together (styles/parts.css). With motion reduced the whole way stands
  * lit, with no dot.
  */
-export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?: "balloon" | "page" }) {
+export function RolesPicture({ sent = false, tone = "balloon" }: { sent?: boolean; tone?: "balloon" | "page" }) {
   const { t } = useTranslation(["tree", "reader"]);
   const name = (role: "you" | "coordinator" | "self" | "member" | "child") => t(`reader:reportFeed.row.tag.${role}`);
   const c = TONES[tone];
-  const sent = lit === "sent";
   // Where what is sent has got to, in order (1 first), on the way it goes; none when it is not played.
   const at = (step: number) => sent ? step : undefined;
-  const owner = (step?: number) => <Box c={c} lit={lit === "owner"} title={name("self")} flow={step} owner />;
+  const owner = (step?: number) => <Box c={c} title={name("self")} flow={step} owner />;
   // You over the coordinator, with an unseen copy under it, so the line on to the Tasks leaves the coordinator's middle.
   const you = (hidden: boolean) => <div className={cn("flex flex-col items-center", hidden && "invisible")}>
     {hidden && <span className={cn("h-3 border-l", c.line)} />}
     <Box c={c} title={name("you")} flow={hidden ? undefined : at(1)} />
     {!hidden && <span data-roles-flow-line={at(2)} data-roles-flow-way="down" className={cn("relative h-3 border-l", c.line)}>{flowDot(at(2))}</span>}
   </div>;
-  return <div aria-hidden="true" data-roles-picture={tone} data-guide-roles={lit} className="flex items-center justify-center py-1.5 text-xs">
+  return <div aria-hidden="true" data-roles-picture={tone} data-guide-roles={sent || undefined} className="flex items-center justify-center py-1.5 text-xs">
     <div className="flex flex-none flex-col items-center">
       {you(false)}
-      <Box c={c} lit={lit === "coordinator"} title={name("coordinator")} under={t("tree:guide.roles.where")} flow={at(3)} />
+      <Box c={c} title={name("coordinator")} under={t("tree:guide.roles.where")} flow={at(3)} />
       {you(true)}
     </div>
     {/* The two Tasks share one height, so the middle, where the coordinator's line comes in, always falls between them,

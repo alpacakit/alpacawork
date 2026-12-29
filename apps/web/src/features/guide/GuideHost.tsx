@@ -16,7 +16,8 @@ const goingBalloonSurface = defineLazySurface(
 const LazyGoingBalloon = goingBalloonSurface.Surface;
 
 /**
- * Says that a guide is over when it is read to its end: it never just stops showing. Said once, where the person read
+ * Says that a word said in passing is over when it is read to its end: it never just stops showing (a walkthrough's own
+ * last step says so itself). Said once, where the person read
  * its last step: saw it going and then read to its end (whichever tab stored that), on a screen that shows it (`shown`),
  * in the window they are working in. Put aside by hand, the close mark says so itself, there alone.
  */
@@ -26,7 +27,7 @@ function useGuideOverNotice(guide: GuideDefinition, stage: ReturnType<typeof use
   useEffect(() => {
     const before = was.current;
     was.current = stage;
-    if (stage?.stage === "done" && going(before) && shown && document.hasFocus()) tutorialOver(t, guide);
+    if (guide.kind === "hint" && stage?.stage === "done" && going(before) && shown && document.hasFocus()) tutorialOver(t, guide);
   }, [stage]);
 }
 

@@ -13,7 +13,7 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
-import { hasContent, inlines } from "@/features/coordinator/editor/document";
+import { hasContent } from "@/features/coordinator/editor/document";
 import { givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
 import { outgoing } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
@@ -248,7 +248,7 @@ const everyPoll = (notify: () => void) => {
 };
 /** Which of the guide's parts are on the screen (GuideFacts.on), as last seen; held as it was while `held`. */
 function usePresent(guide: GuideDefinition, made: GuideFacts["made"], held: boolean): GuideFacts["on"] {
-  const parts = [...new Set(guide.steps.flatMap(step => [step.part, step.until].filter(part => part !== undefined)))];
+  const parts = [...new Set(guide.steps.flatMap(step => [step.part, step.until, ...step.clear ?? []].filter(part => part !== undefined)))];
   const last = useRef("");
   const present = useSyncExternalStore(everyPoll, () => held ? last.current : last.current = parts.filter(part => {
     const selector = partSelector(part, made);
@@ -330,19 +330,17 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // unrelated progress fields on `stage` (cursor, active, seen) do not overwrite the baseline mid-typing.
   const baseline = useMemo<FoundDraft>(() => introAt === null ? null
     : foundDraft({ stage: "started", at: introAt, intro: true, seen: [] }, currentInputDraftValues(draftKey).doc ?? "", null), [introAt, draftKey]);
-  const { drafting, labelled, theirs, asked } = useInputDraftSelector(draftKey, (values, doc) => {
+  const { drafting, theirs, asked } = useInputDraftSelector(draftKey, (values, doc) => {
     const current = doc();
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
     return {
       drafting: hasContent(current) && !same,
-      labelled: inlines(current).some(node => node.type === "taskLabel"),
       theirs: holdsTheirs(values),
       asked: guideAsked(values, current),
     };
   });
   const aside = useDeviceValue(inputSetAside) !== null;
   // Settings hold the app and phone steps wherever the pointer is not a touch (SettingsDialog).
-  const apps = !useCoarsePointer();
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(guide, reads.has("push"));
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
@@ -354,18 +352,17 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
     (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
   const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
-  const sent = coordinator.sent || stage.stage === "started" && !!stage.sent;
-  const facts: GuideFacts = { made, on, settled, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, labelled, drafting, asked, theirs, aside, reading: selected !== null, open,
-    pushOff: pushOffHere, apps };
+  const sent = coordinator.sent || !!stage.sent;
+  // Kept once it can no longer be taken back, on the round it was sent in: one begun by this very step leaves it behind.
+  const facts: GuideFacts = { made, on, settled, stage: sent && !soon ? { ...stage, sent: true } : stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
+    pushOff: pushOffHere };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;
   const advanced = progress?.next ?? stage;
   const next = advanced.stage !== "started" ? advanced : { ...advanced, ...noting && { known: noting },
     ...Object.keys(found).length && { made: { ...advanced.made, ...found } } };
   const adding = fresh.filter(id => !stage.finished?.includes(id));
-  // Noted once it can no longer be taken back.
-  const saved = next.stage === "done" ? next : { ...next, ...sent && !soon && { sent: true as const },
-    ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
+  const saved = next.stage === "done" ? next : { ...next, ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);
   useEffect(() => { if (ready && from !== to) moveGuide(guide, stage, saved); }, [ready, from, to]);
   return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts };

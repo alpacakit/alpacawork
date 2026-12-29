@@ -1,10 +1,11 @@
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
-import { HowItWorksPopup } from "@/features/chrome/HowItWorks";
-import { FIRST_GUIDE } from "@/features/guide/guides";
+import { requestInDraft } from "@/features/coordinator/editor/draft";
+import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 import { useNarrow } from "@/state/view-store";
@@ -15,16 +16,13 @@ import { useNarrow } from "@/state/view-store";
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
  * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
- * guide is not shown (useGuideScreen), words under the picture say where it is, with How to use to try the others. A
+ * guide is not shown (useGuideScreen), a button under the picture puts its request in the input. A
  * phone has no column beside the list, so the next steps after a walkthrough that made no Task stand here too.
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
   const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer";
-  const elsewhere = going && !shown;
   const next = useNextSteps(), narrow = useNarrow();
-  const [how, setHow] = useState(false);
-  const howButton = useRef<HTMLButtonElement>(null);
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
@@ -34,21 +32,17 @@ export function Welcome() {
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
         <WorkPicture />
       </div>
-      {elsewhere && <div className="mt-6 flex flex-col items-center gap-3">
-        <p data-guide-elsewhere className="m-0 max-w-md text-center text-sm text-muted"><Sentences words={t("welcome.guideOnComputer")} /></p>
-        {/* The other walkthroughs can be tried here; where the next steps stand below, they list the same ones. */}
-        {!(next && narrow) && <Button ref={howButton} variant="outline" data-welcome-how onClick={() => setHow(true)}>{t("chrome:howItWorks.button")}</Button>}
+      {going && !shown && <div className="mt-6 text-center">
+        <Button data-welcome-try onClick={() => requestInDraft(firstRequest(t as TFunction))}>{t("welcome.try")}</Button>
       </div>}
-      {how && <HowItWorksPopup anchorRef={howButton} align="center" onClose={() => setHow(false)} />}
       {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>
   </section>;
 }
 
 /**
- * How work goes, in four small line drawings joined by arrows, each with a few words under it: a request is sent from
- * the input; the coordinator makes it Tasks; the AI on each (its owner) takes it and splits it into child Tasks when it
- * needs to; they are listed, and the person's turn comes under Awaiting review. Side by side in a wide column, one under
+ * How work goes, in three small line drawings joined by arrows, each with a few words under it: a request is sent from
+ * the input; AIs split the work and do it at once; what needs the person comes under Awaiting review. Side by side in a wide column, one under
  * another in a narrow column (the drawing left of its words). The drawings carry no meaning the words do not, so they are
  * hidden from a screen reader; the words are read in order. Drawn in the screen's colours, their stroke at the icon
  * set's 1.5px.
@@ -58,7 +52,6 @@ function WorkPicture() {
   const parts: { name: string; picture: ReactNode; words: string }[] = [
     { name: "send", picture: <SendPicture />, words: t("welcome.picture.send") },
     { name: "split", picture: <SplitPicture />, words: t("welcome.picture.split") },
-    { name: "own", picture: <OwnPicture />, words: t("welcome.picture.own") },
     { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: t("home.turn") }) },
   ];
   return <ol data-welcome-picture className="m-0 mt-8 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
@@ -100,24 +93,6 @@ function SplitPicture() {
       <rect x="80" y="25" width="34" height="14" rx="3" />
       <rect x="80" y="45" width="34" height="14" rx="3" />
     </g>
-  </Drawing>;
-}
-
-/** The owner: one Task with its AI, its lines going out to two child Tasks, each with an AI of its own. */
-function OwnPicture() {
-  return <Drawing>
-    <path d="M50 32 72 17M50 32l22 15" className="stroke-soft" />
-    <g className="fill-surface stroke-muted">
-      <rect x="6" y="21" width="44" height="22" rx="3" />
-      <rect x="72" y="6" width="42" height="22" rx="3" />
-      <rect x="72" y="36" width="42" height="22" rx="3" />
-    </g>
-    <g className="fill-surface stroke-ink">
-      <circle cx="17" cy="32" r="4" />
-      <circle cx="83" cy="17" r="4" />
-      <circle cx="83" cy="47" r="4" />
-    </g>
-    <path d="M26 32h16M92 17h14M92 47h14" className="stroke-soft" />
   </Drawing>;
 }
 

@@ -1,14 +1,16 @@
 import { useState, useSyncExternalStore } from "react";
 import type * as React from "react";
 import { useTranslation } from "react-i18next";
-import { SNIPPET_MARK } from "@alpacawork/contract";
+import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Sentences } from "@/components/ui/sentences";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { RolesPicture } from "@/features/guide/RolesPicture";
-import { LearnList, useGuideRows, type LearnRow } from "@/features/guide/learn";
+import { askApartFromGuides } from "@/features/guide/guide-state";
+import { LearnLevels, useGuideRows } from "@/features/guide/learn";
 import { deviceValue } from "@/lib/device-storage";
+import { useCoarsePointer } from "@/lib/input-capabilities";
 import { openSettings } from "@/state/dialog-store";
 
 /**
@@ -23,22 +25,21 @@ export const howItWorksShown = deviceValue<boolean>("alpacawork.howItWorks", {
 export const useHowItWorksShown = () => useSyncExternalStore(howItWorksShown.subscribe, howItWorksShown.get);
 
 /**
- * The card: one row for each thing to learn, with its walkthrough or its screen. The roles' row turns the card to who
- * does what (RolesPicture). It stands by what opened it (`anchorRef`: the menu's trigger).
+ * The card: the walkthroughs by level, and under them what else there is to see or ask for. The roles' link turns the
+ * card to who does what (RolesPicture). It stands by what opened it (`anchorRef`: the menu's trigger).
  */
 export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; side?: "left"; align?: "start" | "center" | "end"; onClose: () => void;
 }) {
-  const { t } = useTranslation(["chrome", "reader", "panels"]);
+  const { t } = useTranslation(["chrome", "reader", "panels", "tree"]);
   const [roles, setRoles] = useState(false);
-  const guides = useGuideRows(onClose);
-  const open = t("howItWorks.open");
-  const rows: LearnRow[] = [
-    ...guides,
-    { key: "snippets", title: t("howItWorks.snippets"), lead: t("howItWorks.snippetsLead", { mark: SNIPPET_MARK }),
-      action: { label: open, run: () => { onClose(); openSettings("snippets"); } } },
-    { key: "roles", title: t("howItWorks.roles"), lead: t("howItWorks.rolesLead"),
-      action: { label: open, run: () => setRoles(true) } },
+  const rows = useGuideRows(onClose), touched = useCoarsePointer();
+  // Ways on from here that are not walkthroughs, one line each.
+  const more = [
+    { key: "roles", label: t("howItWorks.roles"), run: () => setRoles(true) },
+    ...touched ? [] : [{ key: "phone", label: t("howItWorks.phone"), run: () => { onClose(); openSettings("apps"); } }],
+    ...rows.some(row => row.done && row.level !== "first") ? [{ key: "own", label: t("howItWorks.own"),
+      run: () => { onClose(); askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); } }] : [],
   ];
   const name = (role: "coordinator" | "self" | "member") => t(`reader:reportFeed.row.tag.${role}`);
   // Each written out, so the extractor reads the keys.
@@ -61,7 +62,9 @@ export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
         <div><Button variant="quiet" className="hang-start" onClick={() => setRoles(false)}>
           <Icon name="left" className="size-3.5" />{t("howItWorks.back")}</Button></div>
       </> : <>
-        <LearnList rows={rows} />
+        <LearnLevels rows={rows} />
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3">{more.map(({ key, label, run }) =>
+          <Button key={key} variant="ref" data-how-to-more={key} className="touch-target-y" onClick={run}>{label}</Button>)}</div>
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
           <span className="text-xs text-muted"><Sentences words={t("howItWorks.hideHint", { settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), name: t("panels:settings.personal.howItWorks") })} /></span>
           <Button variant="quiet" data-how-it-works-hide className="flex-none"

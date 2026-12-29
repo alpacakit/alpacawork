@@ -4,7 +4,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import type { Task } from "../src/data/types";
 import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, tour, type GuideDefinition, type GuideFacts } from "../src/features/guide/guide-definition";
-import { going, guideStage, moveGuide, pauseGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
+import { going, guideStage, moveGuide, pauseGuide, endGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff, useMade } from "../src/features/guide/use-guide";
@@ -19,8 +19,8 @@ import { TestWorkspace } from "./fixtures";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, asked: null, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, labelled: false, sent: false, busy: false, settled: false, drafting: false,
-    open: null, reading: false, pushOff: false, apps: false, ...over });
+  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, asked: null, theirs: false, aside: false, talked: false, questions: 0, results: 0, working: 0, sent: false, busy: false, settled: false, drafting: false,
+    open: null, reading: false, pushOff: false, ...over });
 const guideOf = (id: string) => GUIDES.find(guide => guide.id === id)!;
 const PHONE_GUIDE = guideOf("phone");
 const step = (cursor: string, over: Partial<GuideFacts> = {}, guide: GuideDefinition = FIRST_GUIDE) =>
@@ -45,16 +45,16 @@ test("opening the task releases the row instruction, even if its row has already
   if (before.next.stage === "done") throw Error("guide ended before opening the row");
   const reload = advanceGuide(FIRST_GUIDE, facts({ ...rows, stage: JSON.parse(JSON.stringify(before.next)) }));
   expect(reload.entry?.id).toBe("open-row");
-  expect(advanceGuide(FIRST_GUIDE, facts({ ...rows, stage: before.next, reading: true, open: "question" })).entry?.id).toBe("detail");
+  expect(advanceGuide(FIRST_GUIDE, facts({ ...rows, stage: before.next, reading: true, open: "working" })).entry?.id).toBe("question");
 });
 
 test("waiting instructions keep their position and point back to a completed action", () => {
   // Both opening a row early and following its instruction give the person a way back.
   const opened = step("open-row", { working: 1, reading: true }).next;
-  if (opened.stage === "done") throw Error("guide ended before the detail explanation");
-  const closed = advanceGuide(FIRST_GUIDE, facts({ stage: opened, questions: 1 }));
+  if (opened.stage === "done") throw Error("guide ended with the row open");
+  const closed = advanceGuide(FIRST_GUIDE, facts({ stage: opened, working: 1 }));
   expect([closed.entry?.id, closed.again, closed.next]).toEqual(["open-row", true, opened]);
-  expect(advanceGuide(FIRST_GUIDE, facts({ stage: opened, questions: 1, reading: true })).entry?.id).toBe("detail");
+  expect(advanceGuide(FIRST_GUIDE, facts({ stage: opened, questions: 1, reading: true, open: "question" })).entry?.id).toBe("answer");
 
   const working = { ...turn, cursor: "question", seen: ["received", "working"] };
   const answered = advanceGuide(FIRST_GUIDE, facts({ stage: working, questions: 1, open: "question" }), "answer").next;
@@ -84,9 +84,8 @@ test("work under a folded In progress is unfolded first, and again if folded bef
   expect(at(stage, ["doingFolded", "workingRow"], { working: 0, questions: 1 }).entry?.id).toBe("working");
 });
 
-test("a draft entered while reading the detail cannot preempt the answer explanation", () => {
+test("a draft entered before the answer is explained cannot preempt its explanation", () => {
   const choice = { open: "question", questions: 1, drafting: true, reading: true } as const;
-  expect(step("detail", choice).entry?.id).toBe("detail");
   const before = step("answer", choice);
   expect([before.entry?.id, before.acknowledge]).toEqual(["answer", true]);
   const acknowledged = { ...started, cursor: "answer", seen: ["answer"] };
@@ -101,15 +100,13 @@ test("a draft entered while reading the detail cannot preempt the answer explana
 
 test("a report with no question leads to the report steps, and confirmed completion releases all task-only steps", () => {
   const report = { results: 1, tasks: 1, reading: true, open: "result" } as const;
-  expect(step("stop", report).entry?.id).toBe("more");
-  expect(step("label", { ...report, drafting: true, labelled: true }).entry?.id).toBe("label");
-  expect(step("label", report).entry?.id).toBe("accept");
-  expect(step("more", report).next.stage).not.toBe("done");
-  const done = { ...report, doneHere: true, talked: true, apps: true };
-  expect(step("detail", done).entry?.id).toBe("phone");
-  // The phone's words come last; read, or where Settings hold none, the guide is over.
-  expect(step("phone", { ...done, apps: false }).next).toEqual({ stage: "done", read: true });
-  expect(advanceGuide(FIRST_GUIDE, facts({ ...done, stage: { ...started, cursor: "phone", seen: ["phone"] } })).next).toEqual({ stage: "done", read: true });
+  expect(step("stop", report).entry?.id).toBe("accept");
+  expect(step("accept", report).next.stage).not.toBe("done");
+  const done = { ...report, doneHere: true, talked: true };
+  expect(step("open-row", done).entry?.id).toBe("end");
+  // Its last words wait for the person to end it there or go on.
+  expect(step("end", done).next.stage).toBe("started");
+  expect(advanceGuide(FIRST_GUIDE, facts({ ...done, stage: { ...started, cursor: "end", seen: ["end"] } })).next).toEqual({ stage: "done", read: true });
 });
 
 test("phone notifications wait through unloaded and closed cards until both card instructions are read", () => {
@@ -130,27 +127,37 @@ function Rows({ guides }: { guides: GuideDefinition[] }) {
   return <LearnList rows={useGuideRows(undefined, guides)} />;
 }
 
-test("one definition is all a walkthrough takes: it is offered in the lists, goes from its start to its end, and is marked done", () => {
+/** A walkthrough of two rounds: one sets something, and one asks as before to see it hold. */
+const FICTION = tour({
+  id: "fiction", offer: { level: "rules", trouble: () => "A trouble", gain: () => "What it gives", cleared: () => "What is there now", minutes: 1,
+    tips: [{ label: () => "One more thing", request: () => "Do that too" }] },
+  story: () => ({ flow: ["one"] }), intro: () => "intro",
+  beats: [
+    { request: () => "Set it", ask: { say: () => "ask" }, wait: () => "wait", makes: ["automation"] },
+    { ask: { say: () => "use it", part: "snippetMark" }, wait: () => "wait", makes: ["task"], open: { part: "madeTask", until: "openTask", say: () => "open" },
+      looks: [{ id: "fiction-look", part: "report", next: true, say: () => "look" }] },
+  ],
+  end: { say: () => "end" },
+});
+const FICTIONS = [FICTION];
+/** The step said on these facts, stored as the balloon stores it: through a step that only begins a round. */
+const fictionAt = (over: Partial<GuideFacts> = {}) => {
+  for (;;) {
+    const stage = guideStage(FICTION).get() as GoingStage;
+    const progress = advanceGuide(FICTION, facts({ stage, ...over }));
+    act(() => moveGuide(FICTION, stage, progress.next));
+    if (progress.entry || progress.next.stage === "done" || progress.next === stage || JSON.stringify(progress.next) === JSON.stringify(stage)) return progress.entry?.id;
+  }
+};
+const fictionPress = (id: string) => act(() => putAway(FICTION, id));
+
+test("one definition is all a walkthrough takes: it is offered in the lists, goes through its rounds to its end, and is marked cleared", () => {
   if (!i18n.isInitialized) startI18n();
-  const guide = tour({
-    id: "fiction", offer: { trouble: () => "A trouble", gain: () => "What it gives", minutes: 1 }, request: () => "Do it",
-    story: () => ({ flow: ["one"] }), intro: () => "intro", ask: () => "ask", wait: () => "wait", makes: ["automation"],
-    open: { part: "madeAutomation", until: "automationWindow", say: () => "open" },
-    looks: [{ id: "fiction-look", part: "flow", next: true, say: () => "look" }], end: { say: () => "end" },
-  });
-  const guides = [guide];
-  render(<I18nextProvider i18n={i18n}><TestWorkspace><Rows guides={guides} /></TestWorkspace></I18nextProvider>);
-  expect(screen.getByText("A trouble")).toBeTruthy();
-  const tryIt = () => act(() => { fireEvent.click(screen.getByRole("button", { name: i18n.t("chrome:howItWorks.try") })); });
-  /** The step said on these facts, stored as the balloon stores it. */
-  const at = (over: Partial<GuideFacts> = {}) => {
-    const stage = guideStage(guide).get() as GoingStage;
-    const progress = advanceGuide(guide, facts({ stage, ...over }));
-    act(() => moveGuide(guide, stage, progress.next));
-    return progress.entry?.id;
-  };
-  const press = (id: string) => act(() => putAway(guide, id));
-  tryIt();
+  render(<I18nextProvider i18n={i18n}><TestWorkspace><Rows guides={FICTIONS} /></TestWorkspace></I18nextProvider>);
+  expect([screen.getByText("A trouble"), screen.getByText("What it gives")]).toHaveLength(2);
+  const tryIt = (name: "try" | "again") => act(() => { fireEvent.click(screen.getByRole("button", { name: i18n.t(`chrome:howItWorks.${name}`) })); });
+  const at = fictionAt, press = fictionPress;
+  tryIt("try");
   expect(at()).toBe("fiction-intro");
   press("fiction-intro");
   expect(at()).toBe("fiction-ask");
@@ -163,34 +170,49 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
     expect(at({ ...asking, on: part => part === "askingBox" }), answer).toBe("fiction-asked");
     expect(at({ sent: true }), answer).toBe("fiction-wait");
   }
-  const made = { automation: { key: "A1", id: "A1" } };
-  expect(at({ sent: true, made })).toBe("fiction-open");
-  expect(at({ sent: true, made, on: part => part === "automationWindow" || part === "flow" })).toBe("fiction-look");
+  // The second round begins as the first one's thing is there: what was sent for that is not taken for this one's.
+  const set = { automation: { key: "A1", id: "A1" } };
+  act(() => guideStage(FICTION).set({ ...guideStage(FICTION).get() as GoingStage, sent: true }));
+  const waited = guideStage(FICTION).get() as GoingStage;
+  const begun = advanceGuide(FICTION, facts({ stage: waited, sent: true, made: set }));
+  expect(begun.entry).toBeNull();
+  act(() => moveGuide(FICTION, waited, begun.next));
+  expect(guideStage(FICTION).get()).toMatchObject({ cursor: "fiction-2-ask", intro: true });
+  expect(guideStage(FICTION).get()).not.toHaveProperty("sent");
+  expect(at({ made: set })).toBe("fiction-2-ask");
+  // No request of its own: whatever the person put in is what this round sends.
+  // Nothing is said of sending while it is still being chosen from a list.
+  expect(at({ made: set, drafting: true, on: part => part === "choosing" })).toBe("fiction-2-ask");
+  expect(at({ made: set, drafting: true })).toBe("fiction-2-send");
+  expect(at({ made: set, sent: true })).toBe("fiction-2-wait");
+  const made = { ...set, task: { key: "T9", id: "T9" } };
+  expect(at({ sent: true, made })).toBe("fiction-2-open");
+  expect(at({ sent: true, made, on: part => part === "openTask" || part === "report" })).toBe("fiction-look");
   press("fiction-look");
   expect(at({ sent: true, made })).toBe("fiction-end");
-  press("fiction-end");
-  at({ sent: true, made });
-  expect(guideStage(guide).get()).toEqual({ stage: "done", read: true });
-  expect(document.querySelector("[data-how-to-done]")).not.toBeNull();
-  // A reply that made nothing: the wait offers to finish instead of waiting on, and finishing there ends it.
-  tryIt();
-  expect(at()).toBe("fiction-intro");
-  press("fiction-intro");
-  const nothing = { sent: true, settled: true };
-  expect(at(nothing)).toBe("fiction-wait");
-  const wait = guide.steps.find(each => each.id === "fiction-wait")!;
-  expect((wait.next as (f: GuideFacts) => boolean)(facts(nothing))).toBe(true);
-  press("fiction-wait");
-  at(nothing);
-  expect(guideStage(guide).get()).toEqual({ stage: "done", read: true });
+  act(() => endGuide(FICTION, FICTION.steps.at(-1)!, facts({ sent: true, made, stage: guideStage(FICTION).get() as GoingStage })));
+  expect(guideStage(FICTION).get()).toEqual({ stage: "done", read: true });
+  expect([document.querySelector("[data-how-to-done]") !== null, !!screen.getByText("What is there now")]).toEqual([true, true]);
+});
+
+test("a request that came to nothing can be finished at its wait, in any round, and is not cleared by that", () => {
+  const settled = { sent: true, settled: true };
+  for (const [wait, made] of [["fiction-wait", {}], ["fiction-2-wait", { automation: { key: "A1", id: "A1" } }]] as const) {
+    act(() => guideStage(FICTION).set({ stage: "started", at: 1, cursor: wait, seen: [] }));
+    expect(fictionAt({ ...settled, made })).toBe(wait);
+    expect((FICTION.steps.find(each => each.id === wait)!.next as (f: GuideFacts) => boolean)(facts({ ...settled, made }))).toBe(true);
+    fictionPress(wait);
+    fictionAt({ ...settled, made });
+    expect(guideStage(FICTION).get(), wait).toEqual({ stage: "done" });
+  }
 });
 
 function Offered() {
   return <>{useNextSteps() ? "next steps offered" : "not offered"}</>;
 }
 
-test("a feature tried over a half-done first guide puts that one aside: no first guide follows, and the next steps do", () => {
-  render(<Offered />);
+test("a feature tried over a half-done first guide puts that one aside: no first guide follows, and the next step is offered once one is cleared and none goes on", () => {
+  render(<TestWorkspace><Offered /></TestWorkspace>);
   act(() => guideStage(FIRST_GUIDE).set({ ...started, cursor: "send" }));
   act(() => startGuide("policy"));
   expect(going(guideStage(FIRST_GUIDE).get())).toBeNull();
@@ -200,6 +222,8 @@ test("a feature tried over a half-done first guide puts that one aside: no first
   expect(screen.getByText("not offered")).toBeTruthy();
   act(() => guideStage(guideOf("policy")).set({ stage: "done", read: true }));
   expect(screen.getByText("next steps offered")).toBeTruthy();
+  act(() => startGuide("checks"));
+  expect(screen.getByText("not offered")).toBeTruthy();
 });
 
 test("the swipe's picture says what the swipe does on the open card: Send on a question, Done on a report", () => {
@@ -278,20 +302,6 @@ test("a balloon stands right by its part, clear of the boxes it is told to, on t
   const narrow = { width: 900, height: 640 }, sendAtEnd = { left: 843, top: 587, width: 32, height: 32 }, small = { width: 194, height: 48 };
   const by = placeBalloon(sendAtEnd, small, narrow, "right", "middle", [{ left: 0, top: 12, width: 900, height: 560 }, { left: 0, top: 540, width: 830, height: 70 }]);
   expect(by.x + small.width <= sendAtEnd.left || by.x >= sendAtEnd.left + sendAtEnd.width).toBe(true);
-});
-
-test("a wide balloon at the input of an open Task reaches over the detail, never over the row with Done", () => {
-  const { entry } = advanceGuide(FIRST_GUIDE, facts({ stage: { ...turn, cursor: "label", seen: ["more"] }, open: "result", reading: true, drafting: true, labelled: true, results: 1, tasks: 1 }));
-  expect(entry?.id).toBe("label");
-  // The parts at 1440px: the chip in the input, the row over it, and the detail beside the list.
-  const boxes: Record<string, { left: number; top: number; width: number; height: number }> = {
-    foot: { left: 22, top: 778, width: 354, height: 102 }, overInput: { left: 22, top: 738, width: 354, height: 32 },
-    detail: { left: 394, top: 12, width: 982, height: 876 },
-  };
-  const size = { width: 468, height: 76 };
-  const at = placeBalloon({ left: 42, top: 792, width: 158, height: 20 }, size, { width: 1440, height: 900 }, entry!.side ?? "top", entry!.align,
-    (entry!.clear ?? []).flatMap(name => boxes[name] ?? []));
-  expect(at.y + size.height).toBeLessThanOrEqual(boxes.overInput!.top);
 });
 
 test("replaying the guide starts at the input even in a workspace with existing tasks", () => {
@@ -417,29 +427,21 @@ test("notifications are off only when this browser made sure: it can have them, 
 
 test("a reload with work in progress waits for completion before resuming the walkthrough", () => {
   const stage = { ...turn, cursor: "removed-step", finished: ["T2"], seen: ["send", "send-ready", "received"] };
-  const loaded = facts({ stage, working: 1, apps: true });
+  const loaded = facts({ stage, working: 1 });
   const waiting = advanceGuide(FIRST_GUIDE, { ...loaded, doneHere: undefined });
   expect(waiting.entry).toBeNull();
   expect(waiting.next).toEqual(stage);
-  expect(advanceGuide(FIRST_GUIDE, { ...loaded, doneHere: true }).entry?.id).toBe("phone");
+  expect(advanceGuide(FIRST_GUIDE, { ...loaded, doneHere: true }).entry?.id).toBe("end");
 });
 
-test("what a walkthrough made and is cleared away stays made: its steps pass over it, and the end says so", () => {
-  if (!i18n.isInitialized) startI18n();
-  const guide = tour({
-    id: "cleared", offer: { trouble: () => "trouble", gain: () => "gain", minutes: 1 }, request: () => "Do it",
-    story: () => ({ flow: ["one"] }), intro: () => "intro", ask: () => "ask", wait: () => "wait", makes: ["task"],
-    open: { part: "madeTask", until: "openTask", say: () => "open" },
-    looks: [{ id: "cleared-look", part: "checkList", next: true, say: () => "look" }], end: { say: () => "end" },
-  });
+test("what a walkthrough made and is finished meanwhile stays made: its steps pass over it, and it is cleared all the same", () => {
   const task = { key: "T9", id: "T9" };
-  const stage = { ...started, cursor: "cleared-open", seen: ["cleared-intro"], made: { task } };
+  const stage = { ...started, cursor: "fiction-2-open", seen: ["fiction-intro"], made: { task } };
   // The Task is no longer among the Tasks: accepted, then gone from the list.
   const { made } = renderHook(() => useMade(["task"], stage, new Map())).result.current;
   expect(made.task).toEqual({ ...task, gone: true });
-  const said = advanceGuide(guide, facts({ stage, sent: true, made })).entry!;
-  expect(said.id).toBe("cleared-end");
-  expect(said.say(i18n.t, facts({ made }))).toBe(i18n.t("tree:guide.tour.cleared"));
+  const over = facts({ stage, sent: true, made });
+  expect([advanceGuide(FICTION, over).entry?.id, FICTION.achieved!(over)]).toEqual(["fiction-end", true]);
 });
 
 test("a guide finished once stays finished: started again, put aside, or left for another one", () => {
@@ -451,7 +453,7 @@ test("a guide finished once stays finished: started again, put aside, or left fo
   expect(policy.get()).toMatchObject({ paused: true, read: true });
 });
 
-test("a walkthrough left partway goes on from its step once its request went out, and from its start before that", () => {
+test("a walkthrough left partway goes on from its step, in a round begun anew where that one's request had not gone out", () => {
   const policy = guideOf("policy"), stored = guideStage(policy);
   const at = { stage: "started", at: 1, seen: ["policy-intro", "policy-ask"], cursor: "policy-wait", known: ["policy:1"] } as const;
   act(() => { stored.set({ ...at, sent: true }); startGuide("checks"); });
@@ -460,9 +462,10 @@ test("a walkthrough left partway goes on from its step once its request went out
   act(() => { stored.set(JSON.parse(JSON.stringify(stored.get()))); startGuide("policy"); });
   expect(stored.get()).toEqual({ ...at, sent: true });
   expect(going(guideStage(guideOf("checks")).get())).toBeNull();
-  // Its request not sent yet, one sent for another walkthrough meanwhile is not taken for its own: it begins again now.
+  // Its request not sent yet, one sent for another walkthrough meanwhile is not taken for its own: the round begins again now.
   act(() => { stored.set(at); startGuide("checks"); startGuide("policy"); });
-  expect(stored.get()).toMatchObject({ seen: [], intro: true });
+  expect(stored.get()).toMatchObject({ seen: at.seen, cursor: at.cursor, intro: true });
+  expect(stored.get()).not.toHaveProperty("known");
   expect((stored.get() as GoingStage & { at: number }).at).toBeGreaterThan(1);
   act(() => { stored.set({ ...at, sent: true }); startGuide("policy", GUIDES, true); });
   expect(stored.get()).toMatchObject({ seen: [], intro: true });
@@ -527,13 +530,7 @@ test("a feature's guide goes by its own request, passes over a Task put on hold,
   const stage = { ...started, seen, made: { task } };
   expect(renderHook(() => useMade(["task"], stage, new Map([["T9", held]]))).result.current.made.task?.gone).toBe(true);
 
-  // The end points at what still awaits review, and only then.
-  const end = checks.steps.at(-1)!;
-  const said = (made: GuideFacts["made"]) => end.say(i18n.t, facts({ made }));
-  expect(said({ task })).toContain(i18n.t("tree:home.turn"));
-  expect(said({ task: { ...task, gone: true } })).toBe(i18n.t("tree:guide.tour.checksEnd"));
-
-  // Turning the automation on is answered at its step, which its own button puts away.
-  expect(at("automation-on", ["automation-intro", "automation-ask", "automation-send", "automation-wait", "automation-open", "automation-about"],
-    { sent: true, on: part => part === "automationWindow" || part === "turnOn", made: { automation: { key: "A1", id: "A1", enabled: true } } }, guideOf("automation"))).toBe("automation-on");
+  // Read to its end, it is cleared only where the check it was for was registered.
+  const registered = { key: "K1", id: "K1" };
+  expect([checks.achieved!(facts({ made: { task, check: null } })), checks.achieved!(facts({ made: { task, check: registered } }))]).toEqual([false, true]);
 });

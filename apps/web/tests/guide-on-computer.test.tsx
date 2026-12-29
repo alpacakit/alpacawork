@@ -18,23 +18,20 @@ const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { for (const guide of GUIDES) guideStage(guide).set(null); }); });
 
-test("at a phone's width the guide shows no balloon and keeps its stage for a computer; the welcome says where it is shown", () => {
+test("at a phone's width the guide shows no balloon and keeps its stage for a computer; the welcome offers its request", () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
   const going = { stage: "started", at: 1, seen: [] } as const;
   render(<TestWorkspace><Welcome /><GuideHost /></TestWorkspace>);
-  expect(document.querySelector("[data-guide-elsewhere]")).toBeNull();
+  expect(document.querySelector("[data-welcome-try]")).toBeNull();
   // The guide begins (on a new person's first look) while the welcome stands.
   act(() => guideStage(FIRST_GUIDE).set(going));
   expect(document.querySelector("[data-guide-balloon]")).toBeNull();
-  expect(document.querySelector("[data-guide-elsewhere]")).not.toBeNull();
+  expect(document.querySelector("[data-welcome-try]")).not.toBeNull();
   expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
   // A walkthrough that made no Task leaves the welcome in the list's place: the next steps stand in it.
-  expect(document.querySelector("[data-welcome-how]")).not.toBeNull();
-  act(() => { guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
+  act(() => { guideStage(FIRST_GUIDE).set({ stage: "done" }); guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
   expect(document.querySelector("[data-welcome] [data-next-steps]")).not.toBeNull();
-  // The next steps list the same walkthroughs as How to use.
-  expect(document.querySelector("[data-welcome-how]")).toBeNull();
 });
 
 const openInput = (values: Record<string, string>) => {
@@ -83,7 +80,6 @@ test("a phone's guide whose every step has been read is stored as read", { timeo
   render(<TestWorkspace><GuideHost /></TestWorkspace>);
   act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
   await waitFor(() => expect(guideStage(PHONE_GUIDE).get()).toEqual({ stage: "done", read: true }), { timeout: 3000 });
-  // How to use cannot start a phone's guide again, so its end does not send the person there.
   await waitFor(() => expect(said).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "guide-closed", detail: undefined })));
 });
 

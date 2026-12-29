@@ -1,6 +1,7 @@
 import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
 import { requestFits } from "@/features/coordinator/editor/draft";
-import { askOnHome, showHome, type GuideDefinition } from "./guide-definition";
+import { advanceGuide, askOnHome, newRound, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { inPractice } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
 
@@ -10,7 +11,7 @@ import type { GuideRecord, RecordKind } from "./records";
  * writing: a guide the person just started, until its request goes in), got as far as the person's turn (with the steps read and put away
  * since: `seen`), or over (read to its end). `paused`: put aside partway, by hand or for another walkthrough, to go on
  * from there later. `sent`: its request went out, so a request sent for something else while it is paused is not taken
- * for its own. `read`: it was read to its end once, which stays however it is started again. `finished`: the Tasks the person pressed Done on since it began. `known`: what
+ * for  `read`: it was cleared once (read to its end, with what it was for come of it), which stays however it is started again. `finished`: the Tasks the person pressed Done on since it began. `known`: what
  * there was before the guide's request (`kind:key`), so what it makes or changes is known; `made`: the first of each
  * kind it did, kept so that one gone since is not taken for one never made.
  * Nothing stored is a browser that has never seen it.
@@ -57,11 +58,11 @@ const goingCourses = (guides: readonly GuideDefinition[], but?: GuideDefinition)
   guides.filter(other => other !== but && other.kind === "course" && going(guideStage(other).get()));
 const fromStart = (stage: GuideStage | null): GoingStage =>
   ({ stage: "started", at: Date.now(), seen: [], intro: true, ...stage?.read && { read: stage.read } });
-/** Where a guide begun goes on: from its step, or from its start while its request has not gone out. */
+/** Where a guide begun goes on: from its step, in a new round where that one's request has not gone out. */
 const goingOn = (stage: GuideStage | null): GoingStage => {
-  if (!stage || stage.stage === "done" || stage.stage === "started" && !stage.sent) return fromStart(stage);
+  if (!stage || stage.stage === "done") return fromStart(stage);
   const { paused: _, ...rest } = stage;
-  return rest;
+  return rest.stage === "started" && !rest.sent ? newRound(rest) : rest;
 };
 /**
  * Starts a guide, on the screen it is about: one put aside goes on where it was left, unless asked for `afresh`; any
@@ -75,6 +76,7 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
   const stored = guideStage(guide);
   stored.set(afresh ? fromStart(stored.get()) : goingOn(stored.get()));
   showHome(guide.screen);
+  if (guide.practice) inPractice();
 }
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {
@@ -109,3 +111,6 @@ export const putAway = (guide: GuideDefinition, id: string) => {
   const stage = going(guideStage(guide).get());
   if (stage && stage.cursor === id && !stage.seen.includes(id)) guideStage(guide).set({ ...stage, seen: [...stage.seen, id] });
 };
+/** The last step of a guide put away: it is over at once, on what the step was said by, so another can start in the same press. */
+export const endGuide = (guide: GuideDefinition, { id }: GuideStep, facts: GuideFacts) =>
+  guideStage(guide).set(advanceGuide(guide, { ...facts, stage: { ...facts.stage, seen: [...facts.stage.seen, id] } }).next);
