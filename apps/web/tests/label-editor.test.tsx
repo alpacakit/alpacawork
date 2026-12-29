@@ -252,6 +252,17 @@ test('the / list keeps the skill chosen with the arrows while more is typed', as
     await waitFor(() => expect(document.querySelector('[data-label=skill]')?.textContent).toContain('alpine'));
   } finally { catalog.skills = []; }
 });
+test('the / list matches skill names, not their descriptions', async () => {
+  catalog.skills = [
+    { name: 'alpacamemo', description: 'Says what to wait for', invocation: '/' },
+    { name: 'what-just-happened', description: 'Fetch the screen', invocation: '/' },
+  ] as typeof catalog.skills;
+  try {
+    mount(); act(() => { current().commands.focus(); current().commands.insertContent('/Wha'); });
+    await screen.findByRole('listbox');
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([expect.stringContaining('what-just-happened')]);
+  } finally { catalog.skills = []; }
+});
 test('Enter with no matching candidates is consumed without sending', async () => {
   mount(); act(() => { current().commands.focus(); current().commands.insertContent('#zzzznomatch'); });
   await screen.findByRole('listbox');
