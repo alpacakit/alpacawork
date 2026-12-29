@@ -2,7 +2,7 @@
 // node stills.mjs <folder> [--here] --from <time> --to <time> [other options of `backclip clip frames`]
 // --here: this PC is that Mac. Otherwise it is `user-screen` in ~/.ssh/config (references/setup.md).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 const [target, ...rest] = process.argv.slice(2);
@@ -35,14 +35,15 @@ const end = here ? stdout.length : stdout.indexOf('\n');
 const text = stdout.subarray(0, Math.max(end, 0)).toString().trim();
 let answer;
 try { answer = JSON.parse(text); } catch { /* shown as it is */ }
-if (!answer?.frames?.length) console.log(answer ? JSON.stringify(answer) : text);
-else if (!here && run('tar', ['-xf', '-', '-C', folder], stdout.subarray(end + 1)).status !== 0) {
+const frames = (answer?.frames ?? []).map(frame => ({ ...frame, path: join(folder, basename(frame.path)) }));
+const copied = here || !frames.length || run('tar', ['-xf', '-', '-C', folder], stdout.subarray(end + 1)).status === 0;
+if (!frames.length) console.log(answer ? JSON.stringify(answer) : text);
+else if (!copied || frames.some(frame => !existsSync(frame.path))) {
   status = 1;
   console.error('The stills could not be copied here. Take them again while the recording is kept.');
 } else {
-  answer.frames = answer.frames.map(frame => ({ ...frame, path: join(folder, basename(frame.path)) }));
-  writeFileSync(join(folder, 'frames.json'), JSON.stringify(answer, null, 1));
-  const { frames, ...about } = answer;
+  const { frames: _, ...about } = answer;
+  writeFileSync(join(folder, 'frames.json'), JSON.stringify({ frames, ...about }, null, 1));
   console.log(JSON.stringify({ saved: frames.length, folder, first: frames[0].at.iso, last: frames.at(-1).at.iso, ...about }));
 }
 process.exit(status);

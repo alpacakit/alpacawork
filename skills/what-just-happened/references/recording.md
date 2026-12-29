@@ -15,10 +15,10 @@ One call covers at most 5 minutes and 60 stills.
 A coordinator's command is stopped after `coordinator_command_seconds`, and nothing is saved here when that happens. More stills take longer, so begin with four, the minute before they began to write:
 
 ```sh
-node "$S/stills.mjs" "$D/before" --from "$(at -60)" --to "$T" --every 15s
+node "$S/stills.mjs" "$D/before" --from "$(at -60)" --to "$T" --count 4
 ```
 
-When the moment is not in them, go back a minute at a time, each into its own folder.
+Keep to about four stills in every call, also where this skill shows longer or closer ones: go back a minute at a time instead of five, and take a closer look at two seconds instead of eight.
 
 ## When it fails or is not complete
 
