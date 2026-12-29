@@ -390,7 +390,8 @@ export function startFold({
   }
   // With the height it had laid out again, the scroller stands where it was seen.
   if (scrolled !== null) moveTo(scrolled);
-  const pace = swapped ? listPace(swapStep) : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
+  // Content that swaps alongside a disclosure (a title above a folding preview) follows the same curve.
+  const pace = swapped && swapStep !== "unfold" ? listPace(swapStep) : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
   const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
     : { time: pace.duration, curve: pace.easing, ease: easeOf(pace.easing) };
 

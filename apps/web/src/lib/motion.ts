@@ -415,7 +415,9 @@ export function glideFlowAround(
       && current.hasAttribute("data-fold-surface")
       && (!pinnedBelow || (!pinned?.contains(current) && !current.contains(pinned)))
     ) {
-      surfaces.push({ element: current });
+      // An inset ground moves with its band, keeping the press itself edge to edge.
+      const ground = current.firstElementChild;
+      surfaces.push({ element: ground instanceof HTMLElement && ground.hasAttribute("data-fold-ground") ? ground : current });
     }
 
     if (!pinnedBelow) {
