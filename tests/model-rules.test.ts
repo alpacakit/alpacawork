@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { type ModelRuleEdit, type ModelRuleKey, type ModelWorkKey, type ModelRuleOrder, type ModelRuleRow, modelOrderKey,
   modelRulesGetInput, modelRulesReadResultSchema, modelRulesResultSchema, requestModelPickSchema } from '@alpacawork/contract';
+import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { ControlStore } from '@alpacawork/db';
 import { parseAgentsSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { defaultCoordinatorAiStack, ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
@@ -203,7 +204,7 @@ test('a project Run can read the ancestor rule version listed by the CLI and is 
   assert.ok(root.availability.first);
   const preview = await run('preview', '--task', task.id, '--work', parent.work!);
   assert.equal(preview.workVersion, listedParent.activeVersion);
-  assert.match(preview.summary, /\[work\]/);
+  assert.match(preview.modelSummary, /\[work\]/);
   assert.equal(preview.candidates[0].effective.model, spare.values.model);
   await assert.rejects(run('list', '--project', other), { code: 'forbidden' });
   await assert.rejects(run('get', '--key', JSON.stringify(sibling), '--version', '1'), { code: 'forbidden' });
@@ -235,7 +236,8 @@ test('a project Run previews the same workspace order the coordinator uses', asy
     store.write(db => new ModelRules(db, settings.config).set([
       edit({ kind: 'order', project: w.project, coordinator: false, work: null, target: null },
         { prefix: [say, 'stop'], exclude: [], preferTo: [] }),
-      edit(modelRootKey(true), { prefix: [coordinator, 'stop'], exclude: [], preferTo: [] }),
+      { ...edit(modelRootKey(true), { prefix: [coordinator, 'stop'], exclude: [], preferTo: [] }),
+        until: new Date(Date.now() + 7 * 86_400_000).toISOString() },
     ], humanWrite));
     runtime = defaultCoordinatorAiStack(store.connection, settings.config);
     assert.equal(runtime[0]?.agent, 'codex');
@@ -243,7 +245,9 @@ test('a project Run previews the same workspace order the coordinator uses', asy
   } finally { store.close(); }
   const url = await w.start();
   const preview = (...args: string[]) => call(url, ['model', 'rules', 'preview', '--role', 'coordinator', ...args], held.env);
+  await createPersonSettings(w.root).save({ timezone: 'Asia/Tokyo' }, null);
   const result = await preview();
+  assert.match(result.modelSummary, /until \S+\+09:00/, 'the end of a temporary rule is in the time zone from Settings');
   assert.deepEqual(result.key, key);
   assert.equal(result.project, null);
   assert.equal(result.workVersion, null);
