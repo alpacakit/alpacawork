@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
+import { CHANGE_INK } from "@/components/ui/tone";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
@@ -12,7 +13,7 @@ import { useProjectNames } from "./data";
 import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitRefId, gitForm, isUnread, type HistoryLine } from "./grouping";
 
-const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered", plain: "text-muted" };
+const EFFECT_INK: Record<LineEffect["tone"], string> = { ...CHANGE_INK, plain: "text-muted" };
 
 const ACTOR_ICON: Partial<Record<string, IconName>> = { human: "human", coordinator: "human" };
 

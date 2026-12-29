@@ -1203,10 +1203,15 @@ test("with only a child's Run queued, the card lists that child as queued, on th
   const queued = draw(card({ state: "queued", startedAt: null }));
   expect(queued.querySelector("[data-working-person]")).toBeNull();
   expect(queued.querySelector('[data-child-work="T2"]')?.textContent).toContain("Queued");
+  // Waiting for its turn, nobody is at work: the card's mark is not in the working colour.
+  const mark = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-live-mark]")!.classList;
+  expect(mark(queued).contains("text-muted")).toBe(true);
+  expect(mark(queued).contains("text-working")).toBe(false);
   cleanup();
   const started = draw(card({ state: "running", startedAt: minutesAgo(1) }));
   expect(started.querySelector("[data-working-person]")).toBeNull();
   expect(started.querySelector('[data-child-work="T2"]')?.textContent).not.toContain("Queued");
+  expect(mark(started).contains("text-working")).toBe(true);
 });
 
 test("the card lists a child whose work goes on while a member works, and keeps its line between its Runs", async () => {
@@ -1613,9 +1618,10 @@ test("a rail mark's colour says what its record did, never which way it went, an
   expect(tone({ kind: "confirm", set: "done" })).toBe("done");
   expect(tone({ finish: true })).toBe("done");
   expect(tone({ kind: "question", mark: { kind: "report", tone: "turn" }, set: "waiting" })).toBe("turn");
-  expect(tone({ kind: "request" })).toBe("working");
-  expect(tone({ kind: "answer" })).toBe("working");
-  expect(tone({ kind: "changed", set: "doing" })).toBe("working");
+  // A record that set someone to work is of the past: work going on now is the working row's to say.
+  expect(tone({ kind: "request" })).toBe("quiet");
+  expect(tone({ kind: "answer" })).toBe("quiet");
+  expect(tone({ kind: "changed", set: "doing" })).toBe("quiet");
   // What changed nothing, or whose effect the server does not say, keeps the row's grey: a working card mark is not enough.
   expect(tone({ kind: "comment", mark: { kind: "report", tone: "working" } })).toBe("quiet");
   expect(tone({ kind: "question", mark: { kind: "report", tone: "quiet" }, set: "waiting" })).toBe("quiet");

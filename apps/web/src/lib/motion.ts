@@ -1423,7 +1423,7 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
 }
 
 /** How much of its colour a tint lays over the element's own ground. */
-const TINT = { changed: ["--changed", 15], turn: ["--turn", 22] } as const;
+const TINT = { turn: ["--turn", 22] } as const;
 const tints = new WeakMap<Element, Animation>();
 /**
  * "This changed here": the element's ground takes a little of the tone, holds it, then lets it go, over --motion-tint.

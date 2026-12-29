@@ -55,7 +55,7 @@ export function PhoneTabRow({ task, shown, describe, fresh, historyHasNew, onVie
         <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={shown === "overview" || undefined}
           className={PAIR_TAB} aria-current={shown === "overview" ? "page" : undefined} onClick={() => onView("overview")}>
           <EntryFace icon="sidebar" label={t("inbox.side")} />
-          {arrived && <span data-phone-fresh className="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-micro font-medium text-on-accent tabular-nums">
+          {arrived && <span data-phone-fresh className="flex h-4 min-w-4 items-center justify-center rounded-full bg-new px-1 text-micro font-medium text-on-status tabular-nums">
             <span aria-hidden="true">{arrived}</span><span className="sr-only">{t("inbox.strip.fresh", { n: arrived })}</span>
           </span>}
         </button>

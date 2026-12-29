@@ -149,6 +149,12 @@ test('the folded pill and message say waiting before dispatch, then sending only
   expect(row.textContent).toContain('Sending…');
   expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending…');
   expect(document.querySelector('[data-coordinator-pill]')!.getAttribute('data-coordinator-pill-state')).toBe('running');
+  // The app's own sending is in the accent: the working colour is for someone at work.
+  expect(document.querySelector('[data-coordinator-pill] .bg-accent')).not.toBeNull();
+  expect(document.querySelector('[data-coordinator-pill] .bg-working')).toBeNull();
+  const mark = row.querySelector('[data-work-mark]')!.classList;
+  expect(mark.contains('text-accent')).toBe(true);
+  expect(mark.contains('text-working')).toBe(false);
   clock.mockRestore();
 });
 

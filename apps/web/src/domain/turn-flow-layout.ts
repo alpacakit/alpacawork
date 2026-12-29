@@ -17,7 +17,8 @@ export type FlowSize = typeof flowSizes[keyof typeof flowSizes];
 
 export type PlacedMark = { y: number; events: ConversationMark[]; row?: string };
 type ColumnGeometry = {
-  bars: { from: number; to: number; cap: boolean; pinches: PlacedMark[] }[];
+  /** `live`: someone is at work on the bar now. Overlapping work is drawn as one bar, live while any of it is. */
+  bars: { from: number; to: number; cap: boolean; live: boolean; pinches: PlacedMark[] }[];
   /** The first and last dot of each wait (`waitDots`). */
   waits: Range[];
   caps: PlacedMark[];
@@ -161,7 +162,7 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
       changes.set(event.run, events);
     }
     const caps: PlacedMark[] = [];
-    const strokes: { from: number; to: number; cap: boolean; events: ConversationMark[] }[] = [];
+    const strokes: { from: number; to: number; cap: boolean; live: boolean; events: ConversationMark[] }[] = [];
     const position = (y: number) => clamp(y, 1, height - 1);
     for (const span of spans) {
       const start = starts.get(span.run), end = ends.get(span.run);
@@ -192,8 +193,9 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
       if (fresh) caps.push({ y: overlaps ? startMarker?.y ?? yAt(fresh.at) : from, events: [fresh], row: start?.key });
       if (overlaps) {
         if ((to - previous.to) * later > 0) previous.to = to;
+        previous.live ||= span.to === null;
         previous.events.push(...compacted);
-      } else strokes.push({ from, to, cap: !!fresh, events: compacted });
+      } else strokes.push({ from, to, cap: !!fresh, live: span.to === null, events: compacted });
     }
     const live = spans.some(span => span.to === null);
     const exclusions: Range[] = [...blocks, ...caps.map(({ y }): Range => [y - PINCH_END_CLEARANCE, y + PINCH_END_CLEARANCE])];

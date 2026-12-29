@@ -47,7 +47,7 @@ export function LocalOutcome({ turn, cancellation = 'inline' }: { turn: LocalTur
     try { await useConversation.getState().messageAction('withdraw', turn.id); }
     catch (error) { recordFailure(error, 'coordinator withdraw'); }
   };
-  if (turn.stage === "sending") return <span role="status" data-coordinator-posting className="inline-flex min-h-lh items-center gap-1.5 text-muted"><WorkMark /><span className="cap-box">{text}</span></span>;
+  if (turn.stage === "sending") return <span role="status" data-coordinator-posting className="inline-flex min-h-lh items-center gap-1.5 text-muted"><WorkMark className="text-accent" /><span className="cap-box">{text}</span></span>;
   const withdrawButton = inlineCancellation && <button type="button" data-coordinator-withdraw disabled={turn.stage === 'unknown' && disabled} className={LINE_ACTION} onClick={() => void withdraw()}>{t('coordinatorCard.withdraw')}</button>;
   if (turn.stage === 'queued') return <WaitingStatus>{text}{withdrawButton}</WaitingStatus>;
   if (turn.stage === 'unknown') return <div role="alert" className="text-warn">{text}

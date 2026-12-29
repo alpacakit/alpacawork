@@ -7,4 +7,4 @@ import { cn } from "@/lib/utils";
  * thing across the app.
  */
 export const UseMark = ({ kind, className }: { kind: "skill" | "mcp"; className?: string }) =>
-  <span className={cn("inline-flex h-4.5 flex-none items-center text-option-param", className)}><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
+  <span className={cn("inline-flex h-4.5 flex-none items-center text-accent", className)}><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
