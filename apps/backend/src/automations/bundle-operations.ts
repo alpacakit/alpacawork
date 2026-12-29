@@ -23,7 +23,7 @@ import { comment } from '../control/task-questions.js';
 import { readControl, readTask } from '../control/task-store.js';
 import { tasksIn, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { readCoordinatorContext, readCoordinatorContextForCaller } from '../coordinator/continuation.js';
-import { agentTimeZone, createPersonSettings, sdkSettings } from '../receiver/person-state.js';
+import { createPersonSettings, sdkSettings } from '../receiver/person-state.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
 import {
   assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest,
@@ -217,7 +217,7 @@ function requestTask(
     const task = tasks.get(input.taskId);
     const plan = requestAiPlan(db, settings.config, placement, { taskId: input.taskId }, project,
       tx.runs.conversationHead(placement.id), tx.runs.conversationRuns(placement.id), {
-        userNamed: false, automation: true, timeZone: agentTimeZone(root), initial: initialPlacementValues(task.meta.log, placement.id, tx.runs.runsOfTask(task.id)),
+        userNamed: false, automation: true, initial: initialPlacementValues(task.meta.log, placement.id, tx.runs.runsOfTask(task.id)),
       });
     return previewTaskRequest(db, ctx, input.taskId, { kind: 'default', first: plan.rows[0]!, summary: plan.summary });
   }

@@ -2,7 +2,6 @@
  * Single authoritative Owner for automation AI alias resolution, settings-based launch freezing,
  * default/coordinator candidate stack resolution, and preview AI display selection.
  */
-import { agentTimeZone } from '../receiver/person-state.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type {
@@ -153,7 +152,7 @@ export function resolveCoordinatorBundleAiStack(
   const settings = readAgentsSettings(root);
   if (!settings.ok) return [];
   if (selections === null) {
-    const plan = new ModelRules(db, settings.config, new Date(now).toISOString(), agentTimeZone(root))
+    const plan = new ModelRules(db, settings.config, new Date(now).toISOString())
       .select({ ...coordinatorModelScope(), requireCandidate: false });
     const rows = rowsToTry(plan.rows, aiHolds(db, now));
     return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)

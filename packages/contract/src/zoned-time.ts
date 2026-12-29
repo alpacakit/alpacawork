@@ -5,7 +5,8 @@
 /** The response header naming the workspace's time zone to a CLI. */
 export const TIME_ZONE_HEADER = 'X-Alpacawork-Time-Zone';
 
-const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+const INSTANT_TEXT = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)`;
+const INSTANT = new RegExp(`^${INSTANT_TEXT}$`), INSTANTS = new RegExp(INSTANT_TEXT, 'g');
 const noneAsZ = (offset: string) => offset === '+00:00' ? 'Z' : offset;
 const offsets = new Map<string, Intl.DateTimeFormat>();
 /** The zone's offset at a moment as ISO 8601 writes it; `Z` for none. */
@@ -31,12 +32,18 @@ export const promptTime = (at: string, timeZone: string): string => zonedTime(at
 
 /** The fields that hold moments. Any other text that looks like one is someone's own words. */
 const MOMENT = /^(?:at|since|until|from|to|start|end|firstSeen|recordedFrom|editsInHistory|ruleChanges|runs|.*(?:At|_at|Until|Since))$/;
-/** What a person, an agent or a sender wrote, whatever its fields are called: a Task's values and a signal's data. */
-const VERBATIM = new Set(['values', 'data']);
+/** Sentences the server writes with moments in them. */
+const SENTENCES = new Set(['modelSummary']);
 /** A JSON value with the moments its fields hold in a time zone. */
-export function zonedTimes(value: unknown, timeZone: string, field = ''): unknown {
-  if (typeof value === 'string') return MOMENT.test(field) ? zonedTime(value, timeZone) : value;
-  if (Array.isArray(value)) return value.map(item => zonedTimes(item, timeZone, field));
+export function zonedTimes(value: unknown, timeZone: string, field = '', underValues = false): unknown {
+  if (typeof value === 'string') {
+    if (SENTENCES.has(field)) return value.replace(INSTANTS, at => zonedTime(at, timeZone));
+    // `values` can be a Task's, named by its fields' IDs. Those have no capital letter, so a name with one is the server's.
+    return MOMENT.test(field) && (!underValues || /[A-Z]/.test(field)) ? zonedTime(value, timeZone) : value;
+  }
+  if (Array.isArray(value)) return value.map(item => zonedTimes(item, timeZone, field, underValues));
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, VERBATIM.has(key) ? item : zonedTimes(item, timeZone, key)]));
+  // A signal's `data` is handed on as its sender wrote it.
+  return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+    [key, key === 'data' ? item : zonedTimes(item, timeZone, key, underValues || key === 'values')]));
 }

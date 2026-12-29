@@ -254,13 +254,11 @@ test('a project Run previews the same workspace order the coordinator uses', asy
 });
 
 test('replacing a temporary root through a permanent prefix edit keeps the normal exclusions', t => {
-  const { store, add, model } = fixture(t);
+  const { add, model } = fixture(t);
   const key = modelRootKey();
   const normal = add([edit(key, { prefix: [say, spare], exclude: [{ agent: 'pi' }], preferTo: [] })]).rows[0]!;
   const temporary = add([{ ...edit(key, { prefix: [say, spare], exclude: [{ agent: 'claude' }], preferTo: [] }),
     expectedVersion: normal.latestVersion, expectedActiveVersion: normal.activeVersion, until }]).rows[0]!;
-  const { summary } = new ModelRules(store.connection, configure(), at, 'Asia/Tokyo').select({ project: null, key: { coordinator: false, work: null, target: null } });
-  assert.match(summary, /until 2026-12-21T09:00:00\+09:00/);
   const replaced = add([{ key, prefix: [spare, say, 'stop'], reason: 'Replace the root order',
     expectedVersion: temporary.latestVersion, expectedActiveVersion: temporary.activeVersion, replaceTemporary: true }]).rows[0]!;
   assert.equal(model().view(replaced.key).active?.state, 'normal');

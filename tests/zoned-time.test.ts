@@ -22,6 +22,14 @@ test('the moments the fields of a value hold are converted; what a person or an 
   assert.deepEqual(zonedTimes(value, 'Asia/Tokyo'), { ...value, at: '2026-12-29T12:24:59+09:00', ruleChanges: ['2026-12-29T12:24:59+09:00'] });
 });
 
+test('the times the server keeps under values, and those in its own sentences, are converted', () => {
+  const at = '2026-12-29T03:24:59.000Z', local = '2026-12-29T12:24:59.000+09:00';
+  assert.deepEqual(zonedTimes({ coverage: { values: { recordedFrom: at } }, values: { 'push.mutedUntil': at, started_at: at },
+    modelSummary: `Default v2 → claude [root] · until ${at}`, summary: `until ${at}` }, 'Asia/Tokyo'),
+  { coverage: { values: { recordedFrom: local } }, values: { 'push.mutedUntil': local, started_at: at },
+    modelSummary: `Default v2 → claude [root] · until ${local}`, summary: `until ${at}` });
+});
+
 test('an event read in the time zone can be handed back to an automation', () => {
   const at = '2026-12-29T03:00:00.000Z', schedule = { kind: 'schedule', ref: at, at, scheduledAt: at };
   const signal = { kind: 'signal', ref: 'synthetic-1', at, count: 1, firstAt: at, lastAt: at, items: [{ at, by: { kind: 'user' }, key: null, data: { at } }] };

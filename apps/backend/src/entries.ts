@@ -1,7 +1,7 @@
 import type { CoordinatorChange } from '@alpacawork/contract/coordinator';
 import { resumeStatus } from './control/auto-resume.js';
 import { policyKey, modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
-import { agentTimeZone, createPersonSettings, savedLanguage, sdkSettings } from './receiver/person-state.js';
+import { createPersonSettings, savedLanguage, sdkSettings } from './receiver/person-state.js';
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
@@ -240,7 +240,7 @@ function modelQueryJson(value: string | undefined, flag: string): unknown {
 function modelRules(root: string, db: DatabaseSync) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
-  return new ModelRules(db, settings.config, undefined, agentTimeZone(root));
+  return new ModelRules(db, settings.config);
 }
 
 /** One read of the control database; inside a write, on the write's own connection, which ControlStore borrows. */
