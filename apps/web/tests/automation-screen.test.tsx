@@ -16,6 +16,7 @@ import { AutomationList } from "../src/features/automations/AutomationList";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { useFocusBeforeOn } from "../src/features/automations/open";
+import { SurfaceShown } from "../src/features/inbox/desk-tabs";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -1143,7 +1144,13 @@ test("the task list's column leaves the requests to a view beside it that shows 
   const shown = () => [...document.querySelectorAll("[data-automation-examples]")].map(each => !!each.closest("[data-inbox-section]"));
   const { rerender } = render(<TestWorkspace data={data}>{column}</TestWorkspace>);
   expect(shown()).toEqual([true]);
-  rerender(<TestWorkspace data={data}>{column}<AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  const beside = (surface: boolean) => <TestWorkspace data={data}>{column}<SurfaceShown value={surface}><AutomationsFace place={{ tab: "list" }} /></SurfaceShown></TestWorkspace>;
+  rerender(beside(true));
+  expect(shown()).toEqual([false]);
+  // Behind another tab it stays mounted, unseen.
+  rerender(beside(false));
+  expect(shown()).toEqual([true, false]);
+  rerender(beside(true));
   expect(shown()).toEqual([false]);
   rerender(<TestWorkspace data={data}>{column}</TestWorkspace>);
   expect(shown()).toEqual([true]);

@@ -70,6 +70,8 @@ function sourceOf(key: string, from: Slot | null | undefined): Slot | undefined 
 }
 
 export const DeskTabsContext = createContext<string | null>(null);
+/** Whether the shared surface this is drawn in shows: it stays mounted behind the tab in front of it. */
+export const SurfaceShown = createContext(true);
 
 /** Reading state follows a live tab across slots and survives temporary unmounting. */
 export function useDeskTabReading(desk: string | null, id: string) {

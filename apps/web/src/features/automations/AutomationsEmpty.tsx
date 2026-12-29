@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import { useContext, useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { create } from "zustand";
@@ -8,6 +8,7 @@ import { Message } from "@/components/ui/message";
 import { Sentences } from "@/components/ui/sentences";
 import { askInDraft } from "@/features/coordinator/editor/draft";
 import { automationRequest } from "@/features/guide/guides";
+import { SurfaceShown } from "@/features/inbox/desk-tabs";
 
 /** The requests to start from where a view has no automation to show: each makes one that view then shows. */
 const EXAMPLES = {
@@ -22,10 +23,12 @@ const useViewsShowing = create(() => 0);
 
 /** The requests in a view of its own. */
 export function AutomationExamples({ of }: { of: Kind }) {
+  const shown = useContext(SurfaceShown);
   useLayoutEffect(() => {
+    if (!shown) return;
     useViewsShowing.setState(count => count + 1);
     return () => useViewsShowing.setState(count => count - 1);
-  }, []);
+  }, [shown]);
   return <Requests of={of} />;
 }
 
