@@ -17,7 +17,7 @@ Download the following document, read all of it, and follow its steps to install
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-To install it from your own terminal, install Node.js 24.16 or later, then run these two lines in order and press Enter when asked.
+To install it from your own terminal, install Node.js 24.24 or later, then run these two lines in order and press Enter when asked.
 
 ```sh
 npm install -g alpacawork

@@ -35,15 +35,15 @@ check_space() {
     fi
 }
 
-version=v24.16.0
+version=v24.24.0
 case "$(uname -s):$(uname -m)" in
     Darwin:arm64)
         platform=darwin-arm64
-        sha256=39189dab4eeb15706c424af0ac08a3044c9e48f7db12a7d77f6b7aafc7dd5df6
+        sha256=a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14
         ;;
     Linux:x86_64)
         platform=linux-x64
-        sha256=2faf6a387e9b62b888e21c54f01249fb27537ffecf1842f29f4c919d0a59a0ff
+        sha256=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
         ;;
     *)
         fail unsupported
