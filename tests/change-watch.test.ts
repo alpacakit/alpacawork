@@ -334,14 +334,14 @@ test('a pull request an agent opened reads as merged once a fetch brings its mer
       ref: 'https://github.com/acme/app/pull/12', source: { runId: 1, branch: null } });
   });
   const { seq } = rows().find(({ action }) => action === 'created')!;
-  const status = () => store.read(db => readChangeHistory(db, root, seq, () => true)).git?.status;
+  const merged = () => store.read(db => readChangeHistory(db, root, seq, () => true)).entry.git?.merged;
   await look();
-  assert.equal(status(), 'open');
+  assert.equal(merged(), false);
   // What a fetch leaves: a commit GitHub made, on the remote's branch.
   git(copy, '-c', 'user.name=GitHub', '-c', 'user.email=noreply@github.com', 'commit', '-q', '--allow-empty', '-m', 'Add search (#12)');
   git(repo, 'update-ref', 'refs/remotes/origin/main', 'work');
   await look();
-  assert.equal(status(), 'merged');
+  assert.equal(merged(), true);
 });
 
 test('the rules leave files out as a .gitignore does, wherever a link to them leads', t => {

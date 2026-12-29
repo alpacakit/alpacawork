@@ -31,10 +31,7 @@
     "uncommitted": "Sin commit"
   },
   "gitStatus": {
-    "merged": "Fusionado",
-    "open": "Abierto",
-    "closed": "Cerrado",
-    "unknown": "Estado desconocido"
+    "merged": "Fusionado"
   },
   "field": {
     "title": "Título",
@@ -55,7 +52,6 @@
     "summary": "Resumen",
     "cwd": "Carpeta de trabajo",
     "fields": "Campos del contexto",
-    "status": "Estado",
     "branch": "Rama",
     "files": "Archivos",
     "version": "Versión",
@@ -194,8 +190,6 @@
     "openProjectSettings": "Abrir configuración del proyecto",
     "openDeliverable": "Abrir entregable",
     "openGeneralSettings": "Abrir configuración general",
-    "openOnGitHub": "Abrir en GitHub",
-    "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
     "day": "Todo el día",
     "updates": "Cambios",

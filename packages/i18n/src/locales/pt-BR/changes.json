@@ -31,10 +31,7 @@
     "uncommitted": "Sem commit"
   },
   "gitStatus": {
-    "merged": "Mesclado",
-    "open": "Aberto",
-    "closed": "Fechado",
-    "unknown": "Status desconhecido"
+    "merged": "Mesclado"
   },
   "field": {
     "title": "Título",
@@ -55,7 +52,6 @@
     "summary": "Resumo",
     "cwd": "Pasta de trabalho",
     "fields": "Campos do contexto",
-    "status": "Status",
     "branch": "Branch",
     "files": "Arquivos",
     "version": "Versão",
@@ -194,8 +190,6 @@
     "openProjectSettings": "Abrir configurações do projeto",
     "openDeliverable": "Abrir entregável",
     "openGeneralSettings": "Abrir configurações gerais",
-    "openOnGitHub": "Abrir no GitHub",
-    "openOnHost": "Abrir em {{host}}",
     "gitRefs": "PRs e commits desta tarefa",
     "day": "Dia inteiro",
     "updates": "Alterações",

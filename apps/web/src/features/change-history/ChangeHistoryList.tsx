@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Component
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { LIST_BOX } from "@/components/ui/list-row";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
@@ -99,7 +100,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   /** One row by itself, not in a list of one, so that a row coming in above does not draw it anew. */
   const row = (day: ChangeHistoryDayGroup, line: HistoryLine, { partial, own = false, above }: { partial: boolean; own?: boolean; above?: HistoryLine }) => {
     const key = `${day.dayKey}-${line.id}`;
-    return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
+    return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="" className={LIST_BOX}>
       <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
@@ -109,15 +110,15 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], as: { partial: boolean; own?: boolean }) => lines.map((line, index) => row(day, line, { ...as, above: lines[index - 1] }));
   const foldRow = (key: string, { icon, label, lines, children, row = true }: { icon?: IconName; label: string; lines: readonly HistoryLine[]; children: ReactNode; row?: boolean }) => {
     const open = pressed[key] ?? narrowed, unread = open ? 0 : lines.filter(isUnread).length;
-    return <li key={key} data-change-fold={key} data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
+    return <li key={key} data-change-fold={key} data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined} className={LIST_BOX}>
       <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
-        className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
+        className="hang row-lit min-h-9 text-xs text-muted active:[--row-ground:var(--press)] narrow:min-h-11">
         {/* Its words stand on the line of the titles around it. */}
-        <span aria-hidden="true" className="flex size-3.5 flex-none text-soft">{icon && <Icon name={icon} className="size-3.5" />}</span>
+        <span aria-hidden="true" className="lead text-soft">{icon && <Icon name={icon} className="size-3.5" />}</span>
         <span data-unread={unread > 0 || undefined} className={cn("min-w-0 truncate", unread > 0 && readInk(true))}>{label}</span>
         {unread > 0 && <span data-change-fold-unread className="flex-none font-medium text-accent tabular-nums">{t("day.unread", { count: unread })}</span>}
       </DisclosureRow>
-      <DisclosureBody open={open} release><ul className={ROWS}>{children}</ul></DisclosureBody>
+      <DisclosureBody open={open} release><ul className={cn(ROWS, "border-t border-line")}>{children}</ul></DisclosureBody>
     </li>;
   };
 
