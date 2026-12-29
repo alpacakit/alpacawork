@@ -173,7 +173,7 @@
     "process": "Other programs"
   },
   "examples": {
-    "about": "AI starts the work you keep asking for by itself, at a set time or when something happens to a task.",
+    "about": "AI automatically starts work you keep asking for, at a set time or when something happens to a task.",
     "lead": "Choose an example to put it in the input, then change it and send.",
     "improve": "Create an automation that looks back on the previous day’s work every day at 6:00 and suggests policies and checks that would reduce rework",
     "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",

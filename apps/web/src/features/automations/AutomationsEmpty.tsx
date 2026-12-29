@@ -33,7 +33,7 @@ export function AutomationExamples({ of }: { of: Kind }) {
 /** A view with no automation to show: what is missing, and requests that fill it. */
 export function AutomationsEmpty({ of, title, description, actions }: { of: Kind; title: string; description?: string; actions?: ReactNode }) {
   return <div data-automation-empty={of} data-motion-key="empty" className="pb-4">
-    <Message tone="empty" size="region" title={title} description={description} />
+    <Message tone="empty" size="region" title={<Sentences words={title} />} description={description && <Sentences words={description} />} />
     <AutomationExamples of={of} />
     {actions && <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">{actions}</div>}
   </div>;
