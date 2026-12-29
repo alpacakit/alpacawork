@@ -88,7 +88,7 @@ export function CheckSourceMeta({ item, scope, t }: {
                   onClick={() => openInboxCheckCatalog(scope.task, {
                     check: source.check, path: item.path ?? undefined, scope: checkListScopeOf(source.project),
                   })}
-                  className="touch-target cursor-pointer rounded-control font-mono text-accent tabular-nums underline underline-offset-2 hover:bg-hover [--touch-room-x:--spacing(4)] [--touch-room-y:--spacing(4)]">{source.check}</button>
+                  className="inline-link touch-target cursor-pointer rounded-control font-mono tabular-nums [--touch-room-x:--spacing(4)] [--touch-room-y:--spacing(4)]">{source.check}</button>
               : <span className="font-mono text-muted tabular-nums">{source.check}</span>}
           </span>
           <CheckFolderTag path={item.path} />

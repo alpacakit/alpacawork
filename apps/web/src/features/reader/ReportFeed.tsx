@@ -1388,7 +1388,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, 
   // colour their mark has, full. A mark that says a state keeps that state's colour (RailTime); a plain one has its
   // party's, which a row jumped to takes full as a row pointed at does.
   const tone = reportTone(report);
-  const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" && tone !== "working" ? TONE[tone] : undefined;
+  const state = (report.currentWait || flash) && !report.finish && tone !== "quiet" ? TONE[tone] : undefined;
   // A dialogue's reply is a row of the dialogue's record: its address is the dialogue's, and your words' row holds it.
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key, "data-motion-row": "" };
   // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
@@ -2112,16 +2112,18 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
   const live = useLiveTurn(turn, liveWork, runs, disclosure);
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, lead = rows[0];
+  // The card also lists who waits for a turn: it is in the working colour only while one of them is at work.
+  const going = [...rows, ...work].some(each => each.run && isWorking(each.run));
   // The turn's first words of yours, or else whatever asked for it.
   const said = firstTurnAsk(asks);
   const ask = said ? { at: said.report.at, words: recordHeading(said.report) || said.report.text } : null;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
   // In its turn it keeps a row's room after it. Its mark is
-  // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, its
+  // the dot every row has (LIVE_DOT), in the colour of its line: it stands on the row itself, its
   // ground's room (GROUND_ROOM) and 23px down (the middle of the lead's head line, --dot), so nothing that opens
   // inside the card moves it off the rail's line.
-  return <li data-working-row data-turn={!ownTurn && key ? key : undefined} data-motion-key={turn ? `working work:${turn.turnKey}` : "working"} className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK}` : "pb-2 narrow:pb-0 first:before:absolute first:before:-top-4 first:before:left-(--rail) first:before:-translate-x-1/2 first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-surface"}`}>
+  return <li data-working-row data-turn={!ownTurn && key ? key : undefined} data-motion-key={turn ? `working work:${turn.turnKey}` : "working"} className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${going ? TINT.live : TINT.self} ${RAIL_INK}` : "pb-2 narrow:pb-0 first:before:absolute first:before:-top-4 first:before:left-(--rail) first:before:-translate-x-1/2 first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-surface"}`}>
     {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li.
         Its frame is an outline, drawn over its rows and taking no room, so the mark keeps its line. */}
     <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground data-fold-surface="" onClickCapture={held} className={`relative overflow-clip rounded-control bg-history-turn-wait [--card-ground:var(--history-turn-wait)] outline-1 -outline-offset-1 outline-work-line [--line-over:1px] ${GROUND_ROOM} ${GUTTER}`}>
@@ -2142,7 +2144,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
     <WorkingSection rows={showChecks ? "checks" : ""}>{showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} />}</WorkingSection>
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
-    {inTurn ? <><RailLine />{LIVE_DOT}</> : WORK_DOT}
+    {inTurn ? <><RailLine />{LIVE_DOT}</> : going ? WORK_DOT : WAIT_DOT}
   </li>;
 });
 
@@ -2362,11 +2364,13 @@ function BodyCopy({ text }: { text: () => string }) {
     <CopyButton clip={() => textClip(text())} label={t("reportFeed.copy")} className="press-end min-h-7 w-(--edge-press) narrow:w-(--edge-press) narrow:min-h-7 [--edge-press:--spacing(7)] [--edge-icon:--spacing(3.5)]" /></div>;
 }
 
-/** The working row's mark: someone's Run is going, so it pulses (RailTime's `live`). */
+/** The working row's mark, pulsing (RailTime's `live`): in the working colour while a Run is going, quiet while one only waits. */
 const WORKING_MARK = { kind: "start", tone: "working" } as const satisfies NonNullable<ReportEvent["mark"]>;
-/** Off the rail's turns, the working mark at the card's first line (--dot), standing where a row's time puts its own. */
+const WAITING_MARK = { kind: "start", tone: "quiet" } as const satisfies NonNullable<ReportEvent["mark"]>;
+/** Off the rail's turns, that mark at the card's first line (--dot), standing where a row's time puts its own. */
 const WORK_DOT = <TimelineMark {...WORKING_MARK} live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2`} />;
-/** The same on the rail, where the card stands in its turn: the dot every row has, in the colour of work going on, pulsing, on the row's own line (--dot). */
+const WAIT_DOT = <TimelineMark {...WAITING_MARK} live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2`} />;
+/** The same on the rail, where the card stands in its turn: the dot every row has, in the colour of its line, pulsing, on the row's own line (--dot). */
 const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2 bg-transparent text-(--party)`} />;
 
 /**
@@ -2381,7 +2385,7 @@ const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_
  */
 function RailTime({ mark, live, tinted, children }: { mark?: ReportEvent["mark"]; live?: boolean; tinted?: boolean; children: ReactNode }) {
   return <span data-rail-time className="relative min-w-[4.6ch] flex-none text-xs whitespace-nowrap tabular-nums text-soft cap-box">
-    {mark && <TimelineMark kind={mark.kind} tone={mark.tone} live={live} className={`${ON_RAIL} z-1 -ml-(--gutter) top-1/2 -translate-y-1/2 ${tinted && mark.kind === "said" ? "bg-transparent" : ""} ${tinted && mark.kind === "said" && (mark.tone === "quiet" || mark.tone === "working") ? "text-(--party)" : ""}`} />}
+    {mark && <TimelineMark kind={mark.kind} tone={mark.tone} live={live} className={`${ON_RAIL} z-1 -ml-(--gutter) top-1/2 -translate-y-1/2 ${tinted && mark.kind === "said" ? "bg-transparent" : ""} ${tinted && mark.kind === "said" && mark.tone === "quiet" ? "text-(--party)" : ""}`} />}
     {children}</span>;
 }
 
@@ -2400,6 +2404,7 @@ function EmptyHistoryNote({ task, owned }: { task: TaskDetail; owned: boolean })
 /**
  * A task not started whose AI owner is placed shows that owner at work, as the working row shows a Run at work, from
  * the time it was placed: until its Run starts (no request yet, or one waiting for its turn) and the working row takes over.
+ * Its mark is quiet: nobody is at work on it yet.
  * Work going on below is the working row's to say; a task waiting for others to finish first says so in its own row.
  */
 function AssignedRow({ task }: { task: TaskDetail }) {
@@ -2416,7 +2421,7 @@ function AssignedOwner({ task }: { task: TaskDetail }) {
   const model = modelLabel(people.runsByPlacement.get(owner.id)?.length ? placementAgentLabel(owner, people) : owner.profileKey, names);
   return <li data-assigned-row data-motion-key="working" className="relative pl-(--gutter)"><div className="border-b border-line">
     <div className={`${RECORD_HEAD} items-baseline ${HISTORY_INSET} ${GUTTER}`}>
-      <RailTime mark={WORKING_MARK} live><PersonTime since={owner.startedAt} /></RailTime>
+      <RailTime mark={WAITING_MARK} live><PersonTime since={owner.startedAt} /></RailTime>
       <span className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-soft narrow:gap-y-1">
         <span className="font-medium">{t("reportFeed.row.party.self")}</span>
         <AgentLabel label={model} agent={owner.profileKey} /><span>{t("reportFeed.row.working")}</span></span>

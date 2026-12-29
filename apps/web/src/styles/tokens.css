@@ -46,10 +46,12 @@
    is the one place that says which state, wait, change or emphasis takes which:
    turn (Your turn: a review or a question waits on you) · error (a failure:
    Error, stopped by an error, a read or a save that failed — `warn` is the same) ·
-   working (someone is at work right now, and the time they have worked; nothing else) · done (Done) ·
+   working (someone is at work right now, and the time worked while they are; nothing else) · done (Done) ·
    stopped (Stop) · todo (Not started) · new (not yet read, or newly arrived) ·
-   scrim (under a dialog). The accent is not a state: it is what can be pressed, where the present is (today, now),
-   and what is a project's own. A thing added is done's green, removed error's red, changed the accent. A wait that
+   scrim (under a dialog). The accent is not a state: it says the main action, what is selected or dropped on, the
+   focus ring, today and now, a project's own value, a change, usage, the app's own progress (sending, loading,
+   updating), what is on, a search hit, and a skill's or MCP's mark. A link inside a sentence is `inline-link` (ink and
+   underline), not the accent. A thing added is done's green, removed error's red, changed the accent. A wait that
    is not yours is said in muted, and so is a turn the reader has set aside (Hold, `[data-held]` below).
 */
 
@@ -112,8 +114,7 @@
   --lit-line: oklch(22% 0.012 262 / 0.22);
   --hover: oklch(22% 0.012 262 / 0.05);
   --press: oklch(22% 0.012 262 / 0.13);
-  /* The one accent: the main action, a link to press, today and now, a project's own setting, a thing changed and the
-     focus ring (--focus-ring, below). */
+  /* The one accent (what it says: the header above); the focus ring takes it (--focus-ring, below). */
   --accent: oklch(50% 0.16 262);
   --accent-hover: oklch(45% 0.16 262);
   --on-accent: oklch(99.6% 0.002 262);
@@ -127,7 +128,7 @@
   /* Digits on count badges, whose grounds are --turn and --new. */
   --on-status: oklch(99.8% 0.001 260);
   --turn: oklch(49.5% 0.155 52);
-  --working: oklch(48% 0.125 245);
+  --working: oklch(47.8% 0.08 215);
   --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
   /* A stamp's disc, once it is done, and the glyph on it: deep enough in either theme for the white glyph to read, so
@@ -261,7 +262,7 @@
   --hover: oklch(96% 0.006 262 / 0.06);
   --press: oklch(96% 0.006 262 / 0.16);
   --turn: oklch(78% 0.13 70);
-  --working: oklch(76% 0.09 225);
+  --working: oklch(78% 0.105 215);
   --done: oklch(76% 0.1 160);
   --stopped: oklch(76% 0.07 350);
   --stamp-done-disc: oklch(56% 0.115 160);

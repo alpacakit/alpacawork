@@ -81,7 +81,7 @@ const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
 
 const PART_MARK_CLASS: Record<PairMark, string> = {
   ...CHANGE_FILL,
-  same: "ring-[1.5px] ring-inset ring-(--done)",
+  same: "ring-[1.5px] ring-inset ring-muted",
 };
 
 /** The small dot that carries a comparison part's status in the item list, headings and tags. */

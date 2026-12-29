@@ -12,7 +12,7 @@ import type { IconName } from "./icon";
  * (`text-warn` on a read that failed), never by a value.
  *
  *   turn     Your turn: the task's ball is yours (the server's ball, read by userTurn)
- *   working  Working: someone is at work on it
+ *   working  Working: someone is at work on it right now (and the time worked while they are)
  *   done     Done
  *   stopped  Stop (a task stopped by hand)
  *   error    Error: a run that ended in one, a stretch that is stuck
@@ -20,6 +20,9 @@ import type { IconName } from "./icon";
  *   quiet    held, a review that is not yet your turn, and what is said in passing
  *   aside    what a line says under its title (a list row's id, words and time), a step under the title in either theme
  *   plain    ink
+ *
+ * The accent is not a state (styles/tokens.css says what it stands for): the app's own sending, loading and updating
+ * are in it, not in `working`. A link inside a sentence is `inline-link`.
  *
  * Tokens with a fixed meaning, used by class: `new` not yet read or newly arrived, `warn` Warning (a read, a save or a
  * setting that failed), `scrim` under a dialog.
