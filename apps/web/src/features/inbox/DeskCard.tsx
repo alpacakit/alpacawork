@@ -26,7 +26,9 @@ type DeskCardProps = {
   action?: ReactNode;
   /** The gear to the settings of what it shows. */
   gear?: ReactNode;
-  /** What a press on the body opens where nothing it shows opens something of its own. On a computer, the card's tab unless given. */
+  /** A press on the body opens the tab too. */
+  bodyOpensTab?: boolean;
+  /** What a press on the body opens, where that is not the tab. */
   onPress?: () => void;
   /** Without any, the card is its heading. */
   children?: ReactNode;
@@ -37,7 +39,7 @@ type DeskCardProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, action, gear, active, openTab, onPress, children }: DeskCardProps) {
+export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, action, gear, active, openTab, bodyOpensTab, onPress, children }: DeskCardProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
@@ -108,7 +110,7 @@ export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, 
       </div>
       {children && (
         <DisclosureBody id={id} open={!folded}>
-          <PressedBody label={label} onPress={onPress ?? openTab} opensTab={!onPress}>
+          <PressedBody label={label} onPress={bodyOpensTab ? openTab : onPress} opensTab={bodyOpensTab}>
             {children}
           </PressedBody>
         </DisclosureBody>
@@ -120,7 +122,7 @@ export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, 
 /** While an empty card's guide has its button, the gear to the same screen gives way. Folded, the card shows its gear. */
 export const GEAR_GIVES_WAY = "[&:has([data-card-set-up]):not(:has([data-widget-heading][aria-expanded=false]))_[data-gear]]:hidden";
 
-/** A card's body: a press on it opens what the card is of, and a press on something in it that opens, that. */
+/** A card's body. With `onPress`, a press on it opens what the card is of, and a press on something in it that opens, that. */
 export function PressedBody({ label, onPress, opensTab, children }: { label: string; onPress: (() => void) | undefined; opensTab?: boolean; children: ReactNode }) {
   const { t } = useTranslation("ui");
   return (
