@@ -49,7 +49,7 @@ export function ShareBar({ parts, tones, className, ...data }: { parts: readonly
     const moves = canAnimate(box) && !reducedMotion(), underWay = from.some((part) => part && (part.left.speed || part.width.speed));
     stands.current = new Map(drawn.map((part, at) => {
       const start = from[at], place = places[at]!;
-      if (!moves || !start || rests(start.width, place.width) && (rests(start.left, place.left) || !place.width)) return [part, { place }];
+      if (!moves || !start || rests(start.width, place.width) && rests(start.left, place.left)) return [part, { place }];
       // A part with no share is laid out over the whole bar (`data-none`), any other in its place.
       const laid = part.dataset.none ? { left: 0, width: 1 } : place;
       const { time, frames } = glideFrames((ms) => {
