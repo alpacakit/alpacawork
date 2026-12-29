@@ -17,7 +17,7 @@ export const SETTING_HEADING = 'text-base font-semibold';
 export function SettingSection({ id, title, help, note, action, sub = false, spaced = false, children }: {
   id: string; title: string; help?: ReactNode; note?: ReactNode; action?: ReactNode; sub?: boolean; spaced?: boolean; children: ReactNode;
 }) {
-  const heading = <h2 id={id} tabIndex={-1} className={cn(!help && "flex-1", "m-0 min-w-0 outline-none [word-break:auto-phrase]",
+  const heading = <h2 id={id} tabIndex={-1} className={cn(!help && "flex-1", "m-0 min-w-0 outline-none wrap-anywhere [word-break:auto-phrase]",
     note && !action ? "pt-[calc((var(--control)-1lh)/2)] [[data-slot=setting-list]_&]:pt-0" : "min-h-(--control) content-center [[data-slot=setting-list]_&]:min-h-0", sub ? "text-sm font-semibold [[data-slot=setting-list]_&]:text-base [[data-slot=setting-list]_&]:font-normal" : SETTING_HEADING)}>{title}</h2>;
   // A group inside a list (a folded part's) stands as rows of that list: its heading line keeps their room.
   return <section aria-labelledby={id} className="mb-6 last:mb-0 [[data-slot=setting-list]_&]:mb-0">
