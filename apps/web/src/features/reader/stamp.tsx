@@ -5,10 +5,10 @@ import type { Answer } from "./next-question";
 
 /** Each operation's own colors (its line while it is drawn, its disc once it is done) and glyph. */
 const marks: Record<Answer, { line: string; disc: string; glyph: string }> = {
-  send: { line: "text-stamp-send", disc: "text-stamp-send-disc", glyph: glyphs.plane },
-  done: { line: "text-stamp-done", disc: "text-stamp-done-disc", glyph: glyphs.check },
-  hold: { line: "text-stamp-hold", disc: "text-stamp-hold-disc", glyph: glyphs.held },
-  stop: { line: "text-stamp-stop", disc: "text-stamp-stop-disc", glyph: glyphs.bars },
+  send: { line: "text-accent", disc: "text-stamp-send-disc", glyph: glyphs.plane },
+  done: { line: "text-done", disc: "text-stamp-done-disc", glyph: glyphs.check },
+  hold: { line: "text-muted", disc: "text-stamp-hold-disc", glyph: glyphs.held },
+  stop: { line: "text-stopped", disc: "text-stamp-stop-disc", glyph: glyphs.bars },
 };
 
 /** Where a stamp stands over the card, under a finger and after it is let go alike: it never moves. */

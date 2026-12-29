@@ -62,7 +62,7 @@
     width: --spacing(2);
     height: --spacing(2);
     border-radius: var(--radius-full);
-    background: var(--changed);
+    background: var(--new);
     outline: var(--focus-ring-width) solid var(--surface);
     pointer-events: none;
   }

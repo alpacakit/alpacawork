@@ -146,7 +146,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
             // On the icon's upper shoulder, opposite the inbox count's corner; the update mark sharing that shoulder
             // moves it to the lower one, so both stay whole and apart.
             <i data-turn-elsewhere aria-hidden="true"
-              className="absolute -top-px -end-0.5 z-1 size-(--project-dot-size) rounded-full bg-changed ring-2 ring-surface [[data-update-mark]~&]:top-auto [[data-update-mark]~&]:-bottom-px" />
+              className="absolute -top-px -end-0.5 z-1 size-(--project-dot-size) rounded-full bg-new ring-2 ring-surface [[data-update-mark]~&]:top-auto [[data-update-mark]~&]:-bottom-px" />
           )}
         </span>
         {kind === "single" && activeMark && (
@@ -233,8 +233,8 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
       </span>
       <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
         <CountMarks counts={count} />
-        {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
-          <i aria-hidden="true" className="size-1.5 rounded-full bg-changed" /><span className="cap-box">{waiting}</span></span>}
+        {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-new">
+          <i aria-hidden="true" className="size-1.5 rounded-full bg-new" /><span className="cap-box">{waiting}</span></span>}
       </span>
     </>;
     const itemBtn = (trailing?: ReactNode) => (

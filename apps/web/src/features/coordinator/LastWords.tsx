@@ -147,7 +147,7 @@ function useStanding(): Said {
       <Swap name={since ?? ""} className="flex-none">{since && <WorkSeconds at={since} />}</Swap></span> };
   const words = said ?? t("coordinatorCard.expand");
   if (waiting) return { state: "waiting", mark: "waiting", drawn: <i aria-hidden="true" className={cn(POINT, "border-[1.5px] border-muted")} />, ...plain(words) };
-  if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-changed")} />,
+  if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-new")} />,
     ...plain(words, "font-medium text-ink") };
   return { state: said ? "read" : "none", mark: "read", drawn: <i aria-hidden="true" className={cn(POINT, "bg-lit-line")} />, ...plain(words) };
 }

@@ -57,7 +57,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
       {/* The day is what tells which changes these are: where the line is short, a count without room wraps out of sight. */}
       <span className="flex h-lh min-w-0 flex-[1_1_0%] flex-wrap gap-x-2 overflow-clip">
-        {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+        {unread > 0 && <span data-group-unread className="flex-none font-medium text-new">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
         {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
       </span>
       {/* Each arrow stands under a mark of the heading: the later day's under the last, the earlier's under the one before. */}

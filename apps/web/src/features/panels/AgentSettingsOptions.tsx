@@ -18,7 +18,7 @@ import { beginDraftOptionsEdit, draftAdapter, draftOptions, resetDraftOptions, u
 
 function OptionWordView({ word }: { word: OptionWord }) {
   return <>{word.parts.map((part, index) => <Fragment key={index}>{part.kind === 'literal' ? optionPartText(part)
-    : <span className={part.kind === 'selection' ? 'font-semibold text-option-param' : 'font-semibold text-soft'}>{`{${part.name}}`}</span>}</Fragment>)}</>;
+    : <span className={part.kind === 'selection' ? 'font-semibold text-accent' : 'font-semibold text-soft'}>{`{${part.name}}`}</span>}</Fragment>)}</>;
 }
 /** A chunk moves to the next line whole, and wraps inside only when it is wider than the block itself. */
 const CHUNK = 'inline-block max-w-full [overflow-wrap:anywhere]';

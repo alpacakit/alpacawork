@@ -19,12 +19,6 @@ export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   skill: "book", file: "file", git: "changes",
 };
 
-/** The ink a kind takes where kinds are told apart by it. Files and Git, which are not settings, keep the second ink. */
-export const KIND_INK: Record<ChangeHistoryKind, string> = {
-  check: "text-kind-check", automation: "text-auto", "automation-approval": "text-auto", policy: "text-kind-policy",
-  "model-rule": "text-kind-model", skill: "text-muted", file: "text-muted", git: "text-muted",
-};
-
 export function targetOpenIcon(kind: ChangeHistoryKind): IconName {
   return kind === "git" ? "file" : KIND_ICON[kind];
 }

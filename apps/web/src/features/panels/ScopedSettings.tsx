@@ -42,13 +42,13 @@ export function useScopedSettingName() {
 }
 
 /**
- * How a field shows whose value it holds. The project's own: the field's ground and rule lean to the working blue.
+ * How a field shows whose value it holds. The project's own: the field's ground and rule lean to the accent.
  * Taken from the scope above: a quiet field. The rule keeps its width either way.
  */
 const OWN = "border-own-line bg-own-ground font-medium hover:border-own-line-lit";
 const FOLLOW = "border-line bg-transparent text-soft hover:text-muted";
 /** A limit that cannot be saved as typed. */
-const REFUSED = "aria-invalid:bg-error/7";
+const REFUSED = "aria-invalid:bg-error-wash";
 
 /** A value as the first choice names it ("Same as all projects (On)"). */
 function useShownValue() {

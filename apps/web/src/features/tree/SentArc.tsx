@@ -19,7 +19,7 @@ export function SentArc({ task }: {
   return (
     <span data-sent-mark aria-hidden="true" className={cn(
       "pointer-events-none block size-2.5 flex-none self-center rounded-full border-[1.5px]",
-      offline ? "border-muted/25 border-t-muted" : "animate-spin border-working/25 border-t-working",
+      "border-progress-track border-t-current", offline ? "text-muted" : "animate-spin text-working",
     )} />
   );
 }

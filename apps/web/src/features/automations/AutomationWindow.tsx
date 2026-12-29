@@ -352,7 +352,7 @@ const SECTION = "mt-4 border-t border-line pt-3";
 
 /** What a band asks for, by its ground: the person's turn, on the frame of a question that waits for them in a task;
  * a failure to look at; or a note that nothing went wrong. */
-const BAND_TONE = { turn: "border border-history-turn-wait-line bg-history-turn-wait", error: "border border-error/50 bg-error-wash", quiet: "border border-line bg-well" };
+const BAND_TONE = { turn: "border border-history-turn-wait-line bg-history-turn-wait", error: "border border-error-line bg-error-wash", quiet: "border border-line bg-well" };
 
 function BandFrame({ title, action, tone = "turn", children, ...data }: {
   title: ReactNode; action?: ReactNode; tone?: keyof typeof BAND_TONE; children: ReactNode; [data: `data-${string}`]: unknown;
