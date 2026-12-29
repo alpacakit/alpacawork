@@ -84,18 +84,18 @@
     "changesSendBack": "也可能让 AI 重写。",
     "change": {
       "your": {
-        "requests": "你的委托和消息",
+        "requests": "你的委托与消息",
         "answers": "你的回答",
         "sendBacks": "你的退回说明",
         "notes": "你的记录"
       },
       "ai": {
-        "requests": "AI 的委托",
-        "answers": "AI 的回答",
-        "sendBacks": "AI 的退回说明",
-        "notes": "AI 的记录",
-        "questions": "AI 的提问",
-        "reports": "AI 的报告"
+        "requests": "来自 AI 的委托",
+        "answers": "来自 AI 的回答",
+        "sendBacks": "来自 AI 的退回说明",
+        "notes": "来自 AI 的记录",
+        "questions": "来自 AI 的提问",
+        "reports": "来自 AI 的报告"
       },
       "replies": "协调员的回复",
       "results": "成员的结果",
