@@ -91,7 +91,7 @@ function sameGroup(group: ProcessGroup, started: HostAdapter['run']['started']):
 // captured ProcessGroup for observation and shutdown so its witnessed process incarnations carry over.
 const nestedTrees = new WeakMap<ProcessGroup, Map<number, RunProcess>>();
 
-function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess[] | null {
+export function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess[] | null {
   const known = nestedTrees.get(group);
   if (!known) return null;
   if (group.started !== null && run.started(group.pid) === group.started)
