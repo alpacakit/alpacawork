@@ -472,10 +472,8 @@
     "usually": "いつもは{{time}}",
     "recovered": "{{time}} に復旧",
     "recoveredNote": "{{time}} の実行で復旧しています。対応は不要です。",
-    "times": "実行した時刻",
     "newer": "新しい実行",
     "older": "古い実行",
-    "tasks": "作成したタスク",
     "record": "実行の記録",
     "range": "{{from}} 〜 {{to}}",
     "hour": "{{hour}}時",
@@ -489,9 +487,30 @@
     "earlier": "さらに前を表示",
     "from": "きっかけ {{task}}",
     "besides_other": "ほか{{count, number}}回",
-    "background": "結果は記録済みです。裏の処理が続いています。",
     "passedOn": "文は止まっていません。この自動化で加工せずに、次へ渡しました。",
-    "valueTotalLimits": "1件の文を加工で待たせる時間は、依頼・回答・差し戻しの指示・返事で合計5分、報告・質問・記録で合計60秒までです。"
+    "valueTotalLimits": "1件の文を加工で待たせる時間は、依頼・回答・差し戻しの指示・返事で合計5分、報告・質問・記録で合計60秒までです。",
+    "alike": "同じ結果の回",
+    "changed": "変更",
+    "changedNone": "変更はありません",
+    "changedNotYet": "まだ変更はありません",
+    "items_other": "{{count, number}}件",
+    "made": "成果物",
+    "commits_other": "コミット {{count, number}}件",
+    "commitsHide_other": "コミットを閉じる",
+    "asksNote": "あなたの回答を待っています",
+    "reviewNote": "あなたの確認を待っています",
+    "belowNote": "子タスクが待っています",
+    "answer": "{{task}} で回答する",
+    "review": "{{task}} を確認する",
+    "openTask": "{{task}} を開く",
+    "reportOf": "{{task}} の完了の報告",
+    "soFarOf": "{{task}} の途中の報告",
+    "asksOf": "{{task}} からの質問",
+    "workOf": "{{task}} の作業",
+    "sameBeside": "{{task}} の履歴と同じ内容",
+    "ownReport": "この実行の報告",
+    "goesOn": "{{word}}・裏で続き中",
+    "number": "{{number}}回目"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -823,10 +842,7 @@
     "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
   },
   "changes": {
-    "run": "{{number}}回目の変更",
-    "emptyRun": "この回が作ったタスクの変更はありません",
-    "emptySettings": "設定の変更はありません",
-    "ofRun_other": "この回の変更 {{count}}件"
+    "emptySettings": "設定の変更はありません"
   },
   "taskTab": {
     "empty": "このタスクに紐づく自動化はありません。",
@@ -873,6 +889,18 @@
       "report": "報告「{{title}}」: {{name}} が加工中",
       "question": "質問「{{title}}」: {{name}} が加工中",
       "comment": "記録「{{title}}」: {{name}} が加工中"
-    }
+    },
+    "word": {
+      "changed": "加工して渡した",
+      "unchanged": "加工なし",
+      "rejected": "AI に戻した"
+    },
+    "head": {
+      "changed": "加工した所",
+      "unchanged": "加工せずに渡した文",
+      "asWritten": "元のまま渡した文",
+      "rejected": "AI に戻した文"
+    },
+    "sentBack": "戻した理由: {{reason}}"
   }
 }

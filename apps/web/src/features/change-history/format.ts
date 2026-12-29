@@ -11,7 +11,7 @@ import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/tim
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
+import { changesTogether, followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
 import { localDayKey } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
@@ -163,6 +163,33 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
     tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
     from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
   };
+}
+
+/** A value longer than this is read where the change is opened. */
+const VALUE_IN_ROW = 40;
+/** The versions an automation keeps, told where none of its settings changed with them: the one that runs first. */
+const VERSION_FIELDS = ["liveVersion", "savedVersion"] as const satisfies readonly HistoryValue["label"][];
+
+/**
+ * What a line's changes to one automation did, where the list says it: its one setting from what to what, or the names of
+ * several, and that its code changed with them, which a new saved version tells.
+ */
+export function changedWords(t: TFunction<"changes">, { entries }: Pick<HistoryLine, "entries">, language: string): string | null {
+  const together = changesTogether([...entries].reverse().map(({ changes }) => ({ changes: changes ?? [] })));
+  const isVersion = ({ label }: HistoryValue) => (VERSION_FIELDS as readonly string[]).includes(label);
+  const told = together.map((change) => ({ change, sides: (["before", "after"] as const).map((side) =>
+    isVersion(change) ? change[side] && formatVersionNumber(change[side], t) : resolveDiffValue(change, side, t, language)) }))
+    .filter(({ sides: [before, after] }) => before !== after);
+  const settings = told.filter(({ change }) => !isVersion(change));
+  const only = settings[0] ?? VERSION_FIELDS.flatMap((label) => told.find(({ change }) => change.label === label) ?? [])[0];
+  if (!only) return null;
+  const [before, after] = only.sides, short = (value: string | null | undefined) => !value || value.length <= VALUE_IN_ROW && !value.includes("\n");
+  // One that came or went with the automation, or began to run, is said by what became of it.
+  if (isVersion(only.change) && (!before || !after)) return null;
+  const words = settings.length <= 1 && short(before) && short(after) ? [t("line.changed", { field: fieldLabel(t, only.change.label), before: before || "—", after: after || "—" })]
+    : (settings.length ? settings : [only]).map(({ change }) => fieldLabel(t, change.label));
+  if (settings.length && together.some(({ label }) => label === "savedVersion")) words.push(fieldLabel(t, "code"));
+  return words.join(t("join"));
 }
 
 /** What kind of thing an entry is about, as a line's words name it. */

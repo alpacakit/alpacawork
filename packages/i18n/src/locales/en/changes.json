@@ -130,7 +130,6 @@
     "failed": "Could not load change history",
     "loadMore": "Older changes",
     "loadingMore": "Loading…",
-    "back": "All changes",
     "readAll": "Mark all as read",
     "readAllNarrowed": "Not available while a search or a date narrows the list",
     "readAllNone": "Nothing is unread",
@@ -344,6 +343,7 @@
     "git_other": "{{count}} PRs and commits"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "Policy of {{name}}",
     "modelOf": "Models: {{name}}",
     "unread": "Unread",

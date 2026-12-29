@@ -14,6 +14,9 @@ export type TaskProgramEvent = Exclude<Extract<ProgramAutomationEvent, { task: u
 /** One event read from the history, with its description before the cut that `event.description` has. */
 export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent };
 
+/** The records `l` that questionsOf reads: those that ask or close a question. */
+export const QUESTION_RECORD_SQL = "(l.kind IN ('asked','answered','question_withdrawn','question_expired') OR json_extract(l.entry,'$.toState')='stopped')";
+
 /** Reads the event through its declared shape, so a program never receives a field its types leave out. */
 function taskEventOf(source: Record<string, unknown>, kind: TaskEventKind, description: string, fields: object): TaskEvent {
   const { text, truncated } = wordsPrefix(description, AUTOMATION_MAX_BYTES);
@@ -86,7 +89,7 @@ const eventRows = (includeWords: boolean) => `FROM task_log l JOIN tasks t ON t.
 /** The records each event can come from. */
 const eventRecords: Record<Exclude<TaskEventKind, 'run'>, string> = {
   request: "q.purpose='instruction'",
-  question: "l.kind IN ('asked','answered','question_withdrawn','question_expired') OR json_extract(l.entry,'$.toState')='stopped'",
+  question: QUESTION_RECORD_SQL,
   report: "l.kind IN ('reported','review_approved') OR q.purpose='review_send_back'",
   comment: "l.kind='reported'",
   task: "json_extract(l.entry,'$.toState') IS NOT NULL OR l.kind IN ('archived','restored')",
@@ -137,8 +140,7 @@ function questionOf(db: DatabaseSync, entry: TaskLog, source: Record<string, unk
   const asks = entry.kind === 'asked';
   if (!asks && !closesQuestion(entry.kind) && entry.toState !== 'stopped') return undefined;
   const log = asks ? [entry] : db.prepare(`SELECT ${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
-    WHERE l.task_id=? AND l.ordinal<=? AND (l.kind IN ('asked','answered','question_withdrawn','question_expired')
-      OR json_extract(l.entry,'$.toState')='stopped') ORDER BY l.ordinal`)
+    WHERE l.task_id=? AND l.ordinal<=? AND ${QUESTION_RECORD_SQL} ORDER BY l.ordinal`)
     .all(String(source.task_id), BigInt(String(source.ordinal))).map(row => taskEvent(row, null));
   return questionsOf(log).find(({ asked, closing }) => (asks ? asked : closing)?.id === entry.id);
 }
@@ -159,8 +161,7 @@ function eventQuestion(db: DatabaseSync, question: Question): AutomationEventQue
 /** A question as the events about it describe it, as it stands now. */
 export function readEventQuestion(db: DatabaseSync, task: string, id: string): AutomationEventQuestion | null {
   const log = db.prepare(`SELECT ${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
-    WHERE l.task_id=(SELECT id FROM tasks WHERE external_id=?) AND (l.kind IN ('asked','answered','question_withdrawn','question_expired')
-      OR json_extract(l.entry,'$.toState')='stopped') ORDER BY l.ordinal`).all(task).map(row => taskEvent(row, null));
+    WHERE l.task_id=(SELECT id FROM tasks WHERE external_id=?) AND ${QUESTION_RECORD_SQL} ORDER BY l.ordinal`).all(task).map(row => taskEvent(row, null));
   const question = questionsOf(log).find(({ asked }) => asked.id === id);
   return question ? eventQuestion(db, question) : null;
 }

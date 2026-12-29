@@ -56,7 +56,7 @@ import {
   automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationPassViewSchema, automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema, automationDeleteResultSchema,
+  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationRunWorkSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema, automationDeleteResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -699,6 +699,8 @@ const definitions = {
     [automationUnder, text('taskTree', 'Runs started by, or that made or asked, this task or a task below it')], { output: automationLatestResultsViewSchema, cli: false }),
   'automation/run/get': command('read', 'Read an automation run and its retained reference data', automationRunInput,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
+  'automation/run/work': command('read', 'Read what the tasks of a run say and what they made', automationRunInput,
+    [automationId, number('number', 'Run number within the automation')], { output: automationRunWorkSchema, cli: false }),
   'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',
     automationProgramInputs.trialCandidates, [automationId, text('version', 'Saved version digest')], { output: automationTrialCandidatesResultSchema, cli: false }),
   'automation/trial-candidate-detail': command('read', 'Read display fields for one retained signal', automationProgramInputs.trialCandidateDetail,

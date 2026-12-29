@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useCallback, useEffect, useMemo, useRe
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveWorkingTurnDTO } from "@alpacawork/contract/control";
 import type { TurnHead, TurnVerdict, TurnWork as TurnWorkDTO } from "@alpacawork/contract";
-import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom, WORK_LINE_ROOM } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -13,11 +13,10 @@ import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import { flowProjection, type FlowFilter } from "@/domain/flow-participants";
 import type { HistoryRow } from "@/domain/history-rows";
-import { reducedMotion } from "@/lib/motion";
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
-import { keepPressedRow, noteExplicitScroll } from "../reading-position";
+import { keepPressedRow, revealOpened } from "../reading-position";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS } from "./LiveWork";
 import { LiveSeats, rowKeys, rowsOf, Tallies, tallyOf } from "./TurnAgents";
 import { TurnFlow } from "./TurnFlow";
@@ -39,17 +38,6 @@ export const held = (event: MouseEvent<HTMLElement>) => {
   const row = at.closest<HTMLElement>("[data-turn-whole], [data-turn-detail]") ? at.closest<HTMLElement>("li") : at.closest<HTMLElement>("button");
   if (row) keepPressedRow(row);
 };
-/** What was opened under a press comes into view once it has opened: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half the column. */
-const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
-  const area = row.closest<HTMLElement>("[data-reader-content]"), opened = row.nextElementSibling;
-  if (!area || !opened) return;
-  const box = area.getBoundingClientRect();
-  const below = Math.min(opened.getBoundingClientRect().bottom - box.bottom + 24, row.getBoundingClientRect().top - (box.top + box.height * 0.5));
-  if (below > 0) {
-    noteExplicitScroll(area);
-    area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
-  }
-});
 
 
 export type TurnWorkProps = { /** Embedded inside the result card that the turn produced (framed turn outcome or plain row). */ embedded?: boolean; /** Inside a framed card's unified footer tray: keeps the tray ground open and closed. */ inTray?: boolean; /** Turn duration and token figures shown in the embedded header. */ figures?: ReactNode; notice?: ReactNode; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
@@ -149,7 +137,7 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     : undefined;
   const gone = !work && fetched === null;
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
-  const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
+  const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) revealOpened(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   const [flowView, setFlowView] = useState<FlowView>(() => initialFlowView(turnKey));
   const currentView = viewFor(flowView, turnKey);
   const setOldFirst = useCallback((oldFirst: boolean) => {

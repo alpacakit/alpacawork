@@ -1227,6 +1227,8 @@ export type AutomationRun = {
         /** Reason given to aw.reject(). */
         rejected: string;
       };
+  /** What became of the value this run was given on its way: changed, unchanged, sent back (rejected), or passed on as it was (declined, skipped, failed). Null for a run that was given none, and once the record of the value is gone. */
+  passed: "changed" | "unchanged" | "declined" | "skipped" | "failed" | "rejected" | null;
   /** Whether run() marked its result as urgent; always false for trials. */
   notify: boolean;
   /** How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history. */
@@ -1318,6 +1320,8 @@ export type AutomationRunSummary = {
     | null;
   /** Single-line summary returned by run(), or null when none was recorded. */
   summary: string | null;
+  /** What became of the value this run was given on its way: changed, unchanged, sent back (rejected), or passed on as it was (declined, skipped, failed). Null for a run that was given none, and once the record of the value is gone. */
+  passed: "changed" | "unchanged" | "declined" | "skipped" | "failed" | "rejected" | null;
   /** Whether run() marked its result as urgent; always false for trials. */
   notify: boolean;
   /** How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history. */
@@ -1360,6 +1364,10 @@ export type AutomationRunGetResult = {
     /** Current task state (including `held`), or null if unavailable. */
     state: TaskState | null;
   })[];
+  /** Number of the next run of the automation that the caller can read, or null for the newest. */
+  newer: number | null;
+  /** Number of the run before it that the caller can read, or null for the oldest one kept. */
+  older: number | null;
   /** Retained full event data when available, or null when the event was not retained; run.event is always the compact reference. */
   event: AutomationEvent | null;
 };
@@ -5099,6 +5107,7 @@ export const automationShapes = {
       "condition",
       "summary",
       "report",
+      "passed",
       "notify",
       "delivery",
       "error",
@@ -5400,6 +5409,25 @@ export const automationShapes = {
           }
         ]
       },
+      "passed": {
+        "type": "union",
+        "options": [
+          {
+            "type": "enum",
+            "values": [
+              "changed",
+              "unchanged",
+              "declined",
+              "skipped",
+              "failed",
+              "rejected"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "notify": {
         "type": "boolean"
       },
@@ -5485,6 +5513,7 @@ export const automationShapes = {
       "recoveredAt",
       "condition",
       "summary",
+      "passed",
       "notify",
       "delivery",
       "error",
@@ -5751,6 +5780,25 @@ export const automationShapes = {
           }
         ]
       },
+      "passed": {
+        "type": "union",
+        "options": [
+          {
+            "type": "enum",
+            "values": [
+              "changed",
+              "unchanged",
+              "declined",
+              "skipped",
+              "failed",
+              "rejected"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "notify": {
         "type": "boolean"
       },
@@ -5858,6 +5906,8 @@ export const automationShapes = {
     "required": [
       "run",
       "tasks",
+      "newer",
+      "older",
       "event"
     ],
     "properties": {
@@ -5893,6 +5943,28 @@ export const automationShapes = {
             }
           }
         }
+      },
+      "newer": {
+        "type": "union",
+        "options": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "older": {
+        "type": "union",
+        "options": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "event": {
         "type": "union",

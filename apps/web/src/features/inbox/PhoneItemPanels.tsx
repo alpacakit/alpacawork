@@ -292,7 +292,8 @@ export function PhoneItemPanels({ data, tab, row }: {
   return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} onDismiss={closePhonePanel}
     head={tab && <>
       <PhoneTabRow {...row} shown={tab} tabProps={{ id: `${id}-tab`, "aria-controls": `${id}-content` }} />
-      <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /></div>
+      {/* A run says what it is itself. */}
+      {!(tab.kind === "automation" && tab.run !== undefined) && <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /></div>}
       <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
     </>}>
     {tab && <OpenedPlace id={tab.id} within={task} onShown={onShown}><ViewerReadingScope value={reading}>

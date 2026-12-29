@@ -16,7 +16,7 @@ import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileS
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
 import { actionLabel, formatEntryClock, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
-import { changesTogether, linesAcrossDays, type HistoryLine } from "./grouping";
+import { changesTogether, isShownThing, linesAcrossDays, type HistoryLine } from "./grouping";
 import { LineRow, TaskLink } from "./LineRow";
 
 /** One line of the opened change's name and value table. */
@@ -181,7 +181,7 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
       "data-change-applies-to": true,
       value: modelRuleTargetLabel(t, detail.modelKey, projectNames, entry.title),
     });
-  } else {
+  } else if (!isShownThing(target, context)) {
     // A check or an automation is titled by its name, so its number is a fact of its own; other titles carry it.
     if (target.kind === "check" && !isCheckFolder(target) || target.kind === "automation") {
       facts.push({ name: t("detail.id"), value: <span className="font-mono tabular-nums">{target.id}</span> });

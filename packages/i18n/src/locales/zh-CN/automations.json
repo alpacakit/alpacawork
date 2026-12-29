@@ -472,10 +472,8 @@
     "usually": "通常 {{time}}",
     "recovered": "{{time}} 恢复",
     "recoveredNote": "{{time}} 的运行已恢复，无需处理。",
-    "times": "运行时间",
     "newer": "较新的运行",
     "older": "较早的运行",
-    "tasks": "创建的任务",
     "record": "运行记录",
     "range": "{{from}} – {{to}}",
     "hour": "{{hour}} 时",
@@ -489,9 +487,30 @@
     "earlier": "显示更早的",
     "from": "来自 {{task}}",
     "besides_other": "另有 {{count, number}} 次",
-    "background": "结果已记录。后台处理仍在继续。",
     "passedOn": "文本没有被搁置，已跳过此自动化的加工继续传递。",
-    "valueTotalLimits": "一条文本因加工而等待的总时间，委托、回答、退回说明和回复最多 5 分钟，报告、提问和记录最多 60 秒。"
+    "valueTotalLimits": "一条文本因加工而等待的总时间，委托、回答、退回说明和回复最多 5 分钟，报告、提问和记录最多 60 秒。",
+    "alike": "结果相同的运行",
+    "changed": "变更",
+    "changedNone": "没有变更",
+    "changedNotYet": "暂无变更",
+    "items_other": "{{count, number}} 项",
+    "made": "成果物",
+    "commits_other": "{{count, number}} 个提交",
+    "commitsHide_other": "收起提交",
+    "asksNote": "正在等待你的回答",
+    "reviewNote": "正在等待你的确认",
+    "belowNote": "有子任务正在等待",
+    "answer": "在 {{task}} 中回答",
+    "review": "确认 {{task}}",
+    "openTask": "打开 {{task}}",
+    "reportOf": "{{task}} 的完成报告",
+    "soFarOf": "{{task}} 的中途报告",
+    "asksOf": "来自 {{task}} 的提问",
+    "workOf": "{{task}} 的工作",
+    "sameBeside": "与 {{task}} 的历史内容相同",
+    "ownReport": "本次运行的报告",
+    "goesOn": "{{word}}，后台仍在继续",
+    "number": "第 {{number}} 次运行"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
@@ -823,10 +842,7 @@
     "body": "在 {{time}} 之前，自动化无法调用 AI。任务的 AI 和不使用 AI 的自动化会继续运行。"
   },
   "changes": {
-    "run": "第 {{number}} 次运行的变更",
-    "emptyRun": "本次运行创建的任务没有变更",
-    "emptySettings": "没有设置变更",
-    "ofRun_other": "本次运行的变更 {{count}} 项"
+    "emptySettings": "没有设置变更"
   },
   "taskTab": {
     "empty": "没有与此任务相关的自动化。",
@@ -873,6 +889,18 @@
       "report": "报告“{{title}}”：{{name}} 正在加工",
       "question": "提问“{{title}}”：{{name}} 正在加工",
       "comment": "记录“{{title}}”：{{name}} 正在加工"
-    }
+    },
+    "word": {
+      "changed": "加工后传递",
+      "unchanged": "无改动",
+      "rejected": "退回给 AI"
+    },
+    "head": {
+      "changed": "加工的部分",
+      "unchanged": "未改动直接传递的内容",
+      "asWritten": "按原文传递的内容",
+      "rejected": "退回给 AI 的内容"
+    },
+    "sentBack": "退回原因：{{reason}}"
   }
 }

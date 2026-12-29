@@ -51,7 +51,7 @@ export function bundleCalendar(db: DatabaseSync, root: string, { under, timezone
     const times = result.runs, first = times.at(-1)![1];
     entries.push({ automationId: result.automationId, name: names.get(result.automationId) ?? result.automationId, at: first,
       until: times.length > 1 ? times[0]![1] : null, count: times.length, outcome: result.outcome as Entry['outcome'],
-      followed: result.followed, run: { number: result.run.number, state: result.run.state, tasks: result.run.tasks, recoveredAt: result.run.recoveredAt },
+      followed: result.followed, run: { number: result.run.number, state: result.run.state, tasks: result.run.tasks, recoveredAt: result.run.recoveredAt, phase: result.run.phase, passed: result.run.passed },
       received: result.received,
       text: (result.outcome === 'failed' ? null : result.reported ?? (result.run.tasks.length === 1 ? result.run.tasks[0]!.title : null)) ?? result.run.summary ?? result.run.error?.message ?? result.run.reason });
   }

@@ -94,6 +94,8 @@ export function splitAutomationInputNote(text: string): { words: string; task: s
   return found ? { words: text.slice(0, found.index), task: found[1]!, request: found[2]! } : { words: text, task: null, request: null };
 }
 
+/** What one automation did with a value on its way. `skipped` also stands for a change the user or the place it arrived at left out. */
+export const automationPassOutcomeSchema = z.enum(['changed', 'unchanged', 'declined', 'skipped', 'failed', 'rejected']);
 /** Where a value went through automations before it arrived, as the screen says it under the words. */
 export const automationPassMarkSchema = z.strictObject({
   id: z.uuid(), kind: z.enum(['request', 'question', 'report', 'comment', 'reply']),
@@ -104,7 +106,7 @@ export const automationPassMarkSchema = z.strictObject({
   passing: z.boolean(), changed: z.boolean(), at: date,
   steps: z.array(z.strictObject({
     automation: z.strictObject({ id: automationIdSchema, name: z.string() }), run: revision.nullable(),
-    outcome: z.enum(['changed', 'unchanged', 'declined', 'skipped', 'failed', 'rejected']).nullable(), reasonKind: z.string().nullable(),
+    outcome: automationPassOutcomeSchema.nullable(), reasonKind: z.string().nullable(),
   })),
 });
 export type AutomationPassMark = z.infer<typeof automationPassMarkSchema>;

@@ -16,7 +16,7 @@ import { ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
-import { groupEntriesByDay } from "../src/features/change-history/grouping";
+import { groupEntriesByDay, linesAcrossDays } from "../src/features/change-history/grouping";
 import { ChangeGroupSettings } from "../src/features/change-history/ChangeGroupSettings";
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
@@ -24,6 +24,7 @@ import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHis
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { changeLink } from "@/features/coordinator/open-change";
 import { openChangeHistory } from "../src/features/change-history/open";
+import { ChangeLines } from "../src/features/automations/ChangeLines";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
 import { openInboxChanges } from "../src/features/inbox/state";
@@ -89,7 +90,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: false,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   {
     seq: 104,
@@ -104,7 +105,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: true,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   {
     seq: 103,
@@ -119,7 +120,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: true,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   {
     seq: 102,
@@ -134,7 +135,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: false,
     workCopy: null, git: { url: "https://github.com/alpacakit/alpacawork/pull/315", merged: true, titled: true, branch: "feature/change-history", deliverable: { id: "D42", version: 2, part: "diff" } },
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
@@ -156,7 +157,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: false,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   })),
 ];
 
@@ -326,6 +327,31 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.querySelector("[data-change-detail]"), "the same content, not a loading frame").toBe(shown);
     await act(async () => answer(jsonResponse({ error: { code: "invalid", message: "unreadable", retry: "fix" } }, 400)));
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy());
+  });
+
+  test("a line opened among the changes of a run leaves the others open, and leads to another change wherever that one is", async () => {
+    const entry = (seq: number): HistoryEntry => ({ ...sampleEntries[0]!, seq, at: nowOffset(0) - seq, target: { kind: "check", id: `K${seq}` } });
+    // More lines than stand at first, so the last ones are folded away.
+    const entries = [1, 2, 3, 4, 5, 6, 7].map(entry);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const seq = Number(/change-history\/(\d+)/.exec(String(input instanceof Request ? input.url : input))?.[1]);
+      return jsonResponse({ entry: entry(seq), changes: [], undo: "ready", relatedEntries: [entry(seq === 1 ? 7 : 99)] });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><ChangeLines lines={linesAcrossDays(entries)} automation="A1" /></TestWorkspace>);
+    const line = (seq: number) => document.querySelector<HTMLElement>(`[data-change-line="${seq}"][aria-expanded]`);
+    const open = () => [...document.querySelectorAll("[data-change-line][aria-expanded=true]")].map((each) => Number(each.getAttribute("data-change-line")));
+    const related = (seq: number) => waitFor(() => { const row = document.querySelector<HTMLElement>(`[data-change-related-entry="${seq}"]`); expect(row).toBeTruthy(); return row!; });
+
+    expect(line(7)).toBeNull();
+    fireEvent.click(line(2)!);
+    fireEvent.click(line(1)!);
+    expect(open()).toEqual([1, 2]);
+    fireEvent.click(await related(7));
+    expect(open()).toEqual([1, 2, 7]);
+    expect(document.activeElement).toBe(line(7));
+
+    fireEvent.click(await related(99));
+    expect(useViewStore.getState().changes).toMatchObject({ seq: 99 });
   });
 
   test("lists 4 kinds, folds today's minor changes, opens one in the list's place, and loads the next server page", async () => {
@@ -1139,7 +1165,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           madeBy: null, writers: [],
           minor: false,
           workCopy: null, git: null,
-          files: null, fileNames: [], unread: null, check: null, reason: null,
+          files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
         },
       ];
       const gitWithRawUrl: HistoryDetail = {
@@ -1331,12 +1357,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {

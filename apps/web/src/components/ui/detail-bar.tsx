@@ -9,10 +9,13 @@ export function PaneBar({ children, className }: { children: ReactNode; classNam
 }
 
 /** Stands over one thing opened from a list: the way back to the list, and at its end what else the list's head holds. */
-export function DetailBar({ back, onBack, children }: {
-  back: string; onBack: () => void; children?: ReactNode;
+export function DetailBar({ back, narrowNote, onBack, children }: {
+  back: string;
+  /** On a phone, over the way back: which of its things is open, where the bar has no room for it beside. */
+  narrowNote?: string;
+  onBack: () => void; children?: ReactNode;
 }) {
-  return <div data-detail-bar className="flex items-center justify-between gap-2">
-    <BackButton label={back} onClick={onBack} data-detail-back className="-ms-1.5" />{children}
+  return <div data-detail-bar className="flex min-w-0 items-center justify-between gap-2">
+    <BackButton label={back} note={narrowNote} onClick={onBack} data-detail-back className="-ms-1.5 min-w-0 shrink [&>span]:truncate" />{children}
   </div>;
 }

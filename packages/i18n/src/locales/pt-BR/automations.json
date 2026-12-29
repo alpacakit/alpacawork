@@ -510,10 +510,8 @@
     "usually": "normalmente {{time}}",
     "recovered": "recuperada {{time}}",
     "recoveredNote": "{{time}}: uma execução posterior deu certo. Nada precisa ser feito.",
-    "times": "Horários de execução",
     "newer": "Execução mais recente",
     "older": "Execução anterior",
-    "tasks": "Tarefas criadas",
     "record": "Registro da execução",
     "range": "{{from}} – {{to}}",
     "hour": "{{hour}}h",
@@ -533,9 +531,36 @@
     "besides_one": "e mais {{count, number}}",
     "besides_many": "e mais {{count, number}}",
     "besides_other": "e mais {{count, number}}",
-    "background": "O resultado está registrado. O trabalho em segundo plano continua.",
     "passedOn": "O texto não ficou retido: seguiu adiante sem as alterações desta automação.",
-    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas e instruções de devolução, e por até 60 segundos em relatórios, perguntas e registros."
+    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas e instruções de devolução, e por até 60 segundos em relatórios, perguntas e registros.",
+    "alike": "Execuções com o mesmo resultado",
+    "changed": "Alterações",
+    "changedNone": "Nenhuma alteração",
+    "changedNotYet": "Ainda não há alterações",
+    "items_one": "{{count, number}}",
+    "items_other": "{{count, number}}",
+    "items_many": "{{count, number}}",
+    "made": "Entregáveis",
+    "commits_one": "{{count, number}} commit",
+    "commits_other": "{{count, number}} commits",
+    "commits_many": "{{count, number}} commits",
+    "commitsHide_one": "Ocultar o commit",
+    "commitsHide_other": "Ocultar os commits",
+    "commitsHide_many": "Ocultar os commits",
+    "asksNote": "Aguardando sua resposta",
+    "reviewNote": "Aguardando sua revisão",
+    "belowNote": "Uma tarefa filha está aguardando",
+    "answer": "Responder em {{task}}",
+    "review": "Revisar {{task}}",
+    "openTask": "Abrir {{task}}",
+    "reportOf": "Relatório final de {{task}}",
+    "soFarOf": "Relatório de andamento de {{task}}",
+    "asksOf": "Pergunta de {{task}}",
+    "workOf": "Trabalho de {{task}}",
+    "sameBeside": "Igual ao histórico de {{task}}",
+    "ownReport": "Relatório desta execução",
+    "goesOn": "{{word}}, continua em segundo plano",
+    "number": "Execução #{{number}}"
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",
@@ -893,12 +918,7 @@
     "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
   },
   "changes": {
-    "run": "Alterações da execução #{{number}}",
-    "emptyRun": "Nenhuma alteração das tarefas criadas por esta execução",
-    "emptySettings": "Nenhuma alteração de configurações",
-    "ofRun_one": "{{count}} alteração desta execução",
-    "ofRun_many": "{{count}} alterações desta execução",
-    "ofRun_other": "{{count}} alterações desta execução"
+    "emptySettings": "Nenhuma alteração de configurações"
   },
   "taskTab": {
     "empty": "Nenhuma automação vinculada a esta tarefa.",
@@ -945,6 +965,18 @@
       "report": "Relatório “{{title}}”: {{name}} está alterando",
       "question": "Pergunta “{{title}}”: {{name}} está alterando",
       "comment": "Registro “{{title}}”: {{name}} está alterando"
-    }
+    },
+    "word": {
+      "changed": "Alterado e entregue",
+      "unchanged": "Sem alteração",
+      "rejected": "Devolvido à IA"
+    },
+    "head": {
+      "changed": "O que alterou",
+      "unchanged": "Texto entregue sem alteração",
+      "asWritten": "Texto entregue como foi escrito",
+      "rejected": "Texto devolvido à IA"
+    },
+    "sentBack": "Motivo: {{reason}}"
   }
 }
