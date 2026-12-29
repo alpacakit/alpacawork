@@ -604,6 +604,8 @@
       "automation_version_does_not_exist": "この自動化に、この版はありません。",
       "automation_contract_changed": "この自動化は、以前のバージョンの alpacawork で保存されたものです。$t(ui:role.coordinator)に、保存し直すよう頼んでください。",
       "automation_expired": "この自動化は、有効期限を過ぎています。",
+      "automation_passing": "{{automation}} {{name}} が加工中です。まだ記録していません。",
+      "automation_sent_back": "{{automation}} {{name}} が送り返しました: {{words}}",
       "automation_delete_while_on": "削除する前に、この自動化を無効にしてください。",
       "restore_already_current": "今の設定がすでに同じ内容なので、戻すものはありませんでした。",
       "automation_hook_does_not_exist": "この自動化には、受信 URL がありません。",

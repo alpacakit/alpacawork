@@ -7,6 +7,7 @@ import { attachmentLimit } from '../agents-settings.js';
 import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { PassEngine } from '../automations/passes.js';
+import { passRecordWords, recordWordsProblem, sentBackEnough } from '../automations/record-pass.js';
 import { requestWordsProblem } from '../automations/request-pass.js';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
@@ -852,6 +853,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const { receipt, file } = readOperationSlot(db, id);
     return !!receipt || file;
   });
+  /** Operation IDs belong to the program attempt that supplied them. */
+  const receiptIdOf = (caller: Caller, opId: string) => caller.kind === 'program'
+    ? createHash('sha256').update(JSON.stringify([caller.attemptId, opId])).digest('hex') : opId;
   api.use('/api/*', clientContract(root));
   api.use('/api/*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -1108,14 +1112,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
           return authorizeWriteCommand(db, caller, implementation, values, { root, db, caller, cwd });
         });
         // Self-journaled commands compare their prepared input with their own receipt.
-        if (implementation.journaled || !operationRecorded(opId)) {
+        if (implementation.journaled || !operationRecorded(receiptIdOf(caller, opId))) {
           try {
             prepared = await lifecycle.run(async () => {
               if (caller.kind === 'coordinator' && caller.source === 'screen' && typeof values.sourceRequest === 'string') {
                 await refreshInputEvidence(caller.runId, { sourceRequest: values.sourceRequest });
                 readControl(db => screenRunning(db, caller));
               }
-              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller });
+              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller,
+                opId: receiptIdOf(caller, opId), cliTransport: c.req.header('x-alpacawork-client') === 'cli' });
             });
           } catch (error) { preparationFault = { error }; }
         }
@@ -1195,9 +1200,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                   { root, db, caller: current, cwd }, { withQuote: true, message });
                 return { current, actor: decision.actor };
               };
-              // Operation IDs belong to the program attempt that supplied them.
-              const receiptId = caller.kind === 'program'
-                ? createHash('sha256').update(JSON.stringify([caller.attemptId, opId])).digest('hex') : opId;
+              const receiptId = receiptIdOf(caller, opId);
               let authorized: ReturnType<typeof authorizeWrite> | undefined;
               const afterCommit: (() => void)[] = [];
               // Signal authority follows the current caller and task even when a request replays a saved receipt.
@@ -1527,8 +1530,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
       timing: options.automationTiming,
       changed: attachmentChanged,
       saveSettings: choices => context.saveSettings!(choices, null),
+      passWords: words => passRecordWords(root, passEngine, words),
     });
-    passEngine = new PassEngine(root, context.bundleRuntime, ordered, requestWordsProblem(root));
+    const requestProblem = requestWordsProblem(root), recordProblem = recordWordsProblem(root);
+    passEngine = new PassEngine(root, context.bundleRuntime, ordered, { sentBackEnough,
+      problem: (db, pass, value) => (typeof value === 'string' ? requestProblem : recordProblem)(db, pass, value) });
+    context.passEngine = passEngine;
     passEngine.start();
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {

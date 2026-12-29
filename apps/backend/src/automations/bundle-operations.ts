@@ -437,6 +437,10 @@ function resolveOperationTimeout(name: AutomationOperation, timeoutMs: unknown):
 }
 
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
+/** A comment an automation writes goes through the other automations that ask for what automations write. */
+const passComment = (ctx: BundleOperationContext, deps: OperatorDependencies, id: string, { taskId: task, title, description }: Input<'tasks.comment'>) =>
+  deps.passWords?.({ id, actor: operationActor(ctx), writer: null, task, title, description, said: { kind: 'comment' } });
+
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies): BundleCallbacks['operate'] {
   const { folder } = ctx;
   const perRunGate = new RunSlotGate(AGENT_RUN_PER_RUN_PARALLEL);
@@ -542,13 +546,15 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         }
         result = saved;
       } else {
+        const opId = randomUUID();
+        const written = name === 'tasks.comment' && !hasPreview(ctx) ? { ...parsed, ...await passComment(ctx, deps, opId, parsed as Input<'tasks.comment'>) } : parsed;
         let stopOpId: string | null = null;
         let stopRecord: OperationRecord | null = null;
         result = withControlWrite(root, (tx, db) => {
           permit(ctx, db, phase, name, callSignal);
-          const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
+          const record = { ...evidence!, name, id: opId, at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          const outcome = localOperation(root, tx, db, ctx, folder, name as LocalOperationName, parsed, record);
+          const outcome = localOperation(root, tx, db, ctx, folder, name as LocalOperationName, written, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
           if (outcome.stopOpId) {

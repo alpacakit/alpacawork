@@ -727,7 +727,8 @@ export function automationReturnedValue(event: ProgramBeforeEvent, returned: unk
     return { problem: `run() returned a value of another shape: ${path.length ? path.join('.') + ': ' : ''}${message}` };
   }
   const value = parsed.data as ProgramValue;
-  if (typeof value === 'string' ? !value.trim() : !value.title.trim() || !value.description.trim() && !!(event.value as typeof value).description.trim())
+  const emptied = (part: 'title' | 'description') => typeof value !== 'string' && !value[part].trim() && !!(event.value as typeof value)[part].trim();
+  if (typeof value === 'string' ? !value.trim() : emptied('title') || emptied('description'))
     return { problem: 'run() returned an empty value' };
   if (shape === 'question' && frameOf(value as z.infer<typeof questionValue>) !== frameOf(event.value as z.infer<typeof questionValue>))
     return { problem: 'run() changed the items or the choices of the question. Change only their wording' };

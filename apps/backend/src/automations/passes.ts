@@ -4,6 +4,7 @@ import {
   automationBeforeEventSchema, automationTriggerMatches, automationTriggers, type ProgramBeforeEvent, type ProgramValue,
 } from '@alpacawork/contract/automation-program';
 import { runNumber } from '@alpacawork/contract';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { savedTimeZone } from '../receiver/person-state.js';
 import { bundleNowRead, bundleNowWrite, type BundleRuntime, type ValueOutcome } from './bundle-runtime.js';
@@ -103,7 +104,7 @@ export class PassEngine {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(readonly root: string, private readonly runtime: Pick<BundleRuntime, 'passValue'>, private readonly orderedWrite: OrderedWrite,
-    private readonly problem: PassProblem) {}
+    private readonly checks: { problem: PassProblem; /** The writer has had enough of its words back. */ sentBackEnough(db: DatabaseSync, pass: Pass): boolean }) {}
 
   private write<T>(work: (db: DatabaseSync) => T) { return this.orderedWrite(() => bundleNowWrite(this.root, work)); }
 
@@ -132,6 +133,24 @@ export class PassEngine {
         .finally(() => { this.under.delete(pass); });
       this.under.set(pass, { asIs, work });
     }
+  }
+
+  /**
+   * Sends a value on its way and answers once it has passed, or after `holdMs` with the value still on it. Null when
+   * nothing takes the value.
+   */
+  async carry(send: (db: DatabaseSync) => Pass | null, holdMs?: number): Promise<Pass | null> {
+    await this.opened;
+    const sent = await this.write(send);
+    if (sent?.state !== 'passing') return sent;
+    this.scan();
+    const work = this.under.get(sent.id)?.work;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await (holdMs === undefined ? work : Promise.race([work, new Promise(resolve => { timer = setTimeout(resolve, holdMs); })])
+      .finally(() => clearTimeout(timer)));
+    const pass = bundleNowRead(this.root, db => passById(db, sent.id));
+    if (pass?.state === 'passing' && this.closed) throw new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } });
+    return pass;
   }
 
   async passAsIs(id: string): Promise<boolean> {
@@ -165,7 +184,7 @@ export class PassEngine {
       if (next === 'left_out') continue;
       const { pass, step, event } = next;
       const outcome = await this.runtime.passValue({ passId: id, automation: step.automation.id, event, asIs,
-        until: Date.parse(pass.at) + waitMs(event), problem: (db, value) => this.problem(db, pass, value),
+        until: Date.parse(pass.at) + waitMs(event), problem: (db, value) => this.checks.problem(db, pass, value),
         admitted: (db, run) => {
           if (db.prepare('UPDATE automation_pass_steps SET run_number=?,at=? WHERE pass_id=? AND ordinal=?')
             .run(run, new Date().toISOString(), id, step.ordinal).changes) touch(db, { kind: 'automation_pass', id });
@@ -178,9 +197,12 @@ export class PassEngine {
     }
   }
 
-  private record(db: DatabaseSync, id: string, ordinal: number, received: ProgramValue, outcome: ValueOutcome | null): void {
-    if (passById(db, id)?.state !== 'passing') return;
-    if (outcome === null) return leaveOut(db, id, ordinal);
+  private record(db: DatabaseSync, id: string, ordinal: number, received: ProgramValue, answered: ValueOutcome | null): void {
+    const pass = passById(db, id);
+    if (pass?.state !== 'passing') return;
+    if (answered === null) return leaveOut(db, id, ordinal);
+    const outcome: ValueOutcome = answered.state === 'rejected' && this.checks.sentBackEnough(db, pass)
+      ? { state: 'skipped', kind: 'reject_limit' } : answered;
     const changed = outcome.state === 'returned' && !sameValue(outcome.value, received);
     db.prepare('UPDATE automation_pass_steps SET outcome=?,reason_kind=? WHERE pass_id=? AND ordinal=?')
       .run(outcome.state === 'returned' ? changed ? 'changed' : 'unchanged' : outcome.state, 'kind' in outcome ? outcome.kind : null, id, ordinal);

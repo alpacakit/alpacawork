@@ -2,6 +2,7 @@
  * Single authoritative Owner for automation operation context, DB reservation/completion recording,
  * operation budgets (daily AI calls, per-run task cap, remaining time), and fault normalization.
  */
+import type { PassedWords, RecordWords } from './record-pass.js';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   AUTOMATION_AI_CALL_OPERATIONS, automationEventTaskId, automationOperations, isAutomationAiCallOperation,
@@ -45,6 +46,8 @@ export type BundleOperationContext = {
 };
 
 export type OperatorDependencies = {
+  /** Takes the words of a record through the automations that change them. */
+  passWords?(words: RecordWords): Promise<PassedWords | undefined>;
   prepareHttp?: PrepareHttp;
   timing?: AutomationTimingOptions;
   changed?: (task: string) => void | Promise<void>;

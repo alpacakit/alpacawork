@@ -604,6 +604,8 @@
       "automation_version_does_not_exist": "Esta versão da automação não foi encontrada.",
       "automation_contract_changed": "Esta automação foi salva com uma versão anterior do alpacawork. Peça para salvá-la novamente: $t(ui:role.coordinator).",
       "automation_expired": "A data de término desta automação já passou.",
+      "automation_passing": "{{automation}} {{name}} ainda está alterando este texto. Nada foi registrado ainda.",
+      "automation_sent_back": "{{automation}} {{name}} devolveu isto: {{words}}",
       "automation_delete_while_on": "Desative esta automação antes de excluí-la.",
       "restore_already_current": "Não havia nada para desfazer porque as configurações atuais já são iguais.",
       "automation_hook_does_not_exist": "Esta automação não tem URL de recebimento.",

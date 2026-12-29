@@ -165,6 +165,14 @@ export function readEventQuestion(db: DatabaseSync, task: string, id: string): A
   return question ? eventQuestion(db, question) : null;
 }
 
+/** A Task as events describe it, as it stands now. */
+export function readEventTask(db: DatabaseSync, id: string): TaskProgramEvent['task'] | null {
+  const row = db.prepare(`SELECT t.external_id,t.title AS task_title,p.external_id AS project,${taskOrigin} AS task_origin,${parentTask} AS parent,t.base_state,
+    (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=t.id AND kind IN ('created','user_request_changed')
+      ORDER BY ordinal DESC LIMIT 1) AS task_requested FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=? AND t.kind='task'`).get(id);
+  return row ? { ...taskFacts(row), state: row.base_state, userRequested: row.task_requested === 1 } as TaskProgramEvent['task'] : null;
+}
+
 function decodeEvent(db: DatabaseSync, actors: EventActors, source: Record<string, unknown>, includeWords = true): TaskEvent[] {
   const from = source.previous_state as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
