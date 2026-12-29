@@ -118,13 +118,16 @@ function useHeldFor(value: boolean, ms: number): boolean {
 
 /**
  * Whether work handed on since the guide began is still to change something: a Task made since `at`, until it is the
- * person's turn there (its report is in a moment before that turn begins).
+ * person's turn there (its report is in a moment before that turn begins). Work that stopped still is, once gone on with.
  */
 export const handedOnSince = (tasks: Iterable<Task>, at: number): boolean =>
-  standingSince(tasks, at).some(({ state, ball }) => state === "todo" || state === "doing" || !userTurn(ball));
-/** The Tasks made since `at` that are still to come to an end. One put on hold counts as not there, like one finished or stopped. */
-export const standingSince = (tasks: Iterable<Task>, at: number) => [...tasks].filter(({ state, createdAt }) =>
-  !!createdAt && Date.parse(createdAt) >= at && !isFinished(state) && state !== "held");
+  standingSince(tasks, at).some(({ state, ball }) => state === "todo" || state === "doing" || state === "error" || !userTurn(ball));
+/**
+ * The Tasks made since `at` that are still to come to an end. One put on hold counts as not there, like one finished or
+ * stopped; a project, listed among them, is no work.
+ */
+export const standingSince = (tasks: Iterable<Task>, at: number) => [...tasks].filter(({ kind, state, createdAt }) =>
+  kind !== "project" && !!createdAt && Date.parse(createdAt) >= at && !isFinished(state) && state !== "held");
 
 /** What the input held when the first step was shown again (at `at`), and whether it still holds just that. */
 type FoundDraft = { at: number; written: string; same: boolean } | null;
@@ -200,14 +203,14 @@ function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>
 /**
  * The Tasks asked for and finished since `at`, as the server lists them, so one finished while the guide was put aside,
  * or before this load of the page, is known. Read only for a time given, and where any Task is finished; the rows read
- * join the workspace's Tasks (serverReadFacts). `reading`: they are being read (again).
+ * join the workspace's Tasks (serverReadFacts). `unread`: they are being read (again), or could not be.
  */
 function useFinishedSince(at: number | null) {
   const { root, any } = useWorkspaceInfo(useShallow(info => ({ root: info.root, any: (info.counts.closed.root?.finished ?? 0) > 0 })));
   const wanted = at !== null && any;
   const { data, isFetching } = useInfiniteQuery({ ...resources.finished(root, null), enabled: wanted });
   const ids = wanted ? data?.pages.flatMap(page => page.rows).filter(row => !row.madeBy && !!row.createdAt && Date.parse(row.createdAt) >= at).map(row => row.id) : undefined;
-  return { ids: ids ?? NO_TASKS, reading: wanted && isFetching };
+  return { ids: ids ?? NO_TASKS, unread: wanted && (isFetching || !data) };
 }
 
 /** Clears a guide going on where its steps are not said, once what was asked for from there is finished. */
@@ -399,8 +402,13 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
   const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice, inView);
   const on = usePresent(guide, made, held);
+  // A Task the guide has the person finish, finished by Done pressed on this page (GuideStep.closes).
+  const closed = guide.steps.some(({ closes: kind }) => {
+    const own = kind && made[kind];
+    return !!own?.gone && doneBefore.current!.fresh.includes(own.id);
+  });
   const own = guide.practice ? [...index.byId.values()].filter(each => each.projectId === practice) : [...index.byId.values()];
-  const quiet = read && !finished.reading && !coordinator.busy;
+  const quiet = read && !finished.unread && !coordinator.busy;
   const settled = useHeldFor(quiet && !handedOnSince(own, stage.at), SETTLE_MS);
   const lost = useHeldFor(quiet && sent && !standingSince(own, stage.at).length, SETTLE_MS);
   // What is read now is noted on the round it was read for: a round begun by this very step leaves it behind.
@@ -416,5 +424,5 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const saved = next.stage === "done" ? next : { ...next, ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);
   useEffect(() => { if (ready && from !== to) moveGuide(guide, stage, saved); }, [ready, from, to]);
-  return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts };
+  return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts, closed };
 }

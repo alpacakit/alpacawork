@@ -11,6 +11,7 @@ import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
+import { useSitting } from "../src/features/reader/next-question";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
 import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
@@ -173,4 +174,28 @@ test("a snippet's mark with nothing chosen yet is not something to send: the ste
     return cursor;
   };
   expect([await at(";"), await at("Show the status")]).toEqual(["snippet-2-ask", "snippet-2-send"]);
+});
+
+test("a walkthrough's end closes the report Done was pressed on here, and nothing the person has open otherwise", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!);
+  const tasks = [project({ id: "P100", title: SAMPLE_PROJECT_NAME }), dto({ id: "T1", state: "done", parentId: "P100" }), dto({ id: "T2", state: "todo", parentId: "P100" })];
+  act(() => snippet.set({ stage: "started", at: 1, cursor: "snippet-finish", sent: true, known: [],
+    seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait", "snippet-2-ask", "snippet-2-send", "snippet-2-wait", "snippet-2-open", "snippet-report"],
+    made: { snippet: { key: "S1", id: "S1" }, task: { key: "T1", id: "T1" } } }));
+  render(<TestWorkspace data={screenData(tree({ tasks }))}><GuideHost /></TestWorkspace>);
+  openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+  act(() => useViewStore.getState().openReader("T2"));
+  const open = () => useViewStore.getState().reader.open;
+  // As on another tab, or on a later load of the page: the end is reached with no Done pressed here.
+  await waitFor(() => expect(snippet.get()).toMatchObject({ cursor: "snippet-end" }), { timeout: 3000 });
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  expect(open()).toBe(true);
+  act(() => useSitting.setState({ departures: { T1: { answer: "done", id: "press-1", status: () => "confirmed" } } } as never));
+  await waitFor(() => expect(open()).toBe(false));
+  // Once only: what is opened from then on stays.
+  act(() => useViewStore.getState().openReader("T2"));
+  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+  expect(open()).toBe(true);
+  act(() => { useSitting.setState({ departures: {} }); useViewStore.getState().closeReader(); });
 });

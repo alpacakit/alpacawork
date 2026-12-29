@@ -26,7 +26,7 @@ import {
 } from "./balloon-frame";
 import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { useNextRow } from "./learn";
-import { PARTS, partSelector, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { StoryPicture } from "./StoryPicture";
 import { useGuide } from "./use-guide";
@@ -82,9 +82,9 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const [restoreTick, setRestoreTick] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
   // The exit dialog puts the page aside, so what is on the screen is held as it was meanwhile.
-  const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep, confirmExit);
+  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit);
   const dialog = useDialogStore((state) => state.dialog);
-  useEffect(() => { entry?.enter?.(); }, [entry?.id]);
+  useEffect(() => { if (closed) showHome(); }, [closed]);
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;

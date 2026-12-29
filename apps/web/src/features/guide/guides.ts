@@ -107,7 +107,7 @@ const thrice = (card: StoryCard): readonly StoryCard[] => [card, card, card];
 /** Opening the Task a round made, once its report is in. */
 const MADE_REPORT = { part: "madeTask", until: "openTask", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.taskOpen") } as const;
 /** Done on a report once it was looked at, so what was tried does not pile up. */
-const finished = (id: string, of: "task" | "delivered" = "task") => ({ id: `${id}-finish`, of, part: of === "task" ? "finishMade" : "finishSent", side: "top", align: "end",
+const finished = (id: string, of: "task" | "delivered" = "task") => ({ id: `${id}-finish`, of, closes: of, part: of === "task" ? "finishMade" : "finishSent", side: "top", align: "end",
   completed: (f: GuideFacts) => !!f.made[of]?.gone, say: (t: TFunction) => t("tree:guide.tour.finish") }) as const;
 /** What a report that came shows, then Done on it. */
 const reported = (id: string, say: (t: TFunction) => string) =>

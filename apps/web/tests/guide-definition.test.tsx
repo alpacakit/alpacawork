@@ -450,6 +450,8 @@ test("the first guide asks again once the Task asked for is gone unfinished, at 
   }
   const left = (state: Task["state"]) => standingSince([{ state, createdAt: "2026-11-01T00:00:10Z" } as Task], Date.parse("2026-11-01T00:00:00Z")).length;
   expect([left("waiting"), left("error"), left("stopped"), left("held"), left("done")]).toEqual([1, 1, 0, 0, 0]);
+  // A project made since is listed among the Tasks, and is no work that would come back.
+  expect(standingSince([{ kind: "project", state: "todo", createdAt: "2026-11-01T00:00:10Z" } as Task], Date.parse("2026-11-01T00:00:00Z"))).toEqual([]);
 });
 
 test("a Task that asks or stopped elsewhere is not the guide's: only one in the practice project, or in the project in view, is", () => {
@@ -578,7 +580,7 @@ test("work handed on counts until the person's turn begins there, a report just 
   const user = (reason: string) => ({ holder: "user", reason }) as unknown as Task["ball"];
   const on = (state: Task["state"], ball: Task["ball"] = null, createdAt = "2026-11-01T00:00:10Z") =>
     handedOnSince([{ state, ball, createdAt } as Task], Date.parse("2026-11-01T00:00:00Z"));
-  expect([on("todo"), on("doing"), on("waiting")]).toEqual([true, true, true]);
+  expect([on("todo"), on("doing"), on("waiting"), on("error", user("failed"))]).toEqual([true, true, true, true]);
   expect([on("waiting", user("review")), on("done"), on("held"), on("doing", null, "2026-10-31T00:00:00Z")]).toEqual([false, false, false, false]);
 });
 

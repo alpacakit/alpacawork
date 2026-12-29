@@ -223,8 +223,11 @@ export type GuideStep = {
   /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
   story?: (t: TFunction) => GuideStory;
   minutes?: number;
-  /** What the screen does as the guide reaches the step, whatever put the one before it away. */
-  enter?: () => void;
+  /**
+   * The kind of thing whose Task this step has the person finish. Finished by Done pressed on this page, the page's own
+   * screen is shown again, once: neither another tab nor a later load of the page puts away what is read there.
+   */
+  closes?: RecordKind;
   /** What the screen does as the step is put away with its own button. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
@@ -396,9 +399,9 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
         completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
         next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
       ...open ? [opening(open)] : [],
-      // The last look, put away, goes back to the page's own screen (the end's enter).
+      // The last look, put away with its button, goes back to the page's own screen.
       ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
-        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook") } })),
+        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...look.next && index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook"), leave: showHome } })),
     ];
     function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
       return { id: `${name}-open`, ...pointed, past: f => nothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
@@ -418,7 +421,7 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
     // Work that stopped waits for the person too, and goes on once they have asked for it again.
     { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", until: "openFailed", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
     ...beats.flatMap(round),
-    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, enter: showHome, leave: showHome, ...end },
+    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, leave: showHome, ...end },
   ];
   return { id, kind: "course", offer, screen, practice: practice && away, achieved: f => !!f.made[target],
     makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const, "failed" as const])], steps };
