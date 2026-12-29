@@ -196,7 +196,7 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
     ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, name: title ? name : null }; })];
   const read = status.data !== undefined;
   return <SettingSection id="update-server" title={t(desktop ? "update.serverTitle" : "update.page.state")}>
-    {read ? <UpdateCard showCheck /> : statusFailure.failed
+    {read ? <UpdateCard inSettings /> : statusFailure.failed
       ? <SettingReadFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
       : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}
     {read && automatic !== null && <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
@@ -239,7 +239,7 @@ function DesktopUpdateSettings() {
 function DesktopUpdateCard({ desktop, sending }: { desktop: DesktopUpdateState; sending: boolean }) {
   const { card: state } = presentDesktopUpdate(desktop);
   const card = useDesktopCard(desktop.version, state);
-  return <UpdateCardShell kind={state.kind} card={card} sending={sending} />;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} row />;
 }
 
 function useDesktopCard(version: string, state: ReturnType<typeof presentDesktopUpdate>["card"]): Card {
@@ -322,29 +322,34 @@ function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], check:
   }
 }
 
-/** `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news. */
-export function UpdateCard({ quiet = false, showCheck = false }: { quiet?: boolean; showCheck?: boolean }) {
+/**
+ * `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news.
+ * `inSettings`: a row of the Settings group, which also offers the check for a newer version.
+ */
+export function UpdateCard({ quiet = false, inSettings = false }: { quiet?: boolean; inSettings?: boolean }) {
   const { t } = useTranslation("panels");
   const { card: state, automatic, checkOverdue, checkedAt } = useUpdatePresentation();
   const sending = useUpdateLocal((local) => local.sending);
   // A PC whose alpacawork this app does not update has nothing to check.
-  const card = useCard(state, showCheck && automatic !== null ? { overdue: checkOverdue, at: checkedAt } : null);
+  const card = useCard(state, inSettings && automatic !== null ? { overdue: checkOverdue, at: checkedAt } : null);
   if (quiet && (state.kind === "current" || state.kind === "withdrawn")) return null;
-  const checkNotice = showCheck && checkOverdue && state.kind !== "current"
+  const checkNotice = inSettings && checkOverdue && state.kind !== "current"
     ? <div className="col-span-full mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 [grid-row:5]">
       <p className="m-0 text-sm text-muted">{t("update.card.checkOverdue")}</p>
       <Button variant="outline" disabled={sending} onClick={() => void checkForUpdate()}>{t("update.checkNow")}</Button>
     </div> : null;
-  return <UpdateCardShell kind={state.kind} card={card} sending={sending}>{checkNotice}</UpdateCardShell>;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} row={inSettings}>{checkNotice}</UpdateCardShell>;
 }
 
-function UpdateCardShell({ kind, card, sending, children }: {
-  kind: string; card: Card; sending: boolean; children?: ReactNode;
+/** `row`: a row of a settings list, which draws the frame; otherwise the card draws its own. */
+function UpdateCardShell({ kind, card, sending, row = false, children }: {
+  kind: string; card: Card; sending: boolean; row?: boolean; children?: ReactNode;
 }) {
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
   return <section data-update-card={kind} role="status" aria-live="polite"
-    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-box border border-line px-3 py-4 [[data-slot=setting-list]_&]:rounded-none [[data-slot=setting-list]_&]:border-0 [[data-slot=setting-list]_&]:px-(--row-inset) [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
+    className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']",
+      row ? "row-inset" : "rounded-box border border-line px-3")}>
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
     <ToneMark tone={card.tone} size="large" className="[grid-area:mark] narrow:hidden" />
     <div data-update-state className="contents">
