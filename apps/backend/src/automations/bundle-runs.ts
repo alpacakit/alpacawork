@@ -119,7 +119,7 @@ export function touchBundleRun(db: DatabaseSync, automation: Pick<BundleAutomati
 export function requestBundleStop(db: DatabaseSync, automation: BundleAutomation, now: Date, number?: number): void {
   const rows = db.prepare(`UPDATE automation_runs SET phase='stopping',version=version+1,reason_kind='cancelled',
     attempt=json_set(attempt,'$.cancelledAt',?)
-    WHERE automation_id=? AND state='running' AND phase<>'stopping' AND attempt IS NOT NULL
+    WHERE automation_id=? AND phase<>'stopping' AND attempt IS NOT NULL
       AND json_type(attempt,'$.settlement') IS NULL AND (? IS NULL OR number=?) RETURNING number`).all(now.getTime(), automation.uuid, number ?? null, number ?? null);
   for (const row of rows) touchBundleRun(db, automation, Number(row.number));
 }
@@ -240,6 +240,11 @@ export function appendBundleSignal(db: DatabaseSync, root: string, automation: B
   return { number, status: row ? 'coalesced' as const : 'accepted' as const };
 }
 
+/** Runs whose result is recorded while work their program did not await goes on. They hold no execution slot. */
+export const BACKGROUND_PARALLEL = 8;
+export const backgroundRuns = (db: DatabaseSync): number =>
+  Number(db.prepare("SELECT count(*) AS n FROM automation_runs WHERE attempt IS NOT NULL AND phase='background'").get()!.n);
+
 export type BundleSettlement = {
   state: 'done' | 'skipped' | 'failed' | 'stopped';
   kind?: string; reason?: string; condition?: AutomationProgramRun['condition']; summary?: string; report?: string; notify?: boolean;
@@ -259,19 +264,33 @@ export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlemen
   };
 }
 
+/** The recorded result stays as it is; the run only learns how its background work ended. */
+function endBackground(db: DatabaseSync, automation: BundleAutomation, key: RunKey, at: string, outcome: BundleSettlement) {
+  failRunningOperations(db, key);
+  const { version } = db.prepare(`UPDATE automation_runs SET version=version+1,phase=NULL,attempt=NULL,reason_kind=?,reason=?,error=?
+    WHERE automation_id=? AND number=? RETURNING version`).get(outcome.kind ?? null, outcome.reason || null,
+    outcome.error ? JSON.stringify(outcome.error) : null, key.uuid, key.number)!;
+  if (outcome.output?.length) db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,output,saved_at) VALUES (?,?,?,?)
+    ON CONFLICT(automation_id,run_number) DO UPDATE SET output=excluded.output`).run(key.uuid, key.number, JSON.stringify(outcome.output), at);
+  touchBundleRun(db, automation, key.number);
+  return { number: key.number, version: Number(version) };
+}
+
+/** With `goesOn`, the result is final while work the program did not await keeps the attempt. A second call ends that work. */
 export function settleBundleRun(db: DatabaseSync, root: string, automation: BundleAutomation, requestedNumber: number, now: Date,
-  result: BundleSettlement) {
+  result: BundleSettlement, goesOn = false) {
   let number = requestedNumber;
   let row = bundleRunRow(db, { uuid: automation.uuid, number });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
     { reason: { kind: 'automation_run_does_not_exist' } });
   number = Number(row.number);
   const key = { uuid: automation.uuid, number };
-  if (row.finished_at !== null) return { number, version: Number(row.version) };
   const at = now.toISOString(), live = row.mode === 'live';
   const outcome = safeBundleSettlement(result);
+  if (row.finished_at !== null)
+    return row.phase === null ? { number, version: Number(row.version) } : endBackground(db, automation, key, at, outcome);
   const reason = outcome.reason || null, condition = outcome.condition ?? null, error = outcome.error ?? null;
-  failRunningOperations(db, key);
+  if (!goesOn) failRunningOperations(db, key);
   const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
   // A run started by hand keeps its own row, so whoever asked can read it by its number.
@@ -305,12 +324,12 @@ export function settleBundleRun(db: DatabaseSync, root: string, automation: Bund
     db.prepare('DELETE FROM automation_runs WHERE automation_id=? AND number=?').run(automation.uuid, number);
     touchBundleRun(db, automation, number);
   } else {
-    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,condition_result=?,
-      summary=?,notify=?,delivery=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version`)
-      .get(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, condition && JSON.stringify(condition),
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=?,finished_at=?,reason_kind=?,reason=?,condition_result=?,
+      summary=?,notify=?,delivery=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=CASE WHEN ? THEN attempt END WHERE automation_id=? AND number=? RETURNING version`)
+      .get(outcome.state, goesOn ? 'background' : null, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, condition && JSON.stringify(condition),
         outcome.summary || null, +(live && !!outcome.notify),
         runDelivery(db, key, { live, state: outcome.state, report: outcome.report, notify: outcome.notify }), error && JSON.stringify(error),
-        outcome.failedPhase ?? null, day, automation.uuid, number)!.version);
+        outcome.failedPhase ?? null, day, +goesOn, automation.uuid, number)!.version);
     if (outcome.report !== undefined || outcome.output?.length) {
       db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,report,output,saved_at) VALUES (?,?,?,?,?)
         ON CONFLICT(automation_id,run_number) DO UPDATE SET report=excluded.report,output=excluded.output,saved_at=excluded.saved_at`)
@@ -384,6 +403,7 @@ export function settleRecoveredFolderWrites(db: DatabaseSync): void {
 
 export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
   const finishedAt = at.toISOString();
+  db.prepare("UPDATE automation_runs SET phase=NULL,attempt=NULL,version=version+1,reason_kind='background_interrupted' WHERE finished_at IS NOT NULL AND phase IS NOT NULL").run();
   const rows = db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
     phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace'
     WHERE state='running' RETURNING automation_id,number,mode,count,started_at`).all(finishedAt);
@@ -738,7 +758,7 @@ function bundleReadStates(db: DatabaseSync, uuids: string, read: RunScope) {
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled,
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' AND c.digest=a.latest_digest) AS latest_ever_enabled,
     (SELECT c.digest FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' ORDER BY c.revision DESC LIMIT 1) AS last_enabled_digest,
-    (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.state='running'
+    (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.phase='stopping'
       AND json_extract(r.attempt,'$.stopUnconfirmed') AND ${read.owned('r')} ORDER BY r.at LIMIT 1) AS stopped,
     (SELECT c.at FROM automation_changes c WHERE c.automation_id=a.id AND c.revision=a.revision) AS changed,
     EXISTS(SELECT 1 FROM automation_secrets s WHERE s.automation_id=a.id) AS hook_exists,
@@ -872,7 +892,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     SELECT r.op_id FROM automation_trigger_receipts r CROSS JOIN cli_operations c
     WHERE c.op_id=r.op_id AND c.committed_at<?
   )`).run(week);
-  mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
+  mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND r.phase IS NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
     AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT ${automationRunHasActiveTaskSql('r.automation_id', 'r.number')}))
     RETURNING automation_id,number`).all(month, quarter), 'run');
   mark(db.prepare(`DELETE FROM automation_runs WHERE (automation_id,number) IN (SELECT automation_id,number FROM (

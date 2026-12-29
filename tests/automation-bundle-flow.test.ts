@@ -408,6 +408,95 @@ test('a graceful restart records an interrupted automation and exposes its failu
   assert.equal(failure?.reasonKind, 'interrupted');
 });
 
+test('what run() returns becomes the result, from nothing to a report', { timeout: 20_000 }, async t => {
+  const f = await fixture(t);
+  const long = 'x'.repeat(20_000);
+  const cases: [name: string, returned: string, expected: { summary: string | null; report: string | null; delivery: string | null }][] = [
+    ['Nothing', 'undefined', { summary: null, report: null, delivery: null }],
+    ['One line', `' Two tasks wait. '`, { summary: 'Two tasks wait.', report: null, delivery: null }],
+    ['Several lines', `'Two tasks wait.\\n\\n- T1\\n- T2'`, { summary: 'Two tasks wait.', report: 'Two tasks wait.\n\n- T1\n- T2', delivery: 'list' }],
+    ['Too long', JSON.stringify(long), { summary: 'x'.repeat(299) + '…', report: 'x'.repeat(16_381) + '…', delivery: 'list' }],
+  ];
+  await Promise.all(cases.map(async ([name, returned, expected]) => {
+    const automation = await f.enable(await f.create(name, bundle(schedule, `
+      /** Return one result. */
+      export const run = () => ${returned};
+    `)));
+    const { number } = await f.runNow(automation.id);
+    await eventually(() => f.runs(automation.id), rows => rows[0]?.finishedAt != null);
+    const { run } = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: automation.id, number: String(number) }));
+    assert.equal(run.state, 'done', name);
+    assert.deepEqual({ summary: run.summary, report: run.report, delivery: run.delivery }, expected, name);
+  }));
+});
+
+test('work a program did not await goes on after its result without holding a slot', { timeout: 30_000 }, async t => {
+  const f = await fixture(t);
+  const gate = join(f.root, 'finish-background');
+  const waiting = `
+    import { existsSync } from 'node:fs';
+    import { setTimeout as delay } from 'node:timers/promises';
+    const opened = async () => { while (!existsSync(${JSON.stringify(gate)})) await delay(20); };
+  `;
+  const background = await f.enable(await f.create('Go on in the background', bundle({ ...schedule, limits: { perDay: 20 } }, `${waiting}
+    async function later(context) {
+      await opened();
+      const { tasks } = await context.tasks.list({ limit: 1 });
+      console.log('listed ' + tasks.length);
+    }
+    /** Return first and look at the tasks later. */
+    export async function run(_event, context) {
+      void later(context);
+      void Promise.reject(new Error('A stray failure'));
+      return 'Returned';
+    }
+  `)));
+  const read = async (number: number) => automationProgramRunViewSchema.parse(
+    await f.request('run/get', undefined, { automation: background.id, number: String(number) })).run;
+  const goesOn = (number: number) => eventually(() => read(number), run => run.phase === 'background');
+
+  // Four would fill every slot, and one automation runs one at a time, unless going on gives both back.
+  const numbers: number[] = [];
+  for (let index = 0; index < 8; index++) {
+    const { number } = await f.runNow(background.id);
+    const run = await goesOn(number);
+    assert.deepEqual([run.state, run.summary, run.finishedAt !== null], ['done', 'Returned', true]);
+    numbers.push(number);
+  }
+  const refused = await f.runNow(background.id);
+  const over = await eventually(() => read(refused.number), run => run.finishedAt !== null && run.phase === null);
+  assert.deepEqual([over.state, over.summary, over.reasonKind], ['done', 'Returned', 'background_limit']);
+
+  const [stopped, ...rest] = numbers;
+  const current = await read(stopped!);
+  await f.request('run/stop', { automation: background.id, number: stopped, expectedRunVersion: current.version });
+  const cancelled = await eventually(() => read(stopped!), run => run.phase === null);
+  assert.deepEqual([cancelled.state, cancelled.summary, cancelled.reasonKind], ['done', 'Returned', 'background_cancelled']);
+
+  writeFileSync(gate, '');
+  for (const number of rest) {
+    const run = await eventually(() => read(number), run => run.phase === null);
+    assert.deepEqual([run.state, run.summary, run.reasonKind, run.error?.message], ['done', 'Returned', 'background_failed', 'A stray failure']);
+    assert.deepEqual(run.operations.map(({ name, outcome }) => [name, outcome]), [['tasks.list', 'done']]);
+    assert.match(run.output.map(({ text }) => text).join(''), /listed 0/);
+  }
+  const view = automationProgramViewSchema.parse((await f.request('get', undefined, { automation: background.id }) as { automation: unknown }).automation);
+  assert.deepEqual([view.enabled, view.attention], [true, []], 'failures after a result neither ask for attention nor turn it off');
+});
+
+test('a restart keeps the result of a run whose work was still going on', { timeout: 20_000 }, async t => {
+  const f = await fixture(t);
+  const automation = await f.enable(await f.create('Restart in the background', bundle(schedule, `
+    /** Leave a timer behind. */
+    export const run = () => { setTimeout(() => {}, 60_000); return 'Returned'; };
+  `)));
+  await f.runNow(automation.id);
+  await eventually(() => f.runs(automation.id), rows => rows[0]?.phase === 'background');
+  await f.restart();
+  const [run] = await f.runs(automation.id);
+  assert.deepEqual([run?.state, run?.phase, run?.summary, run?.reasonKind], ['done', null, 'Returned', 'background_interrupted']);
+});
+
 test('run history separates a program message from an unavailable AI and its failed operation', { timeout: 20_000 }, async t => {
   const f = await fixture(t, true);
   const ownMessage = 'The backup is unusually small';
@@ -458,6 +547,8 @@ test('a finished run does not ask for attention while its process is being stopp
     export async function run() {
       const child = spawn('/bin/sh', ['-c', "trap '' TERM; echo ready; sleep 1"], { stdio: ['ignore', 'pipe', 'ignore'] });
       await once(child.stdout, 'data');
+      child.unref();
+      child.stdout.destroy();
       return { summary: 'Done' };
     }
   `)));

@@ -103,6 +103,7 @@ function programDeclaration() {
       events.map(([name]) => typeName(name) + 'Event').join(' | ') + ';',
     schemaTypes('ConditionResult', automationConditionResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
+    docComment(automationDeclarationDocs.RunReturn) + 'export type RunReturn = RunResult | string | void;',
     ...operations.flatMap(([name, operation]) => [
       ...(isNoInputAutomationOperation(name) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
         name === 'agent.run' ? { schema: 'z.ZodType' } : undefined)]),
@@ -149,7 +150,7 @@ function programDeclaration() {
     docComment(automationDeclarationDocs.ConditionHandler) +
       'export type ConditionHandler<C extends Config = Config> = (event: EventFor<C>, context: ConditionContext<C>) => ConditionResult | Promise<ConditionResult>;',
     docComment(automationDeclarationDocs.RunHandler) +
-      'export type RunHandler<C extends Config = Config> = (event: EventFor<C>, context: RunContext<C>) => RunResult | Promise<RunResult>;',
+      'export type RunHandler<C extends Config = Config> = (event: EventFor<C>, context: RunContext<C>) => RunReturn | Promise<RunReturn>;',
   ].map(block => indentLines(block, '  ')).join('\n\n');
   return ('declare module "alpacawork" {\n' + body + '\n}\n').replace(/[ \t]+$/gm, '');
 }

@@ -18,8 +18,8 @@ import {
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
-  bundleLimit, bundleRunRow, eventReference, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
-  type BundleSettlement, type RunKey,
+  BACKGROUND_PARALLEL, backgroundRuns, bundleLimit, bundleRunRow, eventReference, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
+  type BundleSettlement, type DbRow, type RunKey,
   failRunningOperations,
 } from './bundle-runs.js';
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type ObservedBundleResult } from './bundle-process.js';
@@ -63,12 +63,12 @@ function failedRun(error: BundleError, started: boolean, resolveCondition = star
     failedPhase: started ? 'run' : 'condition', resolveCondition, error };
 }
 
-function interruptedRun(started: boolean): BundleSettlement {
-  return failedRun(bundleError('interrupted'), started, false);
-}
-
-function cancelledRun(started: boolean): BundleSettlement {
-  return { state: started ? 'stopped' : 'skipped', kind: 'cancelled', reason: 'The automation was stopped' };
+/** How a run ends when it is cut short. One whose result is already recorded keeps it, and only its background work was lost. */
+function cutShortRun(row: DbRow, cause: 'interrupted' | 'cancelled' | 'timeout'): BundleSettlement {
+  if (row.finished_at !== null) return { state: 'done', kind: `background_${cause}` };
+  const started = row.run_started_at !== null;
+  if (cause === 'cancelled') return { state: started ? 'stopped' : 'skipped', kind: cause, reason: 'The automation was stopped' };
+  return failedRun(bundleError(cause), started, cause === 'timeout' && started);
 }
 
 type PreviewSummaryOperation = Pick<ReturnType<typeof operationViews>[number], 'name' | 'replaced' | 'outcome' | 'result' | 'input'>;
@@ -152,7 +152,8 @@ export async function materializeBundle(root: string, version: Pick<RunnableAuto
 }
 
 export class BundleRuntime {
-  private readonly active = new Map<string, { stop: AbortController; work: Promise<void>; automation: string | null }>();
+  /** `slot` is given back once the program's result is recorded and only its background work goes on. */
+  private readonly active = new Map<string, { stop: AbortController; work: Promise<void>; automation: string | null; slot: boolean }>();
   private readonly grants = new Map<string, Grant>();
   private readonly previewAbort = new Map<string, { stop: AbortController; automation: string | null; done: Promise<void> }>();
   private stopping = false;
@@ -191,7 +192,7 @@ export class BundleRuntime {
       await Promise.allSettled([...this.active.values()].map(item => item.work));
       await Promise.allSettled([...this.previewAbort.values()].map(item => item.done));
       await this.pump(true);
-      const unconfirmed = bundleNowRead(this.root, db => db.prepare(`SELECT 1 FROM automation_runs WHERE state='running' AND attempt IS NOT NULL
+      const unconfirmed = bundleNowRead(this.root, db => db.prepare(`SELECT 1 FROM automation_runs WHERE attempt IS NOT NULL
         UNION ALL SELECT 1 FROM automation_previews WHERE result IS NULL AND attempt IS NOT NULL LIMIT 1`).get());
       if (unconfirmed) throw new Problem(PROBLEM_CODE.conflict, 'An automation process has not been confirmed stopped');
     })().catch(error => { this.closing = undefined; throw error; });
@@ -201,7 +202,7 @@ export class BundleRuntime {
     const row = bundleRunRow(db, run.key);
     const automation = readBundleAutomation(db, run.automation.id);
     const attempt = parseAttempt(row?.attempt);
-    return row?.state === 'running' && row.phase !== 'stopping' && (!phase || phase === row.phase)
+    return !!row && row.phase !== 'stopping' && (!phase || phase === (row.phase === 'background' ? 'run' : row.phase))
       && !automation.deleted && run.identity.generation === restoreId(this.root)
       && attempt?.id === run.identity.id && !attempt.settlement
       && (run.trial ? row.activation_epoch === automation.activationEpoch
@@ -225,6 +226,8 @@ export class BundleRuntime {
     }
   }
 
+  private slotted() { return [...this.active.values()].filter(item => item.slot); }
+
   private async pump(recoveryOnly = false) {
     let unknownStops = 0;
     const stalePreviews = bundleNowRead(this.root, db => db.prepare(`SELECT id,attempt FROM automation_previews
@@ -244,7 +247,7 @@ export class BundleRuntime {
     }
     const stale = bundleNowRead(this.root, db => db.prepare(`SELECT a.external_id,r.automation_id,r.number,r.attempt
       FROM automation_runs r JOIN automations a ON r.automation_id=a.id
-      WHERE r.state='running' AND r.attempt IS NOT NULL ORDER BY r.at LIMIT 128`).all());
+      WHERE r.attempt IS NOT NULL ORDER BY r.at LIMIT 128`).all());
     for (const row of stale) {
       if (this.stopping && !recoveryOnly) return;
       const key = { uuid: String(row.automation_id), number: Number(row.number) };
@@ -254,7 +257,7 @@ export class BundleRuntime {
         const valid = bundleNowRead(this.root, db => {
           const current = bundleRunRow(db, key);
           const automation = readBundleAutomation(db, String(row.external_id));
-          return current?.state === 'running' && current.phase !== 'stopping' && !automation.deleted
+          return !!current && current.phase !== 'stopping' && !automation.deleted
             && current.activation_epoch === automation.activationEpoch;
         });
         if (!valid) active.stop.abort();
@@ -264,21 +267,20 @@ export class BundleRuntime {
         await this.write(db => {
           const current = bundleRunRow(db, key);
           const attempt = parseAttempt(current?.attempt);
-          if (current?.state !== 'running' || attempt?.id !== marker.id) return;
+          if (!current || attempt?.id !== marker.id) return;
           const automation = readBundleAutomation(db, String(row.external_id));
-          const started = current.run_started_at !== null;
-          const outcome = attempt.settlement ?? (current.reason_kind === 'cancelled' ? cancelledRun(started) : interruptedRun(started));
+          const outcome = attempt.settlement ?? cutShortRun(current, attempt.cancelledAt !== undefined ? 'cancelled' : 'interrupted');
           this.recordOutcome(db, automation, key, attempt, outcome, stopped);
         });
       }
     }
-    while (!this.stopping && this.active.size + this.previewAbort.size + unknownStops < 4) {
+    while (!this.stopping && this.slotted().length + this.previewAbort.size + unknownStops < 4) {
       const claim = await this.write(db => this.claim(db, new Date()));
       if (!claim || this.stopping) break;
       const stop = new AbortController();
       const work = this.execute(claim, stop.signal).catch(error => console.error('Automation run failed to settle', error))
         .finally(() => { this.active.delete(claim.identity.id); this.kick(); });
-      this.active.set(claim.identity.id, { stop, work, automation: claim.automation.uuid });
+      this.active.set(claim.identity.id, { stop, work, automation: claim.automation.uuid, slot: true });
     }
   }
 
@@ -297,7 +299,7 @@ export class BundleRuntime {
         continue;
       }
       if (db.prepare(`SELECT 1 FROM automation_runs WHERE automation_id=? AND state='running' AND attempt IS NOT NULL`).get(automation.uuid)
-        || [...this.active.values()].some(x => x.automation === automation.uuid)
+        || this.slotted().some(x => x.automation === automation.uuid)
         || [...this.previewAbort.values()].some(x => x.automation === automation.uuid)
         || db.prepare('SELECT 1 FROM automation_previews WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL').get(automation.uuid)) continue;
       const saved = bundleVersion(db, key.uuid, String(candidate.digest));
@@ -356,7 +358,7 @@ export class BundleRuntime {
     const saveCompletion = async (observed: ObservedBundleResult, stopped?: boolean) => {
       await this.write(db => {
         const row = bundleRunRow(db, run.key), attempt = parseAttempt(row?.attempt);
-        if (row?.state !== 'running' || attempt?.id !== run.identity.id) return;
+        if (!row || attempt?.id !== run.identity.id) return;
         const automation = readBundleAutomation(db, run.automation.id), started = row.run_started_at !== null;
         if (attempt.settlement) {
           this.recordOutcome(db, automation, run.key, attempt, { ...attempt.settlement, output: observed.outputTail }, stopped);
@@ -367,15 +369,17 @@ export class BundleRuntime {
         const finish = (value: BundleSettlement) =>
           this.recordOutcome(db, automation, run.key, attempt, { ...value, output: observed.outputTail, condition }, stopped);
         // A user stop recorded before the process completed owns the outcome even if polling delivered it later.
-        if (attempt.cancelledAt !== undefined && attempt.cancelledAt <= observed.completedAt) return finish(cancelledRun(started));
-        if (observed.timedOut) return finish(failedRun(bundleError('timeout'), started));
+        if (attempt.cancelledAt !== undefined && attempt.cancelledAt <= observed.completedAt) return finish(cutShortRun(row, 'cancelled'));
+        if (observed.timedOut) return finish(cutShortRun(row, 'timeout'));
         if (observed.abortedBySignal)
-          return finish(stop.reason === SERVER_SHUTDOWN ? interruptedRun(started) : cancelledRun(started));
+          return finish(cutShortRun(row, stop.reason === SERVER_SHUTDOWN ? 'interrupted' : 'cancelled'));
         if (folder.trialConflict) return finish({ state: 'skipped', kind: 'conflict', reason: folder.trialConflict.message });
         if (refusal) return finish({ state: 'skipped', ...refusal, resolveCondition: true });
         if (outcome?.limit) return finish({ state: started ? 'stopped' : 'skipped', kind: 'limit:' + outcome.limit, reason: outcome.reason ?? 'Operation limit reached' });
         if (outcome?.state === 'skipped') return finish({ state: 'skipped', kind: 'condition_rejected', reason: outcome.reason ?? condition?.reason ?? 'Condition did not match', resolveCondition: true });
-        if (outcome?.state === 'done') return finish({ state: 'done', resolveCondition: true, ...outcome.result });
+        const background = !observed.ended ? { kind: row.finished_at === null ? 'background_limit' : 'background_interrupted' }
+          : observed.ended.error ? { kind: 'background_failed', reason: observed.ended.error.message ?? undefined, error: observed.ended.error } : {};
+        if (outcome?.state === 'done') return finish({ state: 'done', resolveCondition: true, ...outcome.result, ...background });
         return finish(failedRun(outcome?.error ?? bundleError('program_no_result'), started));
       });
     };
@@ -407,11 +411,24 @@ export class BundleRuntime {
           touchBundleRun(db, current, run.key.number);
           return { allowed: true };
         }),
-        operate, beforeStopping: outcome => saveCompletion(outcome),
+        operate,
+        returned: async outcome => {
+          const goesOn = await this.write(db => {
+            if (!this.isCurrent(db, run, 'run') || backgroundRuns(db) >= BACKGROUND_PARALLEL) return false;
+            const condition = outcome.condition && { run: outcome.condition.run, reason: outcome.condition.reason };
+            settleBundleRun(db, this.root, readBundleAutomation(db, run.automation.id), run.key.number, new Date(),
+              { state: 'done', resolveCondition: true, condition, ...outcome.result }, true);
+            return true;
+          });
+          const active = this.active.get(run.identity.id);
+          if (goesOn && active) { active.slot = false; this.kick(); }
+          return goesOn;
+        },
+        beforeStopping: outcome => saveCompletion(outcome),
       }, stop, undefined, clock);
     } catch {
       result = { stopped: true, abortedBySignal: stop.aborted, completedAt: Date.now(), timedOut: false, phase: 'condition', exitCode: null, signal: null, outputTail: [],
-        outcome: { state: 'failed', condition: null, result: null, error: bundleError('program_start_failed') } };
+        outcome: { state: 'failed', condition: null, result: null, error: bundleError('program_start_failed') }, ended: { error: null } };
     } finally {
       await this.closeGrant(run.identity.id);
       if (cwd) await rm(cwd, { force: true, recursive: true }).catch(() => {});
@@ -539,7 +556,7 @@ export class BundleRuntime {
         const outcome = result.outcome, decision = outcome?.condition;
         const state = result.timedOut ? 'failed' : outcome?.state ?? 'failed';
         const error = result.timedOut ? bundleError('timeout')
-          : outcome?.error ?? (state === 'failed' ? bundleError(result.abortedBySignal ? 'interrupted' : 'program_no_result') : null);
+          : outcome?.error ?? result.ended?.error ?? (state === 'failed' ? bundleError(result.abortedBySignal ? 'interrupted' : 'program_no_result') : null);
         const common = {
           hash: digest(JSON.stringify([uuid, projectUuid, version.digest, event])),
           ran: db.prepare("SELECT json_extract(attempt,'$.ran') AS ran FROM automation_previews WHERE id=?").get(uuid)?.ran === 1,
@@ -603,10 +620,10 @@ export function stopBundleRun(db: DatabaseSync, root: string, automation: Bundle
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist', undefined,
     { reason: { kind: 'automation_run_does_not_exist' } });
   const number = Number(row.number);
-  if (row.version !== version || row.finished_at !== null) throw new Problem(PROBLEM_CODE.conflict, 'The run changed; read it again', undefined,
+  if (row.version !== version || row.finished_at !== null && row.phase === null) throw new Problem(PROBLEM_CODE.conflict, 'The run changed; read it again', undefined,
     { reason: { kind: 'automation_run_changed' } });
   if (row.phase === 'stopping') return null;
-  if (!row.attempt) return settleBundleRun(db, root, automation, number, now, cancelledRun(false));
+  if (!row.attempt) return settleBundleRun(db, root, automation, number, now, cutShortRun(row, 'cancelled'));
   requestBundleStop(db, automation, now, number);
   return null;
 }

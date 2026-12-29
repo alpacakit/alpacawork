@@ -1,16 +1,17 @@
 import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { z } from 'zod';
 import { platform, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperations, automationRunResultSchema, automationConditionResultSchema, isNoInputAutomationOperation,
+  automationOperations, automationRunResult, automationConditionResultSchema, isNoInputAutomationOperation,
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_CONDITION_MS, PhaseClock, bundleError, bundleReply,
   inputInvalidError, validateOperationTimeout,
-  type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
+  type BackgroundEnd, type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
 
 function describe(error: unknown, entry: string): BundleError {
@@ -34,8 +35,10 @@ function describe(error: unknown, entry: string): BundleError {
   return { code, message, file, line };
 }
 
-function programResult<Schema extends z.ZodType>(phase: BundlePhase, schema: Schema, value: unknown): z.infer<Schema> {
-  const parsed = schema.safeParse(value);
+/** How long a returned program may take to exit before its unawaited work counts as going on. */
+const EXIT_GRACE_MS = 100;
+
+function programResult<T>(phase: BundlePhase, parsed: z.ZodSafeParseResult<T>): T {
   if (!parsed.success) throw new AlpacaworkError('invalid', phase, 'The automation result did not match its schema');
   return parsed.data;
 }
@@ -113,6 +116,9 @@ function buildContext(
   return Object.freeze(members);
 }
 
+/** The worker's messages to the supervisor, which alone knows when the program has ended. */
+type WorkerMessage = Exclude<BundleMessage, { type: 'outcome' | 'ended' }>
+  | { type: 'outcome'; outcome: BundleOutcome } | { type: 'stray-error'; error: BundleError };
 type BundleWorkerInput = { launch: BundleLaunch; programStarted: Int32Array };
 
 async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<void> {
@@ -122,7 +128,23 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
   const pending = new Map<number, { reply: ReturnType<typeof bundleReply<unknown>>; name: AutomationOperation }>();
   let id = 0;
   let phase: BundlePhase = 'condition';
-  const send = (message: BundleMessage) => channel.postMessage(message);
+  let condition: BundleOutcome['condition'] = null;
+  let returned = false;
+  const send = (message: WorkerMessage) => channel.postMessage(message);
+  const settle = (outcome: BundleOutcome) => {
+    if (returned) return;
+    returned = true;
+    send({ type: 'outcome', outcome });
+    // From here only the program's own work keeps this thread alive: its timers, its sockets, and the operations it started.
+    if (!pending.size) channel.unref();
+  };
+  const stray = (error: unknown) => send({ type: 'stray-error', error: describe(error, launch.entry) });
+  // Work nobody awaited fails by itself. Before the result, a thrown error may leave run() waiting forever, so it fails the run.
+  process.on('unhandledRejection', stray);
+  process.on('uncaughtException', error => {
+    if (returned) stray(error);
+    else settle({ state: 'failed', condition, result: null, error: describe(error, launch.entry) });
+  });
   const operate = async (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions): Promise<unknown> => {
     if (controller.signal.aborted) {
       throw new AlpacaworkError('aborted', name, 'The automation was stopped');
@@ -133,6 +155,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
     const number = ++id;
     const reply = bundleReply<unknown>();
     pending.set(number, { reply, name });
+    channel.ref();
     // Forward cancellation to the parent and wait for its answer so a committed write still reports success.
     const onAbort = () => {
       if (!pending.has(number)) return;
@@ -161,6 +184,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       const entry = pending.get(message.id);
       if (!entry) return;
       pending.delete(message.id);
+      if (returned && !pending.size) channel.unref();
       if (message.type === 'operate-result') entry.reply.resolve(message.value);
       else entry.reply.reject(new AlpacaworkError(
         message.error.code, message.error.operation, message.error.message, message.error.recordCode,
@@ -174,9 +198,9 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       reply.reject(new AlpacaworkError('aborted', name, 'The automation was stopped'));
     }
     pending.clear();
+    if (returned) channel.unref();
   }, { once: true });
 
-  let condition: BundleOutcome['condition'] = null;
   let outcome: BundleOutcome;
   const meta = { preview: launch.preview, abortSignal: controller.signal };
   try {
@@ -186,7 +210,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
     controller.signal.throwIfAborted();
     if (typeof entry.condition === 'function') {
       const output: unknown = await entry.condition(launch.event, buildContext('condition', operate, meta));
-      condition = programResult('condition', automationConditionResultSchema, output);
+      condition = programResult('condition', automationConditionResultSchema.safeParse(output));
     }
     if (condition?.run === false) outcome = { state: 'skipped', condition, reason: condition.reason, result: null, error: null };
     else if (launch.preview && !launch.previewRun) outcome = { state: 'done', condition, result: null, error: null };
@@ -199,7 +223,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
         const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, conditionData: condition?.data ?? null }));
-        const result = programResult('run', automationRunResultSchema, output);
+        const result = programResult('run', automationRunResult(output));
         outcome = { state: 'done', condition, result, error: null };
       }
     }
@@ -211,7 +235,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
       outcome = { state: 'failed', condition, result: null, error: describe(error, launch.entry) };
     }
   }
-  send({ type: 'outcome', outcome });
+  settle(outcome);
 }
 
 /** The IPC and deadline watchdog remains live while the worker executes the bundle, even in a synchronous loop. */
@@ -221,8 +245,11 @@ function supervise(): void {
   let worker: Worker | undefined;
   let phase: BundlePhase = 'condition';
   let timeoutMinutes = 10;
+  // The program returned or failed; it may still have work going on until `exited`.
   let finished = false;
+  let exited = false;
   let stopping = false;
+  let strayError: BundleError | null = null;
   const send = (message: BundleMessage) => {
     if (process.connected) process.send!(message, undefined, {}, (error: Error | null) => { if (error) stop(true); });
   };
@@ -241,7 +268,7 @@ function supervise(): void {
         // The snapshot's ps process shares this group but has exited by the time we inspect its rows.
         if (platform.run.groupProcesses(group).some(pid => pid !== process.pid && platform.run.started(pid) !== null)) return;
       } catch { return; }
-      if (worker && !finished) return;
+      if (worker && !finished && !exited) return;
       clearInterval(polling);
       clearTimeout(kill);
       void Promise.all([process.stdout, process.stderr].map(stream =>
@@ -265,24 +292,34 @@ function supervise(): void {
       const programStarted = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const input: BundleWorkerInput = { launch: message.launch, programStarted };
       worker = new Worker(fileURLToPath(import.meta.url), { workerData: input });
-      worker.on('message', (reply: BundleMessage) => {
-        if (reply.type === 'outcome') { finished = true; clock.stop(); }
-        if (!stopping) send(reply);
-      });
-      worker.once('error', error => {
-        if (finished || stopping) return;
-        finished = true;
-        clock.stop();
-        send({ type: 'outcome', outcome: { state: 'failed', condition: null, result: null,
-          error: Atomics.load(programStarted, 0) === 1 ? describe(error, message.launch.entry) : bundleError('program_start_failed') } });
-      });
-      worker.once('exit', () => {
+      const exit = bundleReply<void>();
+      const ended = (): BackgroundEnd => ({ error: strayError });
+      const finish = async (outcome: BundleOutcome) => {
         if (finished) return;
         finished = true;
-        clock.stop();
-        if (!stopping)
-          send({ type: 'outcome', outcome: { state: 'failed', condition: null, result: null,
-            error: bundleError('program_no_result') } });
+        if (outcome.state !== 'done') clock.stop();
+        else if (!exited) await Promise.race([exit.promise, delay(EXIT_GRACE_MS)]);
+        if (stopping) return;
+        const over = exited || outcome.state !== 'done';
+        send({ type: 'outcome', outcome, ended: over ? ended() : null });
+        if (over) return;
+        await exit.promise;
+        if (!stopping) send({ type: 'ended', ended: ended() });
+      };
+      worker.on('message', (reply: WorkerMessage) => {
+        if (reply.type === 'outcome') void finish(reply.outcome);
+        else if (reply.type === 'stray-error') strayError ??= reply.error;
+        else if (!stopping) send(reply);
+      });
+      worker.once('error', error => {
+        if (finished) strayError ??= describe(error, message.launch.entry);
+        else void finish({ state: 'failed', condition: null, result: null,
+          error: Atomics.load(programStarted, 0) === 1 ? describe(error, message.launch.entry) : bundleError('program_start_failed') });
+      });
+      worker.once('exit', () => {
+        exited = true;
+        exit.resolve();
+        void finish({ state: 'failed', condition: null, result: null, error: strayError ?? bundleError('program_no_result') });
       });
       return;
     }

@@ -658,7 +658,7 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   until: z.iso.date().optional()
     .describe('Inclusive stop date in YYYY-MM-DD evaluated in the automation timezone (defaults to no end date).'),
   timeoutMinutes: z.number().int().min(1).max(AUTOMATION_MAX_PHASE_MINUTES).optional()
-    .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; condition() always has 60 seconds).'),
+    .describe('Maximum minutes allowed for run() and the work it leaves going on (1 to 60; defaults to 10; condition() always has 60 seconds).'),
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
     .describe('Maximum live agent.run and coordinator.run calls per day for this automation (1 to 200; defaults to 20).'),
   tasksPerRun: z.number().int().min(0).max(5).optional()
@@ -1262,6 +1262,34 @@ export const automationRunResultSchema = z.strictObject({
     'A report without it waits unread in the automations tab. When the run hands work to a task that will await the user\'s review, that task tells them instead: the result is listed as read and does not notify.'),
 }).describe('Outcome returned by run().');
 
+/** Shown at the end of a summary or a report that was longer than its limit. */
+const CUT_MARK = '…';
+function cutText(value: string, fits: (text: string) => boolean): string {
+  if (fits(value)) return value;
+  const characters = [...value];
+  let low = 0, high = characters.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(characters.slice(0, middle).join('') + CUT_MARK)) low = middle; else high = middle - 1;
+  }
+  return characters.slice(0, low).join('') + CUT_MARK;
+}
+const { summary: resultSummary, report: resultReport } = automationRunResultSchema.shape;
+/**
+ * What run() returned as the result the run history keeps. Text is a result by itself: one line is the summary, and
+ * more lines are a report headed by the first one. Text over a limit is cut with a mark, since the run has already done its work.
+ */
+export function automationRunResult(returned: unknown): z.ZodSafeParseResult<AutomationRunResult> {
+  if (returned === undefined || returned === null) return { success: true, data: {} };
+  if (typeof returned !== 'string') return automationRunResultSchema.safeParse(returned);
+  const text = returned.trim();
+  if (!text) return { success: true, data: {} };
+  const summary = cutText(text.split(/\r?\n|\r/, 1)[0]!.trim(), value => resultSummary.safeParse(value).success);
+  if (summary === text) return { success: true, data: { summary } };
+  return { success: true, data: { summary, report: cutText(text, value => resultReport.safeParse(value).success) } };
+}
+export type AutomationRunResult = Partial<z.infer<typeof automationRunResultSchema>>;
+
 export const automationDeclarationDocs = {
   AutomationEvent: 'Union of all automation trigger events.',
   AutomationOperation: 'Operation names supported by the automation context.',
@@ -1327,7 +1355,8 @@ export const automationDeclarationDocs = {
   ConditionContext: 'Read and folder operations and execution metadata passed as the second argument to condition().',
   RunContext: 'Read/write operations and execution metadata passed as the second argument to run().',
   ConditionHandler: 'Function signature for the optional condition export. Returning a value that does not match ConditionResult fails the run with AlpacaworkError code "invalid".',
-  RunHandler: 'Function signature for the required run export. Returning a value that does not match RunResult fails the run with AlpacaworkError code "invalid".',
+  RunReturn: 'What run() may return: nothing, text, or a RunResult. One line of text becomes the summary; more lines become a report headed by the first one, and longer text is cut.',
+  RunHandler: 'Function signature for the required run export. The result is recorded as soon as it returns; work it did not await goes on until limits.timeoutMinutes. Returning an object that does not match RunResult fails the run with AlpacaworkError code "invalid".',
 } as const;
 
 export const automationBundleFileSchema = z.strictObject({ path: z.string().min(1).max(1024), source: z.string() });
@@ -1504,16 +1533,16 @@ export const automationProgramRunSchema = z.strictObject({
   startedBy: automationRunStarterSchema.nullable().describe('Who started this run by hand (a test run or a run now), or null when its trigger started it.'),
   mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
   state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
-  phase: z.enum(['condition','run','stopping']).nullable()
-    .describe('Active phase of a running automation (condition, run, or stopping), or null when waiting or finished.'),
+  phase: z.enum(['condition','run','background','stopping']).nullable()
+    .describe('What the program is doing: condition, run, background (its result is recorded and work it did not await goes on), or stopping. Null when waiting or ended.'),
   at: date.describe('ISO 8601 UTC timestamp when the run was created.'),
   lastAt: date.describe('ISO 8601 UTC timestamp of the latest recorded activity for this run.'),
   startedAt: date.nullable().describe('ISO 8601 UTC timestamp when execution was first claimed, or null if not started.'),
   phaseStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the current phase started, or null if none.'),
   runStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not.'),
-  finishedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run finished, or null while waiting or running.'),
+  finishedAt: date.nullable().describe('ISO 8601 UTC timestamp when the result was recorded, or null while waiting or running.'),
   count: positive.describe('Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it.'),
-  reasonKind: z.string().nullable().describe('Machine-readable reason code for a skipped, stopped, or failed run, or null if none.'),
+  reasonKind: z.string().nullable().describe('Machine-readable reason code for a skipped, stopped, or failed run, or for background work that did not end by itself after the result was recorded (background_*), or null if none.'),
   reason: z.string().nullable().describe('Human-readable reason recorded for the run outcome, or null if none.'),
   triggerTask: taskIdSchema.nullable().describe('Task whose event started this run, or null when no task did.'),
   recoveredAt: date.nullable().describe('When a later run succeeded after this one failed, or null.'),
@@ -1524,7 +1553,7 @@ export const automationProgramRunSchema = z.strictObject({
   notify: z.boolean().describe('Whether run() marked its result as urgent; always false for trials.'),
   delivery: automationRunDeliverySchema.nullable()
     .describe('How the result reaches the user: list (in the automations tab), urgent (there, with a notification), task (its task awaiting review tells them), or null when it stays in the run history.'),
-  error: automationProgramErrorSchema.nullable().describe('Failure details when the run failed, or null otherwise.'),
+  error: automationProgramErrorSchema.nullable().describe('Failure details when the run or its background work failed, or null otherwise.'),
   operations: z.array(automationPreviewOperationSchema.extend({
     ordinal: positive.describe('1-based order of this operation within the run.'),
     at: date.describe('ISO 8601 UTC timestamp when the operation started.'),
