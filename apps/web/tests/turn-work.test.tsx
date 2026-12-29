@@ -218,6 +218,41 @@ test("newest first, a lane working now runs unbroken from its mark over the work
   }
 });
 
+test("only work still going is in the working colour: finished bars and the marks of a conversation are grey, in the graph and its legend", async () => {
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const box = (top: number, height: number, width = 400) => ({ top, bottom: top + height, left: 0, right: width, width, height, x: 0, y: top, toJSON() {} });
+    if (this.tagName === "OL") return box(100, 600);
+    if (this.parentElement?.hasAttribute("data-flow-now")) return box(100, 30, 40);
+    if (this.hasAttribute("data-flow-row")) return box(140 + 100 * [...this.parentElement!.querySelectorAll(":scope > [data-flow-row]")].indexOf(this), 60);
+    if (this.hasAttribute("data-turn-flow")) return box(0, 800, 600);
+    return box(0, 0, 0);
+  });
+  try {
+    const changed = (change: "new" | "compacted", minute: number) => ({ at: at(minute), change: change === "new" ? { change, because: "asked" as const }
+      : { change, beforeTokens: null, afterTokens: null, windowTokens: null } });
+    const value = { ...work([{ ...job("1", 1), runs: ["R1" as never], conversation: [changed("new", 1), changed("compacted", 2)] }, job("9", 9)]),
+      working: [{ seat: "o", run: "R2", from: at(1), to: at(4) }, { seat: "m", run: "R1", from: at(1), to: null }] };
+    const { container } = render(page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
+    const inks = (root: ParentNode, selector: string, paint: "stroke" | "fill" = "stroke") =>
+      [...new Set([...root.querySelectorAll(selector)].map(mark => mark.getAttribute(paint)))];
+    const graph = container.querySelector("[data-flow-graph]")!;
+    const finished = graph.querySelector('[data-flow-lane="o"]')!, running = graph.querySelector('[data-flow-lane="m"]')!;
+    expect([inks(finished, "[data-flow-bar]"), inks(finished, "[data-flow-bar] ~ circle", "fill")]).toEqual([["var(--flow-still)"], ["var(--flow-still)"]]);
+    expect([inks(running, "[data-flow-bar]"), inks(running, "[data-flow-bar] ~ circle", "fill")]).toEqual([["var(--flow-working)"], ["var(--flow-working)"]]);
+    expect([inks(running, "[data-flow-cap]"), inks(running, "[data-flow-pinch] path")]).toEqual([["var(--flow-still)"], ["var(--flow-still)"]]);
+    expect([inks(running, "[data-flow-live]"), inks(running, "[data-flow-head-link]")]).toEqual([["var(--flow-working)"], ["var(--flow-working)"]]);
+    fireEvent.click(container.querySelector("[data-flow-legend-open]")!);
+    const legend = await waitFor(() => document.querySelector("[data-flow-legend]")!);
+    const drawn = (key: string, selector: string) => inks([...legend.children].find(line => line.textContent === key)!, selector);
+    expect(drawn("turns.legend.working", "[data-flow-bar]")).toEqual(["var(--flow-still)"]);
+    expect([drawn("turns.legend.compacted", "[data-flow-bar], [data-flow-pinch] path"), drawn("turns.legend.anew", "[data-flow-bar], [data-flow-cap]")])
+      .toEqual([["var(--flow-still)"], ["var(--flow-still)"]]);
+    expect(drawn("turns.legend.live", "[data-flow-bar], [data-flow-live]")).toEqual(["var(--flow-working)"]);
+  } finally {
+    rectSpy.mockRestore();
+  }
+});
+
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
   const used = { ...job("u", 2), at: at(2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}

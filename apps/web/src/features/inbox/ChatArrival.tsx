@@ -116,9 +116,9 @@ export function useChatArrivals(list: RefObject<HTMLElement | null>, sections: R
     const each: Followed = { task, message, unsaid: !latest.current.working[task], arrived: false, until: Date.now() + RECENT };
     screen.current!.followed.set(key, each);
     if (made) announceArrival(task, "created");
-    each.signal = sendSignal(() => placeOf(task), spokenFrom, "var(--working)", made, at => {
+    each.signal = sendSignal(() => placeOf(task), spokenFrom, "var(--accent)", made, at => {
       each.arrived = true;
-      if (at && !latest.current.working[task]) flash(at, "var(--working)", false);
+      if (at && !latest.current.working[task]) flash(at, "var(--accent)", false);
       advance(key, each);
     });
   };

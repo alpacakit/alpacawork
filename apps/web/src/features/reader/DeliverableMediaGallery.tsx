@@ -192,7 +192,7 @@ export function DeliverableMediaGallery(props: GalleryProps) {
                 className={cn(
                   "focus-inset relative h-14 w-16 shrink-0 cursor-pointer overflow-hidden rounded-control border bg-well p-0.5 transition-colors duration-(--motion-fast) ease-(--ease-out) narrow:h-12 narrow:w-14",
                   isPinned
-                    ? "border-accent ring-2 ring-accent/30"
+                    ? "border-accent ring-2 ring-accent-line"
                     : isPreviewing
                       ? "border-ink/50 ring-1 ring-ink/25"
                       : "border-line hover:border-ink/40",

@@ -22,7 +22,7 @@ export function LaunchChart({ operations, open, openList }: Pick<AnalysisDetailP
   const launchSeries: Record<LaunchMeasure, ChartSeries[]> = {
     launches: ANALYSIS_LAUNCH_STATES.map((facet, at) => ({ name: metric(facet), color: [colors.total, colors.unknown, colors.part1][at]!,
       total: usage[facet], values: daily.map(point => point.usage[facet]), selection: select(facet) })),
-    failed: [{ name: metric("failed"), color: colors.change, total: failures.failed, values: daily.map(point => point.failures.failed), selection: failed }],
+    failed: [{ name: metric("failed"), color: colors.failed, total: failures.failed, values: daily.map(point => point.failures.failed), selection: failed }],
   };
   return <MetricTrend name="launches" head={head} daily={daily} series={launchSeries[measure]} kind="times"
     selection={measure === "failed" ? failed : select()} open={open}

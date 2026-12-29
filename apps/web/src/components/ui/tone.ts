@@ -12,7 +12,7 @@ import type { IconName } from "./icon";
  * (`text-warn` on a read that failed), never by a value.
  *
  *   turn     Your turn: the task's ball is yours (the server's ball, read by userTurn)
- *   working  Working: someone is at work on it
+ *   working  Working: someone is at work on it right now (and the time worked while they are)
  *   done     Done
  *   stopped  Stop (a task stopped by hand)
  *   error    Error: a run that ended in one, a stretch that is stuck
@@ -21,8 +21,11 @@ import type { IconName } from "./icon";
  *   aside    what a line says under its title (a list row's id, words and time), a step under the title in either theme
  *   plain    ink
  *
- * Tokens with a fixed meaning, used by class: `new` New, `changed` Changed,
- * `warn` Warning (a read, a save or a setting that failed), `scrim` under a dialog, `paper` behind a Task-folder page.
+ * The accent is not a state (styles/tokens.css says what it stands for): the app's own sending, loading and updating
+ * are in it, not in `working`. A link inside a sentence is `inline-link`.
+ *
+ * Tokens with a fixed meaning, used by class: `new` not yet read or newly arrived, `warn` Warning (a read, a save or a
+ * setting that failed), `scrim` under a dialog.
  */
 export type Tone = "turn" | "working" | "done" | "stopped" | "error" | "todo" | "quiet" | "aside" | "plain";
 
@@ -31,6 +34,10 @@ export const TONE: Record<Tone, string> = {
   turn: "text-turn", working: "text-working", done: "text-done", stopped: "text-stopped", error: "text-error",
   todo: "text-todo", quiet: "text-muted", aside: "text-aside", plain: "text-ink",
 };
+
+/** What became of a thing: it was added, removed or changed. Said by colour the same way wherever it is, as words or as a mark. */
+export const CHANGE_INK = { added: "text-done", removed: "text-error", changed: "text-accent" } as const;
+export const CHANGE_FILL = { added: "bg-done", removed: "bg-error", changed: "bg-accent" } as const;
 
 const STATE_TONE = { todo: "todo", doing: "working", error: "error", waiting: "quiet", held: "quiet", done: "done", stopped: "stopped" } as const satisfies Record<TaskState, Tone>;
 

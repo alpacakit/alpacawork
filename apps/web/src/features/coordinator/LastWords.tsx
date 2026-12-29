@@ -140,14 +140,14 @@ function useStanding(): Said {
   const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
   if (soon) return { soon, state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
     words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
-  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, "bg-working motion-safe:animate-pulse")} />, words: saying, since,
+  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, since ? "bg-working" : "bg-accent", "motion-safe:animate-pulse")} />, words: saying, since,
     children: <span className="flex min-w-0 items-center gap-1 text-muted">
       {since ? <PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight> : <span className="min-w-0 cap-truncate">{saying}</span>}
       {since && " "}{/* The seconds begin while the words may stay the same: they come into their place as words do. */}
       <Swap name={since ?? ""} className="flex-none">{since && <WorkSeconds at={since} />}</Swap></span> };
   const words = said ?? t("coordinatorCard.expand");
   if (waiting) return { state: "waiting", mark: "waiting", drawn: <i aria-hidden="true" className={cn(POINT, "border-[1.5px] border-muted")} />, ...plain(words) };
-  if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-changed")} />,
+  if (unread) return { state: "unread", mark: "unread", drawn: <i role="img" aria-label={t("coordinatorCard.newAnswer")} data-coordinator-unseen className={cn(POINT, "bg-new")} />,
     ...plain(words, "font-medium text-ink") };
   return { state: said ? "read" : "none", mark: "read", drawn: <i aria-hidden="true" className={cn(POINT, "bg-lit-line")} />, ...plain(words) };
 }
@@ -155,7 +155,8 @@ function useStanding(): Said {
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark, one
- * point in one place: blue and pulsing while it runs (a light passing over its words once at work, PassingLight), a ring
+ * point in one place: pulsing while it runs (in the accent while a message is on its way; in the working colour, a light
+ * passing over its words, once at work, PassingLight), a ring
  * while it waits, violet on an answer not read yet, and faint on one read or, with nothing said yet, where it opens. A press opens the conversation.
  * Within the grace before a message goes it says so, as the open conversation's line does, and only the word beside it
  * takes the message back: the rest of the pill, the space before that word included, opens the conversation as at any
