@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
-import { isClosing, isFolding, settleFolds } from "@/components/ui/fold-motion";
+import { isFolding, isTurnClosing, settleFolds } from "@/components/ui/fold-motion";
 import { glideReading, type Held, type Put } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, keepScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
@@ -456,27 +456,37 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const px = (length: string) => Number.parseFloat(length) || 0;
     // Settles where the column stands once `closed` are closed: where `anchor` was read, or at the start of a row that
     // was read from inside and gave its body up. A pressed heading is held, on lent room, for as long as any of it shows.
+    // The row that gave up what was read is held from then on: one above it, seen past its start, may still grow.
     const land = (anchor: Anchor, closed: readonly HTMLElement[]) => {
       let place = topIn(anchor.row) - (anchor.landing ?? anchor.offset);
+      let folded: HTMLElement | null = null;
       for (const body of closed) {
         const row = body.closest<HTMLElement>("li");
-        if (!row || !anchor.row.contains(body) && !row.contains(anchor.row) || above(body, anchor.row)) continue;
+        // Opened, a body can end shorter too: its heading gave way to it.
+        if (!row || body.dataset.open === "true" || !anchor.row.contains(body) && !row.contains(anchor.row) || above(body, anchor.row)) continue;
         const room = getComputedStyle(area), head = px(getComputedStyle(row).scrollMarginTop);
         const line = place + px(room.scrollPaddingTop) + head;
+        if (body.contains(anchor.row)) folded = row;
         if (pressed ? topIn(body) > line : topIn(row) >= line) continue;
         // The phone's header, out of sight while reading down, comes back as the column goes back up.
         place = Math.min(place, topIn(row) - px(room.getPropertyValue("--reader-header-h")) - head);
+        folded = row;
         pressed = null;
         clearPressArrival(col);
       }
+      if (folded && folded !== anchor.row) anchors.unshift(anchorAt(folded, topIn(folded) - col.top));
       landAt(Math.max(0, place));
     };
     const landAt = (place: number) => { for (const each of anchors) each.landing = topIn(each.row) - place; };
-    // Stands the column at `top`, or as near as it scrolls on no lent room, and reads it from there.
-    const standAt = (top: number) => {
+    // Stands the column where `anchor` lands, or as near as it scrolls on no lent room, and reads it from there: still
+    // by that row, as long as it is in view and until the column is moved by hand.
+    const standBy = ({ row, landing }: Anchor) => {
       keepScrollRange(0);
-      area.scrollTop = top;
+      area.scrollTop = topIn(row) - landing!;
       remember(area.scrollTop);
+      const offset = topIn(row) - col.top;
+      if (col.top > 0 && offset < area.clientHeight && offset + row.offsetHeight > 0)
+        anchors = [anchorAt(row, offset), ...anchors.filter(each => each.row !== row)];
       rebaseRef.current();
     };
     // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.
@@ -716,6 +726,19 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // The row or opened report the column holds where it stands as what is drawn now is settled, if any. An explicit jump
     // can set scrollTop before its scroll event arrives: it has priority over the rows held before it.
     const arrive = () => arrivalIn.get(area)?.();
+    // Scrolled by hand while a close carries the column: on from where it will stand, not from what is about to go.
+    const movedOn = (top: number) => {
+      if (top <= 0 || !anchors.some(each => each.landing !== undefined)) return false;
+      const by = top - col.top;
+      pressed = null;
+      clearPressArrival(col);
+      col.top = top;
+      for (const each of anchors) {
+        each.offset -= by;
+        if (each.landing !== undefined) each.landing -= by;
+      }
+      return true;
+    };
     const holding = () => {
       arrive();
       const top = area.scrollTop;
@@ -723,13 +746,16 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (top !== col.top) {
         // Keep an open reading target anchored for the whole layout change, including shrink after its first relocation.
         if (hasClampHeldAnchor() && bottomClamped(top)) return anchors.find(each => (pressed || each.readingKey || each.relocated || !live(each.row)) && held(each)) ?? null;
-        return null;
+        // The hand's scroll is drawn before its event tells of it.
+        if (bottomClamped(top) || !movedOn(top)) return null;
       }
       if (top <= 0 && !pressed) return anchors.find(each => (each.relocated || (!!each.handoffOnly && !live(each.row))) && held(each)) ?? null;
       return anchors.find(held) ?? null;
     };
     const settle = () => {
       if (placing.current || col.cancelReset) { anchors = []; pressed = null; clearPressArrival(col); dropped = null; keepScrollRange(0); return; }
+      // Where a close was to leave the column goes with it, also one taken off the page on its way.
+      if (!isTurnClosing(area)) for (const each of anchors) each.landing = undefined;
       // At the top with no active press or queued scroll event, skip reading scrollTop synchronously during
       // MutationObserver commits; only a relocating live reading anchor triggers scroll compensation.
       if (col.top === 0 && !pressed && !hasPendingScroll(area, area)
@@ -790,18 +816,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         top = area.scrollTop;
       }
       if (dropped && dropped.to !== top) dropped = null;
-      if (top > 0 && isClosing(area) && anchors.some(each => each.landing !== undefined)) {
-        // By hand while a close carries the column: on from where it will stand, not from what is about to go.
-        const by = top - col.top;
-        pressed = null;
-        clearPressArrival(col);
-        col.top = top;
-        for (const each of anchors) {
-          each.offset -= by;
-          if (each.landing !== undefined) each.landing -= by;
-        }
-        return;
-      }
+      if (movedOn(top)) return;
       remember(top);
     };
     col.clearState = () => {
@@ -941,13 +956,13 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const anchor = holding() ?? (bottomClamped(area.scrollTop) ? anchors.find(held) : undefined);
         // One that closed at once has settled nothing yet.
         if (anchor && anchor.landing === undefined) land(anchor, closed);
-        if (!pressed && !isClosing(area)) {
-          standAt(anchor ? topIn(anchor.row) - anchor.landing! : area.scrollTop);
+        if (!pressed && !isTurnClosing(area)) {
+          if (anchor) standBy(anchors.find(held)!);
+          else { keepScrollRange(0); remember(area.scrollTop); rebaseRef.current(); }
           return;
         }
       }
       settle();
-      if (!isClosing(area)) for (const each of anchors) each.landing = undefined;
     };
     // A close leaves less under the held row. The column goes to where it will stand (`landing`) along the fold's curve;
     // a pressed row stays where it is as far as the room lent under the end reaches (floorFor).
@@ -1006,7 +1021,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (resumed && closed.length) {
         anchors = [resumed];
         if (resumed.landing === undefined) land(resumed, closed);
-        standAt(topIn(resumed.row) - resumed.landing!);
+        standBy(anchors[0]!);
       } else if (resumed) {
         const want = Math.max(0, topIn(resumed.row) - resumed.offset);
         keepScrollRange(saved.scrollFloor, resumed.row);

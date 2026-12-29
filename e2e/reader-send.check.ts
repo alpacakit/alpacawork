@@ -307,6 +307,33 @@ for (const { width, height, from, motion = 'no-preference', older = 0 } of [
 });
 
 for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }])
+  test(`a question folded at once stays where it landed as the report over it loads (${width}x${height})`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { question, readFrom, goOn, folding, place } = await readAnswered(page, runtime, { older: 40 });
+    await readFrom(1300);
+    // A size observer is told after the frame's own work and before it is painted: where the row is really seen.
+    const seen = await question.evaluateHandle(row => {
+      const area = row.closest('[data-reader-content]')!, tick = document.body.appendChild(document.createElement('div')), tops: number[] = [];
+      tick.style.cssText = 'position:fixed;left:-9px;height:1px;width:1px';
+      new ResizeObserver(() => {
+        const top = Math.round(row.getBoundingClientRect().top - area.getBoundingClientRect().top);
+        if (tops.at(-1) !== top) tops.push(top);
+      }).observe(tick);
+      const next = () => { tick.style.width = tick.style.width === '1px' ? '2px' : '1px'; requestAnimationFrame(next); };
+      next();
+      return tops;
+    });
+    goOn();
+    await folding();
+    // The rows over it are read and drawn in turn, out of view: long enough for the last of them.
+    await page.waitForTimeout(1500);
+    const tops = await seen.jsonValue();
+    expect(tops, `one move, from where it was read to where it landed: ${tops}`).toHaveLength(2);
+    expect(await place()).toMatchObject({ covered: 0, empty: 0 });
+  });
+
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }])
   test(`History scrolled on while a question folds stays where it was scrolled to (${width}x${height})`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
     const { question, readFrom, goOn, folding, place } = await readAnswered(page, runtime, { older: 40 });

@@ -138,10 +138,14 @@ export function isFolding(body: HTMLElement): boolean {
   return !!session && !session.finished;
 }
 
+const closingIn = (scope: HTMLElement): FoldSession[] =>
+  [...runningFolds].filter(session => session.shrinks && scope.contains(session.body));
+
 /** Whether a disclosure inside `scope` is closing: its height is on the way down. */
-export function isDisclosureClosing(scope: HTMLElement): boolean {
-  return [...runningFolds].some(session => session.shrinks && !session.finished && scope.contains(session.body));
-}
+export const isDisclosureClosing = (scope: HTMLElement): boolean => closingIn(scope).length > 0;
+
+/** Whether one of them was turned: not one that only follows what it holds as that gets shorter (`swapped`). */
+export const isTurnClosing = (scope: HTMLElement): boolean => closingIn(scope).some(session => session.turned);
 
 /** Whether a disclosure inside `scope` is currently folding or unfolding. */
 export function isDisclosureMoving(scope: Element | null | undefined): boolean {
@@ -233,10 +237,6 @@ export function letFoldGo(body: HTMLElement, over = 0): void {
   body.style.marginTop = over ? `${-over}px` : "";
   if (session.clipAnimation.playState === "finished") commitFolds([session]);
 }
-
-/** Whether something turned under `scope` is still closing, its height yet to be given up. */
-export const isClosing = (scope: HTMLElement): boolean =>
-  [...runningFolds].some(session => session.shrinks && session.turned && scope.contains(session.body));
 
 /** Finish a surface's disclosures at their committed heights when it leaves view. */
 export function settleFolds(scope: HTMLElement): void {

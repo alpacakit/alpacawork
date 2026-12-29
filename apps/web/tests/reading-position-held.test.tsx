@@ -699,6 +699,45 @@ test("a close of the body read takes the column back to its row along the fold, 
   view.unmount();
 });
 
+// A hand's scroll is drawn before its event tells of it, so a row that comes in the same frame meets it first.
+test("a scroll not yet told of as a row arrives mid-close still leaves the column where the close and the hand take it", async () => {
+  const scroll = { top: 500, height: 1100 };
+  let time = 0;
+  const harness = installFoldHarness(() => 0, () => time);
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = Math.min(value, scroll.height - 200); });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 200);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+  function ReadColumn({ open, arrived }: { open: boolean; arrived?: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {[...arrived ? ["new"] : [], "a", "b", "c", "d"].map(key => <li key={key} data-report-key={key} data-motion-key={key} />)}
+      <li data-report-key="e" data-motion-key="e"><DisclosureBody open={open}><p>Body</p></DisclosureBody></li>
+      {["f", "g", "h", "i"].map(key => <li key={key} data-report-key={key} data-motion-key={key} />)}
+    </ul></div>;
+  }
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+  const view = render(<ReadColumn open />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  await act(async () => { area.dispatchEvent(new Event("scroll")); await nextFrame(); });
+  await act(async () => { view.rerender(<ReadColumn open={false} />); });
+  time = 60;
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  expect(scroll.top).toBeLessThan(500);
+
+  // 40px on by hand, and 100px of a new row over it.
+  await act(async () => { scroll.top += 40; scroll.height += 100; view.rerender(<ReadColumn open={false} arrived />); });
+  area.dispatchEvent(new Event("scroll"));
+  time = 1000;
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  scroll.height -= 200;
+  await act(async () => { harness.finishRunning(); await nextFrame(); });
+  // e starts at 500 now.
+  expect(scroll.top).toBe(540);
+  view.unmount();
+});
+
 test("opposite-direction simultaneous folds keep the pressed lower row stationary in both directions", async () => {
   const scroll = { top: 250, height: 1200 };
   const harness = installFoldHarness();
