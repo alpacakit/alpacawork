@@ -348,7 +348,8 @@ export const samePlaced = (a: Placed | null | undefined, b: Placed | null) => a 
 /**
  * While the balloon (at `balloon`, or none) stands over a box that scrolls, that box gets room at its end as tall as
  * the balloon reaches into it (`data-guide-room`, parts.css), so what the balloon covers can be scrolled out from under
- * it. Returns the box that has the room now.
+ * it. Measured where the balloon is placed, not where it still is: a box it is moving clear of would grow under it, push
+ * it further, and grow again. Returns the box that has the room now.
  */
 export function keepRoom(before: HTMLElement | null, balloon: DOMRect | null): HTMLElement | null {
   const under = balloon && typeof document.elementsFromPoint === "function"
@@ -443,7 +444,7 @@ export function useBalloonPlacement({
         setPlacement(next && { ...next, step: stepId });
       }
       latest.current.onMeasured?.(next, next ? stepId : null);
-      roomed = keepRoom(roomed, next && own ? own : null);
+      roomed = keepRoom(roomed, next && own ? new DOMRect(next.x, next.y, own.width, own.height) : null);
     };
     update();
     // A part comes and goes with the data, and moves with layout and motion no event reports, so it is looked at again

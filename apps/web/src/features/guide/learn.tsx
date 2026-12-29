@@ -36,7 +36,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
   return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
     const { level, trouble, gain, cleared, minutes, request, tips = [], useShown } = guide.offer;
     // The list is fixed, so these are the same hooks every render.
-    const stage = useGuideStage(guide), offered = !useShown || !!useShown(), here = saidOn(guide, screen);
+    const stage = useGuideStage(guide), offered = useShown?.() !== false, here = saidOn(guide, screen);
     const done = !!stage?.read;
     // Put aside or still going, it goes on where it is; from its start only where that is asked for.
     const begun = here && !!stage && stage.stage !== "done" && stage.seen.length > 0;
