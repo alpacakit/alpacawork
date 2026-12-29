@@ -606,6 +606,7 @@
       "automation_expired": "This automation's end date has passed.",
       "automation_chat_needs_workspace": "The coordinator chat belongs to no project. Create this automation for all projects.",
       "automation_runs_on_values": "This automation runs when text passes through it. Test it with a preview.",
+      "automation_pass_expired": "These words are no longer kept.",
       "automation_passing": "{{automation}} {{name}} is still changing this. Nothing is recorded yet.",
       "automation_sent_back": "{{automation}} {{name}} sent this back: {{words}}",
       "automation_delete_while_on": "Turn off this automation before deleting it.",

@@ -40,6 +40,8 @@ import { savedTimeZone } from '../receiver/person-state.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
+import { taskPassMarks } from './pass-marks.js';
+import { passById } from './passes.js';
 import { chooseAutomationResults, readAutomationResults } from './results.js';
 import { automationTarget, receiveSignal, recordTriggerReceipt } from './signals.js';
 
@@ -486,6 +488,24 @@ export const bundleCommands = {
       chooseAutomationResults(db, automation, input.choice);
       return view(db, root, automation, context);
     }),
+  },
+  'automation/pass/list': {
+    run: (root, input, context) => bundleNowRead(root, db => {
+      authorize(db, caller(context), { name: 'automation.pass' }, { task: null, quote: null });
+      return { passes: taskPassMarks(db, input.task) };
+    }),
+  },
+  'automation/pass/get': {
+    run: (root, input, context) => bundleNowRead(root, db => {
+      authorize(db, caller(context), { name: 'automation.pass' }, { task: null, quote: null });
+      const pass = passById(db, input.pass);
+      if (!pass) throw new Problem(PROBLEM_CODE.notFound, 'These words are no longer kept', undefined, { reason: { kind: 'automation_pass_expired' } });
+      return { written: pass.event.value, arrived: pass.value };
+    }),
+  },
+  'automation/pass/skip': {
+    act: () => ({ action: { name: 'automation.pass' }, task: null }),
+    run: (_root, input, context) => ({ skipped: context.passEngine?.passAsIs(input.pass) ?? false }),
   },
   'automation/result/read': {
     act: () => ({ action: { name: 'automation.result.read' }, task: null }),

@@ -118,6 +118,8 @@ CREATE INDEX automation_run_delivery ON automation_runs(automation_id,number DES
 --> statement-breakpoint
 CREATE INDEX automation_pass_open ON automation_passes(at) WHERE state='passing';
 --> statement-breakpoint
+CREATE INDEX automation_pass_task ON automation_passes(task_id,at DESC);
+--> statement-breakpoint
 CREATE INDEX automation_pass_writer ON automation_passes(writer_run_id,kind,action) WHERE writer_run_id IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX automation_pass_age ON automation_passes(finished_at) WHERE finished_at IS NOT NULL;

@@ -606,6 +606,7 @@
       "automation_expired": "El plazo de vigencia de esta automatización ya venció.",
       "automation_chat_needs_workspace": "El chat con el coordinador no pertenece a ningún proyecto. Crea esta automatización para todos los proyectos.",
       "automation_runs_on_values": "Esta automatización se ejecuta cuando pasa un texto. Pruébala con una vista previa.",
+      "automation_pass_expired": "Este texto ya no se conserva.",
       "automation_passing": "{{automation}} {{name}} aún está cambiando este texto. Todavía no se ha registrado nada.",
       "automation_sent_back": "{{automation}} {{name}} lo ha devuelto: {{words}}",
       "automation_delete_while_on": "Desactiva esta automatización antes de eliminarla.",

@@ -606,6 +606,7 @@
       "automation_expired": "A data de término desta automação já passou.",
       "automation_chat_needs_workspace": "O chat com o coordenador não pertence a nenhum projeto. Crie esta automação para todos os projetos.",
       "automation_runs_on_values": "Esta automação é executada quando um texto passa por ela. Teste-a com uma prévia.",
+      "automation_pass_expired": "Este texto não está mais guardado.",
       "automation_passing": "{{automation}} {{name}} ainda está alterando este texto. Nada foi registrado ainda.",
       "automation_sent_back": "{{automation}} {{name}} devolveu isto: {{words}}",
       "automation_delete_while_on": "Desative esta automação antes de excluí-la.",

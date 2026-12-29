@@ -514,6 +514,7 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('automation_expired') }).strict(),
   z.object({ kind: z.literal('automation_chat_needs_workspace') }).strict(),
   z.object({ kind: z.literal('automation_runs_on_values') }).strict(),
+  z.object({ kind: z.literal('automation_pass_expired') }).strict(),
   z.object({ kind: z.literal('automation_passing'), automation: z.string(), name: z.string() }).strict(),
   z.object({ kind: z.literal('automation_sent_back'), automation: z.string(), name: z.string(), words: z.string() }).strict(),
   z.object({ kind: z.literal('automation_delete_while_on') }).strict(),

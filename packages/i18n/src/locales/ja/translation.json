@@ -606,6 +606,7 @@
       "automation_expired": "この自動化は、有効期限を過ぎています。",
       "automation_chat_needs_workspace": "コーディネーターとのチャットはどのプロジェクトにも属しません。全プロジェクト向けの自動化として作ってください。",
       "automation_runs_on_values": "この自動化は、文が渡るときに動きます。プレビューで試してください。",
+      "automation_pass_expired": "元の文は、保存期間が過ぎたため残っていません。",
       "automation_passing": "{{automation}} {{name}} が加工中です。まだ記録していません。",
       "automation_sent_back": "{{automation}} {{name}} が送り返しました: {{words}}",
       "automation_delete_while_on": "削除する前に、この自動化を無効にしてください。",

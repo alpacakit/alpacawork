@@ -679,7 +679,7 @@ export class ProjectionOwner {
     const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
       ? pv : before!.meta.finishedMarksPv;
     // The automations are not Tasks: any write of one, of an approval setting, or of a run, moves their one version.
-    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
+    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'scoped_settings' || key.kind === 'automation_run' || key.kind === 'automation_pass') ? String(through) : before!.meta.automationsVersion;
     const policyRevisions = full || keys.some(key => key.kind === 'policy') ? readPolicyRevisions(db) : before!.meta.policyRevisions;
     const scopedSettingsRevisions = full || keys.some(key => key.kind === 'scoped_settings') ? scopedRevisions(db) : before!.meta.scopedSettingsRevisions;
     const migrationVerify = personal.migrationVerify === true;

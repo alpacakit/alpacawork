@@ -45,7 +45,7 @@ export function passOf(db: DatabaseSync, ref: string): Pass | null {
   const row = db.prepare('SELECT * FROM automation_passes WHERE ref=?').get(ref);
   return row ? decodePass(row) : null;
 }
-const passById = (db: DatabaseSync, id: string): Pass | null => {
+export const passById = (db: DatabaseSync, id: string): Pass | null => {
   const row = db.prepare('SELECT * FROM automation_passes WHERE id=?').get(id);
   return row ? decodePass(row) : null;
 };
@@ -163,8 +163,9 @@ export class PassEngine {
     return pass;
   }
 
-  async passAsIs(id: string): Promise<boolean> {
-    const passed = await this.write(db => this.letAsIs(db, id, 'passed_as_is'));
+  /** Whoever calls it holds the turn to write: a command does. */
+  passAsIs(id: string): boolean {
+    const passed = bundleNowWrite(this.root, db => this.letAsIs(db, id, 'passed_as_is'));
     if (passed) this.under.get(id)?.asIs.abort();
     return passed;
   }

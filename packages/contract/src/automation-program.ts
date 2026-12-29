@@ -733,6 +733,10 @@ export const automationBeforeEventSchema = z.union(beforeRows.map(row => row.eve
   .describe('A value on its way, delivered to an automation that declares config.on.before.');
 export type ProgramBeforeEvent = z.infer<typeof automationBeforeEventSchema>;
 export type ProgramValue = ProgramBeforeEvent['value'];
+/** One value as it was written and as the automations left it, for the screen to compare. */
+export const automationPassViewSchema = z.strictObject({
+  written: z.union([textValue, questionValue, entryValue]), arrived: z.union([textValue, questionValue, entryValue]),
+});
 const valueFacts = ({ value, ...event }: ProgramBeforeEvent): EventFacts => ({ ...event as Omit<typeof event, 'question'>,
   title: typeof value === 'string' ? '' : value.title, description: typeof value === 'string' ? value : value.description,
   ...'question' in event && { question: event.question } });

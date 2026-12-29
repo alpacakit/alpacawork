@@ -14,6 +14,7 @@ import { currentRequestRun, isEnded, laneAhead, type RunStore } from '@alpacawor
 import { blockedInvocations, queuedInputReservations } from '../runs/execution-control.js';
 import { failureAvailability, readRunFailure, runErrorCause } from '../runs/error-cause.js';
 import { readRunActivity } from '../runs/activity.js';
+import { messagePassMarks } from '../automations/pass-marks.js';
 import { deliveredMessages, messageCarrier, resultsOf } from './messages.js';
 import { replyView } from './reply.js';
 import { activeCoordinatorRuns, visible } from './requests.js';
@@ -178,6 +179,7 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(badges)).map(row => [String(row.external_id), String(row.name)]) : []);
   const badgeRunAt = db.prepare(`SELECT r.at FROM automations a JOIN automation_runs r ON r.automation_id=a.id
     WHERE a.external_id=? AND r.number=?`);
+  const passed = !!db.prepare('SELECT 1 FROM automation_passes WHERE task_id IS NULL LIMIT 1').get();
   return last.map(trial => {
     const { request, run, row } = trial, receipt = receipts.get(run.requestId) ?? null, ended = settled(trial);
     const handover = inputs.get(run.id);
@@ -195,7 +197,8 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     const automationName = turn.automation === undefined ? undefined : automationNames.get(turn.automation);
     const automationRunAt = turn.automationRun === undefined ? undefined : badgeRunAt.get(turn.automation!, turn.automationRun)?.at;
-    return { ...turn, ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
+    const passes = passed ? messagePassMarks(db, String(request.id), run.id) : [];
+    return { ...turn, ...(passes.length ? { passes } : {}), ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
       ...(automationRunAt === undefined ? {} : { automationRunAt: String(automationRunAt) }),
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values,
