@@ -639,7 +639,7 @@ test('History reverse references cover exactly the Tasks named across all own an
   // The oracle is the History a reader opens: the Tasks each one names, over its whole window.
   const { ProjectedHistory } = await import('@alpacawork/backend/test-dist/receiver/task-reads.js');
   const histories = new ProjectedHistory();
-  const frame = { generation: 'history-reference-oracle', pv: pv(1), records, requiredPv: { history: {} } } as unknown as PublishedFrame;
+  const frame = { generation: 'history-reference-oracle', pv: pv(1), records, requiredPv: { history: {} }, aggregate: { homeWork: () => false } } as unknown as PublishedFrame;
   const expected = new Map<string, Set<string>>();
   for (const id of records.taskIds()) {
     const all = histories.events(frame, id);

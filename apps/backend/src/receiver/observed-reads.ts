@@ -6,19 +6,27 @@ export type ObservedRead = { method: keyof RecordsReader | 'runVersion'; args: u
 export const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
   Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
 
+/** The reads a derived answer was made from, each once. */
+export class ReadLog {
+  readonly reads: ObservedRead[] = [];
+  private readonly seen = new Set<string>();
+  constructor(reads: readonly ObservedRead[] = []) { this.add(reads); }
+  add(reads: readonly ObservedRead[]): void {
+    for (const read of reads) {
+      const key = JSON.stringify([read.method, read.args]);
+      if (!this.seen.has(key)) { this.reads.push(read); this.seen.add(key); }
+    }
+  }
+}
+
 /**
  * Record the `RecordsReader` calls made during a derived read so callers (History, turn indexes) can verify
  * whether their inputs still match on a later publication without retaining closures or proxies.
  * Request bodies never change, so `requestBodies` is omitted from the dependency list.
  */
 export function observeRecords(records: RecordsReader, previous: readonly ObservedRead[] = []) {
-  const reads = [...previous];
-  const seen = new Set(previous.map(read => JSON.stringify([read.method, read.args])));
-  let released = false;
-  const remember = (method: ObservedRead['method'], args: unknown[], value: unknown) => {
-    const key = JSON.stringify([method, args]);
-    if (!seen.has(key)) { reads.push({ method, args, value }); seen.add(key); }
-  };
+  let log = new ReadLog(previous), released = false;
+  const remember = (method: ObservedRead['method'], args: unknown[], value: unknown) => log.add([{ method, args, value }]);
   const reader = new Proxy(records, { get(target, property) {
     const value = Reflect.get(target, property);
     if (typeof value !== 'function') return value;
@@ -38,7 +46,15 @@ export function observeRecords(records: RecordsReader, previous: readonly Observ
       return result;
     };
   } });
-  return { reader, reads, remember, get released() { return released; } };
+  return {
+    reader, remember,
+    get log() { return log; },
+    get reads(): readonly ObservedRead[] { return log.reads; },
+    /** Whether a finished Task's own records, which leave memory after the operation, were read. */
+    get released() { return released; },
+    /** Go on from an answer made earlier from released records: what is read for it from here on is one more of its inputs. */
+    join(earlier: ReadLog) { earlier.add(log.reads); log = earlier; released = true; },
+  };
 }
 
 export function readsUnchanged(records: RecordsReader, reads: readonly ObservedRead[]): boolean {

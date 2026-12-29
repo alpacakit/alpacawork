@@ -1422,23 +1422,19 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
   }, [box, words]);
 }
 
-/** How much of its colour a tint lays over the element's own ground. */
-const TINT = { turn: ["--turn", 22] } as const;
 const tints = new WeakMap<Element, Animation>();
 /**
- * "This changed here": the element's ground takes a little of the tone, holds it, then lets it go, over --motion-tint.
- * Only the background colour is animated, so a ring or shadow the element has (the selected row's) stays drawn; `ring`
- * also draws the tone 3px round the outside (a reference the reader jumped to, which has no shadow of its own). A
- * second change while it shows starts it again.
+ * "This is where you jumped to": the element's ground, and 3px round its outside, take a little of the turn's colour, hold
+ * it, then let it go, over --motion-tint. The element has no shadow of its own. A second jump while it shows starts it
+ * again.
  */
-export function tint(element: Element | null, tone: keyof typeof TINT, ring = false) {
+export function tint(element: Element | null) {
   if (!canAnimate(element)) return;
   tints.get(element)?.cancel();
-  const [name, share] = TINT[tone];
   const ground = getComputedStyle(element).backgroundColor;
-  const colour = `color-mix(in oklch, var(${name}) ${share}%, ${ground})`;
-  const off: Keyframe = { backgroundColor: ground, ...ring && { boxShadow: "0 0 0 3px transparent" } };
-  const on: Keyframe = { backgroundColor: colour, ...ring && { boxShadow: `0 0 0 3px ${colour}` } };
+  const colour = `color-mix(in oklch, var(--turn) 22%, ${ground})`;
+  const off: Keyframe = { backgroundColor: ground, boxShadow: "0 0 0 3px transparent" };
+  const on: Keyframe = { backgroundColor: colour, boxShadow: `0 0 0 3px ${colour}` };
   const total = duration("tint");
   const animation = element.animate([off, { ...on, offset: Math.min(0.5, duration("fast") / total) }, { ...on, offset: 0.6 }, off],
     { duration: total, easing: "linear" });
@@ -1862,6 +1858,8 @@ function styledAttributes() {
 export function glideReading(element: HTMLElement, by: number, curve: Curve = "move") {
   if (!canAnimate(element)) return;
   const moving = element.getAnimations().filter((each) => each.id === "reading-glide");
+  // Nothing more to move by: the glide under way goes on as it is, rather than from its slow start again.
+  if (by === 0 && moving[0]) return moving[0];
   const drawn = moving.length ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m42 : 0;
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
@@ -1897,8 +1895,11 @@ export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTM
  */
 export function closeRoomOver(element: HTMLElement | null, by: number) {
   if (!canAnimate(element) || reducedMotion() || by < 1) return;
-  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { duration: duration("base"), easing: easing("move") });
+  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { id: "room-over", duration: duration("base"), easing: easing("move") });
 }
+/** The room still closing at the top of `element` (closeRoomOver): what it holds will stand that much higher. */
+export const roomClosingOver = (element: HTMLElement | null) =>
+  element?.getAnimations().some(each => each.id === "room-over") ? Number.parseFloat(getComputedStyle(element).paddingTop) : 0;
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
  * right, bottom left), as laid out. */

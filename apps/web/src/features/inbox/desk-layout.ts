@@ -167,7 +167,8 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, matches: (ref: Ta
 const latest = (entries: readonly Entry[]) => entries.reduce<Entry | undefined>((last, tab) =>
   !last || tab.lastUsed > last.lastUsed ? tab : last, undefined);
 
-const shownIn = (layout: DeskLayout, task: TaskTabs, among: readonly Slot[]) =>
+/** The tab each of these panes shows. */
+export const shownIn = (layout: DeskLayout, task: TaskTabs, among: readonly Slot[]) =>
   among.flatMap((at) => shownAt(layout, task, at) ?? []);
 
 const frontOf = (layout: DeskLayout, task: TaskTabs) => latest(shownIn(layout, task, visibleSlots(layout, task)));

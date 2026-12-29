@@ -55,6 +55,8 @@ These appear on rows under "Needs attention". What to do is in [Troubleshooting]
 | Tab after putting in a snippet | Select its next `{{…}}` part to fill in (Shift+Tab goes back) |
 | ⌘/Ctrl+K | Search |
 | ⌘/Ctrl+, | Open Settings |
+| ⌘/Ctrl+W | Close the tab in front. In a browser, this closes the browser's own tab instead; use the desktop app |
+| ⌘/Ctrl+[ and ⌘/Ctrl+] | Go back and forward, like `<` and `>` at the top left |
 | Esc | Leave the input box, close the open task |
 | H | Put the open task on hold |
 

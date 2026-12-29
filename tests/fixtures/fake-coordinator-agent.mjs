@@ -88,13 +88,17 @@ if (gate && requestId) {
   renameSync(temporary, started);
 }
 if (gate) while (!existsSync(gate)) await delay(20);
-// Working words a test gives one at a time (<folder>/1, then /2, ...), until it leaves <folder>/done.
+// Working words a test gives one at a time (<folder>/1, then /2, ...), until it leaves <folder>/done; the answer is <folder>/answer, if there.
 const sayFrom = /^say:([^\n]+)/.exec(message)?.[1];
 if (sayFrom) for (let n = 1; !existsSync(join(sayFrom, 'done'));) {
   const file = join(sayFrom, String(n));
   if (!existsSync(file)) { await delay(20); continue; }
   emit({ type: 'assistant', session_id: session, parent_tool_use_id: null, message: { content: [{ type: 'text', text: readFileSync(file, 'utf8') }] } });
   n++;
+}
+if (sayFrom && existsSync(join(sayFrom, 'answer'))) {
+  emit({ type: 'result', session_id: session, is_error: false, result: readFileSync(join(sayFrom, 'answer'), 'utf8') });
+  process.exit(0);
 }
 // Return the exact Markdown produced by a test agent, through the real completion receiver: a file it names, or the
 // workspace's answer.md (the agent works in its own empty folder) for the sample request, whatever the screen showed.

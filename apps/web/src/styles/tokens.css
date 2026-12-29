@@ -53,6 +53,8 @@
    updating), what is on, a search hit, and a skill's or MCP's mark. A link inside a sentence is `inline-link` (ink and
    underline), not the accent. A thing added is done's green, removed error's red, changed the accent. A wait that
    is not yours is said in muted, and so is a turn the reader has set aside (Hold, `[data-held]` below).
+   One exception: a turn's flow graph, with its legend and what hangs on it (the working tag, a conversation's marks),
+   has a blue of its own, `--flow-working`, finished work too, so that the line of work is followed by one colour.
 */
 
 :root, .theme-light, .theme-dark {
@@ -129,6 +131,8 @@
   --on-status: oklch(99.8% 0.001 260);
   --turn: oklch(49.5% 0.155 52);
   --working: oklch(47.8% 0.08 215);
+  /* The turn's flow graph and what hangs on it, in a blue of their own (header above). */
+  --flow-working: oklch(48% 0.125 245);
   --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
   /* A stamp's disc, once it is done, and the glyph on it: deep enough in either theme for the white glyph to read, so
@@ -263,6 +267,7 @@
   --press: oklch(96% 0.006 262 / 0.16);
   --turn: oklch(78% 0.13 70);
   --working: oklch(78% 0.105 215);
+  --flow-working: oklch(76% 0.09 225);
   --done: oklch(76% 0.1 160);
   --stopped: oklch(76% 0.07 350);
   --stamp-done-disc: oklch(56% 0.115 160);
@@ -378,7 +383,6 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
-  --color-accent-wash: var(--accent-wash);
   --color-accent-line: var(--accent-line);
   --color-tint: var(--tint);
   --color-tint-strong: var(--tint-strong);

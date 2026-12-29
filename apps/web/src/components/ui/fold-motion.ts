@@ -35,14 +35,19 @@ export type FoldAnchorHost = {
    * held by `keepRow`. Otherwise a fold moves its whole height.
    */
   foldsWhereSeen: boolean;
-  /** Synchronously settles scrollTop right after a fold commits a layout height change. */
-  onHeightCommit: () => void;
+  /** Synchronously settles scrollTop right after folds commit a layout height change; `closed`: the bodies that closed in it. */
+  onHeightCommit: (closed: readonly HTMLElement[]) => void;
   /**
    * For a close the scrollport cannot stand through: `lost` is how far back from where it stands it will have to go
    * once `body` is `shrink` shorter, asked on each frame of the move, and `moveTo` takes it along, so the fold carries
-   * it on its own curve rather than it going at the end. Without it, as far as the browser's clamp takes it.
+   * it on its own curve rather than it going at the end. `starts` tells it first of one that was turned, to
+   * settle where it will stand from what is read then. Without it, as far as the browser's clamp takes it.
    */
-  footScroll?: { lost: (body: HTMLElement, shrink: number) => number; moveTo: (top: number) => void };
+  footScroll?: {
+    starts: (body: HTMLElement, shrink: number) => void;
+    lost: (body: HTMLElement, shrink: number) => number;
+    moveTo: (top: number) => void;
+  };
 };
 
 type Ease = (x: number) => number;
@@ -133,10 +138,14 @@ export function isFolding(body: HTMLElement): boolean {
   return !!session && !session.finished;
 }
 
+const closingIn = (scope: HTMLElement): FoldSession[] =>
+  [...runningFolds].filter(session => session.shrinks && scope.contains(session.body));
+
 /** Whether a disclosure inside `scope` is closing: its height is on the way down. */
-export function isDisclosureClosing(scope: HTMLElement): boolean {
-  return [...runningFolds].some(session => session.shrinks && !session.finished && scope.contains(session.body));
-}
+export const isDisclosureClosing = (scope: HTMLElement): boolean => closingIn(scope).length > 0;
+
+/** Whether one of them was turned: not one that only follows what it holds as that gets shorter (`swapped`). */
+export const isTurnClosing = (scope: HTMLElement): boolean => closingIn(scope).some(session => session.turned);
 
 /** Whether a disclosure inside `scope` is currently folding or unfolding. */
 export function isDisclosureMoving(scope: Element | null | undefined): boolean {
@@ -235,7 +244,7 @@ export function settleFolds(scope: HTMLElement): void {
 }
 
 function commitFolds(sessions: FoldSession[]): void {
-  const hosts = new Set<FoldAnchorHost>();
+  const hosts = new Map<FoldAnchorHost, HTMLElement[]>();
   // Folds can finish in the same frame. Clear their transforms and commit all of their heights before any host
   // reads layout to restore the reading position, so each scrollport settles against the complete change.
   for (const session of sessions) {
@@ -245,9 +254,12 @@ function commitFolds(sessions: FoldSession[]): void {
     // What a person opens or closes goes where the fold takes it: a kept column is read as it then stands.
     if (session.turned) forgetReading(body);
     const anchor = findFoldAnchor(body);
-    if (anchor) hosts.add(anchor.host);
+    if (!anchor) continue;
+    const closed = hosts.get(anchor.host) ?? [];
+    hosts.set(anchor.host, closed);
+    if (session.shrinks && session.turned) closed.push(body);
   }
-  for (const host of hosts) host.onHeightCommit();
+  for (const [host, closed] of hosts) host.onHeightCommit(closed);
   for (const session of sessions) {
     for (const listener of [...settledListeners]) listener(session.body);
   }
@@ -354,7 +366,7 @@ export function startFold({
   if (!carries && Math.abs(to - from) < 1 || landsOutOfView || landsAbove || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden || !body.isConnected) {
     body.style.height = finalHeight;
     if (!swapped) forgetReading(body);
-    anchor?.host.onHeightCommit();
+    anchor?.host.onHeightCommit(from - to >= 1 && !swapped ? [body] : []);
     return null;
   }
 
@@ -374,7 +386,7 @@ export function startFold({
   if (grows) {
     // Laid out at its new height from the start, what follows gliding there from where it was.
     if (!swapped) forgetReading(body);
-    anchor?.host.onHeightCommit();
+    anchor?.host.onHeightCommit([]);
   }
   // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
   // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
@@ -385,11 +397,13 @@ export function startFold({
     trackOwnHeight(body, null);
     body.style.marginTop = "";
     body.style.height = finalHeight;
-    anchor?.host.onHeightCommit();
+    anchor?.host.onHeightCommit(!grows && !swapped ? [body] : []);
     return null;
   }
   // With the height it had laid out again, the scroller stands where it was seen.
   if (scrolled !== null) moveTo(scrolled);
+  const shrink = from - to;
+  if (!swapped) owner?.starts(body, shrink);
   // Content that swaps alongside a disclosure (a title above a folding preview) follows the same curve.
   const pace = swapped && swapStep !== "unfold" ? listPace(swapStep) : { duration: unfoldTime(distance, duration("unfold"), duration("slow")), easing: easing("unfold") };
   const { time, curve, ease } = last ? goOn(last, laidOut + edge.from, laidOut + edge.to)
@@ -403,7 +417,6 @@ export function startFold({
 
   const clipAnimation = clip.animate(clipFrames, { ...options, id: FOLD_CLIP_ID });
   const heldAnimation = held.animate(heldFrames, { ...options, id: FOLD_HELD_ID });
-  const shrink = from - to;
   // With a row held below the body, its owner takes the whole height back as it goes: nothing is carried meanwhile.
   const back = (shorter: number) => owner?.lost(body, shorter) ?? (pinnedBelow ? 0 : scrollLost(scroller!, shorter));
   const flow = glideFlowAround(body, edge, {
