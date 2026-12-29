@@ -342,6 +342,60 @@ test('working words read on to their end stay where they are read as they become
   expect(await replyStart(page, '[data-ask-answer]')).toBe(before);
 });
 
+test('another answer than the working words read on to their end is read from its start', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'other-words');
+  await send(page, runtime, work.message);
+  work.say(1, LONG);
+  await expect(scroller(page).locator('[data-working-words]')).toHaveCount(1);
+  await still(page);
+  await goToEnd(page);
+  expect(await replyStart(page, '[data-working-words]')).toBeLessThan(-40);
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+});
+
+test('a long answer is read from its start after the input grew under the working words', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'grown-input');
+  await send(page, runtime, work.message);
+  await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+  await goToEnd(page);
+  await fillPanel(page, work);
+  // The next message being written makes the panel lower, which takes the start of the words out of sight.
+  await page.locator('[data-one-input]').fill(Array.from({ length: 8 }, (_, at) => `Line ${at + 1}`).join('\n'));
+  await expect.poll(() => replyStart(page, '[data-working-words]')).toBeLessThan(0);
+  await still(page);
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+});
+
+test('an answer that comes over working words moves the thread one way only', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'one-way');
+  await send(page, runtime, work.message);
+  await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+  await goToEnd(page);
+  work.say(1, '- 1: read');
+  await expect(scroller(page).locator('[data-working-words] li')).toHaveCount(1);
+  await still(page);
+  await scroller(page).evaluate(area => {
+    const said = [...area.querySelectorAll('[data-coordinator-said]')].at(-1)!, tops: number[] = (window as any).tops = [];
+    const read = () => { tops.push(said.getBoundingClientRect().top); requestAnimationFrame(read); };
+    read();
+  });
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+  const tops = await page.evaluate(() => (window as any).tops as number[]);
+  expect(tops[0]! - tops.at(-1)!).toBeGreaterThan(40);
+  let least = Infinity, back = 0;
+  for (const top of tops) { least = Math.min(least, top); back = Math.max(back, top - least); }
+  expect(back).toBeLessThan(2);
+});
+
 test('working words that shrink at the end let the words above down from where they stood', async ({ page, runtime }) => {
   // A Task the message has already reached, so a slip stands under the words and makes its own way as they change.
   await page.route('**/api/coordinator', async route => {

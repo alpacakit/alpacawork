@@ -1858,6 +1858,8 @@ function styledAttributes() {
 export function glideReading(element: HTMLElement, by: number, curve: Curve = "move") {
   if (!canAnimate(element)) return;
   const moving = element.getAnimations().filter((each) => each.id === "reading-glide");
+  // Nothing more to move by: the glide under way goes on as it is, rather than from its slow start again.
+  if (by === 0 && moving[0]) return moving[0];
   const drawn = moving.length ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m42 : 0;
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
@@ -1893,8 +1895,11 @@ export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTM
  */
 export function closeRoomOver(element: HTMLElement | null, by: number) {
   if (!canAnimate(element) || reducedMotion() || by < 1) return;
-  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { duration: duration("base"), easing: easing("move") });
+  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { id: "room-over", duration: duration("base"), easing: easing("move") });
 }
+/** The room still closing at the top of `element` (closeRoomOver): what it holds will stand that much higher. */
+export const roomClosingOver = (element: HTMLElement | null) =>
+  element?.getAnimations().some(each => each.id === "room-over") ? Number.parseFloat(getComputedStyle(element).paddingTop) : 0;
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
  * right, bottom left), as laid out. */

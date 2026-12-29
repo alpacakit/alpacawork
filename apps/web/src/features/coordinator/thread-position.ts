@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { watchNearRows } from '@/features/reader/near-rows';
 import { onReadingMove } from '@/features/reader/reading-move';
 import { isDisclosureClosing, isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
-import { glideReading, makeRoomForWords, reducedMotion } from '@/lib/motion';
+import { glideReading, makeRoomForWords, reducedMotion, roomClosingOver } from '@/lib/motion';
 import { firstRead } from '@/lib/keep-reading';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
@@ -23,7 +23,7 @@ const AT_END = 48;
 const TURNS = '[aria-expanded]:not([aria-haspopup])';
 // Kept whole as what is read: their inside is drawn anew as words and steps come in.
 const blocks = '[data-sent-message], [data-ask-answer] :is(p,li,h1,h2,h3,h4,pre,table,img), [data-coordinator-answer-meta], [data-turn-work-line], [data-run-log]';
-type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; back: (closing: HTMLElement) => number; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
+type Position = { update: () => void; end: (smooth?: boolean) => void; retain: () => void; newWords: (words: HTMLElement) => void; back: (closing: HTMLElement) => number; jump: (target: HTMLElement, options: ScrollIntoViewOptions, past?: number) => void };
 const positions = new WeakMap<HTMLElement, Position>();
 const positionOf = (thread: HTMLElement) => {
   const area = thread.closest<HTMLElement>('[data-card-scroll]');
@@ -31,6 +31,8 @@ const positionOf = (thread: HTMLElement) => {
 };
 /** Opening or folding the displayed history requests the current place, rather than following its height change. */
 export function keepThreadPosition(thread: HTMLElement) { positionOf(thread)?.retain(); }
+/** A reply's `words` were replaced by others, rather than gone on from: whoever read on in them did not in these. */
+export function newThreadWords(words: HTMLElement) { positionOf(words)?.newWords(words); }
 /**
  * As something long in the thread closes (`DisclosureBody`'s `scrollBack`): with its start out of sight above, the
  * thread goes back to what was said there. Returns how far it went.
@@ -82,8 +84,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     let bottomRoom = 0, unfoldRoom = 0;
     // Where following stops (followStart), and where that was laid out when last noted: how far what came in above moved it.
     let followed: { start: HTMLElement; top: number } | null = null;
-    // The exchange next to be replied to when last noted, and whether the person then read on in its words at work, past
-    // their start: with other messages under it, the end shows those instead.
+    // The exchange next to be replied to when last noted, and whether the person has read on in its words at work, past
+    // their start, by their own move (a pane made shorter takes the start out of sight too): with other messages under
+    // it, the end shows those instead.
     let next: HTMLElement | null = null, readingOn = false;
     // The messages in sight and where each was laid out when last noted: what moves between them is drawn from there (carry).
     let seen: { row: HTMLElement; top: number }[] = [];
@@ -103,7 +106,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const stopFolds = onFoldSettled(body, () => {
       // The fold has drawn all it moved: what is drawn next goes from where that left things, not from before it.
       seen = inSight();
-      if (followed) followed.top = topIn(followed.start);
+      if (followed) followed.top = settledTop(followed.start);
       if (unfoldRoom <= 0 || unfolding()) return;
       const from = area.scrollTop;
       setRoom(bottomRoom - unfoldRoom); unfoldRoom = 0;
@@ -154,7 +157,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const saidIn = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>('[data-coordinator-said]')].at(-1) ?? row;
     const exchanges = () => [...body.querySelectorAll<HTMLElement>('[data-coordinator-turn], [data-coordinator-local]')];
     const lastSaid = () => { const last = exchanges().at(-1); return last && saidIn(last); };
-    const atTop = (element: HTMLElement) => topIn(element) - headHeight() - OVER_MESSAGE;
+    // Where it will stand once the line of work that left over a reply has closed up: gone to at once, what moves goes one way.
+    const settledTop = (element: HTMLElement) => topIn(element) - roomClosingOver(element.closest<HTMLElement>('[data-coordinator-reply]'));
+    const atTop = (element: HTMLElement) => settledTop(element) - headHeight() - OVER_MESSAGE;
     // Following the end goes with one exchange: the next to be replied to, whatever waits under it, or else the last. It
     // goes no further than the start of its reply, so one that comes in long is read from its first line; until that has
     // any words, no further than what was said.
@@ -169,21 +174,23 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     // Until a reply comes, following only goes on toward the end: a reader already past where it stops (reading on in
     // the words at work) keeps what they read, and what comes appears under it.
     const pastFollow = () => followTop() < area.scrollTop - 1;
-    // Where it stands, as of now: cheap, read on every settle.
-    const note = () => {
+    // Where it stands, as of now: cheap, read on every settle. `by`: the reader's own move, or a reply gone to while the
+    // room over it still closes, which is followed until it has.
+    const note = (by?: 'reader' | 'arrival') => {
       takeBackRoom();
       rememberedTop = area.scrollTop;
       rememberedHeight = extent(); rememberedRoom = area.clientHeight; rememberedWidth = area.clientWidth;
       // What is owed to the end keeps it followed: the growth it waits for took it further than "at the end".
-      following = !stayOnQuestion && (atEnd() || owed);
+      following = !stayOnQuestion && (atEnd() || owed || by === 'arrival');
       markAway();
       // A reply owed to the end has yet to be gone to.
-      if (!owed) {
+      if (!owed && by !== 'arrival') {
+        const before = next;
         next = body.querySelector<HTMLElement>(AWAITING);
-        readingOn = following && !!next && !!wordsIn(next) && exchanges().at(-1) === next && pastFollow();
+        readingOn = (by === 'reader' || readingOn && next === before) && following && !!next && !!wordsIn(next) && exchanges().at(-1) === next && pastFollow();
       }
       const start = following ? followStart() : undefined;
-      followed = start ? { start, top: topIn(start) } : null;
+      followed = start ? { start, top: settledTop(start) } : null;
       seen = inSight();
     };
     // Thread rows do not overlap: the first one reaching past `edge` is found without measuring all earlier opened history.
@@ -218,8 +225,8 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     // Where it stands and what is read at its top. Following the end, nothing there is kept (the end is), so the words
     // in sight are looked for only when the reading stands somewhere else: a pane sized by the hand settles each frame.
-    const remember = () => {
-      note();
+    const remember = (by?: 'reader' | 'arrival') => {
+      note(by);
       anchor = null;
       // Following, the words in sight are kept only when the reading is already past where following stops.
       if (!pending && (!following || pastFollow())) findAnchor();
@@ -246,7 +253,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     const settle = () => {
       if (pending) return;
       // Explicit reply jumps, focus, and native scrolling can precede their scroll event. They choose a new anchor.
-      if (movedByReader()) { forgoIfUp(area.scrollTop < rememberedTop); remember(); return; }
+      if (movedByReader()) { forgoIfUp(area.scrollTop < rememberedTop); remember('reader'); return; }
       // The opening's own read brought a later exchange to open at, and it is drawn now.
       const { opening } = useConversation.getState();
       if (placing && opening && targetOf(opening) !== placedAt && rowOf(opening.latest)) { place(opening); return; }
@@ -267,7 +274,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       // stays where it is while it moves; still at the end once it has, the end is followed again.
       const follows = following && !unfolding() && (came || (sized || owed) && !(anchor && pastFollow()));
       // Read from where it was last noted: what shrank under the end, the browser has already pulled it back by.
-      const above = followed && body.contains(followed.start) ? topIn(followed.start) - followed.top : 0, kept = rememberedTop + above;
+      const above = followed && body.contains(followed.start) ? settledTop(followed.start) - followed.top : 0, kept = rememberedTop + above;
       const grown = came || extent() - rememberedHeight - above > 0 || resized || owed;
       // In the person's hand, what grew is owed rather than followed: what they read stays where it is, and the end is
       // followed once they let go.
@@ -281,8 +288,11 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
         // (a hand on any of its edges, the pane gliding to its largest), and the words wrapping anew in a new width,
         // come on every frame and are drawn as they go: they are followed at once, without a glide, since a glide
         // started on each frame draws the words where they were and they shake under the edge.
-        area.scrollTop = waits || !grown ? kept : came ? followTop() : Math.max(kept, followTop());
+        // Gone to already, a reply is not gone to again for the pixel its place is rounded by as the room over it closes.
+        const start = followTop(), there = came && Math.abs(start - rememberedTop) <= 1;
+        area.scrollTop = waits || !grown ? kept : there ? rememberedTop : came ? start : Math.max(kept, start);
         if (!resized) glideReading(body, area.scrollTop - rememberedTop - (moved ?? above));
+        if (came && !waits && followed && roomClosingOver(followed.start.closest('[data-coordinator-reply]')) > 0) { remember('arrival'); return; }
       }
       else if (anchor && body.contains(anchor.block)) {
         const text = anchor.text;
@@ -312,7 +322,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     const takeOver = (down = false) => {
       pending = false; leaveQuestion(); forgoIfUp(!down);
-      remember();
+      remember(movedByReader() ? 'reader' : undefined);
     };
     // A reply jump or scrollbar can choose a position before the browser delivers its scroll event.
     const takeOverIfMoved = () => { if (pending && movedByReader()) takeOver(); };
@@ -320,7 +330,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       releaseRoom();
       takeOver();
       area.scrollTo({ top: area.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'instant' });
-      remember();
+      remember('reader');
     };
     const rowOf = (id: string | null) => id === null ? null : body.querySelector<HTMLElement>(`[data-coordinator-message="${CSS.escape(id)}"]`);
     const isReply = ({ latest, replies }: Opening) => latest !== null && replies.includes(latest);
@@ -371,7 +381,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       // A scrollbar moves no reading-move event: having left the question, the end follows growth again.
       movedAt = performance.now(); forgoIfUp(area.scrollTop < rememberedTop);
       leaveQuestion();
-      remember();
+      remember('reader');
     };
     const stopMove = onReadingMove(area, event => {
       if (event.type === 'wheel') movedAt = performance.now();
@@ -417,7 +427,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       const room = area.clientHeight - below(body.getBoundingClientRect().bottom);
       if (room > 0) { bottomRoom += room; body.style.paddingBottom = `${bottomRoom}px`; }
       stay();
-    }, back: closing => {
+    }, newWords: words => { if (next && wordsIn(next) === words) readingOn = false; }, back: closing => {
       if (at(closing) >= headHeight()) return 0;
       const from = area.scrollTop;
       area.scrollTop = atTop(closing.closest<HTMLElement>('[data-coordinator-said]') ?? closing);

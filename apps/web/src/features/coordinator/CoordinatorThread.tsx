@@ -27,7 +27,7 @@ import { ReplyLabel } from './ReplyLabel';
 import { messageTime } from './message-time';
 import { replyInDraft } from './editor/draft';
 import { useReplyNavigationOwner } from './reply-navigation';
-import { backToSaid, keepThreadPosition } from './thread-position';
+import { backToSaid, newThreadWords, keepThreadPosition } from './thread-position';
 import { Button } from '@/components/ui/button';
 import { MessageDelivery } from "./MessageDelivery";
 import { LINE_ACTION } from "./delivery-presentation";
@@ -169,7 +169,7 @@ function useWordsArrive(said: string | null, answered: boolean, words: RefObject
     if (from?.words !== undefined && words.current) closeRoomOver(words.current.parentElement, from.words - words.current.offsetTop);
     if (from?.slips !== undefined && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from.slips - slips.current.offsetTop);
     // Each time but the first: words the conversation opens with stand there.
-    if (before !== said && !goesOn(before, said)) wordsFade(words.current);
+    if (before !== said && !goesOn(before, said)) { wordsFade(words.current); if (words.current) newThreadWords(words.current); }
   }, [said, answered]);
 }
 /** Who answered, when, and what can be done with the answer. */
