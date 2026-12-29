@@ -58,7 +58,7 @@ package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
 # The recorded Node identifies an installation we can resume, even if setup
 # stopped before writing our completion checkpoint. It keeps the Node version it
 # was made with, so continue there when this app would download a newer one.
-leave_existing_installation() {
+resume_or_leave_installation() {
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then
         return 0
     fi
@@ -78,7 +78,7 @@ leave_existing_installation() {
     exit 0
 }
 
-leave_existing_installation # Check before downloading a runtime for a terminal installation.
+resume_or_leave_installation # Check before downloading a runtime for a terminal installation.
 printf '\nInstaller started: %s\nNode in %s\n' "$(date)" "$node"
 mkdir -p "$data"
 # A forced stop can leave staging behind. Publish only a verified extraction.
@@ -118,7 +118,7 @@ if [ ! -x "$node/bin/node" ]; then
 fi
 
 if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :)" != "$package" ]; then
-    leave_existing_installation # A terminal setup may have finished during the download.
+    resume_or_leave_installation # A terminal setup may have finished during the download.
     step install
     check_space "$node"
     rm -f -- "$node/.setup-complete"
@@ -128,7 +128,7 @@ if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :
 fi
 
 # Check again before setup or start, since npm may have run while terminal setup finished.
-leave_existing_installation
+resume_or_leave_installation
 if [ ! -e "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
     step setup
     # Setup uses the login shell's PATH to find the user's AI command-line tools.
