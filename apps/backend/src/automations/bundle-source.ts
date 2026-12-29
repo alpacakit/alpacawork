@@ -442,7 +442,10 @@ function commentCalls({ path: file, runtimeScript }: Module): SourceLine[] {
   return calls;
 }
 
-function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
+type AiCall = { use: AiUse; scope: Scope; /** The last value written for each named field. */ field: (name: string) => t.Node | undefined };
+
+/** The AI calls a function writes on its context, whose input is an object with named fields. */
+function aiCalls(module: Module, fn: FunctionNode, phase: 'condition' | 'run'): AiCall[] {
   // Erasing type parameters moves where a function starts, never where its body starts.
   const bodyStart = fn.body.start;
   if (bodyStart === null || bodyStart === undefined) return [];
@@ -465,6 +468,19 @@ function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | '
   if (contextParam === null) return [];
   const binding = fnPath.scope.getBinding(contextParam);
   if (!binding || binding.constantViolations.length > 0 || hasDirectEval(fnPath)) return [];
+  return binding.referencePaths.flatMap((reference): AiCall[] => {
+    const found = operationCall(reference);
+    if (!found) return [];
+    const { operation, call, scope } = found;
+    if (operation !== 'agent.run' && phase !== 'run') return [];
+    const input = call.arguments[0];
+    if (!t.isObjectExpression(input) || !input.properties.every(item => t.isObjectProperty(item) && !item.computed)) return [];
+    const fields = new Map((input.properties as t.ObjectProperty[]).map(item => [propertyName(item), item.value]));
+    return [{ use: operation === 'agent.run' ? `${phase}.agent.run` : operation, scope, field: name => fields.get(name) }];
+  });
+}
+
+function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
   const uses: Array<{ name: string | null; use: AiUse; purpose: string | null }> = [];
   const purposeIssues: Array<{ line: number; message: string }> = [];
 
@@ -482,28 +498,18 @@ function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | '
     return [];
   }
 
-  for (const reference of binding.referencePaths) {
-    const found = operationCall(reference);
-    if (!found) continue;
-    const { operation, call, scope } = found;
-    if (!(operation === 'agent.run' || phase === 'run' &&
-        (operation === 'coordinator.run' || operation === 'tasks.request' || operation === 'tasks.createAndRequest'))) continue;
-    const input = call.arguments[0];
-    if (!t.isObjectExpression(input) || !input.properties.every(item => t.isObjectProperty(item) && !item.computed)) continue;
-    const keys = [...input.properties as t.ObjectProperty[]].reverse();
-    const ai = keys.find(item => propertyName(item) === 'ai')?.value;
-    const purposeProperty = keys.find(item => propertyName(item) === 'purpose');
-    const purposeLiteral = literalValue(purposeProperty?.value);
+  for (const { use, scope, field } of aiCalls(module, fn, phase)) {
+    const ai = field('ai'), written = field('purpose');
+    const purposeLiteral = literalValue(written);
     let purpose: string | null = null;
     if (purposeLiteral?.kind === 'non-string') {
-      purposeIssues.push({ line: lineOf(purposeProperty), message: 'Write purpose as a string' });
+      purposeIssues.push({ line: lineOf(written), message: 'Write purpose as a string' });
     } else if (purposeLiteral !== null) {
       const parsed = automationAiPurposeSchema.safeParse(purposeLiteral.value);
       if (parsed.success) purpose = parsed.data;
-      else purposeIssues.push({ line: lineOf(purposeProperty), message: parsed.error.issues.map(issue => issue.message).join('; ') });
+      else purposeIssues.push({ line: lineOf(written), message: parsed.error.issues.map(issue => issue.message).join('; ') });
     }
-    const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
-    const names = aiNames(ai, operation !== 'agent.run');
+    const names = aiNames(ai, !use.endsWith('agent.run'));
     if (names.length) {
       for (const name of names) uses.push({ name, use, purpose });
     } else if (ai === undefined || t.isIdentifier(ai, { name: 'undefined' }) && scope.getBinding('undefined') === undefined) {
@@ -624,4 +630,88 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     default: sortedCalls(defaultAiUses),
   };
   return { config, configPath, configLine, docs: { run, condition }, parts: [...parts].sort(), directFetch, aiUses };
+}
+
+/** What an AI call is told, and what the call is for where it says so. */
+export type AiInstruction = { purpose: string | null; text: string };
+
+/**
+ * The words a bundle gives to AI, in the order of its calls. Words kept under a name, in another file or in a function
+ * that puts values into them are read where they are written; what is known only as it runs stays as its code (`${memo}`).
+ */
+export function readAiInstructions(files: readonly BundleSource[]): AiInstruction[] {
+  const modules = new Map(files.flatMap(file => {
+    const module = file.path.endsWith('.json') ? null : parseScript(file, () => {});
+    return module ? [[file.path, module] as const] : [];
+  }));
+  const names = new Map([...modules].map(([path, module]) => [path, moduleNames(module)]));
+  const main = modules.get(entry);
+  if (!main) return [];
+
+  type Place = { module: Module; /** Whether a name is the module's own, not a parameter or a local value over it. */ own: (name: string) => boolean; /** What is being followed, so that words written in a circle end. */ open: readonly t.Node[] };
+  type Found = { node: t.Node; at: Place };
+  const everyName = () => true;
+  const sourceOf = ({ node, at }: Found) => at.module.source.slice(node.start ?? 0, node.end ?? 0);
+
+  /** Where a value is written, followed through names, fields and functions that only return it. */
+  function written({ node, at }: Found): Found {
+    if (at.open.includes(node)) return { node, at };
+    const inside = { ...at, open: [...at.open, node] };
+    if (t.isTSAsExpression(node) || t.isTSSatisfiesExpression(node)) return written({ node: node.expression, at: inside });
+    if (t.isIdentifier(node)) {
+      if (!at.own(node.name)) return { node, at };
+      const found = findBinding(modules, names, at.module, { name: node.name, local: node.name, anchor: at.module.script.program.body[0]! });
+      if (!found || found.binding.kind === 'import' || found.binding.kind === 'value' && !(found.binding.constant && found.binding.expression)) return { node, at };
+      return written({ node: (found.binding.kind === 'function' ? found.binding.node : found.binding.expression) as t.Node,
+        at: { module: found.module, own: everyName, open: inside.open } });
+    }
+    if (t.isMemberExpression(node)) {
+      const owner = written({ node: node.object, at: inside }), name = memberPropertyName(node);
+      const value = t.isObjectExpression(owner.node) && owner.node.properties.find(item => t.isObjectProperty(item) && propertyName(item) === name);
+      return value && t.isObjectProperty(value) ? written({ node: value.value, at: owner.at }) : { node, at };
+    }
+    if (t.isCallExpression(node)) {
+      const called = written({ node: node.callee, at: inside }), fn = called.node;
+      if (!t.isFunctionDeclaration(fn) && !t.isArrowFunctionExpression(fn) && !t.isFunctionExpression(fn)) return { node, at };
+      const only = t.isBlockStatement(fn.body) ? fn.body.body.length === 1 ? fn.body.body[0] : undefined : fn.body;
+      const returned = t.isReturnStatement(only) ? only.argument : only;
+      const params = new Set(fn.params.flatMap(param => Object.keys(t.getBindingIdentifiers(param))));
+      // A function that works its words out is shown as it is written.
+      return returned && t.isExpression(returned) ? written({ node: returned, at: { ...called.at, own: name => !params.has(name) } }) : called;
+    }
+    return { node, at };
+  }
+
+  /** The words of a value as far as they are written down, or null where it is not text. */
+  function words(found: Found): string | null {
+    const { node, at } = written(found);
+    if (t.isStringLiteral(node)) return node.value;
+    if (t.isTemplateLiteral(node)) return node.quasis.map(({ value }, index) => {
+      const put = node.expressions[index];
+      return (value.cooked ?? value.raw) + (put ? words({ node: put, at }) ?? `\${${sourceOf({ node: put, at })}}` : '');
+    }).join('');
+    if (t.isBinaryExpression(node, { operator: '+' })) {
+      const sides = [node.left, node.right].map(side => words({ node: side, at }) ?? `\${${sourceOf({ node: side, at })}}`);
+      return sides.join('');
+    }
+    return null;
+  }
+
+  const told = (['condition', 'run'] as const).flatMap(phase => {
+    const exported = names.get(entry)!.exports.find(({ name }) => name === phase);
+    const source = exported && findBinding(modules, names, main, exported);
+    const fn = source && (source.binding.kind === 'function' ? source.binding.node : source.binding.kind === 'value' ? source.binding.expression : null);
+    if (!fn || fn.type !== 'FunctionDeclaration' && fn.type !== 'FunctionExpression' && fn.type !== 'ArrowFunctionExpression') return [];
+    return aiCalls(source.module, fn, phase).flatMap(({ scope, field }): AiInstruction[] => {
+      let node = field('instruction') ?? field('prompt');
+      if (!node) return [];
+      const local = (name: string) => { const known = scope.getBinding(name); return known && known.scope.path.node?.type !== 'Program' ? known : null; };
+      // Words kept in a value of the function itself.
+      const kept = t.isIdentifier(node) ? local(node.name)?.path.node : null;
+      if (t.isVariableDeclarator(kept) && t.isIdentifier(kept.id) && kept.init) node = kept.init;
+      const found = { node, at: { module: source.module, own: (name: string) => !local(name), open: [] } };
+      return [{ purpose: literalString(field('purpose')), text: words(found) ?? sourceOf(written(found)) }];
+    });
+  });
+  return told.filter((each, index) => told.findIndex(({ purpose, text }) => purpose === each.purpose && text === each.text) === index);
 }

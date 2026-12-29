@@ -48,7 +48,7 @@
     "enabled": "Activado",
     "trigger": "Disparador",
     "condition": "Condición",
-    "run": "Acción",
+    "run": "Qué hace",
     "limits": "Límites",
     "destinations": "Destinos",
     "policy": "Política",
@@ -72,7 +72,8 @@
     "modelReturnVersion": "Versión de retorno",
     "editApproval": "Cambio a versiones nuevas",
     "ai": "IA",
-    "coordinator": "Acceso como coordinador"
+    "coordinator": "Acceso como coordinador",
+    "instructions": "Instrucciones para la IA"
   },
   "maker": {
     "unknown": "un origen desconocido",
@@ -276,7 +277,6 @@
     "titlePointCount_one": "Deshacer la configuración cambiada después ({{count}})",
     "titlePointCount_many": "Deshacer la configuración cambiada después ({{count}})",
     "titlePointCount_other": "Deshacer la configuración cambiada después ({{count}})",
-    "pointNone": "Ninguno de los cambios de configuración posteriores se puede deshacer desde aquí",
     "pointInTask": "Para volver a este punto, elige otra opción que no sea «{{only}}»",
     "blocked": {
       "changed-later": "Hay un cambio más reciente, por lo que este no se puede deshacer por separado",
@@ -439,5 +439,13 @@
     "about": "Acerca de «{{name}}»",
     "savedVersion": "La última versión guardada. No se usa en las ejecuciones hasta que la conviertas en la versión activa.",
     "liveVersion": "La versión que se usa en las ejecuciones."
+  },
+  "state": {
+    "created": "Nuevo",
+    "updated": "Modificado",
+    "removed": "Eliminado",
+    "restored": "Deshecho",
+    "activated": "Activado",
+    "deactivated": "Desactivado"
   }
 }

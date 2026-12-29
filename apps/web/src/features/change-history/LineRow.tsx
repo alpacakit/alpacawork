@@ -5,11 +5,13 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
+import { Tag } from "@/components/ui/tag";
+import { capitalized } from "@/domain/day-clock";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { useProjectNames } from "./data";
-import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, type LineEffect, type LineMaker, type ListedFor } from "./format";
+import { formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, thingName, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitForm, isUnread, type HistoryLine } from "./grouping";
 
 const EFFECT_INK: Record<LineEffect["tone"], string> = { added: "text-done", removed: "text-error", changed: "text-altered", plain: "text-muted" };
@@ -59,6 +61,17 @@ export function Deed({ line, changing, className }: { line: HistoryLine; changin
   const { did, tone } = lineEffect(t, line, changing);
   if (changing) return <ChangingMark>{did}</ChangingMark>;
   return <span data-change-effect className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
+}
+
+/** What an opened change is about and, for a setting, whether it is new, changed or gone, told apart at a glance. */
+export function OpenedDeed({ line, changing }: { line: HistoryLine; changing: boolean }) {
+  const { t } = useTranslation("changes");
+  const { state, tone } = lineEffect(t, line, changing);
+  if (state === undefined) return <Deed line={line} changing={changing} className="font-medium text-muted" />;
+  return <>
+    <span className="min-w-0 truncate font-medium text-muted">{capitalized(thingName(t, line.entry))}</span>
+    <Tag data-change-state={tone} tone={tone === "added" ? "ok-tint" : tone === "removed" ? "error-tint" : "neutral-tint"}>{state}</Tag>
+  </>;
 }
 
 /** What the makers named after it did, wherever a change says who made it, or that a reason follows. */

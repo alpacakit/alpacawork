@@ -48,7 +48,7 @@
     "enabled": "Enabled",
     "trigger": "Trigger",
     "condition": "Condition",
-    "run": "Action",
+    "run": "What it does",
     "limits": "Limits",
     "destinations": "Destinations",
     "policy": "Policy",
@@ -72,7 +72,8 @@
     "modelReturnVersion": "Return version",
     "editApproval": "Switching to new versions",
     "ai": "AI",
-    "coordinator": "Coordinator access"
+    "coordinator": "Coordinator access",
+    "instructions": "Instructions to AI"
   },
   "maker": {
     "unknown": "an unknown source",
@@ -263,7 +264,6 @@
     },
     "titlePointCount_one": "Undo settings changed after this ({{count}})",
     "titlePointCount_other": "Undo settings changed after this ({{count}})",
-    "pointNone": "None of the later setting changes can be undone from here",
     "pointInTask": "To go back to this point, choose a scope other than “{{only}}”",
     "blocked": {
       "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
@@ -418,5 +418,13 @@
     "about": "About “{{name}}”",
     "savedVersion": "The version saved last. It is not used for runs until you switch the running version to it.",
     "liveVersion": "The version used for runs."
+  },
+  "state": {
+    "created": "New",
+    "updated": "Changed",
+    "removed": "Removed",
+    "restored": "Undone",
+    "activated": "Activated",
+    "deactivated": "Deactivated"
   }
 }

@@ -48,7 +48,7 @@
     "enabled": "有効状態",
     "trigger": "トリガー",
     "condition": "条件",
-    "run": "処理",
+    "run": "実行内容",
     "limits": "制限",
     "destinations": "送信先",
     "policy": "方針",
@@ -72,7 +72,8 @@
     "modelReturnVersion": "復帰先の版",
     "editApproval": "新しい版への切り替え",
     "ai": "AI",
-    "coordinator": "コーディネーターの権限"
+    "coordinator": "コーディネーターの権限",
+    "instructions": "AI への指示"
   },
   "maker": {
     "unknown": "不明",
@@ -250,7 +251,6 @@
       "changedLater": "後に更新あり"
     },
     "titlePointCount_other": "この時点より後の設定を戻す（{{count}}件）",
-    "pointNone": "この後の設定の変更に、ここから戻せる物はありません",
     "pointInTask": "時点に戻すには、「{{only}}」以外を選んでください",
     "blocked": {
       "changed-later": "この後に新しい変更があるので、これだけは戻せません",
@@ -397,5 +397,13 @@
     "about": "「{{name}}」の説明",
     "savedVersion": "最後に保存した版です。稼働版に切り替えるまで、実行には使いません。",
     "liveVersion": "実行に使っている版です。"
+  },
+  "state": {
+    "created": "新規",
+    "updated": "変更",
+    "removed": "削除",
+    "restored": "取り消し",
+    "activated": "有効化",
+    "deactivated": "停止"
   }
 }

@@ -382,10 +382,12 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     openChange(104);
     await waitFor(() => {
-      const row = document.querySelector('[data-change-detail="104"] [data-change-diff-row="savedVersion"]');
-      expect(row?.querySelector("del")?.textContent).toContain("Version 2");
-      expect(row?.querySelector("ins")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
+      const row = document.querySelector('[data-change-detail="104"] [data-change-saved-version]');
+      expect(row?.textContent).toContain("Version 2");
+      expect(row?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
+    expect(document.querySelector('[data-change-diff-row="savedVersion"]'), "a version number is no setting").toBeNull();
+    expect(document.querySelector("[data-change-state]")?.textContent).toBe("Changed");
 
     // A Git line shows the link to GitHub and the deliverable opener button.
     openChange(102);

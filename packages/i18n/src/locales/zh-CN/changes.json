@@ -48,7 +48,7 @@
     "enabled": "启用状态",
     "trigger": "触发器",
     "condition": "条件",
-    "run": "执行操作",
+    "run": "执行内容",
     "limits": "限制",
     "destinations": "发送目标",
     "policy": "准则",
@@ -72,7 +72,8 @@
     "modelReturnVersion": "恢复版本",
     "editApproval": "切换到新版本",
     "ai": "AI",
-    "coordinator": "协调员权限"
+    "coordinator": "协调员权限",
+    "instructions": "给 AI 的指示"
   },
   "maker": {
     "unknown": "未知来源",
@@ -250,7 +251,6 @@
       "changedLater": "之后已有更新"
     },
     "titlePointCount_other": "撤销此时间点之后的设置（{{count}} 项）",
-    "pointNone": "此后的设置变更均无法从这里撤销",
     "pointInTask": "要回到此时间点，请选择“{{only}}”以外的范围",
     "blocked": {
       "changed-later": "此后有更新的变更，因此无法单独撤销这一项",
@@ -397,5 +397,13 @@
     "about": "关于“{{name}}”",
     "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于执行。",
     "liveVersion": "用于执行的版本。"
+  },
+  "state": {
+    "created": "新建",
+    "updated": "变更",
+    "removed": "删除",
+    "restored": "已撤销",
+    "activated": "启用",
+    "deactivated": "停用"
   }
 }

@@ -14,7 +14,7 @@ import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
 import { FieldDiffList } from "./FieldDiffList";
-import { actionLabel, formatEntryClock, gitStatusLabel, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
+import { actionLabel, formatEntryClock, gitStatusLabel, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, resolveDiffValue, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
 import { changesTogether, linesAcrossDays, type HistoryLine } from "./grouping";
 import { GitRefName, LineRow, TaskLink } from "./LineRow";
 
@@ -152,7 +152,7 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
 } & ActionContext) {
-  const { t } = useTranslation("changes");
+  const { t, i18n } = useTranslation("changes");
   const entry = shown.at(-1)!;
   const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
   useReadWhileShown(detailQuery.data?.map((each) => each.entry.unread));
@@ -180,7 +180,9 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const taskRelated = linesAcrossDays(relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq)));
-  const together = changesTogether(details), changes = valuesBesideTitle(together, entry, true);
+  const together = changesTogether(details), valued = valuesBesideTitle(together, entry, true);
+  // The number a save got is no setting: it is told among the facts, away from what the save changed.
+  const saved = valued.find(({ label }) => label === "savedVersion"), changes = valued.filter((change) => change !== saved);
 
   const facts: Fact[] = [];
   if (git && git.status !== "unknown") {
@@ -204,6 +206,10 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
     }
   }
+  if (saved) {
+    facts.push({ name: t("field.savedVersion"), "data-change-saved-version": true,
+      value: (["before", "after"] as const).flatMap((side) => resolveDiffValue(saved, side, t, i18n.language) ?? []).join(" → ") });
+  }
   facts.push(...tasksFact(t, shown, context.inTask));
   const affected = projectsNow(detail.affectedProjects, projectNames);
   if (affected.length > 0) {
@@ -212,13 +218,14 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
 
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
+      {/* Why comes before what changed, which can be long. */}
+      {!isGit && <Reasons details={details} />}
+
       {/* The one framed block: the field diff (Git entries have no setting fields). */}
       {isGit ? <EntryFiles key={entry.seq} entry={entry} group={group} />
         : changes.length > 0 ? <FieldDiffList changes={changes} variant="detail" />
         // Values left out because the title gives them are not a change without any.
         : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
-
-      {!isGit && <Reasons details={details} />}
 
       <Facts facts={facts} />
 
