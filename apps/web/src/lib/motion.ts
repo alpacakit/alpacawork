@@ -1889,6 +1889,16 @@ export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTM
   for (const element of under) if (element) flipTranslateY(element, from, timing);
   if (from < 0 && words) clipBottom(words, -from, 0, timing);
 }
+/**
+ * What stood at the top of `element` left `by` px of room: the room stays and closes, in the same time and on the same
+ * curve. It is laid out, not drawn, so all that `element` holds, new there or not, comes up with it, and a reading held in
+ * place there can stay held (thread-position.ts). Outside `element` everything is laid out as it will be from the start
+ * (the margin takes the room back), so what follows the thread's end goes there once. Reduced motion: it closes at once.
+ */
+export function closeRoomOver(element: HTMLElement | null, by: number) {
+  if (!canAnimate(element) || reducedMotion() || by < 1) return;
+  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { duration: duration("base"), easing: easing("move") });
+}
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
  * right, bottom left), as laid out. */

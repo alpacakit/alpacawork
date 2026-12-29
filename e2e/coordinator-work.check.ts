@@ -237,3 +237,37 @@ test('a sent message goes to the end, under what was said; nothing moves under a
   await expect(page.locator('[data-ask-answer]')).toHaveCount(3);
   await expect.poll(end, { message: 'followed after a right press' }).toBeLessThan(2);
 });
+
+test('steps folded over a waiting message until the conversation fits its pane bring it up once', async ({ page, runtime }) => {
+  test.setTimeout(120_000);
+  const { running, area } = await longWork(page, runtime), panel = page.locator('[data-coordinator-panel]');
+  const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
+  await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'And the next one', attachments: [] } });
+  await expect(page.locator('[data-coordinator-message]')).toHaveCount(2);
+  const over = () => area.evaluate(element => element.scrollHeight - element.clientHeight);
+  // Opened, the steps take the conversation a little past its pane; folded, it fits.
+  await running.locator('[data-working-steps]').click(); await settleMotion(page, panel, true);
+  const past = () => page.evaluate(() => {
+    const area = document.querySelector('[data-coordinator-panel] [data-card-scroll]')!;
+    return area.querySelector('[data-coordinator-thread]')!.getBoundingClientRect().bottom + area.scrollTop - area.getBoundingClientRect().bottom;
+  });
+  await expect.poll(async () => {
+    const { width, height } = page.viewportSize()!, by = Math.round(await past()) - 40;
+    if (Math.abs(by) > 5) { await page.setViewportSize({ width, height: height + by }); await settleMotion(page, panel, true); }
+    return Math.abs(await past() - 40);
+  }).toBeLessThan(6);
+  expect(await over()).toBeGreaterThan(0);
+  await wheel(page, area, 3000);
+  // The seconds go on, and the end in sight is followed again.
+  await page.waitForTimeout(1500);
+  const tops = await page.evaluate(() => new Promise<number[]>(resolve => {
+    const waits = [...document.querySelectorAll('[data-coordinator-message]')].at(-1)!, frames: number[] = [], channel = new MessageChannel(), start = performance.now();
+    const later = () => requestAnimationFrame(() => channel.port2.postMessage(0));
+    channel.port1.onmessage = () => { frames.push(waits.getBoundingClientRect().top); if (performance.now() - start < 1200) later(); else resolve(frames); };
+    document.querySelector<HTMLElement>('[data-coordinator-turn=running] [data-working-steps]')!.click(); later();
+  }));
+  expect(await over(), 'folded, it fits').toBeLessThan(1);
+  const by = tops.slice(1).map((top, index) => top - tops[index]!);
+  expect(tops[0]! - tops.at(-1)!, 'what waits came up').toBeGreaterThan(20);
+  expect(Math.max(0, ...by), 'it never goes back down').toBeLessThan(1);
+});

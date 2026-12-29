@@ -103,6 +103,10 @@
    * back into sight must stand at the height it had. */
   @supports (overflow-clip-margin: 1rem) {
     [data-coordinator-thread] > li[data-coordinator-message] { contain-intrinsic-size: auto 6rem; overflow-clip-margin: --spacing(1); }
+    /* Under the last there is nothing to run over: a reply coming up as the room of its work's line closes reaches past
+     * the row by that line (lib/motion.ts closeRoomOver), and its foot is not cut on the way.
+     * A plain length: Chromium reads one with a variable in it (--spacing) as 0 here. */
+    [data-coordinator-thread] > li[data-coordinator-message]:last-child { overflow-clip-margin: 2.5rem; }
     [data-coordinator-thread] > li[data-coordinator-message][data-sized] { content-visibility: auto; }
     [data-coordinator-thread] > li[data-coordinator-message][data-near] { content-visibility: visible; contain: layout style paint; }
   }

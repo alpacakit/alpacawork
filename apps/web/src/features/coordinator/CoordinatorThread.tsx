@@ -4,7 +4,7 @@ import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
-import { makeRoomForWords, wordsFade } from "@/lib/motion";
+import { closeRoomOver, makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
 import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
@@ -99,15 +99,17 @@ function Message({ turn, open, skills, mark, fold, brief }: { turn: SentTurn; op
     </div>
   </div>;
 }
-// The answer's document is unchanged by opening or folding the conversation, or by unrelated turn metadata updates.
-const AnswerBody = memo(function AnswerBody({ id, answer, answerFiles, filesExpired }: Pick<CoordinatorTurn, "id" | "answerFiles" | "filesExpired"> & { answer: string }) {
+// One body for the words at work and the answer they become, so what is read stays drawn as the answer comes. Its document
+// is unchanged by opening or folding the conversation, or by unrelated turn metadata updates.
+const ReplyBody = memo(function ReplyBody({ id, text, answered, answerFiles, filesExpired }: Pick<CoordinatorTurn, "id" | "answerFiles" | "filesExpired"> & { text: string; answered: boolean }) {
   const files = useMemo(
     () => answerBodyFiles({ id, answerFiles, filesExpired }),
     [id, answerFiles, filesExpired],
   );
   // Scrolled to, it stops clear of the head (--pane-head, CoordinatorCard) and the 16px its edge fades over, 48px from
   // the top at least.
-  return <div data-ask-answer className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={answer} task={null} variant="note" onFollow={followTask} files={files} /></div>;
+  return <div data-ask-answer={answered ? "" : undefined} data-working-words={answered ? undefined : ""} dir="auto"
+    className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={text} task={null} variant="note" onFollow={followTask} files={files} /></div>;
 });
 /**
  * One message open: its words, the messages joined to it, and the one reply place under them. A press's own row and serve's
@@ -141,30 +143,34 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
   const answered = turn.status === "succeeded" && turn.answer !== null, work = useWorkOf(turn);
   const said = answered ? turn.answer! : turn.status === "running" ? work?.words ?? null : null;
   const words = useRef<HTMLDivElement>(null), slips = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
-  useWordsArrive(said, words, slips, foot);
+  useWordsArrive(said, answered, words, slips, foot);
   return <>
     <TurnWork turn={turn} work={work} />
-    {said !== null && <div ref={words}>{answered
-      ? <AnswerBody id={turn.id} answer={said} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
-      : <div data-working-words dir="auto" className="[overflow-wrap:anywhere]"><MarkdownBody text={said} task={null} variant="note" onFollow={followTask} /></div>}</div>}
+    {said !== null && <div ref={words}><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
     {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
     <Attempts turn={turn} />
   </>;
 }
+/** Whether `said` goes on from the words drawn: those at work are the answer's start, trimmed and cut at a length (serve's RUN_NOTE_LIMIT). */
+const goesOn = (drawn: string | null, said: string | null) => drawn !== null && said !== null && said.replace(/\r\n?/g, "\n").trimStart().startsWith(drawn);
 /** New words (`said`) fade in, and the slips under them go from where they stood to their place, as they do when the words
- * go (a reply that failed). The last words at work are the answer's already, so nothing moves as it comes. */
-function useWordsArrive(said: string | null, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
-  // Where the slips stood is read as the change is drawn, before the thread is laid out for it.
-  const drawn = useRef(said), stood = useRef<number | null>(null);
-  if (drawn.current !== said) stood.current ??= slips.current?.offsetTop ?? null;
+ * go (a reply that failed). Words that go on from those drawn, as the answer does from the last at work, are not new: what
+ * is read stands as it is and the rest comes under it. Where the work's line over them leaves with the work (it took no
+ * steps), its room closes over them. */
+function useWordsArrive(said: string | null, answered: boolean, words: RefObject<HTMLDivElement | null>, slips: RefObject<HTMLDivElement | null>, foot: RefObject<HTMLDivElement | null>) {
+  // Where the slips and the words stood is read as the change is drawn, before the thread is laid out for it.
+  const drawn = useRef({ said, answered }), stood = useRef<{ slips?: number; words?: number } | null>(null);
+  if (drawn.current.said !== said || drawn.current.answered !== answered) stood.current ??= { slips: slips.current?.offsetTop, words: words.current?.offsetTop };
   useLayoutEffect(() => {
-    const from = stood.current, changed = drawn.current !== said;
-    drawn.current = said; stood.current = null;
-    if (from !== null && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from - slips.current.offsetTop);
+    const from = stood.current, before = drawn.current.said;
+    drawn.current = { said, answered }; stood.current = null;
+    // First, as it is laid out: the slips are then moved only by what the words themselves take.
+    if (from?.words !== undefined && words.current) closeRoomOver(words.current.parentElement, from.words - words.current.offsetTop);
+    if (from?.slips !== undefined && slips.current) makeRoomForWords(words.current, [slips.current, foot.current], from.slips - slips.current.offsetTop);
     // Each time but the first: words the conversation opens with stand there.
-    if (changed) wordsFade(words.current);
-  }, [said]);
+    if (before !== said && !goesOn(before, said)) wordsFade(words.current);
+  }, [said, answered]);
 }
 /** Who answered, when, and what can be done with the answer. */
 function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof typeof REPLY_FOOT; ref: Ref<HTMLDivElement> }) {
@@ -249,7 +255,7 @@ function EarlierRow({ count, beyond, reveal }: { count: number; beyond: boolean;
   const { t } = useTranslation("ui");
   const focus = useActionFocus();
   const label = useId(), open = useId();
-  return <li {...focus} data-earlier="folded" className="group relative scroll-mt-14 border-b border-line pl-(--gutter)">
+  return <li {...focus} data-earlier="folded" className="group relative scroll-mt-14 pl-(--gutter)">
     <div className="flex min-h-11 w-full items-center gap-1.5 py-2 text-xs text-muted narrow:min-h-12">
       <span id={label} className="relative font-medium text-ink cap-box">
         <span className={`${ON_RAIL} -ml-(--gutter) inset-y-0 flex items-center`}><Icon name="unfold" className={cn("size-3.5 text-muted", ON_DISC)} /></span>{t("coordinatorCard.earlierCount", { count })}</span>
@@ -297,12 +303,12 @@ function ReadOlder({ held, full, reading, failed, read }: { held: number; full: 
     sight.observe(mark);
     return () => sight.disconnect();
   }, [waiting, held]);
-  if (full) return <li ref={place} data-earlier-more="full" className="relative flex min-h-11 items-center gap-1.5 border-b border-line py-2 pl-(--gutter) text-xs text-muted narrow:min-h-12">
+  if (full) return <li ref={place} data-earlier-more="full" className="relative flex min-h-11 items-center gap-1.5 py-2 pl-(--gutter) text-xs text-muted narrow:min-h-12">
     <p role="status" className="m-0 cap-box">{t("coordinatorCard.earlierLimit", { limit: COORDINATOR_HISTORY_LIMIT })}</p>
     <HistoryLimitHelp />
   </li>;
   // Pressed while it reads, it does nothing, and keeps the focus of whoever pressed it.
-  return <li ref={place} data-earlier-more={reading ? "reading" : failed ? "failed" : ""} className="relative border-b border-line pl-(--gutter)">
+  return <li ref={place} data-earlier-more={reading ? "reading" : failed ? "failed" : ""} className="relative pl-(--gutter)">
     <button type="button" aria-disabled={reading || undefined} onClick={() => { if (!reading) read(); }}
       className="group flex min-h-11 w-full items-center gap-1.5 py-2 text-left text-xs text-muted aria-disabled:cursor-default narrow:min-h-12">
       <span className="relative cap-box">
@@ -358,7 +364,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
   const { t, i18n } = useTranslation("ui");
   const { row, body, turned, turnOver } = useTurnOver();
   const [rises] = useState(() => drawn.current);
-  const place = cn("relative border-b border-line pl-(--gutter) last:border-b-0", rises && "animate-rise");
+  const place = cn("relative pl-(--gutter)", rises && "animate-rise");
   // Both forms of a row, and a press's own row and serve's that takes it, stand in the same box.
   const framed = (content: ReactNode) => <SwapBody ref={body} turn={turned}><div ref={row} className="py-3">{content}</div></SwapBody>;
   if (local) {
@@ -545,10 +551,11 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   // pixels; a turn's mark stands on it from its head, a gutter further in. A word with no place to fold (a path, an
   // address, a file's name) folds at any letter where it would outrun the conversation, as in the reader.
   // Empty is no message at all: the first one sent stands in the greeting's place as any message does.
+  // The line between two rows is the lower one's, so it stands with it while the upper makes room (thread-position.ts carry).
   // The sheet's lines count from the surface's outer edge, so a framed surface's edge (--surface-edge) comes out of
   // the list's own padding.
   return <>
-    <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("pane-sheet relative m-0 list-none px-(--words) pt-1 pb-2 [overflow-wrap:anywhere] [--words:calc(var(--pane-inset)-var(--surface-edge,0px))] [--gutter:--spacing(6)] [--rail:7px] [--rail-nudge:0.5px] before:absolute before:top-5 before:bottom-5 before:left-[calc(var(--words)+var(--rail))] before:w-px before:bg-line", empty && "before:hidden")}>
+    <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("pane-sheet relative m-0 list-none [&>li+li]:border-t [&>li+li]:border-line px-(--words) pt-1 pb-2 [overflow-wrap:anywhere] [--words:calc(var(--pane-inset)-var(--surface-edge,0px))] [--gutter:--spacing(6)] [--rail:7px] [--rail-nudge:0.5px] before:absolute before:top-5 before:bottom-5 before:left-[calc(var(--words)+var(--rail))] before:w-px before:bg-line", empty && "before:hidden")}>
       {empty && <ConversationStart />}
       {earlierOpen && (earlier.more || earlier.full) && <ReadOlder held={earlier.turns.length} full={earlier.full} reading={earlier.reading} failed={earlier.failed} read={readOlder} />}
       {rows}

@@ -107,7 +107,10 @@
            reduced motion, only the frame lights (lib/motion.ts beam, flash; features/inbox/send-signal.ts)
    Answered  the coordinator's words, at work and then its answer in the same place, fade in over the slips of what its
            message sent: the slips slide from where they stood, over base, ease-move, as the reading glides, and the
-           words show as far as they have made room (lib/motion.ts makeRoomForWords). Reduced motion: nothing slides
+           words show as far as they have made room (lib/motion.ts makeRoomForWords). An answer that goes on from the
+           words at work stays as it is, and the room of a work line that leaves closes over it, over base, ease-move
+           (closeRoomOver). Messages under one that grows stand where they are while it shows from under them
+           (features/coordinator/thread-position.ts carry). Reduced motion: nothing slides
    Completed  a task completed here goes from the list as a message arrives in it: the same frame lights round its row,
            in done's green, held for read; then row and frame fade together as the rows under it close up over base
            (lib/motion.ts useListMotion `lights`). A scroll ends the hold. Reduced motion: the row is simply gone
