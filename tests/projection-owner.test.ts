@@ -35,6 +35,7 @@ import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-route
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { answerOnFrame, requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
 import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
+import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
 import { projectedView as buildView } from './helpers/projected-view.ts';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
@@ -385,6 +386,53 @@ test('a frozen task whose re-derivation failed can still be opened', async t => 
   await owner.catchUp();
   assert.deepEqual(owner.current!.meta.staleIds, []);
   assert.equal(projectedView(owner.current!, 'T14').ancestors.find(task => task.id === 'T5')!.title, 'Updated parent title');
+});
+
+test('the turns of a Task with a finished child are read once, follow the child, and stay in memory for a few Tasks only', async t => {
+  const h = workspace(t, 'projection-finished-child-turns');
+  const child = 'T14', parents = ['T2', 'T3', 'T4', 'T5', 'T6'], parent = parents[0]!;
+  h.db.prepare(`UPDATE tasks SET parent_id=(SELECT id FROM tasks WHERE external_id='P1'),base_state='doing',hold=0
+    WHERE external_id IN ('T2','T3','T4','T5','T6')`).run();
+  parents.forEach((id, n) => h.db.prepare(`UPDATE tasks SET parent_id=(SELECT id FROM tasks WHERE external_id=?),base_state='done',hold=0
+    WHERE external_id=?`).run(id, `T${14 - n}`));
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'finished-child-turns', locations: () => ({}), published: () => {} }));
+  await owner.start();
+  assert.ok(owner.current!.records.frozenVersion(child));
+  const history = new ProjectedHistory(), cache = new RunTallyCache();
+  const answer = async (reads: ProjectedHistory, id: string) => {
+    const frame = owner.current!;
+    const index = await withFrozenReads(() => reads.turnIndex(frame, id));
+    const work = await withFrozenReads(() => reads.work(frame, id, Object.keys(index.turns), cache));
+    return { index, work, page: readHistory(reads, frame, id) };
+  };
+  const reads = async (id: string) => {
+    const read = t.mock.method(owner.current!.records, 'recordParts');
+    try { await withFrozenReads(() => history.turnIndex(owner.current!, id)); return read.mock.callCount(); }
+    finally { read.mock.restore(); }
+  };
+  const first = await answer(history, parent);
+  assert.ok(Object.keys(first.index.turns).length, 'the Task has turns to read');
+  assert.equal(await reads(parent), 0, 'the next read of the same Task assembles nothing');
+
+  const follow = async (step: string) => {
+    history.published(owner.current!);
+    assert.deepEqual(await answer(history, parent), await answer(new ProjectedHistory(), parent), step);
+    assert.equal(await reads(parent), 0, `${step}: held again`);
+  };
+  await owner.read(h.title('T9', 'Unrelated title'));
+  await follow('another Task changed');
+  await owner.read(h.title(child, 'Renamed after it finished'));
+  await follow('the finished child changed');
+  for (const state of ['doing', 'done']) {
+    h.productWrite([{ kind: 'task', id: child }], db => { db.prepare('UPDATE tasks SET base_state=? WHERE external_id=?').run(state, child); });
+    await owner.read(h.log.latest);
+    assert.equal(owner.current!.records.isFrozen(child), state === 'done');
+    await follow(`the child is ${state}`);
+  }
+
+  for (const id of parents.slice(1)) assert.ok(await reads(id) > 0, `${id} is read for the first time`);
+  assert.equal(await reads(parents.at(-1)!), 0);
+  assert.ok(await reads(parent) > 0, 'the Task read longest ago left memory');
 });
 
 test('a task whose first assembly failed cannot be opened even if it has finished', async t => {

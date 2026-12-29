@@ -15,7 +15,7 @@ import { PROJECT_VALUES } from '../control/task-values-store.js';
 import { historyBundle, type HistoryBundle } from './workspace-records.js';
 import { runPresentationParts } from './projection-contract.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
-import { observeRecords, readsUnchanged, type ObservedRead } from './observed-reads.js';
+import { observeRecords, readsUnchanged, type ObservedRead, type ReadLog } from './observed-reads.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
@@ -525,7 +525,7 @@ export function historyWindow(events: readonly HistoryEvent[], input: HistoryWin
   return { events: page, oldestKey, hasOlder: Math.max(start, end) < events.length };
 }
 
-type EventPart = { events: HistoryEvent[]; reads: ObservedRead[]; checkedPv: PublishedFrame['pv'] };
+type EventPart = { events: HistoryEvent[]; reads: readonly ObservedRead[]; checkedPv: PublishedFrame['pv'] };
 type TurnDisplay = {
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
   figures?: FiguresVersions;
@@ -541,6 +541,8 @@ type ResidentTurns = {
   boundaries: ReturnType<typeof historyTurnBoundaries>;
   records: Omit<HistoryTurnRecords, 'records'>;
   display: TurnDisplay;
+  /** What these were read from, where that includes records of finished Tasks: those can change without a new `pv`. */
+  released?: { log: ReadLog; checkedPv: number };
 };
 type TurnOrder = ResidentTurns & { records: HistoryTurnRecords };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: ResidentTurns; releasedTurns?: ReleasedTurns; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string; wordsVersion?: object; wordIds?: ReadonlySet<string>;
@@ -560,9 +562,11 @@ type WindowTurns = {
   figures: FiguresVersions;
   live: LiveWorkingTurnDTO | null;
 };
-type ReleasedTurns = WindowTurns & { events: readonly HistoryEvent[]; pv: number; goesOn: boolean; reads: ObservedRead[]; checkedPv: number };
+type ReleasedTurns = WindowTurns & { events: readonly HistoryEvent[]; pv: number; goesOn: boolean; reads: readonly ObservedRead[]; checkedPv: number };
 
 const isProject = (frame: { records: Pick<RecordsReader, 'summary'> }, id: string) => frame.records.summary(id)?.kind === 'project';
+
+const RELEASED_TASKS_MAX = 4;
 
 /** Per-generation event orders. Requests slice the held order; only a changed source is removed and merged back. */
 export class ProjectedHistory {
@@ -570,12 +574,14 @@ export class ProjectedHistory {
   private publication = 0;
   private readonly orders = new Map<string, HistoryOrder>();
   private readonly workAnswers = new Map<string, Promise<TurnWork>>();
+  /** The Tasks last read whose turns are held with finished Tasks' records in them, oldest first. */
+  private readonly releasedTasks = new Set<string>();
 
   published(frame: PublishedFrame): void {
     this.publication = frame.pv;
     for (const order of this.orders.values()) {
       const records = order.turns?.records;
-      if (!records) continue;
+      if (!records || order.turns?.released) continue;
       const parent = records.parent?.task.id;
       if (parent && frame.records.frozenVersion(parent) || [...records.bundles.keys()].some(id => frame.records.frozenVersion(id)))
         order.turns = undefined;
@@ -652,15 +658,36 @@ export class ProjectedHistory {
     return next;
   }
 
+  /** Only a few Tasks on screen keep finished Tasks' records in memory; an open Task reads its turns many times in a row. */
+  private keepReleased(id: string): void {
+    this.releasedTasks.delete(id);
+    this.releasedTasks.add(id);
+    if (this.releasedTasks.size <= RELEASED_TASKS_MAX) return;
+    const oldest = this.releasedTasks.values().next().value!, order = this.orders.get(oldest);
+    this.releasedTasks.delete(oldest);
+    if (order?.turns?.released) order.turns = undefined;
+  }
+
   private *turnSteps(frame: PublishedFrame, id: string, order?: HistoryOrder, observation = observeRecords(frame.records)): RecordWork<TurnOrder> {
     order ??= yield* this.eventSteps(frame, id);
     const { events } = order;
     const pv = frame.requiredPv.history[id] ?? 0;
-    const prior = order.turns && frame.pv >= this.publication ? order.turns : undefined;
+    const held = order.turns && frame.pv >= this.publication ? order.turns : undefined;
     const reader = observation.reader;
     // Whether work goes on is the home list's answer, for the Task and for each child: turns go on only while it does.
     const goesOn = frame.aggregate.homeWork(id), taskGoesOn = (task: string) => frame.aggregate.homeWork(task);
-    if (prior?.events === events && prior.pv === pv && prior.goesOn === goesOn) return { ...prior, records: { ...prior.records, records: reader } };
+    const released = held?.released;
+    if (held?.events === events && held.pv === pv && held.goesOn === goesOn &&
+      (!released || released.checkedPv === frame.pv || readsUnchanged(frame.records, released.log.reads))) {
+      if (released) {
+        released.checkedPv = frame.pv;
+        observation.join(released.log);
+        this.keepReleased(id);
+      }
+      return { ...held, records: { ...held.records, records: reader } };
+    }
+    // Released records are read again rather than advanced.
+    const prior = released ? undefined : held;
     const ran = prior && (yield* turnRunChangeSteps(prior.records.bundles, reader, id));
     const causes = ran ? prior.causes : yield* turnCauseSteps(reader, id);
     const boundaries = ran && prior.events === events ? prior.boundaries : historyTurnBoundaries(events, causes);
@@ -678,9 +705,10 @@ export class ProjectedHistory {
       const records = yield* turnRecordSteps(reader, id, boundaries, current, taskGoesOn);
       value = { events, pv, goesOn, causes: current, boundaries, records, display: { summaries: new Map() } };
     }
-    if (!observation.released && frame.pv >= this.publication) {
+    if (frame.pv >= this.publication) {
       const { records: _reader, ...records } = value.records;
-      order.turns = { ...value, records };
+      order.turns = { ...value, records, released: observation.released ? { log: observation.log, checkedPv: frame.pv } : undefined };
+      if (observation.released) this.keepReleased(id);
     }
     return value;
   }
@@ -838,14 +866,15 @@ export class ProjectedHistory {
       if (turn) heads.set(key, turn.head);
       yield;
     }
-    if (frame.pv >= this.publication) history.turns = undefined;
+    // Turns read from live records alone do not say what the display fields added to them were read from.
+    if (!history.turns?.released && frame.pv >= this.publication) history.turns = undefined;
     // Another window at this read point may have finished while this one was assembling its heads.
     const concurrent = history.releasedTurns;
     if (concurrent !== held && concurrent?.checkedPv === frame.pv) {
       for (const [key, head] of concurrent.heads) if (!heads.has(key)) heads.set(key, head);
       for (const read of concurrent.reads) observation.remember(read.method, read.args, read.value);
     }
-    history.releasedTurns = { events: history.events, pv, goesOn: order.goesOn, reads: observation.reads, checkedPv: frame.pv, parts, heads, live, figures };
+    history.releasedTurns = { events: history.events, pv, goesOn: order.goesOn, reads: [...observation.reads], checkedPv: frame.pv, parts, heads, live, figures };
     return { window, part: event => parts.get(event), head: key => heads.get(key), live, figures };
   }
 
