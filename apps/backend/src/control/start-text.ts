@@ -260,7 +260,7 @@ export type StartTextInput = {
    * agent wrote (the skill's "Policy" ranks them). RequestService sets it from the recorded author; none: not told.
    */
   author?: RequestAuthor;
-  /** When the user wrote the words this Request passes on (coordinator/messages.ts writingTimes). */
+  /** When the user wrote the words this Request passes on (coordinator/messages.ts actorWritingTimes). */
   written?: string;
 };
 export type RequestAuthor = 'user' | 'coordinator' | 'above' | 'owner' | 'alpacawork' | 'automation';
