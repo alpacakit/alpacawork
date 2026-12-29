@@ -46,6 +46,14 @@ export type CheckStageChecklist =
 
 const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
 
+/** The head's bar: the same height whether the check is read, waited for or failed, so its gear stands still. */
+export function CheckHead({ showTitle, children }: { showTitle: boolean; children: ReactNode }) {
+  return <header data-check-header="" data-panel-bar="" className={cn("flex-none border-b border-line bg-surface px-pane", showTitle ? "py-2" : "py-1.5")}>
+    {/* The history button stays beside the title and the title wraps. On a phone the title takes its width first. */}
+    <div className={cn("flex items-center gap-x-2 gap-y-1 narrow:flex-wrap", showTitle && "min-h-9")}>{children}</div>
+  </header>;
+}
+
 /**
  * Center-tab check detail stage:
  * - Owns check-level chrome: status, verdict history rail/drawer, OK/NG verdict note, pass criteria,
@@ -141,8 +149,9 @@ export function CheckStage({
 
   if (failure) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-surface p-4">
-        <ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" />
+      <div className="flex min-h-0 flex-1 flex-col bg-surface">
+        {gear && <CheckHead showTitle={showTitle}><span className="ms-auto flex">{gear}</span></CheckHead>}
+        <div className="p-4"><ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" /></div>
       </div>
     );
   }
@@ -170,40 +179,30 @@ export function CheckStage({
       {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally.
           When the surrounding sheet already shows this check's title, omit the header unless it has marks to hold. */}
       {showHeader && (
-        <header
-          data-check-header=""
-          data-panel-bar=""
-          className={cn(
-            "flex-none border-b border-line bg-surface px-pane",
-            showTitle ? "py-2" : "py-1.5",
+        <CheckHead showTitle={showTitle}>
+          {showTitle && historyRead.data && (
+            <h2 className="m-0 min-w-0 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
+              {title}
+            </h2>
           )}
-        >
-          {/* The history button stays beside the title and the title wraps. On a phone the title takes its width first. */}
-          <div className={cn("flex items-center gap-x-2 gap-y-1 narrow:flex-wrap", showTitle && "min-h-9")}>
-            {showTitle && historyRead.data && (
-              <h2 className="m-0 min-w-0 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
-                {title}
-              </h2>
-            )}
 
-            {(hasHistory || gear) && <span className={cn("ms-auto flex shrink-0 items-center", HEAD_MARK_GAP)}>
-              {hasHistory && (
-                <Button
-                  variant="quiet"
-                  data-check-history-toggle=""
-                  aria-expanded={historyOpen}
-                  onClick={() => setHistoryOpen(prev => !prev)}
-                  className={cn("touch-target-y", OPEN_TINT)}
-                >
-                  <Icon name="history" className="size-3.5" />
-                  <span>{t("entries.history")}</span>
-                  <span className="tabular-nums text-muted">{verdicts.length}</span>
-                </Button>
-              )}
-              {gear}
-            </span>}
-          </div>
-        </header>
+          {(hasHistory || gear) && <span className={cn("ms-auto flex shrink-0 items-center", HEAD_MARK_GAP)}>
+            {hasHistory && (
+              <Button
+                variant="quiet"
+                data-check-history-toggle=""
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen(prev => !prev)}
+                className={cn("touch-target-y", OPEN_TINT)}
+              >
+                <Icon name="history" className="size-3.5" />
+                <span>{t("entries.history")}</span>
+                <span className="tabular-nums text-muted">{verdicts.length}</span>
+              </Button>
+            )}
+            {gear}
+          </span>}
+        </CheckHead>
       )}
 
       {/* A narrow stage keeps history and detail in the same scrollport. */}

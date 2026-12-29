@@ -27,7 +27,7 @@ import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { useNow } from "@/state/clock";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
-import { closeAutomationPage, closeReaderStep } from "@/state/history-step";
+import { closeReaderStep } from "@/state/history-step";
 import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
@@ -40,7 +40,7 @@ import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reade
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useAutomationAct, useAutomationBusy, useAutomationRunResults, useAutomationVersions, useReadResults, useShownAutomation, useUpcoming, useVersionFiles } from "./data";
-import { clearFocusBeforeOn, openAutomationInFace, useFocusBeforeOn, useOpenedResult } from "./open";
+import { clearFocusBeforeOn, closeAutomationChange, openAutomationInFace, useFocusBeforeOn, useOpenedResult } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { openAutomationCalendar } from "@/features/inbox/state";
 import { DestinationRows } from "./Destinations";
@@ -52,7 +52,7 @@ import { DeleteAutomationDialog } from "./DeleteAutomationDialog";
 import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine } from "./RunParts";
-import { automationPanes, automationResults, underPage, type AutomationPane, type AutomationView } from "./place";
+import { automationPanes, automationResults, type AutomationPane, type AutomationView } from "./place";
 import { localDay, type Result, type ResultFilter } from "./results";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
@@ -129,7 +129,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} close={inTab ? () => show(underPage(view)) : closeAutomationPage} inTab={beside} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} inTab={beside} onDeleted={onDeleted} />
           : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
@@ -156,12 +156,17 @@ function AutomationInsert({ id, automation }: { id: string; automation: Pick<Aut
     onInsert={() => automation ? automationInDraft({ id, name: automation.name, run }, { pressed: true }) : false} />;
 }
 
-function Opened({ automation, view, show, close, inTab, onDeleted }: {
-  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; /** Closes the page on top. */ close: () => void; inTab: boolean; onDeleted?: () => void;
+function Opened({ automation, view, show, inTab, onDeleted }: {
+  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; inTab: boolean; onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const { pane, runs, run } = view;
-  const setPane = (next: AutomationPane) => show({ pane: next });
+  const close = () => closeAutomationChange(view, show);
+  /** An opened change closes with its pane, so it stands behind no other. */
+  const setPane = (next: AutomationPane) => {
+    if (view.change !== undefined) close();
+    if (next !== pane) show({ pane: next });
+  };
   const [trying, setTrying] = useState(false);
   const [filter, setFilter] = useState<ResultFilter>("all");
   /** The version a press asked to turn on; each press is an object of its own, so pressing again is answered again. */

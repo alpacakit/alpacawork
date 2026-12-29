@@ -66,7 +66,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
     const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
     const params = new URLSearchParams(automation[4]);
     const pane = automationPanes.find(each => each !== "log" && each === params.get("pane"));
-    const change = params.get("change");
+    const change = params.get("automationChange");
     if (change && /^[1-9]\d{0,14}$/.test(change) && (pane === "changes" || params.get("changes") === "1")) target.change = Number(change);
     if (pane) return { ...target, pane };
     if (automation[2]) target.runs = Number(automation[2]);
@@ -140,7 +140,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
 
 export function automationAddress(automationId: string, view: AutomationViewFields = {}): string {
-  const { pane, runs, run, runChanges, change } = automationViewOf(view), opened = change === undefined ? "" : `&change=${change}`;
+  const { pane, runs, run, runChanges, change } = automationViewOf(view), opened = change === undefined ? "" : `&automationChange=${change}`;
   if (pane !== "log") return `automation:${automationId}?pane=${pane}${opened}`;
   return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}${runChanges ? `?changes=1${opened}` : ""}`;
 }

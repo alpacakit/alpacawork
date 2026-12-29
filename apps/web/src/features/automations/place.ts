@@ -119,8 +119,8 @@ export const runsView = (newest: number, count: number): AutomationView => count
 /** What stands under the page on top: a list of changes under the one opened, a run under its changes, the runs under one run, the results under the runs. */
 export const underPage = ({ pane, runs, run, runChanges, change }: AutomationView): AutomationView => change !== undefined ? automationViewOf({ pane, runs, run, runChanges }) : runChanges ? { pane, ...runs !== undefined && { runs }, run } : run !== undefined && runs !== undefined ? { pane, runs } : { pane };
 export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run && a.runChanges === b.runChanges && a.change === b.change;
-/** Whether going from one view to the other is a step to go back from; going on along a list of changes is not. */
-export const viewStepped = (a: AutomationView, b: AutomationView) => !sameView(a.change !== undefined && b.change !== undefined ? { ...a, change: b.change } : a, b);
+/** Whether going from one view to the other is a step to go back from; going on along a list of changes, or back to it, is not. */
+export const viewStepped = (a: AutomationView, b: AutomationView) => !sameView(a.change !== undefined ? { ...underPage(a), ...b.change !== undefined && { change: b.change } } : a, b);
 
 export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun", "automationRunChanges", "automationChange"] as const;
 /** The automation the URL opens, or null. */

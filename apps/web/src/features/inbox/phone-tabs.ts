@@ -4,7 +4,7 @@ import { navigate, type Write } from "@/lib/history";
 import { closeBeside, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { besideAddress } from "./beside-tab";
-import { carriedTab, isFaceDeskKind, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
+import { carriedTab, changeClosed, isFaceDeskKind, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; openers: Map<string, string>; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
@@ -125,6 +125,13 @@ export function activatePhoneTab(task: string, id: string) {
     const tab = usePhoneTabs.getState().tasks[task]?.tabs.find(item => item.id === id);
     if (tab) select(task, tab);
   }, { bound: true });
+}
+
+/** A tab pressed, as on a desk (`pressDeskTab`). */
+export function pressPhoneTab(task: string, tab: InboxTab, shown: boolean) {
+  const closed = shown && changeClosed(tab);
+  if (closed) changePhoneTab(task, tab, closed, { closes: "chSeq" });
+  else activatePhoneTab(task, tab.id);
 }
 
 export function closePhoneTab(task: string, id: string) {

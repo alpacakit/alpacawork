@@ -226,6 +226,12 @@ export function isFixedKind(kind: Kind): kind is FixedKind {
   return kinds[kind].fixed !== undefined;
 }
 
+/** What gives the list back in a tab where a change stands in its place, or null. */
+export function changeClosed(tab: TabRef): { seq: undefined } | Pick<TabRef<"change-list">, "changes"> | null {
+  if (tab.kind === "change-list") return tab.changes.seq ? { changes: { ...tab.changes, seq: undefined } } : null;
+  return (tab.kind === "app-changes" || tab.kind === "app-group") && tab.seq ? { seq: undefined } : null;
+}
+
 /** Whether a tab shows the task in view, whichever that is: it stays open from task to task and holds that task's content. */
 export const isSharedTab = (ref: TabRef): boolean => kinds[ref.kind].scope === "task" && !("owner" in ref && ref.owner);
 

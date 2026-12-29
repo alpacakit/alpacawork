@@ -4,7 +4,7 @@ import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
-import { calendarStand, readAutomations, readOpenAutomation, underPage } from "@/features/automations/place";
+import { calendarStand, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { leaveDialog, settingsMoved, useDialogStore } from "./dialog-store";
@@ -235,14 +235,6 @@ export const closePhonePanel = () => closeOver("panel", () => {
 export function closeReaderStep() {
   if (closeFaceReaderTab()) return;
   navigate(() => closeSurface(readerDepth(location.search), () => useViewStore.getState().closeReader(), readerFocusReturn()), { bound: true, write: "over" });
-}
-
-/** The page on top of the automation open closed: an opened change, a run's changes, a run, or the runs that share a row. */
-export function closeAutomationPage() {
-  navigate(() => closeSurface(surfacesOf(location.search).length - 1, () => {
-    const { automation, setAutomationView } = useViewStore.getState();
-    if (automation) setAutomationView(underPage(automation));
-  }), { bound: true, write: "over" });
 }
 
 /** A layer of the analysis closed (its ×, the list's way back from a task's values): it and those over it. */

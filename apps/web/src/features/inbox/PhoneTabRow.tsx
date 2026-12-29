@@ -9,7 +9,7 @@ import { ITEM_TAB_CLOSE, TAB, TabMarker } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { AddTab, AddTabRows } from "./AddTab";
 import { formatBadgeCount } from "./badge-count";
-import { activatePhoneTab, closePhoneTab, usePhoneTabs } from "./phone-tabs";
+import { activatePhoneTab, closePhoneTab, pressPhoneTab, usePhoneTabs } from "./phone-tabs";
 import type { InboxTab } from "./tab-kinds";
 import { EntryFace } from "../reader/EntryFace";
 import { PresentedItemTab, usePresentedTab, type useTabPresentation } from "./TaskTabs";
@@ -62,7 +62,7 @@ export function PhoneTabRow({ task, shown, describe, fresh, historyHasNew, onVie
       </div>
       {item && <div role="tablist" aria-label={t("inbox.tabs.opened")} data-phone-opened className="flex min-w-0">
         <PresentedItemTab inStrip key={item.id} refOfTab={item} describe={describe} active={item === shown} tabProps={tabProps}
-          onPick={() => activatePhoneTab(task, item.id)} onClose={() => closePhoneTab(task, item.id)} />
+          onPick={() => pressPhoneTab(task, item, item === shown)} onClose={() => closePhoneTab(task, item.id)} />
       </div>}
       {others.length > 0 ? <OtherTabs task={task} tabs={others} describe={describe} /> : <AddTab task={task} />}
       {!item && figures}

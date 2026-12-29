@@ -8,7 +8,6 @@ import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { flipStickyHeads, setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
@@ -131,7 +130,6 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   activeTab,
   tabListLabel,
   renderTitle,
-  dismissLabel,
   onDismiss,
   onSelect,
   onClose,
@@ -142,8 +140,6 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   activeTab: T | null;
   tabListLabel: string;
   renderTitle: (id: string, tab: T) => ReactNode;
-  /** Where putting it away leads; without one the button is its arrow alone. */
-  dismissLabel?: string;
   onDismiss: () => void;
   onSelect: (tab: T) => void;
   onClose: (tab: T) => void;
@@ -215,7 +211,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     const item = tabs[next];
     if (!item) return;
     event.preventDefault();
-    onSelect(item);
+    if (next !== selected) onSelect(item);
     document.getElementById(tabDomId(next))?.focus({ preventScroll: true });
   }
 
@@ -234,9 +230,8 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     <PhonePanel id={id} shown={activeTab} labelledBy={selected >= 0 ? tabDomId(selected) : undefined} onDismiss={onDismiss}
       head={activeTab && <div data-viewer-dock-head>
         {renderTitle(`${id}-title`, activeTab)}
-        <Button variant="quiet" size={dismissLabel ? "default" : "icon"} data-phone-panel-close className={cn("-me-2 flex-none", dismissLabel && "touch-target")}
-          aria-label={dismissLabel ?? t("viewer.collapsePanel")} title={dismissLabel ? undefined : t("viewer.collapsePanel")} onClick={onDismiss}>
-          {dismissLabel}
+        <Button variant="quiet" size="icon" data-phone-panel-close className="-me-2 flex-none"
+          aria-label={t("viewer.collapsePanel")} title={t("viewer.collapsePanel")} onClick={onDismiss}>
           <Icon name="down" />
         </Button>
       </div>}

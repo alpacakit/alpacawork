@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { navigate } from "@/lib/history";
 import { leaveSettingsFace, useViewStore } from "@/state/view-store";
-import { automationPlace, automationResults, automationsHome, calendarSettings, type AutomationsPane, type AutomationsPlace, type AutomationView, type CalendarSettings } from "./place";
+import { automationPlace, automationResults, automationsHome, calendarSettings, type AutomationsPane, type AutomationsPlace, type AutomationView, type CalendarSettings, underPage } from "./place";
 import { localDay } from "./results";
 
 /** Where the automations face was last left: coming back finds it so, and so does the calendar beside a task. */
@@ -89,3 +89,7 @@ export const openAutomationInFace = (id: string, view?: AutomationView) => {
     openAutomation(id, view);
   }));
 };
+
+/** The opened change closed: its place given back to the list, in the window or in a tab. */
+export const closeAutomationChange = (view: AutomationView, show: (view: AutomationView) => void) =>
+  navigate(() => show(underPage(view)), { write: { closes: "automationChange" } });

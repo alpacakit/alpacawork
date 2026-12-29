@@ -45,7 +45,7 @@ import { CheckCatalogButton, checkFolders } from "@/features/reader/turns/Checkl
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
-import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
+import { CheckHead, CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
 import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
 import { gitReference } from "@/features/reader/deliverable-git";
@@ -670,27 +670,14 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle, gear }
     );
   }
 
-  if (checklist.state === "failed") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col p-4">
-        <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
-      </div>
-    );
-  }
-
-  if (checklist.state === "pending") {
-    return (
-      <div className="p-6">
-        <RegionSkeleton shape="checklist" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <Message tone="empty" title={t("inbox.tabs.emptyCheck")} />
+  return <>
+    {gear && <CheckHead showTitle={showTitle}><span className="ms-auto flex">{gear}</span></CheckHead>}
+    {checklist.state === "failed" ? <div className="flex min-h-0 flex-1 flex-col p-4">
+      <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
     </div>
-  );
+      : checklist.state === "pending" ? <div className="p-6"><RegionSkeleton shape="checklist" /></div>
+      : <div className="flex flex-1 items-center justify-center p-8"><Message tone="empty" title={t("inbox.tabs.emptyCheck")} /></div>}
+  </>;
 }
 
 function CenterFileViewer({
