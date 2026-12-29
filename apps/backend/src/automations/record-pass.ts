@@ -65,8 +65,9 @@ function rename(db: DatabaseSync, id: string, ref: string): void {
 
 /** What this Run already sent on its way in the same words, and then could not record: a refused command is typed again. */
 function takeOver(db: DatabaseSync, writer: string, event: ProgramBeforeEvent, inUse: (id: string) => boolean): Pass | null {
-  const same = db.prepare(`SELECT id FROM automation_passes p WHERE writer_run_id=? AND way='record' AND kind=? AND action=? AND task_id=? AND state<>'rejected'
-    AND event -> '$.value'=? AND event -> '$.question' IS ? AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`)
+  const same = db.prepare(`SELECT id FROM automation_passes p INDEXED BY automation_pass_writer WHERE writer_run_id=? AND way='record'
+    AND kind=? AND action=? AND task_id=? AND state<>'rejected' AND event -> '$.value'=? AND event -> '$.question' IS ?
+    AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`)
     .all(runNumber(writer), event.kind, event.action, event.task!.id, JSON.stringify(event.value), 'question' in event ? JSON.stringify(event.question) ?? null : null)
     .map(({ id }) => String(id)).find(id => !inUse(id));
   if (same === undefined) return null;
