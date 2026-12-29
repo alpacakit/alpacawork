@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { z } from 'zod';
 import { promptTime, zonedTime, zonedTimes } from '@alpacawork/contract/zoned-time';
 import { automationEventInputSchema, automationProgramInputs } from '@alpacawork/contract/automation-program';
 
@@ -41,4 +43,47 @@ test('a time read in the time zone can be handed to the commands that take one',
   const start = '2026-12-29T12:00:00.000+09:00', end = '2026-12-30T12:00:00.000+09:00';
   assert.deepEqual(automationProgramInputs.calendar.parse({ start, end }), { start, end });
   assert.deepEqual(automationProgramInputs.results.parse({ cursor: start }), { cursor: start });
+});
+
+type JsonSchema = { [keyword: string]: unknown };
+/** The paths to every moment in the schemas the contract exports, each on its own or inside a table of them. */
+async function momentPaths(): Promise<string[][]> {
+  const paths = new Map<string, string[]>(), seen = new Set<unknown>();
+  const collect = (root: JsonSchema): void => {
+    const walk = (node: unknown, path: string[], refs: string[]): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { for (const item of node) walk(item, path, refs); return; }
+      const schema = node as JsonSchema, ref = schema.$ref;
+      if (schema.format === 'date-time' && path.length) paths.set(JSON.stringify(path), path);
+      // A schema that holds itself is followed once.
+      if (typeof ref === 'string' && ref !== '#' && !refs.includes(ref))
+        walk((root.$defs as JsonSchema)[ref.slice('#/$defs/'.length)], path, [...refs, ref]);
+      for (const [name, property] of Object.entries(schema.properties ?? {})) walk(property, [...path, name], refs);
+      walk(schema.additionalProperties, [...path, 'some key'], refs);
+      for (const keyword of ['items', 'prefixItems', 'anyOf', 'oneOf', 'allOf']) walk(schema[keyword], path, refs);
+    };
+    walk(root, [], []);
+  };
+  const visit = (value: unknown): void => {
+    if (value === null || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof z.ZodType) {
+      for (const io of ['input', 'output'] as const) collect(z.toJSONSchema(value, { io, unrepresentable: 'any' }));
+    } else for (const item of Object.values(value)) visit(item);
+  };
+  const { exports } = JSON.parse(readFileSync(new URL('../packages/contract/package.json', import.meta.url), 'utf8'));
+  for (const path of Object.keys(exports)) visit({ ...await import(`@alpacawork/contract${path.slice(1)}`) });
+  return [...paths.values()];
+}
+
+test('every moment the contract declares is converted where it stands', async () => {
+  const at = '2026-12-29T03:24:59Z';
+  // A cursor is handed back as it was given; no one reads it as a time.
+  const asGiven = new Set(['cursor', 'nextCursor']);
+  const holding = (path: readonly string[]) => path.reduceRight<unknown>((value, key) => ({ [key]: value }), at);
+  const paths = await momentPaths();
+  assert.ok(paths.some(path => path.at(-1) === 'ruleChanges'), 'the contract was read');
+  assert.deepEqual(paths.filter(path => !asGiven.has(path.at(-1)!)
+    && JSON.stringify(zonedTimes(holding(path), 'Asia/Tokyo')) === JSON.stringify(holding(path))).map(path => path.join('.')), [],
+  'zonedTimes (packages/contract/src/zoned-time.ts) leaves these in UTC: it goes by the field\'s name, and does not reach a key of a record or what is under data');
 });
