@@ -1,5 +1,5 @@
 
-import { test, expect, open, openCoordinator, writeCoordinator, settleMotion as settled } from './fixtures.ts';
+import { test, expect, open, openCoordinator, writeCoordinator, saveInboxWidths, settleMotion as settled } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator } from './coordinator-fixture.ts';
 import { patchTask, seedQuestion } from './fixture/task-state.ts';
 import { decideValues } from '../tests/helpers/task-values.ts';
@@ -162,6 +162,27 @@ test('Done has its words back on a phone once the keyboard has gone', async ({ p
   await expect(words).toHaveCount(0);
   await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard-up'));
   await expect(words).toBeVisible();
+});
+
+// Narrowed at once from room for every word to room for marks alone, the foot's tools give up their words step by step
+// until nothing there covers anything else: Done, which keeps its words longest, too.
+test.describe('in a language whose Done is long', () => {
+  test.use({ locale: 'ja-JP' });
+  test('a conversation narrowed at once keeps the tools of its foot apart', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    patchTask(runtime.root, 'T112', { state: 'doing', values: decideValues(['Approach', ['Proceed', 'Now'], ['Wait', 'Later']]) });
+    seedQuestion(runtime.root, 'T112', { to: 'user' });
+    await page.setViewportSize({ width: 2200, height: 900 });
+    await open(page, runtime, '?agent=1&task=T112');
+    await openCoordinator(page); await settled(page);
+    const foot = page.locator('[data-coordinator-end]');
+    await expect(foot.locator('[data-task-state] span')).toBeVisible();
+    await page.evaluate(saveInboxWidths, { left: 296 });
+    await expect.poll(() => foot.evaluate(row => {
+      const tools = [...row.querySelectorAll('[data-coordinator-to-latest], [data-task-action-slot] button')].map(tool => tool.getBoundingClientRect());
+      return { narrow: row.clientWidth < 260, tools: tools.length > 2, apart: tools.every((box, at) => !at || box.left >= tools[at - 1]!.right) };
+    })).toEqual({ narrow: true, tools: true, apart: true });
+  });
 });
 
 // The folded row's pill and the open conversation's fold button take each other's place: the focus on the one pressed
