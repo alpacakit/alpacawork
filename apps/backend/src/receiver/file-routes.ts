@@ -235,7 +235,7 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
   addEventListener("resize",schedule);
-  // The screen's keys for closing a tab and going back or forward (HtmlFrame.tsx takes them), unless the page used them.
+  // The screen's keys for closing a tab and going back or forward (HtmlFrame.tsx takes them), unless an element of the page used them.
   addEventListener("keydown",(event)=>{
     const {metaKey,ctrlKey,altKey,shiftKey,repeat}=event,key=event.key?.toLowerCase();
     if(event.defaultPrevented||!(metaKey||ctrlKey)||altKey||shiftKey||!["w","[","]"].includes(key))return;

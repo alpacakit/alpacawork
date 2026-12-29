@@ -2,7 +2,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
-import { activateDeskTab, deskModel, openDeskTab, useDeskPlacement } from "@/features/inbox/desk-tabs";
+import { deskModel, openDeskTab, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
 import { HtmlFrame } from "@/features/reader/files/HtmlFrame";
@@ -102,7 +102,9 @@ test("⌘[ and ⌘] go back and forward, from an input too, once for a held key"
 
 test("a key an HTML page passes on works only while the person is in that page", () => {
   const { container, getByTestId } = stand();
-  open("a.md");
+  open("a.md", "center.top");
+  open("b.md", "right.top");
+  expect(shown()).toEqual({ "center.top": "file:b.md", "right.top": "file:a.md" });
   const count = ids().length;
   const frame = container.querySelector("iframe")!;
   const pass = (shortcut = { key: "w", metaKey: true, ctrlKey: false, repeat: false }) => act(() => {
@@ -119,7 +121,9 @@ test("a key an HTML page passes on works only while the person is in that page",
   pass({ key: "Enter", metaKey: true, ctrlKey: false, repeat: false });
   expect(heard).not.toHaveBeenCalled();
   pass();
-  expect(ids()).toHaveLength(count - 1);
+  // The frame stands in the right pane, whose tab is not the newest.
+  expect(ids()).not.toContain("file:a.md");
+  expect(ids()).toContain("file:b.md");
 });
 
 test("⌘W on a narrow window closes the tab its panel shows", async () => {

@@ -8,6 +8,7 @@ import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer, f
 import { closeFrontDeskTab } from "@/features/inbox/desk-tabs";
 import { closeShownPhoneTab } from "@/features/inbox/phone-tabs";
 import { ESCAPE_LAYER, escapeLayerOver, useEscapeLayer } from "@/lib/escape-layer";
+import { canGoBack, canGoForward } from "@/lib/history";
 import { stepBack, stepForward } from "@/state/reader-position";
 import { dismissSearch, focusSearchInput, openSearchAndFocus } from "./search-ref";
 
@@ -55,15 +56,17 @@ export function useGlobalShortcuts() {
       if (plain && (event.key === "[" || event.key === "]")) {
         event.preventDefault();
         if (event.repeat) return;
-        if (event.key === "[") { countUse('reader.back'); stepBack(); }
-        else { countUse('history.forward'); stepForward(); }
+        if (event.key === "[" && canGoBack()) { countUse('reader.back'); stepBack(); }
+        else if (event.key === "]" && canGoForward()) { countUse('history.forward'); stepForward(); }
         return;
       }
       // Reaches the page in the desktop app and an installed window; a browser closes its own tab first.
       if (plain && event.key.toLowerCase() === "w") {
-        // A held key, or one over a dialog or a menu, closes nothing, the window included.
-        if (event.repeat || dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1, document)) event.preventDefault();
-        else if (isNarrow() ? closeShownPhoneTab() : closeFrontDeskTab()) event.preventDefault();
+        const narrow = isNarrow();
+        // A held key, or one over a dialog, a menu or (a narrow window) the conversation, closes nothing, the window included.
+        const under = (narrow ? ESCAPE_LAYER.coordinator : ESCAPE_LAYER.popup) - 1;
+        if (event.repeat || dialogs.dialog || escapeLayerOver(under, document)) event.preventDefault();
+        else if (narrow ? closeShownPhoneTab() : closeFrontDeskTab()) event.preventDefault();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
