@@ -60,6 +60,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
     const column = columnOf(entry.at);
     const other = opposite(column);
     const target = entries.find((tab) => columnOf(tab.at) === other)?.at ?? topOf(other);
+    const fixed = !!kinds[entry.ref.kind].fixed;
     const beside = tabsAt(layout, tabs, entry.at);
     const closable = (among: Entry[]) => among.filter((tab) => tab.id !== entry.id && !kinds[tab.ref.kind].fixed);
     const others = closable(beside);
@@ -74,7 +75,9 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
         run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) });
     place.push({ label: t("inbox.tabs.resetLayout"), icon: "reload", run: () => resetDeskLayout(entry.id) });
     return [place, [
-      { label: t("inbox.tabs.closeTab"), icon: "close", key: shownAt(layout, tabs, entry.at)?.id === entry.id ? closeTabShortcut() : undefined, disabled: !!kinds[entry.ref.kind].fixed, run: () => closeDeskTab(task, entry) },
+      // Opening the menu brings its pane to the front, so the key closes the tab shown there.
+      { label: t("inbox.tabs.closeTab"), icon: "close", key: !fixed && shownAt(layout, tabs, entry.at)?.id === entry.id ? closeTabShortcut() : undefined,
+        disabled: fixed, run: () => closeDeskTab(task, entry) },
       { label: t("inbox.tabs.closeOthers"), disabled: !others.length, run: () => closeDeskTabsBeside(task, entry, others) },
       { label: t("inbox.tabs.closeAfter"), disabled: !after.length, run: () => closeDeskTabsBeside(task, entry, after) },
     ]];

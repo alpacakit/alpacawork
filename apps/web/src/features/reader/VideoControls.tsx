@@ -7,6 +7,7 @@ import { isComposingKey } from "@/components/ui/composing";
 import { cn } from "@/lib/utils";
 import { durationText } from "@/lib/media-time";
 import { MediaRange } from "./MediaRange";
+import { tipKey } from "@/features/inbox/ui/tooltip";
 
 /**
  * The viewer's own round button (close, ‹ ›, and the video's row): white over the picture in either theme, a 44px
@@ -131,8 +132,8 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
   const level = look.muted ? 0 : look.volume;
   const quiet = look.muted || look.volume === 0;
   const face = viewer ? viewerButton : undefined;
-  /** An icon's name, and with it the key that does the same. */
-  const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: `${label} (${key})`, "aria-keyshortcuts": shortcut });
+  /** An icon's name, and at its tip's end the key that does the same. */
+  const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: label, ...tipKey(key), "aria-keyshortcuts": shortcut });
   return <div data-video-controls aria-busy={look.waiting || undefined} className={cn("flex min-w-full max-w-full flex-wrap content-center items-center text-sm",
     viewer ? cn(viewerRow, "w-144 text-white") : "@container/media-row w-80 flex-none text-ink")}>
     <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}

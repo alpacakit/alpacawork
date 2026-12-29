@@ -916,7 +916,7 @@
       "unsupported": "此浏览器无法使用语音输入。请通过 HTTPS 打开应用",
       "unsupportedDesktop": "无法使用语音输入。请连接到 HTTPS 地址后使用"
     },
-    "hint": "语音输入（Alt+Shift+M） · 最长 60 秒",
+    "hint": "语音输入 · 最长 60 秒",
     "start": "开始语音输入",
     "stop": "停止语音输入"
   },
