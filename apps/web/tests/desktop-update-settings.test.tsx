@@ -89,7 +89,14 @@ test("desktop settings share one update feed, and an early push wins over the pe
   const app = screen.getByRole("region", { name: update("desktop.title") });
   expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
   expect(await within(server).findByRole("switch", { name: update("automaticServer") })).toBeTruthy();
-  expect(screen.getByRole("region", { name: update("page.targets") })).toBeTruthy();
+  expect(screen.getAllByRole("heading", { level: 2 }).filter(heading => heading.closest("[data-settings-update]")).map(heading => heading.textContent))
+    .toEqual([update("serverTitle"), update("desktop.title")]);
+  const targets = await within(server).findByRole("button", { name: new RegExp(`^${update("page.targets")}`) });
+  expect(targets.getAttribute("aria-expanded")).toBe("false");
+  expect(targets.textContent).toContain(i18n.t("panels:update.page.targetsSummary", { count: 1 }));
+  fireEvent.click(targets);
+  expect(within(server).getByText(update("page.app"))).toBeTruthy();
+  expect(within(server).getByText("alpacawork", { selector: "[data-update-skill-name]" })).toBeTruthy();
 
   expect(within(app).getByText(update("desktop.autoIdle"))).toBeTruthy();
   const restart = within(app).getByRole("button", { name: update("desktop.restartNow") });

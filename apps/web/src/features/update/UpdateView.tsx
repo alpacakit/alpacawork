@@ -8,8 +8,9 @@ import { Switch } from "@/components/ui/switch";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { useWriteDisabled } from "@/data/queries";
-import { SettingFailure } from "@/components/settings/SettingReadFailure";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { FieldHint } from "@/components/ui/field";
+import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
@@ -185,7 +186,6 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const sending = useUpdateLocal((local) => local.sending);
   const disabled = useWriteDisabled();
   const skills = useSkills().data?.skills;
-  const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
   const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
     ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
@@ -195,46 +195,43 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const items = [{ key: "app", title: t("update.page.app"), name: null },
     ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, name: title ? name : null }; })];
   const read = status.data !== undefined;
-  return <>
-    <SettingSection id="update-server" title={t(desktop ? "update.serverTitle" : "update.page.state")} spaced>
-      {read ? <UpdateCard showCheck /> : statusFailure.failed
-        ? <SettingFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
-        : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>}
-      {read && automatic !== null && <SettingList>
-        <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
-          <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
-            onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
-        </SettingRow>
-      </SettingList>}
-    </SettingSection>
-    {/* They move together, so the version stands once, over them all. */}
-    {(read || !statusFailure.failed) && <SettingSection id="update-targets" title={t("update.page.targets")} note={t("update.page.targetsNote")} spaced
-      action={read && <span data-update-targets-version className="text-sm whitespace-nowrap text-muted tabular-nums">
-        {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>}>
-      {!read || targets === null ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul">
+  return <SettingSection id="update-server" title={t(desktop ? "update.serverTitle" : "update.page.state")}>
+    {read ? <UpdateCard showCheck /> : statusFailure.failed
+      ? <SettingReadFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
+      : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}
+    {read && automatic !== null && <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
+      <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
+        onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
+    </SettingRow>}
+    {/* What the server's update replaces. Folded, the row still says that hand edits to skills are overwritten; until
+        the skills are read, that line keeps its room, so nothing under it moves. */}
+    {read && <SettingDisclosure id="update-targets" swap={targets === null ? "reading" : "read"} summary={<span className="min-w-0">
+      <span className="block">{t("update.page.targets")}</span>
+      <span className={cn("mt-type-close block text-sm text-muted [word-break:auto-phrase]", targets === null && "invisible")}>
+        {t("update.page.targetsSummary", { count: targets?.length ?? 1 })}</span>
+    </span>}>
+      {targets === null ? <SettingPlaceholder className="ms-6"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul" className="ms-6">
         {items.map(item => <li key={item.key} data-update-target={item.key}>
-          <SettingRow id={`update-target-${item.key}`} group label={<span className="[word-break:auto-phrase]">{item.title}</span>}
+          <SettingRow id={`update-target-${item.key}`} group label={item.title}
             hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined} />
         </li>)}
       </SettingList>}
-      <FieldHint className="mt-0">{t("update.page.handEdits")}</FieldHint>
-    </SettingSection>}
-  </>;
+      <FieldHint className="row-inset ms-6 pt-1 pb-3">{t("update.page.otherSkills")}</FieldHint>
+    </SettingDisclosure>}
+  </SettingSection>;
 }
 
 function DesktopUpdateSettings() {
   const { t } = useTranslation("panels");
   const desktop = useDesktopUpdateState();
   const sending = useDesktopUpdateBusy();
-  return <div data-desktop-update-section><SettingSection id="desktop-update-title" title={t("update.desktop.title")} spaced>
+  return <div data-desktop-update-section><SettingSection id="desktop-update-title" title={t("update.desktop.title")}>
     {desktop ? <>
       <DesktopUpdateCard desktop={desktop} sending={sending} />
-      {desktop.supportsAutoInstall && <SettingList>
-        <SettingRow id="automatic-desktop-update" label={t("update.desktop.automatic")}>
-          <Switch id="automatic-desktop-update" checked={desktop.automatic} disabled={sending}
-            onCheckedChange={(enabled) => void setDesktopAutomaticUpdate(enabled)} />
-        </SettingRow>
-      </SettingList>}
+      {desktop.supportsAutoInstall && <SettingRow id="automatic-desktop-update" label={t("update.desktop.automatic")}>
+        <Switch id="automatic-desktop-update" checked={desktop.automatic} disabled={sending}
+          onCheckedChange={(enabled) => void setDesktopAutomaticUpdate(enabled)} />
+      </SettingRow>}
     </> : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>}
   </SettingSection></div>;
 }
@@ -347,7 +344,7 @@ function UpdateCardShell({ kind, card, sending, children }: {
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
   return <section data-update-card={kind} role="status" aria-live="polite"
-    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-box border border-line px-3 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
+    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-box border border-line px-3 py-4 [[data-slot=setting-list]_&]:rounded-none [[data-slot=setting-list]_&]:border-0 [[data-slot=setting-list]_&]:px-(--row-inset) [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
     <ToneMark tone={card.tone} size="large" className="[grid-area:mark] narrow:hidden" />
     <div data-update-state className="contents">

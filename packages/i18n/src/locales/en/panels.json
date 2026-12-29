@@ -1120,9 +1120,10 @@
     "page": {
       "app": "alpacawork (the app)",
       "appSkill": "The skill for using alpacawork",
-      "handEdits": "If you edited any of these skills manually, the new version replaces your edits.",
+      "otherSkills": "Update other recommended skills in Settings, under “Recommended skills”.",
       "targets": "Update targets",
-      "targetsNote": "alpacawork and the skills listed here move to the new version together. Update other recommended skills in Settings, under “Recommended skills”.",
+      "targetsSummary_one": "alpacawork and {{count}} skill. Manual edits to the skill are overwritten.",
+      "targetsSummary_other": "alpacawork and {{count}} skills. Manual edits to the skills are overwritten.",
       "state": "Current status"
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
