@@ -235,6 +235,7 @@
   /* The graph's inks, also for the legend that draws its shapes in a box over the page (FlowLegend). */
   .turn-lines, .flow-legend {
     --flow-working: var(--working);
+    --flow-still: var(--muted);
     --flow-adopted: var(--done);
     --flow-sentback: var(--sent-back);
     --flow-dropped: var(--soft);

@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { HelpTip } from "@/components/ui/tip";
 import { flowSizes } from "@/domain/turn-flow-layout";
-import { FlowBar, FlowCap, FlowLiveDot, FlowPinch, FlowTransfer, WaitDots, WaitPattern, WORKING_INK, type FlowMark } from "./flow-marks";
+import { FlowBar, FlowCap, FlowLiveDot, FlowPinch, FlowTransfer, WaitDots, WaitPattern, type FlowMark } from "./flow-marks";
 import type { FlowColumn } from "./TurnFlowGraph";
 import { SeatGlyph, useTurnWords } from "./turn-words";
 
@@ -22,17 +22,17 @@ function FlowLegend({ columns, oldFirst }: { columns: readonly FlowColumn[]; old
   const later = oldFirst ? 1 : -1;
   // The end of a bar where its time starts, and where it ends: which is on top follows the timeline's order.
   const [start, end] = oldFirst ? [TOP, BOTTOM] : [BOTTOM, TOP];
-  const bar = (props: { from?: number; to?: number; cap?: boolean; pinches?: readonly { y: number }[] }) =>
-    <g style={WORKING_INK}><FlowBar x={X} from={start} to={end} later={later} size={size} {...props} /></g>;
+  const bar = (props: { from?: number; to?: number; cap?: boolean; live?: boolean; pinches?: readonly { y: number }[] }) =>
+    <FlowBar x={X} from={start} to={end} later={later} size={size} {...props} />;
   const transfer = (props: { sender?: number; recipient?: number; head?: boolean; question?: boolean; result?: FlowMark }) =>
     <FlowTransfer y={Y} size={size} pitch={size.pitch} {...props} />;
   const lines = [
     ["turns.legend.working", bar({})],
     ["turns.legend.waiting", <><defs><WaitPattern id={dots} size={size} /></defs>
       <g transform={`translate(${X} 1)`}><WaitDots first={0} last={3 * size.dotStep} size={size} pattern={dots} /></g></>],
-    ["turns.legend.compacted", <>{bar({ pinches: [{ y: Y }] })}<g style={WORKING_INK}><FlowPinch x={X} y={Y} size={size} /></g></>],
+    ["turns.legend.compacted", <>{bar({ pinches: [{ y: Y }] })}<FlowPinch x={X} y={Y} size={size} /></>],
     ["turns.legend.anew", <>{bar({ cap: true })}<FlowCap x={X} y={start} size={size} /></>],
-    ["turns.legend.live", <>{bar({ to: Y })}<FlowLiveDot x={X} y={Y} /></>],
+    ["turns.legend.live", <>{bar({ to: Y, live: true })}<FlowLiveDot x={X} y={Y} /></>],
     ["turns.legend.handover", transfer({ sender: FROM, recipient: TO })],
     ["turns.legend.report", transfer({ sender: FROM, recipient: TO, head: true })],
     ["turns.legend.question", transfer({ sender: FROM, recipient: TO, head: true, question: true })],
