@@ -87,6 +87,11 @@ function PhonePlace({ task, tab, shown, describe, tabProps }: {
   const gone = (item: InboxTab) => item.kind === "app-group" && !!groups && !groups.some(({ id }) => id === item.group);
   const opened = tabs.filter(item => !standsInRow(item) && (!isAddedTab(item) || gone(item)));
   const label = t(tab ? "inbox.tabs.others" : "inbox.tabs.add"), close = () => setOpen(false);
+  // The menu stays for the next × while it still holds one, then leaves what was behind it in view.
+  const closeTab = (id: string) => {
+    closePhoneTab(task, id);
+    if (tabs.every(item => item.id === id || standsInRow(item))) close();
+  };
   const menu = { "aria-haspopup": "dialog", "aria-expanded": open, onClick: () => setOpen(true) } as const;
   return <div ref={anchor} className={cn("flex", tab ? "min-w-(--placed-min)" : "flex-none")}>
     {tab
@@ -97,11 +102,11 @@ function PhonePlace({ task, tab, shown, describe, tabProps }: {
     {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={anchor} className="w-72">
       {opened.length > 0 && <div role="group" aria-label={t("inbox.tabs.opened")}>
         <div aria-hidden="true" className={MENU_GROUP}>{t("inbox.tabs.opened")}</div>
-        {opened.map(item => <OtherTab key={item.id} task={task} tab={item} current={item.id === shown?.id} describe={describe} onDone={close} />)}
+        {opened.map(item => <OtherTab key={item.id} task={task} tab={item} current={item.id === shown?.id} describe={describe} onDone={close} onClose={closeTab} />)}
       </div>}
       <AddTabRows task={task} without={standsInRow} shown={shown} onDone={close} end={(row, name) => {
         const tab = tabs.find(item => sameRow(row, item));
-        return tab && <CloseTab task={task} id={tab.id} name={name} />;
+        return tab && <CloseTab name={name} onClose={() => closeTab(tab.id)} />;
       }} />
     </Popup>}
   </div>;
@@ -128,7 +133,9 @@ function PlacedTab({ task, tab, active, describe, tabProps, menu, label }: {
   </div>;
 }
 
-function OtherTab({ task, tab, current, describe, onDone }: { task: string; tab: InboxTab; current: boolean; describe: Describe; onDone: () => void }) {
+function OtherTab({ task, tab, current, describe, onDone, onClose }: {
+  task: string; tab: InboxTab; current: boolean; describe: Describe; onDone: () => void; onClose: (id: string) => void;
+}) {
   const { name, icon } = usePresentedTab(tab, describe);
   return <div className="flex items-center">
     <button type="button" data-phone-other-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
@@ -136,14 +143,14 @@ function OtherTab({ task, tab, current, describe, onDone }: { task: string; tab:
       <Icon name={icon} className="size-4 flex-none text-muted" />
       <span className="min-w-0 truncate">{name}</span>
     </button>
-    <CloseTab task={task} id={tab.id} name={name} />
+    <CloseTab name={name} onClose={() => onClose(tab.id)} />
   </div>;
 }
 
-function CloseTab({ task, id, name }: { task: string; id: string; name: string }) {
+function CloseTab({ name, onClose }: { name: string; onClose: () => void }) {
   const { t } = useTranslation("ui");
   const label = t("inbox.tabs.close", { name });
-  return <button type="button" data-phone-close-tab aria-label={label} title={label} className={cn(ITEM_TAB_CLOSE, "size-11 focus-inset")} onClick={() => closePhoneTab(task, id)}>
+  return <button type="button" data-phone-close-tab aria-label={label} title={label} className={cn(ITEM_TAB_CLOSE, "size-11 focus-inset")} onClick={onClose}>
     <Icon name="close" className="size-3" />
   </button>;
 }

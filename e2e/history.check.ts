@@ -440,6 +440,9 @@ checklistPlaceTest.describe('phone task details', () => {
     await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(1);
     await settleMotion(page, menu, true);
     await expect(menu).toBeVisible();
+    // With nothing left to close, the menu leaves the screen behind it in view.
+    await menu.locator('[data-phone-close-tab]').tap();
+    await expect(menu).toHaveCount(0);
   });
 
   checklistPlaceTest('the turn list scrolls under its header: a stuck turn head keeps to the header\'s lower edge as it leaves and comes back', async ({ page, runtime }) => {
