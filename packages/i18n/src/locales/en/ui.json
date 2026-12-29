@@ -98,6 +98,7 @@
       "changed": "{{task}} updated",
       "created": "{{task}} created",
       "none": "No instruction to a task",
+      "occurrence": "#{{number}}",
       "openHistory": "Open history",
       "openSettings": "Open settings",
       "openTask": "Open task",

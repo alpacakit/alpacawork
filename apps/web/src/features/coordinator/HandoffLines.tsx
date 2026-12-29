@@ -1,4 +1,4 @@
-import { memo, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { memo, useMemo, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 import { followTask, makeRoomForTarget } from "./follow-task";
 import { changeLink } from "./open-change";
 import { ChangeSummary } from "./ChangeSummary";
-import { changeSlip } from "./change-slip";
-import { hasSnapshot, slipKey, toldSlip, type Handoff, type HandoffSlip } from "./handoff";
+import { displaySlips } from "./change-slip";
+import { hasSnapshot, slipKey, toldSlip, type Handoff } from "./handoff";
 
 /*
  * Hallmark · component: where a message's words went, from the first it sends while at work until long after its answer
@@ -45,13 +45,15 @@ const Outlined = ({ mark, children }: { mark: ReactNode; children: ReactNode }) 
  * (REPLY_FOOT), so a slip sits midway between the two rather than on the signature. */
 export function HandoffLines({ handoff, live = false, apart = false, ref }: { handoff: NonNullable<Handoff>; live?: boolean; apart?: boolean; ref?: Ref<HTMLDivElement> }) {
   const { t } = useTranslation("ui");
+  const { t: history } = useTranslation("changes");
+  const rows = useMemo(() => displaySlips(handoff.slips, t, history), [handoff, t, history]);
   const list = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => list.current!, []);
   useRowsMove(list, handoff.slips.map(slipKey).join());
   return <div ref={list} data-coordinator-handoff className={cn(apart ? "mt-type-block" : "mt-type-close", live && "animate-rise",
     "@container grid grid-cols-[minmax(0,max-content)_1fr] [overflow-wrap:anywhere] gap-x-2 gap-y-1.5 narrow:gap-y-3 narrow:gap-x-1")}>
     {handoff.slips.length
-      ? handoff.slips.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
+      ? rows.map(slip => slip.handed ? <HandedSlip key={slipKey(slip)} slip={slip} live={live} />
         : <span key={slip.task} data-moving-row={slip.task} data-handoff="refused" className={cn(OUTLINED, WHOLE, slip.resent ? "border-lit-line text-muted" : "border-turn-edge font-medium text-turn")}>
           <Outlined mark={<Icon name="caution" className={MARK} />}>
             {t("coordinatorCard.handoff.refused", { task: slip.task })}{!slip.resent && <> · {t("coordinatorCard.handoff.resend")}</>}</Outlined></span>)
@@ -82,21 +84,21 @@ export const TaskSlip = ({ task, answer, own, bare = false }: { task: string; an
   <span data-task-slip className={cn(bare ? BARE_SLIP : SLIP, "text-muted")}><SlipWords task={task} answer={answer} own={own} /></span>;
 
 /** One disclosure and one link per destination, even when several messages changed it. */
-const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<HandoffSlip, { handed: true }>; live: boolean }) {
+const HandedSlip = memo(function HandedSlip({ slip, live }: { slip: Extract<ReturnType<typeof displaySlips>[number], { handed: true }>; live: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation("ui");
   const { t: history } = useTranslation("changes");
   let mark: ReactNode, text: string, link: ReactNode, body: ReactNode, warning: string | undefined;
   const label = <span className="cap-box">{t("coordinatorCard.handoff.open")}</span>;
   if ("changes" in slip) {
-    const lines = slip.changes.map(change => changeSlip(change, t, history));
+    const { lines } = slip;
     const last = lines.at(-1)!;
     const destination = changeLink(last.change);
     warning = [...new Set(lines.map(line => line.warning).filter(Boolean))].join(" ");
     mark = <Icon name={warning ? "caution" : last.icon} className={cn(MARK, warning && "text-warn")} />;
     const more = lines.length - 1;
     text = more ? `${last.text} · ${history("card.more", { count: more })}` : last.text;
-    const names = new Set(lines.flatMap(line => [line.text, line.subject]).filter(Boolean));
+    const names = new Set(lines.flatMap(line => [line.text, line.subject && !line.text.includes(line.subject) ? line.subject : undefined]).filter(Boolean));
     const name = [history(destination.label), ...names].join(" · ");
     link = <OpenTarget label={label} name={name} onOpen={() => { makeRoomForTarget(); destination.open(); }} />;
     if (lines.length > 1 || last.subject || hasSnapshot(last.change)) body = <ChangeSummary lines={lines} />;

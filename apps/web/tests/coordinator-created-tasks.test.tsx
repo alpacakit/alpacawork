@@ -101,7 +101,7 @@ function showReceipts(turns: CoordinatorTurn[]) {
 
 test("only a change with details unfolds and a mismatched selection stays visible", () => {
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, automation: "A2", result: {
-    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, kind: "created", badgeMatch: "mismatch",
+    writes: [], refused: [], automations: [{ automationId: "A3", name: "Signal", deleted: false, revision: 1, seq: 1, kind: "created", badgeMatch: "mismatch",
       schedule: { cron: "0 9 * * 1-5", timezone: "Asia/Tokyo" } }],
     changes: [{ kind: "setting", project: null, area: "notifications" }],
   } })];
@@ -121,41 +121,38 @@ test("only a change with details unfolds and a mismatched selection stays visibl
   }
 });
 
-test("a reply shares one link across named model rows and offers history for a missing check", () => {
+test("a reply distinguishes repeated edits from edits to other model rows and retains each comparison", () => {
   const row = (work: string, title: string, seq: number, action: "updated" | "removed") => ({
     kind: "history", seq, action, project: null, title,
     target: { kind: "model-rule", id: JSON.stringify({ kind: "row", project: null, work }) },
   } as const);
   const turns = [turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
     writes: [], refused: [], automations: [], changes: [
-      row("W1", "Drafting", 1, "updated"), row("W2", "Proofreading", 2, "removed"), row("W1", "Writing", 3, "updated"),
+      row("W1", "Drafting", 1, "updated"), row("W2", "Proofreading", 2, "updated"), row("W1", "Writing", 3, "updated"),
+      row("W3", "Proofreading", 6, "updated"),
       { kind: "history", seq: 5, action: "updated", project: null, title: "Writing",
         target: { kind: "model-rule", id: JSON.stringify({ kind: "order", project: null, work: "W1", coordinator: false, target: null }) },
         summary: { kind: "model", before: [{ agent: "claude", model: "old-model", effort: "high" }],
           after: [{ agent: "codex", model: "new-model", effort: "medium" }] } },
-      { kind: "history", seq: 4, action: "created", project: "P1", target: { kind: "check", id: "K3" }, title: "Layout", gone: true,
+      { kind: "history", seq: 4, action: "created", project: "P1", target: { kind: "check", id: "K3" }, title: "Layout",
         summary: { kind: "check", path: "Screens", pass: "All controls fit." } },
     ],
   } })];
-  try {
-    const slips = within(showReceipts(turns));
-    const settings = slips.getByRole("button", { name: /Writing.*Proofreading/ });
-    expect(slips.getAllByRole("button", { expanded: false })).toHaveLength(2);
-    expect(slips.getAllByRole("button")).toHaveLength(4);
-    expect(slips.queryByText(/Writing/)).toBeNull();
-    for (const button of slips.getAllByRole("button", { expanded: false })) fireEvent.click(button);
-    expect(slips.queryByText(/Drafting/)).toBeNull();
-    expect(slips.getByText(/Proofreading/)).toBeTruthy();
-    expect(slips.getByLabelText("old-model(high)").compareDocumentPosition(slips.getByLabelText("new-model(medium)"))
+  const slips = within(showReceipts(turns));
+  const buttons = slips.getAllByRole("button", { expanded: false });
+  expect(buttons.slice(0, 3).map(button => button.textContent)).toEqual([
+    expect.stringContaining("Drafting · " + i18n.t("ui:coordinatorCard.handoff.occurrence", { number: 1 })),
+    expect.stringContaining("Proofreading (W2)"),
+    expect.stringContaining("Writing · " + i18n.t("ui:coordinatorCard.handoff.occurrence", { number: 2 })),
+  ]);
+  expect(buttons.at(-1)?.textContent).toContain("Proofreading (W3)");
+  expect(slips.getAllByLabelText(new RegExp(i18n.t("ui:coordinatorCard.handoff.openHistory")))).toHaveLength(6);
+  for (const button of buttons) fireEvent.click(button);
+  expect(slips.getByLabelText("old-model(high)").compareDocumentPosition(slips.getByLabelText("new-model(medium)"))
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(slips.getByText(/P1.*Screens/)).toBeTruthy();
-    expect(slips.getByText("All controls fit.")).toBeTruthy();
-    expect(slips.getByRole("button", { name: /Layout/ }).getAttribute("aria-label")).toContain(i18n.t("ui:coordinatorCard.handoff.openHistory"));
-    fireEvent.click(settings);
-    expect(openSettingsAddress()).toBe("models");
-  } finally {
-    useDialogStore.setState(useDialogStore.getInitialState(), true);
-  }
+  expect(slips.getByText(/P1.*Screens/)).toBeTruthy();
+  expect(slips.getByText("All controls fit.")).toBeTruthy();
+  expect(slips.getByRole("button", { name: /Layout/ }).getAttribute("aria-label")).toContain(i18n.t("ui:coordinatorCard.handoff.openHistory"));
 });
 
 test("a settings receipt compares each saved value and shows only the counts for exclusion rules", () => {
@@ -191,16 +188,16 @@ test("closed receipts distinguish the same operation across scopes", () => {
   expect(new Set(labels).size).toBe(4);
 });
 
-test("expanding repeated actions adds the earlier action without repeating the latest one", () => {
+test("distinct automation actions have their own links without numbering", () => {
   const automation = { automationId: "A3", deleted: false, badgeMatch: "match" } as const;
   const slips = showReceipts([turn("ask", { status: "succeeded", answer: "Done.", answeredAt: at, result: {
     writes: [], refused: [], automations: [
-      { ...automation, revision: 1, kind: "enabled" }, { ...automation, revision: 2, kind: "disabled" },
+      { ...automation, seq: 2, revision: 1, kind: "enabled" }, { ...automation, seq: 3, revision: 2, kind: "disabled" },
     ],
   } })]);
-  fireEvent.click(within(slips).getByRole("button", { expanded: false }));
+  expect(within(slips).getAllByRole("button")).toHaveLength(2);
   for (const action of ["enabled", "disabled"] as const) {
     const label = i18n.t(`ui:coordinatorCard.automationResult.${action}`, { id: automation.automationId });
-    expect(slips.textContent!.split(label)).toHaveLength(2);
+    expect(within(slips).getByText(label)).toBeTruthy();
   }
 });

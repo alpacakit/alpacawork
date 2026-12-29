@@ -101,6 +101,7 @@
       "changed": "{{task}} atualizada",
       "created": "{{task}} criada",
       "none": "Sem instrução a uma tarefa",
+      "occurrence": "nº {{number}}",
       "openHistory": "Abrir histórico",
       "openSettings": "Abrir configurações",
       "openTask": "Abrir tarefa",

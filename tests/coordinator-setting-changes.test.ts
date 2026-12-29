@@ -95,7 +95,7 @@ test('recovery records the original message’s config changes only when publica
   assert.deepEqual(changes(w.root, head.requestId), [setting('general')]);
 });
 
-test('an earlier check receipt keeps its name but points to history after a separate deletion', async t => {
+test('an earlier check receipt keeps its original name and history reference through deletion and restoration', async t => {
   const w = callerWorkspace(t), head = w.screenRun({ words: 'Add a check', session: 'screen' });
   const actor = { kind: 'main', provider: 'screen', conversationId: head.conversation, message: head.requestId } as const;
   const human = { kind: 'human' } as const;
@@ -117,7 +117,7 @@ test('an earlier check receipt keeps its name but points to history after a sepa
   const [original, removal] = receipt();
   assert.ok(removal?.kind === 'history');
   assert.deepEqual(removal.summary, { kind: 'check', path: 'Quality', pass: 'No horizontal scrolling' });
-  assert.deepEqual(original, { ...entry, gone: true });
+  assert.deepEqual(original, entry);
   const plan = readControlDatabase(w.root, db => planChangeRestore(db, w.root, { seq: entry.seq, mode: 'point' }));
   withControlWrite(w.root, tx => applyChangeRestore(tx, w.root, {
     ...plan.request, token: plan.token, reason: 'Restore registration',
