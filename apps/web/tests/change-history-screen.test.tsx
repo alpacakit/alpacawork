@@ -387,6 +387,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       expect(row?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
     expect(document.querySelector('[data-change-diff-row="savedVersion"]'), "a version number is no setting").toBeNull();
+    expect(screen.getByRole("button", { name: "About “Saved version”" }), "what a saved version is for stays beside its name").toBeTruthy();
     expect(document.querySelector("[data-change-state]")?.textContent).toBe("Changed");
 
     // A Git line shows the link to GitHub and the deliverable opener button.

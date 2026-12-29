@@ -13,13 +13,13 @@ import { ReferencedText } from "../reader/ReferencedText";
 import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
-import { FieldDiffList } from "./FieldDiffList";
+import { FieldDiffList, VersionHelp } from "./FieldDiffList";
 import { actionLabel, formatEntryClock, gitStatusLabel, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, resolveDiffValue, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
 import { changesTogether, linesAcrossDays, type HistoryLine } from "./grouping";
 import { GitRefName, LineRow, TaskLink } from "./LineRow";
 
 /** One line of the opened change's name and value table. */
-type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
+type Fact = { name: string; help?: ReactNode; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
 
 /** The tasks behind a change that no name on it opens, but for the one it is listed for. */
 function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[], inTask: string | undefined): Fact[] {
@@ -30,8 +30,8 @@ function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[], in
 /** Nothing where there is no fact: one the entry does not have gets no line. */
 function Facts({ facts }: { facts: readonly Fact[] }) {
   return facts.length === 0 ? null : <SummaryGrid stackOnNarrow className="my-0 items-baseline [&>dt]:text-xs [&>dt]:font-medium">
-    {facts.map(({ name, value, ...marks }) => <Fragment key={name}>
-      <dt>{name}</dt>
+    {facts.map(({ name, help, value, ...marks }) => <Fragment key={name}>
+      <dt className="flex items-center gap-x-2">{name}{help}</dt>
       <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
     </Fragment>)}
   </SummaryGrid>;
@@ -207,7 +207,7 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
     }
   }
   if (saved) {
-    facts.push({ name: t("field.savedVersion"), "data-change-saved-version": true,
+    facts.push({ name: t("field.savedVersion"), help: <VersionHelp field="savedVersion" />, "data-change-saved-version": true,
       value: (["before", "after"] as const).flatMap((side) => resolveDiffValue(saved, side, t, i18n.language) ?? []).join(" → ") });
   }
   facts.push(...tasksFact(t, shown, context.inTask));

@@ -11,7 +11,7 @@ import {
 import {
   bundleLimits, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
 } from '../automations/bundle-store.js';
-import { readAiInstructions } from '../automations/bundle-source.js';
+import { readAiInstructions } from '../automations/ai-instructions.js';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
 import { automationMadeTaskIds, automationsBehind } from '../automations/automation-task-records.js';
@@ -311,8 +311,8 @@ function automationVersionValues(db: DatabaseSync, root: string, uuid: string, d
     trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
     condition: said(condition),
     run: said(run),
-    // Of several calls, each stands under what it is for.
-    instructions: told.length ? told.map(({ purpose, text }) => told.length > 1 && purpose ? `${purpose}\n${text}` : text).join('\n\n') : null,
+    // Each stands under what its call is for.
+    instructions: told.length ? told.map(({ purpose, text }) => purpose ? `[${purpose}]\n${text}` : text).join('\n\n') : null,
     ai: ai.length ? JSON.stringify(ai) : null,
     destinations: destinations.length ? destinations.join('\n') : null,
     coordinator: coordinator ? 'true' : null,

@@ -35,6 +35,14 @@ const SIDE_INK = { add: "before:bg-diff-add-line", del: "before:bg-diff-del-line
 /** Settings read from an automation's code. One can be rewritten there without changing what it means. */
 const CODE_SETTINGS = new Set<HistoryValue["label"]>(["trigger", "limits", "ai"]);
 
+/** What a version is for, where its field is named. */
+export function VersionHelp({ field }: { field: HistoryValue["label"] }) {
+  const { t } = useTranslation("changes");
+  if (field !== "savedVersion" && field !== "liveVersion") return null;
+  const name = fieldLabel(t, field);
+  return <HelpTip label={t("versionHelp.about", { name })} heading={name}>{t(`versionHelp.${field}`)}</HelpTip>;
+}
+
 export function FieldDiffList({
   changes,
   variant = "detail",
@@ -227,9 +235,7 @@ function FieldDiffRow({
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
-          {(change.label === "savedVersion" || change.label === "liveVersion") && <HelpTip label={t("versionHelp.about", { name: label })} heading={label}>
-            {t(`versionHelp.${change.label}`)}
-          </HelpTip>}
+          <VersionHelp field={change.label} />
           {model.kind === "whole" && comparable && (
             <span
               data-change-diff-stats=""

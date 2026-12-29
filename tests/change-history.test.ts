@@ -558,7 +558,7 @@ export const closing = { prompt: \`${close}\` };
     return store.read(db => readChangeHistory(db, root, seq, () => true)).changes;
   };
   const told = (sort: string, close = first.close) =>
-    `Sort the alerts\n${sort} in sample/shop.\nNote: \${note}\n\nClose the alerts\n${close}`;
+    `[Sort the alerts]\n${sort} in sample/shop.\nNote: \${note}\n\n[Close the alerts]\n${close}`;
   const change = (label: string) => latest().find(row => row.label === label);
   assert.deepEqual(change('instructions'), { label: 'instructions', before: null, after: told('Sort alerts') });
   assert.deepEqual(change('run'), { label: 'run', before: null, after: 'Sort new alerts.\n\nReads 16 letters.' });
