@@ -351,8 +351,7 @@
     "instructionsIn": {
       "home": "Comunes a todos los proyectos",
       "project": "Carpeta de trabajo de cada proyecto"
-    },
-    "autosave": "Los cambios se guardan al hacerlos."
+    }
   },
   "card": {
     "all": "Ver todo",

@@ -315,8 +315,7 @@
     "instructionsIn": {
       "home": "所有项目共用",
       "project": "各项目的工作文件夹"
-    },
-    "autosave": "更改后会立即保存。"
+    }
   },
   "card": {
     "all": "查看全部",

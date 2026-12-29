@@ -271,7 +271,7 @@
       "cancel": "取消",
       "create": "创建并添加",
       "hint": "填写说明",
-      "hintHelp": "智能体填写此字段时会阅读这段说明。字数和项数会根据目标值自动加上。",
+      "hintHelp": "智能体填写此字段时会阅读这段说明。",
       "id": "字段 ID",
       "idHint": "只能使用小写字母、数字和 _，并以字母开头。之后无法更改。",
       "idInvalid": "请只使用小写字母、数字和 _，并以字母开头。",
@@ -333,7 +333,7 @@
     "line": "虚线为 {{value}}",
     "loadError": "无法加载这台电脑的状态。",
     "memory": "内存",
-    "minutesGone": "逐分钟的记录保留 7 天。",
+    "minutesGone": "这段时间的图表已不再保留。",
     "noDiskChart": "不记录磁盘的图表。",
     "noEpisodes": "暂无。",
     "noEpisodesHint": "出现高负载时段时，会连同当时运行的智能体一起记录在这里。",
@@ -351,7 +351,7 @@
     "today": "今天",
     "unsupported": "暂时无法显示这台电脑（{{platform}}）的状态。",
     "unsupportedHint": "支持 Linux、macOS 和 Windows。",
-    "updated": "每 10 秒更新 · {{time}}",
+    "updated": "截至 {{time}}",
     "vram": "VRAM",
     "whole": "全程 {{minutes}} 分钟",
     "worker": "成员",
@@ -585,7 +585,7 @@
       "data": "数据",
       "server": "此服务器",
       "behavior": "行为",
-      "behaviorNote": "更改会自动保存，并成为所有项目的默认设置。可在各项目的设置 → 行为中单独更改。"
+      "behaviorNote": "这是所有项目的默认设置。可在各项目的设置 → 行为中单独更改。"
     },
     "global": {
       "readError": "无法加载项目设置。"
@@ -636,7 +636,7 @@
       "pushHost": "电脑高负载时",
       "pushQuestion": "任务向你提问时",
       "pushReview": "任务待验收时",
-      "pushScope": "通知类型和时段会自动保存，并应用于所有已注册的设备。",
+      "pushScope": "通知类型和时段适用于所有已注册的设备。",
       "pushStopped": "任务被中止时",
       "pushTiming": "发送时机",
       "quiet": "每日免打扰时段",
@@ -668,11 +668,10 @@
       "saved": "已保存准则"
     },
     "scope": {
-      "server": "显示语言、时区或主题的更改会自动保存，并对使用此服务器的所有人生效。"
+      "server": "显示语言、时区和主题对使用此服务器的所有人生效。"
     },
     "server": {
       "advanced": "高级选项",
-      "advancedNote": "服务器高级设置。更改将在保存后生效。",
       "aiNote": "保存后，AI 设置的更改将应用于此服务器的所有用户。",
       "attachmentHint": "{{min}}–{{max}} · 默认 {{value}} · 从下一个附件起生效",
       "checkSave": "确认保存结果",
@@ -999,7 +998,7 @@
     "hintAsk": "尚未选择。在你选择之前不会发送任何内容。",
     "hintOn": "发送版本、操作系统、任务的大致数量等使用数据。绝不会发送你的对话、任务标题和内容或文件。",
     "hintReask": "使用数据的发送方式有变，因此已暂停。开启后将按新方式发送。",
-    "historyNote": "这台电脑将要发送和已经发送的全部内容。发送前总会先在这里保存一份副本，并且只发送这份副本。",
+    "historyNote": "这台电脑将要发送和已经发送的全部内容。",
     "historyTitle": "发送内容",
     "idLabel": "这台电脑的 ID",
     "label": "发送使用数据，帮助改进 alpacawork",

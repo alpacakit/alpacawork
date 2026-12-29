@@ -272,7 +272,7 @@
       "cancel": "Cancel",
       "create": "Create and add",
       "hint": "Writing instructions",
-      "hintHelp": "Agents read this when they write the field. Character and item counts are added automatically from the targets.",
+      "hintHelp": "Agents read this when they write the field.",
       "id": "Field ID",
       "idHint": "Lowercase letters, digits and _, starting with a letter. It cannot be changed later.",
       "idInvalid": "Use lowercase letters, digits and _, starting with a letter.",
@@ -337,7 +337,7 @@
     "line": "dashed: {{value}}",
     "loadError": "Could not load this PC's status.",
     "memory": "Memory",
-    "minutesGone": "Minute-by-minute records are kept for 7 days.",
+    "minutesGone": "The chart for this time is no longer available.",
     "noDiskChart": "No chart is recorded for the disk.",
     "noEpisodes": "None yet.",
     "noEpisodesHint": "Heavy-load periods are kept here with the agents working at the time.",
@@ -355,7 +355,7 @@
     "today": "Today",
     "unsupported": "This PC ({{platform}}) cannot be measured yet.",
     "unsupportedHint": "Supported on Linux, macOS and Windows.",
-    "updated": "Updates every 10 seconds · {{time}}",
+    "updated": "As of {{time}}",
     "vram": "VRAM",
     "whole": "all {{minutes}} min",
     "worker": "member",
@@ -591,7 +591,7 @@
       "data": "Data",
       "server": "This server",
       "behavior": "Behavior",
-      "behaviorNote": "Changes are saved automatically and become the default for all projects. Each project can change them under its settings → Behavior."
+      "behaviorNote": "Defaults for all projects. Each project can change them under its settings → Behavior."
     },
     "global": {
       "readError": "Could not load project settings."
@@ -642,7 +642,7 @@
       "pushHost": "When this PC is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
-      "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
+      "pushScope": "Notification choices and hours apply to all registered devices.",
       "pushStopped": "When a task is stopped",
       "pushTiming": "When to send",
       "quiet": "Daily quiet hours",
@@ -674,11 +674,10 @@
       "saved": "Policy saved"
     },
     "scope": {
-      "server": "Changes to the display language, time zone, or theme are saved automatically and apply to everyone on this server."
+      "server": "The display language, time zone, and theme apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
-      "advancedNote": "Server settings. Changes take effect when you save.",
       "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "checkSave": "Check save result",
@@ -1009,7 +1008,7 @@
     "hintAsk": "Not selected yet. Nothing is sent until you choose.",
     "hintOn": "Sends usage data such as the version, OS, and approximate task counts. Your conversations, task titles and contents, and files are never sent.",
     "hintReask": "Paused because the way usage data is sent changed. Turn this on to send it the new way.",
-    "historyNote": "Everything this PC will send and has sent. A copy is always saved here first, and only that copy is sent.",
+    "historyNote": "Everything this PC will send and has sent.",
     "historyTitle": "Sent data",
     "idLabel": "This PC's ID",
     "label": "Send usage data to help improve alpacawork",

@@ -372,7 +372,6 @@ export function AdvancedServerOptions() {
   return <SettingDisclosure id="server-advanced" eager open={advancedOpen} onOpenChange={setAdvancedOpen} summary={t("settings.server.advanced")}>
     {/* What it holds is a list of its own rows, set in like an opened agent's, so it reads apart from the rows outside. */}
     <SettingList className="ms-6 pb-2">
-      <FieldHint className="row-inset my-0 py-2">{t("settings.server.advancedNote")}</FieldHint>
       {readFailure && <div className="row-inset py-2">{readFailure}</div>}
       {ready ? <LimitFields /> : <SettingPlaceholder><PendingRegion pending={!readFailure} shape="settingRows" /></SettingPlaceholder>}
     </SettingList>
