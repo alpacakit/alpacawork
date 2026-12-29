@@ -9,6 +9,7 @@ import type { CoordinatorMessage, CoordinatorResult } from '@alpacawork/contract
 import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
+import { promptTime } from '@alpacawork/contract/zoned-time';
 import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
 import { messageChanges } from './changes.js';
 import { automationMessageChanges } from '../automations/bundle-store.js';
@@ -140,23 +141,23 @@ function writingOf(db: DatabaseSync, id: string): Writing | undefined {
  * When the person wrote a message, as the agent given its words is told: they saw what they write about shortly before
  * they began. One sent again after a failure keeps the times of the message it stands for.
  */
-export function writingTimes(db: DatabaseSync, message: Writing): string {
+export function writingTimes(db: DatabaseSync, message: Writing, timeZone: string): string {
   let written = message;
   while (written.retryOf !== undefined) {
     const original = writingOf(db, written.retryOf);
     if (!original) break;
     written = original;
   }
-  const second = (at: string) => at.replace(/\.\d+Z$/, 'Z');
+  const second = (at: string) => promptTime(at, timeZone);
   // The device's clock may run ahead of this one; a beginning after the end says nothing.
   return written.beganAt !== undefined && Date.parse(written.beganAt) <= Date.parse(written.sent)
     ? `The user began writing at ${second(written.beganAt)} and sent it at ${second(written.sent)}.`
     : `The user sent it at ${second(written.sent)}.`;
 }
 /** The times of the message an actor speaks for; none for words that did not come through the screen's conversation. */
-export function actorWritingTimes(db: DatabaseSync, actor: TaskLog['actor']): string | undefined {
+export function actorWritingTimes(db: DatabaseSync, actor: TaskLog['actor'], timeZone: string): string | undefined {
   const message = actor.kind === 'main' && actor.message ? writingOf(db, actor.message) : undefined;
-  return message && writingTimes(db, message);
+  return message && writingTimes(db, message, timeZone);
 }
 function userMark(log: readonly TaskLog[]): { at: string; message: string | null } | null {
   const mark = [...log].reverse().find(entry => entry.userRequested !== undefined);

@@ -24,7 +24,7 @@ import { CLI_EXIT_CODE, defaultPolicy, failureExitCode, openBrowser } from '@alp
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
 import { errorBody, platform, parseInput, PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { operationId, writeAttempt } from './write-attempt.js';
-import { actorHeaders, LostAnswer, RemoteProblem, prepareRequest, request, requestBytes } from './transport.js';
+import { actorHeaders, LostAnswer, RemoteProblem, prepareRequest, request, printable, requestBytes } from './transport.js';
 import { automationProgramCommands } from '@alpacawork/contract/command-access';
 import { automationPullResultSchema } from '@alpacawork/contract/automation-program';
 import { saveServer, selectServer, unsetServer, verifyServer } from './endpoint.js';
@@ -259,7 +259,7 @@ export async function main(args = process.argv.slice(2), local: { server?: strin
     if (error instanceof CommanderError && error.exitCode === 0) return 0;
     const body = error instanceof RemoteProblem ? error.body : errorBody(error instanceof CommanderError
       ? new Problem(PROBLEM_CODE.invalidInput, error.message) : error);
-    process.stderr.write(JSON.stringify(body) + '\n');
+    process.stderr.write(JSON.stringify(printable(body)) + '\n');
     if (!(error instanceof RemoteProblem || error instanceof Problem || error instanceof CommanderError)) return 1;
     return failureExitCode(body.error.retry);
   }
@@ -421,7 +421,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       if (preparedDiffs.length && result && typeof result === 'object')
         result = { ...(result as Record<string, unknown>), diffs: preparedDiffs };
       for (const message of warningMessages(result)) process.stderr.write(`warning: ${message}\n`);
-      if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
+      if (result !== undefined) process.stdout.write(JSON.stringify(printable(result)) + '\n');
       process.exitCode = spec.id === 'task/checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
     });
   }

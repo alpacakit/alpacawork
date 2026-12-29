@@ -104,6 +104,7 @@ Read the file for your role, and the others according to the situation.
 ## Reading and writing
 
 - Always fetch alpacawork records (values, log, Run results, reports) with alpacawork commands. Do not build paths and read directly under the workspace's `.alpacawork/` (the database or the Run folders), because you would get the location or the shape of the contents wrong.
+- Times in the launch prompt and in what the commands print are already in the user's time zone, with its offset (`2026-11-11T09:06:00+09:00`; `Z` when the zone is UTC). Give the user those clock times as they are. Convert a time from another source (a log file, another tool) to the same offset before you write it.
 - A read result is partial when it contains `errors`, or when it has omissions (`omitted`) or is cut off at a limit. Do not read missing information (for example an empty list of Runs) as "none" or "not running"; treat it as unverified.
 - The Run list of `task get --runs <count>` is `runs` at the top level of the response, not `task.runs`. The count you give covers only the latest Runs of that task itself; for the unfinished Runs of a task and the tasks below it, read `run list --under <ID>` once.
 - Other conversations can also read the latest version and write. With a write, pass the hash you read (and the revision when required). It is the mark that you "read the latest and decided on it". If the write is refused for a conflict (`conflict`), read again and decide again. Do not just attach a new hash without reading again.

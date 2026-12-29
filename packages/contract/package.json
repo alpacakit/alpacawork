@@ -185,6 +185,10 @@
       "types": "./dist/recovery.d.ts",
       "default": "./dist/recovery.js"
     },
+    "./zoned-time": {
+      "types": "./dist/zoned-time.d.ts",
+      "default": "./dist/zoned-time.js"
+    },
     "./client-contract": {
       "types": "./dist/client-contract.d.ts",
       "default": "./dist/client-contract.js"

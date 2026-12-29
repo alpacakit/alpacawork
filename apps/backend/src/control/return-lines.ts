@@ -142,7 +142,7 @@ export function returnLines(rows: readonly ReturnLine[], budget: number): { body
  * fixed text, an urgent note's reason, what a new responsible takes over (openObligations), a new child. A seat's
  * wake (ReturnRouter) and the returns a Request carries are drawn from these.
  */
-export function returnLinesOf(lifecycle: ReturnLifecycle, rows: readonly StoredReturn[]): ReturnLine[] {
+export function returnLinesOf(lifecycle: ReturnLifecycle, rows: readonly StoredReturn[], timeZone: string): ReturnLine[] {
   const { db, tx } = lifecycle;
   const logs = new Map(lifecycle.tasks.flatMap(task => task.meta.log.map(log => [log.id, { log, task }] as const)));
   const requests = tx.getRequests(rows.flatMap(row => !isNotice(row.outcome) && row.requestId !== null ? [row.requestId] : []));
@@ -195,7 +195,7 @@ export function returnLinesOf(lifecycle: ReturnLifecycle, rows: readonly StoredR
       case 'answer': return { id: row.id, outcome: 'answer', taskId: task.id,
         questionId: required(log.questionId, 'question'),
         ...(log.kind === 'question_expired' ? { text: '', closureReason: 'destination_invalid' as const }
-          : { text: fixed(log.id), written: actorWritingTimes(db, log.actor) }) };
+          : { text: fixed(log.id), written: actorWritingTimes(db, log.actor, timeZone) }) };
       case 'handover': return { id: row.id, outcome: 'handover', taskId: task.id, state: task.meta.state };
       case 'work_changed': return { id: row.id, outcome: 'work_changed', taskId: task.id, causeId: log.id };
       case 'child_added': return { id: row.id, outcome: 'child_added', taskId: task.id, title: task.meta.title };
