@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
+import { userTurn } from "@alpacawork/contract";
+import { isFinished } from "@alpacawork/contract/branch";
 import { useShallow } from "zustand/react/shallow";
 import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
 import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
@@ -110,6 +112,13 @@ function useHeldFor(value: boolean, ms: number): boolean {
   }, [value, ms]);
   return value && held;
 }
+
+/**
+ * Whether work handed on since the guide began is still to change something: a Task made since `at`, until it is the
+ * person's turn there (its report is in a moment before that turn begins).
+ */
+export const handedOnSince = (tasks: Iterable<Task>, at: number): boolean => [...tasks].some(({ state, ball, createdAt }) =>
+  !!createdAt && Date.parse(createdAt) >= at && !isFinished(state) && state !== "held" && (state === "todo" || state === "doing" || !userTurn(ball)));
 
 /** What the input held when the first step was shown again (at `at`), and whether it still holds just that. */
 type FoundDraft = { at: number; written: string; same: boolean } | null;
@@ -348,9 +357,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const doneHere = useFinishedHere(pressed, index.byId);
   const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId);
   const on = usePresent(guide, made, held);
-  // Work the reply handed on (a Task made since the guide began, not yet at its result) is still to change something.
-  const handedOn = stage.stage === "started" && [...index.byId.values()].some(task =>
-    (task.state === "todo" || task.state === "doing") && !!task.createdAt && Date.parse(task.createdAt) >= stage.at);
+  const handedOn = stage.stage === "started" && handedOnSince(index.byId.values(), stage.at);
   const settled = useHeldFor(read && !coordinator.busy && !handedOn, SETTLE_MS);
   const sent = coordinator.sent || !!stage.sent;
   // Kept once it can no longer be taken back, on the round it was sent in: one begun by this very step leaves it behind.

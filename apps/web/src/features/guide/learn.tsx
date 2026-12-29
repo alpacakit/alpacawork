@@ -9,7 +9,7 @@ import { Tag } from "@/components/ui/tag";
 import { useWorkspaceInfo } from "@/data/queries";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { GUIDE_LEVELS, type GuideDefinition, type GuideLevel, type GuideOffer } from "./guide-definition";
+import { GUIDE_LEVELS, type GuideDefinition, type GuideLevel, type GuideOffer, type GuideScreen } from "./guide-definition";
 import { askApartFromGuides, going, startGuide } from "./guide-state";
 import { GUIDES } from "./guides";
 import { useGuideScreen, useGuideStage } from "./use-guide";
@@ -23,25 +23,31 @@ type LearnAction = { label: string; run: () => void };
 export type LearnRow = { key: string; level: GuideLevel; title: string; lead: string; minutes: number; done: boolean; action: LearnAction; restart?: LearnAction; tips: readonly LearnAction[] };
 
 type Offered = GuideDefinition & { offer: GuideOffer };
+/** Whether a guide's steps are said on this kind of screen. */
+const isHere = (guide: GuideDefinition, screen: GuideScreen | null) => !guide.on || guide.on === screen;
 /**
  * One row for each guide offered on this screen, in the order of `guides`: How to use, the next step and a guide's end
- * read the same ones. `before` runs ahead of a row's action (to close what the rows stand in). `guides` is the same list
- * every render.
+ * read the same ones. One whose steps are said on the other kind of screen only (the first request, on a phone) has its
+ * request to send here, and a Task finished clears it. `before` runs ahead of a row's action (to close what the rows
+ * stand in). `guides` is the same list every render.
  */
 export function useGuideRows(before: () => void = () => {}, guides = GUIDES): LearnRow[] {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
   const screen = useGuideScreen();
+  const finished = useWorkspaceInfo(info => (info.counts.closed.root?.finished ?? 0) > 0);
   return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
-    const { level, trouble, gain, cleared, minutes, tips = [], useShown } = guide.offer;
+    const { level, trouble, gain, cleared, minutes, request, tips = [], useShown } = guide.offer;
     // The list is fixed, so these are the same hooks every render.
-    const stage = useGuideStage(guide), offered = !useShown || !!useShown(), done = !!stage?.read;
+    const stage = useGuideStage(guide), offered = !useShown || !!useShown(), here = isHere(guide, screen);
+    const done = !!stage?.read || !here && !!stage && finished;
     // Put aside or still going, it goes on where it is; from its start only where that is asked for.
-    const begun = !!stage && stage.stage !== "done";
+    const begun = here && !!stage && stage.stage !== "done";
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
-    return { shown: offered && (!guide.on || guide.on === screen), key: guide.id, level, title: trouble(t), lead: (done ? cleared : gain)(t), minutes, done,
-      action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: start() },
+    const ask = (words: (t: TFunction) => string) => () => { before(); askApartFromGuides(words(t)); };
+    return { shown: offered && (here || !!request), key: guide.id, level, title: trouble(t), lead: (done ? cleared : gain)(t), minutes, done,
+      action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start() : ask(request) },
       ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } },
-      tips: tips.map(({ label, request }) => ({ label: label(t), run: () => { before(); askApartFromGuides(request(t)); } })) };
+      tips: tips.map(({ label, request }) => ({ label: label(t), run: ask(request) })) };
   }).filter(row => row.shown);
 }
 
@@ -116,18 +122,14 @@ export const nextStepsHidden = deviceValue<boolean>("alpacawork.nextSteps", {
 
 /**
  * The next step is offered once any walkthrough is cleared here, while one is left that is not and none is going on, and
- * until hidden. One of the other kind of screen begun here (the first request, on a phone) is not said here, so it holds
- * nothing back, and what it leads to is what clears it: a Task finished.
+ * until hidden. One whose steps are not said on this kind of screen holds nothing back.
  */
 export function useNextSteps(): boolean {
   const hidden = useDeviceValue(nextStepsHidden);
+  const rows = useGuideRows(), left = !!useNextRow(), screen = useGuideScreen();
   // GUIDES is fixed, so these are the same hooks every render.
-  const stages = GUIDES.map(guide => ({ guide, stage: useGuideStage(guide) })).filter(({ guide }) => guide.kind === "course");
-  const left = !!useNextRow(), screen = useGuideScreen();
-  const finished = useWorkspaceInfo(info => (info.counts.closed.root?.finished ?? 0) > 0);
-  const elsewhere = (guide: GuideDefinition) => !!guide.on && guide.on !== screen;
-  return !hidden && left && stages.some(({ guide, stage }) => stage?.read || elsewhere(guide) && !!stage && finished)
-    && !stages.some(({ guide, stage }) => !elsewhere(guide) && going(stage));
+  const busy = GUIDES.map(guide => !!going(useGuideStage(guide)) && guide.kind === "course" && isHere(guide, screen)).some(Boolean);
+  return !hidden && left && !busy && rows.some(row => row.done);
 }
 
 /** What to try next, in an empty part of the screen: one thing at a time, the rest under How to use. */

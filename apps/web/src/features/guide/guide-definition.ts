@@ -240,6 +240,8 @@ export type GuideOffer = {
   cleared: (t: TFunction) => string;
   /** About how long it takes, in minutes. */
   minutes: number;
+  /** What it asks for, to send from a kind of screen its steps are not said on; without it, it is not offered there. */
+  request?: (t: TFunction) => string;
   /** Where it can be offered at all; everywhere, without. A hook. */
   useShown?: () => boolean | undefined;
   /** Further things to ask for on the same subject: each puts its `request` in the input. */
@@ -373,9 +375,6 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
   /** Its own request is in the input. */
   const asked = (f: GuideFacts) => f.asked === id;
   const finish = (t: TFunction) => t("tree:guide.finishTour");
-  // A question that came back is the person's to answer before anything more happens; not while what they just sent is
-  // still with the coordinator, which is how an answer travels.
-  const asking = { anytime: true, say: (t: TFunction) => t("tree:guide.tour.asked") } as const;
   const round = ({ request, ask, wait, makes, open, looks = [] }: Beat, at: number): GuideStep[] => {
     const [kind] = makes, name = at ? `${id}-${at + 1}` : id;
     // Finished at a wait, the steps of that round and of those after it are passed over.
@@ -409,9 +408,11 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
   const steps: readonly GuideStep[] = [
     { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", story, minutes: offer.minutes, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // A Task the request made may ask back: its question, or its row while the question is not open.
-    { id: `${id}-asked`, ...asking, part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
+    // A question that came back is the person's to answer before anything more happens; not while what they just sent is
+    // still with the coordinator, which is how an answer travels.
+    { id: `${id}-asked`, anytime: true, say: t => t("tree:guide.tour.asked"), part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
       when: f => !f.busy && f.on("askingBox") },
-    { id: `${id}-asking`, ...asking, part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
+    { id: `${id}-asking`, anytime: true, say: t => t("tree:guide.tour.asking"), part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     ...beats.flatMap(round),
     { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, leave: showHome, ...end },
   ];

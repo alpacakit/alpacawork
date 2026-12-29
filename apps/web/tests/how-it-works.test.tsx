@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
@@ -6,7 +6,11 @@ import { howItWorksShown } from '../src/features/chrome/HowItWorks';
 import { GeneralSettingsTab } from '../src/features/panels/PersonalSettingsTab';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
-import { indexOf, tree, TestWorkspace } from './fixtures';
+import { SAMPLE_PROJECT_NAME } from '@alpacawork/contract';
+import { GUIDES } from '../src/features/guide/guides';
+import { guideStage } from '../src/features/guide/guide-state';
+import { useDialogStore } from '../src/state/dialog-store';
+import { indexOf, project, screenData, tree, TestWorkspace } from './fixtures';
 
 beforeAll(() => startI18n());
 beforeEach(() => { queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree())); });
@@ -33,4 +37,28 @@ test('the card hides its own menu row, which stays hidden until settings shows i
   fireEvent.click(settingsSwitch);
   fireEvent.click(menu);
   expect(row()).not.toBeNull();
+});
+
+test('taking what was tried to a project of their own asks for it, or first makes one where the sample is the only one', async () => {
+  const t = i18n.getFixedT('en');
+  guideStage(GUIDES.find(guide => guide.id === 'policy')!).set({ stage: 'done', read: true });
+  const openProject = vi.fn();
+  useDialogStore.setState({ openProject });
+  const press = async (titles: string[]) => {
+    const data = screenData(tree({ tasks: titles.map((title, index) => project({ id: `P${index + 1}00`, title })) }));
+    const { unmount } = render(<TestWorkspace data={data}><ProjectMenu /></TestWorkspace>);
+    fireEvent.click(document.querySelector('[data-project-trigger]')!);
+    fireEvent.click(document.querySelector('[data-bar-menu-how-it-works]')!);
+    const card = await screen.findByRole('dialog', { name: t('chrome:howItWorks.button') });
+    fireEvent.click(card.querySelector('[data-how-to-more="own"]')!);
+    unmount();
+    return openProject.mock.calls.splice(0).length;
+  };
+  try {
+    expect(await press([SAMPLE_PROJECT_NAME])).toBe(1);
+    expect(await press([SAMPLE_PROJECT_NAME, 'Mine'])).toBe(0);
+  } finally {
+    guideStage(GUIDES.find(guide => guide.id === 'policy')!).set(null);
+    useDialogStore.setState(useDialogStore.getInitialState());
+  }
 });

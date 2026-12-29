@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { startI18n } from "@alpacawork/i18n";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { i18n, startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
@@ -8,7 +8,8 @@ import { askApartFromGuides, pauseGuide, guideStage } from "../src/features/guid
 import { draftDocument, emptyDocument, serialize, textDocument } from "../src/features/coordinator/editor/document";
 import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
-import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
+import { useGuideRows } from "../src/features/guide/learn";
+import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
@@ -48,6 +49,17 @@ test("on a phone, where the first request's guide is not shown, a finished Task 
   };
   const begun = { stage: "started", at: 1, seen: [] } as const;
   expect([offered(0, begun), offered(1, begun), offered(1, null)]).toEqual([undefined, "snippet", undefined]);
+});
+
+test("How to use on a phone lists the first request too, which its button puts in the input", async () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
+  const { result } = renderHook(() => useGuideRows(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
+  expect(result.current[0]).toMatchObject({ key: "computer", level: "first", done: false });
+  expect(result.current[0]!.restart).toBeUndefined();
+  const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+  act(() => result.current[0]!.action.run());
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never)));
 });
 
 const openInput = (values: Record<string, string>) => {

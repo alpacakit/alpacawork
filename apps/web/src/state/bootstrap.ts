@@ -14,6 +14,9 @@ import { ApiError } from "@/data/client";
 import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
+import { isHandedOver } from "@/domain/handed-over";
+import { useConversation } from "@/features/coordinator/coordinator";
+import { openMessages } from "@/features/coordinator/handed-home";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
 import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
@@ -172,7 +175,9 @@ function listForOpenedTask(id: string | null, home: WorkspaceInfo["home"], index
   if (!id) return;
   const row = home.find(row => row.taskId === id);
   const task = readerTask(queryClient, root, id) ?? index.byId.get(id);
-  const section = homeTaskSection(row?.section, task?.state);
+  // Where the list shows it: work a message is handing over already stands in progress (withHandedOver).
+  const handed = row && isHandedOver(row, index.byId.get(id), openMessages(useConversation.getState().conversation));
+  const section = handed ? "doing" : homeTaskSection(row?.section, task?.state);
   if (section) return section === "review" || section === "doing" ? "inbox" : "other";
 }
 

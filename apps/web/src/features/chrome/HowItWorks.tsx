@@ -9,9 +9,10 @@ import { Popup } from "@/components/ui/popup";
 import { RolesPicture } from "@/features/guide/RolesPicture";
 import { askApartFromGuides } from "@/features/guide/guide-state";
 import { LearnLevels, useGuideRows } from "@/features/guide/learn";
+import { useProjects } from "@/data/queries";
 import { deviceValue } from "@/lib/device-storage";
 import { useCoarsePointer } from "@/lib/input-capabilities";
-import { openSettings } from "@/state/dialog-store";
+import { openSettings, useDialogStore } from "@/state/dialog-store";
 
 /**
  * Whether the project menu offers How to use, kept on this browser: shown until the person hides it from its own card,
@@ -34,12 +35,14 @@ export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
   const { t } = useTranslation(["chrome", "reader", "panels", "tree"]);
   const [roles, setRoles] = useState(false);
   const rows = useGuideRows(onClose), touched = useCoarsePointer();
+  const own = useProjects().some(project => project.title !== SAMPLE_PROJECT_NAME);
   // Ways on from here that are not walkthroughs, one line each.
   const more = [
     { key: "roles", label: t("howItWorks.roles"), run: () => setRoles(true) },
     ...touched ? [] : [{ key: "phone", label: t("howItWorks.phone"), run: () => { onClose(); openSettings("apps"); } }],
     ...rows.some(row => row.done && row.level !== "first") ? [{ key: "own", label: t("howItWorks.own"),
-      run: () => { onClose(); askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); } }] : [],
+      // What to carry over is asked where there is a project of their own to carry it to; until then, one is made.
+      run: () => { onClose(); if (own) askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); else useDialogStore.getState().openProject(); } }] : [],
   ];
   const name = (role: "coordinator" | "self" | "member") => t(`reader:reportFeed.row.tag.${role}`);
   // Each written out, so the extractor reads the keys.
