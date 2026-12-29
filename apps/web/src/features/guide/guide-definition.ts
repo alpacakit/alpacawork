@@ -118,7 +118,7 @@ export type GuideFacts = {
   busy: boolean;
   /** What the person sent can still be taken back ("about to send"): the coordinator does not have it yet. */
   soon: boolean;
-  /** The guide is gone through in the practice project, and that is not the one in view. */
+  /** The practice project, where some guides are gone through, is not the one in view (or is not there at all). */
   away: boolean;
   /** The input holds something to send (written since the first step was shown again, while it is). */
   drafting: boolean;
@@ -144,6 +144,8 @@ export type GuideFacts = {
   made: Partial<Record<RecordKind, GuideRecord | null>>;
   /** The reply has ended, with no work begun by it still under way, long enough ago for what it changed to be read. */
   settled: boolean;
+  /** What was sent was answered, and no Task made since the guide began is left (none was, or it was stopped or put on hold), long enough ago for one finished to be read. */
+  lost: boolean;
   /** Whether one of the steps' parts (`part`, `until` or `clear`) is on the screen, in view or scrolled out of it. */
   on: (part: GuidePart) => boolean;
 };
@@ -469,6 +471,9 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
   const { stage } = f;
   if (f.doneHere === undefined) return { entry: null, again: false, acknowledge: false, next: stage };
   const { steps } = guide;
+  // A guide that closes on a Task finished has nothing more to say once that Task is gone: it is asked for again.
+  if (hasClose(guide) && f.lost && !f.doneHere)
+    return { entry: null, again: false, acknowledge: false, next: newRound({ stage: "started", at: stage.at, seen: [], ...stage.read && { read: stage.read } }) };
   const interrupting = steps.find(step => step.anytime && step.when(f));
   if (interrupting) return { entry: interrupting, again: false, acknowledge: false, next: stage };
   const seen = new Set(stage.seen);

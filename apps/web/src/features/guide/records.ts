@@ -43,7 +43,7 @@ export const PASSING: ReadonlySet<RecordKind> = new Set(["question", "failed"]);
 /** Tasks made since the walkthrough began that await the person, until they have answered from here. */
 function useAwaiting(at: RecordAt, awaits: (task: Task) => boolean): readonly GuideRecord[] {
   const { submitted } = useSubmittedTurns();
-  return madeSince(at).filter(each => awaits(each) && !submitted(each)).map(({ id }) => ({ key: id, id }));
+  return madeSince(at).filter(each => awaits(each) && !submitted(each)).map(({ id, projectId }) => ({ key: id, id, project: projectId }));
 }
 
 /** Every thing of each kind there is now; undefined until read. Each is a hook. */

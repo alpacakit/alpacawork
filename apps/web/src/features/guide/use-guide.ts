@@ -120,8 +120,11 @@ function useHeldFor(value: boolean, ms: number): boolean {
  * Whether work handed on since the guide began is still to change something: a Task made since `at`, until it is the
  * person's turn there (its report is in a moment before that turn begins).
  */
-export const handedOnSince = (tasks: Iterable<Task>, at: number): boolean => [...tasks].some(({ state, ball, createdAt }) =>
-  !!createdAt && Date.parse(createdAt) >= at && !isFinished(state) && state !== "held" && (state === "todo" || state === "doing" || !userTurn(ball)));
+export const handedOnSince = (tasks: Iterable<Task>, at: number): boolean =>
+  standingSince(tasks, at).some(({ state, ball }) => state === "todo" || state === "doing" || !userTurn(ball));
+/** The Tasks made since `at` that are still to come to an end. One put on hold counts as not there, like one finished or stopped. */
+export const standingSince = (tasks: Iterable<Task>, at: number) => [...tasks].filter(({ state, createdAt }) =>
+  !!createdAt && Date.parse(createdAt) >= at && !isFinished(state) && state !== "held");
 
 /** What the input held when the first step was shown again (at `at`), and whether it still holds just that. */
 type FoundDraft = { at: number; written: string; same: boolean } | null;
@@ -197,14 +200,14 @@ function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>
 /**
  * The Tasks asked for and finished since `at`, as the server lists them, so one finished while the guide was put aside,
  * or before this load of the page, is known. Read only for a time given, and where any Task is finished; the rows read
- * join the workspace's Tasks (serverReadFacts). `reading`: they are not in yet.
+ * join the workspace's Tasks (serverReadFacts). `reading`: they are being read (again).
  */
 function useFinishedSince(at: number | null) {
   const { root, any } = useWorkspaceInfo(useShallow(info => ({ root: info.root, any: (info.counts.closed.root?.finished ?? 0) > 0 })));
   const wanted = at !== null && any;
-  const { data, isPending } = useInfiniteQuery({ ...resources.finished(root, null), enabled: wanted });
+  const { data, isFetching } = useInfiniteQuery({ ...resources.finished(root, null), enabled: wanted });
   const ids = wanted ? data?.pages.flatMap(page => page.rows).filter(row => !row.madeBy && !!row.createdAt && Date.parse(row.createdAt) >= at).map(row => row.id) : undefined;
-  return { ids: ids ?? NO_TASKS, reading: wanted && isPending };
+  return { ids: ids ?? NO_TASKS, reading: wanted && isFetching };
 }
 
 /** Clears a guide going on where its steps are not said, once what was asked for from there is finished. */
@@ -243,16 +246,20 @@ export function useGuideStart() {
 /**
  * What the guide's request made or changed, by kind: the first thing of it that was not there before (`known`, noted as
  * the guide begins), kept in the stage from then on (`made`) and `gone` once it is not there any more. What is
- * the person's turn (PASSING) is not kept. Gone through in one `project`, only what is there counts. The balloon is mounted per guide, so the readers, and the hooks
+ * the person's turn (PASSING) is not kept, and counts only in the project in view (`inView`), where its row can be
+ * pointed at. Gone through in one `project`, only what is there counts. The balloon is mounted per guide, so the readers, and the hooks
  * they are, stay the same ones for its whole life.
  */
-export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>, project?: string | null) {
+export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>, project?: string | null, inView: string | null = null) {
   const at = stage.stage === "started" ? stage.at : null;
   const known = stage.stage === "started" ? stage.known : undefined;
   const kept: Made = stage.stage === "started" && stage.made || {};
-  const read = makes.map(kind => [kind, RECORDS[kind]({ since: at ?? Infinity, tasks, made: kept, project })
-    ?.filter(each => project === undefined || !each.project || each.project === project)] as const);
-  const all = makes.length > 0 && read.every(([, records]) => records !== undefined);
+  const read = makes.map(kind => {
+    const where = project === undefined && PASSING.has(kind) ? inView ?? undefined : project;
+    return [kind, RECORDS[kind]({ since: at ?? Infinity, tasks, made: kept, project })
+      ?.filter(each => where === undefined || !each.project || each.project === where)] as const;
+  });
+  const all = read.every(([, records]) => records !== undefined);
   const made: GuideFacts["made"] = {};
   /** Made and not yet kept. */
   const found: Made = {};
@@ -268,7 +275,7 @@ export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: 
   }
   return {
     /** What to note as already there, once, as the guide begins. */
-    noting: all && at !== null && !known ? read.flatMap(([kind, records]) => records!.map(each => `${kind}:${each.key}`)) : undefined,
+    noting: makes.length > 0 && all && at !== null && !known ? read.flatMap(([kind, records]) => records!.map(each => `${kind}:${each.key}`)) : undefined,
     read: all, made, found,
   };
 }
@@ -395,15 +402,17 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh, ...finished.ids])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId);
   const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
-  const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice);
+  const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice, inView);
   const on = usePresent(guide, made, held);
-  const handedOn = stage.stage === "started" && handedOnSince(index.byId.values(), stage.at);
-  const settled = useHeldFor(read && !finished.reading && !coordinator.busy && !handedOn, SETTLE_MS);
+  const own = guide.practice ? [...index.byId.values()].filter(each => each.projectId === practice) : [...index.byId.values()];
+  const quiet = read && !finished.reading && !coordinator.busy;
+  const settled = useHeldFor(quiet && !handedOnSince(own, stage.at), SETTLE_MS);
+  const lost = useHeldFor(quiet && sent && !standingSince(own, stage.at).length, SETTLE_MS);
   // What is read now is noted on the round it was read for: a round begun by this very step leaves it behind.
   const noted: GoingStage = stage.stage !== "started" ? stage : { ...stage, ...noting && { known: noting },
     ...Object.keys(found).length && { made: { ...stage.made, ...found } } };
   // Kept once it can no longer be taken back, on the round it was sent in: one begun by this very step leaves it behind.
-  const facts: GuideFacts = { made, on, settled, stage: sent && !soon ? { ...noted, sent: true } : noted, away: inView !== practice, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
+  const facts: GuideFacts = { made, on, settled, lost, stage: sent && !soon ? { ...noted, sent: true } : noted, away: !practice || inView !== practice, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;

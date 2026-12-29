@@ -4,14 +4,14 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { notify } from "../src/lib/notify";
 import { GuideHost } from "../src/features/guide/GuideHost";
 import { stepsLeft } from "../src/features/guide/guide-definition";
-import { askApartFromGuides, pauseGuide, guideStage } from "../src/features/guide/guide-state";
+import { askApartFromGuides, pauseGuide, guideStage, startGuide } from "../src/features/guide/guide-state";
 import { draftDocument, emptyDocument, serialize, textDocument } from "../src/features/coordinator/editor/document";
 import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
-import { NARROW_QUERY } from "../src/state/view-store";
+import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
 import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import { dto, homeFixture, project, screenData, TestWorkspace, tree } from "./fixtures";
@@ -56,6 +56,15 @@ test("on a phone, where the first request's guide is not shown, a Task finished 
   expect(guideStage(FIRST_GUIDE).get()).toEqual({ stage: "done", read: true });
 });
 
+test("on a phone, the first request goes on under another walkthrough begun meanwhile, so what comes of it still clears it", () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
+  const going = { stage: "started", at: 1, seen: [], sent: true } as const;
+  act(() => { guideStage(FIRST_GUIDE).set(going); startGuide("snippet"); askApartFromGuides("Find checks"); });
+  expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
+  expect(guideStage(GUIDES.find(guide => guide.id === "snippet")!).get()).toMatchObject({ paused: true });
+});
+
 test("on a phone, writing the welcome's request took the place of comes back once that is sent, and it was said that it would", async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
@@ -96,7 +105,8 @@ test("a walkthrough's request waits while a file is being sent: nothing is put i
   const said = vi.spyOn(notify, "info");
   const policy = guideStage(GUIDES.find(guide => guide.id === "policy")!);
   policy.set({ stage: "started", at: 1, seen: ["policy-intro"], cursor: "policy-ask" });
-  render(<TestWorkspace><GuideHost /></TestWorkspace>);
+  act(() => useViewStore.getState().setProject("P100"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
   const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "prepared", uploadOps: "[]" });
   await waitFor(() => expect(document.querySelector("[data-guide-action]")).not.toBeNull());
   const fill = document.querySelector<HTMLElement>("[data-guide-action]")!;
@@ -104,6 +114,7 @@ test("a walkthrough's request waits while a file is being sent: nothing is put i
   expect(policy.get()).toMatchObject({ cursor: "policy-ask", seen: ["policy-intro"] });
   expect(serialize(draftDocument(input()))).toBe("");
   expect(said).toHaveBeenCalledOnce();
+  act(() => useViewStore.getState().setProject(null));
 });
 
 test("asking from past conversations puts the walkthrough going on aside, and says the writing it sets aside comes back", async () => {

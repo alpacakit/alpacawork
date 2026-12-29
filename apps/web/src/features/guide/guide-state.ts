@@ -1,6 +1,8 @@
 import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
+import { hasCoarsePointer } from "@/lib/input-capabilities";
+import { isNarrow } from "@/state/view-store";
 import { requestFits } from "@/features/coordinator/editor/draft";
-import { advanceGuide, askOnHome, newRound, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { advanceGuide, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { inPractice } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
@@ -53,9 +55,14 @@ export const pauseGuide = (guide: GuideDefinition) => {
   const stored = guideStage(guide), stage = going(stored.get());
   if (stage) stored.set({ ...stage, paused: true });
 };
-/** The walkthroughs going on, other than `but`. */
-const goingCourses = (guides: readonly GuideDefinition[], but?: GuideDefinition) =>
-  guides.filter(other => other !== but && other.kind === "course" && going(guideStage(other).get()));
+/**
+ * Puts aside the walkthroughs going on, other than `but`. One whose steps are not said on this kind of screen takes no
+ * one's place, and is still cleared by what comes of it (useClearElsewhere).
+ */
+const pauseOthers = (guides: readonly GuideDefinition[], but?: GuideDefinition) => {
+  const screen = guideScreen(isNarrow(), hasCoarsePointer());
+  for (const other of guides) if (other !== but && other.kind === "course" && saidOn(other, screen)) pauseGuide(other);
+};
 const fromStart = (stage: GuideStage | null): GoingStage =>
   ({ stage: "started", at: Date.now(), seen: [], intro: true, ...stage?.read && { read: stage.read } });
 /** Where a guide begun goes on: from its step, in a new round where that one's request has not gone out. */
@@ -72,7 +79,7 @@ const goingOn = (stage: GuideStage | null): GoingStage => {
  */
 export function startGuide(id: string, guides = GUIDES, afresh = false) {
   const guide = guides.find(each => each.id === id)!;
-  if (guide.kind === "course") goingCourses(guides, guide).forEach(pauseGuide);
+  if (guide.kind === "course") pauseOthers(guides, guide);
   const stored = guideStage(guide);
   stored.set(afresh ? fromStart(stored.get()) : goingOn(stored.get()));
   showHome(guide.screen);
@@ -80,7 +87,7 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
 }
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {
-  if (guide.kind === "course") goingCourses(guides, guide).forEach(pauseGuide);
+  if (guide.kind === "course") pauseOthers(guides, guide);
   moveGuide(guide, { ...before, paused: true }, before);
 }
 /**
@@ -89,7 +96,7 @@ export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides =
  */
 export function askApartFromGuides(request: string, of?: GuideDefinition, guides = GUIDES) {
   if (!requestFits()) return;
-  goingCourses(guides, of).forEach(pauseGuide);
+  pauseOthers(guides, of);
   if (of && !going(guideStage(of).get())) guideStage(of).set(fromStart(guideStage(of).get()));
   askOnHome(request);
 }

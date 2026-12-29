@@ -7,7 +7,7 @@ import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, tour,
 import { going, guideStage, moveGuide, pauseGuide, endGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
-import { awaiting, coordinatorFacts, doneSince, foundDraft, handedOnSince, pushOff, useMade } from "../src/features/guide/use-guide";
+import { awaiting, coordinatorFacts, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize } from "../src/features/coordinator/editor/document";
 import { afterSend, edited, givenBack, guideAsked, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
@@ -18,7 +18,7 @@ import { TestWorkspace } from "./fixtures";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", at: 1, seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, away: false, asked: null, theirs: false, aside: false, questions: 0, results: 0, working: 0, sent: false, busy: false, settled: false, drafting: false,
+  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, away: false, asked: null, theirs: false, aside: false, questions: 0, results: 0, working: 0, sent: false, busy: false, settled: false, lost: false, drafting: false,
     open: null, reading: false, pushOff: false, ...over });
 const guideOf = (id: string) => GUIDES.find(guide => guide.id === id)!;
 const PHONE_GUIDE = guideOf("phone");
@@ -437,6 +437,29 @@ test("what a walkthrough made and is finished meanwhile stays made: its steps pa
   expect(made.task).toEqual({ ...task, gone: true });
   const over = facts({ stage, sent: true, made });
   expect([advanceGuide(FICTION, over).entry?.id, FICTION.achieved!(over)]).toEqual(["fiction-end", true]);
+});
+
+test("the first guide asks again once the Task asked for is gone unfinished, at any step, and closes where it was finished", () => {
+  for (const stage of [{ ...started, cursor: "unfold", seen: ["send", "send-ready"], sent: true }, { ...turn, cursor: "accept", seen: ["send", "send-ready"], sent: true }] as const) {
+    const lost = facts({ stage, sent: true, lost: true });
+    const { next } = advanceGuide(FIRST_GUIDE, lost);
+    expect(next).toMatchObject({ stage: "started", seen: [], intro: true });
+    expect(next).not.toHaveProperty("sent");
+    expect(advanceGuide(FIRST_GUIDE, facts({ stage: next as GoingStage })).entry?.id).toBe("send");
+    expect(advanceGuide(FIRST_GUIDE, { ...lost, doneHere: true }).entry?.id).toBe("end");
+  }
+  const left = (state: Task["state"]) => standingSince([{ state, createdAt: "2026-11-01T00:00:10Z" } as Task], Date.parse("2026-11-01T00:00:00Z")).length;
+  expect([left("waiting"), left("error"), left("stopped"), left("held"), left("done")]).toEqual([1, 1, 0, 0, 0]);
+});
+
+test("a Task that asks or stopped elsewhere is not the guide's: only one in the practice project, or in the project in view, is", () => {
+  const asks = { id: "T9", state: "error", ball: { holder: "user", reason: "question" }, parent: null, stateLog: [], projectId: "P2", createdAt: new Date().toISOString() } as unknown as Task;
+  const at = (project: string | undefined, inView: string | null) => {
+    const { made } = renderHook(() => useMade(["question", "failed"], { ...started, known: [] }, new Map([["T9", asks]]), project, inView), { wrapper: TestWorkspace }).result.current;
+    return [made.question?.id, made.failed?.id];
+  };
+  expect([at("P1", "P1"), at(undefined, "P1")]).toEqual([[undefined, undefined], [undefined, undefined]]);
+  expect([at("P2", "P2"), at(undefined, "P2"), at(undefined, null)]).toEqual(Array(3).fill(["T9", "T9"]));
 });
 
 test("a guide finished once stays finished: started again, put aside, or left for another one", () => {
