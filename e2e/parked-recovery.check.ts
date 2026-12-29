@@ -39,6 +39,24 @@ const expectRowApart = (page: any) => expect.poll(() => page.locator('[data-coor
     cut: [...line.querySelectorAll('[data-coordinator-take-back-parked] span')].some(span => span.scrollWidth > span.clientWidth + 1),
   };
 })).toEqual({ opens: true, covered: false, outside: false, cut: false });
+/** The widths at which the open conversation's foot stands otherwise when narrowed to them than when widened to them, or
+ * takes more than its two lines (the ways back, the tools). A pixel at a time: a width is wrong alone, between two right ones. */
+const footSwings = (page: any, from: number, to: number) => page.evaluate(async ({ from, to }: { from: number; to: number }) => {
+  const at = async (left: number) => {
+    const key = 'alpacawork.inbox.leftWidth';
+    localStorage.setItem(key, String(left)); dispatchEvent(new StorageEvent('storage', { key }));
+    // Each step of words given up or taken back is measured again in the next frame.
+    for (let frame = 0; frame < 5; frame += 1) await new Promise(done => requestAnimationFrame(done));
+    const boxes = [...document.querySelectorAll('[data-coordinator-end] button')].map(button => button.getBoundingClientRect()).filter(box => box.width);
+    return { lines: new Set(boxes.map(box => Math.round(box.top))).size, drawn: boxes.map(box => [box.left, box.top, box.width].map(Math.round).join()).join(' ') };
+  };
+  const narrowed = new Map<number, string>(), wrong = new Set<number>();
+  await at(700);
+  for (let left = to; left >= from; left -= 1) { const { lines, drawn } = await at(left); narrowed.set(left, drawn); if (lines > 2) wrong.add(left); }
+  for (let left = from; left <= to; left += 1) { const { lines, drawn } = await at(left); if (lines > 2 || narrowed.get(left) !== drawn) wrong.add(left); }
+  localStorage.removeItem('alpacawork.inbox.leftWidth'); dispatchEvent(new StorageEvent('storage', { key: 'alpacawork.inbox.leftWidth' }));
+  return [...wrong];
+}, { from, to });
 /** How many stored drafts hold the words: the one saved original, never a copy. */
 const copies = (page: any, words: string) => page.evaluate((w: string) => Object.values({ ...sessionStorage }).reduce((n, v) => n + (String(v).split(w).length - 1), 0), words);
 
@@ -118,6 +136,8 @@ for (const width of [1440]) test.describe(`${width}`, () => {
       await expect(input(page)).toContainText('今の一般文'); await expect(input(page)).not.toContainText('PARKED A ORIGINAL');
       expect(await copies(page, 'PARKED A ORIGINAL')).toBe(1);
       await page.screenshot({ path: test.info().outputPath('kept-writing.png') });
+      // Its row stands one way at each width, wherever the column was dragged from.
+      expect(await footSwings(page, 284, 316)).toEqual([]);
       // Into an empty input it comes back once, with its answer, and the entrance is gone; folded, the same entrance
       // stands in the conversation's folded row.
       await empty(page); await fold(page);
