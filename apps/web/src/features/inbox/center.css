@@ -138,7 +138,7 @@
   [data-desk-drop-zone] {
     border-radius: var(--radius-box);
     transform-origin: top left;
-    border: 1.5px solid color-mix(in oklch, var(--accent) 50%, transparent);
+    border: 1.5px solid var(--accent-drop-edge);
     opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-base) var(--ease-out);
   }
@@ -177,7 +177,7 @@
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    background: color-mix(in oklch, var(--accent) 26%, transparent);
+    background: var(--accent-landing);
     animation: motion-fade var(--motion-read) var(--ease-out) reverse both;
   }
 

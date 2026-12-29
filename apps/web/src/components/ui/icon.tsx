@@ -65,7 +65,7 @@ const paths = {
   chat: <path d="M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />,
   /* The same bubble with something not yet read: its corner opens round a point in the not-yet-read colour, so the
      point belongs to the glyph, keeps its stroke's weight and box, and the bubble is not redrawn when it is read. */
-  chatNew: <><path d="M13 5H5.5a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h1V20l4.5-3.5h7.5a2 2 0 0 0 2-2V12" /><circle cx="19.5" cy="5.5" r="4" className="fill-changed stroke-none" /></>,
+  chatNew: <><path d="M13 5H5.5a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h1V20l4.5-3.5h7.5a2 2 0 0 0 2-2V12" /><circle cx="19.5" cy="5.5" r="4" className="fill-new stroke-none" /></>,
   reply: <path d="m9 5-6 6 6 6M3 11h10a7 7 0 0 1 7 7" />,
   /* Into the input (the empty list's examples): the return key's arrow. */
   enter: <path d="M19.5 4.5v8.25H6M10.5 8.25 6 12.75l4.5 4.5" />,

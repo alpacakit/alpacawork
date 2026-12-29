@@ -234,8 +234,8 @@ function SkillsBulkBar({ bulk, onRun }: { bulk: BulkProgress; onRun: (names: Ski
       {title}
     </h3>
     {bulk.kind === "failed" && bulk.failedCount > 1 && <Button data-skills-update-all className="narrow:w-full" onClick={() => onRun(bulk.failedNames)}>{t("settings.skills.bulk.retryFailed", { count: bulk.failedCount })}</Button>}
-    {bulk.kind === "busy" && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 text-working bg-progress-track">
-      <div className="h-full origin-left bg-working transition-transform duration-(--motion-slow) ease-out"
+    {bulk.kind === "busy" && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 text-accent bg-progress-track">
+      <div className="h-full origin-left bg-accent transition-transform duration-(--motion-slow) ease-out"
         style={{ transform: `scaleX(${bulk.progress})` }} />
     </div>}
   </div>;
@@ -256,7 +256,7 @@ function RowControl({ row: { action, press, state }, busy, onPress }: { row: Ski
     </span>;
   }
   if (action.kind === "running") {
-    return <span data-skill-working className="inline-flex shrink-0 items-baseline gap-1.5 text-sm font-medium whitespace-nowrap text-working">
+    return <span data-skill-working className="inline-flex shrink-0 items-baseline gap-1.5 text-sm font-medium whitespace-nowrap text-accent">
       <TextMark><Icon name="pending" className="size-4 animate-spin-slow" /></TextMark>
       {t(`settings.skills.press.${press}.running`)}
     </span>;

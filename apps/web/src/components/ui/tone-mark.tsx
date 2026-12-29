@@ -5,11 +5,11 @@ import { cn } from "@/lib/utils";
 export type Tone = "ok" | "info" | "new" | "busy" | "warn";
 
 const MARK: Record<Tone, { icon: IconName; className: string }> = {
-  ok: { icon: "check", className: "bg-[color:color-mix(in_oklab,var(--done)_14%,transparent)] text-done" },
-  info: { icon: "info", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
-  new: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--changed)_14%,transparent)] text-changed" },
-  busy: { icon: "pending", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
-  warn: { icon: "warn", className: "bg-[color:color-mix(in_oklab,var(--warn)_14%,transparent)] text-warn" },
+  ok: { icon: "check", className: "bg-mark-done text-done" },
+  info: { icon: "info", className: "bg-mark-quiet text-muted" },
+  new: { icon: "arrowDown", className: "bg-mark-new text-new" },
+  busy: { icon: "pending", className: "bg-mark-quiet text-muted" },
+  warn: { icon: "warn", className: "bg-mark-warn text-warn" },
 };
 
 /** The round mark that leads a state: `large` beside a title and its lines, `small` inside a title's own line (in a TextMark). */

@@ -357,12 +357,12 @@ function DeleteSection({ automation, onDeleted }: { automation: Automation; onDe
   </section>;
 }
 
-/** Every section of the overview after the first: the same rule, the same room, one kind of heading. */
-const SECTION = "mt-4 border-t border-line pt-3";
+/** Every section of the overview after the first: a rule with the same room above and below it, as between the rows of what it does. */
+const SECTION = "mt-3 border-t border-line pt-3";
 
 /** What a band asks for, by its ground: the person's turn, on the frame of a question that waits for them in a task;
  * a failure to look at; or a note that nothing went wrong. */
-const BAND_TONE = { turn: "border border-history-turn-wait-line bg-history-turn-wait", error: "border border-error/50 bg-error-wash", quiet: "border border-line bg-well" };
+const BAND_TONE = { turn: "border border-history-turn-wait-line bg-history-turn-wait", error: "border border-error-line bg-error-wash", quiet: "border border-line bg-well" };
 
 function BandFrame({ title, action, tone = "turn", children, ...data }: {
   title: ReactNode; action?: ReactNode; tone?: keyof typeof BAND_TONE; children: ReactNode; [data: `data-${string}`]: unknown;
@@ -655,7 +655,7 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
   const [pending, setPending] = useState<AutomationApprovalSettingInput | null>(null);
   const id = `automation-approval-${automation.id}`;
   return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
-    className={cn(SECTION, "flex flex-wrap items-center justify-between gap-x-3 gap-y-1")}>
+    className={cn(SECTION, "flex flex-wrap items-center justify-between gap-x-3 gap-y-2")}>
     {/* A value that no longer fits beside the whole name takes its own line, so the name keeps to one with its mark. */}
     <span className="flex-auto text-sm wrap-normal">
       <label htmlFor={id}>{t("approval.rowLabel")}</label>{"\u00a0"}

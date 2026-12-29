@@ -11,12 +11,6 @@
       "part-override": 7
     }
   },
-  "components/settings/ThemeOptions.tsx": {
-    "why": "A miniature page in each theme's own colours, whichever theme the screen is in.",
-    "counts": {
-      "raw-color": 8
-    }
-  },
   "components/ui/agent-logos.ts": {
     "why": "The AI providers' logos in their own colours.",
     "counts": {
@@ -74,9 +68,9 @@
     }
   },
   "features/analysis/ShareCard.tsx": {
-    "why": "Bluesky's own brand colour.",
+    "why": "The places a card is shared to in their own colours: Bluesky's brand blue, and the black or white their guides ask for.",
     "counts": {
-      "raw-color": 1
+      "raw-color": 7
     }
   },
   "features/analysis/charts.tsx": {
@@ -151,6 +145,12 @@
       "off-scale-spacing": 2
     }
   },
+  "features/reader/DeliverableMediaGallery.tsx": {
+    "why": "The play mark over a video's still is white on a black veil: a picture has no theme.",
+    "counts": {
+      "raw-color": 2
+    }
+  },
   "features/reader/FamilyTree.tsx": {
     "why": "The tree's rows set their own lead column, wide enough for the indent lines and fold marks.",
     "counts": {
@@ -158,9 +158,22 @@
     }
   },
   "features/reader/ImageSliderDialog.tsx": {
-    "why": "The carousel library's own unitless setting, not a time in milliseconds.",
+    "why": "The image viewer's controls are white over the picture, which has no theme; the duration is the carousel library's own unitless setting.",
     "counts": {
+      "raw-color": 5,
       "raw-duration": 1
+    }
+  },
+  "features/reader/TaskMedia.tsx": {
+    "why": "A video's frame, its play mark and its length stay black and white over the footage, which has no theme.",
+    "counts": {
+      "raw-color": 4
+    }
+  },
+  "features/reader/VideoControls.tsx": {
+    "why": "The controls over a video in the viewer are white over the footage, which has no theme.",
+    "counts": {
+      "raw-color": 8
     }
   },
   "features/reader/turns/TurnVerdict.tsx": {

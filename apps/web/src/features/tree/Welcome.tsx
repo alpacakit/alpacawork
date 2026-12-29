@@ -127,7 +127,7 @@ function ListedPicture() {
     <path d="M22 14h88M22 50h88" className="stroke-soft" />
     <circle cx="13" cy="14" r="2.5" className="fill-soft stroke-none" />
     <circle cx="13" cy="50" r="2.5" className="fill-soft stroke-none" />
-    <rect x="6" y="24" width="108" height="16" rx="3" className="fill-turn/15 stroke-turn" />
+    <rect x="6" y="24" width="108" height="16" rx="3" className="fill-turn-wash stroke-turn" />
     <circle cx="16" cy="32" r="3" className="fill-turn stroke-none" />
     <path d="M26 32h60" className="stroke-turn" />
   </Drawing>;

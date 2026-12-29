@@ -248,9 +248,9 @@ test("what arrived while a phone showed History is unread in Overview, folded an
   rerender(phone(true));
   const head = container.querySelector<HTMLButtonElement>('[data-inbox-widget="artifacts"] [data-widget-fold-head]')!;
   // Folded, the card names only old.md, so its heading says that another is unread.
-  await vi.waitFor(() => expect(head.querySelector(".bg-accent")).not.toBeNull());
+  await vi.waitFor(() => expect(head.querySelector(".bg-new")).not.toBeNull());
   fireEvent.click(head);
-  expect(head.querySelector(".bg-accent")).toBeNull();
+  expect(head.querySelector(".bg-new")).toBeNull();
   const unread = () => [...container.querySelectorAll('[data-inbox-widget="artifacts"] [data-widget-row-title]')].filter((row) => row.textContent!.includes("Unread")).map((row) => row.textContent);
   await vi.waitFor(() => expect(unread()).toEqual(["Unread new.md"]));
 });
