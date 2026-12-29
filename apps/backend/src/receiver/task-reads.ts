@@ -588,11 +588,27 @@ export class ProjectedHistory {
     }
   }
 
+  /** Nothing held for one generation answers for another. */
+  private follow(frame: PublishedFrame): void {
+    if (this.generation === frame.generation) return;
+    this.orders.clear();
+    this.workAnswers.clear();
+    this.releasedTasks.clear();
+    this.generation = frame.generation;
+  }
+
+  /** Whether turns held for a Task still answer at this read point. `read` is what they were read from when released records took part. */
+  private turnsHold(frame: PublishedFrame, id: string, events: readonly HistoryEvent[], held: Pick<TurnOrder, 'events' | 'pv' | 'goesOn'>,
+    read?: { reads: readonly ObservedRead[]; checkedPv: number }): boolean {
+    return held.events === events && held.pv === (frame.requiredPv.history[id] ?? 0) && held.goesOn === frame.aggregate.homeWork(id) &&
+      (!read || read.checkedPv === frame.pv || readsUnchanged(frame.records, read.reads));
+  }
+
   events(frame: PublishedFrame, id: string): readonly HistoryEvent[] {
     return finishRecords(this.eventSteps(frame, id)).events;
   }
   private *eventSteps(frame: PublishedFrame, id: string): RecordWork<HistoryOrder> {
-    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
+    this.follow(frame);
     requireBundle(frame.records, id, (records, id) => records.summary(id));
     const held = this.orders.get(id);
     const order: HistoryOrder = held && (held.checkedPv ?? 0) <= frame.pv ? held : { parts: new Map(), events: [] };
@@ -677,8 +693,7 @@ export class ProjectedHistory {
     // Whether work goes on is the home list's answer, for the Task and for each child: turns go on only while it does.
     const goesOn = frame.aggregate.homeWork(id), taskGoesOn = (task: string) => frame.aggregate.homeWork(task);
     const released = held?.released;
-    if (held?.events === events && held.pv === pv && held.goesOn === goesOn &&
-      (!released || released.checkedPv === frame.pv || readsUnchanged(frame.records, released.log.reads))) {
+    if (held && this.turnsHold(frame, id, events, held, released && { reads: released.log.reads, checkedPv: released.checkedPv })) {
       if (released) {
         released.checkedPv = frame.pv;
         observation.join(released.log);
@@ -748,7 +763,7 @@ export class ProjectedHistory {
    * updates return without recomputing History or turn work.
    */
   *liveTurnStartSteps(frame: PublishedFrame, id: string): RecordWork<LiveTurnStartDTO | undefined> {
-    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
+    this.follow(frame);
     if (isProject(frame, id)) return undefined;
     const pv = frame.requiredPv.history[id] ?? 0;
     const cached = this.orders.get(id)?.liveStart;
@@ -840,8 +855,7 @@ export class ProjectedHistory {
     figures: FiguresVersions;
   }> {
     const held = history.releasedTurns, pv = frame.requiredPv.history[id] ?? 0;
-    const valid = held?.events === history.events && held.pv === pv && held.goesOn === frame.aggregate.homeWork(id) &&
-      (held.checkedPv === frame.pv || readsUnchanged(frame.records, held.reads)) ? held : undefined;
+    const valid = held && this.turnsHold(frame, id, history.events, held, held) ? held : undefined;
     const slice = (parts: WindowTurns['parts']) => historyWindow(history.events, request, event => parts.get(event)?.part === 'told');
     const keysOf = (window: ReturnType<typeof historyWindow>, parts: WindowTurns['parts']) =>
       new Set(window.events.flatMap(event => { const key = parts.get(event)?.key; return key ? [key] : []; }));

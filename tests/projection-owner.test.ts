@@ -420,6 +420,8 @@ test('the turns of a Task with a finished child are read once, follow the child,
     assert.equal(await reads(parent), 0, `${step}: held again`);
   };
   await owner.read(h.title('T9', 'Unrelated title'));
+  history.published(owner.current!);
+  assert.equal(await reads(parent), 0, 'another Task changing keeps the turns');
   await follow('another Task changed');
   await owner.read(h.title(child, 'Renamed after it finished'));
   await follow('the finished child changed');
