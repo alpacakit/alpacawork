@@ -53,9 +53,9 @@ On startup, the desktop app checks three conditions in order and opens the first
    - If the local server is running, the app opens the local alpacawork UI.
    - If the local server is stopped, the app stays on the **Starting alpacawork** waiting screen until the server starts:
      - If you installed alpacawork from a terminal (`alpacawork` is on your shell `PATH`), run `alpacawork start`.
-     - If the desktop app installed alpacawork (`$XDG_DATA_HOME/alpacawork/desktop-node/` exists, default `~/.local/share/alpacawork/desktop-node/`), `alpacawork` is not on your shell `PATH`. Start the server with its full path, replacing `<platform>` with `linux-x64` on Linux x64 or `darwin-arm64` on Apple silicon Mac:
+     - If the desktop app installed alpacawork (`$XDG_DATA_HOME/alpacawork/desktop-node/` exists, default `~/.local/share/alpacawork/desktop-node/`), `alpacawork` is not on your shell `PATH`. Start the server with its full path, replacing `<node folder>` with the name of the `node-v…` folder in `desktop-node/`:
        ```sh
-       "${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node/node-v24.24.0-<platform>/bin/alpacawork" start
+       "${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node/<node folder>/bin/alpacawork" start
        ```
    - Once the local server starts, the desktop app opens the UI automatically.
 3. **No remote server address is saved, and alpacawork is not installed for your user**: The app opens the **Welcome to alpacawork** window with two choices:

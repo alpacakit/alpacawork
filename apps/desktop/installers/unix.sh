@@ -56,26 +56,30 @@ node=$data/$archive
 package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
 
 # The recorded Node identifies an installation we can resume, even if setup
-# stopped before writing our completion checkpoint.
+# stopped before writing our completion checkpoint. It keeps the Node version it
+# was made with, so continue there when this app would download a newer one.
 leave_existing_installation() {
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then
         return 0
     fi
-    if [ -f "$config" ] && [ -f "$node/.package" ] && [ -x "$node/bin/node" ] &&
-        "$node/bin/node" -e '
-            const { readFileSync, realpathSync } = require("node:fs");
-            const [record, executable] = process.argv.slice(1);
-            const { nodeExecutable } = JSON.parse(readFileSync(record, "utf8"));
-            process.exitCode = nodeExecutable === realpathSync(executable) ? 0 : 1;
-        ' "$config" "$node/bin/node" 3>&-; then
-        return 0
-    fi
+    for owned in "$data"/node-*; do
+        if [ -f "$config" ] && [ -f "$owned/.package" ] && [ -x "$owned/bin/node" ] &&
+            "$owned/bin/node" -e '
+                const { readFileSync, realpathSync } = require("node:fs");
+                const [record, executable] = process.argv.slice(1);
+                const { nodeExecutable } = JSON.parse(readFileSync(record, "utf8"));
+                process.exitCode = nodeExecutable === realpathSync(executable) ? 0 : 1;
+            ' "$config" "$owned/bin/node" 3>&-; then
+            node=$owned
+            return 0
+        fi
+    done
     printf '%s\n' 'Waiting for an existing alpacawork installation.'
     exit 0
 }
 
 leave_existing_installation # Check before downloading a runtime for a terminal installation.
-printf '\nInstaller started: %s\nNode %s (%s) in %s\n' "$(date)" "$version" "$platform" "$node"
+printf '\nInstaller started: %s\nNode in %s\n' "$(date)" "$node"
 mkdir -p "$data"
 # A forced stop can leave staging behind. Publish only a verified extraction.
 staging=$data/.download
