@@ -19,7 +19,9 @@ const update = (key: string) => i18n.t(`panels:update.${key}`);
 const updateTab = () => i18n.t("panels:settings.tabs.update");
 
 beforeAll(async () => { startI18n(); await activateLocale("en"); });
+let skillsFail = false;
 beforeEach(() => {
+  skillsFail = false;
   const config = { hash: "a".repeat(64), limits: DEFAULT_LIMITS, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog() };
   const responses: Record<string, unknown> = {
     "/api/update/status": { kind: "managed", phase: { kind: "current" }, automatic: true, checkOverdue: false, checkedAt: null, completion: null },
@@ -32,6 +34,7 @@ beforeEach(() => {
   };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     const path = String(url).split("?")[0]!;
+    if (path === "/api/skills" && skillsFail) throw new TypeError("fixture: skills unreachable");
     if (path in responses) return Response.json(responses[path]);
     throw new Error(`Unexpected settings request: ${String(url)}`);
   });
@@ -93,7 +96,7 @@ test("desktop settings share one update feed, and an early push wins over the pe
     .toEqual([update("serverTitle"), update("desktop.title")]);
   const targets = await within(server).findByRole("button", { name: new RegExp(`^${update("page.targets")}`) });
   expect(targets.getAttribute("aria-expanded")).toBe("false");
-  expect(targets.textContent).toContain(i18n.t("panels:update.page.targetsSummary", { count: 1 }));
+  expect(targets.textContent).toContain(update("page.targetsSummary"));
   fireEvent.click(targets);
   expect(within(server).getByText(update("page.app"))).toBeTruthy();
   expect(within(server).getByText("alpacawork", { selector: "[data-update-skill-name]" })).toBeTruthy();
@@ -159,3 +162,18 @@ test("a browser or PWA keeps its single server card and version line", async () 
   expect(document.querySelector("[data-desktop-update-section]")).toBeNull();
   expect(document.querySelectorAll("[data-update-card]")).toHaveLength(1);
 });
+
+test("the overwrite warning stays while the skills cannot be read, and the opened row offers to read them again", async () => {
+  skillsFail = true;
+  settings();
+  act(() => useDialogStore.getState().showSettingsTab("update"));
+  const server = await screen.findByRole("region", { name: update("serverTitle") });
+  const targets = await within(server).findByRole("button", { name: new RegExp(`^${update("page.targets")}`) });
+  expect(targets.textContent).toContain(update("page.targetsSummary"));
+  fireEvent.click(targets);
+  expect(await within(server).findByText(i18n.t("panels:settings.skills.loadError"), {}, { timeout: 15_000 })).toBeTruthy();
+  expect(targets.textContent).toContain(update("page.targetsSummary"));
+  skillsFail = false;
+  await act(async () => fireEvent.click(within(server).getByRole("button", { name: i18n.t("retry") })));
+  expect(await within(server).findByText("alpacawork", { selector: "[data-update-skill-name]" })).toBeTruthy();
+}, 20_000);

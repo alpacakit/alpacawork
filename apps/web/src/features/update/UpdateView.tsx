@@ -185,7 +185,8 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const status = useUpdateStatusRead(), statusFailure = useReadFailure(status);
   const sending = useUpdateLocal((local) => local.sending);
   const disabled = useWriteDisabled();
-  const skills = useSkills().data?.skills;
+  const skillsRead = useSkills(), skillsFailure = useReadFailure(skillsRead);
+  const skills = skillsRead.data?.skills;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
   const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
     ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
@@ -195,7 +196,7 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const items = [{ key: "app", title: t("update.page.app"), name: null },
     ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, name: title ? name : null }; })];
   const read = status.data !== undefined;
-  return <SettingSection id="update-server" title={t(desktop ? "update.serverTitle" : "update.page.state")}>
+  return <SettingSection id="update-server" title={t("update.serverTitle")}>
     {read ? <UpdateCard inSettings /> : statusFailure.failed
       ? <SettingReadFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
       : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}
@@ -203,14 +204,15 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
       <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
         onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
     </SettingRow>}
-    {/* What the server's update replaces. Folded, the row still says that hand edits to skills are overwritten; until
-        the skills are read, that line keeps its room, so nothing under it moves. */}
-    {read && <SettingDisclosure id="update-targets" swap={targets === null ? "reading" : "read"} summary={<span className="min-w-0">
+    {/* What the server's update replaces. Folded, and whatever becomes of reading the skills, the row says that hand
+        edits to them are overwritten. */}
+    {read && <SettingDisclosure id="update-targets" swap={targets ? "read" : skillsFailure.failed ? "failed" : "reading"} summary={<span className="min-w-0">
       <span className="block">{t("update.page.targets")}</span>
-      <span className={cn("mt-type-close block text-sm text-muted [word-break:auto-phrase]", targets === null && "invisible")}>
-        {t("update.page.targetsSummary", { count: targets?.length ?? 1 })}</span>
+      <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsSummary")}</span>
     </span>}>
-      {targets === null ? <SettingPlaceholder className="ms-6"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul" className="ms-6">
+      {targets === null ? <div className="ms-6">{skillsFailure.failed
+        ? <SettingReadFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />
+        : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}</div> : <SettingList as="ul" className="ms-6">
         {items.map(item => <li key={item.key} data-update-target={item.key}>
           <SettingRow id={`update-target-${item.key}`} group label={item.title}
             hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined} />

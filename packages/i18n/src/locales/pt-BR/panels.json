@@ -1139,11 +1139,8 @@
       "app": "alpacawork (o app)",
       "appSkill": "A skill para usar o alpacawork",
       "otherSkills": "Atualize as demais skills recomendadas em Configurações, em “Skills recomendadas”.",
-      "state": "Estado atual",
-      "targets": "Itens atualizados",
-      "targetsSummary_one": "alpacawork e {{count}} skill. As alterações manuais na skill são substituídas.",
-      "targetsSummary_many": "alpacawork e {{count}} skills. As alterações manuais nas skills são substituídas.",
-      "targetsSummary_other": "alpacawork e {{count}} skills. As alterações manuais nas skills são substituídas."
+      "targets": "Itens a atualizar",
+      "targetsSummary": "alpacawork e suas skills. As alterações manuais nas skills são substituídas."
     },
     "pauseInstruction": "Vou atualizar o alpacawork para a versão {{version}}. Adie as tarefas que têm agentes em execução e peça a esses agentes que parem em um ponto seguro. Pare os agentes que não podem receber instruções enquanto trabalham.",
     "reload": "Recarregar",
