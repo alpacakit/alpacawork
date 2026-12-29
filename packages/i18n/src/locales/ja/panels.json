@@ -761,8 +761,7 @@
           "note": "alpacawork を更新すると、インストールしたスキルも一緒に新しくなります。"
         },
         "thirdParty": {
-          "title": "他社製のスキル",
-          "note": "alpacawork とは別に、ここで更新します。"
+          "title": "他社製のスキル"
         }
       },
       "details": {

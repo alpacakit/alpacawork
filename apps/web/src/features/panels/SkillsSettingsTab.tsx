@@ -93,7 +93,7 @@ export function SkillsSettingsTab() {
     <SettingSection id="settings-skills-own" title={t("settings.skills.sections.own.title")} note={t("settings.skills.sections.own.note")}>
       {list(view.own)}
     </SettingSection>
-    <SettingSection id="settings-skills-third-party" title={t("settings.skills.sections.thirdParty.title")} note={t("settings.skills.sections.thirdParty.note")}
+    <SettingSection id="settings-skills-third-party" title={t("settings.skills.sections.thirdParty.title")}
       action={<BulkUpdate bulk={view.bulk} onRun={names => run(names, "update")} />}>
       {list(view.thirdParty)}
     </SettingSection>

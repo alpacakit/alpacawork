@@ -777,8 +777,7 @@
           "note": "Ao atualizar o alpacawork, as que você instalou também são atualizadas."
         },
         "thirdParty": {
-          "title": "Skills de terceiros",
-          "note": "São atualizadas aqui, separadamente do alpacawork."
+          "title": "Skills de terceiros"
         }
       },
       "details": {

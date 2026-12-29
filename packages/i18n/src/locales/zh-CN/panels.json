@@ -761,8 +761,7 @@
           "note": "更新 alpacawork 时，已安装的技能也会一起更新。"
         },
         "thirdParty": {
-          "title": "第三方技能",
-          "note": "在此处更新，不随 alpacawork 一起更新。"
+          "title": "第三方技能"
         }
       },
       "details": {

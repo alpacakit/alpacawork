@@ -769,8 +769,7 @@
           "note": "Updating alpacawork also updates the ones you have installed."
         },
         "thirdParty": {
-          "title": "Third-party skills",
-          "note": "These are updated here, separately from alpacawork."
+          "title": "Third-party skills"
         }
       },
       "details": {
