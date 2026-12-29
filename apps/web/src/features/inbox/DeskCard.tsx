@@ -130,7 +130,7 @@ export function PressedBody({ label, onPress, opensTab, children }: { label: str
       {/* The guide of an empty card is a press of its own. */}
       {onPress && <button type="button" {...(opensTab && { "data-widget-body-open": true })} aria-label={t("inbox.widgets.open", { name: label })} onClick={onPress}
         className="focus-inset absolute -z-1 cursor-pointer hover:bg-hover active:bg-press [&:has(+*_[data-card-set-up])]:hidden" />}
-      {onPress ? <div className="pointer-events-none [&_:is(a,button)]:pointer-events-auto">{children}</div> : children}
+      <div className={onPress && "pointer-events-none [&_:is(a,button)]:pointer-events-auto"}>{children}</div>
     </div>
   );
 }
