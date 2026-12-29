@@ -333,7 +333,7 @@
     "line": "破線は{{value}}",
     "loadError": "PC の状態を読み込めませんでした。",
     "memory": "メモリ",
-    "minutesGone": "この時のグラフは残っていません。",
+    "minutesGone": "このときのグラフは残っていません。",
     "noDiskChart": "ディスクはグラフを記録していません。",
     "noEpisodes": "まだありません。",
     "noEpisodesHint": "負荷が高くなると、そのとき動いていたエージェントと一緒にここに記録されます。",
