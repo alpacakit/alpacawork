@@ -135,7 +135,10 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
     };
     const view = page.defaultView ?? window;
     const sizes = sizeObserver(line, fit);
-    const watch = () => { sizes.disconnect(); sizes.observe(line); sizes.observe(tools); for (const { element } of beside()) sizes.observe(element); };
+    // The slot stands as wide as its tools (flex-none), so each step of words given up or taken back is measured again;
+    // the group round it may be held to the room left, and stays as wide through a step that is not enough.
+    const slot = tools.matches('[data-task-action-slot]') ? tools : tools.querySelector('[data-task-action-slot]');
+    const watch = () => { sizes.disconnect(); sizes.observe(line); if (slot) sizes.observe(slot); for (const { element } of beside()) sizes.observe(element); };
     watch();
     // What else stands in the row coming or going, or its words changing (the last words): measured again.
     const around = new view.MutationObserver(records => { if (records.some(record => !tools.contains(record.target))) { watch(); fit(); } });
@@ -143,8 +146,7 @@ export function useRowWords(row: RefObject<HTMLElement | null>, group: RefObject
     // The tools themselves changing (a task action coming or going): tried with words again.
     const changed = new view.MutationObserver(() => { wanted = {}; fit(); });
     changed.observe(tools, { childList: true });
-    const slot = tools.matches('[data-task-action-slot]') ? null : tools.querySelector('[data-task-action-slot]');
-    if (slot) changed.observe(slot, { childList: true });
+    if (slot && slot !== tools) changed.observe(slot, { childList: true });
     fit();
     return () => { sizes.disconnect(); around.disconnect(); changed.disconnect(); line.removeAttribute('data-row-split'); set(UNMEASURED); };
   }, [row, group, on, phone, page]);

@@ -380,7 +380,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
     const press = (next: boolean) => turnOver(() => toggle(turn.id, next));
     const mark = <TimelineMark kind={turn.status === "running" ? "start" : turn.status === "failed" ? "error" : "request"}
       tone={turn.status === "running" ? "working" : turn.status === "failed" ? "error" : "quiet"} />;
-    // Words with the shared fold mark after them (a bare ∨ on the conversation, at its top right, closes the whole of it).
+    // Words with the shared fold mark after them (a bare ∨ on the conversation, at its bottom left, closes the whole of it).
     // Taller than its line, it overhangs it evenly, so the line keeps its height.
     const button = <button type="button" data-exchange-toggle aria-expanded={open}
       aria-label={t(open ? "coordinatorCard.foldExchange" : "coordinatorCard.openExchange", { time: messageTime(turn.at, i18n.language) })}
