@@ -556,7 +556,8 @@
         "task": "任务"
       },
       "wholeApp": "整个应用",
-      "opened": "已打开的标签页"
+      "opened": "已打开的标签页",
+      "others": "其他标签页"
     },
     "page": {
       "stats": "统计",

@@ -322,7 +322,7 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
 const DESK_TAB = "min-w-(--desk-tab-min) data-desk-tucked:hidden transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent! not-data-active:data-desk-menu:bg-hover not-data-active:data-desk-menu:text-ink";
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
   kind: string;
   icon: IconName;
   tone?: string;
@@ -335,9 +335,6 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   onClose?: () => void;
   desktopId?: string;
   fresh?: boolean;
-  /** In the phone's row, beside the views it is not one of: an outline marks what can be closed, the tab shown lays its
-   *  own ground, and a finger reaches 44px. Elsewhere it stands in a tab bar. */
-  inStrip?: boolean;
   tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
   const { t } = useTranslation("ui");
@@ -347,14 +344,14 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   const readFront = desktopId ? () => setFront(frontDeskTab()?.id === desktopId) : undefined;
   return (
     <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined}
-      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "min-w-0 pe-0 outline -outline-offset-1 outline-line data-active:bg-tint")}>
+      className={cn(ITEM_TAB, desktopId && DESK_TAB)}>
       <button
         type="button"
         role="tab"
         aria-label={accessibleName}
         aria-selected={active}
         onClick={onPick}
-        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "cursor-grab touch-none active:cursor-grabbing")}
+        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", desktopId && "cursor-grab touch-none active:cursor-grabbing")}
         // A tip that only repeats the name shows where the name is cut (a title does that itself).
         {...(tip === name ? { title: name } : inboxTip(tip))}
         {...tabProps}
@@ -371,7 +368,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         data-inbox-tab-close
         aria-label={closeLabel}
         onClick={onClose}
-        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-9 touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
+        className={cn(ITEM_TAB_CLOSE, "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
         {...tipKey((desktopId ? front : active) ? closeTabShortcut() : undefined)}
         onPointerEnter={readFront}

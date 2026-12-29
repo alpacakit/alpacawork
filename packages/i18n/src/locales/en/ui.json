@@ -574,7 +574,8 @@
         "task": "Task"
       },
       "wholeApp": "Whole app",
-      "opened": "Open tabs"
+      "opened": "Open tabs",
+      "others": "Other tabs"
     },
     "page": {
       "stats": "Stats",

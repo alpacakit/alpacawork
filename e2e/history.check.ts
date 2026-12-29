@@ -89,26 +89,23 @@ checklistTest('the checklist opens from task details and returns to History wher
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeFocused();
 });
 
-// Spanish words make the first figure too wide for the narrowest phones: it is left out whole as well.
-checklistTest.describe('es-ES', () => {
-  checklistTest.use({ locale: 'es-ES' });
-  checklistTest('the phone summary beside the tabs shows whole figures side by side, leaving out one that does not fit', async ({ page, runtime }) => {
+// Spanish names are the longest of the row's: they stay whole beside an opened tab, whose own name gives way.
+test.describe('es-ES', () => {
+  test.use({ locale: 'es-ES' });
+  test('the phone row keeps the names of its three tabs whole beside an opened one', async ({ page, runtime }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, runtime, '?task=T111&agent=1');
-    const figures = page.locator('aside[data-reader-mode=sheet] [data-phone-figures]');
-    await expect(figures.locator('[data-figure]')).toHaveCount(2);
-    for (const width of [320, 360, 390, 430]) {
+    await page.locator('[data-reader-header] [data-phone-more]').click();
+    await page.locator('[data-add-tab="turns"]').click();
+    const row = page.locator('[data-viewer-dock-sheet][data-open] [data-phone-tabbar]');
+    await expect(row.locator('[data-phone-placed]')).toBeVisible();
+    for (const width of [360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
-      const shown = await figures.evaluate(area => {
-        const box = area.getBoundingClientRect();
-        return [...area.querySelectorAll<HTMLElement>('[data-figure]')].map(figure => ({ figure, box: figure.getBoundingClientRect() }))
-          .filter(({ box: own }) => own.top < box.bottom)
-          .map(({ figure, box: own }) => ({ left: own.left, right: own.right, inside: own.left >= box.left - 0.5 && own.right <= box.right + 0.5,
-            whole: figure.scrollWidth <= Math.ceil(own.width) }));
-      });
-      for (const figure of shown) expect(figure, `${width}px`).toMatchObject({ inside: true, whole: true });
-      const [first, second] = shown;
-      if (first && second) expect(first.right, `${width}px`).toBeLessThanOrEqual(second.left);
+      const at = await row.evaluate(bar => ({
+        cut: [...bar.querySelectorAll('[data-phone-views] [data-text] > span')].filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent),
+        inside: bar.lastElementChild!.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 0.5,
+      }));
+      expect(at, `${width}px`).toEqual({ cut: [], inside: true });
     }
   });
 });

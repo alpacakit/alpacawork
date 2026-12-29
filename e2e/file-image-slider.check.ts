@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
-import { test, expect, open, openFile, openOtherOnPhone } from "./fixtures.ts";
+import { test, expect, open, openFile, closeOnPhone, openOtherOnPhone } from "./fixtures.ts";
 
 const LONG = "A phone's screen with every item of the settings in one list, seen from the heading at its top to the button at its end";
 
@@ -65,7 +65,6 @@ test.describe("phone file viewer", () => {
     const folder = page.locator('[data-phone-panel="files"] [data-seg="images/"]');
     const thumbnail = page.locator('[data-phone-panel="files"]').getByRole("button", { name: "first.png", exact: true });
     const image = page.locator('[data-phone-panel="file"] img');
-    const closeImageTab = page.locator('[data-viewer-dock-sheet][data-open] [data-phone-opened] [data-inbox-tab="file"] [data-inbox-tab-close]');
     const expectFolder = async () => {
       await expect(folder).toHaveAttribute("aria-current", "true");
       await expect(image).toHaveCount(0);
@@ -86,12 +85,12 @@ test.describe("phone file viewer", () => {
     await expect(image).toHaveCount(0);
     await page.goForward();
     await expectImage();
-    await closeImageTab.tap();
+    await closeOnPhone(page, "file");
     await expectFolder();
 
     await thumbnail.tap();
     await expectImage();
-    await openOtherOnPhone(page, "files");
+    await page.locator('[data-viewer-dock-sheet][data-open] [data-phone-tab][data-inbox-tab="files"]').tap();
     await expectFolder();
 
     await open(page, runtime, `${start}&path=images%2F&view=T112%2Fimages%2Ffirst.png`);
@@ -100,7 +99,7 @@ test.describe("phone file viewer", () => {
     await expectFolder();
     await page.goForward();
     await expectImage();
-    await closeImageTab.tap();
+    await closeOnPhone(page, "file");
     await expectFolder();
   });
 

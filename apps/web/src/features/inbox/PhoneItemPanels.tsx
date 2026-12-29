@@ -282,7 +282,7 @@ export function useTitledTab(tab: InboxTab | null) {
 
 /** A task's opened item over the task: the task's own tab row, then the item's name and body. */
 export function PhoneItemPanels({ data, tab, row }: {
-  data: PanelData; tab: InboxTab | null; row: Omit<ComponentProps<typeof PhoneTabRow>, "shown" | "tabProps" | "figures">;
+  data: PanelData; tab: InboxTab | null; row: Omit<ComponentProps<typeof PhoneTabRow>, "shown" | "tabProps">;
 }) {
   const task = data.task.id;
   const reading = usePhoneTabReading(task, tab?.id);

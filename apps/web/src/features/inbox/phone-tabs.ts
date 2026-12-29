@@ -7,7 +7,12 @@ import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { besideAddress } from "./beside-tab";
 import { carriedTab, isFaceDeskKind, nextTabId, tabAddress, tabFromView, tabId, takeOverTabs, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
-type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; openers: Map<string, string>; positions: Map<string, ViewerPosition> };
+type PhoneTabs = {
+  tabs: InboxTab[]; active: InboxTab;
+  /** The tab last shown of those the row has no place of their own for. */
+  placed?: string;
+  openers: Map<string, string>; positions: Map<string, ViewerPosition>;
+};
 type PhoneTabStore = {
   tasks: Partial<Record<string, PhoneTabs>>;
   show: (task: string, tab: InboxTab) => void;
@@ -15,6 +20,13 @@ type PhoneTabStore = {
   last?: string;
   turnTo: (task: string) => void;
 };
+
+/** The deliverables always stand in a task's row, beside History and the Overview. */
+export const standsInRow = (tab: TabRef) => tab.kind === "files" && !tab.owner;
+
+/** The tab in the row's one place for everything else: the one last shown there, else the one opened last. */
+export const placedTab = ({ tabs, placed }: Pick<PhoneTabs, "tabs" | "placed">) =>
+  tabs.find(tab => tab.id === placed) ?? tabs.filter(tab => !standsInRow(tab)).at(-1);
 
 /**
  * Open tabs belong to the task, or to the face they stand over (its name in the task's place), for this workspace
@@ -29,7 +41,7 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
     const next = tabs.some(item => item.id === tab.id)
       ? tabs.map(item => item.id === tab.id ? tab : item)
       : [...tabs, tab];
-    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, openers: open?.openers ?? new Map(), positions: open?.positions ?? new Map() } } };
+    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, placed: standsInRow(tab) ? open?.placed : tab.id, openers: open?.openers ?? new Map(), positions: open?.positions ?? new Map() } } };
   }),
   turnTo: (task) => set(({ last, tasks }) => {
     if (last === task) return { last };
@@ -38,9 +50,10 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
       ({ ...carriedTab(ref as TabRef<ItemKind>, own, useViewStore.getState().project) as TabRef<ItemKind>, id, lastUsed }));
     const wanted = before && nextTabId(before.active, before.openers.get(before.active.id));
     const active = tabs.find(tab => tab.id === wanted) ?? tabs.find(tab => tab.id === own?.active.id) ?? tabs[0];
+    const placed = tabs.find(tab => tab.id === before?.placed)?.id ?? own?.placed;
     const { [task]: _own, ...others } = tasks;
     return { last: task, tasks: active
-      ? { ...others, [task]: { tabs, active, openers: own?.openers ?? new Map(), positions: own?.positions ?? new Map() } } : others };
+      ? { ...others, [task]: { tabs, active, placed, openers: own?.openers ?? new Map(), positions: own?.positions ?? new Map() } } : others };
   }),
 }));
 

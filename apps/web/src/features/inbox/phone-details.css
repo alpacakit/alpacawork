@@ -22,80 +22,32 @@
     border-bottom: 0;
   }
 
+  /* The three tabs keep their whole names first: the opened one's shortens down to --placed-min before theirs do. Names
+     in words of letters are longer than Han ones, so they give up the room round them before they are cut. */
   [data-phone-tabbar] {
+    --row-gap: --spacing(1.5);
+    --placed-min: --spacing(20);
+    --row-tab-x: --spacing(2.5);
     display: flex;
     align-items: center;
-    gap: --spacing(1.5);
+    gap: var(--row-gap);
     min-height: var(--header-h);
   }
 
-  /* History and Overview are one switch, on a ground of its own: what stands after it was opened and can be closed. */
-  [data-phone-views] {
-    position: relative;
-    display: flex;
-    flex: none;
-    align-items: center;
-    border-radius: var(--radius-control);
-    background: var(--well);
+  @media (width <= 430px) {
+    [data-phone-tabbar]:not(:lang(ja), :lang(zh)) {
+      --row-tab-x: --spacing(1.5);
+    }
   }
-
-  [data-phone-summary] {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-    margin-inline-start: auto;
-    color: var(--muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--line-height);
-    font-weight: 500;
-    white-space: nowrap;
+  @media (width <= 375px) {
+    [data-phone-tabbar]:not(:lang(ja), :lang(zh)) {
+      --row-tab-x: --spacing(1);
+    }
   }
-
-  /* One line of whole figures: one that does not fit wraps, with its separator, to a second line that is cut off. */
-  [data-phone-figures] {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    column-gap: --spacing(1);
-    min-width: 0;
-    height: calc(var(--text-xs) * var(--text-xs--line-height));
-    overflow: hidden;
-  }
-
-  /* A line always keeps its first item, so an empty one, as tall as the row, opens the first line: the first figure, too,
-     wraps out of view whole when it does not fit, instead of being cut. Its margin takes back the gap after it. */
-  [data-phone-figures]::before {
-    content: "";
-    height: 100%;
-    margin-inline-end: calc(-1 * --spacing(1));
-  }
-
-  [data-phone-figure-entry],
-  [data-phone-figures] [data-figure] {
-    display: inline-flex;
-    align-items: center;
-    gap: --spacing(1);
-    flex: none;
-    white-space: nowrap;
-  }
-
-  [data-phone-figure-sep] {
-    color: var(--soft);
-    flex: none;
-  }
-
-  [data-phone-figures] strong {
-    color: var(--sent-back);
-    font-weight: 600;
-  }
-
-  [data-phone-figures] [data-tone="ng"] svg {
-    color: var(--sent-back);
-  }
-
-  /* Match desktop right strip and History tally: only the icon takes --done while the text stays neutral. */
-  [data-phone-figures] [data-tone="done"] svg {
-    color: var(--done);
+  @media (width <= 340px) {
+    [data-phone-tabbar] {
+      --row-tab-x: --spacing(1.5);
+    }
   }
 
   /* The glide can paint outside this box without extending the reader's scrollable overflow. */

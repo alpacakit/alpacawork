@@ -556,7 +556,8 @@
         "task": "タスク"
       },
       "wholeApp": "アプリ全体",
-      "opened": "開いているタブ"
+      "opened": "開いているタブ",
+      "others": "ほかのタブ"
     },
     "page": {
       "stats": "統計",

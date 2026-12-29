@@ -591,7 +591,8 @@
         "task": "Tarefa"
       },
       "wholeApp": "Todo o app",
-      "opened": "Abas abertas"
+      "opened": "Abas abertas",
+      "others": "Outras abas"
     },
     "page": {
       "stats": "Estatísticas",

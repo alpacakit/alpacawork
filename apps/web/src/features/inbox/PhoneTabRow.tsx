@@ -1,107 +1,141 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { NewDot } from "@/components/ui/new-mark";
 import { Popup } from "@/components/ui/popup";
-import { ITEM_TAB_CLOSE, TAB, TabMarker } from "@/components/ui/tabs";
+import { ITEM_TAB_CLOSE, TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { AddTab, AddTabRows } from "./AddTab";
+import { AddTabRows, isAddedTab } from "./AddTab";
 import { formatBadgeCount } from "./badge-count";
-import { activatePhoneTab, closePhoneTab, usePhoneTabs } from "./phone-tabs";
+import { activatePhoneTab, closePhoneTab, placedTab, standsInRow, usePhoneTabs } from "./phone-tabs";
+import { addInboxTab } from "./state";
 import type { InboxTab } from "./tab-kinds";
-import { EntryFace } from "../reader/EntryFace";
-import { PresentedItemTab, usePresentedTab, type useTabPresentation } from "./TaskTabs";
+import { usePresentedTab, type useTabPresentation } from "./TaskTabs";
 
-/** The two views every task has, always in the row and never closed. */
+/** The two views every task has beside its deliverables. */
 export type PhoneView = "history" | "overview";
 type Describe = ReturnType<typeof useTabPresentation>;
+type TabProps = Pick<React.ComponentProps<"button">, "id" | "aria-controls">;
 const noTabs: InboxTab[] = [];
-const PAIR_TAB = cn(TAB, "relative max-[375px]:px-1.5");
+/** The row's sunk track, and what is pressed in it. */
+const TRACK = "relative flex frame-control-0.5 bg-well";
+const ROW_TAB = cn(TAB, "focus-inset min-w-0 flex-initial justify-center rounded-inner px-(--row-tab-x) narrow:h-8 max-[375px]:gap-1");
 
 /**
- * What a phone shows of a task: History and Overview as one switch, then what was opened: the item last shown as a tab
- * to go back to or close, and the others behind +N. The task's head and the panel over it carry the same row.
+ * What a phone shows of a task: History, the Overview and the deliverables, always there in this order, then one place
+ * for everything else: the tab last shown of those, and the menu of the others. The task's head and the panel over it
+ * carry the same row.
  */
-export function PhoneTabRow({ task, shown, describe, fresh, historyHasNew, onView, tabProps, figures }: {
+export function PhoneTabRow({ task, shown, describe, deliverables, fresh, historyHasNew, onView, tabProps }: {
   task: string;
   shown: PhoneView | InboxTab;
   describe: Describe;
+  deliverables: number;
   /** How many of the Overview's records arrived since it was last in sight. */
   fresh: number;
   historyHasNew: boolean;
   onView: (view: PhoneView) => void;
   /** Ties the tab shown to the panel it names. */
-  tabProps?: Pick<React.ComponentProps<"button">, "id" | "aria-controls">;
-  /** The task's figures, in the room left while nothing is open. */
-  figures?: ReactNode;
+  tabProps?: TabProps;
 }) {
-  const { t } = useTranslation("ui");
-  const tabs = usePhoneTabs(state => state.tasks[task]?.tabs ?? noTabs);
-  const last = usePhoneTabs(state => state.tasks[task]?.active);
-  const item = typeof shown === "object" ? shown : last;
-  const others = tabs.filter(tab => tab.id !== item?.id);
-  const arrived = formatBadgeCount(fresh);
+  const { t } = useTranslation(["ui", "reader"]);
+  const kept = usePhoneTabs(state => { const open = state.tasks[task]; return open && placedTab(open); });
+  const item = typeof shown === "object" ? shown : undefined;
+  const filesShown = !!item && standsInRow(item);
+  const placed = item && !filesShown ? item : kept;
+  const arrived = formatBadgeCount(fresh), amount = formatBadgeCount(deliverables);
+  const files = t("reader:deliverable.list");
+  const at = (current: boolean) => ({ "data-active": current || undefined, "aria-current": current ? "page" as const : undefined });
   return <div data-phone-nav>
     <div data-reader-entries data-phone-tabbar>
-      <div data-phone-views>
+      <div data-phone-views className={cn(TRACK, "flex-none gap-0.5 [--touch-room-x:1px]", placed ? "max-w-[calc(100%-var(--placed-min)-var(--row-gap))]" : "max-w-[calc(100%-var(--control)-var(--row-gap))]")}>
         <TabMarker place key={task} current='[data-phone-tab][aria-current="page"]' />
-        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" data-active={shown === "history" || undefined}
-          className={PAIR_TAB} aria-current={shown === "history" ? "page" : undefined} onClick={() => onView("history")}>
-          <EntryFace icon="history" label={t("inbox.history")} />
+        <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" className={ROW_TAB}
+          {...at(shown === "history")} onClick={() => onView("history")}>
+          <TabLabel cut>{t("inbox.history")}</TabLabel>
           {historyHasNew && <NewDot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></NewDot>}
         </button>
-        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" data-active={shown === "overview" || undefined}
-          className={PAIR_TAB} aria-current={shown === "overview" ? "page" : undefined} onClick={() => onView("overview")}>
-          <EntryFace icon="sidebar" label={t("inbox.side")} />
-          {arrived && <span data-phone-fresh className="flex h-4 min-w-4 items-center justify-center rounded-full bg-new px-1 text-micro font-medium text-on-status tabular-nums">
+        <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" className={ROW_TAB}
+          {...at(shown === "overview")} onClick={() => onView("overview")}>
+          <TabLabel cut>{t("inbox.side")}</TabLabel>
+          {arrived && <span data-phone-fresh className="flex h-4 min-w-4 flex-none items-center justify-center rounded-full bg-new px-1 text-micro font-medium text-on-status tabular-nums">
             <span aria-hidden="true">{arrived}</span><span className="sr-only">{t("inbox.strip.fresh", { n: arrived })}</span>
           </span>}
         </button>
+        <button type="button" data-phone-tab data-inbox-tab="files" className={ROW_TAB} {...at(filesShown)} {...(filesShown && tabProps)}
+          onClick={() => { if (!filesShown) addInboxTab(task, "files"); }}>
+          <TabLabel cut>{files}</TabLabel>
+          {amount && <span className="flex-none text-xs font-normal text-muted tabular-nums">
+            <span aria-hidden="true">{amount}</span><span className="sr-only">{t("inbox.tabs.count", { count: deliverables })}</span>
+          </span>}
+        </button>
       </div>
-      {item && <div role="tablist" aria-label={t("inbox.tabs.opened")} data-phone-opened className="flex min-w-0">
-        <PresentedItemTab inStrip key={item.id} refOfTab={item} describe={describe} active={item === shown} tabProps={tabProps}
-          onPick={() => activatePhoneTab(task, item.id)} onClose={() => closePhoneTab(task, item.id)} />
-      </div>}
-      {others.length > 0 ? <OtherTabs task={task} tabs={others} describe={describe} /> : <AddTab task={task} />}
-      {!item && figures}
+      <PhonePlace task={task} tab={placed} shown={item} describe={describe} tabProps={tabProps} />
     </div>
   </div>;
 }
 
-/** The opened items with no room of their own in the row, and what can be added to them. */
-function OtherTabs({ task, tabs, describe }: { task: string; tabs: InboxTab[]; describe: Describe }) {
-  const { t, i18n } = useTranslation("ui");
+/** The row's place for every other tab: a + until one is open, then the one last shown, whose menu holds the rest. */
+function PhonePlace({ task, tab, shown, describe, tabProps }: {
+  task: string; tab: InboxTab | undefined; shown: InboxTab | undefined; describe: Describe; tabProps?: TabProps;
+}) {
+  const { t } = useTranslation("ui");
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const label = t("inbox.tabs.tucked", { count: tabs.length }), close = () => setOpen(false);
-  return <>
-    <Button ref={button} type="button" variant="quiet" data-phone-more className="flex-none gap-0.5 px-2 touch-target tabular-nums" aria-label={label}
-      aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      +{new Intl.NumberFormat(i18n.language).format(tabs.length)}<Icon name="down" className="size-3" />
-    </Button>
-    {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} className="w-72">
-      <div role="group" aria-label={t("inbox.tabs.opened")}>
+  const anchor = useRef<HTMLDivElement>(null);
+  const tabs = usePhoneTabs(state => state.tasks[task]?.tabs ?? noTabs);
+  const opened = tabs.filter(item => !standsInRow(item) && !isAddedTab(item));
+  const label = t(tab ? "inbox.tabs.others" : "inbox.tabs.add"), close = () => setOpen(false);
+  const menu = { "aria-haspopup": "dialog", "aria-expanded": open, onClick: () => setOpen(true) } as const;
+  return <div ref={anchor} data-phone-place className={cn("flex", tab ? "min-w-(--placed-min)" : "flex-none")}>
+    {tab
+      ? <PlacedTab key={tab.id} task={task} tab={tab} active={tab.id === shown?.id} describe={describe} tabProps={tabProps} menu={menu} label={label} />
+      : <Button type="button" variant="quiet" size="icon" data-phone-more aria-label={label} className="flex-none" {...menu}>
+        <Icon name="plus" className="size-4" />
+      </Button>}
+    {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={anchor} className="w-72">
+      {opened.length > 0 && <div role="group" aria-label={t("inbox.tabs.opened")}>
         <div aria-hidden="true" className={MENU_GROUP}>{t("inbox.tabs.opened")}</div>
-        {tabs.map(tab => <OtherTab key={tab.id} task={task} tab={tab} describe={describe} onDone={close} />)}
-      </div>
-      <AddTabRows task={task} onDone={close} />
+        {opened.map(item => <OtherTab key={item.id} task={task} tab={item} current={item.id === shown?.id} describe={describe} onDone={close} />)}
+      </div>}
+      <AddTabRows task={task} without="files" shown={shown} onDone={close} />
     </Popup>}
-  </>;
+  </div>;
 }
 
-function OtherTab({ task, tab, describe, onDone }: { task: string; tab: InboxTab; describe: Describe; onDone: () => void }) {
+/** Its name shows it, or opens the menu once it is shown, as the arrow beside it always does. */
+function PlacedTab({ task, tab, active, describe, tabProps, menu, label }: {
+  task: string; tab: InboxTab; active: boolean; describe: Describe; tabProps?: TabProps; label: string;
+  menu: Pick<React.ComponentProps<"button">, "aria-haspopup" | "aria-expanded" | "onClick">;
+}) {
+  const { name, accessibleName } = usePresentedTab(tab, describe);
+  return <div className={cn(TRACK, "min-w-0 flex-1")}>
+    <div className={cn("flex min-w-0 flex-1 items-center rounded-inner transition-colors duration-(--motion-base)", active && "bg-tint")}>
+      <button type="button" data-phone-tab data-phone-placed data-inbox-tab={tab.kind} data-active={active || undefined} aria-current={active ? "page" : undefined}
+        aria-label={accessibleName} title={name} className={cn(ROW_TAB, "flex-1 justify-start pe-1.5 [--touch-room-x:0px]")}
+        {...(active ? { ...tabProps, ...menu } : { onClick: () => activatePhoneTab(task, tab.id) })}>
+        <TabLabel cut>{name}</TabLabel>
+      </button>
+      <span aria-hidden="true" className="h-4 w-px flex-none bg-line" />
+      <button type="button" data-phone-more aria-label={label} className={cn(ROW_TAB, "w-8 flex-none px-0")} {...menu}>
+        <Icon name="down" className="size-3" />
+      </button>
+    </div>
+  </div>;
+}
+
+function OtherTab({ task, tab, current, describe, onDone }: { task: string; tab: InboxTab; current: boolean; describe: Describe; onDone: () => void }) {
   const { t } = useTranslation("ui");
   const { name, icon } = usePresentedTab(tab, describe);
   const close = t("inbox.tabs.close", { name });
   return <div className="flex items-center">
-    <button type="button" data-phone-other-tab={tab.kind} className={cn(menuRow(false), "min-w-0 flex-1")}
+    <button type="button" data-phone-other-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
       onClick={() => { onDone(); activatePhoneTab(task, tab.id); }}>
       <Icon name={icon} className="size-4 flex-none text-muted" />
       <span className="min-w-0 truncate">{name}</span>
     </button>
-    <button type="button" aria-label={close} title={close} className={cn(ITEM_TAB_CLOSE, "size-11 focus-inset")} onClick={() => closePhoneTab(task, tab.id)}>
+    <button type="button" data-phone-close-tab aria-label={close} title={close} className={cn(ITEM_TAB_CLOSE, "size-11 focus-inset")} onClick={() => closePhoneTab(task, tab.id)}>
       <Icon name="close" className="size-3" />
     </button>
   </div>;

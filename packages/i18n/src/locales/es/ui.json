@@ -591,7 +591,8 @@
         "task": "Tarea"
       },
       "wholeApp": "Toda la app",
-      "opened": "Pestañas abiertas"
+      "opened": "Pestañas abiertas",
+      "others": "Otras pestañas"
     },
     "page": {
       "stats": "Estadísticas",

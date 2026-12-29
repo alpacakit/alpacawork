@@ -342,15 +342,12 @@ const SHAPES = {
     </div>
     <div data-phone-nav>
       <div className="flex min-h-(--header-h) items-center gap-2">
-        <div className="flex h-8 items-center gap-1 px-2">
-          <Bar className="size-4 flex-none rounded-mark" />
-          <Bar className="h-3.5 w-8" />
+        <div className="flex h-9 items-center gap-5 rounded-control bg-well px-3">
+          <Bar className="h-3.5 w-7" />
+          <Bar className="h-3.5 w-7" />
+          <Bar className="h-3.5 w-10" />
         </div>
-        <div className="flex h-8 items-center gap-1 px-2">
-          <Bar className="size-4 flex-none rounded-mark" />
-          <Bar className="h-3.5 w-8" />
-        </div>
-        <Bar className="ms-auto h-3 w-16" />
+        <Bar className="mx-2 size-4 rounded-mark" />
       </div>
     </div>
     <div className="flex-none border-b border-line px-3 pb-1">
