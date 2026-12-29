@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
-import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage, writingTimes } from
+import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage, actorWritingTimes } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
 import { askUser, call, callerWorkspace, claudeConversation, post, run } from './coordinator-caller.fixture.ts';
@@ -431,7 +431,7 @@ test('the owner is told when the user began writing and sent what it is given, a
   assertTold(requested.outcome.request.runId);
 });
 
-test('a message sent again keeps the times of the first one, and a beginning after the sending is not told', t => {
+test('the coordinator and an owner are told the same times; a message sent again keeps the times of the first one, and a beginning after the sending is not told', t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:09:30Z') });
   const w = callerWorkspace(t), conversation = new CoordinatorConversation(w.root), conversationId = conversation.read().id;
   const ask = (beganAt?: string, retryOf?: string) => {
@@ -439,7 +439,15 @@ test('a message sent again keeps the times of the first one, and a beginning aft
     conversation.ask({ conversationId, id, text: 'Words', attachments: [], beganAt, retryOf });
     return id;
   };
-  const told = (message: string) => control(w.root, db => writingTimes(db, { kind: 'main', message }));
+  const told = (message: string) => {
+    const times = control(w.root, db => actorWritingTimes(db, { kind: 'main', message }));
+    const store = new RunStore(w.root, { busyTimeoutMs: 1000 });
+    try {
+      const { prompt } = store.getText(coordinatorRunFor(store, message).id)!;
+      assert.equal(prompt!.split('\n').find(line => line.startsWith('The user ')), times);
+    } finally { store.close(); }
+    return times;
+  };
   const first = ask('2026-01-01T00:08:10.500Z');
   const runs = new RunStore(w.root, { busyTimeoutMs: 1000 });
   try {

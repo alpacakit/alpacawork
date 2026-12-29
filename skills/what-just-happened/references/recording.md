@@ -10,6 +10,16 @@ node "$S/stills.mjs" "$D/close" --from <3 seconds before> --to <5 seconds after>
 
 One call covers at most 5 minutes and 60 stills.
 
+## With a time limit per command
+
+A coordinator's command is stopped after `coordinator_command_seconds`, and nothing is saved here when that happens. More stills take longer, so begin with four, the minute before they began to write:
+
+```sh
+node "$S/stills.mjs" "$D/before" --from "$(at -60)" --to "$T" --every 15s
+```
+
+When the moment is not in them, go back a minute at a time, each into its own folder.
+
 ## When it fails or is not complete
 
 | Answer | Meaning | What to do |
@@ -19,6 +29,6 @@ One call covers at most 5 minutes and 60 stills.
 | `app_not_running` | backclip is not open on the Mac | Ask the user to start it |
 | An error of `ssh` | The Mac was not reached | [setup.md](setup.md) |
 | `The stills could not be copied here` | The connection broke after they were taken | Take them again |
-| `Stills are left on the Mac`, or the script was stopped midway | Stills remain in `/tmp/what-just-happened.*` there | Delete that folder over `ssh` once the Mac answers |
+| Stopped midway, with no answer | Nothing was saved here. The Mac finishes and deletes its own copy | Take fewer stills at a time |
 
 `backclip recording get` lists the stretches still kept (`recorded`), and `backclip clip frames -h` every option: `ssh user-screen "zsh -lc 'backclip recording get'"`.

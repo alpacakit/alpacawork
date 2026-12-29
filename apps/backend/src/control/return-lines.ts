@@ -11,7 +11,7 @@ import { runNumber } from '@alpacawork/contract/run';
 import type { FieldItem, TaskState } from '@alpacawork/raw';
 import { canJudgeAnswer } from '@alpacawork/raw/questions';
 import type { StoredRequest, StoredReturn } from '@alpacawork/runs';
-import { writingTimes } from '../coordinator/messages.js';
+import { actorWritingTimes } from '../coordinator/messages.js';
 import type { Obligations, ReturnLifecycle } from './return-lifecycle.js';
 import type { ReturnClosure, ReturnNotice } from './return-rules.js';
 
@@ -23,7 +23,7 @@ export type ReturnLine = { id: string } & (
   /** A question a Task asked, with its full text (contract questionText of what it fixed). */
   | { outcome: 'question'; taskId: string; questionId: string; title: string; text: string; accept: boolean }
   | { outcome: 'urgent'; taskId: string; reason: string }
-  /** The answer to a question the Task asked, with its fixed text and when the user wrote it (writingTimes). */
+  /** The answer to a question the Task asked, with its fixed text and when the user wrote it (actorWritingTimes). */
   | { outcome: 'answer'; taskId: string; questionId: string; text: string; written?: string; closureReason?: 'destination_invalid' }
   /** Open work is supplied once by the launch's common section, including a handover into an existing conversation. */
   | { outcome: 'handover'; taskId: string; state: TaskState }
@@ -195,7 +195,7 @@ export function returnLinesOf(lifecycle: ReturnLifecycle, rows: readonly StoredR
       case 'answer': return { id: row.id, outcome: 'answer', taskId: task.id,
         questionId: required(log.questionId, 'question'),
         ...(log.kind === 'question_expired' ? { text: '', closureReason: 'destination_invalid' as const }
-          : { text: fixed(log.id), written: writingTimes(db, log.actor) }) };
+          : { text: fixed(log.id), written: actorWritingTimes(db, log.actor) }) };
       case 'handover': return { id: row.id, outcome: 'handover', taskId: task.id, state: task.meta.state };
       case 'work_changed': return { id: row.id, outcome: 'work_changed', taskId: task.id, causeId: log.id };
       case 'child_added': return { id: row.id, outcome: 'child_added', taskId: task.id, title: task.meta.title };
