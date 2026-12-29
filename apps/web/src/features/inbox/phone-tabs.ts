@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { navigate, type Write } from "@/lib/history";
 import { closeBeside, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
@@ -63,12 +64,16 @@ export function updatePhoneTab(task: string, ref: TabRef<ItemKind>) {
   });
 }
 
+/** What the address of a task's panel is made of. */
+const panelAddress = (state: ReturnType<typeof useViewStore.getState>) => ({
+  task: storedReaderTask(state) ?? undefined, pane: state.reader.pane, view: state.view,
+  path: state.filePath?.taskId === state.selected ? state.filePath?.path : undefined,
+});
+const panelTab = ({ task, pane, view, path }: ReturnType<typeof panelAddress>) => tabFromView(task, pane, view, path, "phone");
+
 export function usePhonePanel() {
-  const task = useViewStore(storedReaderTask);
-  const pane = useViewStore(state => state.reader.pane);
-  const view = useViewStore(state => state.view);
-  const path = useViewStore(state => state.filePath?.taskId === state.selected ? state.filePath?.path : undefined);
-  return useMemo(() => tabFromView(task ?? undefined, pane, view, path, "phone"), [task, pane, view, path]);
+  const { task, pane, view, path } = useViewStore(useShallow(panelAddress));
+  return useMemo(() => panelTab({ task, pane, view, path }), [task, pane, view, path]);
 }
 
 export function usePhoneTabReading(task: string, id: string | undefined) {
@@ -125,6 +130,17 @@ export function activatePhoneTab(task: string, id: string) {
     const tab = usePhoneTabs.getState().tasks[task]?.tabs.find(item => item.id === id);
     if (tab) select(task, tab);
   }, { bound: true });
+}
+
+/** Closes the tab the panel shows; false when none is open over the page. */
+export function closeShownPhoneTab(): boolean {
+  const state = useViewStore.getState();
+  const task = storedReaderTask(state), key = task ?? faceOf(state);
+  const open = usePhoneTabs.getState().tasks[key];
+  const id = task ? panelTab(panelAddress(state))?.id : state.beside ? open?.active.id : undefined;
+  if (!id || !open?.tabs.some(tab => tab.id === id)) return false;
+  closePhoneTab(key, id);
+  return true;
 }
 
 export function closePhoneTab(task: string, id: string) {

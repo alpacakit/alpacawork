@@ -55,6 +55,8 @@ Aparecen en las filas de “Requiere atención”. Qué hacer está en [Solució
 | Tab después de insertar un fragmento | Seleccionar su siguiente parte `{{…}}` por rellenar (Mayús+Tab vuelve atrás) |
 | ⌘/Ctrl+K | Buscar |
 | ⌘/Ctrl+, | Abrir la configuración |
+| ⌘/Ctrl+W | Cerrar la pestaña que está delante. En un navegador se cierra la pestaña del propio navegador; usa la app de escritorio |
+| ⌘/Ctrl+[ y ⌘/Ctrl+] | Ir atrás y avanzar, como `<` y `>` arriba a la izquierda |
 | Esc | Salir del cuadro de texto, cerrar la tarea abierta |
 | H | Poner en pausa la tarea abierta |
 

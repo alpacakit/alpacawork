@@ -78,8 +78,8 @@ function subscribeReach(notify: () => void) {
   return () => navigation?.removeEventListener("currententrychange", notify);
 }
 
-const canGoBack = () => navigationApi()?.canGoBack ?? true;
-const canGoForward = () => navigationApi()?.canGoForward ?? true;
+export const canGoBack = () => navigationApi()?.canGoBack ?? true;
+export const canGoForward = () => navigationApi()?.canGoForward ?? true;
 
 /** The same-origin back and forward entries the browser exposes to this page. */
 export function useHistoryReach() {
