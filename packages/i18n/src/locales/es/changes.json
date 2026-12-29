@@ -169,14 +169,14 @@
     "systemReasons": {
       "seed_model_recommendations": "La app incluye ajustes recomendados",
       "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
-      "program_contract_changed": "Cambió el contrato de automatización",
+      "program_contract_changed": "Cambió la especificación de ejecución de las automatizaciones",
       "program_disabled": "El programa de automatización solicitó detenerse",
       "ai_unavailable": "La IA no estaba disponible",
       "builtin_install": "Viene incluida en la app",
-      "builtin_update": "Se actualizó el valor predeterminado",
+      "builtin_update": "Una actualización de la app cambió el contenido predeterminado",
       "builtin_language": "Cambió el idioma de la interfaz",
       "builtin_enable": "Está activada de forma predeterminada",
-      "auto_apply_edit": "Está configurado para cambiar automáticamente a las versiones nuevas"
+      "auto_apply_edit": "Está configurada para cambiar automáticamente a las versiones nuevas"
     },
     "reasonEmpty": "No se indicó ningún motivo",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",

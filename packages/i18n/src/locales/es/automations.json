@@ -330,7 +330,7 @@
       "stopped": "Detenida",
       "active": "En curso"
     },
-    "waiting": "{{calls, number}} llamadas en espera"
+    "waiting": "Llamadas en espera: {{calls, number}}"
   },
   "listJoin": ", ",
   "mark": {
@@ -532,7 +532,7 @@
     "besides_many": "y {{count, number}} más",
     "besides_other": "y {{count, number}} más",
     "passedOn": "El texto no quedó retenido: siguió adelante sin los cambios de esta automatización.",
-    "valueTotalLimits": "Los cambios pueden retener un texto hasta 5 minutos en total si es una solicitud, una respuesta o una instrucción de devolución, y hasta 60 segundos si es un informe, una pregunta o un registro.",
+    "valueTotalLimits": "Los cambios pueden retener un texto hasta 5 minutos en total si es una solicitud, una respuesta a una pregunta, una instrucción de devolución o una respuesta de una IA, y hasta 60 segundos si es un informe, una pregunta o un registro.",
     "alike": "Ejecuciones con el mismo resultado",
     "changed": "Cambios",
     "changedNone": "Sin cambios",
@@ -549,12 +549,12 @@
     "commitsHide_many": "Ocultar los commits",
     "asksNote": "Espera tu respuesta",
     "reviewNote": "Espera tu revisión",
-    "belowNote": "Una tarea secundaria está esperando",
+    "belowNote": "Una subtarea está esperando",
     "answer": "Responder en {{task}}",
     "review": "Revisar {{task}}",
     "openTask": "Abrir {{task}}",
-    "reportOf": "Informe final de {{task}}",
-    "soFarOf": "Informe de avance de {{task}}",
+    "reportOf": "Informe de finalización de {{task}}",
+    "soFarOf": "Informe de progreso de {{task}}",
     "asksOf": "Pregunta de {{task}}",
     "workOf": "Trabajo de {{task}}",
     "sameBeside": "Igual que en el historial de {{task}}",
@@ -932,7 +932,7 @@
     "moreFailed": "{{n}} más, {{failed}} con fallos"
   },
   "openScreen": "Abrir la pantalla de automatizaciones",
-  "openInScreen": "Abrir esta automatización en pantalla completa",
+  "openInScreen": "Abrir esta automatización en su propia página",
   "files": {
     "all": "Todos",
     "failed": "No se pudieron cargar los archivos",

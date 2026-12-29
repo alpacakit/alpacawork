@@ -164,7 +164,7 @@
     "systemReasons": {
       "seed_model_recommendations": "Recommended settings come with the app",
       "consecutive_failures": "Its runs kept failing",
-      "program_contract_changed": "The automation contract changed",
+      "program_contract_changed": "The specification for running automations changed",
       "program_disabled": "The automation program requested a stop",
       "ai_unavailable": "AI was unavailable",
       "builtin_install": "It comes with the app",
@@ -260,7 +260,7 @@
     "pointInTask": "To go back to this point, choose a scope other than “{{only}}”",
     "blocked": {
       "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
-      "live-automation": "This automation is running, so it cannot be deleted here. Open the automation, turn it off, then delete it",
+      "live-automation": "This automation is on, so it cannot be deleted here. Open the automation, turn it off, then delete it",
       "live-version": "Switching the running version cannot be undone here. Open the automation to turn it off or switch versions",
       "project-gone": "This project is no longer in use, so this change cannot be undone",
       "catalog-conflict": "This no longer fits the current checks, so it cannot be undone. Edit it in the check list",

@@ -280,7 +280,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "O guia do seu primeiro pedido aparece em uma tela mais larga, como a de um computador. Os guias de cada recurso também podem ser testados aqui.",
+    "guideOnComputer": "O guia da sua primeira solicitação aparece em uma tela mais larga, como a de um computador. Os guias de cada recurso também podem ser testados aqui.",
     "lead": "Controle várias IAs em um só chat",
     "picture": {
       "listed": "As tarefas entram na lista e perguntas ou relatórios vão para <b>“{{section}}”</b>",

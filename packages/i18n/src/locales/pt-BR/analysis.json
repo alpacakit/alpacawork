@@ -450,7 +450,7 @@
       "withoutChoiceOrCorrection": "Aceitas sem que a IA pedisse uma escolha e sem que você pedisse correções.",
       "withChoiceWithoutCorrection": "A IA pediu uma escolha e você aceitou sem pedir correções.",
       "withCorrections": "Você pediu uma correção antes de aceitar. As devoluções são contadas à parte.",
-      "sentBack": "Você devolveu o relatório final antes de aceitar.",
+      "sentBack": "Você devolveu o relatório de conclusão antes de aceitar.",
       "withoutCorrection": "Aceitas sem correções nem devoluções, com ou sem perguntas da IA.",
       "withoutQuestionsOneSubmission": "Sem nenhuma pergunta e aceitas no primeiro relatório.",
       "rolling7": "A média dos 7 dias até esse dia.",

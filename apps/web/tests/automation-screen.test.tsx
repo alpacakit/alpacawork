@@ -1213,7 +1213,7 @@ test("the task list's column says when an automation moves next, turns while wha
   const marks = (id: string) => document.querySelector(`[data-row="${id}"] [data-automation-recent]`)?.getAttribute("aria-label");
   expect(marks("A2")).toMatch(/Failed, Done$/);
   expect(marks("A3")).toMatch(/Done, In progress$/);
-  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("37 calls waiting");
+  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("Calls waiting: 37");
   expect([...document.querySelectorAll('[data-unread="true"]')].map(title => title.textContent)).toEqual(["Morning"]);
   fireEvent.click(document.querySelector('[data-row="A2"] button')!);
   expect(useViewStore.getState().automation).toEqual({ id: "A2", pane: "log" });

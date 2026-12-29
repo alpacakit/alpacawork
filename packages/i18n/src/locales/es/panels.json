@@ -614,7 +614,7 @@
       "guide": "Cómo usarlo",
       "guideHelp": "Empieza el tutorial o prueba cada función.",
       "guideShow": "Abrir",
-      "howItWorks": "Cómo usarlo en el menú",
+      "howItWorks": "Mostrar Cómo usarlo en el menú",
       "howItWorksHelp": "Muestra «Cómo usarlo» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "checkHint": "Al comprobar, se guardará el cambio si hace falta.",
       "issue": {
@@ -794,10 +794,10 @@
         },
         "connect": {
           "label": "Volver a conectar",
-          "running": "Conectando",
+          "running": "Volviendo a conectar",
           "finished": "Reconexión a Claude Code completada: {{names}}",
           "failed": "No se pudo volver a conectar a Claude Code. {{reason}}",
-          "notStarted": "No se pudo iniciar la conexión.",
+          "notStarted": "No se pudo iniciar la reconexión.",
           "failedFor": "No se pudo volver a conectar {{names}} a Claude Code"
         },
         "update": {

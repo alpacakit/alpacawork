@@ -821,13 +821,13 @@
         "takeOver": {
           "title": "要将“{{name}}”替换为附带的版本吗？",
           "body": "更新 alpacawork 时，此技能也会一起更新。替换后，无法单独移除此技能。",
-          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。您在其中所做的修改会丢失。",
+          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。你在其中所做的修改会丢失。",
           "confirm": "替换"
         },
         "update": {
           "title": "要更新“{{name}}”吗？",
-          "body": "没有此技能的安装记录，因此 alpacawork 无法判断您是否修改过它。",
-          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。您在其中所做的修改会丢失。",
+          "body": "没有此技能的安装记录，因此 alpacawork 无法判断你是否修改过它。",
+          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。你在其中所做的修改会丢失。",
           "confirm": "替换并更新"
         }
       },

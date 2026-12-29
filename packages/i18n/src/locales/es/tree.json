@@ -280,7 +280,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "La guía de tu primera petición aparece en una pantalla ancha, como la de un PC. Las guías de cada función también se pueden probar aquí.",
+    "guideOnComputer": "La guía de tu primera solicitud aparece en una pantalla ancha, como la de un PC. Las guías de cada función también se pueden probar aquí.",
     "lead": "Controla varias IA desde un solo chat",
     "picture": {
       "listed": "Se ponen en la lista y las preguntas o informes aparecen en <b>«{{section}}»</b>",

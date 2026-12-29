@@ -608,7 +608,7 @@
       "guide": "How to use",
       "guideHelp": "Start the tutorial or try each feature.",
       "guideShow": "Open",
-      "howItWorks": "How to use in the menu",
+      "howItWorks": "Show How to use in the menu",
       "howItWorksHelp": "Shows \"How to use\" in the menu that opens from the project name. Applies to this browser only.",
       "checkHint": "Checking saves the change if needed.",
       "issue": {

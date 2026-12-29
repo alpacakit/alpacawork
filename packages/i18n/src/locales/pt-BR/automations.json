@@ -330,7 +330,7 @@
       "stopped": "Interrompida",
       "active": "Em andamento"
     },
-    "waiting": "{{calls, number}} chamadas aguardando"
+    "waiting": "Chamadas aguardando: {{calls, number}}"
   },
   "listJoin": ", ",
   "mark": {
@@ -532,7 +532,7 @@
     "besides_many": "e mais {{count, number}}",
     "besides_other": "e mais {{count, number}}",
     "passedOn": "O texto não ficou retido: seguiu adiante sem as alterações desta automação.",
-    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas e instruções de devolução, e por até 60 segundos em relatórios, perguntas e registros.",
+    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas a perguntas, instruções de devolução e respostas de uma IA, e por até 60 segundos em relatórios, perguntas e registros.",
     "alike": "Execuções com o mesmo resultado",
     "changed": "Alterações",
     "changedNone": "Nenhuma alteração",
@@ -549,11 +549,11 @@
     "commitsHide_many": "Ocultar os commits",
     "asksNote": "Aguardando sua resposta",
     "reviewNote": "Aguardando sua revisão",
-    "belowNote": "Uma tarefa filha está aguardando",
+    "belowNote": "Uma subtarefa está aguardando",
     "answer": "Responder em {{task}}",
     "review": "Revisar {{task}}",
     "openTask": "Abrir {{task}}",
-    "reportOf": "Relatório final de {{task}}",
+    "reportOf": "Relatório de conclusão de {{task}}",
     "soFarOf": "Relatório de andamento de {{task}}",
     "asksOf": "Pergunta de {{task}}",
     "workOf": "Trabalho de {{task}}",
@@ -932,7 +932,7 @@
     "moreFailed": "mais {{n}}, {{failed}} com falha"
   },
   "openScreen": "Abrir a tela de automações",
-  "openInScreen": "Abrir esta automação em tela cheia",
+  "openInScreen": "Abrir esta automação em uma página própria",
   "files": {
     "all": "Todos",
     "failed": "Não foi possível carregar os arquivos",

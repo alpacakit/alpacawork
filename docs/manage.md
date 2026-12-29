@@ -46,7 +46,7 @@ When a new version is out, a mark appears on the menu icon beside the project na
 
 - AIs at work carry on without stopping. You can't go back to the earlier version.
 - For a version that shows "Copy the pause instruction" instead of "Update", install it after the AIs at work have stopped. Send the copied instruction in the input box, update once the AIs have stopped, then ask "Resume the work you paused."
-- If the update gets stuck, press the button in the message shown at the top of Settings ("Try again", "Continue" and so on). If it is still stuck, ask an AI for help.
+- If the update gets stuck, press the button in the message shown at the top of Settings ("Retry", "Continue" and so on). If it is still stuck, ask an AI for help.
 
 Without the screen, run `alpacawork deploy npm:alpacawork`. `npm install -g alpacawork` alone doesn't update the alpacawork that is running.
 

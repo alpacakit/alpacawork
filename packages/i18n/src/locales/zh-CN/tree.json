@@ -92,7 +92,7 @@
       "automationOn": "没问题的话，在这里开启。不开启也可以继续下一步。",
       "automationTurnedOn": "已开启。紧急结果会通知到手机。",
       "automationEnd": "以后早上不用再记着开口了。<b>结果会送到列表的“{{view}}”里。</b>想修改这个自动化时，从那里打开它，再在输入框里提。",
-      "automationEndOff": "开启后，每天早上 9 点开始执行。",
+      "automationEndOff": "开启后，每天早上 9 点开始运行。",
       "analysisIntro": "页面上看得到的记录和设置，AI 也能读。<b>哪里该改，可以让 AI 来想。</b>",
       "analysisAsk": "让 AI 读一读分析记录和设置，提出一处可改进的地方。点下面的按钮填入委托内容。",
       "analysisWait": "AI 正在读取记录和设置。",
@@ -119,11 +119,11 @@
       "answerFirstAsked": "“先写结论”",
       "policy": "准则",
       "answerFirst": "先写结论",
-      "result": "结果",
+      "result": "成果",
       "shortenAsked": "“缩到 120 字”",
       "check": "检查",
       "shortEnough": "120 字内",
-      "checked": "结果 ✓",
+      "checked": "成果 ✓",
       "research": "查资料",
       "copy": "改文字",
       "design": "设计",
@@ -257,7 +257,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "第一次提要求的引导会在电脑等较宽的屏幕上显示。各项功能的引导在这里也能试用。",
+    "guideOnComputer": "首次委托的引导会在电脑等较宽的屏幕上显示。各项功能的引导在这里也能试用。",
     "lead": "在一个聊天里，操控多个 AI",
     "picture": {
       "listed": "任务排进列表，提问或报告会显示在<b>“{{section}}”</b>",
