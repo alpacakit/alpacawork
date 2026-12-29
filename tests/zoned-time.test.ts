@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { z } from 'zod';
 import { promptTime, zonedTime, zonedTimes } from '@alpacawork/contract/zoned-time';
 import { automationEventInputSchema, automationProgramInputs } from '@alpacawork/contract/automation-program';
 
@@ -41,4 +43,37 @@ test('a time read in the time zone can be handed to the commands that take one',
   const start = '2026-12-29T12:00:00.000+09:00', end = '2026-12-30T12:00:00.000+09:00';
   assert.deepEqual(automationProgramInputs.calendar.parse({ start, end }), { start, end });
   assert.deepEqual(automationProgramInputs.results.parse({ cursor: start }), { cursor: start });
+});
+
+/** The names of the fields that hold a moment in any schema the contract exports, on its own or inside a table of them. */
+async function momentFields(): Promise<Set<string>> {
+  const fields = new Set<string>(), seen = new Set<unknown>();
+  const walk = (node: unknown, field: string): void => {
+    if (node === null || typeof node !== 'object') return;
+    if ('format' in node && node.format === 'date-time') { if (field) fields.add(field); return; }
+    for (const [key, item] of Object.entries(node)) {
+      if (key === 'properties') for (const [name, property] of Object.entries(item)) walk(property, name);
+      else walk(item, field);
+    }
+  };
+  const visit = (value: unknown): void => {
+    if (value === null || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof z.ZodType) {
+      for (const io of ['input', 'output'] as const) walk(z.toJSONSchema(value, { io, unrepresentable: 'any' }), '');
+    } else for (const item of Object.values(value)) visit(item);
+  };
+  const { exports } = JSON.parse(readFileSync(new URL('../packages/contract/package.json', import.meta.url), 'utf8'));
+  for (const path of Object.keys(exports)) visit({ ...await import(`@alpacawork/contract${path.slice(1)}`) });
+  return fields;
+}
+
+test('every field the contract declares as a moment is converted, whatever its name', async () => {
+  const at = '2026-12-29T03:24:59Z';
+  // A cursor is handed back as it was given; no one reads it as a time.
+  const asGiven = new Set(['cursor', 'nextCursor']);
+  const fields = await momentFields();
+  assert.ok(fields.has('createdAt') && fields.has('ruleChanges'), 'the contract was read');
+  assert.deepEqual([...fields].filter(field => !asGiven.has(field) && (zonedTimes({ [field]: at }, 'Asia/Tokyo') as Record<string, unknown>)[field] === at), [],
+    'name it like the others (…At, …Until, …Since) or add it to MOMENT in packages/contract/src/zoned-time.ts');
 });
