@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { AutomationConfig } from '@alpacawork/contract/automation-program';
 import { coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
 import { controlRunFilesSchema } from '@alpacawork/contract/control';
+import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { dialoguesOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
-import { add, append, passFor, recorded, sender, working } from './automation-before.fixture.ts';
+import { add, append, given, passFor, recorded, sender, working } from './automation-before.fixture.ts';
 import { automationFlow, bundle, eventually } from './automation-flow.fixture.ts';
 
 type Flow = Awaited<ReturnType<typeof automationFlow>>;
@@ -16,8 +21,7 @@ async function everywhere(f: Flow, name: string, config: AutomationConfig, sourc
 }
 const waits = (ms: number, words: string) => `export const run = async event => { await new Promise(done => setTimeout(done, ${ms})); return event.value + ${JSON.stringify(words)}; };`;
 const conversation = async (f: Flow) => coordinatorSnapshotSchema.parse(await (await fetch(new URL('/api/coordinator', f.url))).json()).conversation;
-async function say(f: Flow, text: string) {
-  const id = randomUUID();
+async function say(f: Flow, text: string, id: string = randomUUID()) {
   const sent = await fetch(new URL('/api/coordinator/messages', f.url), { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ conversationId: (await conversation(f)).id, id, text, attachments: [] }) });
   assert.equal(sent.status, 200, await sent.clone().text());
@@ -75,6 +79,9 @@ test("a member's result reaches its owner once the automations are through with 
   assert.equal(read.files[0]!.text, 'Yes [short]');
   assert.match(read.note!, new RegExp(`^Automation A\\d+ "Shorter" changed this result on its way\\. Read what the agent wrote with alpacawork run get --run ${member.runId} --kind result_original$`));
   assert.equal((await member.read('result_original')).files[0]!.text, 'Yes');
+  bundleNowWrite(f.root, db => pruneBundleHistory(db, new Date(Date.now() + 91 * 86_400_000)));
+  const original = (await member.read('result_original')).files[0]!;
+  assert.deepEqual([original.state, original.text], ['missing', null], 'a changed reply is never given out as the original');
 });
 
 test('a restart lets a reply arrive as it was written', async t => {
@@ -86,7 +93,7 @@ test('a restart lets a reply arrive as it was written', async t => {
   await f.restart();
   assert.equal((await answered(f, id)).answer, 'Yes');
   const pass = passFor(f, runOf(f, id))!;
-  assert.deepEqual([pass.state, pass.asIs, ...pass.steps.map(step => step.reasonKind)], ['passed', true, 'restarted', 'restarted']);
+  assert.deepEqual([pass.state, pass.value === pass.event.value, ...pass.steps.map(step => step.reasonKind)], ['passed', true, 'restarted', 'restarted']);
 });
 
 test('a reply that nothing changes in time arrives as it was written', async t => {
@@ -136,4 +143,56 @@ test('a trial chooses from the real words that went by, and only what can happen
   assert.equal((await chatOnly.json() as { error: { reason: { kind: string } } }).error.reason.kind, 'automation_chat_needs_workspace');
   const now = await f.send('run/now', { automation: reply.id });
   assert.equal((await now.json() as { error: { reason: { kind: string } } }).error.reason.kind, 'automation_runs_on_values');
+});
+
+test('a quote only an automation wrote is not the user\'s', async t => {
+  const f = await automationFlow(t, true);
+  await everywhere(f, 'Adds', recorded('request', { to: 'coordinator' }), append('\\nPublish it today.'));
+  const task = await f.task('Quoted'), id = randomUUID(), { hash } = await f.get(task.id);
+  const gate = join(f.root, 'quoted');
+  await say(f, `Keep it here.\nSTUB_PLAN:${JSON.stringify({ gate })}`, id);
+  await given(f);
+  const relay = (quote: string) => sender(f, runOf(f, id))('task/comment', { task: task.id, title: 'Relayed', description: 'As told', quote, sourceRequest: id, expectedTaskHash: hash });
+  const added = await relay('Publish it today.'), written = await relay('Keep it here.');
+  writeFileSync(gate, '');
+  assert.deepEqual([added.status, added.body.error?.reason?.kind], [400, 'quote_not_written_by_user']);
+  assert.equal(written.status, 200, JSON.stringify(written.body));
+  await answered(f, id);
+});
+
+/** What the fake AI does with a message: the commands it sends, then its reply. */
+const plan = (steps: { name: string; path: string; body: object }[], reply: string) => `STUB_PLAN:${JSON.stringify({ steps, reply })}`;
+
+test('a reply on its way is nowhere shown yet, the history of the tasks it is about included', async t => {
+  const f = await automationFlow(t, true);
+  await everywhere(f, 'Wording', recorded('reply', { role: 'coordinator' }), waits(1_500, ' [checked]'));
+  const task = await f.task('Talked about'), id = randomUUID();
+  await say(f, plan([{ name: 'about', path: '/api/commands/coordinator/message/set', body: { message: id, tasks: [task.id] } }], 'Secretly wrong'), id);
+  await eventually(() => passFor(f, runOf(f, id)), pass => pass?.state === 'passing');
+  const row = await f.get(task.id), said = () => bundleNowRead(f.root, db => dialoguesOf(db, [row]).map(({ answer }) => answer));
+  assert.deepEqual(said(), [null]);
+  await answered(f, id);
+  assert.deepEqual(said(), ['Secretly wrong [checked]']);
+});
+
+test('a record whose operation ID reads like a Run does not stand in the way of that Run\'s reply', async t => {
+  const f = await automationFlow(t, true);
+  await everywhere(f, 'Wording', { ...recorded('reply', {}), on: [{ before: 'reply' }, { before: 'comment' }] } as AutomationConfig,
+    'export const run = async event => typeof event.value === "string" ? event.value + " [checked]" : event.value;');
+  const task = await f.task('Named'), sent = await sender(f)('task/comment', { task: task.id, title: 'Note', description: 'Seen.', expectedTaskHash: (await f.get(task.id)).hash }, 'R1');
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const id = await say(f, 'What is left?');
+  assert.equal(runOf(f, id), 'R1');
+  assert.equal((await answered(f, id)).answer, 'Yes [checked]');
+});
+
+test('words far into a long reply are found by the automation that looks for them', async t => {
+  const f = await automationFlow(t, true);
+  const looks = await everywhere(f, 'Looks', { on: { event: 'reply', where: { contains: 'needle' } }, timezone: 'UTC', limits: { perDay: 5 } } as AutomationConfig,
+    'export const run = async () => "found";');
+  const id = await say(f, plan([], `${'hay '.repeat(20_000)}needle`));
+  await answered(f, id);
+  await eventually(() => f.runs(looks.id), runs => runs[0]?.state === 'done');
+  const { candidates } = await f.request('trial-candidates', undefined, { automation: looks.id, version: looks.latest.digest }) as { candidates: { ref: string }[] };
+  assert.deepEqual(candidates.map(({ ref }) => ref), [runOf(f, id)]);
 });

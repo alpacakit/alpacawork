@@ -332,6 +332,7 @@
       "notice_state_changed_another_view": "O estado da notificação foi alterado em outra tela",
       "only_active_member_on_task_can_released": "Somente um membro atual desta tarefa pode ser liberado",
       "only_coordinator_quotes_user": "Somente o coordenador pode citar o usuário",
+      "quote_not_written_by_user": "Estas palavras foram escritas por uma automação, não pelo usuário",
       "only_managed_workspace_files_accepted": "Somente arquivos gerenciados do workspace são aceitos",
       "only_project_has_code_location": "Somente um projeto pode ter uma pasta de trabalho",
       "only_project_has_settings": "Somente um projeto pode ter configurações (cor)",

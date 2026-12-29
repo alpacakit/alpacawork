@@ -81,11 +81,26 @@
     "checkVersion": "Review and switch",
     "writeReason": "Add a reason",
     "changes": "Changes",
-    "changesYours": "Rewrites your words before they reach an AI.",
-    "changesToAi": "Rewrites requests, answers and send-backs before they reach an AI.",
-    "changesReply": "Rewrites the coordinator’s replies before they reach you.",
-    "changesResult": "Rewrites members’ results before they reach the owner.",
-    "changesRecord": "Rewrites AI reports, questions and notes before they are recorded. It may also have the AI write them again."
+    "changesWords": "Rewrites {{items}} before they are passed on.",
+    "changesSendBack": "It may also have the AI write them again.",
+    "change": {
+      "your": {
+        "requests": "your requests and messages",
+        "answers": "your answers",
+        "sendBacks": "your send-back instructions",
+        "notes": "your notes"
+      },
+      "ai": {
+        "requests": "AI requests",
+        "answers": "AI answers",
+        "sendBacks": "AI send-back instructions",
+        "notes": "AI notes",
+        "questions": "AI questions",
+        "reports": "AI reports"
+      },
+      "replies": "the coordinator’s replies",
+      "results": "members’ results"
+    }
   },
   "cancel": "Cancel",
   "calendar": {
@@ -443,16 +458,16 @@
       "version_changed": "The version changed",
       "value_invalid": "It returned no value that can be passed on",
       "value_timeout": "Timed out",
-      "value_total_timeout": "The total wait reached its limit",
-      "passed_as_is": "“Pass on as written” was pressed",
+      "value_total_timeout": "The total wait for one text reached its limit (5 minutes for requests, answers and replies; 60 seconds for reports, questions and notes)",
+      "passed_as_written": "“Pass on as written” was pressed",
       "restarted": "Interrupted by a restart",
       "landing_failed": "The changed value was not accepted",
       "reject_limit": "It was already sent back 3 times",
       "background_limit": "The result is recorded. Work it left running was cut off at the limit on how much can run at once.",
       "background_interrupted": "The result is recorded. Work it left running was cut off.",
       "background_failed": "The result is recorded. Work it left running failed.",
-      "background_cancelled": "Its result is recorded. The work left running was stopped by hand.",
-      "background_timeout": "Its result is recorded. The work left running was stopped at its time limit."
+      "background_cancelled": "The result is recorded. Work it left running was stopped by hand.",
+      "background_timeout": "The result is recorded. Work it left running was stopped at its time limit."
     },
     "rejected": "Condition not met ({{reason}})",
     "seconds": "{{seconds}}s",
@@ -492,7 +507,8 @@
     "from": "From {{task}}",
     "besides_one": "and {{count, number}} more run",
     "besides_other": "and {{count, number}} more runs",
-    "background": "The result is recorded. Work it left running goes on."
+    "background": "The result is recorded. Work it left running goes on.",
+    "passedOn": "The text was not held up. It went on without this automation’s changes."
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -878,11 +894,16 @@
   },
   "pass": {
     "passing": "{{name}} is changing this",
-    "passAsIs": "Pass on as written",
+    "passAsWritten": "Pass on as written",
     "changed": "Changed by {{name}} on its way",
     "skipped": "{{name}} could not change this ({{reason}}). It was skipped.",
     "asWritten": "Passed on as written, unchanged.",
     "failed": "Could not load the text before and after the change",
-    "compare": "Before and after the change"
+    "compare": "Before and after the change",
+    "waiting": {
+      "report": "Report “{{title}}”: {{name}} is changing it",
+      "question": "Question “{{title}}”: {{name}} is changing it",
+      "comment": "Note “{{title}}”: {{name}} is changing it"
+    }
   }
 }

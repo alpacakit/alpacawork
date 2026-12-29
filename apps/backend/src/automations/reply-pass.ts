@@ -13,7 +13,7 @@ import { savedTimeZone } from '../receiver/person-state.js';
 import { bundleLimit, enqueueBundleRun } from './bundle-runs.js';
 import { activeBundlePrograms, hasBeforePrograms, isCurrentAutomationContract } from './bundle-store.js';
 import { readEventTask } from './events.js';
-import { changedBy, passOf, sameValue, startPass, type Pass, type PassLanding, type PassProblem } from './passes.js';
+import { changedBy, passOf, startPass, type Pass, type PassLanding, type PassProblem } from './passes.js';
 import { wordsPrefix } from './words-prefix.js';
 
 type ReplyEvent = Extract<ProgramBeforeEvent, { kind: 'reply' }>;
@@ -39,7 +39,7 @@ function replyArrived(db: DatabaseSync, root: string, reply: ReplyEvent): void {
   const now = new Date(), event = arrivedReply(reply, now.toISOString());
   for (const { automation, version } of activeBundlePrograms(db, root, savedTimeZone(root))) {
     if (automation.project !== null && automation.project !== (reply.task?.projectId ?? null) || !isCurrentAutomationContract(version.contractVersion)
-      || !automationTriggers(version.config.on).some(trigger => 'event' in trigger && automationTriggerMatches(trigger, event))) continue;
+      || !automationTriggers(version.config.on).some(trigger => 'event' in trigger && automationTriggerMatches(trigger, event, { description: reply.value }))) continue;
     enqueueBundleRun(db, root, automation, version.digest, event, 'live', now, bundleLimit(db, automation, version.config, now));
   }
 }
@@ -48,7 +48,7 @@ function replyArrived(db: DatabaseSync, root: string, reply: ReplyEvent): void {
 export function startReplyPass(db: DatabaseSync, root: string, run: RuntimeRunRecord, text: string, at: string): boolean {
   const reply = replyOf(db, run, text, at);
   if (!reply) return false;
-  if (hasBeforePrograms(db) && startPass(db, root, run.id, reply, run.id)) return true;
+  if (hasBeforePrograms(db) && startPass(db, root, reply, run.id)) return true;
   replyArrived(db, root, reply);
   return false;
 }
@@ -57,7 +57,7 @@ export function startReplyPass(db: DatabaseSync, root: string, run: RuntimeRunRe
 export const replyLanding = (root: string): PassLanding => pass => {
   const { event } = pass;
   if (event.kind !== 'reply') return () => undefined;
-  const text = String(pass.value), id = event.ref as RuntimeRunRecord['id'], changed = !sameValue(text, event.value);
+  const text = String(pass.value), id = event.ref as RuntimeRunRecord['id'], { changed } = pass;
   const answerFiles = changed && event.by.kind === 'coordinator' ? answerFilesOf(root, id, text) : undefined;
   return db => {
     new RunStore(root, { busyTimeoutMs: 0 }, false, db).write(tx => tx.settleReply(id, changed ? { text, answerFiles } : null));
@@ -77,8 +77,8 @@ function answerFilesOf(root: string, id: RuntimeRunRecord['id'], text: string) {
 /** What became of the coordinator's previous reply, told with the user's next words: its conversation holds what it wrote. */
 const SHOWN_REPLY_BYTES = 8 * 1024;
 export function changedReplyNote(db: DatabaseSync, id: RuntimeRunRecord['id']): string {
-  const pass = passOf(db, id);
-  if (!pass || pass.event.kind !== 'reply' || sameValue(pass.value, pass.event.value)) return '';
+  const pass = passOf(db, 'reply', id);
+  if (!pass?.changed) return '';
   const text = String(pass.value);
   return `[alpacawork] ${changedBy(db, pass)} changed your previous reply before the user saw it. ` + (Buffer.byteLength(text) <= SHOWN_REPLY_BYTES
     ? `What the user read:\n<shown-reply>\n${JSON.stringify(text).replaceAll('<', '\\u003c')}\n</shown-reply>`
@@ -86,8 +86,8 @@ export function changedReplyNote(db: DatabaseSync, id: RuntimeRunRecord['id']): 
 }
 /** Told to whoever reads a member's result that automations changed. */
 export function changedResultNote(db: DatabaseSync, id: RuntimeRunRecord['id']): string | undefined {
-  const pass = passOf(db, id);
-  if (!pass || pass.state !== 'passed' || sameValue(pass.value, pass.event.value)) return undefined;
+  const pass = passOf(db, 'reply', id);
+  if (pass?.state !== 'passed' || !pass.changed) return undefined;
   return `${changedBy(db, pass)} changed this result on its way. Read what the agent wrote with alpacawork run get --run ${id} --kind result_original`;
 }
 

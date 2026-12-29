@@ -17,7 +17,7 @@ export function readUnfinishedRunRecords(root: string): RuntimeRunRecord[] {
 }
 export function boundedRunText(stored: NonNullable<ReturnType<RunStore['getFileText']>>, fileKind: RunFileKind) {
   const source = 'alpacawork.sqlite' as const;
-  const limit = fileKind === 'prompt' || fileKind === 'request' ? PROMPT_LIMIT : RESULT_LIMIT;
+  const limit = fileKind === 'prompt' || fileKind === 'request_original' ? PROMPT_LIMIT : RESULT_LIMIT;
   const text = stored.text;
   const bytes = text === null ? null : Buffer.byteLength(text, 'utf8');
   const state = stored.state;

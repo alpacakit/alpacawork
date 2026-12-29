@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { automationInputResultSchema, automationPassListResultSchema, automationPassSkipResultSchema, type AutomationPassMark } from "@alpacawork/contract/automation";
+import { automationInputResultSchema, automationPassListResultSchema, automationPassAsWrittenResultSchema, type AutomationPassMark } from "@alpacawork/contract/automation";
 import { workspaceWriteBasis } from "@/data/connection";
 import { api } from "@/data/resources";
-import { useProjects, useWorkspaceInfo } from "@/data/queries";
+import { useHistoryVersion, useProjects, useWorkspaceInfo } from "@/data/queries";
 import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { useClockValue } from "@/state/clock";
@@ -32,12 +32,16 @@ async function fetchAutomation<Raw, Out>(
   return map(answer, await runtime);
 }
 
-/** Where the words of a task stand on their way through the automations: said under the record each belongs to. */
-export function useTaskPasses(task: string | null) {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationPassesVersion);
-  return useQuery<AutomationPassMark[]>({ queryKey: ["automation-passes", root, task, version], enabled: !!root && task !== null && version !== null, staleTime: Infinity,
+/**
+ * Where the words of a task stand on their way through the automations: said under the record each belongs to. `from`:
+ * the start of the History that is held, null where it is held to its beginning, and undefined while it is not known.
+ */
+export function useTaskPasses(task: string, from: string | null | undefined) {
+  const root = useWorkspaceInfo(info => info.root), any = useWorkspaceInfo(info => info.automationPasses);
+  const version = useHistoryVersion(task);
+  return useQuery<AutomationPassMark[]>({ queryKey: ["automation-passes", root, task, from, version], enabled: !!root && any && from !== undefined, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === task ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/pass/list")}?task=${encodeURIComponent(task!)}`, automationPassListResultSchema, signal)
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/pass/list")}?${new URLSearchParams({ task, ...(from && { from }) })}`, automationPassListResultSchema, signal)
       .then(answer => answer.passes) }).data;
 }
 
@@ -51,7 +55,7 @@ export function usePassView(pass: string) {
 /** Stops waiting for the automations: the words go on as they were written. */
 export function usePassAsWritten() {
   return useMutation({ mutationFn: (pass: string) =>
-    api.request(commandRoute("automation/pass/skip"), automationPassSkipResultSchema, undefined, { pass }, crypto.randomUUID(), workspaceWriteBasis()) });
+    api.request(commandRoute("automation/pass/as-written"), automationPassAsWrittenResultSchema, undefined, { pass }, crypto.randomUUID(), workspaceWriteBasis()) });
 }
 
 /**

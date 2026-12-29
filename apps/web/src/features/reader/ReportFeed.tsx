@@ -945,7 +945,10 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
-  const feed = <TaskPassMarks task={task.id}><WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+  // The turns held start with the oldest; a History read to its end is held whole.
+  const heldFrom = !pages ? undefined : !history.hasNextPage ? null
+    : everyTurn.reduce<string | undefined>((oldest, { head }) => head && (oldest === undefined || head.from < oldest) ? head.from : oldest, undefined);
+  const feed = <TaskPassMarks task={task.id} from={heldFrom}><WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={pages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}

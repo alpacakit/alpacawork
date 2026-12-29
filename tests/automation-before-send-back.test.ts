@@ -34,6 +34,34 @@ test('after three send-backs in one Run the words go on, marked', async t => {
   assert.deepEqual(passFor(f, fourth.opId)!.steps.map(step => [step.outcome, step.reasonKind]), [['skipped', 'reject_limit']]);
 });
 
+test('the three send-backs count over everything the Run writes', async t => {
+  const f = await automationFlow(t);
+  await add(f, 'Comments', recorded('comment', {}), check);
+  await add(f, 'Reports', recorded('report', { action: 'progress' }), check);
+  const seat = await working(t, f, 'Both'), send = sender(f, seat.runId);
+  const { hash } = await f.get(seat.id), report = { state: 'doing', title: 'Halfway', description: 'No number.', expectedTaskHash: hash };
+  for (const words of ['one', 'two']) assert.equal((await send('task/comment', comment(seat.id, hash, words))).status, 400);
+  assert.equal((await send('task/report', report)).status, 400);
+  const fourth = await send('task/report', report);
+  assert.equal(fourth.status, 200, JSON.stringify(fourth.body));
+});
+
+test('a credential in what an automation says is kept out of its records', async t => {
+  const f = await automationFlow(t), secret = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
+  const sends = await add(f, 'Leaks a reason', recorded('report', { action: 'progress' }), `export const run = async (event, aw) => aw.reject('Refused with ${secret}');`);
+  const changes = await add(f, 'Leaks a value', recorded('comment', {}), `export const run = async event => ({ ...event.value, description: 'Read with ${secret}' });`);
+  const seat = await working(t, f, 'Secrets'), send = sender(f, seat.runId), { hash } = await f.get(seat.id);
+  const refused = await send('task/report', { state: 'doing', title: 'Halfway', description: 'Words', expectedTaskHash: hash });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error!.message, /Refused with /);
+  assert.ok(!JSON.stringify(refused.body).includes(secret) && !passFor(f, refused.opId)!.reason!.includes(secret));
+  assert.equal((await send('task/comment', comment(seat.id, hash, 'Words'))).status, 200);
+  const kept = f.store(runs => runs.connection.prepare('SELECT returned FROM automation_run_data').all().map(row => String(row.returned)));
+  assert.equal(kept.length, 2);
+  assert.ok(kept.every(returned => !returned.includes(secret)), kept.join());
+  assert.deepEqual([(await f.runs(sends.id)).length, (await f.runs(changes.id)).length], [1, 1]);
+});
+
 test('what the user writes cannot be sent back', async t => {
   const f = await automationFlow(t);
   await add(f, 'Sends back', recorded('comment', {}), check);

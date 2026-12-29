@@ -5,7 +5,7 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
-import { passOf, startPass } from '@alpacawork/backend/test-dist/automations/passes.js';
+import { passOf, startPass, type PassWay } from '@alpacawork/backend/test-dist/automations/passes.js';
 import { PassEngine } from '@alpacawork/backend/test-dist/automations/pass-engine.js';
 import { passRecordWords, recordWordsProblem, sentBackEnough } from '@alpacawork/backend/test-dist/automations/record-pass.js';
 import { replyLanding, startReplyPass } from '@alpacawork/backend/test-dist/automations/reply-pass.js';
@@ -387,10 +387,10 @@ export async function run(event, aw) {
     await step(`enable it: ${name}`, () => lifecycleAt(automation.id, { kind: 'enabled' }));
     changers.push(automation.id);
   }
-  const passed = async (ref: string) => {
+  const passed = async (ref: string, way: PassWay = 'record') => {
     for (let attempt = 0; attempt < 400; attempt++) {
       passes.kick();
-      const pass = control.read(db => passOf(db, ref));
+      const pass = control.read(db => passOf(db, way, ref));
       if (pass && pass.state !== 'passing') return pass;
       await pause(25);
     }
@@ -403,7 +403,7 @@ export async function run(event, aw) {
     }
     assert.fail('A run did not end');
   };
-  const setOut = (ref: string) => write(db => startPass(db, root, ref, { kind: 'comment', action: 'added', ref, at: date().toISOString(), manual: false, by: { kind: 'user' }, value: { title: 'Left', description: '' },
+  const setOut = (ref: string) => write(db => startPass(db, root, { kind: 'comment', action: 'added', ref, at: date().toISOString(), manual: false, by: { kind: 'user' }, value: { title: 'Left', description: '' },
     task: readEventTask(db, first.id)! }));
   const left = randomUUID();
   await step('let words go on that a stopped server left on their way', async () => {
@@ -411,10 +411,13 @@ export async function run(event, aw) {
     passes.start();
     assert.deepEqual((await passed(left)).value, { title: 'Left', description: '' });
   });
-  const note = (id: string, title: string, holdMs?: number) => passRecordWords(root, passes,
-    { id, actor, writer: runId, task: first.id, title, description: 'Synthetic', said: { kind: 'comment' } }, holdMs);
+  const note = async (id: string, title: string, holdMs?: number) => {
+    const held = await passRecordWords(root, passes, { id, actor, writer: runId, task: first.id, title, description: 'Synthetic', said: { kind: 'comment' } }, holdMs);
+    held.release();
+    return held;
+  };
   await step('change the words of a record while work goes on', async () => {
-    assert.equal((await note(randomUUID(), 'Later'))?.title, 'Later (First) (Second)');
+    assert.equal((await note(randomUUID(), 'Later')).passed?.title, 'Later (First) (Second)');
     await ended();
   });
   await step('take over the words of a command that could not record them', () => note(randomUUID(), 'Later'));
@@ -422,7 +425,7 @@ export async function run(event, aw) {
   await step('pass words on as they were written', async () => {
     const slow = randomUUID();
     await assert.rejects(note(slow, 'Slow', 50), /is still changing this/);
-    assert.equal(passes.passAsIs(control.read(db => passOf(db, slow)!.id)), true);
+    assert.equal(passes.passAsWritten(control.read(db => passOf(db, 'record', slow)!.id)), true);
     await ended();
   });
   await step('finish the older exchange and let its reply arrive changed', async () => {
@@ -435,7 +438,7 @@ export async function run(event, aw) {
       tx.finish({ ...done, replyPassing: true }, { state: 'present', text: 'Earlier reply' });
       return run;
     });
-    await passed(run.id);
+    await passed(run.id, 'reply');
     assert.equal(runs.connection.prepare('SELECT result FROM runs WHERE id=?').get(runNumber(run.id))!.result, 'Earlier reply (First) (Second)');
   });
   const folder = join(root, '.alpacawork', 'coordinator', conversation.id, 'attachments', archivedMessage);
@@ -449,7 +452,7 @@ export async function run(event, aw) {
   for (const [name, run] of [['the user’s message', messageRun], ['a request to an owner', runs.runtimeGet(runId)!]] as const)
     await step(`change the words of ${name}`, async () => {
       assert.equal(write(db => passRequestWords(db, root, run)), false);
-      await passed(run.requestId!);
+      await passed(run.requestId!, 'delivery');
       assert.equal(write(db => passRequestWords(db, root, run)), true);
       assert.match(String(runs.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(run.id))!.prompt), /\(First\) \(Second\)/);
     });

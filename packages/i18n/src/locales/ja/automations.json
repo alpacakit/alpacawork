@@ -80,11 +80,26 @@
     "checkVersion": "確かめて切り替える",
     "writeReason": "理由を書く",
     "changes": "加工",
-    "changesYours": "あなたの言葉を、AI に渡る前に書き換えます。",
-    "changesToAi": "依頼・回答・差し戻しの指示を、AI に渡る前に書き換えます。",
-    "changesReply": "コーディネーターの返事を、あなたに届く前に書き換えます。",
-    "changesResult": "作業者の結果を、責任者に渡る前に書き換えます。",
-    "changesRecord": "AI の報告・質問・記録を、残す前に書き換えます。AI に書き直させることもあります。"
+    "changesWords": "{{items}}を、渡る前に書き換えます。",
+    "changesSendBack": "AI に書き直させることもあります。",
+    "change": {
+      "your": {
+        "requests": "あなたの依頼やメッセージ",
+        "answers": "あなたの回答",
+        "sendBacks": "あなたの差し戻しの指示",
+        "notes": "あなたの記録"
+      },
+      "ai": {
+        "requests": "AI の依頼",
+        "answers": "AI の回答",
+        "sendBacks": "AI の差し戻しの指示",
+        "notes": "AI の記録",
+        "questions": "AI の質問",
+        "reports": "AI の報告"
+      },
+      "replies": "コーディネーターの返事",
+      "results": "作業者の結果"
+    }
   },
   "cancel": "キャンセル",
   "calendar": {
@@ -425,8 +440,8 @@
       "version_changed": "版が更新されました",
       "value_invalid": "渡せる値が返りませんでした",
       "value_timeout": "時間切れ",
-      "value_total_timeout": "待ち時間の合計が上限に達しました",
-      "passed_as_is": "「元のまま渡す」が押されました",
+      "value_total_timeout": "1つの文を待つ時間の合計が上限に達しました（依頼・回答・返事は5分、報告・質問・記録は60秒）",
+      "passed_as_written": "「元のまま渡す」が押されました",
       "restarted": "再起動で中断されました",
       "landing_failed": "加工した値を受け付けられませんでした",
       "reject_limit": "送り返しが3回に達しました",
@@ -470,7 +485,8 @@
     "earlier": "さらに前を表示",
     "from": "きっかけ {{task}}",
     "besides_other": "ほか{{count, number}}回",
-    "background": "結果は記録済みです。裏の処理が続いています。"
+    "background": "結果は記録済みです。裏の処理が続いています。",
+    "passedOn": "文は止まっていません。この自動化で加工せずに、次へ渡しました。"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -647,7 +663,7 @@
     "writeLabel": "テストデータ（JSON）",
     "change": "加工の結果",
     "unchanged": "加工なし（元のまま渡ります）",
-    "rejected": "AI に戻す（{{reason}}）",
+    "rejected": "AI に送り返す（{{reason}}）",
     "valueStays": "テストでは、加工した文はだれにも渡りません。"
   },
   "toggleDialog": {
@@ -842,11 +858,16 @@
   },
   "pass": {
     "passing": "{{name}} が加工中",
-    "passAsIs": "元のまま渡す",
-    "changed": "{{name}} が加工して渡した",
-    "skipped": "{{name}} は加工できませんでした（{{reason}}）。この自動化を飛ばして渡しています。",
+    "passAsWritten": "元のまま渡す",
+    "changed": "{{name}} が加工しました",
+    "skipped": "{{name}} は加工できませんでした（{{reason}}）。この自動化を飛ばしました。",
     "asWritten": "加工せず、元のまま渡しました。",
     "failed": "加工の前後を読み込めませんでした",
-    "compare": "加工前と加工後の違い"
+    "compare": "加工前と加工後の違い",
+    "waiting": {
+      "report": "報告「{{title}}」: {{name}} が加工中",
+      "question": "質問「{{title}}」: {{name}} が加工中",
+      "comment": "記録「{{title}}」: {{name}} が加工中"
+    }
   }
 }

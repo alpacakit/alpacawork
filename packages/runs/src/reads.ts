@@ -620,12 +620,12 @@ export function transactionReads(connection: () => DatabaseSync, root: string) {
 }
 export type TransactionReads = ReturnType<typeof transactionReads>;
 
-export type RunFileKind = 'prompt' | 'result' | 'result_original' | 'request';
-/** A reply as the agent wrote it, before automations changed it. */
-const ORIGINAL_RESULT = "coalesce((SELECT event ->> '$.value' FROM automation_passes WHERE ref='R'||runs.id AND kind='reply'),result)";
+export type RunFileKind = 'prompt' | 'result' | 'result_original' | 'request_original';
+/** A reply as the agent wrote it, kept apart while what automations did with it is kept. */
+const ORIGINAL_RESULT = "(SELECT event ->> '$.value' FROM automation_passes WHERE ref='R'||runs.id AND kind='reply')";
 function textRow(db: DatabaseSync, id: RunId, selection: 'both' | RunFileKind) {
   return storageOperation(() => {
-    const columns = selection === 'both' ? `prompt,${ORIGINAL_RESULT} AS result` : `${selection === 'request' ? '(SELECT body FROM requests WHERE id=runs.request_id)'
+    const columns = selection === 'both' ? `prompt,coalesce(${ORIGINAL_RESULT},result) AS result` : `${selection === 'request_original' ? '(SELECT body FROM requests WHERE id=runs.request_id)'
       : selection === 'result_original' ? ORIGINAL_RESULT : selection} AS text`;
     const row = db.prepare(`SELECT id,record,${columns},typeof(result) AS result_type,result_state FROM runs WHERE id = ?`)
       .get(runNumber(runIdSchema.parse(id)));
@@ -677,7 +677,9 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
       if (!read) return null;
       if (kind === 'result' && 'replyPassing' in read.record && read.record.replyPassing) return { record: read.record, text: null, state: 'pending' };
       const text = typeof read.row.text === 'string' ? read.row.text : null;
-      return { record: read.record, text, state: kind === 'prompt' || kind === 'request' ? text === null ? 'unreadable' : 'present' : read.resultState };
+      // Without a kept original the reply is not known to be what the agent wrote, so it is not given out as such.
+      if (kind === 'result_original' && text === null && read.resultState === 'present') return { record: read.record, text, state: 'missing' };
+      return { record: read.record, text, state: kind === 'prompt' || kind === 'request_original' ? text === null ? 'unreadable' : 'present' : read.resultState };
     },
     /**
      * One project's Task Runs, placements, Requests, returns, wait cycles, question closes and unknown

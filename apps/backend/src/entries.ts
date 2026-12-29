@@ -92,6 +92,8 @@ export interface Context {
   passEngine?: import('./automations/pass-engine.js').PassEngine;
   /** What automations made of the words this write records. */
   passed?: PassedWords;
+  /** Called once this write has ended, whether or not it recorded them. */
+  releasePassed?: () => void;
   hookOrigin?: string;
   bundleDestination?: { url: URL; signingKey: string; header: { name: string; value: string } | null };
   verifyAutomationHttp?: VerifyHttpDestination;
@@ -434,7 +436,9 @@ type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checkli
 /** The CLI asks again when this passes, so that no answer takes longer than it waits for one. */
 const CLI_HOLD_MS = 20_000;
 async function passWords(root: string, context: Context, words: RecordWords | null): Promise<Partial<Context>> {
-  return words ? { passed: await passRecordWords(root, context.passEngine, words, context.cliTransport ? CLI_HOLD_MS : undefined) } : {};
+  if (!words) return {};
+  const { passed, release } = await passRecordWords(root, context.passEngine, words, context.cliTransport ? CLI_HOLD_MS : undefined);
+  return { passed, releasePassed: release };
 }
 function commentWords(input: { task: string; title?: string; description?: string; expectedTaskHash?: string }, context: Context): RecordWords {
   const caller = requireCaller(context);

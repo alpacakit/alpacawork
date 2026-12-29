@@ -562,8 +562,8 @@ const indexFields = {
   projectShelfVersion: digestSchema,
   /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
   automationsVersion: z.string(),
-  /** Moves whenever words go through an automation on their way; null while none ever have, so a screen asks nothing. */
-  automationPassesVersion: z.string().nullable(),
+  /** Whether any words went through an automation on their way: while none have, a screen asks nothing. */
+  automationPasses: z.boolean(),
   /**
    * The revision of each scope that has saved settings, `global` or a project's ID: a screen rereads the scoped settings
    * it shows when their own scope or one above it moves.
@@ -860,7 +860,7 @@ const reviewDecision = {
 };
 export const reviewInputSchema = z.object({ action: z.literal('approve'), ...reviewDecision }).strict();
 
-export const runFileKindSchema = z.enum(['prompt', 'result', 'result_original', 'request']);
+export const runFileKindSchema = z.enum(['prompt', 'result', 'result_original', 'request_original']);
 export const runFileSchema = z.object({
   kind: runFileKindSchema, state: runResultStateSchema,
   source: z.literal('alpacawork.sqlite'), bytes: z.number().int().nonnegative().nullable(),

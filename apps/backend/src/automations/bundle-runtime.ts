@@ -7,7 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { AUTOMATION_VALUE_SECONDS, automationOperations, automationProgramPreviewSchema, automationReturnedValue, automationTrialPreviewSchema,
   automationValueRejectable, isBeforeEvent, type AutomationProgramPreview, type AutomationTrialPreview, type ProgramAutomationEvent,
   type ProgramBeforeEvent, type ProgramValue } from '@alpacawork/contract/automation-program';
-import { hasCode, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
+import { hasCode, Problem, PROBLEM_CODE, redactRecord, redactSecrets } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { savedTimeZone } from '../receiver/person-state.js';
 import { restoreId } from '../release/journal.js';
@@ -19,7 +19,7 @@ import {
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
-  BACKGROUND_PARALLEL, backgroundRuns, bundleLimit, bundleRunRow, enqueueBundleRun, eventProject, eventReference, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, returnedView, safeBundleSettlement, settleBundleRun, touchBundleRun,
+  BACKGROUND_PARALLEL, backgroundRuns, bundleLimit, bundleRunRow, carriesValueSql, enqueueBundleRun, eventProject, eventReference, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, returnedView, safeBundleSettlement, settleBundleRun, touchBundleRun,
   type BundleSettlement, type DbRow, type RunKey,
   failRunningOperations,
 } from './bundle-runs.js';
@@ -28,6 +28,7 @@ import { BUNDLE_CONDITION_MS, PhaseClock, bundleError, type BundleError, type Bu
 import { createBundleOperator, type BundleOperationContext, type OperatorDependencies } from './bundle-operations.js';
 import { replacePreviewTaskIds } from './bundle-preview.js';
 import { AUTOMATION_TASK_CREATE_OPERATIONS_SQL, isTaskCreateOperation } from './bundle-run-scope.js';
+import { takes } from './passes.js';
 import { Slots } from './slots.js';
 
 const START_MS = 60_000, VALUE_PARALLEL = 4;
@@ -40,16 +41,16 @@ type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: Runnable
   project: BundleOperationContext['project']; folderSnapshot: FolderSnapshot | null };
 
 /** Why a value stopped waiting for an automation: its own limit, the limit for all of them together, or the user. */
-export type ValueCut = 'value_timeout' | 'value_total_timeout' | 'passed_as_is';
+export type ValueCut = 'value_timeout' | 'value_total_timeout' | 'passed_as_written';
 /** What one automation did with a value. Without a new value, the value goes on as this automation received it. */
 export type ValueOutcome = { state: 'returned'; value: ProgramValue } | { state: 'rejected'; reason: string }
   | { state: 'declined' } | { state: 'failed' | 'skipped'; kind: string };
 export type ValueRequest = {
-  passId: string; automation: string; event: ProgramBeforeEvent;
+  automation: string; event: ProgramBeforeEvent;
   /** When all the automations together must be done with the value. */
   until: number;
   /** Aborted when the value must go on as it was written. */
-  asIs: AbortSignal;
+  asWritten: AbortSignal;
   /** What the place the value goes to says against it, in the same words it refuses anything else with. */
   problem(db: DatabaseSync, value: ProgramValue): string | null;
   /** Called in the write that creates the run. */
@@ -106,14 +107,14 @@ const cutValueRun = (cut: ValueCut): BundleSettlement => cut === 'value_timeout'
   ? { ...failedRun(bundleError('timeout'), true, false), kind: cut } : { state: 'skipped', kind: cut };
 
 const valueOutcome = ({ state, kind, returned }: BundleSettlement): ValueOutcome =>
-  returned ? 'rejected' in returned ? { state: 'rejected', reason: returned.rejected } : { state: 'returned', value: returned.value as ProgramValue }
+  returned ? 'rejected' in returned ? { state: 'rejected', reason: redactSecrets(returned.rejected) } : { state: 'returned', value: returned.value as ProgramValue }
     : kind === 'condition_rejected' ? { state: 'declined' } : { state: state === 'failed' ? state : 'skipped', kind: kind ?? state };
 
 /** How a run ends when it is cut short. One whose result is already recorded keeps it, and only its background work was lost. */
 function cutShortRun(row: DbRow, cause: 'interrupted' | 'cancelled' | 'timeout'): BundleSettlement {
   if (row.finished_at !== null) return { state: 'done', kind: `background_${cause}` };
   // Its value has gone on without it, and that alpacawork restarted says nothing against the automation.
-  if (row.pass_id !== null && cause === 'interrupted') return { state: 'skipped', kind: 'restarted' };
+  if (row.carries_value === 1 && cause === 'interrupted') return { state: 'skipped', kind: 'restarted' };
   const started = row.run_started_at !== null;
   if (cause === 'cancelled') return { state: started ? 'stopped' : 'skipped', kind: cause, reason: 'The automation was stopped' };
   return failedRun(bundleError(cause), started, cause === 'timeout' && started);
@@ -348,7 +349,7 @@ export class BundleRuntime {
           reason: cancelled ? 'The automation was turned off' : 'No execution slot became available in time' });
         continue;
       }
-      if (db.prepare(`SELECT 1 FROM automation_runs WHERE automation_id=? AND state='running' AND attempt IS NOT NULL AND pass_id IS NULL`).get(automation.uuid)
+      if (db.prepare(`SELECT 1 FROM automation_runs r WHERE automation_id=? AND state='running' AND attempt IS NOT NULL AND NOT ${carriesValueSql('r')}`).get(automation.uuid)
         || this.slotted().some(x => x.automation === automation.uuid)
         || [...this.previewAbort.values()].some(x => x.automation === automation.uuid)
         || db.prepare('SELECT 1 FROM automation_previews WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL').get(automation.uuid)) continue;
@@ -391,7 +392,7 @@ export class BundleRuntime {
 
   /** Runs one automation on a value and answers as soon as the value can go on; the run may go on after that. Null: it is off by now. */
   async passValue(request: ValueRequest): Promise<ValueOutcome | null> {
-    const { passId, automation: id, event, asIs } = request;
+    const { automation: id, event, asWritten } = request;
     const seconds = bundleNowRead(this.root, db => {
       const automation = readBundleAutomation(db, id);
       return automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live).config.limits.valueWithinSeconds ?? AUTOMATION_VALUE_SECONDS;
@@ -414,10 +415,10 @@ export class BundleRuntime {
       stop.abort(reason);
     };
     const timer = setTimeout(() => cut(own <= request.until ? 'value_timeout' : 'value_total_timeout'), Math.max(0, Math.min(own, request.until) - Date.now()));
-    const passAsIs = () => cut('passed_as_is');
-    asIs.addEventListener('abort', passAsIs, { once: true });
-    if (asIs.aborted) passAsIs();
-    void answered.finally(() => { clearTimeout(timer); asIs.removeEventListener('abort', passAsIs); });
+    const passAsWritten = () => cut('passed_as_written');
+    asWritten.addEventListener('abort', passAsWritten, { once: true });
+    if (asWritten.aborted) passAsWritten();
+    void answered.finally(() => { clearTimeout(timer); asWritten.removeEventListener('abort', passAsWritten); });
 
     const release = await this.values.take(over.signal);
     let finished!: () => void;
@@ -431,9 +432,11 @@ export class BundleRuntime {
         const saved = bundleVersion(db, automation.uuid, automation.live);
         if (!isCurrentAutomationContract(saved.contractVersion)) return null;
         const version = { ...saved, config: runnableConfig(this.root, saved.config) };
+        // The version may be a newer one than the value was sent to, with other filters.
+        if (!takes(version.config, id, event)) return null;
         const refusal = wait.cut === 'value_timeout' ? { kind: 'start_wait_expired', reason: 'No execution slot became available in time' }
           : wait.cut ? { kind: wait.cut, reason: '' } : bundleLimit(db, automation, version.config, now);
-        const { number } = enqueueBundleRun(db, this.root, automation, version.digest, event, 'live', now, refusal, null, null, passId);
+        const { number } = enqueueBundleRun(db, this.root, automation, version.digest, event, 'live', now, refusal);
         request.admitted(db, number);
         if (refusal) return { state: 'skipped' as const, kind: refusal.kind };
         const claimed = this.begin(db, automation, { uuid: automation.uuid, number }, version, now);
@@ -618,7 +621,7 @@ export class BundleRuntime {
     const trial = mode === 'trial', executeRun = mode !== 'condition';
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
-      const attempts = db.prepare("SELECT automation_id FROM automation_runs WHERE state='running' AND attempt IS NOT NULL AND pass_id IS NULL").all();
+      const attempts = db.prepare(`SELECT automation_id FROM automation_runs r WHERE state='running' AND attempt IS NOT NULL AND NOT ${carriesValueSql('r')}`).all();
       const previews = db.prepare("SELECT id,automation_id FROM automation_previews WHERE result IS NULL AND attempt IS NOT NULL").all()
         .filter(row => !this.previewAbort.has(String(row.id)));
       return attempts.length + previews.length + this.previewAbort.size < 4 && (!automation ||
@@ -732,7 +735,7 @@ export class BundleRuntime {
         const full = automationProgramPreviewSchema.parse({
           ...common, at, by, event: eventReference(event), operations,
           outcome: { state, summary: previewSummary(outcome?.result?.summary, records),
-            report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify, error, ...passed },
+            report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify, error, ...redactRecord(passed) as typeof passed },
         });
         save.run(JSON.stringify({ ...full, folderSnapshot: folder.snapshot() }), uuid);
         if (automation) touch(db, { kind: 'automation', id: automation.id });

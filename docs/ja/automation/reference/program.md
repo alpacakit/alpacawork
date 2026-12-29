@@ -164,9 +164,18 @@ uses: {
 `run` が値を返すと、その時点で結果が決まります。`await` していない処理は、その後も裏で続きます。
 
 ```ts
-/** 完了の報告はすぐ通し、裏で用語集を更新します。 */
+export const config = {
+  on: { before: 'report', where: { action: 'done' } },
+  limits: { perDay: 100, aiCallsPerDay: 100 },
+} satisfies Config;
+
+/** 完了の報告はすぐ通し、裏で用語の候補を記憶フォルダに残します。 */
 export const run: RunHandler<typeof config> = (event, aw) => {
-  void updateGlossary(event.value, aw); // 待たない
+  const collectTerms = async () => {
+    const { reply } = await aw.agent.run({ prompt: `次の報告から用語を抜き出してください。\n\n${event.value.description}` });
+    await aw.folder.put({ path: `terms/${event.ref}.md`, content: reply, expectedDigest: null });
+  };
+  void collectTerms(); // 待たない
   return event.value;
 };
 ```

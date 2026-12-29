@@ -313,7 +313,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements.map(livePlacementOf), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
     liveTurnStarts: value.liveTurnStarts ?? {},
-    projectShelfVersion: "a".repeat(64), automationsVersion: "0", automationPassesVersion: null, scopedSettingsRevisions: {}, policyRevisions: {},
+    projectShelfVersion: "a".repeat(64), automationsVersion: "0", automationPasses: false, scopedSettingsRevisions: {}, policyRevisions: {},
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
     errors: value.errors, writable: value.writable, migrationVerify: false, staleIds: [],
@@ -449,7 +449,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
     people, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, automationPassesVersion: index.automationPassesVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: value.writable, migrationVerify: index.migrationVerify,
+    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, automationPasses: index.automationPasses, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: value.writable, migrationVerify: index.migrationVerify,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
 }

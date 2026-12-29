@@ -152,17 +152,27 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
 /** What else must hold for its one trigger, a line under the sentence. */
 export const whenNotes = (t: T, when: Facts["when"]): string[] => when.on.length === 1 ? conditionsOf(t, when.on[0]!.where) : [];
 
-/** What turning it on lets it change on its way, a sentence for each: the person's own words are named when they are among it. */
+/** What turning it on lets it change on its way, whose words they are said with each, and whether an AI may have to write them again. */
 export function changesTexts(t: T, when: Facts["when"]): string[] {
-  const texts = when.on.filter(({ before }) => before).flatMap(({ event, where }) => {
-    const actions = listOf(where.action), by = listOf(where.by), roles = listOf(where.role);
-    if (event === "reply") return (["coordinator", "member"] as const).filter(role => !roles.length || roles.includes(role))
-      .map(role => role === "coordinator" ? t("band.changesReply") : t("band.changesResult"));
-    const toAi = event === "request" ? ["sent"] : event === "comment" ? [] : [event === "question" ? "answered" : "sent_back"].filter(action => !actions.length || actions.includes(action));
-    return [...toAi.length ? [!by.length || by.includes("user") ? t("band.changesYours") : t("band.changesToAi")] : [],
-      ...event !== "request" && (!actions.length || actions.length > toAi.length) ? [t("band.changesRecord")] : []];
+  let sendsBack = false;
+  const changed = when.on.filter(({ before }) => before).flatMap(({ event, where }) => {
+    const takes = (values: unknown, value: string) => { const listed = listOf(values as Trigger["where"][string]); return !listed.length || listed.includes(value); };
+    const yours = takes(where.by, "user"), ais = !listOf(where.by).length || listOf(where.by).some(each => each !== "user");
+    const words = (kind: "requests" | "answers" | "sendBacks" | "notes", toYou = true) =>
+      [...yours && toYou ? [t(`band.change.your.${kind}`)] : [], ...ais ? [t(`band.change.ai.${kind}`)] : []];
+    switch (event) {
+      case "request": return listOf(where.to).length && !takes(where.to, "coordinator") && !takes(where.to, "owner") ? words("requests", false)
+        : listOf(where.to).length === 1 && takes(where.to, "coordinator") ? [t("band.change.your.requests")] : words("requests");
+      case "question": sendsBack ||= takes(where.action, "asked");
+        return [...takes(where.action, "asked") ? [t("band.change.ai.questions")] : [], ...takes(where.action, "answered") ? words("answers") : []];
+      case "report": { const reports = takes(where.action, "progress") || takes(where.action, "done"); sendsBack ||= reports;
+        return [...reports ? [t("band.change.ai.reports")] : [], ...takes(where.action, "sent_back") ? words("sendBacks") : []]; }
+      case "comment": sendsBack ||= ais; return words("notes");
+      case "reply": return [...takes(where.role, "coordinator") ? [t("band.change.replies")] : [], ...takes(where.role, "member") ? [t("band.change.results")] : []];
+      default: return [];
+    }
   });
-  return [...new Set(texts)];
+  return changed.length ? [t("band.changesWords", { items: [...new Set(changed)].join(t("listJoin")) }), ...sendsBack ? [t("band.changesSendBack")] : []] : [];
 }
 
 /** When the next run starts, in the screen's own time: "tomorrow 9:00". */

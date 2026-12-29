@@ -21,7 +21,7 @@ const PASS = "018f0000-0000-7000-8000-000000000001";
 type Step = AutomationPassMark["steps"][number];
 const step = (id: string, outcome: Step["outcome"], reasonKind: string | null = null): Step =>
   ({ automation: { id, name: `Name ${id}` }, run: 7, outcome, reasonKind });
-const pass = (steps: Step[], extra: Partial<AutomationPassMark> = {}): AutomationPassMark => ({ id: PASS, kind: "request", action: "sent", of: "L1", ref: "REQ1", passing: false, asIs: false,
+const pass = (steps: Step[], extra: Partial<AutomationPassMark> = {}): AutomationPassMark => ({ id: PASS, kind: "request", record: "L1", ref: "REQ1", title: null, passing: false,
   changed: steps.some(({ outcome }) => outcome === "changed"), at: "2026-12-13T00:00:00.000Z", steps, ...extra });
 const shown = (passes: AutomationPassMark[]) => render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><PassMarks passes={passes} /></TestWorkspace>);
 
@@ -45,45 +45,55 @@ test("a changed text names who changed it and opens onto what changed, read on t
 
 test("each automation left out says why and opens its run", () => {
   shown([pass([step("A1", "failed", "value_timeout"), step("A2", "changed"), step("A3", "skipped", "a_reason_from_later")])]);
-  const left = [...document.querySelectorAll<HTMLButtonElement>('[data-pass="skipped"]')];
+  const left = [...document.querySelectorAll<HTMLButtonElement>('[data-pass="skipped"] button')];
   expect(left.map(each => each.textContent)).toEqual(["A1 Name A1 could not change this (Timed out). It was skipped.", "A3 Name A3 could not change this (Could not run). It was skipped."]);
   fireEvent.click(left[0]!);
   expect(JSON.stringify(useViewStore.getState())).toContain('"run":7');
 });
 
 test("words let go as they were written say so once, not per automation", () => {
-  shown([pass([step("A1", "skipped", "passed_as_is"), step("A2", "skipped", "passed_as_is")], { asIs: true })]);
+  shown([pass([step("A1", "skipped", "passed_as_written"), step("A2", "skipped", "passed_as_written")])]);
   expect(text("[data-pass-marks]")).toBe("Passed on as written, unchanged.");
 });
 
 test("a wait shows once it is long enough to notice, and can be cut short", async () => {
   vi.useFakeTimers();
-  const request = vi.spyOn(api, "request").mockResolvedValue({ skipped: true });
+  const request = vi.spyOn(api, "request").mockResolvedValue({ asWritten: true });
   shown([pass([step("A1", "unchanged"), step("A2", null)], { passing: true })]);
-  expect(text("[data-pass-marks]")).toBe("");
+  expect(document.querySelector("[data-pass-marks]")).toBeNull();
   act(() => { vi.advanceTimersByTime(900); });
   expect(text('[data-pass="passing"] [role="status"]')).toBe("A2 Name A2 is changing this");
   const button = document.querySelector<HTMLButtonElement>("[data-pass-as-written]")!;
   await act(async () => { fireEvent.click(button); await vi.advanceTimersByTimeAsync(10); });
-  expect(request.mock.calls[0]![0]).toContain("automation/pass/skip");
+  expect(request.mock.calls[0]![0]).toContain("automation/pass/as-written");
   expect(request.mock.calls[0]![3]).toEqual({ pass: PASS });
   expect(button.disabled).toBe(true);
 });
 
+test("a report not recorded yet is named, since nothing on the screen shows it", () => {
+  vi.useFakeTimers();
+  shown([pass([step("A1", null)], { passing: true, kind: "report", record: null, title: "Fixed the login" })]);
+  act(() => { vi.advanceTimersByTime(900); });
+  expect(text('[data-pass="passing"] [role="status"]')).toBe("Report “Fixed the login”: A1 Name A1 is changing it");
+});
+
 test("a task's marks stand under the record they belong to, and nothing is asked while no words ever went through one", async () => {
-  const request = vi.spyOn(api, "request").mockResolvedValue({ passes: [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), of: "L2", ref: "REQ2" })] });
+  const request = vi.spyOn(api, "request").mockResolvedValue({ passes: [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), record: "L2", ref: "REQ2" })] });
   const data = screenData(tree({ tasks: [dto()] }));
-  const history = (version: string | null) => <TestWorkspace data={{ ...data, info: { ...data.info, automationPassesVersion: version } }}><TaskPassMarks task="T1">
+  const history = (any: boolean, from: string | null | undefined) => <TestWorkspace data={{ ...data, info: { ...data.info, automationPasses: any } }}><TaskPassMarks task="T1" from={from}>
     <div id="one"><RecordPassMarks record="L1" /></div><div id="sent"><RecordPassMarks record="REQ1" /></div><div id="two"><RecordPassMarks record="L2" /></div><div id="waiting"><UnrecordedPassMarks /></div>
   </TaskPassMarks></TestWorkspace>;
-  const view = render(history(null));
+  const view = render(history(false, null));
   expect(request).not.toHaveBeenCalled();
-  view.rerender(history("4"));
+  // Nor while it is not known how far back the History held goes.
+  view.rerender(history(true, undefined));
+  expect(request).not.toHaveBeenCalled();
+  view.rerender(history(true, "2026-12-12T00:00:00.000Z"));
   await waitFor(() => expect(text("#one")).toContain("Changed by A1"));
   expect(text("#sent")).toContain("Changed by A1");
   expect(text("#two")).toContain("A2 Name A2 could not change this");
   expect(text("#waiting")).toBe("");
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls.map(([path]) => path)).toEqual([expect.stringContaining("task=T1&from=2026-12-12")]);
 });
 
 const when = (on: Partial<Facts["when"]["on"][number]>[]): Facts["when"] => ({ on: on.map(each => ({ event: "request", before: true, where: {}, ...each })), filter: null });
@@ -91,16 +101,19 @@ const when = (on: Partial<Facts["when"]["on"][number]>[]): Facts["when"] => ({ o
 test("turning one on that changes words says whose words it changes; one that runs afterwards says nothing", () => {
   const t = i18n.getFixedT("en", "automations");
   expect(changesTexts(t, when([{ before: false }]))).toEqual([]);
-  expect(changesTexts(t, when([{ where: { to: "owner" } }]))).toEqual(["Rewrites your words before they reach an AI."]);
-  expect(changesTexts(t, when([{ where: { by: ["owner"] } }]))).toEqual(["Rewrites requests, answers and send-backs before they reach an AI."]);
+  expect(changesTexts(t, when([{ where: { to: "owner" } }]))).toEqual(["Rewrites your requests and messages, AI requests before they are passed on."]);
+  expect(changesTexts(t, when([{ where: { to: "member" } }]))).toEqual(["Rewrites AI requests before they are passed on."]);
+  expect(changesTexts(t, when([{ where: { to: "coordinator" } }]))).toEqual(["Rewrites your requests and messages before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "comment", where: { by: ["user"] } }]))).toEqual(["Rewrites your notes before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "question", where: { action: "answered", by: "user" } }]))).toEqual(["Rewrites your answers before they are passed on."]);
   expect(changesTexts(t, when([{ event: "reply", where: { role: "coordinator" } }, { event: "report", where: { action: ["done"] } }]))).toEqual([
-    "Rewrites the coordinator’s replies before they reach you.",
-    "Rewrites AI reports, questions and notes before they are recorded. It may also have the AI write them again."]);
+    "Rewrites the coordinator’s replies, AI reports before they are passed on.",
+    "It may also have the AI write them again."]);
   expect(whenText(t, when([{ event: "report", where: { action: "done" } }]), "UTC")).toContain("Before an AI’s completion report is recorded");
   const one = automation({ enabled: false, latest: version({ facts: { ...version().facts, when: when([{}]) } }) });
   render(<TestWorkspace data={screenData(tree())}><AutomationToggle automation={one} variant="detail" /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-automation-toggle]")!);
-  expect(text("[data-automation-changes]")).toBe("Rewrites your words before they reach an AI.");
+  expect(text("[data-automation-changes]")).toBe("Rewrites your requests and messages, AI requests before they are passed on.");
 });
 
 test.each([

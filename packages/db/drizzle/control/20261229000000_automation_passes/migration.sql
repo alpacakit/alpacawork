@@ -1,19 +1,26 @@
 -- One value on its way to an AI, a chat or a task record, and the automations it goes through one by one.
 -- `event` holds the value as it was written, and `value` the value so far, which is what goes on once it has passed.
+-- What a pass is looked up by is read out of its event, so that the two cannot differ. `way` says what `ref` names: the
+-- Run of a reply, the request or answer an AI is given, or the command that writes a record. Whoever types a command
+-- chooses its ID, so the same one can name something of another way too.
+-- The two long values stand last: what lists passes reads none of their pages.
 CREATE TABLE automation_passes (
   id TEXT PRIMARY KEY,
-  ref TEXT NOT NULL UNIQUE,
-  kind TEXT NOT NULL,
-  action TEXT NOT NULL,
-  task_id TEXT,
   writer_run_id INTEGER REFERENCES runs(id),
-  event TEXT NOT NULL CHECK(json_valid(event)),
-  value TEXT NOT NULL CHECK(json_valid(value)),
+  ref TEXT NOT NULL GENERATED ALWAYS AS (event ->> '$.ref') STORED,
+  kind TEXT NOT NULL GENERATED ALWAYS AS (event ->> '$.kind') STORED,
+  action TEXT NOT NULL GENERATED ALWAYS AS (event ->> '$.action') STORED,
+  way TEXT NOT NULL GENERATED ALWAYS AS (CASE WHEN event ->> '$.kind'='reply' THEN 'reply'
+    WHEN event ->> '$.action' IN ('sent','answered','sent_back') THEN 'delivery' ELSE 'record' END) STORED,
+  task_id TEXT GENERATED ALWAYS AS (event ->> '$.task.id') STORED,
+  changed INTEGER NOT NULL GENERATED ALWAYS AS (value IS NOT (event -> '$.value')) STORED,
   state TEXT NOT NULL CHECK(state IN ('passing','passed','rejected')),
-  as_is INTEGER NOT NULL DEFAULT 0 CHECK(as_is IN (0,1)),
   reason TEXT,
   at TEXT NOT NULL,
   finished_at TEXT,
+  event TEXT NOT NULL CHECK(json_valid(event)),
+  value TEXT NOT NULL CHECK(json_valid(value)),
+  UNIQUE(way,ref),
   CHECK((state='passing')=(finished_at IS NULL)),
   CHECK((state='rejected')=(reason IS NOT NULL))
 ) STRICT;
@@ -41,7 +48,6 @@ CREATE TABLE "automation_runs_new" (
   trigger_kind TEXT NOT NULL,
   trigger_action TEXT,
   trigger_ref TEXT NOT NULL,
-  pass_id TEXT REFERENCES automation_passes(id),
   task_id TEXT,
   project_task_id TEXT REFERENCES tasks(id),
   started_by TEXT CHECK(started_by IN ('user','coordinator','ai')),
@@ -120,12 +126,12 @@ CREATE INDEX automation_pass_open ON automation_passes(at) WHERE state='passing'
 --> statement-breakpoint
 CREATE INDEX automation_pass_task ON automation_passes(task_id,at DESC);
 --> statement-breakpoint
-CREATE INDEX automation_pass_writer ON automation_passes(writer_run_id,kind,action) WHERE writer_run_id IS NOT NULL;
+CREATE INDEX automation_pass_writer ON automation_passes(writer_run_id) WHERE writer_run_id IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX automation_pass_age ON automation_passes(finished_at) WHERE finished_at IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX automation_run_attempt ON automation_runs(at) WHERE attempt IS NOT NULL;
 --> statement-breakpoint
-CREATE INDEX automation_run_pass ON automation_runs(pass_id) WHERE pass_id IS NOT NULL;
+CREATE INDEX automation_pass_step_run ON automation_pass_steps(automation_id,run_number) WHERE run_number IS NOT NULL;
 --> statement-breakpoint
 ALTER TABLE automation_run_data ADD COLUMN returned TEXT CHECK(returned IS NULL OR json_valid(returned));

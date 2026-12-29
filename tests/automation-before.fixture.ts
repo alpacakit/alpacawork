@@ -23,7 +23,7 @@ export async function add(f: Flow, name: string, config: AutomationConfig, sourc
 export const append = (words: string) => `export const run = async event => event.value + ${JSON.stringify(words)};`;
 export const requestOf = (f: Flow, runId: string) => f.store(runs => runs.get(runId)!.requestId!);
 export const passFor = (f: Flow, ref: string) => bundleNowRead(f.root, db => {
-  const pass = passOf(db, ref);
+  const pass = passOf(db, 'record', ref) ?? passOf(db, 'delivery', ref) ?? passOf(db, 'reply', ref);
   return pass && { ...pass, steps: passSteps(db, pass.id) };
 });
 /** The prompt the fake AI was given for a request. */

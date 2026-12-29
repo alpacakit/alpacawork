@@ -82,11 +82,26 @@
     "checkVersion": "Revisar y cambiar",
     "writeReason": "Añadir motivo",
     "changes": "Cambios",
-    "changesYours": "Reescribe tus palabras antes de que lleguen a una IA.",
-    "changesToAi": "Reescribe solicitudes, respuestas y devoluciones antes de que lleguen a una IA.",
-    "changesReply": "Reescribe las respuestas del coordinador antes de que te lleguen.",
-    "changesResult": "Reescribe los resultados de los miembros antes de que lleguen al responsable.",
-    "changesRecord": "Reescribe informes, preguntas y registros de la IA antes de guardarlos. También puede pedir a la IA que los vuelva a escribir."
+    "changesWords": "Reescribe {{items}} antes de que lleguen a su destino.",
+    "changesSendBack": "También puede pedir a la IA que los vuelva a escribir.",
+    "change": {
+      "your": {
+        "requests": "tus solicitudes y mensajes",
+        "answers": "tus respuestas",
+        "sendBacks": "tus instrucciones de devolución",
+        "notes": "tus registros"
+      },
+      "ai": {
+        "requests": "las solicitudes de la IA",
+        "answers": "las respuestas de la IA",
+        "sendBacks": "las instrucciones de devolución de la IA",
+        "notes": "los registros de la IA",
+        "questions": "las preguntas de la IA",
+        "reports": "los informes de la IA"
+      },
+      "replies": "las respuestas del coordinador",
+      "results": "los resultados de los miembros"
+    }
   },
   "cancel": "Cancelar",
   "calendar": {
@@ -461,8 +476,8 @@
       "version_changed": "Cambió la versión",
       "value_invalid": "No devolvió un valor que se pueda entregar",
       "value_timeout": "Se agotó el tiempo",
-      "value_total_timeout": "La espera total llegó al límite",
-      "passed_as_is": "Se pulsó «Entregar sin cambios»",
+      "value_total_timeout": "La espera total de un texto llegó al límite (5 minutos para solicitudes, respuestas y devoluciones; 60 segundos para informes, preguntas y registros)",
+      "passed_as_written": "Se pulsó «Entregar sin cambios»",
       "restarted": "Se interrumpió por un reinicio",
       "landing_failed": "No se aceptó el valor modificado",
       "reject_limit": "Ya se había devuelto 3 veces",
@@ -514,7 +529,8 @@
     "besides_one": "y {{count, number}} más",
     "besides_many": "y {{count, number}} más",
     "besides_other": "y {{count, number}} más",
-    "background": "El resultado está registrado. El trabajo en segundo plano continúa."
+    "background": "El resultado está registrado. El trabajo en segundo plano continúa.",
+    "passedOn": "El texto no quedó retenido: siguió adelante sin los cambios de esta automatización."
   },
   "schedule": {
     "betweenHours_many": "Cada {{count}} horas de {{from}} a {{to}}",
@@ -914,11 +930,16 @@
   },
   "pass": {
     "passing": "{{name}} está modificando esto",
-    "passAsIs": "Entregar sin cambios",
+    "passAsWritten": "Entregar sin cambios",
     "changed": "Modificado por {{name}} antes de entregarse",
     "skipped": "{{name}} no pudo modificar esto ({{reason}}). Se omitió.",
     "asWritten": "Se entregó tal como se escribió.",
     "failed": "No se pudo cargar el texto antes y después del cambio",
-    "compare": "Antes y después del cambio"
+    "compare": "Antes y después del cambio",
+    "waiting": {
+      "report": "Informe «{{title}}»: {{name}} lo está cambiando",
+      "question": "Pregunta «{{title}}»: {{name}} la está cambiando",
+      "comment": "Registro «{{title}}»: {{name}} lo está cambiando"
+    }
   }
 }

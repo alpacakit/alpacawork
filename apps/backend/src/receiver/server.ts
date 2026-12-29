@@ -9,7 +9,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { PassEngine } from '../automations/pass-engine.js';
 import { replyLanding, replyProblem } from '../automations/reply-pass.js';
 import { passRecordWords, recordWordsProblem, sentBackEnough } from '../automations/record-pass.js';
-import { requestWordsProblem } from '../automations/request-pass.js';
+import { assertWrittenByUser, requestWordsProblem } from '../automations/request-pass.js';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
@@ -201,7 +201,7 @@ function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
       ...[...cancelled, ...stop_requested].flatMap(run => runs.get(run)?.task ?? [])];
   } finally { runs.close(); }
 }
-/** Recorded words are optional; authorization never reads or verifies their content. */
+/** Recorded words are optional, and not verified, but words an automation put in the user's are not the user's. */
 function authorizeWriteAct(
   db: DatabaseSync,
   caller: Caller,
@@ -214,6 +214,8 @@ function authorizeWriteAct(
     quote,
     ...(options?.message !== undefined ? { message: options.message } : {}),
   });
+  if (quote !== null && caller.kind === 'coordinator' && caller.source === 'screen')
+    assertWrittenByUser(db, deliveredMessages(db, caller.runId), quote);
   if (decision.readOnly) {
     throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission', undefined,
       { reason: { kind: 'write_permission_required' } });
@@ -1250,8 +1252,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
           throw error;
         }
       };
-      if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
-      return writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute();
+      try {
+        if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return await lifecycle.run(execute);
+        return await (writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute());
+      } finally { prepared?.releasePassed?.(); }
     });
   }
   commandRoutes.forEach(route => {

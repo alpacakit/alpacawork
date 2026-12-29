@@ -54,44 +54,80 @@ function eventOf(db: DatabaseSync, words: RecordWords): ProgramBeforeEvent | nul
     question: { askedTo: said.askTo === 'user' ? { kind: 'user' } : { kind: 'task', taskId: said.askTo } } };
 }
 
-/** What this Run already sent on its way in the same words, and then could not record: a refused command is typed again. */
-function takeOver(db: DatabaseSync, writer: string, event: ProgramBeforeEvent): Pass | null {
-  const refs = db.prepare(`SELECT ref FROM automation_passes p WHERE writer_run_id=? AND kind=? AND action=? AND task_id=? AND state<>'rejected'
-    AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`).all(runNumber(writer), event.kind, event.action, event.task!.id);
-  const same = refs.map(({ ref }) => passOf(db, String(ref))!).find(pass => sameValue(pass.event.value, event.value));
-  if (!same) return null;
-  db.prepare("UPDATE automation_passes SET ref=?,event=json_set(event,'$.ref',?) WHERE id=?").run(event.ref, event.ref, same.id);
-  touch(db, { kind: 'automation_pass', id: same.id });
-  return passOf(db, event.ref);
+const written = (db: DatabaseSync, ref: string) => !!db.prepare('SELECT 1 FROM task_log WHERE id=?').get(ref);
+/** The same words of the same writer for the same place. When they were typed says nothing. */
+const sameWords = (a: ProgramBeforeEvent, b: ProgramBeforeEvent) => a.kind === b.kind && a.action === b.action && a.task?.id === b.task?.id
+  && JSON.stringify('question' in a ? a.question : null) === JSON.stringify('question' in b ? b.question : null) && sameValue(a.value, b.value);
+function rename(db: DatabaseSync, id: string, ref: string): void {
+  db.prepare("UPDATE automation_passes SET event=json_set(event,'$.ref',?) WHERE id=?").run(ref, id);
+  touch(db, { kind: 'automation_pass', id });
 }
 
-function sendRecord(db: DatabaseSync, root: string, words: RecordWords): Pass | null {
-  const known = passOf(db, words.id);
-  if (known || !hasBeforePrograms(db)) return known;
-  // The write refuses a Task that has changed, so nothing is sent for it.
-  if (words.expectedTaskHash !== undefined && new TaskRepository(root, db).get(words.task).hash !== words.expectedTaskHash) return null;
+/** What this Run already sent on its way in the same words, and then could not record: a refused command is typed again. */
+function takeOver(db: DatabaseSync, writer: string, event: ProgramBeforeEvent, inUse: (id: string) => boolean): Pass | null {
+  const refs = db.prepare(`SELECT ref FROM automation_passes p WHERE writer_run_id=? AND way='record' AND kind=? AND action=? AND task_id=? AND state<>'rejected'
+    AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`).all(runNumber(writer), event.kind, event.action, event.task!.id);
+  const same = refs.map(({ ref }) => passOf(db, 'record', String(ref))!).find(pass => sameWords(pass.event, event) && !inUse(pass.id));
+  if (!same) return null;
+  rename(db, same.id, event.ref);
+  return passOf(db, 'record', event.ref);
+}
+
+function sendRecord(db: DatabaseSync, root: string, words: RecordWords, inUse: (id: string) => boolean): Pass | null {
+  const known = passOf(db, 'record', words.id);
+  if (!known && !hasBeforePrograms(db)) return null;
   const event = eventOf(db, words);
   if (!event) return null;
-  return (words.writer === null ? null : takeOver(db, words.writer, event)) ?? startPass(db, root, words.id, event, words.writer);
+  if (known) {
+    const writer = Number(db.prepare('SELECT writer_run_id FROM automation_passes WHERE id=?').get(known.id)!.writer_run_id ?? 0);
+    if (sameWords(known.event, event) && writer === (words.writer === null ? 0 : runNumber(words.writer))) return known;
+    // The write compares the command with the one it recorded under this ID.
+    if (written(db, words.id)) return null;
+    if (inUse(known.id)) throw new Problem(PROBLEM_CODE.conflict, 'Another command with this operation ID is still being recorded', undefined,
+      { reason: { kind: 'operation_id_already_used' } });
+    // Another command that recorded nothing leaves its ID to this one.
+    rename(db, known.id, known.id);
+  }
+  // The write refuses a Task that has changed, so nothing is sent for it.
+  if (words.expectedTaskHash !== undefined && new TaskRepository(root, db).get(words.task).hash !== words.expectedTaskHash) return null;
+  return (words.writer === null ? null : takeOver(db, words.writer, event, inUse)) ?? startPass(db, root, event, words.writer);
 }
 
+/** What to record in place of the words as written, for as long as the command that records them holds it. */
+export type HeldWords = { passed?: PassedWords; release(): void };
+
 /**
- * The words to record in place of the ones written, or undefined when they go in as they are. Refused with the reason
- * when an automation sent them back, and with a request to come back when they take longer than `holdMs`.
+ * The words to record, with none of them when they go in as they are. Refused with the reason when an automation sent
+ * them back, and with a request to come back when they take longer than `holdMs`. Until the command releases them, no
+ * other one takes them over.
  */
-export async function passRecordWords(root: string, engine: PassEngine | undefined, words: RecordWords, holdMs?: number): Promise<PassedWords | undefined> {
-  if (!engine || !bundleNowRead(root, db => hasBeforePrograms(db) || passOf(db, words.id))) return undefined;
-  const pass = await engine.carry(db => sendRecord(db, root, words), holdMs);
-  if (!pass) return undefined;
+export async function passRecordWords(root: string, engine: PassEngine | undefined, words: RecordWords, holdMs?: number): Promise<HeldWords> {
+  if (!engine || !bundleNowRead(root, db => hasBeforePrograms(db) || passOf(db, 'record', words.id))) return { release: () => undefined };
+  let release = (): void => undefined;
+  try {
+    const pass = await engine.carry(db => {
+      const sent = sendRecord(db, root, words, id => engine.inUse(id));
+      if (sent) release = engine.use(sent.id);
+      return sent;
+    }, holdMs);
+    return { passed: pass ? arrivedWords(root, pass) : undefined, release };
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+function arrivedWords(root: string, pass: Pass): PassedWords | undefined {
   if (pass.state !== 'passed') {
-    const step = bundleNowRead(root, db => passSteps(db, pass.id)).find(({ outcome }) => outcome === (pass.state === 'rejected' ? 'rejected' : null));
+    const steps = bundleNowRead(root, db => passSteps(db, pass.id));
+    // Past its last automation, a value is still on its way until it is written down as passed.
+    const step = steps.find(({ outcome }) => outcome === (pass.state === 'rejected' ? 'rejected' : null)) ?? steps.at(-1);
     const automation = step?.automation ?? { id: '', name: '' }, name = `${automation.id} ${JSON.stringify(automation.name)}`;
     if (pass.state === 'passing') throw new Problem(PROBLEM_CODE.busy, `Automation ${name} is still changing this. Nothing is recorded yet; send the same command again with the same operation ID`,
       undefined, { reason: { kind: 'automation_passing', automation: automation.id, name: automation.name } });
     throw new Problem(PROBLEM_CODE.invalidInput, `Automation ${name} sent this back, and nothing was recorded: ${pass.reason}`, undefined,
       { reason: { kind: 'automation_sent_back', automation: automation.id, name: automation.name, words: pass.reason! } });
   }
-  if (sameValue(pass.value, pass.event.value)) return undefined;
+  if (!pass.changed) return undefined;
   const value = pass.value as Exclude<ProgramValue, string>;
   return { title: value.title || undefined, description: value.description || undefined, ...('items' in value && { decide: decideOf(value.items) }) };
 }
@@ -99,8 +135,8 @@ export async function passRecordWords(root: string, engine: PassEngine | undefin
 /** An AI gets its words back only so many times in one Run, so that a check it cannot satisfy does not hold it for good. */
 export const SEND_BACKS_PER_RUN = 3;
 export const sentBackEnough = (db: DatabaseSync, pass: Pass): boolean => automationValueRejectable(pass.event)
-  && Number(db.prepare(`SELECT count(*) AS n FROM automation_passes WHERE state='rejected' AND (writer_run_id,kind,action)=
-    (SELECT writer_run_id,kind,action FROM automation_passes WHERE id=?)`).get(pass.id)!.n) >= SEND_BACKS_PER_RUN;
+  && Number(db.prepare(`SELECT count(*) AS n FROM automation_passes WHERE state='rejected'
+    AND writer_run_id=(SELECT writer_run_id FROM automation_passes WHERE id=?)`).get(pass.id)!.n) >= SEND_BACKS_PER_RUN;
 
 /** The checks a record's words pass when they are written, for what an automation made of them. */
 export const recordWordsProblem = (root: string): PassProblem => (db, pass, value: ProgramValue) => {

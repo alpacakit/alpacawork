@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  automationBeforeEventSchema, automationTriggerMatches, automationTriggers, type ProgramBeforeEvent, type ProgramValue,
+  automationTriggerMatches, automationTriggers, type ProgramBeforeEvent, type ProgramValue,
 } from '@alpacawork/contract/automation-program';
 import { runNumber } from '@alpacawork/contract';
 import { touch } from '@alpacawork/db';
@@ -10,11 +10,12 @@ import { activeBundlePrograms, isCurrentAutomationContract, type RunnableConfig 
 
 /**
  * One value on its way through the automations that change it. The value keeps what each of them returned, one after
- * another, and whoever is waiting for it reads the result by its `ref`: the ID of the record the words belong to.
+ * another, and whoever is waiting for it reads the result by its way and `ref`: the ID of the record the words belong to.
  */
+export type PassWay = 'delivery' | 'reply' | 'record';
 export type Pass = {
-  id: string; ref: string; event: ProgramBeforeEvent; value: ProgramValue;
-  state: 'passing' | 'passed' | 'rejected'; asIs: boolean; reason: string | null; at: string; taskId: string | null;
+  id: string; ref: string; event: ProgramBeforeEvent; value: ProgramValue; changed: boolean;
+  state: 'passing' | 'passed' | 'rejected'; reason: string | null; at: string; taskId: string | null;
 };
 export type PassStep = {
   ordinal: number; automation: { id: string; name: string }; run: number | null; at: string | null;
@@ -32,12 +33,12 @@ export type PassLanding = (pass: Pass) => (db: DatabaseSync) => void;
 export const sameValue = (a: ProgramValue, b: ProgramValue): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const decodePass = (row: Record<string, SQLOutputValue>): Pass => ({
-  id: String(row.id), ref: String(row.ref), event: automationBeforeEventSchema.parse(JSON.parse(String(row.event))),
-  value: JSON.parse(String(row.value)) as ProgramValue, state: row.state as Pass['state'], asIs: row.as_is === 1,
+  id: String(row.id), ref: String(row.ref), event: JSON.parse(String(row.event)) as ProgramBeforeEvent,
+  value: JSON.parse(String(row.value)) as ProgramValue, changed: Number(row.changed) === 1, state: row.state as Pass['state'],
   reason: row.reason === null ? null : String(row.reason), at: String(row.at), taskId: row.task_id === null ? null : String(row.task_id),
 });
-export function passOf(db: DatabaseSync, ref: string): Pass | null {
-  const row = db.prepare('SELECT * FROM automation_passes WHERE ref=?').get(ref);
+export function passOf(db: DatabaseSync, way: PassWay, ref: string): Pass | null {
+  const row = db.prepare('SELECT * FROM automation_passes WHERE way=? AND ref=?').get(way, ref);
   return row ? decodePass(row) : null;
 }
 export const passById = (db: DatabaseSync, id: string): Pass | null => {
@@ -51,6 +52,21 @@ export const passSteps = (db: DatabaseSync, id: string): PassStep[] => db.prepar
   outcome: row.outcome as PassStep['outcome'], reasonKind: row.reason_kind === null ? null : String(row.reason_kind),
 }));
 
+/**
+ * What arrives is the value as it was written. The steps say what became of the value that arrived, so one whose change
+ * is dropped here no longer counts as having changed it.
+ */
+export function dropChanges(db: DatabaseSync, pass: Pass, reasonKind: 'passed_as_written' | 'restarted' | 'landing_failed'): Pass {
+  db.prepare(`UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND (outcome IS NULL OR outcome='changed')`).run(reasonKind, pass.id);
+  db.prepare('UPDATE automation_passes SET value=? WHERE id=?').run(JSON.stringify(pass.event.value), pass.id);
+  touch(db, { kind: 'automation_pass', id: pass.id });
+  return { ...pass, value: pass.event.value, changed: false };
+}
+
+/** The words of this conversation's last reply are still on their way to the user. */
+export const replyPassing = (db: DatabaseSync, conversation: string): boolean => !!db.prepare(`SELECT 1 FROM automation_passes p
+  JOIN runs r ON p.ref='R'||r.id WHERE p.state='passing' AND p.way='reply' AND r.conversation_id=? LIMIT 1`).get(conversation);
+
 /** The automations that changed a value, as an AI is told of them. */
 export const changedBy = (db: DatabaseSync, pass: Pass): string => {
   const names = passSteps(db, pass.id).filter(({ outcome }) => outcome === 'changed').map(({ automation }) => `${automation.id} ${JSON.stringify(automation.name)}`);
@@ -63,7 +79,7 @@ export const takes = (config: Pick<RunnableConfig, 'on'>, automationId: string, 
   && automationTriggers(config.on).some(trigger => automationTriggerMatches(trigger, event));
 
 /** Sends a value on its way through the automations that take it, or null when none does and it goes on as it is. */
-export function startPass(db: DatabaseSync, root: string, ref: string, event: ProgramBeforeEvent, writer: string | null = null): Pass | null {
+export function startPass(db: DatabaseSync, root: string, event: ProgramBeforeEvent, writer: string | null = null): Pass | null {
   const project = event.task?.projectId ?? null;
   const programs = activeBundlePrograms(db, root, savedTimeZone(root), 'before').filter(({ automation, version }) =>
     (automation.project === null || automation.project === project) && isCurrentAutomationContract(version.contractVersion)
@@ -71,8 +87,8 @@ export function startPass(db: DatabaseSync, root: string, ref: string, event: Pr
   if (!programs.length) return null;
   const everywhereFirst = [...programs.filter(each => each.automation.project === null), ...programs.filter(each => each.automation.project !== null)];
   const id = randomUUID(), value = JSON.stringify(event.value);
-  db.prepare(`INSERT INTO automation_passes(id,ref,kind,action,task_id,writer_run_id,event,value,state,at) VALUES (?,?,?,?,?,?,?,?,'passing',?)`)
-    .run(id, ref, event.kind, event.action, event.task?.id ?? null, writer === null ? null : runNumber(writer), JSON.stringify(event), value, new Date().toISOString());
+  db.prepare(`INSERT INTO automation_passes(id,writer_run_id,event,value,state,at) VALUES (?,?,?,?,'passing',?)`)
+    .run(id, writer === null ? null : runNumber(writer), JSON.stringify(event), value, new Date().toISOString());
   const step = db.prepare('INSERT INTO automation_pass_steps(pass_id,ordinal,automation_id) VALUES (?,?,?)');
   everywhereFirst.forEach(({ automation }, index) => step.run(id, index + 1, automation.uuid));
   touch(db, { kind: 'automation_pass', id });

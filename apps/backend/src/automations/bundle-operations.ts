@@ -436,11 +436,11 @@ function resolveOperationTimeout(name: AutomationOperation, timeoutMs: unknown):
   return Math.ceil(validateOperationTimeout(name, timeoutMs)!);
 }
 
-/** Both the IPC runner and a program credential use the same operation boundary and writer. */
 /** A comment an automation writes goes through the other automations that ask for what automations write. */
 const passComment = (ctx: BundleOperationContext, deps: OperatorDependencies, id: string, { taskId: task, title, description }: Input<'tasks.comment'>) =>
   deps.passWords?.({ id, actor: operationActor(ctx), writer: null, task, title, description, said: { kind: 'comment' } });
 
+/** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies): BundleCallbacks['operate'] {
   const { folder } = ctx;
   const perRunGate = new RunSlotGate(AGENT_RUN_PER_RUN_PARALLEL);
@@ -452,6 +452,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
     const failedBeforeReserve = { value: true };
     let writeCommitted = false;
     let evidence: Evidence | null = null;
+    let held: Awaited<ReturnType<typeof passComment>>;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     let callSignal = signal;
     try {
@@ -547,7 +548,8 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         result = saved;
       } else {
         const opId = randomUUID();
-        const written = name === 'tasks.comment' && !hasPreview(ctx) ? { ...parsed, ...await passComment(ctx, deps, opId, parsed as Input<'tasks.comment'>) } : parsed;
+        held = name === 'tasks.comment' && !hasPreview(ctx) ? await passComment(ctx, deps, opId, parsed as Input<'tasks.comment'>) : undefined;
+        const written = { ...parsed, ...held?.passed };
         let stopOpId: string | null = null;
         let stopRecord: OperationRecord | null = null;
         result = withControlWrite(root, (tx, db) => {
@@ -596,6 +598,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       });
       throw fault;
     } finally {
+      held?.release();
       clearTimeout(timeoutTimer);
     }
   };

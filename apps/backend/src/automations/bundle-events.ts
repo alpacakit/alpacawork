@@ -133,7 +133,7 @@ function* candidateEvents(db: DatabaseSync, root: string, config: EventConfig, p
       for (const { event, arrived } of recentValues(db, project, new Set(triggers.map(trigger => automationTriggerKind(trigger) as ProgramBeforeEvent['kind'])),
         since, now.toISOString(), ref)) {
         const offered = row.source === 'reply' && event.kind === 'reply' ? arrivedReply({ ...event, value: arrived }) : event;
-        if (triggers.some(trigger => automationTriggerMatches(trigger, offered))) yield { ...offered, manual: true };
+        if (triggers.some(trigger => automationTriggerMatches(trigger, offered, { description: arrived }))) yield { ...offered, manual: true };
       }
       break;
     }

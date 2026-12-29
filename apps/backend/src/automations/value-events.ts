@@ -23,7 +23,7 @@ function* replies(db: DatabaseSync, since: string, ref?: string): Iterable<Value
     const run = runtimeRunRecordSchema.parse(JSON.parse(String(row.record)));
     // A Run asked for later has not ended much earlier; the week is a guide for which to show, not a limit to keep.
     if (Date.parse(run.created_at) < Date.parse(since)) return;
-    const event = passOf(db, run.id)?.event ?? replyOf(db, run, String(row.result), run.ended_at!);
+    const event = passOf(db, 'reply', run.id)?.event ?? replyOf(db, run, String(row.result), run.ended_at!);
     if (event) yield { event, arrived: String(row.result) };
   }
 }
@@ -41,7 +41,7 @@ function* chatRequests(db: DatabaseSync, since: string, ref?: string): Iterable<
 function recordedValue(db: DatabaseSync, { event, description }: TaskEvent): ValueEvent[] {
   if (event.kind === 'run' || event.kind === 'task') return [];
   const row = db.prepare('SELECT request_id,entry FROM task_log WHERE id=?').get(event.ref)!;
-  const passed = passOf(db, event.ref) ?? (row.request_id === null ? null : passOf(db, String(row.request_id)));
+  const passed = passOf(db, 'record', event.ref) ?? passOf(db, 'delivery', row.request_id === null ? event.ref : String(row.request_id));
   if (passed) return [{ event: { ...passed.event, ref: event.ref }, arrived: description }];
   const entry = (row.entry === null ? {} : JSON.parse(String(row.entry)) ?? {}) as { title?: string; description?: string; decide?: FieldItem[] };
   const { title: _title, description: _description, descriptionTruncated: _truncated, ...common } = event;

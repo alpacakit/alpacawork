@@ -5,7 +5,7 @@ import { touch } from '@alpacawork/db';
 import { savedTimeZone } from '../receiver/person-state.js';
 import { bundleNowRead, bundleNowWrite, type BundleRuntime, type ValueOutcome } from './bundle-runtime.js';
 import { activeBundlePrograms } from './bundle-store.js';
-import { passById, passSteps, sameValue, takes, type Pass, type PassLanding, type PassProblem } from './passes.js';
+import { dropChanges, passById, passSteps, sameValue, takes, type Pass, type PassLanding, type PassProblem } from './passes.js';
 
 /** An AI waits with its command open for what it writes; the rest waits before an AI or the user gets it. */
 const COMMAND_VALUE_MS = 60_000, DELIVERED_VALUE_MS = 5 * 60_000;
@@ -30,7 +30,9 @@ type OrderedWrite = <T>(work: () => T | Promise<T>) => Promise<T>;
 
 /** Takes the open passes through their automations, one automation at a time each. */
 export class PassEngine {
-  private readonly under = new Map<string, { asIs: AbortController; work: Promise<void> }>();
+  private readonly under = new Map<string, { asWritten: AbortController; work: Promise<void> }>();
+  /** Passes a command is about to record, and how many of its requests are. A server that starts has none. */
+  private readonly using = new Map<string, number>();
   private closed = false;
   private opened: Promise<void> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -47,7 +49,7 @@ export class PassEngine {
   start() {
     this.opened = this.write(db => {
       for (const { id } of db.prepare("SELECT id FROM automation_passes WHERE state='passing'").all()) {
-        if (passById(db, String(id))!.event.kind === 'reply') this.letAsIs(db, String(id), 'restarted');
+        if (passById(db, String(id))!.event.kind === 'reply') this.letAsWritten(db, String(id), 'restarted');
         else {
           skipRest(db, String(id), 'restarted');
           finish(db, String(id), 'passed');
@@ -66,10 +68,10 @@ export class PassEngine {
     for (const { id } of bundleNowRead(this.root, db => db.prepare("SELECT id FROM automation_passes WHERE state='passing' ORDER BY at").all())) {
       const pass = String(id);
       if (this.under.has(pass)) continue;
-      const asIs = new AbortController();
-      const work = this.drive(pass, asIs.signal).catch(error => console.error('A value could not go through its automations', error))
+      const asWritten = new AbortController();
+      const work = this.drive(pass, asWritten.signal).catch(error => console.error('A value could not go through its automations', error))
         .finally(() => { this.under.delete(pass); });
-      this.under.set(pass, { asIs, work });
+      this.under.set(pass, { asWritten, work });
     }
   }
 
@@ -91,21 +93,32 @@ export class PassEngine {
     return pass;
   }
 
+  inUse(id: string): boolean { return this.using.has(id); }
+  use(id: string): () => void {
+    this.using.set(id, (this.using.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = this.using.get(id)! - 1;
+      if (left) this.using.set(id, left); else this.using.delete(id);
+    };
+  }
+
   /** Whoever calls it holds the turn to write: a command does. */
-  passAsIs(id: string): boolean {
-    const passed = bundleNowWrite(this.root, db => this.letAsIs(db, id, 'passed_as_is'));
-    if (passed) this.under.get(id)?.asIs.abort();
+  passAsWritten(id: string): boolean {
+    const passed = bundleNowWrite(this.root, db => this.letAsWritten(db, id, 'passed_as_written'));
+    if (passed) this.under.get(id)?.asWritten.abort();
     return passed;
   }
 
   /** The value goes on as it was written, whatever the automations made of it so far. */
-  private letAsIs(db: DatabaseSync, id: string, reasonKind: 'passed_as_is' | 'restarted' | 'landing_failed'): boolean {
+  private letAsWritten(db: DatabaseSync, id: string, reasonKind: Parameters<typeof dropChanges>[2]): boolean {
     const pass = passById(db, id);
     if (pass?.state !== 'passing') return false;
-    db.prepare(`UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND (outcome IS NULL OR outcome='changed')`).run(reasonKind, id);
-    db.prepare('UPDATE automation_passes SET as_is=1,value=? WHERE id=?').run(JSON.stringify(pass.event.value), id);
+    const written = dropChanges(db, pass, reasonKind);
     finish(db, id, 'passed');
-    this.checks.landing({ ...pass, value: pass.event.value })(db);
+    this.checks.landing(written)(db);
     return true;
   }
 
@@ -116,7 +129,7 @@ export class PassEngine {
       await this.write(db => { if (finish(db, pass.id, 'passed')) arrive(db); });
     } catch (error) {
       console.error('A changed value could not arrive', error);
-      await this.write(db => this.letAsIs(db, pass.id, 'landing_failed'));
+      await this.write(db => this.letAsWritten(db, pass.id, 'landing_failed'));
     }
   }
 
@@ -127,7 +140,7 @@ export class PassEngine {
     await Promise.allSettled([...this.under.values()].map(({ work }) => work));
   }
 
-  private async drive(id: string, asIs: AbortSignal): Promise<void> {
+  private async drive(id: string, asWritten: AbortSignal): Promise<void> {
     while (!this.closed) {
       const next = await this.write(db => {
         const pass = passById(db, id);
@@ -145,7 +158,7 @@ export class PassEngine {
       if (next === 'left_out') continue;
       if (next.passed) return this.land(next.passed);
       const { pass, step, event } = next;
-      const outcome = await this.runtime.passValue({ passId: id, automation: step.automation.id, event, asIs,
+      const outcome = await this.runtime.passValue({ automation: step.automation.id, event, asWritten,
         until: Date.parse(pass.at) + waitMs(event), problem: (db, value) => this.checks.problem(db, pass, value),
         admitted: (db, run) => {
           if (db.prepare('UPDATE automation_pass_steps SET run_number=?,at=? WHERE pass_id=? AND ordinal=?')

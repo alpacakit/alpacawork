@@ -492,7 +492,7 @@ export const bundleCommands = {
   'automation/pass/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
       authorize(db, caller(context), { name: 'automation.pass' }, { task: null, quote: null });
-      return { passes: taskPassMarks(db, input.task) };
+      return { passes: taskPassMarks(db, input.task, input.from) };
     }),
   },
   'automation/pass/get': {
@@ -503,9 +503,9 @@ export const bundleCommands = {
       return { written: pass.event.value, arrived: pass.value };
     }),
   },
-  'automation/pass/skip': {
+  'automation/pass/as-written': {
     act: () => ({ action: { name: 'automation.pass' }, task: null }),
-    run: (_root, input, context) => ({ skipped: context.passEngine?.passAsIs(input.pass) ?? false }),
+    run: (_root, input, context) => ({ asWritten: context.passEngine?.passAsWritten(input.pass) ?? false }),
   },
   'automation/result/read': {
     act: () => ({ action: { name: 'automation.result.read' }, task: null }),

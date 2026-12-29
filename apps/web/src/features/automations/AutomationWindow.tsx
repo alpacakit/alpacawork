@@ -306,7 +306,8 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       {draft
         ? <AutomationMark automation={automation} />
         : <>
-          <ResultChoice automation={automation} brief={given > 2} />
+          {/* What it returns goes on in place of the words, not to the list of results. */}
+          {!(automation.live ?? automation.latest).facts.when.on.some(({ before }) => before) && <ResultChoice automation={automation} brief={given > 2} />}
           {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
         </>}
       {/* The number's globe says it already. */}

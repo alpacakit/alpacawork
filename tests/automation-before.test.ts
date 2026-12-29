@@ -64,7 +64,7 @@ test('the words of an answer change where the woken owner reads them', async t =
   assert.equal(answered.outcome.kind, 'answered');
   const pass = await eventually(() => bundleNowRead(f.root, db => {
     const row = db.prepare("SELECT ref FROM automation_passes WHERE kind='question'").get();
-    return row ? passOf(db, String(row.ref)) : null;
+    return row ? passOf(db, 'delivery', String(row.ref)) : null;
   }), value => value?.state === 'passed');
   assert.deepEqual([pass!.event.value, pass!.value], ['This way', 'This way [checked]']);
   const prompt = await eventually(() => f.store(runs => String(runs.connection.prepare('SELECT prompt FROM runs ORDER BY id DESC LIMIT 1').get()!.prompt)),
@@ -96,4 +96,20 @@ test("the user's words to the coordinator change on their way, and stay as writt
   assert.match(await given(f), /What is left\? \[checked\]\n\[alpacawork\] Automation A\d+ "Chat" changed the text above/);
   const turn = await eventually(async () => (await snapshot()).turns.find(each => each.id === id), each => each?.status === 'succeeded');
   assert.equal(turn!.ask, 'What is left?');
+});
+
+test('changed texts that no longer fit one prompt together do not all go in, and the one left out says so', async t => {
+  const f = await automationFlow(t);
+  const long = `export const run = async event => event.value + 'x'.repeat(140 * 1024);`;
+  await add(f, 'Long', { on: [{ before: 'question', where: { action: 'answered' } }, { before: 'request' }], timezone: 'UTC', limits: { perDay: 5 } } as AutomationConfig, long);
+  const task = await f.task('Asks'), seat = await f.work(task), question = await f.ask(seat);
+  const passes = () => bundleNowRead(f.root, db => db.prepare('SELECT ref FROM automation_passes ORDER BY at').all().map(({ ref }) => passFor(f, String(ref))!));
+  const before = passes().length;
+  await f.answer(seat.id, question);
+  await f.requestWork(task);
+  f.end(seat);
+  const done = await eventually(passes, all => all.length === before + 2 && all.every(pass => pass.state === 'passed') && all.some(pass => pass.steps[0]!.reasonKind !== null));
+  assert.deepEqual(done.slice(before).map(pass => pass.steps[0]!.reasonKind).sort(), ['landing_failed', null]);
+  const prompt = f.store(runs => String(runs.connection.prepare('SELECT prompt FROM runs ORDER BY id DESC LIMIT 1').get()!.prompt));
+  assert.ok(Buffer.byteLength(prompt) <= 256 * 1024 && prompt.includes('changed the text above'));
 });

@@ -37,8 +37,8 @@ async function delivery(t: TestContext) {
     assert.equal(response.status, 200, JSON.stringify(body));
     return automationProgramViewSchema.parse(body.automation);
   };
-  const change = async () => {
-    const draft = await edit('new', { name: 'Marks', reason: 'Synthetic setup', files: bundle(before({ to: 'owner' }), `/** Marks the words. */\n${append('\n[marked]')}`) });
+  const change = async (words = append('\n[marked]')) => {
+    const draft = await edit('new', { name: 'Marks', reason: 'Synthetic setup', files: bundle(before({ to: 'owner' }), `/** Marks the words. */\n${words}`) });
     await edit('enable', { automation: draft.id, expectedHash: draft.hash, reason: 'Synthetic setup' });
   };
   const ask = async (plan: object) => {
@@ -52,7 +52,7 @@ async function delivery(t: TestContext) {
     { files: { kind: string; text: string }[] };
   return { ...h, close, change, ask, prompt, read };
 }
-const marked = /\n\[marked\]\n\[alpacawork\] Automation A\d+ "Marks" changed the text above[^\n]*alpacawork run get --run (R\d+) --kind request/;
+const marked = /\n\[marked\]\n\[alpacawork\] Automation A\d+ "Marks" changed the text above[^\n]*alpacawork run get --run (R\d+) --kind request_original/;
 
 test('the next AI after a limit gets the words as they were changed once, and the original can be read', async t => {
   const f = await delivery(t);
@@ -65,8 +65,8 @@ test('the next AI after a limit gets the words as they were changed once, and th
     const given = receipts(f.root).find(item => item.pid === next.pids.agent)!.prompt;
     assert.match(given, marked);
     assert.equal(given.split('[marked]').length, 2, 'the words are changed once');
-    const { files } = await f.read(marked.exec(given)![1]!, 'request');
-    assert.deepEqual(files.map(file => [file.kind, file.text]), [['request', JSON.stringify(plan)]]);
+    const { files } = await f.read(marked.exec(given)![1]!, 'request_original');
+    assert.deepEqual(files.map(file => [file.kind, file.text]), [['request_original', JSON.stringify(plan)]]);
   } finally { await f.close(); }
 });
 
@@ -82,6 +82,23 @@ test('words sent to an AI at work are changed before it takes them', async t => 
     assert.match(f.prompt(second.id), marked);
     const taken = bundleNowRead(f.root, db => String(db.prepare("SELECT text FROM run_commands WHERE type='input'").get()!.text));
     assert.match(taken, /\[marked\]/);
+    f.release('first');
+    await f.waitState(first, 'succeeded');
+  } finally { await f.close(); }
+});
+
+test('words sent later to an AI at work wait for the ones still on their way', async t => {
+  const f = await delivery(t);
+  try {
+    const first = await f.ask({ gate: f.gate('first'), receiveJoined: true });
+    await f.waitState(first, 'running');
+    await until(() => receipts(f.root).some(item => item.branch === 'agent'), 'the first words are taken');
+    await f.change(`export const run = async event => { if (event.value.includes('Slow')) await new Promise(done => setTimeout(done, 1_500)); return event.value + '\\n[marked]'; };`);
+    const slow = await f.ask({ output: 'Slow' }), quick = await f.ask({ output: 'Quick' });
+    await f.waitState(slow, 'joined');
+    await f.waitState(quick, 'joined');
+    const taken = bundleNowRead(f.root, db => db.prepare("SELECT text FROM run_commands WHERE type='input' ORDER BY seq").all().map(row => /"output":"(\w+)"/.exec(String(row.text))![1]));
+    assert.deepEqual(taken, ['Slow', 'Quick']);
     f.release('first');
     await f.waitState(first, 'succeeded');
   } finally { await f.close(); }

@@ -97,19 +97,20 @@ export function splitAutomationInputNote(text: string): { words: string; task: s
 /** Where a value went through automations before it arrived, as the screen says it under the words. */
 export const automationPassMarkSchema = z.strictObject({
   id: z.uuid(), kind: z.enum(['request', 'question', 'report', 'comment', 'reply']),
-  action: z.enum(['sent', 'asked', 'answered', 'progress', 'done', 'sent_back', 'added']),
   /** The History record, or the Run of a reply, that the words belong to; null while a command still waits to record them. */
-  of: z.string().nullable(),
+  record: z.string().nullable(),
   /** What the words were sent as: the request, the command or the Run that gave them. */
   ref: z.string(),
-  passing: z.boolean(), asIs: z.boolean(), changed: z.boolean(), at: date,
+  /** What a command waits to record is called, as nothing on the screen shows it yet. */
+  title: z.string().nullable(),
+  passing: z.boolean(), changed: z.boolean(), at: date,
   steps: z.array(z.strictObject({
     automation: z.strictObject({ id: automationIdSchema, name: z.string() }), run: revision.nullable(),
     outcome: z.enum(['changed', 'unchanged', 'declined', 'skipped', 'failed', 'rejected']).nullable(), reasonKind: z.string().nullable(),
   })),
 });
 export type AutomationPassMark = z.infer<typeof automationPassMarkSchema>;
-export const automationPassListInput = z.strictObject({ task: taskIdSchema });
+export const automationPassListInput = z.strictObject({ task: taskIdSchema, from: date.optional() });
 export const automationPassListResultSchema = z.strictObject({ passes: z.array(automationPassMarkSchema) });
 export const automationPassInput = z.strictObject({ pass: z.uuid() });
-export const automationPassSkipResultSchema = z.strictObject({ skipped: z.boolean() });
+export const automationPassAsWrittenResultSchema = z.strictObject({ asWritten: z.boolean() });

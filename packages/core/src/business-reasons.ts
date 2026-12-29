@@ -271,6 +271,7 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('coordinator_request_not_delivered') }).strict(),
   z.object({ kind: z.literal('only_screen_source_request') }).strict(),
   z.object({ kind: z.literal('only_coordinator_quotes_user') }).strict(),
+  z.object({ kind: z.literal('quote_not_written_by_user') }).strict(),
   z.object({ kind: z.literal('workspace_has_no_active_project') }).strict(),
   z.object({ kind: z.literal('public_host_must_host_port_lower_case') }).strict(),
   z.object({ kind: z.literal('workspace_requires_repair_or_explicit_migration_before_serve') }).strict(),

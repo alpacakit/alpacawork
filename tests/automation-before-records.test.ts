@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { add, passFor, recorded, recordOf, sender, working } from './automation-before.fixture.ts';
-import { automationFlow } from './automation-flow.fixture.ts';
+import { automationFlow, eventually } from './automation-flow.fixture.ts';
 
 const describe = (words: string) => `export const run = async event => ({ ...event.value, description: event.value.description + ${JSON.stringify(words)} });`;
 const report = (hash: string, extra: object = {}) => ({ state: 'doing', title: 'Halfway', description: 'Two of four.', expectedTaskHash: hash, ...extra });
@@ -96,4 +96,52 @@ export const run = async (event, aw) => { await aw.tasks.comment({ taskId: event
   }
   assert.equal(entry.description, 'Done. [all]');
   assert.equal(bundleNowRead(f.root, db => readBundleAutomation(db, writer.id)).live !== null, true);
+});
+
+const slowly = `export const run = async event => {
+  await new Promise(done => setTimeout(done, 1_500)); return { ...event.value, description: event.value.description + ' [checked]' }; };`;
+const comment = (task: string, hash: string, description: string) => ({ task, title: 'Note', description, expectedTaskHash: hash });
+
+test('an operation ID given again with other words never takes the words of the command before it', async t => {
+  const f = await automationFlow(t);
+  const slow = await add(f, 'Slow', recorded('comment', { by: 'ai' }), slowly);
+  const seat = await working(t, f, 'Same ID'), send = sender(f, seat.runId), hash = async () => (await f.get(seat.id)).hash;
+  const first = send('task/comment', comment(seat.id, await hash(), 'Mine'));
+  await eventually(() => f.runs(slow.id), runs => runs.length === 1);
+  const opId = bundleNowRead(f.root, db => String(db.prepare('SELECT ref FROM automation_passes').get()!.ref));
+  const meanwhile = await send('task/comment', comment(seat.id, await hash(), 'Other'), opId);
+  assert.deepEqual([meanwhile.status, meanwhile.body.error!.reason?.kind], [409, 'operation_id_already_used']);
+  // Another record makes the first command's hash old, so it records nothing and leaves its ID free.
+  assert.equal((await sender(f)('task/comment', comment(seat.id, await hash(), 'Yours'))).status, 200);
+  assert.equal((await first).status, 409);
+  assert.equal((await send('task/comment', comment(seat.id, await hash(), 'Other'), opId)).status, 200);
+  assert.equal((await recordOf(f, seat.id, opId))!.description, 'Other [checked]');
+  assert.notEqual((await send('task/comment', comment(seat.id, await hash(), 'Third'), opId)).status, 200);
+  assert.equal((await recordOf(f, seat.id, opId))!.description, 'Other [checked]', 'what is recorded stays');
+});
+
+test('two commands with the same words at the same time each keep their own way', async t => {
+  const f = await automationFlow(t);
+  const slow = await add(f, 'Slow', recorded('comment', { by: 'ai' }), slowly);
+  const seat = await working(t, f, 'Twice'), send = sender(f, seat.runId), { hash } = await f.get(seat.id);
+  const first = send('task/comment', comment(seat.id, hash, 'Same'));
+  await eventually(() => f.runs(slow.id), runs => runs.length === 1);
+  const second = send('task/comment', comment(seat.id, hash, 'Same'));
+  await eventually(() => f.runs(slow.id), runs => runs.length === 2);
+  const [one, two] = await Promise.all([first, second]);
+  assert.deepEqual([one.status, two.status].sort(), [200, 409]);
+  const recordedOne = one.status === 200 ? one : two;
+  assert.equal((await recordOf(f, seat.id, recordedOne.opId))!.description, 'Same [checked]');
+  assert.equal(passFor(f, recordedOne.opId)!.state, 'passed');
+});
+
+test('a value that comes back as it was counts as unchanged, whatever characters it holds', async t => {
+  const f = await automationFlow(t);
+  await add(f, 'Same', recorded('comment', {}), 'export const run = async event => JSON.parse(JSON.stringify(event.value));');
+  const task = await f.task('Characters'), words = 'A "quote" \\ / <b> \t 日本語 é 😀 \u2028 \u007f end';
+  const sent = await sender(f)('task/comment', comment(task.id, (await f.get(task.id)).hash, words));
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const pass = passFor(f, sent.opId)!;
+  assert.deepEqual([pass.changed, pass.steps.map(step => step.outcome)], [false, ['unchanged']]);
+  assert.equal((await recordOf(f, task.id, sent.opId))!.description, words);
 });

@@ -332,6 +332,7 @@
       "notice_state_changed_another_view": "The notification state changed in another view",
       "only_active_member_on_task_can_released": "Only a current member of this task can be released",
       "only_coordinator_quotes_user": "Only the coordinator can quote the user",
+      "quote_not_written_by_user": "An automation wrote these words, not the user",
       "only_managed_workspace_files_accepted": "Only managed workspace files are accepted",
       "only_project_has_code_location": "Only a project can have a working folder",
       "only_project_has_settings": "Only a project can have settings (color)",

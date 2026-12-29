@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { automationPassListResultSchema, automationPassSkipResultSchema } from '@alpacawork/contract/automation';
+import { automationPassListResultSchema, automationPassAsWrittenResultSchema } from '@alpacawork/contract/automation';
 import { automationPassViewSchema } from '@alpacawork/contract/automation-program';
 import { add, append, before, given, passFor, recorded, requestOf, sender } from './automation-before.fixture.ts';
 import { automationFlow, eventually } from './automation-flow.fixture.ts';
@@ -14,7 +14,7 @@ const read = async <T extends z.ZodType>(f: Flow, command: string, input: Record
 };
 const marks = async (f: Flow, task: string) => (await read(f, 'list', { task }, automationPassListResultSchema)).passes;
 const never = 'export const run = async event => { await new Promise(done => setTimeout(done, 25_000)); return event.value + " late"; };';
-const skip = async (f: Flow, pass: string) => automationPassSkipResultSchema.parse((await sender(f)('automation/pass/skip', { pass })).body).skipped;
+const asWritten = async (f: Flow, pass: string) => automationPassAsWrittenResultSchema.parse((await sender(f)('automation/pass/as-written', { pass })).body).asWritten;
 
 test('a changed request is marked under its record, with what was written and what arrived', async t => {
   const f = await automationFlow(t, true);
@@ -25,7 +25,7 @@ test('a changed request is marked under its record, with what was written and wh
   const [mark, ...others] = await marks(f, seat.id), record = (await f.get(seat.id)).meta.log.find(entry => entry.kind === 'request_accepted')!;
   assert.equal(others.length, 0);
   assert.deepEqual({ ...mark, id: null, at: null, ref: mark!.ref === requestOf(f, seat.runId), steps: mark!.steps.map(({ automation, outcome }) => [automation.id, outcome]) },
-    { id: null, at: null, kind: 'request', action: 'sent', of: record.id, ref: true, passing: false, asIs: false, changed: true, steps: [[adds.id, 'changed']] });
+    { id: null, at: null, kind: 'request', title: null, record: record.id, ref: true, passing: false, changed: true, steps: [[adds.id, 'changed']] });
   const { written, arrived } = await read(f, 'get', { pass: mark!.id }, automationPassViewSchema);
   assert.equal(arrived, `${written} [checked]`);
 });
@@ -51,12 +51,12 @@ test('the user passes a waiting request on as it was written', async t => {
   const seat = await f.requestWork(await f.task('Hurried'));
   const waiting = await eventually(() => passFor(f, requestOf(f, seat.runId)), pass => pass?.steps[0]?.outcome === 'changed' && pass.steps[1]!.run !== null);
   assert.deepEqual((await marks(f, seat.id)).map(({ passing, changed }) => [passing, changed]), [[true, false]]);
-  assert.equal(await skip(f, waiting!.id), true);
+  assert.equal(await asWritten(f, waiting!.id), true);
   const prompt = await given(f);
   assert.ok(!prompt.includes('[checked]') && prompt.includes(String(waiting!.event.value)));
-  assert.equal(await skip(f, waiting!.id), false, 'words that have arrived stay as they are');
-  assert.deepEqual((await marks(f, seat.id)).map(({ passing, asIs, steps }) => [passing, asIs, steps.map(({ reasonKind }) => reasonKind)]),
-    [[false, true, ['passed_as_is', 'passed_as_is']]]);
+  assert.equal(await asWritten(f, waiting!.id), false, 'words that have arrived stay as they are');
+  assert.deepEqual((await marks(f, seat.id)).map(({ passing, changed, steps }) => [passing, changed, steps.map(({ reasonKind }) => reasonKind)]),
+    [[false, false, ['passed_as_written', 'passed_as_written']]]);
 });
 
 test('a comment still on its way is listed without a record, and recorded as written once passed on', async t => {
@@ -64,10 +64,10 @@ test('a comment still on its way is listed without a record, and recorded as wri
   await add(f, 'Never ends', recorded('comment', {}, { valueWithinSeconds: 60 }), never);
   const task = await f.task('Commented'), sent = sender(f)('task/comment', { task: task.id, title: 'Noted', description: 'As written', expectedTaskHash: (await f.get(task.id)).hash });
   const [waiting] = await eventually(() => marks(f, task.id), found => found.length > 0);
-  assert.deepEqual([waiting!.of, waiting!.passing], [null, true]);
-  assert.equal(await skip(f, waiting!.id), true);
+  assert.deepEqual([waiting!.record, waiting!.passing, waiting!.title], [null, true, 'Noted']);
+  assert.equal(await asWritten(f, waiting!.id), true);
   const { opId, status } = await sent;
   assert.equal(status, 200);
   const [mark] = await marks(f, task.id);
-  assert.deepEqual([mark!.of, mark!.asIs], [opId, true]);
+  assert.deepEqual([mark!.record, mark!.changed, mark!.steps.map(step => step.reasonKind)], [opId, false, ['passed_as_written']]);
 });
