@@ -97,7 +97,7 @@ export class FirstRunSkills {
       && this.carried(name)));
   }
   /** A folder that cannot be read through is not known to be the release's, and does not hold the other skills up. */
-  private carried(name: ManagedSkillName) {
+  private carried(name: SkillName | ManagedSkillName) {
     try { return sameTree(join(this.release(), 'skills', name), join(this.root, name)); }
     catch (error) { if (hasCode(error, 'EACCES') || hasCode(error, 'EPERM') || hasCode(error, 'ENOENT')) return false; throw error; }
   }
@@ -121,7 +121,8 @@ export class FirstRunSkills {
       const installed = this.installed(name) || this.replacing === name;
       return { name, installed, installedAt: installed && from.kind === 'repo' ? versions[name] ?? null : null,
         available: from.kind === 'bundled' ? statSync(join(this.release(), 'skills', name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? 'yes' : 'no' : 'unknown',
-        claudeLink: this.linkStatus(name), updatesWithApp: from.kind === 'bundled' && recorded.has(name), failed: this.failure(name) };
+        claudeLink: this.linkStatus(name), updatesWithApp: from.kind === 'bundled' && recorded.has(name),
+        asBundled: from.kind === 'bundled' && installed && this.carried(name), failed: this.failure(name) };
     });
     return { skills, place: this.root, job: this.job ? structuredClone(this.job) : null };
   }

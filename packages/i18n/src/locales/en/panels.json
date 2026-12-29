@@ -753,6 +753,7 @@
       },
       "upToDate": "Up to date",
       "versions": {
+        "bundled": "Bundled version",
         "checking": "Checking for the latest…",
         "incomplete": "Update incomplete",
         "installed": "Installed: {{version}}",
@@ -816,7 +817,7 @@
         "unread": "Could not check for the latest",
         "undated": "Cannot tell if it is up to date",
         "apart": "Not updated with alpacawork",
-        "withApp": "Updated with alpacawork"
+        "differs": "Not the same as the bundled version"
       },
       "remove": {
         "notAlone": "Once installed, this skill cannot be removed on its own.",

@@ -746,6 +746,7 @@
       },
       "upToDate": "最新",
       "versions": {
+        "bundled": "付属の版",
         "checking": "最新版を確認中…",
         "incomplete": "更新未完了",
         "installed": "現在 {{version}}",
@@ -809,7 +810,7 @@
         "unread": "最新版を確認できませんでした",
         "undated": "最新かどうか分かりません",
         "apart": "alpacawork と一緒には更新されません",
-        "withApp": "alpacawork と一緒に更新されます"
+        "differs": "付属の版と中身が違います"
       },
       "remove": {
         "notAlone": "入れた後は、このスキルだけを外すことはできません。",

@@ -26,6 +26,7 @@ function skillsPayload(
       available: offer.from.kind === "bundled" ? "yes" : "unknown",
       claudeLink: overrides[offer.name]?.claudeLink ?? "ok",
       updatesWithApp: overrides[offer.name]?.updatesWithApp ?? offer.from.kind === "bundled",
+      asBundled: overrides[offer.name]?.asBundled ?? offer.from.kind === "bundled",
       installedAt: offer.from.kind === "repo"
         ? (overrides[offer.name] && "installedAt" in overrides[offer.name]! ? overrides[offer.name]!.installedAt! : OLD)
         : null,
@@ -278,8 +279,7 @@ test("a row says the same beside its name before and after its install, so nothi
     const words = row.textContent!.replace(button.textContent!, "");
     fireEvent.click(button);
     await waitFor(() => expect(row.getAttribute("data-skill-state")).not.toBe("absent"));
-    const done = name === "agent-browser" ? i18n.t("panels:settings.skills.upToDate") : i18n.t("setup:skills.installed");
-    await waitFor(() => expect(row.textContent!.replace(done, "")).toBe(words));
+    await waitFor(() => expect(row.textContent!.replace(i18n.t("panels:settings.skills.upToDate"), "")).toBe(words));
   }
   expect(order()).toEqual(before);
 });

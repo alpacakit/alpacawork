@@ -282,7 +282,7 @@ function LatestLink({ offer, latestAt, className }: { offer: SkillRowView["offer
 
 /** Whether how a skill stands calls for a word beside its name. Its latest version being read is no word on it yet. */
 const standsApart = ({ state, incompleteUpdate }: SkillRowView, checking: boolean) =>
-  incompleteUpdate || state !== "absent" && state !== "current" && state !== "withApp" && !(state === "unread" && checking);
+  incompleteUpdate || state !== "absent" && state !== "current" && !(state === "unread" && checking);
 
 /** On a phone it stands on a line of its own, so its length does not decide how high the row is. */
 const STANDING = cn(PARTED, "@max-[32rem]/setting-list:basis-full");
@@ -295,9 +295,8 @@ function Standing({ row: { offer, status, state, latestAt, incompleteUpdate }, c
   switch (state) {
     case "absent": return null;
     case "current":
-      return settled && <span className={cn(STANDING, "tabular-nums")}>{t("settings.skills.versions.installed", { version: day(status.installedAt!) })}</span>;
-    case "withApp":
-      return settled && <span className={cn(STANDING, "[word-break:auto-phrase]")}>{t("settings.skills.standing.withApp")}</span>;
+      return settled && <span className={cn(STANDING, "tabular-nums")}>{offer.from.kind === "bundled" ? t("settings.skills.versions.bundled")
+        : t("settings.skills.versions.installed", { version: day(status.installedAt!) })}</span>;
     case "conflict": case "unlinked":
       return <span className={cn(STANDING, "text-warn [word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
     case "behind":
@@ -309,7 +308,7 @@ function Standing({ row: { offer, status, state, latestAt, incompleteUpdate }, c
       </span>;
     case "unread":
       return <span className={STANDING}>{checking ? t("settings.skills.versions.checking") : t("settings.skills.standing.unread")}</span>;
-    case "undated": case "apart":
+    case "undated": case "apart": case "differs":
       return <span className={cn(STANDING, "[word-break:auto-phrase]")}>{t(`settings.skills.standing.${state}`)}</span>;
   }
 }

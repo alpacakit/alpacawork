@@ -256,6 +256,13 @@ test('files placed by hand stay out of the app\'s updates until they are taken o
   service.install({ press: 'takeOver', names: [name] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp, readFileSync(file, 'utf8')], ['ok', true, name]);
+  // It is the latest only while its files are the ones alpacawork carries: edited, it says so, and can be replaced again.
+  assert.equal((await read()).asBundled, true);
+  writeFileSync(file, 'edited again');
+  assert.deepEqual([(await read()).updatesWithApp, (await read()).asBundled], [true, false]);
+  service.install({ press: 'takeOver', names: [name] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual([(await read()).asBundled, readFileSync(file, 'utf8')], [true, name]);
   assert.throws(() => service.install({ press: 'takeOver', names: ['agent-browser'] }), { status: 400 });
   // A damaged installation record leaves the list readable.
   writeFileSync(join(f.root, '.alpacawork/installed.json'), '{');

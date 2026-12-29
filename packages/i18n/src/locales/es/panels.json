@@ -760,6 +760,7 @@
       },
       "upToDate": "Al día",
       "versions": {
+        "bundled": "Versión incluida",
         "checking": "Buscando la última…",
         "incomplete": "Actualización incompleta",
         "installed": "Instalada: {{version}}",
@@ -823,7 +824,7 @@
         "unread": "No se pudo comprobar la última",
         "undated": "No se sabe si está al día",
         "apart": "No se actualiza con alpacawork",
-        "withApp": "Se actualiza con alpacawork"
+        "differs": "Distinta de la versión incluida"
       },
       "remove": {
         "notAlone": "Una vez instalada, esta skill no se puede quitar por separado.",

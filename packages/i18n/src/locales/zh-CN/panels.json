@@ -746,6 +746,7 @@
       },
       "upToDate": "已是最新",
       "versions": {
+        "bundled": "附带的版本",
         "checking": "正在检查最新版本…",
         "incomplete": "更新未完成",
         "installed": "当前 {{version}}",
@@ -809,7 +810,7 @@
         "unread": "无法检查最新版本",
         "undated": "无法判断是否为最新",
         "apart": "不随 alpacawork 一起更新",
-        "withApp": "随 alpacawork 一起更新"
+        "differs": "与附带的版本不同"
       },
       "remove": {
         "notAlone": "安装后，无法单独移除此技能。",

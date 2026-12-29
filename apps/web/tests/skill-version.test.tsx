@@ -8,7 +8,7 @@ const offer = (name: SkillName) => SKILL_OFFERS.find(each => each.name === name)
 
 function status(name: SkillName, over: Partial<SkillStatus> = {}): SkillStatus {
   const repo = offer(name).from.kind === "repo";
-  return { name, installed: true, available: repo ? "unknown" : "yes", claudeLink: "ok", installedAt: repo ? OLD : null, updatesWithApp: !repo, failed: null, ...over };
+  return { name, installed: true, available: repo ? "unknown" : "yes", claudeLink: "ok", installedAt: repo ? OLD : null, updatesWithApp: !repo, asBundled: !repo, failed: null, ...over };
 }
 type Input = Parameters<typeof deriveSkillsSettingsView>[0];
 function view(over: Partial<Record<SkillName, Partial<SkillStatus>>> = {}, input: Partial<Omit<Input, "latest">> & { latest?: Partial<Record<SkillName, string | null>> } = {}) {
@@ -34,7 +34,8 @@ describe("skillState", () => {
     ["the latest", "agent-browser", { installedAt: NEW }, NEW, "current"],
     ["no Claude Code on this PC", "agent-browser", { claudeLink: "none", installedAt: NEW }, NEW, "current"],
     ["bundled and placed by hand", "alpacawork-betterquality", { updatesWithApp: false }, null, "apart"],
-    ["bundled and recorded", "alpacawork-betterquality", {}, null, "withApp"],
+    ["bundled and recorded, with the files alpacawork carries", "alpacawork-betterquality", {}, null, "current"],
+    ["bundled and recorded, with other files", "alpacawork-betterquality", { asBundled: false }, null, "differs"],
   ];
   it.each(cases)("%s", (_, name, over, latestAt, expected) => expect(skillState(status(name, over), offer(name), latestAt)).toBe(expected));
 });
@@ -48,6 +49,7 @@ describe("deriveSkillsSettingsView", () => {
     expect(row("agent-desktop")).toMatchObject({ press: "update", action: { kind: "press" } });
     expect(row("alpacawork-modelpickoptimizer")).toMatchObject({ press: "takeOver", action: { kind: "press" } });
     expect(row("alpacawork-betterquality")).toMatchObject({ action: { kind: "none" } });
+    expect(view({ "alpacawork-betterquality": { asBundled: false } }).row("alpacawork-betterquality")).toMatchObject({ state: "differs", press: "takeOver", action: { kind: "press" } });
     expect(row("alpacawork-betterreport")).toMatchObject({ press: "install", action: { kind: "press" } });
   });
 

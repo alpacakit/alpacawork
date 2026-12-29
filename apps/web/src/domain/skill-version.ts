@@ -8,23 +8,23 @@ export type SkillOfferEntry = typeof SKILL_OFFERS[number];
  * - `absent`: not installed
  * - `unlinked`: installed, but Claude Code cannot see it
  *
- * then, for one fetched from GitHub, whose version is the day its folder there last changed:
+ * then `current`, it is the latest: nothing is left to do. Short of that, for one fetched from GitHub, whose version is
+ * the day its folder there last changed:
  * - `unread`: the latest day could not be read
  * - `undated`: which day was installed is not recorded
  * - `behind`: the latest is later than the installed one
- * - `current`: it is the latest
  *
- * or, for one that comes with alpacawork:
+ * or, for one that comes with alpacawork, whose latest is the one the running alpacawork carries:
  * - `apart`: placed by hand, so an update of alpacawork does not reach it
- * - `withApp`: an update of alpacawork replaces it
+ * - `differs`: an update of alpacawork replaces it, but its files are not the ones carried now (edited, or left behind)
  */
-export type SkillState = "conflict" | "absent" | "unlinked" | "unread" | "undated" | "behind" | "current" | "apart" | "withApp";
+export type SkillState = "conflict" | "absent" | "unlinked" | "unread" | "undated" | "behind" | "current" | "apart" | "differs";
 
 export function skillState(status: SkillStatus, offer: SkillOfferEntry, latestAt: string | null): SkillState {
   if (status.claudeLink === "conflict") return "conflict";
   if (!status.installed) return "absent";
   if (status.claudeLink === "missing") return "unlinked";
-  if (offer.from.kind === "bundled") return status.updatesWithApp ? "withApp" : "apart";
+  if (offer.from.kind === "bundled") return !status.updatesWithApp ? "apart" : status.asBundled ? "current" : "differs";
   if (latestAt === null) return "unread";
   if (status.installedAt === null) return "undated";
   return Date.parse(latestAt) > Date.parse(status.installedAt) ? "behind" : "current";
@@ -36,7 +36,7 @@ export const isUsable = (state: SkillState): boolean => state !== "conflict" && 
 /** The one press each state offers. */
 const PRESS: Record<SkillState, SkillPress | null> = {
   conflict: null, absent: "install", unlinked: "connect", unread: null, undated: "update", behind: "update", current: null,
-  apart: "takeOver", withApp: null,
+  apart: "takeOver", differs: "takeOver",
 };
 
 /**

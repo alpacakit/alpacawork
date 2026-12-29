@@ -49,6 +49,8 @@ export const skillStatusSchema = z.object({
   installedAt: skillVersionDateSchema,
   /** The installation record lists it, so an update of alpacawork replaces its files. False for one placed by hand or fetched from GitHub. */
   updatesWithApp: z.boolean(),
+  /** Its files are the ones the running alpacawork carries. False for one fetched from GitHub. */
+  asBundled: z.boolean(),
   /** How the last press on it went wrong, until one on it ends well: a press on another skill does not settle it. */
   failed: z.object({ press: skillPressSchema, reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict().nullable(),
 }).strict();
