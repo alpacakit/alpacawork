@@ -10,6 +10,32 @@ export function TipBox({ className, ...props }: ComponentProps<typeof PopoverCon
   return <PopoverContent className={cn("w-auto max-w-80 px-3 py-2 text-sm", className)} {...props} />;
 }
 
+const mouse = (event: PointerEvent) => event.pointerType === "mouse";
+
+/** Whether a tip is open and by what, and what closes it besides its popover: a turn of the wheel or a swipe outside `box`. */
+export function useTip(onOpenChange?: (open: boolean) => void) {
+  // How it was opened, when it is.
+  const [open, setShown] = useState<false | "press" | "hover">(false);
+  const told = useRef(onOpenChange);
+  told.current = onOpenChange;
+  const setOpen = (next: boolean, by: "press" | "hover" = "press") => { setShown(next && by); told.current?.(next); };
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // A touch press outside closes it on its click (Radix), which a swipe never sends: the swipe closes it as it moves.
+    // One inside it is its own (its words scrolled, a link in it pressed).
+    const close = (event: Event) => { if (!(event.target instanceof Node && box.current?.contains(event.target))) setOpen(false); };
+    for (const type of ["wheel", "touchmove"]) window.addEventListener(type, close, { passive: true });
+    return () => { for (const type of ["wheel", "touchmove"]) window.removeEventListener(type, close); };
+  }, [open]);
+  /** For what a tip hangs on: a mouse resting on it opens it, and leaving closes it. */
+  const resting = {
+    onPointerEnter: (event: PointerEvent) => { if (mouse(event) && !open) setOpen(true, "hover"); },
+    onPointerLeave: (event: PointerEvent) => { if (mouse(event) && open === "hover") setOpen(false); },
+  };
+  return { open, setOpen, box, resting };
+}
+
 /**
  * What something on the screen means, said in words in a box that a press on it opens (a row's times, an info mark).
  * While opened by a press, a transparent backdrop catcher (`SurfaceScrim`) ensures a press anywhere else only closes
@@ -28,25 +54,10 @@ export function Tip({ heading, body, children, hover = false, onOpenChange, alig
   /** Told as it opens and closes (to read what it shows as it opens). */
   onOpenChange?: (open: boolean) => void;
 } & TipContent) {
-  // How it was opened, when it is.
-  const [open, setShown] = useState<false | "press" | "hover">(false);
-  const told = useRef(onOpenChange);
-  told.current = onOpenChange;
-  const setOpen = (next: boolean, by: "press" | "hover" = "press") => { setShown(next && by); told.current?.(next); };
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // A touch press outside closes it on its click (Radix), which a swipe never sends: the swipe closes it as it moves.
-    // One inside it is its own (its words scrolled, a link in it pressed).
-    const close = (event: Event) => { if (!(event.target instanceof Node && box.current?.contains(event.target))) setOpen(false); };
-    for (const type of ["wheel", "touchmove"]) window.addEventListener(type, close, { passive: true });
-    return () => { for (const type of ["wheel", "touchmove"]) window.removeEventListener(type, close); };
-  }, [open]);
-  const mouse = (event: PointerEvent) => event.pointerType === "mouse";
+  const { open, setOpen, box, resting } = useTip(onOpenChange);
   return <Popover open={!!open} onOpenChange={next => setOpen(next)}>
     <PopoverTrigger asChild {...hover && {
-      onPointerEnter: (event: PointerEvent) => { if (mouse(event) && !open) setOpen(true, "hover"); },
-      onPointerLeave: (event: PointerEvent) => { if (mouse(event) && open === "hover") setOpen(false); },
+      ...resting,
       onClick: (event: MouseEvent) => { if (open === "hover") event.preventDefault(); },
     }}>{children}</PopoverTrigger>
     <TipBox ref={box} scrim={open === "press"} align={align} side={side} className={className} {...content}>

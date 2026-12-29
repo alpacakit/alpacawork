@@ -325,11 +325,13 @@ test("trying a failed update again keeps its reason while it runs, and the other
   const row = container.querySelector<HTMLElement>('[data-settings-skill="agent-browser"]')!;
   const retry = row.querySelector<HTMLElement>("[data-skill-action]")!, words = row.textContent!.replace(retry.textContent!, "");
   expect(words).toContain(i18n.t("panels:settings.skills.updateReason.npm"));
+  const other = container.querySelector<HTMLElement>('[data-settings-skill="agent-desktop"] [data-skill-action]')!;
+  other.focus();
   fireEvent.click(retry);
   await waitFor(() => expect(row.querySelector("[data-skill-working]")).not.toBeNull());
   expect(row.textContent!.replace(row.querySelector("[data-skill-working]")!.textContent!, "")).toBe(words);
-  const other = container.querySelector<HTMLElement>('[data-settings-skill="agent-desktop"] [data-skill-action]')!;
   expect(other.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(other);
   fireEvent.click(other);
   expect(await screen.findByText(i18n.t("panels:settings.skills.busy"))).toBeTruthy();
 });
