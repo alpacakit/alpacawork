@@ -333,8 +333,7 @@
     "instructionsIn": {
       "home": "Shared by all projects",
       "project": "Each project's working folder"
-    },
-    "autosave": "Changes are saved as you make them."
+    }
   },
   "card": {
     "all": "See all",

@@ -273,7 +273,7 @@
       "cancel": "Cancelar",
       "create": "Crear y añadir",
       "hint": "Instrucciones de redacción",
-      "hintHelp": "Los agentes las leen cuando escriben el campo. El número de caracteres y de elementos se añade automáticamente a partir de los objetivos.",
+      "hintHelp": "Los agentes las leen cuando escriben el campo.",
       "id": "ID del campo",
       "idHint": "Letras minúsculas, dígitos y _, empezando por una letra. No se puede cambiar después.",
       "idInvalid": "Usa letras minúsculas, dígitos y _, empezando por una letra.",
@@ -341,7 +341,7 @@
     "line": "línea discontinua: {{value}}",
     "loadError": "No se pudo cargar el estado de este equipo.",
     "memory": "Memoria",
-    "minutesGone": "Los datos minuto a minuto se conservan 7 días.",
+    "minutesGone": "El gráfico de ese momento ya no está disponible.",
     "noDiskChart": "No se registra ningún gráfico del disco.",
     "noEpisodes": "Aún no hay ninguno.",
     "noEpisodesHint": "Los períodos de mucha carga se guardan aquí junto con los agentes en curso en ese momento.",
@@ -359,7 +359,7 @@
     "today": "Hoy",
     "unsupported": "Este equipo ({{platform}}) aún no se puede medir.",
     "unsupportedHint": "Compatible con Linux, macOS y Windows.",
-    "updated": "Se actualiza cada 10 segundos · {{time}}",
+    "updated": "Datos de las {{time}}",
     "vram": "VRAM",
     "whole": "los {{minutes}} min completos",
     "worker": "miembro",
@@ -597,7 +597,7 @@
       "data": "Datos",
       "server": "Este servidor",
       "behavior": "Comportamiento",
-      "behaviorNote": "Los cambios se guardan automáticamente y pasan a ser el valor predeterminado de todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Comportamiento."
+      "behaviorNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Comportamiento."
     },
     "global": {
       "readError": "No se pudo cargar la configuración del proyecto."
@@ -648,7 +648,7 @@
       "pushHost": "Cuando este equipo tiene mucha carga",
       "pushQuestion": "Cuando una tarea te hace una pregunta",
       "pushReview": "Cuando una tarea queda por revisar",
-      "pushScope": "Las opciones y los horarios de las notificaciones se guardan automáticamente y se aplican a todos los dispositivos registrados.",
+      "pushScope": "Las opciones y los horarios de las notificaciones se aplican a todos los dispositivos registrados.",
       "pushStopped": "Cuando una tarea se detiene",
       "pushTiming": "Cuándo enviarlas",
       "quiet": "Horas de silencio diarias",
@@ -680,11 +680,10 @@
       "saved": "Se guardó la política"
     },
     "scope": {
-      "server": "Los cambios de idioma de la interfaz, zona horaria o tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
+      "server": "El idioma de la interfaz, la zona horaria y el tema se aplican a todos los usuarios de este servidor."
     },
     "server": {
       "advanced": "Opciones avanzadas",
-      "advancedNote": "Configuración avanzada del servidor. Los cambios se aplican al guardar.",
       "aiNote": "Al guardar, los cambios de IA se aplican a todos los usuarios de este servidor.",
       "attachmentHint": "{{min}}–{{max}} · predeterminado {{value}} · se aplica al siguiente archivo adjunto",
       "checkSave": "Comprobar el guardado",
@@ -1019,7 +1018,7 @@
     "hintAsk": "Aún sin elegir. No se envía nada hasta que elijas.",
     "hintOn": "Envía datos de uso como la versión, el sistema operativo y el número aproximado de tareas. Nunca se envían tus conversaciones, los títulos ni el contenido de las tareas, ni tus archivos.",
     "hintReask": "En pausa porque cambió la forma de enviar los datos de uso. Actívalo para enviarlos de la nueva forma.",
-    "historyNote": "Todo lo que este PC enviará y ha enviado. Siempre se guarda aquí una copia primero, y solo se envía esa copia.",
+    "historyNote": "Todo lo que este PC enviará y ha enviado.",
     "historyTitle": "Datos enviados",
     "idLabel": "ID de este PC",
     "label": "Enviar datos de uso para ayudar a mejorar alpacawork",

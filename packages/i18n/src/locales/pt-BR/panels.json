@@ -273,7 +273,7 @@
       "cancel": "Cancelar",
       "create": "Criar e adicionar",
       "hint": "Instruções de preenchimento",
-      "hintHelp": "Os agentes leem isto ao preencher o campo. As quantidades de caracteres e de itens são incluídas automaticamente a partir das metas.",
+      "hintHelp": "Os agentes leem isto ao preencher o campo.",
       "id": "ID do campo",
       "idHint": "Letras minúsculas, dígitos e _, começando com uma letra. Não pode ser alterado depois.",
       "idInvalid": "Use letras minúsculas, dígitos e _, começando com uma letra.",
@@ -341,7 +341,7 @@
     "line": "tracejado: {{value}}",
     "loadError": "Não foi possível carregar o status deste PC.",
     "memory": "Memória",
-    "minutesGone": "Os registros minuto a minuto são mantidos por 7 dias.",
+    "minutesGone": "O gráfico desse momento não está mais disponível.",
     "noDiskChart": "Nenhum gráfico do disco é registrado.",
     "noEpisodes": "Nenhum até agora.",
     "noEpisodesHint": "Os períodos de carga alta ficam registrados aqui, com os agentes ativos naquele momento.",
@@ -359,7 +359,7 @@
     "today": "Hoje",
     "unsupported": "Ainda não é possível medir este PC ({{platform}}).",
     "unsupportedHint": "Compatível com Linux, macOS e Windows.",
-    "updated": "Atualiza a cada 10 segundos · {{time}}",
+    "updated": "Dados das {{time}}",
     "vram": "VRAM",
     "whole": "durante os {{minutes}} min",
     "worker": "membro",
@@ -597,7 +597,7 @@
       "data": "Dados",
       "server": "Este servidor",
       "behavior": "Comportamento",
-      "behaviorNote": "As alterações são salvas automaticamente e passam a ser o padrão de todos os projetos. Cada projeto pode alterá-las em suas configurações → Comportamento."
+      "behaviorNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Comportamento."
     },
     "global": {
       "readError": "Não foi possível carregar as configurações do projeto."
@@ -648,7 +648,7 @@
       "pushHost": "Quando este PC está com carga alta",
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
-      "pushScope": "As opções e os horários das notificações são salvos automaticamente e se aplicam a todos os dispositivos registrados.",
+      "pushScope": "As opções e os horários das notificações se aplicam a todos os dispositivos registrados.",
       "pushStopped": "Quando uma tarefa é parada",
       "pushTiming": "Quando enviar",
       "quiet": "Horário de silêncio diário",
@@ -680,11 +680,10 @@
       "saved": "Política salva"
     },
     "scope": {
-      "server": "As alterações de idioma de exibição, fuso horário ou tema são salvas automaticamente e aplicadas a todos neste servidor."
+      "server": "O idioma de exibição, o fuso horário e o tema se aplicam a todos neste servidor."
     },
     "server": {
       "advanced": "Opções avançadas",
-      "advancedNote": "Configurações avançadas do servidor. As alterações são aplicadas ao salvar.",
       "aiNote": "Ao salvar, as alterações de IA são aplicadas a todos que usam este servidor.",
       "attachmentHint": "{{min}}–{{max}} · padrão {{value}} · vale a partir do próximo anexo",
       "checkSave": "Verificar o salvamento",
@@ -1019,7 +1018,7 @@
     "hintAsk": "Você ainda não fez sua escolha. Até lá, nenhum dado é enviado.",
     "hintOn": "Envia dados de uso, como a versão, o sistema operacional e a quantidade aproximada de tarefas. Suas conversas, os títulos e o conteúdo das tarefas e seus arquivos nunca são enviados.",
     "hintReask": "Pausado porque a forma de envio dos dados de uso mudou. Ative esta opção para enviá-los da nova forma.",
-    "historyNote": "Tudo o que este PC vai enviar e já enviou. Uma cópia é sempre salva aqui primeiro, e só essa cópia é enviada.",
+    "historyNote": "Tudo o que este PC vai enviar e já enviou.",
     "historyTitle": "Dados enviados",
     "idLabel": "ID deste PC",
     "label": "Enviar dados de uso para ajudar a melhorar o alpacawork",
