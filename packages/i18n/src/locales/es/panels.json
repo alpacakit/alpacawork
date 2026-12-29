@@ -273,7 +273,7 @@
       "cancel": "Cancelar",
       "create": "Crear y añadir",
       "hint": "Instrucciones de redacción",
-      "hintHelp": "Los agentes las leen cuando escriben el campo.",
+      "hintHelp": "Los agentes leen esta indicación al rellenar el campo.",
       "id": "ID del campo",
       "idHint": "Letras minúsculas, dígitos y _, empezando por una letra. No se puede cambiar después.",
       "idInvalid": "Usa letras minúsculas, dígitos y _, empezando por una letra.",
@@ -337,7 +337,7 @@
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
     "heavy": "Desglose de carga",
-    "heavyNote": "La CPU es el porcentaje de todos los núcleos.",
+    "heavyNote": "El uso de CPU se calcula sobre todos los núcleos.",
     "line": "línea discontinua: {{value}}",
     "loadError": "No se pudo cargar el estado de este equipo.",
     "memory": "Memoria",
@@ -614,7 +614,7 @@
       "guide": "Cómo usarlo",
       "guideHelp": "Empieza el tutorial o prueba cada función.",
       "guideShow": "Abrir",
-      "howItWorks": "Cómo usarlo en el menú",
+      "howItWorks": "Mostrar Cómo usarlo en el menú",
       "howItWorksHelp": "Muestra «Cómo usarlo» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "checkHint": "Al comprobar, se guardará el cambio si hace falta.",
       "issue": {
@@ -794,10 +794,10 @@
         },
         "connect": {
           "label": "Volver a conectar",
-          "running": "Conectando",
+          "running": "Volviendo a conectar",
           "finished": "Reconexión a Claude Code completada: {{names}}",
           "failed": "No se pudo volver a conectar a Claude Code. {{reason}}",
-          "notStarted": "No se pudo iniciar la conexión.",
+          "notStarted": "No se pudo iniciar la reconexión.",
           "failedFor": "No se pudo volver a conectar {{names}} a Claude Code"
         },
         "update": {
@@ -911,7 +911,7 @@
       "notSaved": "{{problem}} (no se ha guardado)",
       "changedElsewhere": "El valor guardado cambió a «{{value}}» mientras editabas",
       "limit": {
-        "run_minutes": "Límite de tiempo por ejecución de la IA de una tarea (minutos)",
+        "run_minutes": "Límite de tiempo por ejecución del agente de una tarea (minutos)",
         "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea"
       },
       "hint": {
@@ -1203,7 +1203,7 @@
     "temporary": "Hasta una fecha",
     "trial": "Prueba",
     "until": "Finaliza",
-    "reviewer": "Revisor de la prueba",
+    "reviewer": "IA que revisa la prueba",
     "prefer": "Dar prioridad a este orden sobre las siguientes políticas de proyecto",
     "exclude": "IA que no se usan",
     "history": "Historial de cambios",
@@ -1234,7 +1234,7 @@
     "kept": "Se han conservado los cambios.",
     "reloadRow": "Descartar solo los cambios de la fila en conflicto y recargarla",
     "expiryError": "Elige una fecha y hora futuras.",
-    "reviewerError": "Elige un revisor activado.",
+    "reviewerError": "Elige una IA activada para la revisión.",
     "rowError": "Añade una opción válida o quita el orden.",
     "nameError": "Escribe un nombre para la fila.",
     "formatError": "Comprueba el formato y los valores.",
@@ -1313,7 +1313,7 @@
       "allowed": "Se quitó {{names}} de las IA que no se usan",
       "preferred": "Este orden va antes que la política de {{names}}",
       "yielded": "La política de {{names}} va antes que este orden",
-      "trial": "A prueba hasta {{date}}, con {{reviewer}} como revisor",
+      "trial": "A prueba hasta {{date}} (IA revisora: {{reviewer}})",
       "until": "En uso hasta {{date}}",
       "endless": "Se quitó la fecha de fin",
       "trialEnded": "Terminó la prueba y se quitó la fecha de fin",

@@ -330,7 +330,7 @@
       "stopped": "Interrompida",
       "active": "Em andamento"
     },
-    "waiting": "{{calls, number}} chamadas aguardando"
+    "waiting": "Chamadas aguardando: {{calls, number}}"
   },
   "listJoin": ", ",
   "mark": {
@@ -438,7 +438,7 @@
     "pending_other": "{{count, number}} chamadas aguardando",
     "reason": {
       "aborted": "A operação foi cancelada",
-      "ai_unavailable": "A IA atribuída não estava disponível (Configurações → IA)",
+      "ai_unavailable": "O agente não estava disponível (Configurações → IA)",
       "answered": "O destino retornou HTTP {{status}}",
       "automation_expired": "Passou da data limite",
       "cancelled": "Interrompida manualmente",
@@ -532,7 +532,7 @@
     "besides_many": "e mais {{count, number}}",
     "besides_other": "e mais {{count, number}}",
     "passedOn": "O texto não ficou retido: seguiu adiante sem as alterações desta automação.",
-    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas e instruções de devolução, e por até 60 segundos em relatórios, perguntas e registros.",
+    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas a perguntas, instruções de devolução e respostas do coordenador ou resultados de membros, e por até 60 segundos em relatórios, perguntas e registros.",
     "alike": "Execuções com o mesmo resultado",
     "changed": "Alterações",
     "changedNone": "Nenhuma alteração",
@@ -549,11 +549,11 @@
     "commitsHide_many": "Ocultar os commits",
     "asksNote": "Aguardando sua resposta",
     "reviewNote": "Aguardando sua revisão",
-    "belowNote": "Uma tarefa filha está aguardando",
+    "belowNote": "Uma subtarefa está aguardando",
     "answer": "Responder em {{task}}",
     "review": "Revisar {{task}}",
     "openTask": "Abrir {{task}}",
-    "reportOf": "Relatório final de {{task}}",
+    "reportOf": "Relatório de conclusão de {{task}}",
     "soFarOf": "Relatório de andamento de {{task}}",
     "asksOf": "Pergunta de {{task}}",
     "workOf": "Trabalho de {{task}}",
@@ -747,7 +747,7 @@
     "which": "Evento de teste",
     "write": "Inserir JSON manualmente",
     "writeLabel": "Dados de teste (JSON)",
-    "change": "Alteração",
+    "change": "Resultado",
     "unchanged": "Sem alteração (entregue como está)",
     "rejected": "Devolvido à IA ({{reason}})",
     "valueStays": "Em um teste, o texto alterado não é entregue a ninguém."
@@ -899,7 +899,7 @@
   "results": {
     "choice": {
       "label": "Como os resultados chegam a você",
-      "button": "Avisos:",
+      "button": "Resultados:",
       "urgent": "Só urgentes",
       "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
       "list": "Não avisar",
@@ -907,7 +907,7 @@
       "history": "Fora da lista",
       "historyHint": "Ficam guardados só nos resultados das execuções",
       "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção",
-      "saved": "Avisos: {{choice}}. Salvo."
+      "saved": "Resultados: {{choice}}. Salvo."
     },
     "unreadMark": "Não lido"
   },
@@ -932,7 +932,7 @@
     "moreFailed": "mais {{n}}, {{failed}} com falha"
   },
   "openScreen": "Abrir a tela de automações",
-  "openInScreen": "Abrir esta automação em tela cheia",
+  "openInScreen": "Abrir esta automação em uma página própria",
   "files": {
     "all": "Todos",
     "failed": "Não foi possível carregar os arquivos",

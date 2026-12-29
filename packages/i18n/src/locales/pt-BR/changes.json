@@ -64,7 +64,7 @@
     "modelRow": "Linha das regras de modelos",
     "modelState": "Período de vigência",
     "modelExpiry": "Ativa até",
-    "modelTrial": "Revisor do teste",
+    "modelTrial": "IA que revisa o teste",
     "modelReturnVersion": "Versão de retorno",
     "editApproval": "Troca para novas versões",
     "ai": "IA",
@@ -169,14 +169,14 @@
     "systemReasons": {
       "seed_model_recommendations": "O app inclui configurações recomendadas",
       "consecutive_failures": "As execuções falharam várias vezes seguidas",
-      "program_contract_changed": "O contrato da automação mudou",
+      "program_contract_changed": "A especificação de execução das automações mudou",
       "program_disabled": "O programa de automação pediu para parar",
       "ai_unavailable": "A IA estava indisponível",
       "builtin_install": "Vem incluída no app",
-      "builtin_update": "Uma atualização mudou o padrão",
+      "builtin_update": "Uma atualização do app mudou o conteúdo padrão",
       "builtin_language": "O idioma de exibição mudou",
       "builtin_enable": "Vem ativada por padrão",
-      "auto_apply_edit": "Está configurado para trocar automaticamente para novas versões"
+      "auto_apply_edit": "Está configurada para trocar automaticamente para novas versões"
     },
     "reasonEmpty": "Nenhum motivo foi informado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",

@@ -471,7 +471,7 @@
     "openSettings": "查看设置",
     "usually": "通常 {{time}}",
     "recovered": "{{time}} 恢复",
-    "recoveredNote": "{{time}} 的运行已恢复，无需处理。",
+    "recoveredNote": "已在 {{time}} 的运行中恢复，无需处理。",
     "newer": "较新的运行",
     "older": "较早的运行",
     "record": "运行记录",
@@ -494,17 +494,17 @@
     "changedNone": "没有变更",
     "changedNotYet": "暂无变更",
     "items_other": "{{count, number}} 项",
-    "made": "成果物",
+    "made": "交付物",
     "commits_other": "{{count, number}} 个提交",
     "commitsHide_other": "收起提交",
     "asksNote": "正在等待你的回答",
-    "reviewNote": "正在等待你的确认",
+    "reviewNote": "正在等待你验收",
     "belowNote": "有子任务正在等待",
     "answer": "在 {{task}} 中回答",
-    "review": "确认 {{task}}",
+    "review": "验收 {{task}}",
     "openTask": "打开 {{task}}",
     "reportOf": "{{task}} 的完成报告",
-    "soFarOf": "{{task}} 的中途报告",
+    "soFarOf": "{{task}} 的进度报告",
     "asksOf": "来自 {{task}} 的提问",
     "workOf": "{{task}} 的工作",
     "sameBeside": "与 {{task}} 的历史内容相同",
@@ -641,12 +641,12 @@
         "sent": "委托送达 AI 之前"
       },
       "question": {
-        "asked": "AI 的提问记录之前",
+        "asked": "AI 的提问被记录之前",
         "answered": "对提问的回答送达 AI 之前"
       },
       "report": {
-        "progress": "AI 的进度报告记录之前",
-        "done": "AI 的完成报告记录之前",
+        "progress": "AI 的进度报告被记录之前",
+        "done": "AI 的完成报告被记录之前",
         "sent_back": "退回说明送达 AI 之前"
       },
       "comment": {

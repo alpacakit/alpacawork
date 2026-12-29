@@ -38,10 +38,10 @@
 
 O alpacawork reúne várias IAs para fazer o trabalho avançar. É uma ferramenta de orquestração de IA baseada em tarefas. Você coordena o Claude Code e o Codex que já usa em um único campo de chat.
 
-É só fazer o pedido à IA que atende nesse chat, a coordenadora. Ela acompanha o andamento e repassa instruções às IAs que fazem o trabalho. Assim, você pode delegar tanto a divisão das tarefas quanto as instruções detalhadas.
+É só fazer o pedido à IA que atende nesse chat, a coordenadora. Ela acompanha o andamento e repassa instruções às IAs responsáveis pelas tarefas. Assim, você pode delegar tanto a divisão das tarefas quanto as instruções detalhadas.
 
 <p align="center">
-  <img src="docs/images/demo-dark-pt-BR.gif" alt="Um diagrama ao lado do aplicativo mostra um pedido virar três propostas que Claude e Codex preparam em paralelo. As mudanças passam pelo mesmo chat. Se uma IA atinge o limite de uso, outra retoma a partir do registro da tarefa. Conversas longas são compactadas ou reiniciadas. Você escolhe uma opção para responder, confere o resultado no celular e desliza para a direita para concluir." width="800">
+  <img src="docs/images/demo-dark-pt-BR.gif" alt="Um diagrama ao lado do aplicativo mostra um pedido virar três propostas que Claude e Codex preparam em paralelo. As mudanças são pedidas no mesmo chat e chegam à IA responsável pela tarefa. Se uma IA atinge o limite de uso, outra retoma a partir do registro da tarefa. Uma conversa longa é compactada automaticamente e, se continuar crescendo, o trabalho segue em uma nova. Você escolhe uma opção para responder, confere o resultado no celular e desliza para a direita para concluir." width="800">
 </p>
 
 ### Peça

@@ -109,7 +109,7 @@ test("the context's fields say what context is for, from the mark beside their h
   fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
   expect(document.querySelector("[data-schema-source]")?.textContent).toContain("This project's own fields");
   fireEvent.click(section.getByRole("button", { name: "About context" }));
-  expect(await screen.findByText("The task's owner AI")).toBeTruthy();
+  expect(await screen.findByText("Task owner")).toBeTruthy();
 });
 
 test("initial setup can save a project policy with a blank reason", async () => {
