@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 /** Further off than this, the drawn place was left behind (a PC that slept, a hidden page) and is set anew. */
 const LOST = 500;
+/** Nearer than this (ms) no one sees it, and the running animation is left alone: a new pace has it drawn anew. */
+const NEAR = 40;
 const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.focus({ preventScroll: true });
 
 type MediaRangeProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "min" | "max" | "value" | "className"> & DataAttributes & {
@@ -43,9 +45,10 @@ export function MediaRange({ value, max, pace = 0, className, disabled, ...input
   useLayoutEffect(() => {
     for (const run of runs.current) {
       const off = value * 1000 - Number(run.currentTime);
-      const lost = Math.abs(off) > LOST;
-      if (lost) run.currentTime = value * 1000;
-      run.updatePlaybackRate(Math.max(0, lost ? pace : pace + off / 1000));
+      const apart = Math.abs(off);
+      if (apart > LOST) run.currentTime = value * 1000;
+      const rate = apart > LOST || apart < NEAR ? pace : Math.max(0, pace + off / 1000);
+      if (rate !== run.playbackRate) run.updatePlaybackRate(rate);
     }
   }, [value, pace, running, max]);
   return <span className={cn("relative flex h-11 items-center", disabled && "opacity-40", className)}>
