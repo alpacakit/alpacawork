@@ -12,7 +12,7 @@ import { DayWords } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore, WHOSE } from "./data";
-import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
+import { groupEntriesByDay, isUnread, type HistoryLine } from "./grouping";
 import { CARD_LINE, LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
 import { groupTabPlace, useOpenedBeside } from "./tab-places";
@@ -48,7 +48,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line, index) => <li key={line.id} data-motion-key={line.id}>
-      <LineRow className={CARD_LINE} line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow className={CARD_LINE} line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;

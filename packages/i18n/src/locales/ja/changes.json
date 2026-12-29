@@ -279,8 +279,7 @@
       "merged": "{{thing}}のマージ",
       "referenced": "{{thing}}の参照",
       "committed": "{{thing}}の追加",
-      "uncommitted": "コミット前の変更",
-      "changing": "コミット前の変更中"
+      "uncommitted": "コミット前の変更"
     }
   },
   "live": {
@@ -359,8 +358,7 @@
       "removed": "{{thing}}の削除",
       "restored": "{{thing}}の変更の取り消し",
       "activated": "{{thing}}の有効化",
-      "deactivated": "{{thing}}の停止",
-      "changing": "{{thing}}を更新中"
+      "deactivated": "{{thing}}の停止"
     },
     "times_other": "変更{{count}}回"
   },
