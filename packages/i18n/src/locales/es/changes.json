@@ -435,8 +435,9 @@
     "savedEmpty": "No hay nada escrito",
     "takeSaved": "Descartar lo escrito y usar las reglas guardadas"
   },
-  "versionHelp": {
+  "fieldHelp": {
     "about": "Acerca de «{{name}}»",
+    "instructions": "Lo que se le dice a la IA, leído del código de la automatización. Cada ejecución pone un valor en ${…}. Las líneas de abajo que empiezan por «-» son textos que pueden ir ahí.",
     "savedVersion": "La última versión guardada. No se usa en las ejecuciones hasta que la conviertas en la versión activa.",
     "liveVersion": "La versión que se usa en las ejecuciones."
   },

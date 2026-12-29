@@ -356,7 +356,7 @@ function memberPropertyName(node: t.MemberExpression | t.OptionalMemberExpressio
   return t.isIdentifier(node.property) ? node.property.name : undefined;
 }
 type AiOperation = 'agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
-const aiOperations = new Set<string>(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
+export const aiOperations: ReadonlySet<string> = new Set(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
 
 function operationCall(reference: NodePath): { operation: AiOperation; call: t.CallExpression; scope: Scope } | null {
   const groupPath = reference.parentPath;

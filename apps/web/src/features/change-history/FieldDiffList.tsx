@@ -35,12 +35,12 @@ const SIDE_INK = { add: "before:bg-diff-add-line", del: "before:bg-diff-del-line
 /** Settings read from an automation's code. One can be rewritten there without changing what it means. */
 const CODE_SETTINGS = new Set<HistoryValue["label"]>(["trigger", "limits", "ai"]);
 
-/** What a version is for, where its field is named. */
-export function VersionHelp({ field }: { field: HistoryValue["label"] }) {
+/** What a setting is, beside its name, where the name alone does not say it. */
+export function FieldHelp({ field }: { field: HistoryValue["label"] }) {
   const { t } = useTranslation("changes");
-  if (field !== "savedVersion" && field !== "liveVersion") return null;
+  if (field !== "savedVersion" && field !== "liveVersion" && field !== "instructions") return null;
   const name = fieldLabel(t, field);
-  return <HelpTip label={t("versionHelp.about", { name })} heading={name}>{t(`versionHelp.${field}`)}</HelpTip>;
+  return <HelpTip label={t("fieldHelp.about", { name })} heading={name}>{t(`fieldHelp.${field}`)}</HelpTip>;
 }
 
 export function FieldDiffList({
@@ -193,6 +193,11 @@ function FieldDiffRow({
     </Button>
   ) : null;
 
+  const name = <>
+    <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
+    <FieldHelp field={change.label} />
+  </>;
+
   if (model.kind === "lines") {
     return (
       <div {...rowAttr} className="min-w-0">
@@ -203,7 +208,7 @@ function FieldDiffRow({
           )}
         >
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-            <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
+            {name}
             <span data-change-diff-stats="" className="inline-flex shrink-0 items-center font-medium">
               <DiffLineCounts
                 added={model.added + model.changed}
@@ -234,8 +239,7 @@ function FieldDiffRow({
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-          <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
-          <VersionHelp field={change.label} />
+          {name}
           {model.kind === "whole" && comparable && (
             <span
               data-change-diff-stats=""

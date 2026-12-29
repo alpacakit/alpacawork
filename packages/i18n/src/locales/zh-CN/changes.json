@@ -393,8 +393,9 @@
     "savedEmpty": "没有内容",
     "takeSaved": "放弃输入，恢复为已保存的内容"
   },
-  "versionHelp": {
+  "fieldHelp": {
     "about": "关于“{{name}}”",
+    "instructions": "从自动化代码中读取的、交给 AI 的内容。每次运行时，${…} 处会填入具体的值。下方以“-”开头的各行，是可能填入该处的文字。",
     "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于执行。",
     "liveVersion": "用于执行的版本。"
   },

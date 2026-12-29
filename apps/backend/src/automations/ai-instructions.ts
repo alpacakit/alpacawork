@@ -2,7 +2,7 @@
 import type { Binding, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import { AUTOMATION_BUNDLE_LIMITS } from '@alpacawork/contract/automation-program';
-import { findBinding, literalString, moduleNames, parseScript, propertyName, traverse, type BundleSource, type Module } from './bundle-source.js';
+import { aiOperations, findBinding, literalString, moduleNames, parseScript, propertyName, traverse, type BundleSource, type Module } from './bundle-source.js';
 
 /** What an AI call is told, and what the call is for where it says so. */
 export type AiInstruction = { purpose: string | null; text: string };
@@ -13,7 +13,9 @@ type Env = ReadonlyMap<Binding, Value>;
 type Value = { node: t.Node; env: Env; part?: true };
 type Fn = t.FunctionDeclaration | t.FunctionExpression | t.ArrowFunctionExpression | t.ObjectMethod;
 
-const AI_CALLS = new Set(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
+/** How far one bundle is followed, so that code written in a circle or doubling itself ends. */
+const MAX_DEPTH = 400, MAX_STEPS = 50_000;
+const COMPARES = new Set(['===', '!==', '==', '!=', '<', '>', '<=', '>=', 'in', 'instanceof']);
 const CHANGES_ITS_OBJECT = new Set(['push', 'unshift', 'splice', 'pop', 'shift', 'sort', 'reverse', 'fill', 'copyWithin']);
 const nothing: Env = new Map();
 const isFn = (node: t.Node): node is Fn => t.isFunctionDeclaration(node) || t.isFunctionExpression(node) ||
@@ -39,15 +41,10 @@ function pathTo(pattern: t.Node, name: string): string[] | null {
   return null;
 }
 
-/** Whether any words are written here. What a run waits for (`await`) is data, whatever the request for it says. */
-const hasWords = (node: t.Node): boolean => t.isStringLiteral(node) ? /\p{L}/u.test(node.value)
-  : t.isTemplateElement(node) ? /\p{L}/u.test(node.value.raw)
-  : !t.isAwaitExpression(node) && childrenOf(node).some(hasWords);
-
 /**
- * The words a bundle gives to AI. One rule decides what is shown: words that are settled by what is written are shown as
- * words, through names, fields, functions and files; anything else is shown as its code, with the code that holds the
- * words it is put together from below it. So a change to the words always changes the text, and no call is left out.
+ * The words a bundle gives to AI. Words that are settled by what is written are shown, through names, fields, functions
+ * and files. What only the run settles stays as `${its code}`, and the texts it can be put together from follow below,
+ * without the code around them. A `${…}` with no text below is told by the code comparison alone.
  */
 export function readAiInstructions(files: readonly BundleSource[]): AiInstruction[] {
   const modules = new Map(files.flatMap(file => {
@@ -59,6 +56,13 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
   const places = new Map<t.Node, { module: Module; scope: Scope; parent: t.Node | null }>();
   for (const module of modules.values()) traverse(module.script as unknown as t.File,
     { enter(path) { if (path.node) places.set(path.node, { module, scope: path.scope, parent: path.parent }); } });
+  let depth = 0, steps = 0;
+  /** Follows the code one step further, or gives `stop` where the bundle has been followed far enough. */
+  function further<T>(stop: T, follow: () => T): T {
+    if (depth >= MAX_DEPTH || steps >= MAX_STEPS) return stop;
+    depth++; steps++;
+    try { return follow(); } finally { depth--; }
+  }
   const parentOf = (node: t.Node) => places.get(node)?.parent ?? null;
   const sourceOf = (node: t.Node) => places.get(node)?.module.source.slice(node.start ?? 0, node.end ?? 0) ?? '';
   const bindingOf = (node: t.Identifier) => places.get(node)?.scope.getBinding(node.name);
@@ -79,15 +83,23 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
     return exported(module, name, parent.source.value) ?? binding;
   }
 
-  /** Where a name is given another value, or the object it holds is changed. */
   const changes = new Map<Binding, t.Node[]>();
+  /** Where a name is given another value, or the object it holds is changed, also through another name for it. */
   function changesTo(binding: Binding): t.Node[] {
     const known = changes.get(binding);
     if (known) return known;
-    const changed = binding.referencePaths.flatMap(({ node }) => {
+    changes.set(binding, []);
+    const changed = binding.referencePaths.flatMap(({ node }): t.Node[] => {
       let at = node, up = node && parentOf(node), method: string | undefined;
       while (at && isMember(up) && up.object === at) { method = fieldName({ node: up, env: nothing }); at = up; up = parentOf(up); }
       if (!at || !up) return [];
+      if (at === node) {
+        const called = isCall(up) && up.callee !== at ? settle({ node: up.callee, env: nothing }).node : null;
+        const other = t.isVariableDeclarator(up) && up.init === at ? up.id
+          : called && isFn(called) && isCall(up) ? called.params[up.arguments.findIndex(arg => arg === at)] : null;
+        const alias = t.isIdentifier(other) ? bindingOf(other) : undefined;
+        if (alias) return changesTo(alias);
+      }
       const assigned = at !== node && (t.isAssignmentExpression(up) && up.left === at || t.isUpdateExpression(up) || t.isUnaryExpression(up, { operator: 'delete' }));
       const called = isCall(up) && (up.callee === at ? method !== undefined && CHANGES_ITS_OBJECT.has(method)
         : up.arguments[0] === at && isMember(up.callee) && t.isIdentifier(up.callee.object, { name: 'Object' }) && fieldName({ node: up.callee, env: nothing }) === 'assign');
@@ -135,13 +147,12 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
   }
 
   /** The last value written for a field, `absent` where none is, or `unsettled` where the code does not settle it. */
-  function field(owner: Value, name: string): Value | 'absent' | 'unsettled' {
+  const field = (owner: Value, name: string): Value | 'absent' | 'unsettled' => further<Value | 'absent' | 'unsettled'>('unsettled', () => {
     const { node, env } = settle(owner);
     if (t.isLogicalExpression(node, { operator: '&&' })) return field({ node: node.right, env }, name) === 'absent' ? 'absent' : 'unsettled';
     if (t.isConditionalExpression(node))
       return [node.consequent, node.alternate].every(side => field({ node: side, env }, name) === 'absent') ? 'absent' : 'unsettled';
     if (!t.isObjectExpression(node)) return 'unsettled';
-    read.add(node);
     for (const item of [...node.properties].reverse()) {
       if (t.isSpreadElement(item)) {
         const spread = field({ node: item.argument, env }, name);
@@ -150,7 +161,7 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
       else if (keyOf(item) === name) return t.isObjectProperty(item) ? { node: item.value, env } : isFn(item) ? { node: item, env } : 'unsettled';
     }
     return 'absent';
-  }
+  });
 
   /** What a call gives back where the function has one way out. */
   function returned(node: t.CallExpression | t.OptionalCallExpression, env: Env): Value | null {
@@ -176,7 +187,7 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
 
   const settling = new Set<t.Node>();
   /** Follows a value to where it is written, and stops at the last thing the code settles. */
-  function settle(value: Value): Value {
+  const settle = (value: Value): Value => further(value, () => {
     const { node, env } = value;
     if (value.part || settling.has(node)) return value;
     settling.add(node);
@@ -198,99 +209,88 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
       } else if (isCall(node)) next = returned(node, env);
       return next && !next.part ? settle(next) : value;
     } finally { settling.delete(node); }
-  }
+  });
 
-  /** The code of the words a value is put together from, once for each name it is kept under. */
-  type Shown = { from: Map<Binding, boolean>; code: string[] };
-  function show(node: t.Node, env: Env, shown: Shown): boolean {
-    if (t.isAwaitExpression(node) && !(isCall(node.argument) && isFn(settle({ node: node.argument.callee, env }).node))) return false;
-    let any = false;
+  /** The texts found so far for one instruction, and the names already followed for them. */
+  type Texts = { from: Set<Binding>; found: Set<string> };
+  /** Collects the texts a value can be put together from. `printed`: the code itself is shown, so only what it names adds a text. */
+  function gather(node: t.Node, env: Env, texts: Texts, printed: boolean): void {
+    // What a run waits for is data, whatever the request for it says; what is compared or thrown reaches no one here.
+    if (t.isAwaitExpression(node) && !(isCall(node.argument) && isFn(settle({ node: node.argument.callee, env }).node))) return;
+    if (t.isThrowStatement(node)) return;
     const parent = parentOf(node);
+    if (t.isStringLiteral(node) || t.isTemplateLiteral(node)) {
+      const aside = t.isBinaryExpression(parent) && COMPARES.has(parent.operator) || t.isSwitchCase(parent) && parent.test === node ||
+        t.isObjectProperty(parent) && parent.key === node || isMember(parent) && parent.property === node;
+      const text = t.isStringLiteral(node) ? node.value : node.quasis.map(({ value: { cooked, raw } }, index) =>
+        (cooked ?? raw) + (node.expressions[index] ? `\${${sourceOf(node.expressions[index])}}` : '')).join('');
+      const said = t.isStringLiteral(node) ? text : node.quasis.map(({ value }) => value.raw).join('');
+      if (!printed && !aside && /\p{L}/u.test(said)) texts.found.add(text.trim());
+    }
     if (t.isIdentifier(node) && parent && t.isReferenced(node, parent)) {
       const name = bindingOf(node);
-      if (!name) return false;
-      const known = shown.from.get(name);
-      if (known !== undefined) return known;
-      shown.from.set(name, false);
-      const binding = home(name), at = binding.path.node, bound = env.get(name);
-      const written = bound ? [] : [at && t.isVariableDeclarator(at) ? parentOf(at) : at && isFn(at) ? at : null];
-      const loop = bound ? null : origin(name, env);
+      if (!name || texts.from.has(name)) return;
+      texts.from.add(name);
+      const binding = home(name), at = binding.path.node, value = origin(name, env), within = binding === name ? env : nothing;
+      if (value) gather(isFn(value.node) ? value.node.body : value.node, value.env, texts, false);
+      else if (t.isVariableDeclarator(at) && at.init) gather(at.init, within, texts, false);
+      if (t.isAssignmentPattern(at)) gather(at.right, nothing, texts, false);
       for (const change of new Set([...changesTo(name), ...changesTo(binding)])) {
         let whole: t.Node | null = change;
         while (whole && !t.isStatement(whole)) whole = parentOf(whole);
-        written.push(whole);
+        if (whole) gather(whole, within, texts, false);
       }
-      const add = (code: t.Node, within: Env, text: string) => {
-        const place = shown.code.length, words = show(code, within, shown) || hasWords(code);
-        if (!words) return;
-        // Its own code comes before the code it uses.
-        if (!shown.code.includes(text)) shown.code.splice(place, 0, text);
-        t.traverseFast(code, each => { read.add(each); });
-        any = true;
-      };
-      const given = bound ?? (loop?.part ? loop : null);
-      if (given) add(given.node, given.env, `${node.name} ${given.part ? 'of' : '='} ${sourceOf(given.node)}`);
-      for (const code of written) if (code) add(code, binding === name ? env : nothing, sourceOf(code));
-      shown.from.set(name, any);
-      return any;
+      return;
     }
-    for (const child of childrenOf(node)) any = show(child, env, shown) || any;
-    return any;
+    for (const child of childrenOf(node)) gather(child, env, texts, printed);
   }
 
   const literal = ({ node }: Value) => t.isNumericLiteral(node) || t.isBooleanLiteral(node) ? String(node.value) : t.isNullLiteral(node) ? 'null' : null;
   const writing = new Set<t.Node>();
-  /** The words of a value, or null where it is not text. What the run fills in stays as its code (`${memo}`). */
-  function words(value: Value, shown: Shown): string | null {
+  /** The words of a value, or null where it is not text. */
+  const words = (value: Value, texts: Texts): string | null => further(null, () => {
     const { node, env } = settle(value);
     if (writing.has(node)) return null;
-    const put = (part: t.Node, text = words({ node: part, env }, shown)) => {
-      const known = text ?? literal(settle({ node: part, env }));
-      if (known !== null) return known;
-      show(part, env, shown);
-      return `\${${sourceOf(part)}}`;
-    };
     writing.add(node);
     try {
       if (t.isStringLiteral(node)) return node.value;
       if (t.isTemplateLiteral(node)) return node.quasis.map(({ value: { cooked, raw } }, index) => {
         const part = node.expressions[index];
-        return (cooked ?? raw) + (part ? put(part) : '');
+        return (cooked ?? raw) + (part ? put({ node: part, env }, texts) : '');
       }).join('');
       if (t.isBinaryExpression(node, { operator: '+' })) {
-        const left = words({ node: node.left, env }, shown), right = words({ node: node.right, env }, shown);
-        return left === null && right === null ? null : put(node.left, left) + put(node.right, right);
+        const sides = [node.left, node.right].map(side => ({ side: { node: side, env }, text: words({ node: side, env }, texts) }));
+        return sides.every(({ text }) => text === null) ? null : sides.map(({ side, text }) => put(side, texts, text)).join('');
       }
       if (isCall(node) && isMember(node.callee) && fieldName({ node: node.callee, env }) === 'join') {
         const list = settle({ node: node.callee.object, env }), between = node.arguments[0] ? literalString(settle({ node: node.arguments[0], env }).node) : ',';
         if (t.isArrayExpression(list.node) && between !== null && list.node.elements.every(item => item && !t.isSpreadElement(item)))
-          return list.node.elements.map(item => words({ node: item!, env: list.env }, shown) ?? literal(settle({ node: item!, env: list.env }))
-            ?? (show(item!, list.env, shown), `\${${sourceOf(item!)}}`)).join(between);
+          return list.node.elements.map(item => put({ node: item!, env: list.env }, texts)).join(between);
       }
       return null;
     } finally { writing.delete(node); }
+  });
+  /** A value as it stands in an instruction. */
+  function put(value: Value, texts: Texts, text = words(value, texts)): string {
+    const known = text ?? literal(settle(value));
+    if (known !== null) return known;
+    gather(value.node, value.env, texts, true);
+    return `\${${sourceOf(value.node)}}`;
   }
 
-  const told: AiInstruction[] = [], read = new Set<t.Node>();
+  const told: AiInstruction[] = [];
   function tell(input: Value): void {
     const given = field(input, 'instruction'), instruction = given === 'absent' ? field(input, 'prompt') : given;
     if (instruction === 'absent') return;
-    // What stands in the call's own input, or in its data, is no other call's instruction.
-    const data = field(input, 'data');
-    for (const own of [input, ...typeof data === 'string' ? [] : [data]]) t.traverseFast(settle(own).node, each => { read.add(each); });
-    const purpose = field(input, 'purpose'), value = instruction === 'unsettled' ? input : instruction;
-    const shown: Shown = { from: new Map(), code: [] }, last = settle(value);
-    const text = words(value, shown);
-    if (text === null) {
-      show(last.node, last.env, shown);
-      shown.code.unshift(sourceOf(last.node));
-    }
-    const each = { purpose: typeof purpose === 'string' ? null : words(purpose, { from: new Map(), code: [] }), text: [...text === null ? [] : [text], ...shown.code].join('\n\n') };
+    const purpose = field(input, 'purpose'), texts: Texts = { from: new Set(), found: new Set() };
+    const text = put(instruction === 'unsettled' ? input : instruction, texts);
+    const each = { purpose: typeof purpose === 'string' ? null : words(purpose, { from: new Set(), found: new Set() }),
+      text: [text, ...texts.found.size ? [[...texts.found].map(found => `- ${found}`).join('\n')] : []].join('\n\n') };
     if (!told.some(other => other.purpose === each.purpose && other.text === each.text)) told.push(each);
   }
 
   /** The context's fields a callee goes through, whatever name holds them. */
-  function way({ node, env }: Value): string[] {
+  const way = ({ node, env }: Value): string[] => further(['?'], () => {
     if (isMember(node)) return [...way({ node: node.object, env }), fieldName({ node, env }) ?? '?'];
     if (!t.isIdentifier(node)) return ['?'];
     const name = bindingOf(node), bound = name && env.get(name), at = name?.path.node;
@@ -298,9 +298,11 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
     const pattern = t.isVariableDeclarator(at) ? at.id : at, path = pattern ? pathTo(pattern, node.name) : null;
     if (t.isVariableDeclarator(at) && at.init && path) return [...way({ node: at.init, env }), ...path];
     return path?.length ? path : [node.name];
-  }
+  });
+  const callsAi = (callee: Value) => aiOperations.has(way(callee).slice(-2).join('.'));
 
   const entered = new Set<t.Node>(), quiet = new Set<t.Node>();
+  const traced = new Set<t.Node>();
   let found = 0, circles = 0;
   /** Reads the calls a function makes, with what each call of it hands over. */
   function enter(fn: Value, env: Env): void {
@@ -326,8 +328,9 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
       if (isFn(used.node)) enter(used, used.env);
     } else if (isCall(node)) {
       const input = node.arguments[0];
-      if (AI_CALLS.has(way({ node: node.callee, env }).slice(-2).join('.'))) {
+      if (callsAi({ node: node.callee, env })) {
         found++;
+        traced.add(node);
         if (input) tell(t.isSpreadElement(input) ? { node: input.argument, env, part: true } : { node: input, env });
       } else {
         const called = settle({ node: node.callee, env });
@@ -342,8 +345,7 @@ export function readAiInstructions(files: readonly BundleSource[]): AiInstructio
     const binding = main && exported(main, phase), fn = binding && origin(binding, nothing);
     if (fn && isFn(fn.node)) enter(fn, nothing);
   }
-  // An instruction whose call could not be traced is still listed.
-  for (const node of [...places.keys()])
-    if (t.isObjectExpression(node) && !read.has(node) && node.properties.some(item => !t.isSpreadElement(item) && keyOf(item) === 'instruction')) tell({ node, env: nothing });
+  // A call no path from the program reached, such as one in a class, is read as it stands.
+  for (const node of [...places.keys()]) if (isCall(node) && !traced.has(node) && callsAi({ node: node.callee, env: nothing })) visit(node, nothing);
   return told;
 }

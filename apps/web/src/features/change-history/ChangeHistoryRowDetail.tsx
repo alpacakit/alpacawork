@@ -13,7 +13,7 @@ import { ReferencedText } from "../reader/ReferencedText";
 import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
-import { FieldDiffList, VersionHelp } from "./FieldDiffList";
+import { FieldDiffList, FieldHelp } from "./FieldDiffList";
 import { actionLabel, formatEntryClock, gitStatusLabel, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, resolveDiffValue, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
 import { changesTogether, linesAcrossDays, type HistoryLine } from "./grouping";
 import { GitRefName, LineRow, TaskLink } from "./LineRow";
@@ -207,7 +207,7 @@ export function ChangeHistoryRowDetail({ shown, group, relatedEntries, onSelectE
     }
   }
   if (saved) {
-    facts.push({ name: t("field.savedVersion"), help: <VersionHelp field="savedVersion" />, "data-change-saved-version": true,
+    facts.push({ name: t("field.savedVersion"), help: <FieldHelp field="savedVersion" />, "data-change-saved-version": true,
       value: (["before", "after"] as const).flatMap((side) => resolveDiffValue(saved, side, t, i18n.language) ?? []).join(" → ") });
   }
   facts.push(...tasksFact(t, shown, context.inTask));
