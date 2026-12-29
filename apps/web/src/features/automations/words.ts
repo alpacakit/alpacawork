@@ -165,13 +165,13 @@ export function changesTexts(t: T, when: Facts["when"], locale: string): string[
         ...automated && (kind === "requests" || kind === "notes") ? [t(`band.change.automations.${kind}`)] : []];
     switch (event) {
       case "request": return listOf(where.to).length && !takes(where.to, "coordinator") && !takes(where.to, "owner") ? words("requests", false)
-        : listOf(where.to).length === 1 && takes(where.to, "coordinator") ? [t("band.change.your.requests")] : words("requests");
+        : listOf(where.to).length === 1 && takes(where.to, "coordinator") ? yours ? [t("band.change.your.requests")] : [] : words("requests");
       case "question": sendsBack ||= takes(where.action, "asked");
         return [...takes(where.action, "asked") ? [t("band.change.ai.questions")] : [], ...takes(where.action, "answered") ? words("answers") : []];
       case "report": { const reports = takes(where.action, "progress") || takes(where.action, "done"); sendsBack ||= reports;
         return [...reports ? [t("band.change.ai.reports")] : [], ...takes(where.action, "sent_back") ? words("sendBacks") : []]; }
       case "comment": sendsBack ||= ais; return words("notes");
-      case "reply": return [...takes(where.role, "coordinator") ? [t("band.change.replies")] : [], ...takes(where.role, "member") ? [t("band.change.results")] : []];
+      case "reply": return [...takes(where.role, "coordinator") && takes(where.by, "coordinator") ? [t("band.change.replies")] : [], ...takes(where.role, "member") && takes(where.by, "ai") ? [t("band.change.results")] : []];
       default: return [];
     }
   });

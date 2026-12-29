@@ -70,6 +70,7 @@ function RunNote({ automation, run, onSettings }: { automation: Automation; run:
   if (run.state === "skipped") return <div className="mb-4 text-sm"><p className="m-0">{run.reasonKind === "value_total_timeout" ? t("runs.valueTotalLimits") : reasonText(t, run)} {settings}</p>{passedOn}</div>;
   // Its result stands whatever became of the work it left running.
   if (run.state === "done" && (run.phase === "background" || run.reasonKind)) return <p data-run-background className="m-0 mb-4 text-sm">{run.phase === "background" ? t("runs.background") : reasonText(t, run)}</p>;
+  if (run.state === "stopped" && passedOn) return <div className="mb-4 text-sm">{passedOn}</div>;
   if (run.state !== "failed") return null;
   const { recoveredAt } = run;
   if (recoveredAt) return <div data-run-recovered className="mb-4 text-sm">{passedOn}<p className="m-0">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p></div>;

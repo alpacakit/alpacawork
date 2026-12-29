@@ -7,11 +7,12 @@ import { api } from "../src/data/resources";
 import { AutomationToggle } from "../src/features/automations/AutomationToggle";
 import { HistoryPassMarks, PassMarks, RecordPassMarks, UnrecordedPassMarks } from "../src/features/automations/PassMarks";
 import { TryDialog } from "../src/features/automations/TryDialog";
+import { RunPages } from "../src/features/automations/RunPage";
 import { changesTexts, whenText } from "../src/features/automations/words";
 import type { Facts } from "../src/features/automations/shape";
 import { historyWindow, replaceHistory, trimHistory, widenHistory } from "../src/data/history-window";
 import { useViewStore } from "../src/state/view-store";
-import { automation, serverCandidate, serverPreview, version } from "./automation-fixture";
+import { automation, result, run, seedResults, serverCandidate, serverPreview, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -127,6 +128,9 @@ test("turning one on that changes words says whose words it changes; one that ru
   expect(changesTexts(t, when([{ event: "comment", where: { role: "owner" } }]), "en")[0]).toBe("Rewrites AI notes before they are passed on.");
   expect(changesTexts(t, when([{ event: "comment", where: { by: "automation", includeAutomated: true } }]), "en")).toEqual(["Rewrites automations’ notes before they are passed on."]);
   expect(changesTexts(t, when([{ event: "question", where: { action: "answered", by: "user" } }]), "en")).toEqual(["Rewrites your answers before they are passed on."]);
+  expect(changesTexts(t, when([{ where: { to: "coordinator", by: "ai" } }]), "en")).toEqual([]);
+  expect(changesTexts(t, when([{ event: "reply", where: { by: "coordinator" } }]), "en")).toEqual(["Rewrites the coordinator’s replies before they are passed on."]);
+  expect(changesTexts(t, when([{ event: "reply", where: { by: "ai" } }]), "en")[0]).not.toContain("coordinator");
   expect(changesTexts(t, when([{ event: "reply", where: { role: "coordinator" } }, { event: "report", where: { action: ["done"] } }]), "en")).toEqual([
     "Rewrites the coordinator’s replies and AI reports before they are passed on.",
     "It may also have the AI write them again."]);
@@ -135,6 +139,22 @@ test("turning one on that changes words says whose words it changes; one that ru
   render(<TestWorkspace data={screenData(tree())}><AutomationToggle automation={one} variant="detail" /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-automation-toggle]")!);
   expect(text("[data-automation-changes]")).toBe("Rewrites your requests and messages and AI requests before they are passed on.");
+});
+
+test.each(["failed", "skipped", "stopped"] as const)("a run that was %s says the words went on without it", state => {
+  vi.spyOn(api, "request").mockReturnValue(new Promise(() => {}));
+  const page = (before: boolean) => {
+    const data = screenData(tree());
+    seedResults(data, { automation: "A2" }, [result(run(7, { state }))]);
+    render(<TestWorkspace data={data}><RunPages view={{ pane: "log", run: 7 }} show={() => {}}
+      automation={automation({ latest: version({ facts: { ...version().facts, when: when([{ before }]) } }) })} /></TestWorkspace>);
+    expect(document.querySelector('[data-run-page="7"]')).not.toBeNull();
+  };
+  page(false);
+  expect(text("[data-run-passed-on]")).toBeNull();
+  cleanup();
+  page(true);
+  expect(text("[data-run-passed-on]")).toBe(i18n.t("automations:runs.passedOn"));
 });
 
 test.each([
