@@ -195,15 +195,19 @@ test.describe('summary tab on a phone', () => {
     await expect(summary).toHaveAttribute('aria-current', 'page');
     await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
 
-    // The whole card body should be a target, without a dead strip at the bottom.
-    const changes = reader(page).locator('[data-inbox-widget="changes"]');
-    await changes.evaluate(card => card.scrollIntoView({ block: 'center' }));
-    await settleMotion(page, reader(page), true);
-    expect(await changes.evaluate(card => {
-      const { x, width, bottom } = card.getBoundingClientRect();
-      const hit = document.elementFromPoint(x + width / 2, bottom - 2);
-      return card.contains(hit?.closest('button') ?? null);
-    })).toBe(true);
+    // A card that tells of one thing is a target down to its edge. In a card of rows only the rows are.
+    const footIsPressed = async (key: string) => {
+      const card = reader(page).locator(`[data-inbox-widget="${key}"]`);
+      await card.evaluate(element => element.scrollIntoView({ block: 'center' }));
+      await settleMotion(page, reader(page), true);
+      return card.evaluate(element => {
+        const { x, width, bottom } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, bottom - 2);
+        return element.contains(hit?.closest('button') ?? null);
+      });
+    };
+    expect(await footIsPressed('policy')).toBe(true);
+    expect(await footIsPressed('changes')).toBe(false);
   });
 });
 

@@ -856,7 +856,7 @@ function AppWideCard({ taskId, card, label, phone, scope, gear, children }: { ta
   const body = <><div data-card-choice className="on-words flex pb-2">{scope}</div>{children}</>;
   if (!phone) return <DeskCard taskId={taskId} card={card} label={label} gear={gear}>{body}</DeskCard>;
   const openTab = () => opensOf(card.key)!.open(taskId);
-  return <PhoneSection card={card} label={label} onPress={openTab} action={/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */
+  return <PhoneSection card={card} label={label} action={/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */
     <span className="flex">{gear}
       <Button type="button" variant="quiet" size="icon" className="w-7" data-widget-open={card.key} aria-label={label} onClick={openTab}><Icon name="right" className="size-3" /></Button>
     </span>}>{body}</PhoneSection>;
@@ -1358,7 +1358,13 @@ function ScanFileRow({
     end={<span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(file.at, i18n.language)}</span>} />;
 }
 
-type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
+type CardTab = {
+  tab: Kind;
+  group?: number;
+  /** The card tells of one thing, so a press anywhere on its body opens the tab too. In a card of rows only the rows are pressed. */
+  byBody?: true;
+  open: (taskId: string) => void;
+};
 
 /** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
@@ -1366,8 +1372,8 @@ const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
   artifacts: { tab: "files", open: openInboxFiles },
   changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
   automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
-  stats: { tab: "stats", open: (taskId) => openInboxPage(taskId, "stats") },
-  context: { tab: "context", open: (taskId) => openInboxPage(taskId, "context") },
+  stats: { tab: "stats", byBody: true, open: (taskId) => openInboxPage(taskId, "stats") },
+  context: { tab: "context", byBody: true, open: (taskId) => openInboxPage(taskId, "context") },
 };
 
 function opensOf(key: InboxSectionKey): CardTab | undefined {
@@ -1375,7 +1381,7 @@ function opensOf(key: InboxSectionKey): CardTab | undefined {
   return group === undefined ? OPENS[key] : { tab: "app-group", group, open: (taskId) => openInboxGroup(taskId, group) };
 }
 
-type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active" | "openTab"> & {
+type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active" | "openTab" | "bodyOpensTab"> & {
   taskId: string;
   card: Pick<Widget, "key" | "icon" | "gist" | "figure">;
 };
@@ -1384,7 +1390,7 @@ type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active"
 function DeskCard({ taskId, ...section }: SectionProps) {
   const opens = opensOf(section.card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
-  return <DeskCardFrame {...section} active={active} openTab={opens && (() => opens.open(taskId))} />;
+  return <DeskCardFrame {...section} active={active} openTab={opens && (() => opens.open(taskId))} bodyOpensTab={opens?.byBody} />;
 }
 
 /**
