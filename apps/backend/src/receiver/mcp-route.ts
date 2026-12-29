@@ -4,6 +4,8 @@ import type { Hono } from 'hono';
 import { z } from 'zod';
 import { jsonInput } from '@alpacawork/contract';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
+import { zonedTimes } from '@alpacawork/contract/zoned-time';
+import { agentTimeZone } from './person-state.js';
 import { isAutomationAiCaller, type Caller } from '@alpacawork/contract/command-access';
 import { byteInputFromMcp, byteRequest, commandCatalog } from '@alpacawork/contract/commands';
 import {
@@ -79,7 +81,7 @@ function withIdentity(root: string, value: unknown) {
   return { ...(value !== null && typeof value === 'object' && !Array.isArray(value) ? value : { result: value }), restoreId: restoreId(root) };
 }
 const errorResult = (value: unknown) => ({ isError: true, content: [text(value)] });
-const announced = (root: string, value: unknown) => ({ content: [text(withIdentity(root, value))] });
+const announced = (root: string, value: unknown) => ({ content: [text(withIdentity(root, zonedTimes(value, agentTimeZone(root))))] });
 
 function mcpClaim(request: Request) {
   if (request.headers.has(mcpSourceHeader) || request.headers.has('x-alpacawork-provider') || request.headers.has('x-alpacawork-conversation'))

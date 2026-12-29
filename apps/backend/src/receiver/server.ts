@@ -841,7 +841,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const { receipt, file } = readOperationSlot(db, id);
     return !!receipt || file;
   });
-  api.use('/api/*', clientContract());
+  api.use('/api/*', clientContract(root));
   api.use('/api/*', async (c, next) => {
     const url = new URL(c.req.url);
     const cli = c.req.header('x-alpacawork-client') === 'cli';
