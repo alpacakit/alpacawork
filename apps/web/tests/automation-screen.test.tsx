@@ -1112,6 +1112,23 @@ test("a paused automation says when its new version came and what it changes; ea
   await waitFor(() => expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
 });
 
+test("a view that no automation stands in offers requests that make one it shows, unless it was narrowed", () => {
+  const offered = (place: Parameters<typeof AutomationsFace>[0]["place"], automations: ReturnType<typeof automation>[]) => {
+    cleanup();
+    const data = screenData();
+    seedAutomations(data, listOf(automations));
+    render(<TestWorkspace data={data}><AutomationsFace place={place} /></TestWorkspace>);
+    return document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples") ?? null;
+  };
+  const { facts, ...rest } = version();
+  const timed = automation({ latest: { ...rest, facts: { ...facts, when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } } } });
+  expect(offered({ tab: "list" }, [])).toBe("any");
+  expect(offered({ tab: "lifecycle" }, [])).toBe("any");
+  expect(offered({ tab: "lifecycle" }, [timed])).toBe("event");
+  expect(offered({ tab: "lifecycle", trigger: "task" }, [timed])).toBeNull();
+  expect(offered({ tab: "list" }, [timed])).toBeNull();
+});
+
 test("top-bar help menu starts the walkthrough (switching from history to list) and links to overview and tutorial docs", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine]));

@@ -1,10 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { useWriteDisabled } from "@/data/queries";
 import { Button } from "@/components/ui/button";
-import { FeatureEmpty } from "@/components/ui/feature-empty";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
@@ -18,8 +16,6 @@ import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
-import { exampleInDraft } from "@/features/coordinator/editor/draft";
-import { automationRequest } from "@/features/guide/guides";
 import { startGuide } from "@/features/guide/guide-state";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { SectionHead } from "@/features/tree/SectionHead";
@@ -28,6 +24,7 @@ import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationLifecycle } from "./AutomationLifecycle";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, isCompact, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
+import { AutomationsEmpty } from "./AutomationsEmpty";
 import { AutomationToggle } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";
 import { useAiLimit, useLimitUntil } from "./home-data";
@@ -39,7 +36,6 @@ import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
 import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { nextText, statsDurationText } from "./words";
-import { Sentences } from "@/components/ui/sentences";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 type Layout = ReturnType<typeof useAutomationListLayout>;
@@ -88,7 +84,7 @@ function AutomationDirectory({ place, layout, empty, inlineSearch, compact }: {
     <AiLimitNotice />
     {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="automations" />
-      : empty ? <AutomationsEmpty />
+      : empty ? <NoAutomations />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : <AutomationGroups groups={groups} trigger={section} compact={compact} onOpen={openAutomation} />}
@@ -104,7 +100,7 @@ function useOpenAutomation(): OpenAutomation | null {
 
 function Calendar({ place, layout, empty, inlineSearch }: { place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean }) {
   const { facts, query } = layout, open = useOpenAutomation();
-  if (empty) return <div className={FACE_TOP}><AiLimitNotice /><AutomationsEmpty /></div>;
+  if (empty) return <div className={FACE_TOP}><AiLimitNotice /><NoAutomations /></div>;
   const views = <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />;
   return <AutomationCalendar place={place} onMove={moveCalendar} onClear={clearAutomationFilters} listed={layout} open={open} onOpen={openAutomation}
     views={<div className={FACE_TOP}>{views}</div>} notice={<AiLimitNotice />} />;
@@ -122,9 +118,10 @@ function Lifecycle({ place, layout, empty, inlineSearch }: { place: AutomationsP
     <AiLimitNotice />
     {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="rows" />
-      : empty ? <AutomationsEmpty />
-      : !shown.length ? <Message tone="empty" size="region" title={t(filtering ? "list.noMatches" : "lifecycle.empty")}
-        secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
+      : empty ? <NoAutomations />
+      : !shown.length ? filtering
+        ? <Message tone="empty" size="region" title={t("list.noMatches")} secondary={{ label: t("list.clearFilters"), run: clearAutomationFilters }} />
+        : <AutomationsEmpty of="event" title={t("lifecycle.empty")} />
       : <AutomationLifecycle place={place} shown={shown} open={open} onOpen={id => openAutomation(id, { pane: "about" })} />}
   </div>;
 }
@@ -145,47 +142,22 @@ function AutomationGroups({ groups, trigger, compact, onOpen }: {
     </section>);
 }
 
-const EMPTY_EXAMPLES = ["schedule", "task", "signal"] as const;
-
-function AutomationsEmpty() {
+/** No automation at all, whichever view is open: with none, the views and the help in their bar are not drawn. */
+function NoAutomations() {
   const { t, i18n } = useTranslation("automations");
-  const { t: tree } = useTranslation("tree");
   const writeDisabled = useWriteDisabled();
-  const japanese = isJapaneseLocale(i18n.language);
-  const docsLabel = japanese ? t("docs.overview") : t("docs.japaneseLabel", { label: t("docs.overview") });
-  const request = automationRequest(tree as TFunction);
-  const asks = EMPTY_EXAMPLES.map(kind => {
-    const words = t(`empty.examples.${kind}`);
-    return { name: kind, label: words, words };
-  });
-  const box = "flex min-w-0 flex-1 flex-col gap-2 rounded-inner bg-raised p-3";
-  return <div data-automation-empty data-motion-key="empty" className="w-full py-4">
-    <FeatureEmpty lead={t("empty.lead")} exampleMark={t("empty.example")} onPick={exampleInDraft}
-      asks={writeDisabled ? undefined : { title: t("empty.examplesTitle"), examples: asks }}
-      example={<div className="flex items-stretch gap-2 narrow:flex-col narrow:items-stretch">
-        <div className={box}>
-          <span className="text-xs font-medium text-muted">{t("empty.request")}</span>
-          <p className="m-0 flex-1 text-sm text-ink"><Sentences words={request} /></p>
-          {!writeDisabled && <Button type="button" data-automation-guide-start className="self-start"
-            onClick={() => startGuide("automation")}>{t("empty.try")}</Button>}
-        </div>
-        <Icon name="right" className="size-4 flex-none self-center text-soft narrow:rotate-90" />
-        <div className={box}>
-          <span className="text-xs font-medium text-muted">{t("empty.made")}</span>
-          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-muted">{t("empty.madeWhen")}</dt><dd className="m-0">{t("empty.madeWhenValue")}</dd>
-            <dt className="text-muted">{t("empty.madeDoes")}</dt><dd className="m-0"><Sentences words={t("empty.madeDoesValue")} /></dd>
-            <dt className="text-muted">{t("empty.madeCode")}</dt><dd className="m-0 text-muted"><Sentences words={t("empty.madeCodeValue")} /></dd>
-          </dl>
-        </div>
-      </div>}
-      actions={<Button asChild variant="quiet" className="no-underline">
-        <a href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer" data-automation-docs-entry>
-          <Icon name="file" className="size-3.5 flex-none" />
-          <span>{docsLabel}</span>
-        </a>
-      </Button>} />
-  </div>;
+  const docsLabel = isJapaneseLocale(i18n.language) ? t("docs.overview") : t("docs.japaneseLabel", { label: t("docs.overview") });
+  return <AutomationsEmpty of="any" title={t("list.none")} description={t("examples.about")} actions={<>
+    {!writeDisabled && <Button type="button" variant="quiet" data-automation-guide-start onClick={() => startGuide("automation")}>
+      <Icon name="play" className="size-3.5 flex-none" />{t("help.tour")}
+    </Button>}
+    <Button asChild variant="quiet" className="no-underline">
+      <a href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer" data-automation-docs-entry>
+        <Icon name="file" className="size-3.5 flex-none" />
+        <span>{docsLabel}</span>
+      </a>
+    </Button>
+  </>} />;
 }
 
 /** What the home's row about the AI limit opens onto: whose limit it is, and until when it holds. */
@@ -302,7 +274,7 @@ function AllRuns({ place, layout, empty, inlineSearch }: {
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={undefined} inlineSearch={inlineSearch} />}
     <AiLimitNotice />
     {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
-      : empty ? <AutomationsEmpty />
+      : empty ? <NoAutomations />
       : <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, resultView(result))}
         empty={<Message tone="empty" size="region" title={t(filtering ? "runs.emptyFiltered" : "runs.empty")}
           secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />} /></div>}

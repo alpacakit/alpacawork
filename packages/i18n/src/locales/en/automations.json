@@ -172,25 +172,14 @@
     "other": "Other",
     "process": "Other programs"
   },
-  "empty": {
-    "title": "No automations yet",
-    "lead": "Ask in the input and AI writes the code that makes the automation.",
-    "examplesTitle": "Other things to ask",
-    "examples": {
-      "schedule": "Create an automation that tells me the tasks in progress every Monday at 9:00",
-      "task": "Create an automation that sums up a finished task in a line and tells me",
-      "signal": "Create an automation that makes a task to look into it when called from outside"
-    },
-    "example": "Example",
-    "request": "What you ask",
-    "try": "Try",
-    "made": "The automation AI makes",
-    "madeWhen": "When",
-    "madeWhenValue": "Every day at 9:00",
-    "madeDoes": "Does",
-    "madeDoesValue": "Lists the tasks waiting for review and tells you",
-    "madeCode": "Code",
-    "madeCodeValue": "For those who want to see inside"
+  "examples": {
+    "about": "AI starts the work you keep asking for by itself, at a set time or when something happens to a task.",
+    "lead": "Choose an example to put it in the input, then change it and send.",
+    "improve": "Create an automation that looks back on the previous day’s work every day at 6:00 and suggests policies and checks that would reduce rework",
+    "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",
+    "finished": "Create an automation that sums up the result in a line and tells me when a task is finished",
+    "failed": "Create an automation that finds out why and tells me when a task fails",
+    "outside": "Create an automation that makes a task to find the cause when a problem report arrives from outside"
   },
   "field": {
     "by": "By",
