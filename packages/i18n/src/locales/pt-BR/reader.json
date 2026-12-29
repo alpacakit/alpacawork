@@ -986,7 +986,7 @@
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
     "browser": "Navegador",
     "cannotOpen": "Este arquivo não pode ser aberto",
-    "close": "Fechar (Esc)",
+    "close": "Fechar",
     "copy": "Copiar",
     "copyCommand": "Copiar comando do diff",
     "copyText": "Copiar conteúdo",

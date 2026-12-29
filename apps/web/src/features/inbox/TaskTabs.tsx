@@ -16,6 +16,7 @@ import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
+import { closeTabShortcut } from "@/features/chrome/shortcut-label";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
@@ -23,7 +24,7 @@ import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDe
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
-import { inboxTip } from "./ui/tooltip";
+import { inboxTip, tipKey } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { OpenedPlace } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -369,6 +370,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         onClick={onClose}
         className={cn(ITEM_TAB_CLOSE, inStrip ? "size-9 touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
+        {...tipKey(active ? closeTabShortcut() : undefined)}
       >
         <Icon name="close" className="size-3" />
       </button>}

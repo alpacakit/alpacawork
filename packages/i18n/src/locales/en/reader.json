@@ -935,7 +935,7 @@
     "binary": "Not a text file, so it cannot be opened",
     "browser": "Browser",
     "cannotOpen": "This file cannot be opened",
-    "close": "Close (Esc)",
+    "close": "Close",
     "copy": "Copy",
     "copyCommand": "Copy diff command",
     "copyText": "Copy contents",

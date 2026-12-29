@@ -885,7 +885,7 @@
     "binary": "不是文本文件，无法打开",
     "browser": "浏览器",
     "cannotOpen": "此文件无法打开",
-    "close": "关闭（Esc）",
+    "close": "关闭",
     "copy": "复制",
     "copyCommand": "复制差异命令",
     "copyText": "复制内容",

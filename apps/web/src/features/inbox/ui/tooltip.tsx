@@ -35,6 +35,12 @@ export function inboxTip(
 }
 
 /**
+ * Names the key that does what an element's button does. Its tip (`title` or `inboxTip()`) ends with it, so every
+ * tip writes a key the same way.
+ */
+export const tipKey = (key: string | undefined) => key ? { "data-inbox-tip-key": key } : {};
+
+/**
  * Every tooltip of the inbox — both elements marked with `inboxTip()` (`data-inbox-tip`) and shared parts with a
  * native `title` — is drawn by this one shared layer. A tip waits for a resting pointer, shows at once when the
  * keyboard walks to a thing, and the next one the pointer moves to shows without waiting. A tip takes no pointer, so it closes as soon as
@@ -96,6 +102,8 @@ type TipSource = {
   side: TipSide;
   /** Whether the tip waits longer (`SLOW_TIP`). */
   slow: boolean;
+  /** The key drawn at the tip's end (`tipKey()`). */
+  key: string | null;
 };
 
 const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
@@ -142,10 +150,11 @@ function isTextCut(element: Element): boolean {
 
 function readTip(element: Element): TipSource | null {
   const slow = element.getAttribute("data-inbox-tip-wait") === "slow";
+  const key = element.getAttribute("data-inbox-tip-key");
   if (element.hasAttribute("data-inbox-tip")) {
     const text = element.getAttribute("data-inbox-tip");
     return text
-      ? { kind: "data", raw: text, text, describe: true, side: parseSide(element.getAttribute("data-inbox-tip-side")), slow }
+      ? { kind: "data", raw: text, text, describe: true, side: parseSide(element.getAttribute("data-inbox-tip-side")), slow, key }
       : null;
   }
   const raw = element.getAttribute("title");
@@ -155,9 +164,9 @@ function readTip(element: Element): TipSource | null {
   // A native title repeating visible text only reveals truncated content: measure truncation once here, still hold and
   // blank `title` so the browser's native box cannot appear, and omit `aria-describedby` so screen readers do not repeat it.
   if (visibleText(element) === normalized) {
-    return { kind: "title", raw, text: isTextCut(element) ? raw : null, describe: false, side: "bottom", slow };
+    return { kind: "title", raw, text: isTextCut(element) ? raw : null, describe: false, side: "bottom", slow, key };
   }
-  return { kind: "title", raw, text: raw, describe: true, side: "bottom", slow };
+  return { kind: "title", raw, text: raw, describe: true, side: "bottom", slow, key };
 }
 
 /** An element whose tip this layer has taken over: its native `title` stays blank until the layer gives it back. */
@@ -186,7 +195,7 @@ function findTip(target: EventTarget | null, held: readonly (Held | null)[]): He
  * attribute updates on the held elements without observing `body` as a subtree.
  */
 export function TooltipLayer({ page }: { page: Document }) {
-  const [tip, setTip] = useState<{ text: string; side: TipSide; describe: boolean; anchor: Element } | null>(null);
+  const [tip, setTip] = useState<(Pick<TipSource, "side" | "describe" | "key"> & { text: string; anchor: Element }) | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const forgetRef = useRef<(gone: Element) => void>(() => {});
   const tipId = useId();
@@ -214,10 +223,10 @@ export function TooltipLayer({ page }: { page: Document }) {
       current = null;
     };
     const show = (held: Held) => {
-      const { text, side, describe } = held.source;
+      const { text, side, describe, key } = held.source;
       if (!text || !held.element.isConnected) return;
       shown = true;
-      setTip({ text, side, describe, anchor: held.element });
+      setTip({ text, side, describe, key, anchor: held.element });
     };
 
     const take = ({ element, source }: { element: Element; source: TipSource }): Held => {
@@ -234,7 +243,7 @@ export function TooltipLayer({ page }: { page: Document }) {
       });
       const held: Held = { element, source, watch };
       if (native) element.setAttribute("title", "");
-      watch.observe(element, { attributes: true, attributeFilter: native ? ["title"] : ["data-inbox-tip", "data-inbox-tip-side"] });
+      watch.observe(element, { attributes: true, attributeFilter: native ? ["title"] : ["data-inbox-tip", "data-inbox-tip-side", "data-inbox-tip-key"] });
       return held;
     };
     const giveBack = (held: Held | null) => {
@@ -367,7 +376,7 @@ export function TooltipLayer({ page }: { page: Document }) {
         <div ref={box} data-inbox-title-tip className="pointer-events-none fixed start-0 top-0 z-(--layer-popover)">
           <div id={tipId} role="tooltip" data-inbox-tooltip
             className="max-w-[min(20rem,calc(100vw-0.75rem))] rounded-control bg-ink-fill px-2 py-1 text-xs font-medium whitespace-pre-line wrap-anywhere text-on-ink-fill">
-            {tip.text}</div>
+            {tip.text}{tip.key && <>{" "}<kbd className="ms-1 font-sans font-normal whitespace-nowrap opacity-75">{tip.key}</kbd></>}</div>
         </div>,
         page.body,
       )

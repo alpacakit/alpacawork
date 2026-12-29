@@ -885,7 +885,7 @@
     "binary": "テキストファイルではないため表示できません",
     "browser": "ブラウザ",
     "cannotOpen": "このファイルは開けません",
-    "close": "閉じる（Esc）",
+    "close": "閉じる",
     "copy": "コピー",
     "copyCommand": "差分のコマンドをコピー",
     "copyText": "内容をコピー",
