@@ -526,6 +526,12 @@ test("a feature's guide goes by its own request, passes over a Task put on hold,
   expect(at("checks-list", seen, { sent: true, on: open, made: { task } })).toBe("checks-list");
   expect(at("checks-list", seen, { sent: true, on: open, made: { task: { ...task, pending: true } } })).toBe("checks-wait");
 
+  // A report counts once its row is the person's to review: not while the Run that wrote it is still going.
+  const madeBy = (state: string, ball: object | null) => renderHook(() => useMade(["task"], { ...started, known: [] },
+    new Map([["T9", { id: "T9", state, ball, projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task]]))).result.current.made.task;
+  expect([madeBy("waiting", { holder: "owner" }), madeBy("waiting", { holder: "user", reason: "question" })]).toEqual([null, null]);
+  expect([madeBy("waiting", { holder: "user", reason: "review" }), madeBy("done", null)]).toEqual([{ key: "T9", id: "T9", project: "P1" }, { key: "T9", id: "T9", project: "P1" }]);
+
   const held = { id: "T9", state: "held", projectId: "P1", createdAt: new Date().toISOString() } as Task;
   const stage = { ...started, seen, made: { task } };
   expect(renderHook(() => useMade(["task"], stage, new Map([["T9", held]]))).result.current.made.task?.gone).toBe(true);

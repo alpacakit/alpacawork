@@ -51,7 +51,7 @@ export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
     {/* Named, so the picture can tell a narrow card (a phone's sheet) by its width. */}
     <div data-how-it-works-card className="@container/roles flex flex-col gap-3 text-sm">
       {roles ? <>
-        <RolesPicture tone="page" />
+        <RolesPicture />
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
           {roleWords.map(([role, words]) => <div key={role} className="contents">
             <dt className="font-semibold whitespace-nowrap">{role}</dt>

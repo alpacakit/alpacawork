@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
-import { tutorialOver } from "./tutorial-over";
 import {
   BALLOON_PRIMARY,
   BALLOON_SECONDARY,
@@ -28,7 +27,6 @@ import {
 import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { useNextRow } from "./learn";
 import { PARTS, partSelector, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
-import { RolesPicture } from "./RolesPicture";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { StoryPicture } from "./StoryPicture";
 import { useGuide } from "./use-guide";
@@ -45,7 +43,8 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefiniti
     dismiss();
     if (!before) return;
     pauseGuide(guide);
-    tutorialOver(t, guide, { label: t("guide.reopen"), run: () => { resumeGuide(guide, before); notify.hide("guide-closed"); } });
+    notify.info(offered ? t("guide.paused") : t("guide.over"), { id: "guide-closed", detail: offered ? t("guide.pausedDetail") : undefined,
+      action: { label: t("guide.reopen"), run: () => { resumeGuide(guide, before); notify.hide("guide-closed"); } } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
     <DialogContent {...(offered ? {} : { "aria-describedby": undefined })}
@@ -166,7 +165,6 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
-        {entry.roles && !again && <RolesPicture sent />}
         {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}

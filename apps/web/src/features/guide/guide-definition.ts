@@ -228,8 +228,6 @@ export type GuideStep = {
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
   reads?: readonly GuideRead[];
-  /** A picture of who does what over the words, with the way what the person sent goes. */
-  roles?: true;
   picture?: (facts: GuideFacts) => GuidePicture;
 };
 

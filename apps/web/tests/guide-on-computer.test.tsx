@@ -12,7 +12,7 @@ import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
-import { TestWorkspace } from "./fixtures";
+import { screenData, TestWorkspace } from "./fixtures";
 
 const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
@@ -32,6 +32,22 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   // A walkthrough that made no Task leaves the welcome in the list's place: the next steps stand in it.
   act(() => { guideStage(FIRST_GUIDE).set({ stage: "done" }); guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
   expect(document.querySelector("[data-welcome] [data-next-steps]")).not.toBeNull();
+});
+
+test("on a phone, where the first request's guide is not shown, a finished Task leads to the next step in its place", () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
+  const offered = (finished: number, stage: Parameters<ReturnType<typeof guideStage>["set"]>[0]) => {
+    const data = screenData();
+    data.info.counts.closed = { root: { finished, shelved: 0 } };
+    act(() => guideStage(FIRST_GUIDE).set(stage));
+    const { unmount } = render(<TestWorkspace data={data}><Welcome /></TestWorkspace>);
+    const row = document.querySelector("[data-next-steps] [data-how-to-row]")?.getAttribute("data-how-to-row");
+    unmount();
+    return row;
+  };
+  const begun = { stage: "started", at: 1, seen: [] } as const;
+  expect([offered(0, begun), offered(1, begun), offered(1, null)]).toEqual([undefined, "snippet", undefined]);
 });
 
 const openInput = (values: Record<string, string>) => {
@@ -68,19 +84,18 @@ test("asking from past conversations puts the walkthrough going on aside, and sa
   inputSetAside.remove();
 });
 
-test("a phone's guide whose every step has been read is stored as read", { timeout: 20_000 }, async () => {
+test("a phone's guide whose every step has been read is stored as read, and nothing is said over what the person is on", { timeout: 20_000 }, async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
   // The balloon is loaded on first use.
   await import("../src/features/guide/Guide");
-  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const said = vi.spyOn(notify, "info");
   // As Next on the last step leaves it.
   guideStage(PHONE_GUIDE).set({ stage: "started", at: 1, seen: stepsLeft(PHONE_GUIDE, []).map(step => step.id) });
   render(<TestWorkspace><GuideHost /></TestWorkspace>);
   act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [] } }));
   await waitFor(() => expect(guideStage(PHONE_GUIDE).get()).toEqual({ stage: "done", read: true }), { timeout: 3000 });
-  await waitFor(() => expect(said).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "guide-closed", detail: undefined })));
+  expect(said).not.toHaveBeenCalled();
 });
 
 test("a word said in passing does not follow a walkthrough on the same load of the page", { timeout: 20_000 }, async () => {

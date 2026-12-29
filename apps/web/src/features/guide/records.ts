@@ -28,10 +28,10 @@ type RecordAt = { since: number; tasks: ReadonlyMap<string, Task>; made: Made };
 const RECORD_READ_MS = 2000;
 const madeSince = ({ since, tasks }: RecordAt) => [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since);
 
-/** `unfinished`: what one still being worked on counts as. */
+/** `unfinished`: what one counts as until its report is the person's to review (as its row says) or it is finished. */
 const taskRecords = (at: RecordAt, own: (task: Task) => boolean, unfinished: "pending" | "working"): readonly GuideRecord[] =>
-  madeSince(at).filter(each => own(each) && each.state !== "held").map(({ id, state, projectId }) => ({ key: id, id, project: projectId,
-    ...state !== "waiting" && state !== "done" && { [unfinished]: true as const } }));
+  madeSince(at).filter(each => own(each) && each.state !== "held").map(({ id, state, ball, projectId }) => ({ key: id, id, project: projectId,
+    ...state !== "done" && userTurn(ball)?.reason !== "review" && { [unfinished]: true as const } }));
 
 /** Every thing of each kind there is now; undefined until read. Each is a hook. */
 export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[] | undefined> = {

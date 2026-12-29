@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
+import { useWorkspaceInfo } from "@/data/queries";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { GUIDE_LEVELS, type GuideDefinition, type GuideLevel, type GuideOffer } from "./guide-definition";
@@ -115,14 +116,18 @@ export const nextStepsHidden = deviceValue<boolean>("alpacawork.nextSteps", {
 
 /**
  * The next step is offered once any walkthrough is cleared here, while one is left that is not and none is going on, and
- * until hidden.
+ * until hidden. One of the other kind of screen begun here (the first request, on a phone) is not said here, so it holds
+ * nothing back, and what it leads to is what clears it: a Task finished.
  */
 export function useNextSteps(): boolean {
   const hidden = useDeviceValue(nextStepsHidden);
   // GUIDES is fixed, so these are the same hooks every render.
   const stages = GUIDES.map(guide => ({ guide, stage: useGuideStage(guide) })).filter(({ guide }) => guide.kind === "course");
-  const left = !!useNextRow();
-  return !hidden && left && stages.some(({ stage }) => stage?.read) && !stages.some(({ stage }) => going(stage));
+  const left = !!useNextRow(), screen = useGuideScreen();
+  const finished = useWorkspaceInfo(info => (info.counts.closed.root?.finished ?? 0) > 0);
+  const elsewhere = (guide: GuideDefinition) => !!guide.on && guide.on !== screen;
+  return !hidden && left && stages.some(({ guide, stage }) => stage?.read || elsewhere(guide) && !!stage && finished)
+    && !stages.some(({ guide, stage }) => !elsewhere(guide) && going(stage));
 }
 
 /** What to try next, in an empty part of the screen: one thing at a time, the rest under How to use. */

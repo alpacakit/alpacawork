@@ -22,6 +22,7 @@ const turnSection = (t: TFunction) => t("tree:home.turn");
  */
 const openTurn = (f: GuideFacts, kind: "question" | "result") => f.open === kind && !f.busy;
 const finish = (t: TFunction) => t("ui:coordinatorCard.done");
+const close = (t: TFunction) => t("reader:nextQuestion.close");
 /** What a swipe of the open card does, in the screen's own words: Done, and the hold swipe's. */
 const swipeWords = (t: TFunction) => ({ finish: finish(t), hold: t("reader:swipe.hold") });
 
@@ -56,7 +57,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
-  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, repeatWhen: f => f.busy, when: f => f.sent || f.busy || f.talked, roles: true,
+  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, repeatWhen: f => f.busy, when: f => f.sent || f.busy || f.talked,
     say: t => t("tree:guide.say.received"), again: t => t("tree:guide.again.received") },
   { id: "unfold", part: "doingFolded", side: "bottom", until: "workingRow", past: f => f.reading || f.questions > 0 || f.results > 0,
     when: f => f.on("doingFolded"), say: t => t("tree:guide.say.unfold") },
@@ -93,10 +94,10 @@ const PHONE_GUIDE: GuideDefinition = {
   { id: "phone-grip", part: "grip", side: "bottom", clear: ["sheetClose"], next: true,
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
-  { id: "phone-swipe", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true,
+  { id: "phone-swipe", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true, nextLabel: close,
     picture: f => f.open === "question" ? "send" : "done", when: f => f.open === "question" || f.open === "result",
     say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
-  { id: "phone-notify", part: "settingsOverList", side: "bottom", align: "end", next: true, reads: ["push"],
+  { id: "phone-notify", part: "settingsOverList", side: "bottom", align: "end", next: true, nextLabel: close, reads: ["push"],
     past: f => f.pushOff === false, when: f => !!f.pushOff && !f.reading,
     action: { label: t => t("tree:guide.openNotifications"), run: () => openSettings("notifications") },
     say: t => t("tree:guide.say.phoneNotify") },
@@ -197,7 +198,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "conversations",
     offer: { level: "rules", trouble: t => t("chrome:howItWorks.conversations"), gain: t => t("chrome:howItWorks.conversationsLead"),
-      cleared: t => t("chrome:howItWorks.conversationsCleared"), minutes: 4, useShown: useConversationSources },
+      cleared: t => t("chrome:howItWorks.conversationsCleared"), minutes: 7, useShown: useConversationSources },
     story: t => ({ flow: [t("tree:guide.story.pastTalk"), t("tree:guide.story.candidates"), t("tree:guide.story.pick"), t("tree:guide.story.check")] }),
     intro: t => t("tree:guide.tour.conversationsIntro"),
     beats: [{ request: conversationRequest, ask: { say: t => t("tree:guide.tour.conversationsAsk") }, wait: t => t("tree:guide.tour.conversationsWait"), makes: ["task"], open: MADE_REPORT,
