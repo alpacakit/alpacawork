@@ -239,6 +239,7 @@ test("scrolled down a column, what is first in view stays where it stands, unles
   Object.defineProperty(column, "scrollTop", { get: () => Math.max(0, Math.min(scrolled, content(column) - view)), set: (top: number) => { scrolled = Math.max(0, Math.min(top, content(column) - view)); } });
   // Scrolled there by hand, and stopped long enough to be looked at.
   const scrollTo = (top: number) => { scrolled = top; fireEvent.scroll(column); flushScroll(column); vi.advanceTimersByTime(200); };
+  const told = () => act(() => { for (const resize of resized) resize([{ target: column.firstElementChild!, contentRect: { width, height: content(column) } } as unknown as ResizeObserverEntry], {} as ResizeObserver); });
   const glides = () => moves.splice(0).filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]);
   const change = (when: number, card: string[], rows: string[], sunk?: number) => {
     at(when);
@@ -251,7 +252,7 @@ test("scrolled down a column, what is first in view stays where it stands, unles
   // Narrower, every row wraps taller: what was read is put back before the new size is painted, with nothing moving.
   scrollTo(65);
   width = 200; tall = 40;
-  act(() => { for (const resize of resized) resize([{ target: column.firstElementChild!, contentRect: { width, height: 340 } } as unknown as ResizeObserverEntry], {} as ResizeObserver); });
+  told();
   expect([column.scrollTop, glides()]).toEqual([85, []]);
   // A row from below going to the top does not take what is read down with it.
   scrollTo(135);
@@ -267,8 +268,14 @@ test("scrolled down a column, what is first in view stays where it stands, unles
   scrollTo(content(column) - view);
   const end = column.scrollTop;
   expect(change(14000, ["a", "b"], ["h", "c", "g", "d", "e", "f"])[0]).toBe(end - 40);
+  // Grown shorter as it is scrolled, before its size is told, what is read is kept all the same.
+  scrollTo(120);
+  tall = 30;
+  scrollTo(120);
+  expect(column.scrollTop).toBe(100);
   // A card read part way through sinking below the next row does not take the column with it.
   tall = 30;
+  told();
   scrollTo(15);
   expect(change(16000, ["a", "b"], ["h", "c", "g", "d", "e", "f"], 1)[0]).toBe(15);
   // The tests after this one place rows by their order in the whole document.
