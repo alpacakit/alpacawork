@@ -24,13 +24,14 @@ export function MediaRange({ value, max, pace = 0, className, disabled, ...input
   const knob = useRef<HTMLSpanElement>(null);
   const runs = useRef<Animation[]>([]);
   const running = pace > 0 && max > 0;
-  const share = max > 0 ? value / max : 0;
+  /** Both parts come in from the left: what lies off that side adds nothing to scroll to. */
+  const place = { transform: `translateX(${((max > 0 ? value / max : 0) - 1) * 100}%)` };
   const latest = useRef(value);
   latest.current = value;
   useLayoutEffect(() => {
     if (!running) return;
-    runs.current = ([[played.current!, -100], [knob.current!, 0]] as const).flatMap(([part, from]) => {
-      const run = part.animate?.({ transform: [`translateX(${from}%)`, `translateX(${from + 100}%)`] }, { duration: max * 1000, fill: "both" });
+    runs.current = [played.current!, knob.current!].flatMap(part => {
+      const run = part.animate?.({ transform: ["translateX(-100%)", "translateX(0)"] }, { duration: max * 1000, fill: "both" });
       if (!run) return [];
       run.currentTime = latest.current * 1000;
       return [run];
@@ -50,10 +51,10 @@ export function MediaRange({ value, max, pace = 0, className, disabled, ...input
     <input type="range" min={0} max={max} value={value} disabled={disabled} onPointerDown={focusRange} {...input} className="media-range peer absolute inset-0 size-full" />
     <span aria-hidden="true" className="pointer-events-none relative h-[3px] flex-1 overflow-hidden rounded-full">
       <span className="absolute inset-0 bg-current opacity-25" />
-      <span ref={played} className="absolute inset-0 bg-current" style={{ transform: `translateX(${(share - 1) * 100}%)` }} />
+      <span ref={played} className="absolute inset-0 bg-current" style={place} />
     </span>
     {/* As wide as the knob's way, so that its own width is how far it goes. */}
-    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-0 right-[11px] flex peer-focus-visible:*:outline-2" style={{ transform: `translateX(${share * 100}%)` }}>
+    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-[11px] right-0 flex justify-end peer-focus-visible:*:outline-2" style={place}>
       <span className="size-[11px] flex-none rounded-full bg-current outline-offset-2 outline-current" />
     </span>
   </span>;
