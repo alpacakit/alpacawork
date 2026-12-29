@@ -334,6 +334,11 @@ export function requestInDraft(words: string, guide = ''): boolean {
   return true;
 }
 
+/** A request a screen offers to ask, put in as `requestInDraft` does; what becomes of the person's own writing is said. */
+export function askInDraft(request: string) {
+  if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'), { from: 'coordinator' });
+}
+
 /** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */
 export function returnSetAside(key: string) {
   const aside = inputSetAside.get();

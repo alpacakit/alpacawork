@@ -24,6 +24,7 @@ import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { automationAttention } from "./attention";
+import { AutomationColumnExamples } from "./AutomationsEmpty";
 import { useMadeTaskLook, useUpcoming } from "./data";
 import type { AutomationFacts } from "./filters";
 import { automationsFaceSurface, automationWindowSurface } from "./lazy";
@@ -104,7 +105,10 @@ export function AutomationList({ groups, failed, retry }: Pick<ReturnType<typeof
   if (!groups) return failed ? <ReadFailure size="pane" className="px-pane" what={t("list.failed")} error={failed} retry={retry} />
     : <RegionSkeleton shape="rows" />;
   return <section ref={list} data-inbox-section="automations" className="relative">
-    {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
+    {!groups.length && <div className="px-pane">
+      <p className="m-0 py-3 text-xs text-soft">{t("list.none")}</p>
+      <AutomationColumnExamples />
+    </div>}
     <div className="flex flex-col gap-6">
       {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>
         <SectionHead id={group} variant="quiet" name={t(`group.${group}`)} mark={GROUP_MARK[group]} count={rows.length} open={open} onToggle={() => toggleAutomationGroup(group, open)} />

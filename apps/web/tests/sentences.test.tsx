@@ -13,6 +13,12 @@ describe("Sentences", () => {
     expect(container.textContent).not.toContain("<b>");
   });
 
+  it("ends no sentence at a mark inside a name or a number", () => {
+    const { container } = render(<p><Sentences words="Update AGENTS.md or skills. It takes 1.5 hours... Ready?" /></p>);
+    expect([...container.querySelectorAll("p > span")].map(sentence => sentence.textContent))
+      .toEqual(["Update AGENTS.md or skills.", "It takes 1.5 hours...", "Ready?"]);
+  });
+
   it("lets a Chinese line break only between words, never leaving a mark at the wrong end", async () => {
     if (!i18n.isInitialized) startI18n();
     const chineseUi = i18n.cloneInstance();
