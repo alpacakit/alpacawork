@@ -49,8 +49,6 @@ export const PARTS = {
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
   settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',
-  /** The open Task's own buttons in the row over the input (auto-swipe, Change state, Done), while the conversation is folded. */
-  taskButtons: "[data-coordinator-fold-row] [data-task-action-slot]",
   /** The row of what a walkthrough's request made: an automation, or a Task. */
   madeAutomation: '[data-automation-row="{automation}"]',
   madeTask: '[data-row="{task}"]',
@@ -61,11 +59,13 @@ export const PARTS = {
   askingBox: '[data-reader-task="{question}"] [data-waiting-report-actions]',
   /** The row of a Task its request made whose work stopped on a failure, in the list or in the automation open over it. */
   failedRow: '[data-row="{failed}"], [data-automation-window] [data-run-task="{failed}"]',
+  openFailed: '[data-reader-task="{failed}"]',
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
   evidence: "[data-verdict-note]",
-  /** The open Task's reports. */
-  report: "[data-report-feed]",
+  /** The reports of the Task a walkthrough's request made, open in the detail, and Done on it. */
+  report: '[data-reader-task="{task}"] [data-report-feed]',
+  finishMade: 'body:has([data-reader-task="{task}"]) [data-task-done]:not(:disabled)',
   /** The mark at the input's foot that lists the snippets; the input itself while it is folded. */
   snippetMark: '[data-composer-frame] [data-input-trigger=";"], [data-coordinator-capsule]',
   /**
@@ -81,6 +81,8 @@ export const PARTS = {
    */
   sentRow: '[data-row="{delivered}"], [data-automation-window="{automation}"] :is([data-automation-run], [data-run-task="{delivered}"])',
   openSent: '[data-reader-task="{delivered}"]',
+  sentReport: '[data-reader-task="{delivered}"] [data-report-feed]',
+  finishSent: 'body:has([data-reader-task="{delivered}"]) [data-task-done]:not(:disabled)',
   /** The list a mark typed in that box opens, while something is chosen from it. */
   choosing: "[data-trigger-list]",
   /** The analysis face's figures, under its tabs. */
@@ -116,7 +118,7 @@ export type GuideFacts = {
   sent: boolean;
   /** The coordinator is still on what the person sent (about to send, handing over, or working on it). */
   busy: boolean;
-  /** What the person sent can still be taken back ("about to send"): the coordinator does not have it yet. */
+  /** The coordinator does not have what the person sent yet: it can still be taken back ("about to send"), or is on its way. */
   soon: boolean;
   /** The practice project, where some guides are gone through, is not the one in view (or is not there at all). */
   away: boolean;
@@ -178,7 +180,7 @@ export type GuideStep = {
   closing?: true;
   /**
    * Said in place of whichever step the guide is at, for as long as `when` holds. It is never read nor passed, so it is
-   * said again each time, and the guide stays where it was.
+   * said again each time, and the guide stays where it was. Once the person got to its `until`, nothing is said there.
    */
   anytime?: true;
   /** Said whatever project is in view: it asks for nothing there, and points at nothing of the guide's own. */
@@ -221,9 +223,9 @@ export type GuideStep = {
   /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
   story?: (t: TFunction) => GuideStory;
   minutes?: number;
-  /** What the screen does as the step is put away with its own button. A walkthrough goes back to where it was offered
-   *  both as its last look is put away this way, so that its end is said there, and as the end is: the person's own act
-   *  may have put that look away, leaving the screen where it was. */
+  /** What the screen does as the guide reaches the step, whatever put the one before it away. */
+  enter?: () => void;
+  /** What the screen does as the step is put away with its own button. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
@@ -394,9 +396,9 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
         completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
         next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
       ...open ? [opening(open)] : [],
-      // The last look, put away, goes back to where the next round is asked for.
+      // The last look, put away, goes back to the page's own screen (the end's enter).
       ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
-        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook"), leave: showHome } })),
+        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook") } })),
     ];
     function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
       return { id: `${name}-open`, ...pointed, past: f => nothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
@@ -414,9 +416,9 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
       when: f => !f.busy && f.on("askingBox") },
     { id: `${id}-asking`, anytime: true, say: t => t("tree:guide.tour.asking"), part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     // Work that stopped waits for the person too, and goes on once they have asked for it again.
-    { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
+    { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", until: "openFailed", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
     ...beats.flatMap(round),
-    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, leave: showHome, ...end },
+    { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, enter: showHome, leave: showHome, ...end },
   ];
   return { id, kind: "course", offer, screen, practice: practice && away, achieved: f => !!f.made[target],
     makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const, "failed" as const])], steps };
@@ -456,7 +458,7 @@ export const stillReads = (guide: GuideDefinition, stage: GuideStage | null, rea
 export type GuideProgress = { entry: GuideStep | null; again: boolean; acknowledge: boolean; next: GuideStage };
 
 /**
- * Nothing is said while what the person sent can still be taken back; the guide goes on meanwhile all the same. Where the
+ * Nothing is said while what the person sent has not reached the coordinator; the guide goes on meanwhile all the same. Where the
  * practice project is not in view, the way back to it is said instead of what is to be done there.
  */
 export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: string | null = null): GuideProgress {
@@ -475,7 +477,7 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
   if (hasClose(guide) && f.lost && !f.doneHere)
     return { entry: null, again: false, acknowledge: false, next: newRound({ stage: "started", at: stage.at, seen: [], ...stage.read && { read: stage.read } }) };
   const interrupting = steps.find(step => step.anytime && step.when(f));
-  if (interrupting) return { entry: interrupting, again: false, acknowledge: false, next: stage };
+  if (interrupting) return { entry: interrupting.until && f.on(interrupting.until) ? null : interrupting, again: false, acknowledge: false, next: stage };
   const seen = new Set(stage.seen);
   const close = f.doneHere && hasClose(guide);
   const reminder = (before: number) => {

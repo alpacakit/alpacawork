@@ -32,11 +32,13 @@ const madeSince = ({ since, tasks }: RecordAt) => [...tasks.values()].filter(eac
 
 /**
  * What was asked for itself, not the Tasks an agent split it into. `unfinished`: what one counts as until its report is
- * the person's to review (as its row says) or it is finished; finished, it was made and has left the list.
+ * the person's to review (as its row says) or it is finished; finished (Done pressed on it included), it was made and has left the list.
  */
-const taskRecords = (at: RecordAt, own: (task: Task) => boolean, unfinished: "pending" | "working"): readonly GuideRecord[] =>
-  madeSince(at).filter(each => own(each) && !each.parent && each.state !== "held").map(({ id, state, ball, projectId }) => ({ key: id, id, project: projectId,
-    ...state === "done" ? { gone: true as const } : userTurn(ball)?.reason !== "review" && { [unfinished]: true as const } }));
+function useTaskRecords(at: RecordAt, own: (task: Task) => boolean, unfinished: "pending" | "working"): readonly GuideRecord[] {
+  const { finishing } = useSubmittedTurns();
+  return madeSince(at).filter(each => own(each) && !each.parent && each.state !== "held").map(task => ({ key: task.id, id: task.id, project: task.projectId,
+    ...task.state === "done" || finishing(task) ? { gone: true as const } : userTurn(task.ball)?.reason !== "review" && { [unfinished]: true as const } }));
+}
 
 /** Kinds that are the person's turn, true only while they stand: not kept as made. */
 export const PASSING: ReadonlySet<RecordKind> = new Set(["question", "failed"]);
@@ -69,9 +71,9 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
   },
   // A Task made since the walkthrough began; what was asked for once its result has come. One put on hold counts as not
   // there, like one finished or stopped.
-  task: at => taskRecords(at, each => !each.madeBy, "pending"),
+  task: at => useTaskRecords(at, each => !each.madeBy, "pending"),
   // The same, made by an automation as it ran: that it was made is what the run is for, before an AI is through with it.
-  delivered: at => taskRecords(at, each => !!each.madeBy, "working"),
+  delivered: at => useTaskRecords(at, each => !!each.madeBy, "working"),
   // A Task made since the walkthrough began that asks the person, or whose work stopped on a failure.
   question: at => useAwaiting(at, each => userTurn(each.ball)?.reason === "question"),
   failed: at => useAwaiting(at, each => each.state === "error" && !each.parent),

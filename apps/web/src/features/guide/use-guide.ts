@@ -321,17 +321,11 @@ export function useReturnSetAside() {
 function useCoordinatorTurns() {
   const root = useConversation(state => state.root);
   const turns = useConversation(state => state.conversation?.turns) ?? NO_TURNS;
-  const { sendingKey, soon } = useDraftStore(useShallow(state => {
-    const leaving = outgoing(state.entries, root)
-      .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId));
-    return {
-      sendingKey: leaving.map(item => item.requestId).join("\0"),
-      // Still within the moment it can be taken back in (it leaves that stage as the moment ends, which redraws this).
-      soon: leaving.some(stillHeld),
-    };
-  }));
+  const sendingKey = useDraftStore(state => outgoing(state.entries, root)
+    .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId))
+    .map(item => item.requestId).join("\0"));
   const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
-  return { turns, sending, soon };
+  return { turns, sending };
 }
 
 /** Whether something the person sent is not answered yet (coordinatorFacts). */
@@ -375,7 +369,8 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const opened = selected ? index.byId.get(selected) : undefined;
   // Seen in the detail and not the person's turn: being worked on, where the AI on it can be stopped.
   if (!open && opened?.state === "doing") open = "working";
-  const { turns, sending, soon } = useCoordinatorTurns();
+  const { turns, sending } = useCoordinatorTurns();
+  const soon = sending.length > 0;
   // What the input holds now: anything to send (foundDraft), and a label.
   const draftKey = useInputDraftKey();
   const introAt = stage.stage === "started" && stage.intro ? stage.at : null;
@@ -411,7 +406,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // What is read now is noted on the round it was read for: a round begun by this very step leaves it behind.
   const noted: GoingStage = stage.stage !== "started" ? stage : { ...stage, ...noting && { known: noting },
     ...Object.keys(found).length && { made: { ...stage.made, ...found } } };
-  // Kept once it can no longer be taken back, on the round it was sent in: one begun by this very step leaves it behind.
+  // Kept once the coordinator has it, on the round it was sent in: one begun by this very step leaves it behind.
   const facts: GuideFacts = { made, on, settled, lost, stage: sent && !soon ? { ...noted, sent: true } : noted, away: !practice || inView !== practice, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere };
   const ready = useConversation(state => state.conversation !== null);

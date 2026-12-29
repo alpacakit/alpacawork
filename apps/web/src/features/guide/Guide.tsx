@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -84,6 +84,7 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   // The exit dialog puts the page aside, so what is on the screen is held as it was meanwhile.
   const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep, confirmExit);
   const dialog = useDialogStore((state) => state.dialog);
+  useEffect(() => { entry?.enter?.(); }, [entry?.id]);
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;

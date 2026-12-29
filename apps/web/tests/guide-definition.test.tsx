@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
 import type { Task } from "../src/data/types";
-import { advanceGuide, finishedHere, guideScreen, startsGuide, stillReads, tour, type GuideDefinition, type GuideFacts } from "../src/features/guide/guide-definition";
+import { advanceGuide, partSelector, finishedHere, guideScreen, startsGuide, stillReads, tour, type GuideDefinition, type GuideFacts } from "../src/features/guide/guide-definition";
 import { going, guideStage, moveGuide, pauseGuide, endGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
@@ -433,7 +433,7 @@ test("what a walkthrough made and is finished meanwhile stays made: its steps pa
   const task = { key: "T9", id: "T9" };
   const stage = { ...started, cursor: "fiction-2-open", seen: ["fiction-intro"], made: { task } };
   // The Task is no longer among the Tasks: accepted, then gone from the list.
-  const { made } = renderHook(() => useMade(["task"], stage, new Map())).result.current;
+  const { made } = renderHook(() => useMade(["task"], stage, new Map()), { wrapper: TestWorkspace }).result.current;
   expect(made.task).toEqual({ ...task, gone: true });
   const over = facts({ stage, sent: true, made });
   expect([advanceGuide(FICTION, over).entry?.id, FICTION.achieved!(over)]).toEqual(["fiction-end", true]);
@@ -460,6 +460,21 @@ test("a Task that asks or stopped elsewhere is not the guide's: only one in the 
   };
   expect([at("P1", "P1"), at(undefined, "P1")]).toEqual([[undefined, undefined], [undefined, undefined]]);
   expect([at("P2", "P2"), at(undefined, "P2"), at(undefined, null)]).toEqual(Array(3).fill(["T9", "T9"]));
+});
+
+test("a report is looked at, then finished: Done on the Task the guide made, and nothing is said of another one's", () => {
+  const snippet = guideOf("snippet"), task = { key: "T9", id: "T9" };
+  const seen = ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait", "snippet-2-ask", "snippet-2-send", "snippet-2-wait", "snippet-2-open"];
+  const at = (cursor: string, over: Partial<GuideFacts>) => advanceGuide(snippet, facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, made: { snippet: task, task }, ...over })).entry?.id;
+  const on: GuideFacts["on"] = part => part === "openTask" || part === "report" || part === "finishMade";
+  expect(at("snippet-report", { on })).toBe("snippet-report");
+  expect(at("snippet-finish", { on })).toBe("snippet-finish");
+  expect(at("snippet-report", { on, made: { snippet: task, task: { ...task, gone: true } } })).toBe("snippet-end");
+  // Its parts are the made Task's own.
+  expect((["report", "finishMade"] as const).map(part => partSelector(part, { task })?.includes('[data-reader-task="T9"]'))).toEqual([true, true]);
+  // Work that stopped is said until it is open: what can be done there is on it.
+  const failed = { ...task, id: "T8" };
+  expect([at("snippet-2-wait", { made: { failed } }), at("snippet-2-wait", { made: { failed }, on: part => part === "openFailed" })]).toEqual(["snippet-failed", undefined]);
 });
 
 test("a guide finished once stays finished: started again, put aside, or left for another one", () => {
@@ -546,13 +561,13 @@ test("a feature's guide goes by its own request, passes over a Task put on hold,
 
   // A report counts once its row is the person's to review: not while the Run that wrote it is still going.
   const madeBy = (state: string, ball: object | null) => renderHook(() => useMade(["task"], { ...started, known: [] },
-    new Map([["T9", { id: "T9", state, ball, projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task]]))).result.current.made.task;
+    new Map([["T9", { id: "T9", state, ball, projectId: "P1", stateLog: [], createdAt: new Date().toISOString() } as unknown as Task]])), { wrapper: TestWorkspace }).result.current.made.task;
   expect([madeBy("waiting", { holder: "owner" }), madeBy("waiting", { holder: "user", reason: "question" })]).toEqual([null, null]);
   expect([madeBy("waiting", { holder: "user", reason: "review" }), madeBy("done", null)]).toEqual([{ key: "T9", id: "T9", project: "P1" }, { key: "T9", id: "T9", project: "P1", gone: true }]);
 
-  const held = { id: "T9", state: "held", projectId: "P1", createdAt: new Date().toISOString() } as Task;
+  const held = { id: "T9", state: "held", projectId: "P1", stateLog: [], createdAt: new Date().toISOString() } as unknown as Task;
   const stage = { ...started, seen, made: { task } };
-  expect(renderHook(() => useMade(["task"], stage, new Map([["T9", held]]))).result.current.made.task?.gone).toBe(true);
+  expect(renderHook(() => useMade(["task"], stage, new Map([["T9", held]])), { wrapper: TestWorkspace }).result.current.made.task?.gone).toBe(true);
 
   // Read to its end, it is cleared only where the check it was for was registered.
   const registered = { key: "K1", id: "K1" };
@@ -570,8 +585,8 @@ test("work handed on counts until the person's turn begins there, a report just 
 test("a Task finished while its walkthrough was put aside counts as made, and one an agent split it into does not", () => {
   const stage = { ...started, cursor: "fiction-2-wait", seen: ["fiction-intro"], known: [] };
   const at = (over: object) => {
-    const task = { id: "T9", state: "done", ball: null, parent: null, projectId: "P1", createdAt: new Date().toISOString(), ...over } as unknown as Task;
-    return renderHook(() => useMade(["task"], stage, new Map([["T9", task]]))).result.current.made.task;
+    const task = { id: "T9", state: "done", ball: null, parent: null, projectId: "P1", stateLog: [], createdAt: new Date().toISOString(), ...over } as unknown as Task;
+    return renderHook(() => useMade(["task"], stage, new Map([["T9", task]])), { wrapper: TestWorkspace }).result.current.made.task;
   };
   const made = { automation: { key: "A1", id: "A1" }, task: at({}) };
   expect(advanceGuide(FICTION, facts({ stage, sent: true, settled: true, made })).entry?.id).toBe("fiction-end");
@@ -588,7 +603,7 @@ test("a walkthrough of the practice project goes on only there: elsewhere it say
     .toEqual(["checks-away", "checks-away", "checks-wait", "checks-away"]);
   // One that asks where the person is has nowhere to go back to.
   expect(advanceGuide(guideOf("analysis"), facts({ stage: { ...started, cursor: "analysis-ask", seen: ["analysis-intro"] }, away: true })).entry?.id).toBe("analysis-ask");
-  const task = { id: "T9", state: "waiting", ball: { holder: "user", reason: "review" }, parent: null, projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task;
-  const madeIn = (project: string) => renderHook(() => useMade(["task"], { ...started, known: [] }, new Map([["T9", task]]), project)).result.current.made.task;
+  const task = { id: "T9", state: "waiting", ball: { holder: "user", reason: "review" }, parent: null, stateLog: [], projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task;
+  const madeIn = (project: string) => renderHook(() => useMade(["task"], { ...started, known: [] }, new Map([["T9", task]]), project), { wrapper: TestWorkspace }).result.current.made.task;
   expect([madeIn("P1")?.id, madeIn("P2")]).toEqual(["T9", null]);
 });
