@@ -1422,23 +1422,19 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
   }, [box, words]);
 }
 
-/** How much of its colour a tint lays over the element's own ground. */
-const TINT = { turn: ["--turn", 22] } as const;
 const tints = new WeakMap<Element, Animation>();
 /**
- * "This changed here": the element's ground takes a little of the tone, holds it, then lets it go, over --motion-tint.
- * Only the background colour is animated, so a ring or shadow the element has (the selected row's) stays drawn; `ring`
- * also draws the tone 3px round the outside (a reference the reader jumped to, which has no shadow of its own). A
- * second change while it shows starts it again.
+ * "This is where you jumped to": the element's ground, and 3px round its outside, take a little of the turn's colour, hold
+ * it, then let it go, over --motion-tint. The element has no shadow of its own. A second jump while it shows starts it
+ * again.
  */
-export function tint(element: Element | null, tone: keyof typeof TINT, ring = false) {
+export function tint(element: Element | null) {
   if (!canAnimate(element)) return;
   tints.get(element)?.cancel();
-  const [name, share] = TINT[tone];
   const ground = getComputedStyle(element).backgroundColor;
-  const colour = `color-mix(in oklch, var(${name}) ${share}%, ${ground})`;
-  const off: Keyframe = { backgroundColor: ground, ...ring && { boxShadow: "0 0 0 3px transparent" } };
-  const on: Keyframe = { backgroundColor: colour, ...ring && { boxShadow: `0 0 0 3px ${colour}` } };
+  const colour = `color-mix(in oklch, var(--turn) 22%, ${ground})`;
+  const off: Keyframe = { backgroundColor: ground, boxShadow: "0 0 0 3px transparent" };
+  const on: Keyframe = { backgroundColor: colour, boxShadow: `0 0 0 3px ${colour}` };
   const total = duration("tint");
   const animation = element.animate([off, { ...on, offset: Math.min(0.5, duration("fast") / total) }, { ...on, offset: 0.6 }, off],
     { duration: total, easing: "linear" });
