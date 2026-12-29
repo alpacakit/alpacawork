@@ -9,7 +9,7 @@ import { HistoryPassMarks, PassMarks, RecordPassMarks, UnrecordedPassMarks } fro
 import { TryDialog } from "../src/features/automations/TryDialog";
 import { changesTexts, whenText } from "../src/features/automations/words";
 import type { Facts } from "../src/features/automations/shape";
-import { historyWindow, replaceHistory, widenHistory } from "../src/data/history-window";
+import { historyWindow, replaceHistory, trimHistory, widenHistory } from "../src/data/history-window";
 import { useViewStore } from "../src/state/view-store";
 import { automation, serverCandidate, serverPreview, version } from "./automation-fixture";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
@@ -78,6 +78,15 @@ test("a report not recorded yet is named, since nothing on the screen shows it",
   expect(text('[data-pass="passing"] [role="status"]')).toBe("Report “Fixed the login”: A1 Name A1 is changing it");
 });
 
+test("a reply and a record that share an ID each keep their own mark", () => {
+  const passes = [pass([step("A1", "changed")], { kind: "comment", record: "R2" }), pass([step("A2", "changed")], { id: PASS.replace(/1$/, "2"), kind: "reply", record: "R2" })];
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><HistoryPassMarks passes={passes}>
+    <div id="comment"><RecordPassMarks record="R2" /></div><div id="reply"><RecordPassMarks record="R2" reply /></div>
+  </HistoryPassMarks></TestWorkspace>);
+  expect(text("#comment")).toBe("Changed by A1 Name A1 on its way");
+  expect(text("#reply")).toBe("Changed by A2 Name A2 on its way");
+});
+
 test("the marks that came with a history stand under the record each belongs to", () => {
   const passes = [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), record: "R2" })];
   render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><HistoryPassMarks passes={passes}>
@@ -97,6 +106,13 @@ test("a page's marks come and go with its records: a new read replaces them, an 
   expect(wide.passes).toEqual([first, second]);
   expect(historyWindow(widenHistory(held, read()))!.passes).toEqual(held.passes);
   expect(historyWindow(replaceHistory(read()))!.passes).toBeUndefined();
+});
+
+test("a history no one reads lets go of the marks of the records it drops, and keeps the ones without a record", () => {
+  const events = Array.from({ length: 200 }, (_, index) => ({ id: `REQ${index}`, kind: "request", taskId: "T1", at: new Date(Date.UTC(2026, 11, 13) - index * 1000).toISOString() }));
+  const passes = ["REQ0", "REQ199", null].map((record, index) => pass([], { id: PASS.replace(/1$/, String(index)), record }));
+  const read = { events, oldestKey: null, hasOlder: false, live: null, passes } as unknown as Parameters<typeof replaceHistory>[0];
+  expect(historyWindow(trimHistory(replaceHistory(read)))!.passes!.map(({ record }) => record)).toEqual(["REQ0", null]);
 });
 
 const when = (on: Partial<Facts["when"]["on"][number]>[]): Facts["when"] => ({ on: on.map(each => ({ event: "request", before: true, where: {}, ...each })), filter: null });

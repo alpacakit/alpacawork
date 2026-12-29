@@ -598,7 +598,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       });
       throw fault;
     } finally {
-      held?.release();
+      await held?.release();
       clearTimeout(timeoutTimer);
     }
   };

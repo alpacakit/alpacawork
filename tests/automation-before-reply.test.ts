@@ -150,21 +150,34 @@ test('a quote only an automation wrote is not the user\'s', async t => {
   await everywhere(f, 'Adds', recorded('request', { to: 'coordinator' }), append('\\nPublish it today.'));
   const task = await f.task('Quoted'), id = randomUUID(), { hash } = await f.get(task.id);
   const gate = join(f.root, 'quoted');
-  await say(f, `Keep it here.\nSTUB_PLAN:${JSON.stringify({ gate })}`, id);
-  await given(f);
-  const relay = (quote: string) => sender(f, runOf(f, id))('task/comment', { task: task.id, title: 'Relayed', description: 'As told', quote, sourceRequest: id, expectedTaskHash: hash });
-  const policy = await fetch(new URL('/api/commands/policy/set', f.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
-    body: JSON.stringify({ project: f.project, text: 'Ask before a release.', expectedRevision: 0, reason: 'Synthetic policy' }) });
+  await answered(f, await say(f, 'The first message.'));
+  const before = f.prompts.length;
+  await say(f, `Keep it here.\nIt takes about 1.5 days.\nSTUB_PLAN:${JSON.stringify({ gate })}`, id);
+  await given(f, before);
+  const relay = (quote: string, expectedTaskHash = hash) => sender(f, runOf(f, id))('task/comment', { task: task.id, title: 'Relayed', description: 'As told', quote, sourceRequest: id, expectedTaskHash });
+  const command = (path: string, body: object) => fetch(new URL(`/api/commands/${path}`, f.url), { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() }, body: JSON.stringify(body) });
+  const setPolicy = (project: string, text: string) => command('policy/set', { project, text, expectedRevision: 0, reason: 'Synthetic policy' });
+  const policy = await setPolicy(f.project, 'Ask before a release.');
   assert.equal(policy.status, 200, await policy.clone().text());
-  // Marks around the words, or a part of them, make them no more the user's.
-  const added = [];
-  for (const quote of ['Publish it today.', '「Publish it today」', 'Publish  it', 'today!']) added.push(await relay(quote));
-  const written = await relay('“Keep it here”');
+  const other = await command('task/new', { kind: 'project', parent: 'none', color: '#39659b', title: 'Another project' });
+  const elsewhere = (await other.json() as { task: { id: string } }).task.id;
+  assert.equal((await setPolicy(elsewhere, 'Release whenever it is ready.')).status, 200);
+  const refused = [];
+  for (const quote of [
+    'Publish it today.', '「Publish it today」', 'Publish  it', 'today!', // An automation wrote it.
+    'Keep it there', 'about 1-5 days', 'about 1.5, days', 'keep it here', // The user wrote something else.
+    'The first message.', // It is in a message the write does not name.
+    'Release whenever it is ready.', // This rule does not reach the Task.
+    '“”',
+  ]) refused.push({ quote, ...await relay(quote) });
+  const written = [];
+  for (const quote of ['Keep it here', '“Keep it here”', 'Keep it here. It takes\n about 1.5 days']) written.push(await relay(quote, (await f.get(task.id)).hash));
   const ruled = await sender(f, runOf(f, id))('task/comment', { task: task.id, title: 'Relayed', description: 'As told', quote: 'Ask before a release.', sourceRequest: id,
     expectedTaskHash: (await f.get(task.id)).hash });
   writeFileSync(gate, '');
-  assert.deepEqual(added.map(({ status, body }) => [status, body.error?.reason?.kind]), added.map(() => [400, 'quote_not_written_by_user']));
-  assert.equal(written.status, 200, JSON.stringify(written.body));
+  assert.deepEqual(refused.map(({ quote, status, body }) => [quote, status, body.error?.reason?.kind]), refused.map(({ quote }) => [quote, 400, 'quote_not_written_by_user']));
+  assert.deepEqual(written.map(({ status, body }) => [status, body.error]), written.map(() => [200, undefined]));
   assert.equal(ruled.status, 200, JSON.stringify(ruled.body));
   await answered(f, id);
 });

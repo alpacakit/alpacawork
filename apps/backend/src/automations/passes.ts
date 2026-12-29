@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   automationTriggerMatches, automationTriggers, type ProgramBeforeEvent, type ProgramValue,
 } from '@alpacawork/contract/automation-program';
@@ -41,9 +41,6 @@ export function passOf(db: DatabaseSync, way: PassWay, ref: string): Pass | null
   const row = db.prepare('SELECT * FROM automation_passes WHERE way=? AND ref=?').get(way, ref);
   return row ? decodePass(row) : null;
 }
-/** Several at once, by a condition on `p`. */
-export const passesWhere = (db: DatabaseSync, condition: string, ...values: SQLInputValue[]): Pass[] =>
-  db.prepare(`SELECT p.* FROM automation_passes p WHERE ${condition}`).all(...values).map(decodePass);
 export const passById = (db: DatabaseSync, id: string): Pass | null => {
   const row = db.prepare('SELECT * FROM automation_passes WHERE id=?').get(id);
   return row ? decodePass(row) : null;
@@ -71,7 +68,7 @@ export const replyPassing = (db: DatabaseSync, conversation: string): boolean =>
   JOIN runs r ON p.ref='R'||r.id WHERE p.state='passing' AND p.way='reply' AND r.conversation_id=? LIMIT 1`).get(conversation);
 
 /** The automations that changed a value, as an AI is told of them. */
-export const changedBy = (db: DatabaseSync, pass: Pass): string => {
+export const changedBy = (db: DatabaseSync, pass: Pick<Pass, 'id'>): string => {
   const names = passSteps(db, pass.id).filter(({ outcome }) => outcome === 'changed').map(({ automation }) => `${automation.id} ${JSON.stringify(automation.name)}`);
   return `${names.length > 1 ? 'Automations' : 'Automation'} ${names.join(', ')}`;
 };

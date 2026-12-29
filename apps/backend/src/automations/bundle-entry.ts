@@ -283,19 +283,22 @@ function supervise(): void {
     if (finished) void worker?.terminate();
     const kill = setTimeout(() => platform.run.forceStop(group), BUNDLE_STOP_GRACE_MS);
     if (requestGroup) platform.run.requestStop(group);
-    const poll = () => {
+    let looking = false;
+    const poll = async () => {
+      if (looking) return;
+      looking = true;
       try {
         // The snapshot's ps process shares this group but has exited by the time we inspect its rows.
-        if (platform.run.groupProcesses(group).some(pid => pid !== process.pid && platform.run.started(pid) !== null)) return;
-      } catch { return; }
+        if ((await platform.run.groupProcesses(group)).some(pid => pid !== process.pid && platform.run.started(pid) !== null)) return;
+      } catch { return; } finally { looking = false; }
       if (worker && !finished && !exited) return;
       clearInterval(polling);
       clearTimeout(kill);
       void Promise.all([process.stdout, process.stderr].map(stream =>
         new Promise<void>(resolve => stream.write('', () => resolve())))).then(() => process.exit(0));
     };
-    const polling = setInterval(poll, 100);
-    poll();
+    const polling = setInterval(() => void poll(), 100);
+    void poll();
   }
   process.on('SIGTERM', () => stop(false));
   process.on('SIGINT', () => stop(true));

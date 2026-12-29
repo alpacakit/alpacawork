@@ -72,7 +72,11 @@ export function trimHistory(data: HistoryData): HistoryData {
   const kept = window ? historyCount(window.events, HISTORY_WINDOW_SIZE) : 0;
   if (!window || window.events.length <= kept) return data;
   const events = window.events.slice(0, kept);
-  return asData({ ...window, events, nextBefore: oldestKey(events) });
+  const ids = (list: HistoryWindow['events']) => new Set(list.flatMap(({ id, runId }) => runId ? [id, runId] : [id]));
+  const held = ids(events), left = ids(window.events.slice(kept));
+  const { passes, ...rest } = window;
+  return asData({ ...rest, events, nextBefore: oldestKey(events),
+    ...passed(passes?.filter(({ record }) => record === null || held.has(record) || !left.has(record))) });
 }
 /**
  * The window's version is the lowest of the reads it was made from: a replacement's own, or, widened, the lower of

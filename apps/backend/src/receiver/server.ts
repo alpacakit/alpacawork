@@ -215,7 +215,7 @@ function authorizeWriteAct(
     ...(options?.message !== undefined ? { message: options.message } : {}),
   });
   if (quote !== null && caller.kind === 'coordinator' && caller.source === 'screen')
-    assertWrittenByUser(db, deliveredMessages(db, caller.runId), options!.message, quote);
+    assertWrittenByUser(db, deliveredMessages(db, caller.runId), options!.message, act.task, quote);
   if (decision.readOnly) {
     throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission', undefined,
       { reason: { kind: 'write_permission_required' } });

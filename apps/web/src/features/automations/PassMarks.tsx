@@ -77,9 +77,9 @@ const HistoryPasses = createContext(NONE);
 export function HistoryPassMarks({ passes, children }: { passes: readonly AutomationPassMark[] | undefined; children: ReactNode }) {
   return <HistoryPasses.Provider value={passes ?? NONE}>{children}</HistoryPasses.Provider>;
 }
-/** The marks under one record of the History, by its ID: that of the request, or of the Run, its words came in. */
-export function RecordPassMarks({ record, className }: { record: string | undefined; className?: string }) {
-  return <PassMarks passes={useContext(HistoryPasses).filter(pass => pass.record !== null && pass.record === record)} className={className} />;
+/** The marks under one record of the History, by its ID; under a `reply`, by the ID of its Run, which a record may have as its own. */
+export function RecordPassMarks({ record, reply = false, className }: { record: string | undefined; reply?: boolean; className?: string }) {
+  return <PassMarks passes={useContext(HistoryPasses).filter(pass => pass.record !== null && pass.record === record && (pass.kind === "reply") === reply)} className={className} />;
 }
 /** What an AI's command still waits to record: it has no record to stand under yet. */
 export function UnrecordedPassMarks({ className }: { className?: string }) {

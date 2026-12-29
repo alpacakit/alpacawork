@@ -12,13 +12,14 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { FileWriter } from '../raw/storage.js';
 import { requestBodyAt, requestBodyFits } from '../control/start-text.js';
 import { answerBodyAt, questionCommand } from '../control/return-lines.js';
+import { readPolicies } from '../control/policies.js';
+import { projectsAbove } from '../control/task-store.js';
 import { verifyRequestAttachments } from '../control/task-files.js';
 import { changeCoordinatorBody, coordinatorBodyAt, coordinatorInput } from '../coordinator/continuation.js';
 import { assertSkillInvocations } from '../coordinator/skill-invocations.js';
 import { readTaskEventReference, readEventQuestion } from './events.js';
-import { changedBy, dropChanges, passesWhere, passOf, replyPassing, startPass, type Pass, type PassProblem } from './passes.js';
+import { changedBy, dropChanges, passOf, replyPassing, startPass, type Pass, type PassProblem } from './passes.js';
 import { hasBeforePrograms } from './bundle-store.js';
-import { listPolicies } from '../control/policies.js';
 
 /** One piece of the prompt an automation may change. `at` finds it as it was written; null once it is not there. */
 type Words = { ref: string; event: ProgramBeforeEvent; text: string; at(prompt: string): number | null; original: string };
@@ -106,21 +107,25 @@ export function passRequestWords(db: DatabaseSync, root: string, run: RuntimeRun
   return ready;
 }
 
-/** Words alone, as a quote may differ from what it quotes in its marks and spaces. */
-const wordsOnly = (text: string) => text.normalize('NFKC').replace(/[\p{P}\p{Z}\p{C}]+/gu, ' ').trim();
+/** Where a line breaks says nothing. */
+const oneLine = (text: unknown) => String(text).replace(/\s+/g, ' ').trim();
+/** A quote as typed may stand in quotation marks of its own; every other mark is part of what it says. */
+const unquoted = (quote: string) => oneLine(quote).replace(/^(?:"(.*)"|'(.*)'|“(.*)”|‘(.*)’|「(.*)」|『(.*)』|«(.*)»)$/, '$1$2$3$4$5$6$7').trim();
 
 /**
  * Where an automation changed any words this coordinator was given, a quote has to stand in the message the write records,
- * as the user wrote it, or in a policy. Where none did, a quote is the coordinator's own responsibility, as it always is.
+ * character for character as the user wrote it, or in a policy that reaches the Task it writes to. Where none did, a quote
+ * is the coordinator's own responsibility, as it always is.
  */
-export function assertWrittenByUser(db: DatabaseSync, messages: readonly string[], source: string | undefined, quote: string): void {
-  const [changed] = passesWhere(db, "way='delivery' AND changed=1 AND ref IN (SELECT value FROM json_each(?))", JSON.stringify(messages));
+export function assertWrittenByUser(db: DatabaseSync, messages: readonly string[], source: string | undefined, task: string | null, quote: string): void {
+  const changed = db.prepare(`SELECT id FROM automation_passes WHERE way='delivery' AND changed=1
+    AND ref IN (SELECT value FROM json_each(?)) LIMIT 1`).get(JSON.stringify(messages));
   if (!changed) return;
-  const quoted = wordsOnly(quote), says = (text: unknown) => quoted ? wordsOnly(String(text)).includes(quoted) : String(text).includes(quote);
+  const words = [oneLine(quote), unquoted(quote)].filter(Boolean), says = (text: unknown) => { const said = oneLine(text); return words.some(each => said.includes(each)); };
   if (source !== undefined && says(db.prepare('SELECT body FROM requests WHERE id=?').get(source)?.body ?? '')) return;
-  if (listPolicies(db, { texts: true }, () => true).policies.some(({ text }) => says(text))) return;
-  throw new Problem(PROBLEM_CODE.invalidInput, `${changedBy(db, changed)} changed words the user sent you, and the message this write records does not say this as the user wrote it. ` +
-    'Quote what the user wrote (alpacawork coordinator context get), and name the message it is in with --source-request',
+  if ([...readPolicies(db, task === null ? [] : [task, ...projectsAbove(db, task)]).values()].some(({ text }) => says(text))) return;
+  throw new Problem(PROBLEM_CODE.invalidInput, `${changedBy(db, { id: String(changed.id) })} changed words the user sent you, and the message this write records does not say this as the user wrote it. ` +
+    'Quote what the user wrote, without changing a character (alpacawork coordinator context get), and name the message it is in with --source-request',
     undefined, { reason: { kind: 'quote_not_written_by_user' } });
 }
 

@@ -18,7 +18,7 @@ import { bundleNowRead } from './bundle-runtime.js';
 import { hasBeforePrograms } from './bundle-store.js';
 import { eventActors, readEventTask } from './events.js';
 import type { PassEngine } from './pass-engine.js';
-import { passesWhere, passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
+import { passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
 import { questionItems } from './question-items.js';
 
 export type RecordWords = {
@@ -65,10 +65,12 @@ function rename(db: DatabaseSync, id: string, ref: string): void {
 
 /** What this Run already sent on its way in the same words, and then could not record: a refused command is typed again. */
 function takeOver(db: DatabaseSync, writer: string, event: ProgramBeforeEvent, inUse: (id: string) => boolean): Pass | null {
-  const same = passesWhere(db, `writer_run_id=? AND way='record' AND kind=? AND action=? AND task_id=? AND state<>'rejected'
-    AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`, runNumber(writer), event.kind, event.action, event.task!.id).find(pass => sameWords(pass.event, event) && !inUse(pass.id));
-  if (!same) return null;
-  rename(db, same.id, event.ref);
+  const same = db.prepare(`SELECT id FROM automation_passes p WHERE writer_run_id=? AND way='record' AND kind=? AND action=? AND task_id=? AND state<>'rejected'
+    AND event -> '$.value'=? AND event -> '$.question' IS ? AND NOT EXISTS (SELECT 1 FROM task_log WHERE id=p.ref) ORDER BY at DESC`)
+    .all(runNumber(writer), event.kind, event.action, event.task!.id, JSON.stringify(event.value), 'question' in event ? JSON.stringify(event.question) ?? null : null)
+    .map(({ id }) => String(id)).find(id => !inUse(id));
+  if (same === undefined) return null;
+  rename(db, same, event.ref);
   return passOf(db, 'record', event.ref);
 }
 

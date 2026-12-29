@@ -138,7 +138,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
   return <DetailRow rowKey={row.key} at={row.at} kind={kind} sender={sender} receiver={receiver}
     firstRequest={firstRequest} initialAgent={request?.initialAgent} recipient={receiver ? name(receiver) : undefined}
     text={text} afterRecipient={handoff} leading={result ? <ResultTag kind={result.kind} judge={judgeName} /> : workingSince ? <WorkingTag since={workingSince} /> : undefined}
-    outcome={tail} action={<RecordPassMarks record={request?.id ?? report?.run} className="mt-1.5" />} tone={failed ? "var(--error)" : undefined} verdict={verdict?.code} emphasized={emphasized} summary={summary}
+    outcome={tail} action={<RecordPassMarks record={request?.id ?? report?.run} reply={!request} className="mt-1.5" />} tone={failed ? "var(--error)" : undefined} verdict={verdict?.code} emphasized={emphasized} summary={summary}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!assignee || !!verdict || !!more} replacesPreview={!!text && (!!assignee || !!verdict || more)}
     readingAnchor={readingAnchor} readingSurface={reading.surface} open={open} onOpenChange={onOpenChange} expanded={(close, settle, anchor) =>
