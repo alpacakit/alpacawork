@@ -667,7 +667,7 @@ test("a close of the body read takes the column back to its row along the fold, 
   let time = 0;
   const harness = installFoldHarness(() => 0, () => time);
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
-  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = Math.min(value, scroll.height - 200); });
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 200);
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
   function FootColumn({ open }: { open: boolean }) {
@@ -692,6 +692,7 @@ test("a close of the body read takes the column back to its row along the fold, 
   time = 1000;
   await act(async () => { await nextFrame(); await nextFrame(); });
   expect(scroll.top).toBe(300);
+  scroll.height = 500;
   await act(async () => { harness.finishRunning(); await nextFrame(); });
   expect(scroll.top).toBe(300);
   expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
-import { isFolding, settleFolds } from "@/components/ui/fold-motion";
+import { isClosing, isFolding, settleFolds } from "@/components/ui/fold-motion";
 import { glideReading, type Held, type Put } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, keepScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
@@ -166,11 +166,11 @@ type Anchor = {
   readingBlock?: number;
   /** Captured at scrollTop === 0 for an opened live report: activates only when relocated to a replacement element. */
   handoffOnly?: boolean;
+  /** How far down it will stand once the closes under way are done: settled as one starts, moved on by hand alone. */
+  landing?: number;
   /** True once a reading/motion anchor has relocated to a replacement element and is awaiting settle() to apply scroll. */
   relocated?: boolean;
 };
-/** A disclosure's body read across the view's top, and the row it stands in: where the column goes once that body closes. */
-type ReadBody = { body: HTMLElement; row: HTMLElement };
 /** How many rows in view a column remembers to hold, the first first: enough that one going leaves another. */
 const HELD_ROWS = 3;
 /** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
@@ -331,8 +331,8 @@ export function noteExplicitScroll(area: HTMLElement): void {
  * the canvas; retain a report instead of an absolute scrollTop when records arrive above it or a disclosure moves it: the
  * row the person last pressed, until they move the column themselves, otherwise the first visible report (History's). Where the column's
  * end is too near to keep it (the oldest rows), room is lent under the end and taken back once it is out of view.
- * A row read from inside a body that closes has nothing left where it was read: the column goes back to that row's start
- * with the close, on no lent room.
+ * A close no one pressed lends no room: the column goes as far back as what is left under it needs. Where a row read
+ * from inside gives its body up, it goes back to the start of that row, unless its heading, still seen, was pressed.
  * Explicit Back restoration remains the owner until it finishes. At the top a new report is allowed to appear normally.
  * An inline fold flow moves only where it is seen and glides into the available scroll range after a fold.
  */
@@ -347,7 +347,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     left: number;
     anchors: Anchor[];
     scrollFloor: number;
-    read: ReadBody[];
+    /** The bodies open then: one closed by the time it is shown again closed while hidden. */
+    open: HTMLElement[];
   } | null>(null);
   useLayoutEffect(() => {
     const node = content.current;
@@ -372,8 +373,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // held, so the column still keeps what is read where it stands.
     let anchors: Anchor[] = [];
     let pressed: HTMLElement | null = null;
-    // The body closing under what is read, until its height goes.
-    let closing: ReadBody | null = null;
     // The view's layout boundary keeps its drawn glide out of the scroll range the anchor uses.
     const flow = foldFlow?.current;
     let foldGlide: Animation | undefined;
@@ -452,30 +451,31 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       scrollFloor > 0 && Math.abs(scrollFloor - top) <= 1 && Math.abs(area.scrollHeight - area.clientHeight - scrollFloor) <= 1,
     });
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
-    // What a sticky head and the scroller's own padding cover over a row read from its start.
-    const roomOver = (row: HTMLElement) =>
-      (parseFloat(getComputedStyle(area).scrollPaddingTop) || 0) + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0);
-    const startTop = (row: HTMLElement) => Math.max(0, topIn(row) - roomOver(row));
-    const rowOf = (body: HTMLElement) => body.closest<HTMLElement>("li");
-    // Whether `body`, `height` px tall, ends above the line the column is read from when it stands at `top`.
-    const endsAbove = (body: HTMLElement, row: HTMLElement, height: number, top: number) =>
-      topIn(body) + height <= top + roomOver(row);
-    // The open bodies the column is read from inside of, each with its row. Measured from the row held: as the column
-    // hides, what takes its place may already stand above it.
-    const readBodies = (): ReadBody[] => {
-      const first = anchors[0];
-      if (!first) return [];
-      const top = topIn(first.row) - first.offset;
-      return [...area.querySelectorAll<HTMLElement>('[data-report-feed] li [data-disclosure-body][data-open="true"]')].flatMap(body => {
-        const row = rowOf(body)!;
-        return topIn(body) < top + roomOver(row) && !endsAbove(body, row, body.offsetHeight, top) ? [{ body, row }] : [];
-      });
+    const above = (body: HTMLElement, row: HTMLElement) => !row.contains(body) && !body.contains(row)
+      && !!(body.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const px = (length: string) => Number.parseFloat(length) || 0;
+    // Settles where the column stands once `closed` are closed: where `anchor` was read, or at the start of a row that
+    // was read from inside and gave its body up. A pressed heading is held, on lent room, for as long as any of it shows.
+    const land = (anchor: Anchor, closed: readonly HTMLElement[]) => {
+      let place = topIn(anchor.row) - (anchor.landing ?? anchor.offset);
+      for (const body of closed) {
+        const row = body.closest<HTMLElement>("li");
+        if (!row || !anchor.row.contains(body) && !row.contains(anchor.row) || above(body, anchor.row)) continue;
+        const room = getComputedStyle(area), head = px(getComputedStyle(row).scrollMarginTop);
+        const line = place + px(room.scrollPaddingTop) + head;
+        if (pressed ? topIn(body) > line : topIn(row) >= line) continue;
+        // The phone's header, out of sight while reading down, comes back as the column goes back up.
+        place = Math.min(place, topIn(row) - px(room.getPropertyValue("--reader-header-h")) - head);
+        pressed = null;
+        clearPressArrival(col);
+      }
+      landAt(Math.max(0, place));
     };
-    // Goes to the start of a row whose body closed under what was read, as far as the column still scrolls.
-    const landOn = (row: HTMLElement, from: number) => {
-      closing = null;
+    const landAt = (place: number) => { for (const each of anchors) each.landing = topIn(each.row) - place; };
+    // Stands the column at `top`, or as near as it scrolls on no lent room, and reads it from there.
+    const standAt = (top: number) => {
       keepScrollRange(0);
-      area.scrollTop = Math.min(from, startTop(row));
+      area.scrollTop = top;
       remember(area.scrollTop);
       rebaseRef.current();
     };
@@ -648,11 +648,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       clearPressArrival(col);
       col.top = scrollTop;
       anchors = []; pressed = null;
-      if (placing.current) { closing = null; keepScrollRange(0); return; }
+      if (placing.current) { keepScrollRange(0); return; }
       if (explicitMoves > 0) return;
-      if (closing && scrollTop > 0) { anchors = [anchorAt(closing.row, topIn(closing.row) - scrollTop)]; return; }
       if (scrollTop <= 0) {
-        closing = null;
         keepScrollRange(0);
         syncHandoffAnchors(0);
         return;
@@ -731,7 +729,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return anchors.find(held) ?? null;
     };
     const settle = () => {
-      if (placing.current || col.cancelReset) { anchors = []; pressed = null; closing = null; clearPressArrival(col); dropped = null; keepScrollRange(0); return; }
+      if (placing.current || col.cancelReset) { anchors = []; pressed = null; clearPressArrival(col); dropped = null; keepScrollRange(0); return; }
       // At the top with no active press or queued scroll event, skip reading scrollTop synchronously during
       // MutationObserver commits; only a relocating live reading anchor triggers scroll compensation.
       if (col.top === 0 && !pressed && !hasPendingScroll(area, area)
@@ -792,6 +790,18 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         top = area.scrollTop;
       }
       if (dropped && dropped.to !== top) dropped = null;
+      if (top > 0 && isClosing(area) && anchors.some(each => each.landing !== undefined)) {
+        // By hand while a close carries the column: on from where it will stand, not from what is about to go.
+        const by = top - col.top;
+        pressed = null;
+        clearPressArrival(col);
+        col.top = top;
+        for (const each of anchors) {
+          each.offset -= by;
+          if (each.landing !== undefined) each.landing -= by;
+        }
+        return;
+      }
       remember(top);
     };
     col.clearState = () => {
@@ -799,7 +809,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       clearPressArrival(col);
       anchors = [];
       pressed = null;
-      closing = null;
       dropped = null;
       keepScrollRange(0);
     };
@@ -843,7 +852,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         explicitMoves++;
         dropped = null;
         pressed = null;
-        closing = null;
         clearPressArrival(col);
         let active = true;
         return () => {
@@ -857,7 +865,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       note() {
         dropped = null;
         pressed = null;
-        closing = null;
         clearPressArrival(col);
         remember(area.scrollTop);
       },
@@ -875,7 +882,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       cancelDeferredReads();
       const cancelledShift = syncFoldsToPinnedRow(area, row);
       pressed = row;
-      closing = null;
       col.top = area.scrollTop;
       anchors = [anchorAt(row, topIn(row) - col.top + cancelledShift)];
       keepScrollRange(col.top, row);
@@ -928,49 +934,55 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       arrive();
       return pressed && live(pressed) ? pressed : holding()?.row ?? null;
     };
-    const onShrink = (body: HTMLElement, to: number) => {
-      // The inline flow glides to its own landing (settle).
-      if (foldFlow) return;
+    const onHeightCommit = (closed: readonly HTMLElement[]) => {
+      if (closed.length && !foldFlow && !placing.current && explicitMoves === 0) {
+        flushScroll(area);
+        // The scroller may already stand at its new end, short of where the row was held.
+        const anchor = holding() ?? (bottomClamped(area.scrollTop) ? anchors.find(held) : undefined);
+        // One that closed at once has settled nothing yet.
+        if (anchor && anchor.landing === undefined) land(anchor, closed);
+        if (!pressed && !isClosing(area)) {
+          standAt(anchor ? topIn(anchor.row) - anchor.landing! : area.scrollTop);
+          return;
+        }
+      }
       settle();
-      const row = rowOf(body), top = area.scrollTop;
-      if (!row || top <= 0 || placing.current || explicitMoves > 0 || !live(row)) return;
-      // A row pressed elsewhere stays where it was pressed.
-      if (pressed && !row.contains(pressed) && !pressed.contains(body)) return;
-      if (endsAbove(body, row, body.offsetHeight, top) || !endsAbove(body, row, to, top)) return;
-      closing = { body, row };
-      anchors = [anchorAt(row, topIn(row) - top)];
+      if (!isClosing(area)) for (const each of anchors) each.landing = undefined;
     };
-    const onHeightCommit = () => {
-      // Opened again on its way: what was read is back.
-      if (closing?.body.dataset.open === "true") closing = null;
-      if (closing && !isFolding(closing.body)) landOn(closing.row, area.scrollTop);
-      else settle();
-    };
-    // A close leaves less under the held row. It stays where it is as far as the room lent under the end reaches
-    // (floorFor); the column goes the rest of the way along the fold's curve.
+    // A close leaves less under the held row. The column goes to where it will stand (`landing`) along the fold's curve;
+    // a pressed row stays where it is as far as the room lent under the end reaches (floorFor).
     const footScroll = {
+      starts: (body: HTMLElement, shrink: number) => {
+        flushScroll(area);
+        const anchor = foldFlow ? null : holding();
+        if (!anchor) return;
+        land(anchor, [body]);
+        if (pressed) return;
+        const end = area.scrollHeight - area.clientHeight - (above(body, anchor.row) ? 0 : shrink);
+        landAt(Math.max(0, Math.min(topIn(anchor.row) - anchor.landing!, end)));
+      },
       lost: (body: HTMLElement, shrink: number) => {
         const row = pinnedRow();
         // The inline flow glides there itself once the height goes (settle).
         if (foldFlow && row) return 0;
         const top = area.scrollTop;
-        if (closing?.body === body)
-          return Math.max(0, top - Math.min(startTop(closing.row), area.scrollHeight - shrink - area.clientHeight));
-        const inside = !!row?.contains(body);
-        const above = !!row && !inside && !!(body.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
-        const height = row ? row.offsetHeight - (inside ? shrink : 0) : 0;
-        const lent = row && height > 0 ? floorFor(topIn(row) - (above ? shrink : 0), height) : 0;
-        return Math.max(0, (above ? top - shrink : top) - Math.max(area.scrollHeight - shrink - area.clientHeight, lent));
+        const over = row && above(body, row) ? shrink : 0;
+        const end = area.scrollHeight - shrink - area.clientHeight;
+        const landing = pressed ? undefined : anchors.find(each => each.row === row)?.landing;
+        const height = row ? row.offsetHeight - (row.contains(body) ? shrink : 0) : 0;
+        const stays = landing !== undefined ? Math.min(topIn(row!) - landing - over, end)
+          : Math.max(end, row && height > 0 ? floorFor(topIn(row) - over, height) : 0);
+        return Math.max(0, top - over - Math.max(0, stays));
       },
-      // The column's own move: the row stays held through it.
+      // The column's own move: each row is held where it is carried.
       moveTo: (top: number) => {
         area.scrollTop = top;
         col.top = area.scrollTop;
-        if (closing) anchors = [anchorAt(closing.row, topIn(closing.row) - col.top)];
+        for (const each of anchors) each.offset = topIn(each.row) - col.top;
       },
     };
     col.stopFoldAnchor = registerFoldAnchor(area, {
-      pinnedRow, keepRow: press, onShrink, onHeightCommit, footScroll,
+      pinnedRow, keepRow: press, onHeightCommit, footScroll,
       foldsWhereSeen: !!foldFlow,
     });
     const stopMutations = observeSubtree(area, records => {
@@ -986,15 +998,17 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       cancelResetReadingScroll(area);
       col.resumedPlace = place;
       if (saved.left !== 0) area.scrollLeft = saved.left;
+      const closed = saved.open.filter(body => body.isConnected && body.dataset.open === "false");
+      // What closed while the column was hidden is shown closed, rather than closing now.
+      if (closed.length) settleFolds(area);
       const resumed = saved.top > 0 || saved.anchors.some(each => each.relocated || (!!each.handoffOnly && !live(each.row)))
         ? saved.anchors.find(held) : undefined;
-      // What closed while the column was hidden is shown closed, rather than closing now.
-      if (saved.read.some(({ body }) => body.dataset.open === "false")) settleFolds(area);
-      const want = resumed ? Math.max(0, topIn(resumed.row) - resumed.offset) : 0;
-      const closed = saved.read.find(({ body, row }) => live(row) && endsAbove(body, row, body.offsetHeight, want));
-      if (resumed && closed) {
-        landOn(closed.row, want);
+      if (resumed && closed.length) {
+        anchors = [resumed];
+        if (resumed.landing === undefined) land(resumed, closed);
+        standAt(topIn(resumed.row) - resumed.landing!);
       } else if (resumed) {
+        const want = Math.max(0, topIn(resumed.row) - resumed.offset);
         keepScrollRange(saved.scrollFloor, resumed.row);
         area.scrollTop = want;
         if (area.scrollTop < want - 1) {
@@ -1037,7 +1051,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       } else {
         flushScroll(area);
         if (col.top === 0 && anchors.length === 0 && scrollFloor === 0) {
-          suspended.current = { place, top: 0, left: 0, anchors: [], scrollFloor: 0, read: [] };
+          suspended.current = { place, top: 0, left: 0, anchors: [], scrollFloor: 0, open: [] };
         } else {
           const visible = area.getClientRects().length > 0;
           if (visible && area.scrollTop !== col.top) remember(area.scrollTop);
@@ -1047,7 +1061,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
             left: visible ? area.scrollLeft : 0,
             anchors: anchors.map(each => ({ ...each })),
             scrollFloor,
-            read: visible ? readBodies() : [],
+            open: [...area.querySelectorAll<HTMLElement>("[data-report-feed] li [data-disclosure-body]")]
+              .filter(body => body.dataset.open === "true" || isFolding(body)),
           };
         }
       }
