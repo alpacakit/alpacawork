@@ -13,6 +13,18 @@ export function noteMediaSize(src: string, w: number, h: number) {
   if (w > 0 && h > 0) sizes.set(src, { w, h });
 }
 
+/** What each picture in a text was first drawn by: its size, or null when it was not known then. */
+const settled = new Map<string, Size | null>();
+/**
+ * The size a picture in a text is given its room by, the same each time this page draws it. What is learned later, as it
+ * loads or is opened large, does not move the words around it, neither while they are read nor when they are returned to.
+ */
+export function settledSize(src: string): Size | null {
+  let size = settled.get(src);
+  if (size === undefined) settled.set(src, size = mediaSize(src) ?? null);
+  return size;
+}
+
 /** An empty picture of `size`: as a video's poster it gives the player the room of its first frame, until it has one. */
 export const emptyPicture = ({ w, h }: Size) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"/>`)}`;

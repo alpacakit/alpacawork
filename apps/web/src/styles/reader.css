@@ -356,7 +356,7 @@
   .turn-detail-panel {
     @variant narrow {
       margin-inline: calc(-1 * var(--turn-track)) 0;
-      --note-image-max: 100%;
+      --note-image-h: 16rem;
     }
   }
   .flow-detail-fields {

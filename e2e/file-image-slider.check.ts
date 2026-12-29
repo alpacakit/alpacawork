@@ -1,19 +1,22 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
 import { test, expect, open, openFile, openOtherOnPhone } from "./fixtures.ts";
+
+const LONG = "A phone's screen with every item of the settings in one list, seen from the heading at its top to the button at its end";
 
 function prepare(root: string) {
   const folder = join(taskFolder(root, "T112"), "images");
   mkdirSync(folder, { recursive: true });
   const picture = readFileSync(new URL("./fixture/wide-report.png", import.meta.url));
   for (const name of ["first.png", "linked.png", "last.png"]) writeFileSync(join(folder, name), picture);
+  copyFileSync(new URL("./fixture/tall-report.png", import.meta.url), join(folder, "tall.png"));
   const paragraphs = Array.from({ length: 32 }, (_, at) => `Paragraph ${at + 1} of the comparison.`).join("\n\n");
   writeFileSync(join(folder, "comparison.md"),
     `# Comparison\n\n${paragraphs}\n\n| View | Detail |\n| --- | --- |\n| [Result](first.png) | [Details](linked.png) |\n\n<a href="last.png">Open the original image</a>\n\n${paragraphs}\n`);
   const notes = Array.from({ length: 32 }, (_, at) => `Comparison note ${at + 1}.`).join("\n\n");
   seedReview(root, "T112", { title: "Comparison report",
-    description: `![First](images/first.png)\n\n[Details](images/linked.png)\n\n${notes}\n\n![Last](images/last.png)` });
+    description: `![First](images/first.png)\n\n[Details](images/linked.png)\n\n${notes}\n\n![Last](images/last.png)\n\n![${LONG}](images/tall.png)` });
 }
 
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(prepare); } });
@@ -24,6 +27,17 @@ test("History slides follow the report body across embedded and linked images", 
   const details = reader.getByRole("link", { name: "Details", exact: true });
   const modal = page.locator("[data-image-slider-modal]");
   const slide = modal.locator("[data-image-slider-current] img");
+  // The picture (1000 x 100) stands in a room of its own shape, with nothing left empty above and under it.
+  const first = reader.getByRole("img", { name: "First", exact: true });
+  await expect.poll(() => first.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1000);
+  const room = (await first.boundingBox())!;
+  expect(room.width / room.height).toBeCloseTo(10, 0);
+  // A caption longer than its picture is wide folds under it, rather than widening the frame past the picture.
+  const tall = reader.getByRole("img", { name: LONG, exact: true });
+  await tall.scrollIntoViewIfNeeded();
+  await expect.poll(() => tall.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(250);
+  const picture = (await tall.boundingBox())!, frame = (await tall.locator("xpath=ancestor::figure").boundingBox())!;
+  expect(frame.width - picture.width).toBeLessThan(24);
   await reader.getByRole("button", { name: "First", exact: true }).click();
   await expect(slide).toHaveAttribute("alt", "First");
   await modal.getByRole("button", { name: "Next image" }).click();

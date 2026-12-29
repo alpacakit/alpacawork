@@ -41,7 +41,7 @@ import { CapCentred, OpensHereMark } from "@/components/ui/text-mark";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
-import { ViewportImage } from "./ViewportImage";
+import { ShapedImage } from "./ViewportImage";
 import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
@@ -149,8 +149,7 @@ const FLOW = {
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageFrame: "w-full max-w-[min(100%,80vh)]",
-    image: "block size-full object-contain",
+    image: "[--picture-h:60vh]",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
     video: "block max-h-[60vh] max-w-full rounded-control object-contain object-left",
     audio: "min-w-64",
@@ -172,8 +171,7 @@ const FLOW = {
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageFrame: "w-full max-w-[var(--note-image-max,13rem)]",
-    image: "block size-full rounded-control border border-line object-contain",
+    image: "[--picture-h:var(--note-image-h,10rem)] rounded-control outline outline-1 -outline-offset-1 outline-line",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
     video: "max-h-40 max-w-full rounded-control border border-line",
     audio: "min-w-56",
@@ -425,12 +423,13 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
           onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
           triggerProps={triggerProps}
         />
-    : <button ref={trigger} type="button" className="block aspect-[4/3] w-full cursor-zoom-in" {...triggerProps} onClick={open}>
-        <ViewportImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
+    : <button ref={trigger} type="button" className="block max-w-full cursor-zoom-in" {...triggerProps} onClick={open}>
+        <ShapedImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
       </button>;
   const player = kind === "video" && variant !== "note";
-  const frame = cn(flow.figure, !player && flow.mediaFrame, kind === "image" && flow.imageFrame);
-  const caption = cn(inline ? "mt-1 text-xs text-muted" : flow.caption, player && "mx-1.5");
+  // The frame is as wide as what it shows, and its caption folds within that: only a small picture's is given more.
+  const frame = cn(flow.figure, !player && flow.mediaFrame, alt && "min-w-[min(100%,12rem)]");
+  const caption = cn("w-0 min-w-full", inline ? "mt-1 text-xs text-muted" : flow.caption, player && "px-1.5");
   return <>
     {inline ? <span className={cn(flow.inlineFigure, frame)}>{preview}
       {alt && <span className={caption}>{alt}</span>}</span>
