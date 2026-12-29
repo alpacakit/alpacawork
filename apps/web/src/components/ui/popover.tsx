@@ -130,14 +130,16 @@ function PopoverContent({
     if (from && "ownerDocument" in from) rememberOpener(node, openerChain(from as Element));
   }, [source]);
   const isolated = useIsolatedSurface(useComposedRefs(ref, leaving.ref, remember), onClick);
+  // With its container named, the content mounts in the commit that opens it. Left to its default, the portal waits one
+  // more render, and what a popup records as it opens (its opener, popup.tsx) is then written over by this one's.
   return (
     <>
       {scrim && (
-        <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Portal container={document.body}>
           <SurfaceScrim slot="popover-scrim" blockScroll={false} className={layer} />
         </PopoverPrimitive.Portal>
       )}
-      <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Portal container={document.body}>
         <PopoverPrimitive.Content
           data-slot="popover-content"
           align={align}
