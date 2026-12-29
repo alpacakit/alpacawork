@@ -89,7 +89,7 @@ export interface Context {
   saveSettings?: ReturnType<typeof createPersonSettings>['save'];
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
-  passEngine?: import('./automations/passes.js').PassEngine;
+  passEngine?: import('./automations/pass-engine.js').PassEngine;
   /** What automations made of the words this write records. */
   passed?: PassedWords;
   hookOrigin?: string;

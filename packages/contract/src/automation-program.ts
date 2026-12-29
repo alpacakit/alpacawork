@@ -733,9 +733,11 @@ export const automationBeforeEventSchema = z.union(beforeRows.map(row => row.eve
   .describe('A value on its way, delivered to an automation that declares config.on.before.');
 export type ProgramBeforeEvent = z.infer<typeof automationBeforeEventSchema>;
 export type ProgramValue = ProgramBeforeEvent['value'];
+export const programValueSchema = z.union([textValue, questionValue, entryValue])
+  .describe('A value on its way: text, a question, or the title and body of a report or comment.');
 /** One value as it was written and as the automations left it, for the screen to compare. */
 export const automationPassViewSchema = z.strictObject({
-  written: z.union([textValue, questionValue, entryValue]), arrived: z.union([textValue, questionValue, entryValue]),
+  written: programValueSchema, arrived: programValueSchema,
 });
 const valueFacts = ({ value, ...event }: ProgramBeforeEvent): EventFacts => ({ ...event as Omit<typeof event, 'question'>,
   title: typeof value === 'string' ? '' : value.title, description: typeof value === 'string' ? value : value.description,
@@ -1656,7 +1658,8 @@ export const automationProgramErrorSchema = z.strictObject({
 }).refine(({ code, message }) => (code === null) !== (message === null), 'Return a system code or a program message')
   .describe('Failure details recorded by the automation runtime.');
 export type AutomationProgramError = z.infer<typeof automationProgramErrorSchema>;
-const automationReturnedSchema = z.unknown().optional()
+const rejectedValue = z.strictObject({ rejected: z.string().describe('Reason given to aw.reject().') }).describe('The value went back to the AI that wrote it.');
+const automationReturnedSchema = z.union([...programValueSchema.options, rejectedValue]).optional()
   .describe('With on.before, the value run() returned, or { rejected } with the reason given to aw.reject(). Left out when it returned none that can go on.');
 export const automationProgramOutcomeSchema = z.strictObject({
   state: z.enum(['done', 'skipped', 'stopped', 'failed']).describe('Outcome state of the run or preview.'),
@@ -1684,7 +1687,7 @@ const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ na
 });
 export const automationSavedPreviewSchema = z.strictObject({ intents: z.array(automationPreviewIntentSchema) });
 export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, condition: true }).extend({
-  received: z.unknown().optional().describe('With on.before, the value given to run() as event.value.'),
+  received: programValueSchema.optional().describe('With on.before, the value given to run() as event.value.'),
   intents: z.array(automationPreviewIntentSchema.extend({ request: z.boolean().nullable() })),
   judgments: z.array(automationPreviewOperationSchema.pick({ result: true, usage: true }).extend({ durationMs: count.nullable() })),
   outcome: automationProgramOutcomeSchema.pick({ state: true, summary: true }).extend({

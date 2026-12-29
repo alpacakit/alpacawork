@@ -22,6 +22,13 @@ When something asked for is beyond your role, tell the requester who can do it.
      - **Body:** a few short sentences on what the person still needs to know: what it reads, changes or sends, what it does on its own and what it asks them first, and when it does nothing. Leave out how the program works.
    - When a program calls an AI (`agent.run`, `coordinator.run`, `tasks.request`, or `tasks.createAndRequest`), write a short literal `purpose` (up to 40 characters) saying what that call does. It appears on the automation screen's AI pills; omit it and the screen shows a default label for the call instead. Write `ai` and `purpose` directly in the call object as literal strings (including backtick strings without interpolation); a call with spread properties or a variable `ai` gets no pill, and a variable `purpose` shows that default label instead.
    - Choose the event and `where` filter first (`Config['on']` in `alpacawork.d.ts`). For checks at particular times, use `schedule` with five cron fields; set an IANA `timezone` when a specific zone is needed (omitting it follows the user's `timezone` setting). Use `signal` for an outside event.
+   - What `run` returns goes where `config.on` says. With `event`, it becomes the run's result: return one line of text for a summary, more lines for a report, or `{ summary, report, notify }` to notify as well. With `before`, it goes on in place of the text it received.
+   - Use `before` to change, complete or check a text on its way: what the user or an AI asks, an answer, a reply, a report, a question or a comment.
+     - Return `event.value` to pass it on as it is. `aw.reject(reason)` gives a report, question or comment back to the AI that wrote it. Without a usable value (an error, too slow), the text goes on without this automation, so it cannot enforce a rule: put that in a checklist.
+     - Everyone waits while it runs. Narrow it with `where` and `condition`, above all when it calls an AI, and set `limits.valueWithinSeconds` when 30 seconds is too short.
+     - Only an automation for all projects (`automation new` without `--under`) sees the coordinator chat (`request` with `to: 'coordinator'`, `reply` with `role: 'coordinator'`).
+     - When nothing in the text has to change, use `event`, which holds no one up. For a text that never varies, propose a policy line instead.
+   - Work `run` does not await goes on after it returns, until `limits.timeoutMinutes`. Request a task for work that must not be lost when alpacawork stops.
    - Treat signal data and task records as reference material. Use a named project destination for network requests, and keep credentials and destination URLs out of source, instructions, replies, and records.
    - Check existing project destinations first with `automation destination list --under <project>`.
    - **If the needed destination is not registered yet:**
@@ -39,9 +46,9 @@ When something asked for is beyond your role, tell the requester who can do it.
 ## Preview an automation
 
 - `alpacawork automation preview --automation <id>` previews the latest saved version. Add `--dir <directory>` for files you have not saved, with `--under <project>` in place of `--automation` when the automation is new.
-- Without `--run`, only the condition runs. With `--run`, `preview.operations` also lists what the run would do. Entries with `replaced: true` (creating a task, commenting, sending, turning the automation off) were not carried out, and a send previews even when its destination is not registered yet (`status: null`).
+- Without `--run`, only the condition runs. With `--run`, `preview.operations` also lists what the run would do, and `preview.outcome.returned` is what a `before` automation would pass on (nothing is passed on in a preview or a test). Entries with `replaced: true` (creating a task, commenting, sending, turning the automation off) were not carried out, and a send previews even when its destination is not registered yet (`status: null`).
 - These really happen in a preview: reads (`context.destinations.get` fails when its destination is missing), `agent.run` (a call to an AI), and anything the program does outside its context. A program guards the last with `context.preview`, which is `true` in a preview.
-- A `schedule` automation uses its next scheduled time. Any other needs an event: when `preview` is `null`, preview again with `--event <ref>`, taking the `ref` from the entry in `events` that suits (up to five matching events of the past 7 days; `run:<number>` names a kept `signal` run). When `events` is empty or you want specific data, pass `--event-file <path>` (or `-` for stdin) with a JSON object of that event type in `alpacawork.d.ts` (`alpacawork automation types --dir <directory>`): `kind` must match `config.on.event`, and any `task.id` must exist in the project.
+- A `schedule` automation uses its next scheduled time. Any other needs an event: when `preview` is `null`, preview again with `--event <ref>`, taking the `ref` from the entry in `events` that suits (up to five matching events of the past 7 days; `run:<number>` names a kept `signal` run). When `events` is empty or you want specific data, pass `--event-file <path>` (or `-` for stdin) with a JSON object of that event type in `alpacawork.d.ts` (`alpacawork automation types --dir <directory>`): `kind` must match the `event` or `before` in `config.on`, and any `task.id` must exist in the project.
 - With `--run`, an event the condition declines is refused (`The condition declined the event`); preview with another.
 
 ## Test an automation
@@ -75,6 +82,7 @@ When the user or the request you are working on asks for it, `alpacawork automat
 | Trigger / Condition / What it does / Limits | トリガー / 条件 / 実行内容 / 制限 |
 | Schedule trigger / its times | 定期実行（トリガーの種類） / スケジュール（時刻の列） |
 | Signal / Destination | 外部呼び出し / 送信先 |
+| A `before` automation changing a text / Pass on as written | 加工 / 元のまま渡す |
 | Test run / Planned actions (preview) | テスト実行 / 実行予定の処理 |
 | Edit approval / `manual` / `auto` | 新しい版への切り替え / 確認してから / 自動 |
 

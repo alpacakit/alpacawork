@@ -1,21 +1,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
 import { stringify } from 'yaml';
 import {
   automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewResultSchema, automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
+  automationProgramViewResultSchema, automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-history.js';
-import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { postScopedSettings, setScopedSettings } from './helpers/scoped-settings.ts';
 import { scopedSettingsResultSchema } from '@alpacawork/contract';
 import { automationFlow as fixture, bundle, eventually } from './automation-flow.fixture.ts';

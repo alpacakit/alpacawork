@@ -1,6 +1,6 @@
 # context の操作
 
-`condition` と `run` の第 2 引数（コンテキスト。例では `aw` と表記。型は `ConditionContext`・`RunContext`）が提供するプロパティ・操作・戻り値の型・エラーのリファレンスです。すべての操作は `await` で完了を待ちます。
+`condition` と `run` の第 2 引数（コンテキスト。例では `aw` と表記。型は `ConditionContext`・`RunContext`）が提供するプロパティ・操作・戻り値の型・エラーのリファレンスです。操作の結果は `await` で受け取ります。待たなかった操作は、[`run` が返した後も続きます](program.md#返した後も続く処理)。
 
 タスク・Run・コーディネーターの操作は外部 SDK（`AlpacaworkClient`）と基本の名前と戻り値が共通です（差分は [自動化の中（context）との違い](../sdk/reference.md#自動化の中contextとの違い) にあります）。
 
@@ -24,6 +24,10 @@
 | `conditionData` | [`Json`](program.md#json) | `run` のみ | `condition` が返した `data`。省略時は `null` |
 | `abortSignal` | `AbortSignal` | `condition`・`run` | 中止または時間切れを通知するシグナル |
 | `z` | `typeof z` | `condition`・`run` | `agent.run` の `schema` を定義するための Zod（Zod v4） |
+
+### `reject`
+
+`aw.reject(reason)` の戻り値を `run` から返すと、AI の書いた報告・質問・コメントを記録せずに、理由（300 文字まで）を AI に戻します。[`before`](triggers.md#ai-に送り返す) の `run` だけで使えます。あなた・コーディネーター・自動化の書いた文、依頼、回答、返事に返すと失敗になり、文はそのまま渡ります。
 
 ### 操作オプション（`OperationOptions`・`WaitOptions`）
 

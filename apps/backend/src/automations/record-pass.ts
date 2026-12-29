@@ -17,7 +17,8 @@ import { writtenValues } from '../control/task-values-store.js';
 import { bundleNowRead } from './bundle-runtime.js';
 import { hasBeforePrograms } from './bundle-store.js';
 import { eventActors, readEventTask } from './events.js';
-import { passOf, passSteps, sameValue, startPass, type Pass, type PassEngine, type PassProblem } from './passes.js';
+import type { PassEngine } from './pass-engine.js';
+import { passOf, passSteps, sameValue, startPass, type Pass, type PassProblem } from './passes.js';
 import { questionItems } from './question-items.js';
 
 export type RecordWords = {

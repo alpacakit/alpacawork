@@ -80,7 +80,8 @@ export function passRequestWords(db: DatabaseSync, root: string, run: RuntimeRun
   if (isCoordinatorRun(run) && db.prepare(`SELECT 1 FROM automation_passes p JOIN runs r ON p.ref='R'||r.id
     WHERE p.state='passing' AND p.kind='reply' AND r.conversation_id=? LIMIT 1`).get(run.conversationId)) return false;
   // Another AI taking over is given the prompt of the first one, with its words already changed.
-  if (!run.requestId || (run.attempt ?? 0) !== 0 || !isCoordinatorRun(run) && !isTaskRun(run)) return true;
+  if (!isCoordinatorRun(run) && !isTaskRun(run)) return true;
+  if (!run.requestId || (run.attempt ?? 0) !== 0) return true;
   const enabled = hasBeforePrograms(db);
   if (!enabled && !db.prepare('SELECT 1 FROM automation_passes LIMIT 1').get()) return true;
   let ready = true;

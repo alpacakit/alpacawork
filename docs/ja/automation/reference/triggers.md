@@ -4,9 +4,11 @@
 
 タスクのトリガーは、次の 3 つを決めて書きます。
 
-- 何の出来事か（`event`）: 依頼・質問・報告・コメント・AI の実行・タスク
+- 何の出来事か（`event`）: 依頼・質問・報告・コメント・返事・AI の実行・タスク
 - どうなったか（`where.action`）: 例えば質問なら、聞いた・答えた・回答なしで終わった
 - だれが起こしたか（`where.by`）: あなた・コーディネーター・AI・自動化
+
+起きた後に動かすときは `event`、相手に渡る前の文を変えるときは [`before`](#渡る前の値before) と書きます。
 
 ```ts
 export const config = {
@@ -29,6 +31,7 @@ export const config = {
 | [`report`](#報告report) 報告 | `progress` 途中の報告・`done` 完了の報告 | `ai` | — |
 | | `accepted` 受け入れた・`sent_back` 差し戻した | `user` `coordinator` | — |
 | [`comment`](#コメントcomment) コメント | `added` | `user` `coordinator` `ai` `automation` | `role` |
+| [`reply`](#返事reply) 返事 | `sent` | `coordinator` `ai` | `role` |
 | [`run`](#ai-の実行run) AI の実行 | `started` `succeeded` `failed` `stopped` | `ai` | `role` |
 | [`task`](#タスクtask) タスク | `created` 作成された | `user` `coordinator` `ai` `automation` | — |
 | | `doing` `stopped` | `user` `coordinator` `ai` `automation` | `from` `skills` |
@@ -39,7 +42,7 @@ export const config = {
 | [`schedule`](#定期実行schedule) 定期実行 | — | — | `cron`（必須） |
 | [`signal`](#外部呼び出しsignal) 外部呼び出し | — | — | なし |
 
-- `action` は必須です。1 つしかない `request` と `comment` だけは省略でき、`where` ごと省略できます。
+- `action` は必須です。1 つしかない `request`・`comment`・`reply` だけは省略でき、`where` ごと省略できます。
 - `action`・`by`・`to`・`askedTo`・`role`・`from` は、値を 1 つでも配列でも書けます。配列は「どれか」の意味で、空の配列と重複は書けません。
 - プロジェクトに属する自動化は、そのプロジェクトの出来事だけで動きます（`where` にプロジェクト ID を書く必要はありません）。全プロジェクト向けの自動化（CLI で `--under` なし）は、全プロジェクトの出来事が対象です。
 - タスクのトリガーは、AI が作った子タスクでも発生します。
@@ -97,6 +100,7 @@ export const config = {
 | 成果が確認待ちになった | `task` | `{ action: 'waiting' }` |
 | 確認待ちの成果を受け入れた・差し戻した | `report` | `{ action: 'accepted' }`・`{ action: 'sent_back' }` |
 | コメントが書かれた | `comment` | 省略できる |
+| コーディネーターが返事した | `reply` | `{ role: 'coordinator' }` |
 | エラーになった | `task` | `{ action: 'error' }` |
 | 完了・中止になるたび | `task` | `{ action: ['done', 'stopped'] }` |
 | 保留にした・解除した | `task` | `{ action: 'held' }`・`{ action: 'unheld' }` |
@@ -429,6 +433,49 @@ export const config = {
 
 ---
 
+## 返事（`reply`）
+
+コーディネーターがチャットで返事したときと、作業者の結果が責任者に届いたときに実行候補になります。コーディネーターとのチャットの出来事で動くのは、このトリガーだけです。
+
+```ts
+export const config = {
+  on: { event: 'reply', where: { role: 'coordinator' } },
+  limits: { perDay: 40 },
+} satisfies Config;
+```
+
+| `where` の項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `action` | `'sent'` | `'sent'` | 省略できる |
+| `role` | `'coordinator' \| 'member'` \| 配列 | どちらも | コーディネーターの返事か、作業者の結果か |
+
+[共通の event 項目](#共通の-event-項目)のうち、次の項目が違います。`title` はありません。
+
+| `event` の項目 | 型 | 説明 |
+| --- | --- | --- |
+| `ref` | `string` | 返事をした AI の実行の ID（例 `'R1'`） |
+| `task` | [`EventTask`](#eventtaskeventtask)` \| null` | 作業者のタスク。コーディネーターの返事では `null` |
+| `description` | `string` | 届いた返事。`before` の自動化が変えた場合は、変えた後の文 |
+
+- コーディネーターの返事はどのプロジェクトのものでもないため、動くのは全プロジェクト向けの自動化だけです。
+- 失敗や停止で返事が無かった回では動きません。終わり方も受け取るときは [`run`](#ai-の実行run) を使います。
+
+```json
+{
+  "kind": "reply",
+  "ref": "R52",
+  "at": "2026-12-29T03:00:00.000Z",
+  "manual": false,
+  "action": "sent",
+  "by": { "kind": "coordinator" },
+  "task": null,
+  "description": "Two tasks are waiting for your review.",
+  "descriptionTruncated": false
+}
+```
+
+---
+
 ## AI の実行（`run`）
 
 タスクの AI の実行が始まったとき、または成功・失敗・停止で終わったときに実行候補になります。終わり方をまだ確かめられない実行では発生せず、成功・失敗・停止のどれかに決まったときに発生します。
@@ -670,11 +717,84 @@ export const config = {
 }
 ```
 
+---
+
+## 渡る前の値（`before`）
+
+`on` に `event` の代わりに `before` と書くと、文が相手に渡る前に動きます。`run` には渡る値が `event.value` として届き、`run` が返した値が代わりに渡ります。`event.value` をそのまま返せば、何も変わりません。
+
+```ts
+export const config = {
+  on: { before: 'request', where: { to: 'owner', by: ['user', 'coordinator'] } },
+  limits: { perDay: 500 },
+} satisfies Config;
+
+/** 依頼の後ろに、今日の日付を足します。 */
+export const run: RunHandler<typeof config> = event =>
+  `${event.value}\n\n今日は ${event.at.slice(0, 10)} です。`;
+```
+
+### 変えられる値
+
+| 渡る値 | `before` | `where` | `event.value` |
+| --- | --- | --- | --- |
+| あなたの言葉 → コーディネーター | `request` | `{ to: 'coordinator' }` | `string` |
+| 依頼 → 責任者・作業者 | `request` | `{ to: 'owner' }`・`{ to: 'member' }` | `string` |
+| 質問への回答 → AI | `question` | `{ action: 'answered' }` | `string` |
+| 差し戻しの指示 → AI | `report` | `{ action: 'sent_back' }` | `string` |
+| コーディネーターの返事 → チャット | `reply` | `{ role: 'coordinator' }` | `string` |
+| 作業者の結果 → 責任者 | `reply` | `{ role: 'member' }` | `string` |
+| AI の報告 → タスクの記録 | `report` | `{ action: 'progress' }`・`{ action: 'done' }` | `{ title, description }` |
+| AI の質問 → あなた・親の AI | `question` | `{ action: 'asked' }` | `{ title, description, items }` |
+| コメント → タスクの記録 | `comment` | 省略できる | `{ title, description }` |
+
+- 絞り込みは `event` と同じ書き方です。`request` の `to` には `'coordinator'` も書けます。`before` も配列で並べられますが、`event` とは混ぜられません。
+- コーディネーターとのチャットの言葉と返事を変えられるのは、全プロジェクト向けの自動化だけです。
+- 質問は文だけを変えられます。設問の数、選択肢の名前と順番を変えると失敗になります。
+- 自動化が書いた依頼とコメントには、`includeAutomated: true` を書いたときだけ掛かります。自分が書いたものには掛かりません。
+- alpacawork が自動で送る続き、責任者の最後の返答、alpacawork の外で開いた会話には掛かりません。
+
+`event` の項目は、`kind`・`ref`・`at`・`manual`・`action`・`by`・`task`（チャットでは `null`）・`value` です。依頼には `request.to`、質問には `question` が付きます。`title` と `description` はなく、本文は `value` だけにあります。
+
+### 渡り方
+
+- 同じ値に複数の自動化が掛かるときは、全プロジェクト向け、プロジェクトの順に、それぞれ番号（`A12` など）の順で 1 つずつ通します。前の自動化が返した値が、次の `event.value` です。
+- あなたの言葉は、書いたままの文が画面に残ります。返事・報告・質問・コメントは、変えた後の文が出ます。どちらも、下の印を押すと前後の違いを見られます。
+- AI には、変えた自動化の名前と、元の文の読み方を付けて渡します。AI があなたの承認として扱えるのは、元の文だけです。
+
+### うまく返らなかったとき
+
+失敗・時間切れ・上限などで値が返らなければ、その自動化だけを飛ばし、受け取った値をそのまま次へ渡します。飛ばしたことは、その文の下に出ます。
+
+- `valueWithinSeconds`（既定 30 秒）を過ぎると時間切れです。1 つの値の待ちは、自動化がいくつあっても、AI に渡す文と返事は合計 5 分、AI の報告・質問・コメントは合計 60 秒までです。
+- 待っている間、画面には自動化の名前と「元のまま渡す」が出ます。押すと、残りも含めて自動化を通さず、書いたままの文が渡ります。
+- `condition` が `run: false` を返したときも飛ばしますが、対象外と決めたことなので画面には出ません。
+
+### AI に送り返す
+
+AI の報告・質問・コメントでは、[`aw.reject('理由')`](context.md#reject) を返すと、記録せずに理由を AI に伝え、書き直させます。
+
+```ts
+export const config = {
+  on: { before: 'report', where: { action: 'done' } },
+  limits: { perDay: 200 },
+} satisfies Config;
+
+/** 完了の報告に PR の番号が無ければ、AI に書き直してもらいます。 */
+export const run: RunHandler<typeof config> = (event, aw) =>
+  /#\d+/.test(event.value.description) ? event.value : aw.reject('PR の番号を書いてください。');
+```
+
+- 同じ AI の実行で 3 回送り返すと、次は印を付けてそのまま通します。
+- 検査する自動化が失敗したときも、報告はそのまま通ります。必ず守らせる条件は、タスクのチェックリストに書きます。
+
+---
+
 ## `--event-file` と画面の手動入力の形式
 
 CLI の `--event-file`（`preview`・`try`・`run now`）と、画面のテスト実行にある「JSON を手動入力」では、入力する JSON の形が異なります。
 
 | 入力元 | 書く JSON の形 | 補足 |
 | --- | --- | --- |
-| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクに関するイベント（`task`・`question`・`report` など）では `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
+| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on` の `event`（`before` なら `before`）と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクに関するイベント（`task`・`question`・`report` など）では `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
 | 画面の「JSON を手動入力」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。定期実行（`schedule`）は現在時刻で直接テストするため手動入力はなく、初期ひな形を書き換えられるのは `signal` とタスクに関するトリガーのみ（`signal` では渡す `data` そのもの、タスクのトリガーでは実在する `task.id` などを書き換える） |

@@ -6,7 +6,7 @@ import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
 import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import { PassEngine } from '../automations/passes.js';
+import { PassEngine } from '../automations/pass-engine.js';
 import { replyLanding, replyProblem } from '../automations/reply-pass.js';
 import { passRecordWords, recordWordsProblem, sentBackEnough } from '../automations/record-pass.js';
 import { requestWordsProblem } from '../automations/request-pass.js';
