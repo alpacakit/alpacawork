@@ -104,9 +104,7 @@ export function surfacesOf(search: string): string[] {
   const face = faceSurfaces(url), task = url.get("task");
   // The reader's window shows a task, or else an automation (`Navigation.automation`), over the face's own surfaces.
   const automation = task ? null : readOpenAutomation(url);
-  if (automation) return [...face, `automation:${automation.id}`,
-    ...automation.runs !== undefined ? [`runs:${automation.runs}`] : [], ...automation.run !== undefined ? [`run:${automation.run}`] : [], ...automation.runChanges ? ["runChanges"] : [],
-    ...automation.change !== undefined ? ["change"] : []];
+  if (automation) return [...face, `automation:${automation.id}`];
   if (!task) return face;
   return [...face, task, ...overReader({
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
