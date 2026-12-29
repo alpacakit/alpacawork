@@ -62,12 +62,12 @@ export function ShareBar({ parts, tones, className, ...data }: { parts: readonly
       return [part, { place, glide: { animation, ...start } }];
     }));
   }, [shares]);
-  // The parts' shadow is not seen: with it, a moving part's edge is drawn between two pixels instead of jumping from one to the next.
+  // The parts' outline is not seen: with it, a moving part's edge is drawn between two pixels instead of jumping from one to the next.
   return (
     <div ref={bar} {...data} aria-hidden="true" className={cn("relative flex overflow-hidden rounded-full", className)}>
       {parts.map(({ tone, share }, at) => (
         <i key={`${tone}${at - parts.findIndex((part) => part.tone === tone)}`} data-part={tone} data-none={share === 0 || undefined} style={{ flexGrow: share }}
-          className={cn("origin-top-left basis-0 shadow-[0_0_0_1px_transparent] data-none:absolute data-none:inset-0 data-none:[transform:scaleX(0)]", tones?.[tone])} />
+          className={cn("origin-top-left basis-0 outline outline-transparent data-none:absolute data-none:inset-0 data-none:[transform:scaleX(0)]", tones?.[tone])} />
       ))}
     </div>
   );
