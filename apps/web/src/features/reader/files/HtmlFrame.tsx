@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { PAGE_HANDED_KEYS } from "@alpacawork/contract/task-file-route";
 import { pageUrl } from "@/data/task-file-url";
 import { cn } from "@/lib/utils";
 
 const MIN_HEIGHT = 120;
 const MAX_HEIGHT = 6000;
-const PASSED_KEYS = ["w", "[", "]"];
 const INITIAL_HEIGHT = "clamp(320px, 75dvh, 800px)";
 
 type HtmlFrameProps = { url: string; name: string; className?: string; fill?: boolean };
@@ -29,7 +29,7 @@ function HtmlDocument({ url, name, className, fill = false }: HtmlFrameProps) {
       // A page shortcut pressed in the document the person is in: the screen's own listeners take it from the frame.
       // The page can post anything, so only these keys pass, never a plain key that acts on the task.
       const { key, metaKey, ctrlKey, repeat } = event.data.shortcut ?? {};
-      if (PASSED_KEYS.includes(key) && (metaKey || ctrlKey) && document.activeElement === frame.current) {
+      if (PAGE_HANDED_KEYS.includes(key) && (metaKey || ctrlKey) && document.activeElement === frame.current) {
         frame.current!.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey, ctrlKey, repeat, bubbles: true, cancelable: true }));
       }
       if (!fill && Number.isFinite(event.data.height)) {
