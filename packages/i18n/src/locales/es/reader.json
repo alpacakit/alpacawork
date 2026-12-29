@@ -647,8 +647,7 @@
         "showInHistory": "Ver este turno en el historial"
       },
       "taskOnly": "Solo esta tarea",
-      "taskOnlyBadge": "Solo para esta tarea",
-      "back": "Todas las comprobaciones"
+      "taskOnlyBadge": "Solo para esta tarea"
     },
     "close": "Cerrar",
     "columns": {

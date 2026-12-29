@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -27,19 +27,22 @@ import { nextText, reasonText } from "./words";
 
 const SECTION_HEAD = "mt-5 mb-0 border-b border-line pb-1.5 text-xs font-semibold text-ink";
 
-/** What stands over one run or the runs that share a row: the way back, its title, how it went and when. */
-function PageHead({ automation, back, pager, title, state, children }: {
-  automation: Automation; back?: { label: string; run: () => void }; pager?: ReactNode; title: string; state: ReactNode; children: ReactNode;
+type Show = (view: AutomationView) => void;
+
+/** The way to all its results, from a page over one of them, wherever that was opened from. */
+const ResultsLink = ({ automation, show }: { automation: Automation; show: Show }) =>
+  <Button variant="ref" data-run-automation onClick={() => show({ pane: "log" })}>{automation.name}</Button>;
+
+/** What stands over one run or the runs that share a row: its title, how it went and when, and at its end what can be done from it. */
+function PageHead({ automation, show, actions, title, state, children }: {
+  automation: Automation; show: Show; actions?: ReactNode; title: string; state: ReactNode; children: ReactNode;
 }) {
-  return <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pb-3", COLUMN.title)}>
-    {back ? <div className="-ms-2 flex min-h-(--control) items-center justify-between gap-2 pt-1">
-      <Button variant="quiet" data-run-back className="min-w-0 text-muted" onClick={back.run}>
-        <Icon name="left" className="size-4 flex-none" /><span className="truncate">{back.label}</span>
-      </Button>
-      {pager}
-    </div> : <div className="h-3" />}
+  return <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pt-3 pb-3", COLUMN.title)}>
     <ReaderTitle id={automation.id} title={title} />
-    <p className="m-0 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">{state}{children}</p>
+    <div className="mt-1 flex items-center justify-between gap-2">
+      <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">{state}{children}<ResultsLink automation={automation} show={show} /></p>
+      <div className={cn("flex flex-none items-center empty:hidden", HEAD_MARK_GAP)}>{actions}</div>
+    </div>
   </div>;
 }
 
@@ -91,12 +94,12 @@ function MadeTask({ task, files }: { task: Run["tasks"][number]; files: readonly
   </li>;
 }
 
-type PageProps = { automation: Automation; /** The row the run stands in. */ row: Result; view: AutomationView; show: (view: AutomationView) => void; /** The way back to what it was opened over; none where a tab holds it alone. */ onBack?: () => void };
+type PageProps = { automation: Automation; /** The row the run stands in. */ row: Result; view: AutomationView; show: Show; /** Closes the page on top. */ onClose: () => void; /** What the tab it stands in offers of it. */ actions?: ReactNode };
 
 const WAITING = <div className={COLUMN.body}><RegionSkeleton shape="text" /></div>;
 
 /** One run whole: what came of it first, then what is kept of how it went. */
-function RunPage({ automation, row, number, view, show, onBack }: PageProps & { number: number }) {
+function RunPage({ automation, row, number, view, show, onClose, actions }: PageProps & { number: number }) {
   const { t } = useTranslation("automations");
   const day = useDayWords(), stop = useRunStop();
   const read = useRunDetail(automation.id, number);
@@ -109,21 +112,20 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
   const beside = view.runs === undefined ? [] : row.runs.map(([each]) => each), index = beside.indexOf(number);
   const facts = (automation.live ?? automation.latest).facts;
   if (view.runChanges) return <div data-run-changes-page={number}>
-    <PageHead automation={automation} back={onBack && { label: resultTitle(t, own), run: onBack }} title={t("changes.run", { number })} state={null}>
+    <PageHead automation={automation} show={show} actions={actions} title={t("changes.run", { number })} state={null}>
       <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
-      <Button variant="ref" data-run-automation onClick={() => show({ pane: "log" })}>{automation.name}</Button>
     </PageHead>
-    <div className={COLUMN.body}><AutomationChanges automation={automation.id} scope={{ madeBy: automation.id, madeByRun: number }} empty={t("changes.emptyRun")} /></div>
+    <div className={COLUMN.body}><AutomationChanges automation={automation.id} scope={{ madeBy: automation.id, madeByRun: number }} empty={t("changes.emptyRun")}
+      change={view.change} onOpen={change => show({ ...view, change })} onClose={onClose} /></div>
   </div>;
   const step = (to: number | undefined, icon: "up" | "down", label: string) => <Button variant="quiet" size="icon" disabled={to === undefined} aria-label={label} title={label}
     data-run-step={icon} onClick={() => { if (to !== undefined) show({ ...view, run: to }); }}><Icon name={icon} className="size-4" /></Button>;
   return <div data-run-page={number}>
-    <PageHead automation={automation} back={onBack && { label: t(view.runs === undefined ? "pane.log" : "runs.times"), run: onBack }} title={resultTitle(t, own)} state={<StateWords result={own} />}
-      pager={beside.length > 1 && <span className="flex flex-none">{step(beside[index - 1], "up", t("runs.newer"))}{step(beside[index + 1], "down", t("runs.older"))}</span>}>
+    <PageHead automation={automation} show={show} title={resultTitle(t, own)} state={<StateWords result={own} />}
+      actions={<>{beside.length > 1 && <span className="flex flex-none">{step(beside[index - 1], "up", t("runs.newer"))}{step(beside[index + 1], "down", t("runs.older"))}</span>}{actions}</>}>
       <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
       {run.kind === "trial" && <span data-automation-trial>{t("origin.trial")}</span>}
       {run.folded && <span>{t(run.event.kind === "signal" && !run.event.manual ? "runs.received" : "list.runs", { count: run.folded + 1 })}</span>}
-      <Button variant="ref" data-run-automation onClick={() => show({ pane: "log" })}>{automation.name}</Button>
       {run.phase && run.phase !== "stopping" && <Button variant="outline" size="small" data-automation-run-stop disabled={stop.isPending}
         onClick={() => stop.mutate({ automation: automation.id, run })}>{t("runs.stop")}</Button>}
     </PageHead>
@@ -143,7 +145,7 @@ function RunPage({ automation, row, number, view, show, onBack }: PageProps & { 
 }
 
 /** The runs behind one row, as a timetable: a line an hour, each run by its minute; over several days, a line a day. */
-function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automation: Automation; result: Result; onBack?: () => void; onSettings: () => void; onOpen: (run: number) => void }) {
+function RunTimes({ automation, result, show, actions, onSettings, onOpen }: { automation: Automation; result: Result; show: Show; actions?: ReactNode; onSettings: () => void; onOpen: (run: number) => void }) {
   const { t } = useTranslation("automations");
   const day = useDayWords();
   const { run, runs } = result;
@@ -158,7 +160,7 @@ function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automati
     return [...groups.values()];
   }, [runs]);
   return <div data-run-times={run.number}>
-    <PageHead automation={automation} back={onBack && { label: t("pane.log"), run: onBack }} title={resultTitle(t, result)} state={<StateWords result={result} />}>
+    <PageHead automation={automation} show={show} actions={actions} title={resultTitle(t, result)} state={<StateWords result={result} />}>
       <span>{several ? t("runs.range", { from: day(oldest), to: day(newest) }) : `${day(newest)} ${t("runs.range", { from: formatClock(runs.at(-1)![1]), to: formatClock(runs[0]![1]) })}`}</span>
       <span>{runsText(t, result)}</span>
     </PageHead>
@@ -183,14 +185,14 @@ function RunTimes({ automation, result, onBack, onSettings, onOpen }: { automati
 }
 
 /** The page over the results: the runs that share a row, by their times, or one run. */
-export function RunPages({ automation, view, show, onBack }: Omit<PageProps, "row">) {
+export function RunPages({ automation, view, show, onClose, actions }: Omit<PageProps, "row">) {
   const { t } = useTranslation("automations");
   const { runs, run } = view, { data: row, error, refetch } = useRunRow(automation.id, runs ?? run!);
   if (!row) return row === undefined && !error ? WAITING : <div className={COLUMN.body}>
-    {onBack && <Button variant="quiet" data-run-back className="-ms-2 mt-1 mb-3 text-muted" onClick={onBack}><Icon name="left" className="size-4" />{t("pane.log")}</Button>}
+    <p className="m-0 my-3 text-sm"><ResultsLink automation={automation} show={show} /></p>
     {error ? <ReadFailure size="pane" what={t("runs.detailFailed")} error={error} retry={() => refetch()} />
       : <Message data-run-missing tone="empty" size="region" title={t("runTab.runMissing")} />}
   </div>;
-  if (run === undefined && row.runs.length > 1) return <RunTimes automation={automation} result={row} onBack={onBack} onSettings={() => show({ pane: "about" })} onOpen={number => show({ pane: "log", runs, run: number })} />;
-  return <RunPage automation={automation} row={row} number={run ?? runs!} view={run === undefined ? { pane: "log" } : view} show={show} onBack={onBack} />;
+  if (run === undefined && row.runs.length > 1) return <RunTimes automation={automation} result={row} show={show} actions={actions} onSettings={() => show({ pane: "about" })} onOpen={number => show({ pane: "log", runs, run: number })} />;
+  return <RunPage automation={automation} row={row} number={run ?? runs!} view={run === undefined ? { pane: "log" } : view} show={show} onClose={onClose} actions={actions} />;
 }

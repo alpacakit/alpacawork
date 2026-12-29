@@ -1203,7 +1203,7 @@ test("an automation's changes open what they are about, never the automation alr
   fireEvent.click(document.querySelector('[data-change-line="1"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-detail="1"]')).not.toBeNull());
   expect(document.querySelector('[data-change-open-target="1"]')).toBeNull();
-  fireEvent.click(document.querySelector("[data-detail-back]")!);
+  fireEvent.click(document.querySelector('[data-automation-pane="changes"]')!);
   fireEvent.click(document.querySelector('[data-change-line="2"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
   fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);

@@ -604,8 +604,7 @@
         "showInHistory": "在历史中查看此回合"
       },
       "taskOnly": "专用",
-      "taskOnlyBadge": "仅用于本任务",
-      "back": "检查列表"
+      "taskOnlyBadge": "仅用于本任务"
     },
     "close": "关闭",
     "columns": {

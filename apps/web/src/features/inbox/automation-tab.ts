@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { sameView, type AutomationView } from "@/features/automations/place";
+import { viewStepped, type AutomationView } from "@/features/automations/place";
 import { automationViewOf } from "@/domain/viewer-target";
 import { changeDeskTab, DeskTabsContext } from "./desk-tabs";
 import { changePhoneTab } from "./phone-tabs";
@@ -11,11 +11,11 @@ export function useAutomationTab(task: string, tab: TabRef<"automation">, inPane
   const desk = useContext(DeskTabsContext);
   const view = automationViewOf(tab);
   const show = (next: AutomationView) => {
-    const { runs, run, runChanges } = next, change = { pane: next.pane, runs, run, runChanges };
+    const { runs, run, runChanges, change } = next, changes = { pane: next.pane, runs, run, runChanges, change };
     // A page over the results is a step to go back from; another pane is not, as in the reader's window.
-    const write = sameView({ ...view, pane: next.pane }, next) ? "over" : "step";
-    if (inPanel) changePhoneTab(task, tab, change, write);
-    else if (desk) changeDeskTab(desk, tab, change, write);
+    const write = viewStepped({ ...view, pane: next.pane }, next) ? "step" : "over";
+    if (inPanel) changePhoneTab(task, tab, changes, write);
+    else if (desk) changeDeskTab(desk, tab, changes, write);
   };
   return { view, show };
 }

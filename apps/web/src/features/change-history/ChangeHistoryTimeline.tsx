@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNod
 import { useTranslation } from "react-i18next";
 import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
-import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
+import { PaneBar } from "@/components/ui/pane-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { SearchInput } from "@/components/ui/search-input";
@@ -26,7 +26,7 @@ import { ChangeSteps } from "./ChangeSteps";
 import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges, WHOSE } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
-import { openChangeHistory } from "./open";
+import { closeChange, openChangeHistory } from "./open";
 import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
@@ -149,8 +149,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       label={t("filters.searchLabel")} placeholder={t("filters.searchPlaceholder")} className="w-52 min-w-0 flex-auto" />
     {readAllButton}
   </div>;
-  const back = () => navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });
-  useDetailEscape(current && !place.settings && place.seq !== undefined, back);
+  useDetailEscape(current && !place.settings && place.seq !== undefined, () => closeChange(update));
   // One step back still leads to the list, however many were read on from it.
   const step = (seq: number) => navigate(() => update({ seq }), { write: "over" });
   /** The address of the opened change alone, without what stands around it here. */
@@ -166,15 +165,13 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           frame stands where a row's ground does: --hang outside the words' line. */}
       <PaneBar>
         <div className={cn("mx-auto flex flex-col gap-2", (place.seq ? DETAIL_WIDTH : LIST_WIDTH).band)}>
-          {place.seq ? <DetailBar back={t("list.back")} onBack={back}>
-            <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
-              <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
-              <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
-                <Icon name="copy" className="size-4" />
-              </Button>
-              {wholeScreen}
-            </div>
-          </DetailBar> : <>
+          {place.seq ? <div data-change-detail-bar className={cn("flex items-center justify-end", HEAD_MARK_GAP)}>
+            <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
+            <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
+              <Icon name="copy" className="size-4" />
+            </Button>
+            {wholeScreen}
+          </div> : <>
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
             <div

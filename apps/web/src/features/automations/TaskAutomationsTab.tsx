@@ -1,7 +1,7 @@
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import { PaneBar } from "@/components/ui/detail-bar";
+import { PaneBar } from "@/components/ui/pane-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";

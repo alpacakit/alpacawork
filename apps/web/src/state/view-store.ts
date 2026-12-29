@@ -9,7 +9,7 @@ import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
-import { automationsHome, automationsMoved, automationsStepped, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, sameView } from "@/features/automations/place";
+import { automationsHome, automationsMoved, automationsStepped, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, viewStepped } from "@/features/automations/place";
 import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { changeHistoryHome, changeHistoryMoved, changeHistoryValues, changeScopeMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
@@ -529,7 +529,7 @@ function faceMoved(before: Navigation, after: Navigation): boolean {
 
 function automationWindowMoved(before: Navigation, after: Navigation): boolean {
   if (!after.automation) return !!before.automation;
-  return before.automation?.id !== after.automation.id || !sameView(before.automation, after.automation);
+  return before.automation?.id !== after.automation.id || viewStepped(before.automation, after.automation);
 }
 
 function readerWindowMoved(before: Navigation, after: Navigation): boolean {

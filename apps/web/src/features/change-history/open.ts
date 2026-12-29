@@ -1,3 +1,4 @@
+import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { changeHistoryHome, changeHistoryPlace, type ChangeHistoryPlace } from "./place";
 
@@ -15,3 +16,7 @@ export function updateChangeHistory(patch: Partial<ChangeHistoryPlace>) {
   const current = useViewStore.getState().changes ?? left;
   useViewStore.getState().filterChanges(changeHistoryPlace({ ...current, ...patch }));
 }
+
+/** The opened change closed, its place given back to the list, in the face or (`update`) in the tab it stands in. */
+export const closeChange = (update: (patch: Partial<ChangeHistoryPlace>) => void = updateChangeHistory) =>
+  navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });

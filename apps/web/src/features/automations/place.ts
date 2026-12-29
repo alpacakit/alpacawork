@@ -1,6 +1,6 @@
 import { automationIdSchema } from "@alpacawork/contract/automation";
 import type { AutomationEventKind } from "@alpacawork/contract/automation-program";
-import { automationPanes, type AutomationView } from "@/domain/viewer-target";
+import { automationPanes, automationViewOf, type AutomationView } from "@/domain/viewer-target";
 export { automationPanes, type AutomationPane, type AutomationView } from "@/domain/viewer-target";
 
 /**
@@ -116,19 +116,22 @@ export type OpenAutomation = { id: string } & AutomationView;
 export const automationResults: AutomationView = { pane: "log" };
 /** Where a result opens: the one run it stands for, or its runs by their times. */
 export const runsView = (newest: number, count: number): AutomationView => count > 1 ? { pane: "log", runs: newest } : { pane: "log", run: newest };
-/** What stands under the page on top: a run under its changes, the runs under one run, the results under the runs. */
-export const underPage = ({ pane, runs, run, runChanges }: AutomationView): AutomationView => runChanges ? { pane, ...runs !== undefined && { runs }, run } : run !== undefined && runs !== undefined ? { pane, runs } : { pane };
-export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run && a.runChanges === b.runChanges;
+/** What stands under the page on top: a list of changes under the one opened, a run under its changes, the runs under one run, the results under the runs. */
+export const underPage = ({ pane, runs, run, runChanges, change }: AutomationView): AutomationView => change !== undefined ? automationViewOf({ pane, runs, run, runChanges }) : runChanges ? { pane, ...runs !== undefined && { runs }, run } : run !== undefined && runs !== undefined ? { pane, runs } : { pane };
+export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run && a.runChanges === b.runChanges && a.change === b.change;
+/** Whether going from one view to the other is a step to go back from; going on along a list of changes is not. */
+export const viewStepped = (a: AutomationView, b: AutomationView) => !sameView(a.change !== undefined && b.change !== undefined ? { ...a, change: b.change } : a, b);
 
-export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun", "automationRunChanges"] as const;
+export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun", "automationRunChanges", "automationChange"] as const;
 /** The automation the URL opens, or null. */
 export function readOpenAutomation(url: Values): OpenAutomation | null {
   const id = url.get("automation");
   if (id === null || !automationIdSchema.safeParse(id).success) return null;
   const pane = choice(automationPanes, url.get("automationTab")) ?? "log";
-  if (pane !== "log") return { id, pane };
+  const change = runNumber(url.get("automationChange"));
+  if (pane !== "log") return { id, pane, ...pane === "changes" && change !== undefined && { change } };
   const runs = runNumber(url.get("automationRuns")), run = runNumber(url.get("automationRun"));
-  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run, ...url.get("automationRunChanges") === "1" && { runChanges: true } } };
+  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run, ...url.get("automationRunChanges") === "1" && { runChanges: true, ...change !== undefined && { change } } } };
 }
 function runNumber(value: string | null): number | undefined {
   const number = Number(value);
@@ -141,5 +144,6 @@ export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_
   if (open.runs !== undefined) values.push(["automationRuns", String(open.runs)]);
   if (open.run !== undefined) values.push(["automationRun", String(open.run)]);
   if (open.runChanges) values.push(["automationRunChanges", "1"]);
+  if (open.change !== undefined) values.push(["automationChange", String(open.change)]);
   return values;
 }

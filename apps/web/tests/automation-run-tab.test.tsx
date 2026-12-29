@@ -9,7 +9,7 @@ import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
 import { openAutomations } from "../src/features/automations/open";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
-import type { AutomationView } from "../src/features/automations/place";
+import { openAutomationValues, readOpenAutomation, underPage, viewStepped, type AutomationView } from "../src/features/automations/place";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation, RunDetail } from "../src/features/automations/shape";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
@@ -28,6 +28,9 @@ test("automation addresses parse and round-trip", () => {
   expect(viewerTarget("automation:A12")).toEqual({ kind: "automation", automationId: "A12" });
   expect(viewerTarget("automation:A1?pane=about")).toEqual({ kind: "automation", automationId: "A1", pane: "about" });
   expect(viewerTarget("automation:A1/42?changes=1")).toEqual({ kind: "automation", automationId: "A1", run: 42, runChanges: true });
+  expect(viewerTarget("automation:A1/42?changes=1&change=7")).toEqual({ kind: "automation", automationId: "A1", run: 42, runChanges: true, change: 7 });
+  expect(viewerTarget("automation:A1?pane=changes&change=7")).toEqual({ kind: "automation", automationId: "A1", pane: "changes", change: 7 });
+  expect(viewerTarget("automation:A1/42?change=7")).toEqual({ kind: "automation", automationId: "A1", run: 42 });
   expect(viewerTarget("automation:A0")).toBeNull();
   expect(viewerTarget("automation:bad")).toBeNull();
   expect(automationAddress("A1", { run: 42 })).toBe("automation:A1/42");
@@ -35,6 +38,20 @@ test("automation addresses parse and round-trip", () => {
   expect(automationAddress("A1")).toBe("automation:A1");
   expect(automationAddress("A1", { pane: "about" })).toBe("automation:A1?pane=about");
   expect(automationAddress("A1", { pane: "log", run: 42, runChanges: true })).toBe("automation:A1/42?changes=1");
+  expect(automationAddress("A1", { pane: "log", run: 42, runChanges: true, change: 7 })).toBe("automation:A1/42?changes=1&change=7");
+  expect(automationAddress("A1", { pane: "changes", change: 7 })).toBe("automation:A1?pane=changes&change=7");
+});
+
+test("an opened change is a step over its list; going on along the list is not", () => {
+  const list: AutomationView = { pane: "log", run: 42, runChanges: true }, one = { ...list, change: 7 };
+  expect(viewStepped(list, one)).toBe(true);
+  expect(viewStepped(one, list)).toBe(true);
+  expect(viewStepped(one, { ...list, change: 8 })).toBe(false);
+  expect(viewStepped(one, { pane: "log", run: 41, runChanges: true, change: 8 })).toBe(true);
+  expect(underPage(one)).toEqual(list);
+  expect(underPage(list)).toEqual({ pane: "log", run: 42 });
+  const open = { id: "A1", ...one };
+  expect(readOpenAutomation(new URLSearchParams(openAutomationValues(open)))).toEqual(open);
 });
 
 const taskEventVersion = () => {

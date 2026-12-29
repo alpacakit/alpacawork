@@ -39,13 +39,14 @@ export const automationPanes = ["log", "about", "changes", "files", "code"] as c
 export type AutomationPane = typeof automationPanes[number];
 /**
  * How one automation is opened. Over its results (`log`) stand the runs that share the row of run `runs`, by their
- * times, over them one run (`run`), and over that what the tasks it created changed (`runChanges`).
+ * times, over them one run (`run`), and over that what the tasks it created changed (`runChanges`). `change`: the one
+ * opened in the place of a list of changes, its settings' or a run's.
  */
-export type AutomationView = { pane: AutomationPane; runs?: number; run?: number; runChanges?: true };
+export type AutomationView = { pane: AutomationPane; runs?: number; run?: number; runChanges?: true; change?: number };
 /** The view as a target or a tab carries it among other fields: its results unless a pane is named. */
 export type AutomationViewFields = Partial<AutomationView>;
-export const automationViewOf = ({ pane = "log", runs, run, runChanges }: AutomationViewFields): AutomationView =>
-  ({ pane, ...runs !== undefined && { runs }, ...run !== undefined && { run }, ...runChanges && { runChanges } });
+export const automationViewOf = ({ pane = "log", runs, run, runChanges, change }: AutomationViewFields): AutomationView =>
+  ({ pane, ...runs !== undefined && { runs }, ...run !== undefined && { run }, ...runChanges && { runChanges }, ...change !== undefined && { change } });
 export type AutomationViewerTarget = { kind: "automation"; automationId: string } & AutomationViewFields;
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
@@ -65,6 +66,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
     const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
     const params = new URLSearchParams(automation[4]);
     const pane = automationPanes.find(each => each !== "log" && each === params.get("pane"));
+    const change = params.get("change");
+    if (change && /^[1-9]\d{0,14}$/.test(change) && (pane === "changes" || params.get("changes") === "1")) target.change = Number(change);
     if (pane) return { ...target, pane };
     if (automation[2]) target.runs = Number(automation[2]);
     if (automation[3]) target.run = Number(automation[3]);
@@ -137,9 +140,9 @@ export function viewerTarget(value: string): ViewerTarget | null {
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
 
 export function automationAddress(automationId: string, view: AutomationViewFields = {}): string {
-  const { pane, runs, run, runChanges } = automationViewOf(view);
-  if (pane !== "log") return `automation:${automationId}?pane=${pane}`;
-  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}${runChanges ? "?changes=1" : ""}`;
+  const { pane, runs, run, runChanges, change } = automationViewOf(view), opened = change === undefined ? "" : `&change=${change}`;
+  if (pane !== "log") return `automation:${automationId}?pane=${pane}${opened}`;
+  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}${runChanges ? `?changes=1${opened}` : ""}`;
 }
 
 export function checklistAddress(task: string, item?: string, seq?: number): string {

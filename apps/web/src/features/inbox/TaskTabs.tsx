@@ -5,8 +5,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
-import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
-import { GearButton } from "@/components/ui/gear-button";
+import { PaneBar } from "@/components/ui/pane-bar";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
@@ -16,10 +15,10 @@ import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
+import { jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
-import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
+import { changeDeskTab, closeDeskTabById, DeskTabsContext, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -53,10 +52,6 @@ import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
-import { openAutomationInFace, useOpenedResult } from "@/features/automations/open";
-import { underPage } from "@/features/automations/place";
-import { automationInDraft } from "@/features/coordinator/editor/draft";
-import { InsertButton } from "@/features/reader/ReaderHeader";
 import { useAutomationTab } from "./automation-tab";
 import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
@@ -499,7 +494,7 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "turns") {
     const owner = tabOwner(task, activeTab);
     return <>
-      {task !== ANALYSIS_DESK && <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>}
+      {task !== ANALYSIS_DESK && <CheckTabBar owner={owner} />}
       <DeskTabReading key={`${task}:${owner}`} desk={desk} tabId={tabId(activeTab)}><OpenTaskTurnsBody taskId={owner} focusedTurn={activeTab.turnKey} /></DeskTabReading>
     </>;
   }
@@ -540,38 +535,19 @@ const TabBody = memo(function TabBody({
 
   const owner = tabOwner(task, activeTab);
   return <DeskTabReading key={id} desk={desk} tabId={id}>
-    {task !== ANALYSIS_DESK && <CheckTabBar owner={owner} task={task} />}
+    {task !== ANALYSIS_DESK && <CheckTabBar owner={owner} />}
     <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />
   </DeskTabReading>;
 });
 
-/** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
-const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
-
-/** One automation beside a task: over it, the way back by one step (from a page to its results, from those to what they all came to), and on to its own screen. */
+/** One automation beside a task. */
 function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation">; inPanel: boolean; onDeleted: () => void }) {
-  const { t } = useTranslation("automations");
-  const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
-  const opened = useOpenedResult(id), name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
-  const { view, show } = shown, page = view.runs !== undefined || view.run !== undefined;
-  const back = !page ? t("taskTab.title") : view.runChanges ? t("runs.record") : view.runs !== undefined && view.run !== undefined ? t("runs.times") : t("pane.log");
-  return <>
-    <PaneBar className="pane-side"><DetailBar back={back} onBack={() => page ? show(underPage(view)) : backToList(task, "app-automations")}>
-      <span className="flex flex-none items-center gap-1">
-      {/* Over its tabs, the automation's own number carries this. */}
-      {page && <InsertButton id={id} disabled={!name} onInsert={() => name ? automationInDraft({ id, name, run: opened }, { pressed: true }) : false} />}
-      <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(id, view)} />
-      </span>
-    </DetailBar></PaneBar>
-    <LazyAutomationWindow id={id} mode="embedded" tab={shown} onDeleted={onDeleted} />
-  </>;
+  return <LazyAutomationWindow id={tab.automationId} mode="embedded" tab={useAutomationTab(task, tab, inPanel)} onDeleted={onDeleted} />;
 }
 
-/** Over one check beside a task: back to the list its checks stand in, and on to the checks to reuse. */
-function CheckTabBar({ task, owner }: { task: string; owner: string }) {
-  const { t } = useTranslation("reader");
-  return <PaneBar className="pane-side"><DetailBar back={t("turns.checklist.back")} onBack={() => backToList(task, "turns")}><CheckCatalogButton taskId={owner} /></DetailBar></PaneBar>;
-}
+/** Over a task's checks, and over one of them: on to the checks to reuse. */
+const CheckTabBar = ({ owner }: { owner: string }) =>
+  <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>;
 
 /** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
 function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {

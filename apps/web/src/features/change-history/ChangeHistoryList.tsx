@@ -30,8 +30,7 @@ const motionKey = encodeURIComponent;
 
 /**
  * The changes of one read by day, newest first; one that is opened takes the list's place, and closing it gives the list
- * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`);
- * the way back stands over it, with whoever draws the list.
+ * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`).
  */
 export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownTarget, shownAutomation, narrowed, inTask, taskChoice, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;

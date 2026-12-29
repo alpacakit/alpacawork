@@ -191,10 +191,12 @@ function makeWorkspace() {
   );
 }
 
+/** Gives the opened change's place back to the list. */
+const backToList = () => fireEvent.keyDown(document, { key: "Escape" });
+
 /** Opens a change from the list, going back to the list first when another is open. */
 function openChange(seq: number) {
-  const back = document.querySelector("[data-detail-back]");
-  if (back) fireEvent.click(back);
+  if (document.querySelector("[data-change-detail-bar]")) backToList();
   fireEvent.click(document.querySelector(`[data-change-line="${seq}"]`)!);
 }
 
@@ -391,7 +393,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-restore-point="102"]')).toBeTruthy());
 
     // Back in the list, the rest of the changes are one press away.
-    fireEvent.click(document.querySelector("[data-detail-back]")!);
+    backToList();
     fireEvent.click(document.querySelector("[data-change-load-more]")!);
     await waitFor(() => expect(document.querySelectorAll('[data-change-line]')).toHaveLength(26));
     expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true);
@@ -479,11 +481,11 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-opened="90"]')).toBeTruthy());
     expect(area.scrollTop).toBe(0);
     // The change gone on to is the one the list comes back on.
-    fireEvent.click(document.querySelector("[data-detail-back]")!);
+    backToList();
     expect(document.activeElement).toBe(document.querySelector('[data-change-line="90"]'));
     area.scrollTop = 240;
     openChange(102);
-    fireEvent.click(document.querySelector("[data-detail-back]")!);
+    backToList();
     expect(area.scrollTop).toBe(240);
     expect(document.activeElement).toBe(document.querySelector('[data-change-line="102"]'));
   });
@@ -502,7 +504,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(read).toEqual([]);
     openChange(105);
     await waitFor(() => expect(read).toEqual([{ marks: [105] }]));
-    fireEvent.click(document.querySelector("[data-detail-back]")!);
+    backToList();
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
     expect(read[1]).toEqual({ list: {}, through: 110 });
@@ -795,7 +797,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(document.querySelector(detailTab)).toBeNull());
     expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy();
-    fireEvent.click(document.querySelector("[data-detail-back]")!);
+    backToList();
     expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("error");
   });
 
@@ -1204,7 +1206,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
       // Each target opens in the shared bottom docked sheet, and the opened change remains once it is collapsed.
       for (const seq of [105, 104, 101]) {
-        fireEvent.click(document.querySelector("[data-detail-back]")!);
+        backToList();
         await waitFor(() => expect(document.querySelector(`[data-change-line="${seq}"]`)).toBeTruthy());
         openChange(seq);
         await waitFor(() => expect(document.querySelector(`[data-change-open-target="${seq}"]`)).toBeTruthy());

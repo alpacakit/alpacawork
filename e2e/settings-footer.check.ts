@@ -137,7 +137,7 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   const original = await name.inputValue();
   await name.fill('Draft project name');
   await expect(page.locator('[data-project-save]').getByRole('button', { name: 'Save', exact: true })).toBeInViewport();
-  const back = page.locator('[data-dialog-back]');
+  const back = page.locator('[data-history-back]:visible');
   await back.click();
   await ask.getByRole('button', { name: 'Keep editing' }).click();
   await expect(name).toHaveValue('Draft project name');

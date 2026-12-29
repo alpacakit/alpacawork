@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SettingsBody, SettingsFrame } from "@/features/panels/SettingsFrame";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { guardDialogLeave, openSettings, openSettingsAddress, useDialogStore, type SettingsTab } from "@/state/dialog-store";
-import { backInSettings, settingsBehind } from "@/state/history-step";
+import { backInSettings } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -88,7 +88,7 @@ test("a step taken in the list beside the settings is no page of theirs: Back pa
   stand();
   act(() => openSettings("policy"));
   act(() => useViewStore.getState().setList("other"));
-  expect(settingsBehind()).toBeNull();
+  expect(history.state.settingsBehind).toBeUndefined();
   act(() => dialogs().showSettingsTab("projects"));
   act(() => dialogs().openProject("P100"));
   await shown("P100");

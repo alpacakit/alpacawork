@@ -105,7 +105,8 @@ export function surfacesOf(search: string): string[] {
   // The reader's window shows a task, or else an automation (`Navigation.automation`), over the face's own surfaces.
   const automation = task ? null : readOpenAutomation(url);
   if (automation) return [...face, `automation:${automation.id}`,
-    ...automation.runs !== undefined ? [`runs:${automation.runs}`] : [], ...automation.run !== undefined ? [`run:${automation.run}`] : [], ...automation.runChanges ? ["runChanges"] : []];
+    ...automation.runs !== undefined ? [`runs:${automation.runs}`] : [], ...automation.run !== undefined ? [`run:${automation.run}`] : [], ...automation.runChanges ? ["runChanges"] : [],
+    ...automation.change !== undefined ? ["change"] : []];
   if (!task) return face;
   return [...face, task, ...overReader({
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
@@ -236,7 +237,7 @@ export function closeReaderStep() {
   navigate(() => closeSurface(readerDepth(location.search), () => useViewStore.getState().closeReader(), readerFocusReturn()), { bound: true, write: "over" });
 }
 
-/** The page on top of the automation open closed: a run's changes, a run, or the runs that share a row. */
+/** The page on top of the automation open closed: an opened change, a run's changes, a run, or the runs that share a row. */
 export function closeAutomationPage() {
   navigate(() => closeSurface(surfacesOf(location.search).length - 1, () => {
     const { automation, setAutomationView } = useViewStore.getState();
@@ -259,11 +260,9 @@ export function closeBeside() {
   navigate(() => closeSurface(readerDepth(location.search) - 1, () => useViewStore.getState().showBeside(null)), { write: "over" });
 }
 
-/** The page of the settings the open one was opened from, as the URL names it; null when it was opened on its own. */
-export const settingsBehind = () => currentEntry()?.settingsBehind?.address ?? null;
-/** Back in the settings (their Back, Esc): to the page the open one was opened from, past every step taken since, or out of them. */
+/** Back in the settings (Esc, a project archived): to the page the open one was opened from, past every step taken since, or out of them. */
 export function backInSettings() {
-  if (settingsBehind() === null) { useDialogStore.getState().close(); return; }
+  if (!currentEntry()?.settingsBehind) { useDialogStore.getState().close(); return; }
   leaveDialog(() => navigate(() => {
     const key = currentEntry()?.settingsBehind?.key;
     if (key) traverse(key, undefined, goBack);
