@@ -381,10 +381,11 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
     const mark = <TimelineMark kind={turn.status === "running" ? "start" : turn.status === "failed" ? "error" : "request"}
       tone={turn.status === "running" ? "working" : turn.status === "failed" ? "error" : "quiet"} />;
     // Words with the shared fold mark after them (a bare ∨ on the conversation, at its bottom left, closes the whole of it).
-    // Taller than its line, it overhangs it evenly, so the line keeps its height.
+    // As the thread's other underlined presses, only its words show: nothing is drawn round them to meet the message's
+    // box just under the line, and what a press reaches goes past the line unseen.
     const button = <button type="button" data-exchange-toggle aria-expanded={open}
       aria-label={t(open ? "coordinatorCard.foldExchange" : "coordinatorCard.openExchange", { time: messageTime(turn.at, i18n.language) })}
-      onClick={() => press(!open)} className="-my-[calc((--spacing(7)-1lh)/2)] ml-auto flex h-7 flex-none items-center self-center rounded-control px-2 text-xs text-muted underline decoration-line underline-offset-3 hover:bg-hover hover:text-ink hover:decoration-ink narrow:-my-[calc((--spacing(10)-1lh)/2)] narrow:h-10">
+      onClick={() => press(!open)} className="touch-target ml-auto flex-none rounded-control px-2 text-xs text-muted underline decoration-line underline-offset-3 [--touch-room-y:--spacing(3)] hover:text-ink hover:decoration-ink">
       <span>{t(open ? "coordinatorCard.exchangeFold" : "coordinatorCard.exchangeOpen")}<InlineDisclosureMark open={open} /></span></button>;
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
       className={place}>
