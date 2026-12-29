@@ -10,6 +10,7 @@ import { useViewStore } from "../src/state/view-store";
 import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
 import { showObservedImages } from "./image-viewport-fixture";
+import { noteMediaSize } from "../src/features/reader/media-size";
 
 beforeAll(() => {
   // These tests resolve files without a layout engine. The browser check covers loading as they scroll into view.
@@ -27,7 +28,7 @@ function show(text: string, { urlOwner = false } = {}) {
   return { ...view, follow, data };
 }
 
-test("a picture is drawn in the shape the file list tells before it has loaded, and in its own once it has", () => {
+test("a picture keeps the room it was first drawn in, as it loads and each time it is drawn again", () => {
   const files = [{ name: "told.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z", pixels: [640, 160] as [number, number] },
     { name: "untold.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }];
   const data = screenData(tree({ tasks: [dto({ files })] }));
@@ -38,13 +39,14 @@ test("a picture is drawn in the shape the file list tells before it has loaded, 
   const shapes = (images: HTMLImageElement[]) => images.map(image => Number.parseFloat(image.style.aspectRatio).toFixed(2));
   const images = drawn();
   expect(shapes(images)).toEqual(["4.00", "1.33"]);
+  // Opened large, each tells its real size.
   for (const image of images) {
-    Object.defineProperties(image, { naturalWidth: { value: 300 }, naturalHeight: { value: 200 } });
     fireEvent.load(image);
+    noteMediaSize(image.getAttribute("src")!, 300, 200);
   }
-  expect(shapes(images)).toEqual(["1.50", "1.50"]);
+  expect(shapes(images)).toEqual(["4.00", "1.33"]);
   cleanup();
-  expect(shapes(drawn())).toEqual(["1.50", "1.50"]);
+  expect(shapes(drawn())).toEqual(["4.00", "1.33"]);
 });
 
 test("Markdown keeps the approved headings, lists, quotes, tables, bold and code blocks", () => {

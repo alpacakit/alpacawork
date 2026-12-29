@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { findScrollContainer } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { mediaSize, noteMediaSize } from "./media-size";
+import { settledSize } from "./media-size";
 
 const observers = new WeakMap<Element, IntersectionObserver>();
 const visible = new WeakMap<Element, () => void>();
@@ -27,8 +27,8 @@ function observerFor(image: HTMLImageElement) {
   return observer;
 }
 
-/** Request the image once it comes within a screen of being seen, so it has its size by then. */
-export function ViewportImage({ src, ...props }: Pick<ComponentProps<"img">, "src" | "alt" | "className" | "style" | "onLoad" | "onError">) {
+/** Request the image once it comes within a screen of being seen, so it is there by then. */
+export function ViewportImage({ src, ...props }: Pick<ComponentProps<"img">, "src" | "alt" | "className" | "style" | "onError">) {
   const image = useRef<HTMLImageElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -49,21 +49,18 @@ export function ViewportImage({ src, ...props }: Pick<ComponentProps<"img">, "sr
   return <img ref={image} src={seen ? src : undefined} {...props} />;
 }
 
-/** The room a picture is given until its size is known. */
+/** The room a picture is given when its size was not known as it was first drawn. */
 const UNKNOWN_SHAPE = 4 / 3;
 
 /**
  * A picture in its own shape, never larger than it is, within the width around it and the height `--picture-h` sets.
- * Its room depends on its size alone, so one whose size is known keeps the same room before and after it loads. Its own
- * line, if it has one, is an outline laid over its edge: a border would take room out of that shape.
+ * Its room does not change as it loads: one of another shape than was known stands whole within it. Its own line, if it
+ * has one, is an outline laid over its edge: a border would take room out of that shape.
  */
 export function ShapedImage({ src, className, ...props }: { src: string } & Pick<ComponentProps<"img">, "alt" | "className" | "onError">) {
-  // Drawn again once loaded, with the size that told.
-  const [, setLoaded] = useState<string>();
-  const size = mediaSize(src);
+  const size = settledSize(src);
   const shape = size ? size.w / size.h : UNKNOWN_SHAPE;
   const byHeight = `var(--picture-h) * ${shape}`;
   return <ViewportImage src={src} {...props} className={cn("block h-auto max-w-full object-contain", className)}
-    style={{ aspectRatio: shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }}
-    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => { noteMediaSize(src, naturalWidth, naturalHeight); setLoaded(src); }} />;
+    style={{ aspectRatio: shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }} />;
 }

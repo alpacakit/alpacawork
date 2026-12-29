@@ -13,6 +13,8 @@ function prepare(root: string) {
   const folder = taskFolder(root, "T112");
   for (let at = 0; at < PICTURES; at++)
     copyFileSync(new URL(`./fixture/${at % 2 ? "tall" : "wide"}-report.png`, import.meta.url), join(folder, `p${at}.png`));
+  // The same under a name whose header is not read: a browser goes by what a picture holds.
+  for (let at = 0; at < PICTURES; at++) copyFileSync(join(folder, `p${at}.png`), join(folder, `p${at}.avif`));
   writeFileSync(join(folder, "pictures.md"), text);
   patchTask(root, "T112", { values: { goal: text } });
 }
@@ -66,9 +68,9 @@ test("a report opened before its pictures have come stands from the first as it 
   expect(await page.evaluate(() => [...(window as unknown as { heights: Set<number> }).heights])).toHaveLength(1);
 });
 
-for (const holding of ["pictures", "pictures under a compared document"] as const) test(`reading History back up without a stop, a report's ${holding} coming late leave the words where they stand`, async ({ page, runtime }) => {
-  let description = pictures;
-  if (holding !== "pictures") {
+for (const holding of ["pictures", "pictures of unknown size", "pictures under a compared document"] as const) test(`reading History back up without a stop, a report's ${holding} coming late leave the words where they stand`, async ({ page, runtime }) => {
+  let description = holding === "pictures of unknown size" ? pictures.replaceAll(".png", ".avif") : pictures;
+  if (holding === "pictures under a compared document") {
     const folder = join(runtime.root, "compared"), add = (...args: string[]) => {
       const added = cliSync(runtime.origin, ["deliverable", "add", ...args], {}, folder);
       expect(added.code, added.stderr).toBe(0);
@@ -82,11 +84,11 @@ for (const holding of ["pictures", "pictures under a compared document"] as cons
     description = `![Compared](deliverable:${id}@1..2#Doc)\n\n${pictures}`;
   }
   seedReview(runtime.root, "T112", { title: "Pictures", description });
-  await page.route(/file\?path=.*\.png/, async route => { await new Promise(done => setTimeout(done, 150)); await route.continue(); });
+  await page.route(/file\?path=.*\.(png|avif)/, async route => { await new Promise(done => setTimeout(done, 150)); await route.continue(); });
   await open(page, runtime, "?agent=1&task=T112");
   const feed = page.locator("[data-report-feed]");
   await expect(feed.getByText(`Line ${PICTURES - 1} read under it.`)).toBeAttached();
-  if (holding !== "pictures") await expect(feed.getByText("Written later.")).toBeAttached();
+  if (holding === "pictures under a compared document") await expect(feed.getByText("Written later.")).toBeAttached();
   const { drifts, seen } = await feed.evaluate(async (part: HTMLElement) => {
     const lines = [...part.querySelectorAll("p")].filter(each => /^Line \d/.test(each.textContent!));
     let area = part;

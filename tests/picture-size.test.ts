@@ -45,10 +45,24 @@ test('a picture\'s size is read from the header of each format', t => {
   for (const little of [false, true]) assert.deepEqual(sizeOf('on-its-side.jpeg', jpeg(6, little)), [200, 300], 'as browsers draw it');
 });
 
+test('a JPEG whose EXIF is broken still has its size, and one that only goes on is given up at once', t => {
+  const sizeOf = fixture(t), whole = jpeg(6);
+  const broken = Buffer.from(whole);
+  broken.writeUInt32BE(0xffffffff, broken.indexOf('Exif') + 10);
+  assert.deepEqual(sizeOf('broken-exif.jpg', broken), [300, 200]);
+  const from = performance.now();
+  assert.equal(sizeOf('padding.jpg', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(5_000_000, 0xff)])), undefined);
+  assert.equal(sizeOf('segments.jpg', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(5_000_000, Buffer.from([0xff, 0xe2, 0, 2]))])), undefined);
+  assert(performance.now() - from < 1000, 'without a limit these take seconds');
+});
+
 test('a file cut short, of another format or gone has no size, and does not fail', t => {
   const sizeOf = fixture(t), whole = jpeg(1);
   for (const [name, head] of heads) assert.equal(sizeOf(name, Buffer.from(head, 'base64').subarray(0, 8)), undefined, name);
   for (const length of [0, 1, 2, 5, 60_010, whole.length - 3]) assert.equal(sizeOf('cut.jpg', whole.subarray(0, length)), undefined, String(length));
+  const old = Buffer.alloc(30);
+  old.write('BM', 'latin1'); old.writeUInt32LE(12, 14); old.writeUInt16LE(300, 18); old.writeUInt16LE(200, 20); old.fill(1, 22);
+  assert.equal(sizeOf('oldest-kind.bmp', old), undefined);
   assert.equal(sizeOf('really-a-gif.png', Buffer.from(heads[2][1], 'base64')), undefined);
   assert.equal(sizeOf('notes.md', Buffer.from('# Notes')), undefined);
   assert.equal(pictureSize(join(tmpdir(), 'picture-size-absent', 'a.png')), undefined);
