@@ -133,7 +133,7 @@
   --row-room: --spacing(1);
   :where(&) { position: relative; }
   isolation: isolate;
-  &::after {
+  &::after, & > [data-fold-ground] {
     --row-ground: inherit;
     content: "";
     background-color: var(--row-ground, transparent);

@@ -1555,11 +1555,18 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     className={`min-w-0 text-base ${lineLimit} ${strong ? "font-semibold" : "font-normal"} ${
       faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span>;
   const column = cn("mt-0.5 min-w-0", !shownMedia && "col-span-full");
-  // Remove the preview from grid sizing when the body shows it. Fade it back into its own column on close.
-  const preview = expanded ? "hidden" : !bodySaysIt && "starting:opacity-0 transition-opacity duration-(--motion-base) motion-reduce:transition-none";
+  // Headings keep the full width. Only lines handed to the body carry their preview beside the text.
   const fileCount = sent && sent.files.length > (shownMedia ? 1 : 0) ? sent.files.length : 0;
-  const attachments = (shownMedia || fileCount > 0) && <span data-row-attachments
-    className={cn("pointer-events-none col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB, preview)}>
+  const hasAttachments = !!shownMedia || fileCount > 0;
+  const belowTitle = !bodySaysIt && hasAttachments;
+  const footOpen = !footFolded && !!(ended || headFigures || (belowTitle && !open));
+  // Where the status stays, its fold measures just the status as the preview fades away.
+  const attachments = hasAttachments && <span data-row-attachments
+    aria-hidden={expanded || undefined}
+    className={cn("pointer-events-none", belowTitle ? [
+      "ml-auto transition-opacity duration-(--motion-base) motion-reduce:transition-none",
+      expanded && "opacity-0", expanded && footOpen && "h-0 self-start",
+    ] : ["col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB])}>
     <span className={cn("flex items-center gap-1.5", shownMedia && "h-8")}>
       {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
         badge="beside" className="h-full w-12 flex-none rounded-control border border-line" />}
@@ -1577,12 +1584,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
         {attachments}
       </span>
     </HandedLine>
-    : <div className={`${lineSpan} ${lineGrid}`}>
-      {opens && !uncut
-        ? <DisclosureBody open swap={open ? "open" : "closed"} className={column}>{text}</DisclosureBody>
-        : <span className={column}>{text}</span>}
-      {attachments}
-    </div>);
+    : opens && !uncut
+      ? <DisclosureBody open swap={open ? "open" : "closed"} swapStep="unfold" className={`${lineSpan} mt-0.5`}>{text}</DisclosureBody>
+      : <span className={`${lineSpan} mt-0.5`}>{text}</span>);
   // A reply's slips can precede its words. Unfold the line when the reply arrives.
   const [wordless] = useState(!hasLine);
   const leadProps = { row, kindWord, unmet, timeLabel: label(report.at) };
@@ -1603,7 +1607,8 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {/* Each band (record head, footer tray rows) lights and is ringed by itself, edge to edge.
         data-lit also sits on the head's group/row so the row-on variant (variants.css) highlights its chevron on jumps. */}
     <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} className={GROUND[ground]}>
-    <div data-record-head data-ring-band data-lit={flash || undefined} className={RECORD_HEAD_FRAME}>
+    <div data-record-head data-ring-band data-fold-surface="" data-lit={flash || undefined} className={RECORD_HEAD_FRAME}>
+      <div data-fold-ground="" aria-hidden="true" />
       {opens ? <button id={triggerId} type="button" data-record-toggle data-ring-parent aria-expanded={open} aria-labelledby={labelled ? `${triggerId} ${labelled}` : undefined} onClick={() => onToggle(row, open)} className={RECORD_PRESS}>{metaLine}</button>
         : <div data-row-whole className={RECORD_PRESS_BASE}>{metaLine}</div>}
       {turnNumber !== undefined && <HistoryTurnTrigger taskId={task.id} number={turnNumber} />}
@@ -1617,9 +1622,12 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
           Opening a waiting question folds this line with the record (footFolded); elsewhere the foot stays visible. */}
       {/* A report or a question stands ready to take that line while it is shown (a review begins to wait once its Run
           has ended): the line unfolds, so what stands under it slides down rather than jumping. */}
-      {(ended || headFigures || takesFoot) && <DisclosureBody open={!footFolded && !!(ended || headFigures)} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
-        <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
-          {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}</span></DisclosureBody>}
+      {(ended || headFigures || takesFoot || belowTitle) && <DisclosureBody open={footOpen} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
+        <span data-row-foot className={cn("mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-xs", belowTitle ? "items-center" : "items-baseline")}>
+          {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}
+          {belowTitle && attachments}
+        </span>
+      </DisclosureBody>}
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open} takes={bodySaysIt ? hand : undefined}>{everOpened && <div className={`min-w-0 px-card pt-1 narrow:pt-0 ${copy ? "pb-1" : "pb-3"} font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
@@ -1858,7 +1866,7 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "
  * from the top (content-start), and its first line with its padding makes the 44px a phone's press needs: a floor on
  * the band would leave room under that line once an open row's words have gone to its body, and it would shrink by less than they took.
  * Pointed at or pressed (through its press), the band takes the ground, clear of its card's edges and lines (reader.css). */
-const RECORD_HEAD_FRAME = "group/row band-ground grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 narrow:py-3";
+const RECORD_HEAD_FRAME = "group/row band-ground after:content-none grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] content-start items-baseline px-card py-2 narrow:py-3";
 /** Only row 1's phrasing content sits inside the trigger button; its ::after stretches across [data-record-head] so sibling
  * controls (HistoryTurnTrigger, CloseRun) and the title, preview and foot never nest inside a <button>.
  * The head band takes its hover and press (reader.css) and the press's ring (`data-ring-parent` on the press, `data-ring-band` on the band, base.css). */
