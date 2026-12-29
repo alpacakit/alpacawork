@@ -9,7 +9,8 @@ const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarge
 
 type MediaRangeProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "min" | "max" | "value" | "className"> & DataAttributes & {
   value: number; max: number; className?: string;
-  /** How much the value grows in a second by itself: a playing video's speed. 0 or left out, it stands at `value`. */
+  /** How much the value grows in a second by itself: a playing video's speed. 0 (paused, seeking, waiting for data) or left out,
+   *  it stands at `value`, so even a short move shows at once. */
   pace?: number;
 };
 
