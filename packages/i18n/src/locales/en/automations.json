@@ -178,7 +178,7 @@
     "improve": "Create an automation that reviews the previous day’s work every day at 6:00 and suggests improvements",
     "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",
     "share": "Create an automation that sends the result to Slack when a task is finished",
-    "learn": "Create an automation that adds useful findings to AGENTS.md or skills when a task is finished",
+    "learn": "Create an automation that adds useful findings from the work to AGENTS.md or skills when a task is finished",
     "failed": "Create an automation that finds the cause and a fix and tells me when a task ends in an error"
   },
   "field": {
