@@ -1,5 +1,6 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Page } from '@playwright/test';
 import { labelLayer } from './editor-surface.ts';
 import { test as base, expect, open, openCoordinator, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
@@ -107,67 +108,83 @@ test('reply icon → document label → disclosure → send → explicit jump an
   await expect(message.locator(`[data-coordinator-origin="${body.id}"][data-reply-flash]`)).toBeInViewport();
   await expect(page.locator('[data-reply-flash]')).toHaveCount(1);
 });
-test('a reply that finishes over a waiting message goes up one way under what is read, and what waits stands still', async ({ page, runtime }) => {
-  await open(page, runtime, '?agent=1'); await openCoordinator(page);
-  const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
-  const post = (text: string) => page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text, attachments: [] } });
-  for (let count = 1; count <= 4; count++) { await post('markdown-answer'); await expect(page.locator('[data-ask-answer]')).toHaveCount(count); }
-  const folder = join(runtime.root, 'say'), answer = 'It is ready.\n\nNothing else is left.';
-  mkdirSync(folder); writeFileSync(join(runtime.root, 'answer.md'), answer);
-  await post(`say:${folder}`);
-  writeFileSync(join(folder, 'next'), answer); renameSync(join(folder, 'next'), join(folder, '1'));
-  await expect(page.locator('[data-working-words]')).toContainText('Nothing else is left.');
-  await post(`wait:${join(runtime.root, 'never')}`);
-  await expect(page.locator('[data-coordinator-message]')).toHaveCount(6);
-  const area = page.locator('[data-coordinator-panel] [data-card-scroll]');
-  await expect.poll(() => area.evaluate(each => each.scrollHeight - each.clientHeight - each.scrollTop)).toBeLessThan(2);
-  await page.waitForTimeout(600);
-  // Every frame as it is drawn (after the frame's own observers), from before the answer until it stands.
-  const drawn = page.evaluate(() => new Promise<{ asked: number; words: number; waits: number }[]>(resolve => {
+type Drawn = Record<'asked' | 'words' | 'waits', number>;
+/** Where the last two messages are drawn, every frame (after the frame's own observers) as `act` moves them, until they stand. */
+const drawnWhile = async (page: Page, act: () => Promise<unknown> | void) => {
+  const drawn = page.evaluate(() => new Promise<Drawn[]>(resolve => {
     const [row, next] = [...document.querySelectorAll('[data-coordinator-message]')].slice(-2) as [Element, Element];
-    const top = (element: Element) => element.getBoundingClientRect().top, frames: { asked: number; words: number; waits: number }[] = [], channel = new MessageChannel();
-    let after = 0;
+    const top = (element: Element | null) => element?.getBoundingClientRect().top ?? NaN, frames: Drawn[] = [], channel = new MessageChannel();
+    let still = 0;
     const later = () => requestAnimationFrame(() => channel.port2.postMessage(0));
     channel.port1.onmessage = () => {
-      frames.push({ asked: top(row.querySelector('[data-sent-message]')!), words: top(row.querySelector('[data-working-words], [data-ask-answer]')!), waits: top(next) });
-      if (row.querySelector('[data-ask-answer]')) after++;
-      if (after < 40) later(); else resolve(frames);
+      const now = { asked: top(row.querySelector('[data-sent-message]')), words: top(row.querySelector('[data-working-words], [data-ask-answer]')), waits: top(next) }, last = frames.at(-1);
+      still = last && JSON.stringify(last) === JSON.stringify(now) ? still + 1 : 0;
+      frames.push(now);
+      // Once it has moved, until it has stood for a while: a move drawn again starts right after the first.
+      if (still < 60 || JSON.stringify(frames[0]) === JSON.stringify(now)) later(); else resolve(frames);
     };
     later();
   }));
-  writeFileSync(join(folder, 'done'), '');
-  const frames = await drawn, steps = (key: 'asked' | 'words' | 'waits') => frames.slice(1).map((frame, index) => frame[key] - frames[index]![key]);
-  for (const key of ['asked', 'words'] as const) {
-    const moved = frames[0]![key] - frames.at(-1)![key];
-    expect(moved, key).toBeGreaterThan(20);
-    expect(Math.max(...steps(key)), `${key} never comes back down`).toBeLessThan(1);
-    expect(-Math.min(...steps(key)), `${key} does not jump there`).toBeLessThan(moved * 0.8);
-  }
-  expect(Math.max(...steps('waits').map(Math.abs)), 'the waiting message').toBeLessThan(1);
-});
-test('folding a message while reading further up moves what is under it once, one way', async ({ page, runtime }) => {
-  await open(page, runtime, '?agent=1'); await openCoordinator(page);
+  await act();
+  return await drawn;
+};
+/** How far `key` went in all, and its longest step of one frame up and down. */
+const way = (frames: Drawn[], key: keyof Drawn) => {
+  const steps = frames.slice(1).map((frame, index) => frame[key] - frames[index]![key]);
+  return { moved: frames.at(-1)![key] - frames[0]![key], up: -Math.min(0, ...steps), down: Math.max(0, ...steps) };
+};
+const area = (page: Page) => page.locator('[data-coordinator-panel] [data-card-scroll]');
+/** A conversation of `earlier` exchanges, with `post` to send another. */
+const conversationOf = async (page: Page, runtime: { root: string; origin: string }, earlier: number) => {
+  await open(page, runtime as never, '?agent=1'); await openCoordinator(page);
   const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
-  for (let count = 1; count <= 5; count++) {
-    await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'markdown-answer', attachments: [] } });
-    await expect(page.locator('[data-ask-answer]')).toHaveCount(count);
+  const post = (text: string) => page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text, attachments: [] } });
+  for (let count = 1; count <= earlier; count++) { await post('markdown-answer'); await expect(page.locator('[data-ask-answer]')).toHaveCount(count); }
+  return post;
+};
+/** A reply at work with its last words shown and another message waiting under it; `finish` ends it. */
+const replyOverWaiting = async (page: Page, runtime: { root: string; origin: string }, earlier: number) => {
+  const post = await conversationOf(page, runtime, earlier);
+  const folder = join(runtime.root, 'say'), answer = 'It is ready.\n\nNothing else is left.';
+  mkdirSync(folder); writeFileSync(join(runtime.root, 'answer.md'), answer);
+  await post(`say:${folder}\nShow the attached sample.`);
+  writeFileSync(join(folder, 'next'), answer); renameSync(join(folder, 'next'), join(folder, '1'));
+  await expect(page.locator('[data-working-words]')).toContainText('Nothing else is left.');
+  await post(`wait:${join(runtime.root, 'never')}`);
+  await expect(page.locator('[data-coordinator-message]')).toHaveCount(earlier + 2);
+  await page.waitForTimeout(600);
+  return () => writeFileSync(join(folder, 'done'), '');
+};
+test('a reply that finishes over a waiting message goes up one way under what is read, and what waits stands still', async ({ page, runtime }) => {
+  const finish = await replyOverWaiting(page, runtime, 4);
+  await expect.poll(() => area(page).evaluate(each => each.scrollHeight - each.clientHeight - each.scrollTop)).toBeLessThan(2);
+  const frames = await drawnWhile(page, finish);
+  for (const key of ['asked', 'words'] as const) {
+    const { moved, up, down } = way(frames, key);
+    expect(-moved, key).toBeGreaterThan(20);
+    expect(down, `${key} never comes back down`).toBeLessThan(1);
+    expect(up, `${key} does not jump there`).toBeLessThan(-moved * 0.8);
   }
-  await page.locator('[data-coordinator-panel] [data-card-scroll]').hover();
-  await page.mouse.wheel(0, 5000); await page.waitForTimeout(600);
-  await page.mouse.wheel(0, -500); await page.waitForTimeout(900);
-  // The rows under the one folded that stay in sight, every frame as it is drawn, until well after the fold has ended.
-  const tops = await page.evaluate(() => new Promise<number[]>((resolve, reject) => {
-    const area = document.querySelector('[data-coordinator-panel] [data-card-scroll]')!.getBoundingClientRect();
-    const rows = [...document.querySelectorAll('[data-coordinator-message]')];
-    const inSight = (element: Element) => { const box = element.getBoundingClientRect(); return box.top > area.top + 50 && box.bottom < area.bottom; };
-    const folds = [...document.querySelectorAll<HTMLElement>('[data-coordinator-turn] button[aria-expanded=true]')].filter(button => /collapse/i.test(button.textContent ?? '') && inSight(button));
-    const row = folds[0]?.closest('[data-coordinator-message]'), under = row && rows[rows.indexOf(row) + 1];
-    if (!folds[0] || !under || under.getBoundingClientRect().top > area.bottom) { reject(new Error('nothing to fold over a message in sight')); return; }
-    const frames: number[] = [], channel = new MessageChannel(), start = performance.now();
-    const later = () => requestAnimationFrame(() => channel.port2.postMessage(0));
-    channel.port1.onmessage = () => { frames.push(under.getBoundingClientRect().top); if (performance.now() - start < 1500) later(); else resolve(frames); };
-    folds[0].click(); later();
-  }));
-  expect(tops[0]! - tops.at(-1)!, 'what is under came up').toBeGreaterThan(50);
-  expect(Math.max(...tops.slice(1).map((top, index) => top - tops[index]!)), 'it never goes back down').toBeLessThan(1);
+  const waits = way(frames, 'waits');
+  expect(Math.max(waits.up, waits.down), 'the waiting message').toBeLessThan(1);
+});
+test('in a conversation shorter than its pane, what waits glides to its place as the reply over it finishes', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1200, height: 1300 });
+  const finish = await replyOverWaiting(page, runtime, 0);
+  expect(await area(page).evaluate(each => each.scrollHeight - each.clientHeight)).toBeLessThan(1);
+  const { moved, up, down } = way(await drawnWhile(page, finish), 'waits');
+  expect(Math.abs(moved)).toBeGreaterThan(20);
+  expect(Math.max(up, down), 'it does not jump there').toBeLessThan(Math.abs(moved) * 0.8);
+  expect(Math.min(up, down), 'it goes one way').toBeLessThan(1);
+});
+const collapseOverLast = (page: Page) => page.locator('[data-coordinator-message]').nth(-2).locator('button[aria-expanded=true]').filter({ hasText: /collapse/i }).evaluate(button => (button as HTMLElement).click());
+test('folding a message while reading further up moves what is under it once, one way', async ({ page, runtime }) => {
+  await conversationOf(page, runtime, 5);
+  await area(page).hover(); await page.mouse.wheel(0, 5000); await page.waitForTimeout(600);
+  // The last message stays in sight at the foot, away from the end.
+  await area(page).evaluate(each => { const last = [...each.querySelectorAll('[data-coordinator-message]')].at(-1)!; each.scrollTop -= each.getBoundingClientRect().bottom - last.getBoundingClientRect().top - 90; });
+  await page.waitForTimeout(900);
+  const { moved, down } = way(await drawnWhile(page, () => collapseOverLast(page)), 'waits');
+  expect(-moved, 'what is under came up').toBeGreaterThan(50);
+  expect(down, 'it never goes back down').toBeLessThan(1);
 });

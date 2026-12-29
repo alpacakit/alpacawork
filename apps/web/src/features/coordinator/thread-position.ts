@@ -95,8 +95,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
     };
     const unfolding = () => isDisclosureMoving(body);
     const stopFolds = onFoldSettled(body, () => {
-      // The fold has drawn all it moved: where the messages stood before it is no place to draw them from again (carry).
-      seen = [];
+      // The fold has drawn all it moved: what is drawn next goes from where that left things, not from before it.
+      seen = inSight();
+      if (followed) followed.top = topIn(followed.said);
       if (unfoldRoom <= 0 || unfolding()) return;
       const from = area.scrollTop;
       setRoom(bottomRoom - unfoldRoom); unfoldRoom = 0;
@@ -241,9 +242,9 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       }
       const sized = extent() !== rememberedHeight || area.clientHeight !== rememberedRoom;
       const resized = area.clientHeight !== rememberedRoom || area.clientWidth !== rememberedWidth;
-      // Following the end with nothing kept, a change that moves nothing and sizes nothing (a second ticking by) asks nothing.
-      if (following && !anchor && !sized && !owed) return;
       const moved = resized || unfolding() ? null : carry();
+      // Following the end with nothing kept, a thread as long as before (one shorter than its pane always is) has nowhere to go.
+      if (following && !anchor && !sized && !owed) { note(); return; }
       // A disclosure moving in the thread (a turn's work, pressed by the person) is not new words to follow: what is read
       // stays where it is while it moves; still at the end once it has, the end is followed again.
       if (following && (sized || owed) && !(anchor && pastFollow()) && !unfolding()) {
