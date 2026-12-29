@@ -364,8 +364,9 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
   const { t, i18n } = useTranslation("ui");
   const { row, body, turned, turnOver } = useTurnOver();
   const [rises] = useState(() => drawn.current);
-  // The line between two messages is the lower one's: it stands with it while the one above makes room (thread-position.ts carry).
-  const place = cn("relative border-line pl-(--gutter) [[data-coordinator-message]+&]:border-t", rises && "animate-rise");
+  // The line between two messages keeps its room under the upper one and is drawn by the lower, so it stands with the lower
+  // while the upper makes room (thread-position.ts carry).
+  const place = cn("relative border-b border-transparent pl-(--gutter) last:border-b-0 after:pointer-events-none after:absolute after:inset-x-0 after:-top-px after:border-t after:border-line [[data-coordinator-message]+&]:after:content-['']", rises && "animate-rise");
   // Both forms of a row, and a press's own row and serve's that takes it, stand in the same box.
   const framed = (content: ReactNode) => <SwapBody ref={body} turn={turned}><div ref={row} className="py-3">{content}</div></SwapBody>;
   if (local) {
