@@ -818,7 +818,7 @@
         }
       },
       "standing": {
-        "conflict": "Hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). Muévelo a otro lugar y pulsa «Volver a comprobar».",
+        "conflict": "Hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). Muévelo a otro lugar.",
         "unlinked": "No conectada a Claude Code",
         "unread": "No se pudo comprobar la última",
         "undated": "No se sabe si está al día",

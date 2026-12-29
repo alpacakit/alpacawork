@@ -248,7 +248,7 @@ function RowState({ row: { action, press, state, status }, busy, onPress, onRech
     case "running":
       return <Working>{t(`settings.skills.press.${press!}.running`)}</Working>;
     case "recheck":
-      return <Button data-skill-recheck variant="outline" className="shrink-0" onClick={onRecheck}>{t("settings.skills.recheck")}</Button>;
+      return <Button data-skill-recheck variant="outline" className={cn("shrink-0", FADES)} disabled={action.disabled} onClick={onRecheck}>{t("settings.skills.recheck")}</Button>;
     case "retry": case "press":
       return <Button data-skill-action variant="outline" className={cn("shrink-0", FADES)} disabled={action.disabled}
         title={action.disabled && busy ? t("settings.skills.busy") : undefined}

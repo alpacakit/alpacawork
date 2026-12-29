@@ -40,8 +40,6 @@ export type SkillInstall =
   | { phase: "failed"; error: unknown; asked: SkillInstallRequest };
 
 const POLL_MS = 1000;
-/** Reads in a row that may fail while a job is followed: the server restarting does not end what it was asked for. */
-const MISSED_READS = 10;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -60,22 +58,18 @@ export function useSkillInstall() {
 
   const follow = async (first: SkillJob) => {
     let job = first;
-    let refreshed = false, missed = 0;
+    let refreshed = false;
     while (live.current && !job.finished) {
       setInstall({ phase: "running", job });
       await wait(POLL_MS);
       try {
         const read = await api.request("skills", skillsResponseSchema);
         client.setQueryData(["skills", root], read);
-        refreshed = true; missed = 0;
+        refreshed = true;
         // The job is gone (the server restarted): what it had done stands, the rest did not finish.
         job = read.job?.id === job.id ? read.job : { ...job, finished: true, items: job.items.map(item => item.state === "done" || item.state === "failed"
           ? item : { name: item.name, state: "failed" as const, reason: "other" as const }) };
-      } catch (error) {
-        if (++missed < MISSED_READS) continue;
-        if (live.current) setInstall({ phase: "failed", error, asked: { press: job.press, names: job.items.map(item => item.name) } });
-        return;
-      }
+      } catch { /* The server not answering does not end what it was asked for: the next read says how it went. */ }
     }
     if (live.current && !refreshed) {
       try {

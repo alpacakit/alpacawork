@@ -802,7 +802,7 @@
         }
       },
       "standing": {
-        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处，然后点击“重新检查”。",
+        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处。",
         "unlinked": "未连接到 Claude Code",
         "unread": "无法检查最新版本",
         "undated": "无法判断是否为最新",

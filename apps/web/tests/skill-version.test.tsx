@@ -72,14 +72,17 @@ describe("deriveSkillsSettingsView", () => {
 
   it("offers to look again where the latest could not be read, but not while it is being read", () => {
     const unread = { latest: { "agent-browser": null } };
-    expect(view({}, unread).row("agent-browser").action).toEqual({ kind: "recheck" });
-    expect(view({}, { ...unread, checking: true }).row("agent-browser").action).toEqual({ kind: "none" });
+    expect(view({}, unread).row("agent-browser").action).toEqual({ kind: "recheck", disabled: false });
+    // Read once already: its press stays, out while it looks, instead of passing for a skill that is in.
+    expect(view({}, { ...unread, checking: true }).row("agent-browser").action).toEqual({ kind: "recheck", disabled: true });
+    const first = deriveSkillsSettingsView({ offers: SKILL_OFFERS, statuses: SKILL_OFFERS.map(each => status(each.name)), latest: null, job: null, sending: null, busy: false, checking: true });
+    expect(first.thirdParty.map(row => row.action)).toEqual([{ kind: "none" }, { kind: "none" }]);
   });
 
   it("offers only to look again while another item is in the way, and does not repeat it as a failure", () => {
     const { row } = view({ "agent-browser": { installed: false, claudeLink: "conflict" } },
       { job: job(true, { name: "agent-browser", state: "failed", reason: "link_conflict" }) });
-    expect(row("agent-browser")).toMatchObject({ state: "conflict", failed: null, action: { kind: "recheck" } });
+    expect(row("agent-browser")).toMatchObject({ state: "conflict", failed: null, action: { kind: "recheck", disabled: false } });
   });
 
   it("tells a running or failed update as one though its recorded day is cleared", () => {
@@ -99,6 +102,9 @@ describe("deriveSkillsSettingsView", () => {
       job: job(false, { name: "agent-browser", state: "done" }, { name: "agent-desktop", state: "installing" }) }).bulk).toEqual({ kind: "busy", done: 1, total: 2 });
     expect(view(cleared, { job: job(true, ...both.map(name => ({ name, state: "failed" as const, reason: "timeout" as const }))) }).bulk)
       .toEqual({ kind: "failed", names: [...both], disabled: false });
+    // One whose folder is taken is not tried again before that is moved, from the heading no more than from its row.
+    expect(view({ "agent-browser": { claudeLink: "conflict" }, "agent-desktop": { claudeLink: "conflict" } },
+      { job: job(true, ...both.map(name => ({ name, state: "failed" as const, reason: "link_conflict" as const }))) }).bulk).toBeNull();
     // One that failed is tried again from its row.
     expect(view({ "agent-browser": { installedAt: NEW }, "agent-desktop": { installedAt: null } },
       { job: job(true, { name: "agent-browser", state: "done" }, { name: "agent-desktop", state: "failed", reason: "timeout" }) }).bulk).toBeNull();

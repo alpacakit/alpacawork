@@ -810,7 +810,7 @@
         }
       },
       "standing": {
-        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills). Move it elsewhere, then press “Check again”.",
+        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills). Move it elsewhere.",
         "unlinked": "Not connected to Claude Code",
         "unread": "Could not check for the latest",
         "undated": "Cannot tell if it is up to date",

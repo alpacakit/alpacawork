@@ -53,7 +53,7 @@ export type SkillRowAction =
   | { kind: "running" }
   | { kind: "waiting" }
   /** Nothing to do here before what is outside this screen is looked at again. */
-  | { kind: "recheck" }
+  | { kind: "recheck"; disabled: boolean }
   | { kind: "retry" | "press"; disabled: boolean };
 
 export type SkillRowView = {
@@ -80,7 +80,7 @@ export type SkillsSettingsView = { own: SkillRowView[]; thirdParty: SkillRowView
 /**
  * Every row and the bulk update of the Settings skills screen, from one place, so a row and "Update all" agree on what
  * can be updated, runs, waits or failed. A job goes first: what it did last says more than the state it left behind (a
- * failed update clears the recorded day). `checking`: the latest versions are being read, so none is missing yet.
+ * failed update clears the recorded day). `checking`: the latest versions are being read; the first time, none is missing yet.
  */
 export function deriveSkillsSettingsView(input: {
   offers: readonly SkillOfferEntry[];
@@ -113,7 +113,7 @@ export function deriveSkillsSettingsView(input: {
     const action: SkillRowAction = active ? { kind: active === "installing" ? "running" : "waiting" }
       : failed ? { kind: "retry", disabled: busy || !canSelectSkill(status) }
       : press ? { kind: "press", disabled: busy || !canSelectSkill(status) }
-      : state === "conflict" || state === "unread" && !checking ? { kind: "recheck" }
+      : state === "conflict" || state === "unread" && (latestByName.has(offer.name) || !checking) ? { kind: "recheck", disabled: checking }
       : { kind: "none" };
     return { offer, status, latestAt, state, press, failed,
       incompleteUpdate: failed !== null && press === "update" && status.installedAt === null, action };
@@ -127,7 +127,7 @@ export function deriveSkillsSettingsView(input: {
 function bulkUpdate(rows: readonly SkillRowView[], updates: SkillJob["items"], running: boolean, busy: boolean): SkillBulkView | null {
   if (running && updates.length > 1)
     return { kind: "busy", done: updates.filter(item => item.state === "done" || item.state === "failed").length, total: updates.length };
-  const failed = updates.filter(item => item.state === "failed").map(item => item.name);
+  const failed = rows.filter(row => row.failed && row.press === "update").map(row => row.offer.name);
   if (failed.length > 1) return { kind: "failed", names: failed, disabled: busy };
   const behind = rows.filter(row => row.state === "behind").map(row => row.offer.name);
   return behind.length > 1 ? { kind: "available", names: behind, disabled: busy } : null;

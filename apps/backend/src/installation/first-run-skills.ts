@@ -83,7 +83,7 @@ export class FirstRunSkills {
   private readonly release = () => this.input.release ?? appRoot(import.meta.url);
   /**
    * A bundled skill placed by hand joins alpacawork's updates by itself when its files are the ones this release carries:
-   * recording it then loses nothing. One that differs may hold the person's edits, so it waits for their press, as do one
+   * only the record is written. One that differs may hold the person's edits, so it waits for their press, as do one
    * linked from elsewhere (a working copy) and one whose link is not in place.
    */
   private adoptable(): ManagedSkillName[] {
@@ -92,9 +92,14 @@ export class FirstRunSkills {
     if (!recorded.has(REQUIRED_MANAGED_SKILL) || !this.placed(REQUIRED_MANAGED_SKILL)) return [];
     return bundledSkillSelection(BUNDLED_SKILL_NAMES.filter(name => !recorded.has(name) && this.placed(name)
       && !lstatSync(join(this.root, name)).isSymbolicLink() && ['ok', 'none'].includes(this.linkStatus(name))
-      && sameTree(join(this.release(), 'skills', name), join(this.root, name))));
+      && this.carried(name)));
   }
-  /** Run as the server starts and on each read of the list. It never fails either: a skill left out keeps its press. */
+  /** A folder that cannot be read through is not known to be the release's, and does not hold the other skills up. */
+  private carried(name: ManagedSkillName) {
+    try { return sameTree(join(this.release(), 'skills', name), join(this.root, name)); }
+    catch (error) { if (hasCode(error, 'EACCES') || hasCode(error, 'EPERM') || hasCode(error, 'ENOENT')) return false; throw error; }
+  }
+  /** Run as the server starts and on each read of the list. It fails neither: a skill left out keeps its press. */
   adopt(): Promise<void> {
     return this.adoption ??= (async () => {
       if (this.adoptable().length === 0) return;
@@ -102,10 +107,10 @@ export class FirstRunSkills {
       const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(1000)]);
       await new InstalledSkillsStore(this.root).session(async session => {
         const place = this.adoptable();
-        if (place.length > 0 && session.current?.receipt.state === 'complete') await new ManagedSkillsWriter({ root: this.root }).install(
-          { version: 2, operationId: randomUUID(), release: this.release(), intent: { place, remove: [] } }, session);
-      }, { signal });
-    })().catch(() => {}).finally(() => { this.adoption = undefined; });
+        if (place.length > 0 && session.current?.receipt.state === 'complete')
+          session.record({ operationId: randomUUID(), place, release: this.release() });
+      }, { signal }).catch(error => { if (!signal.aborted) throw error; });
+    })().catch(error => console.error('Skills placed by hand could not be recorded', error)).finally(() => { this.adoption = undefined; });
   }
   async status(): Promise<SkillsResponse> {
     await this.adopt();

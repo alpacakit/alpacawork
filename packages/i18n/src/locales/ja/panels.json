@@ -802,7 +802,7 @@
         }
       },
       "standing": {
-        "conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に、同じ名前の別の物があります。別の場所へ移してから、「もう一度確認」を押してください。",
+        "conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に、同じ名前の別の物があります。別の場所へ移してください。",
         "unlinked": "Claude Code につながっていません",
         "unread": "最新版を確認できませんでした",
         "undated": "最新かどうか分かりません",
