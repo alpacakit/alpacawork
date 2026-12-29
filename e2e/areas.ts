@@ -89,6 +89,7 @@ export const e2eAreas = {
     "delimited-files",
     "diff-view",
     "file-image-slider",
+    "pictures-keep-reading",
     "front-matter",
     "mermaid",
     "report-diff",

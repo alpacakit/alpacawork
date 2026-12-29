@@ -14,6 +14,7 @@ import { openCheckKey, TurnCheckIndexList } from "@/features/reader/turns/TurnCh
 import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { useKeptReading } from "@/lib/kept-reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
@@ -641,6 +642,7 @@ function ContextTab({ task }: { task: ContextTask }) {
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);
   const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
+  useKeptReading(content);
   return (
     <div ref={scroller} data-sheet-scroll data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto scroll-gutter"
       onScroll={event => noteScroll(event.currentTarget.scrollTop)}>

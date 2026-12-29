@@ -130,9 +130,9 @@ function traded(seeing: Look, column: HTMLElement, was: Seen, is: Laid): number 
 }
 
 function watch(column: HTMLElement): ReadingKeeper & { users: number } {
-  // What was in view as the column was last looked at, where it has been scrolled to since, and how far down it what is
-  // held at its top reaches.
-  let seen: Seen[] = [], scrolled = 0, covered = 0;
+  // What was in view as the column was last looked at, where it has been scrolled to since, how far down it what is held
+  // at its top reaches, and how tall its content was.
+  let seen: Seen[] = [], scrolled = 0, covered = 0, extent = 0;
   /** A line as it now stands, with what is around it. */
   const note = (seeing: Look, node: Element): Seen =>
     ({ ...laidAt(seeing, column, node), above: beside(seeing, column, node, "above"), below: beside(seeing, column, node, "below") });
@@ -140,6 +140,7 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
     // Not drawn, it has no places: what was seen stands until it is.
     if (!column.getClientRects().length) return;
     scrolled = column.scrollTop;
+    extent = column.scrollHeight;
     seen = [];
     // At the top nothing is read above: what comes in there pushes the rest down.
     if (scrolled <= 0) return;
@@ -155,6 +156,8 @@ function watch(column: HTMLElement): ReadingKeeper & { users: number } {
   // column is looked at again now and then while it goes on, and once more after it has stopped.
   let waiting: ReturnType<typeof setTimeout> | undefined, again = false;
   const follow = () => {
+    // Content grown shorter scrolls a column at its end before its size is told: kept first, not taken as it now stands.
+    if (column.scrollHeight !== extent) keep();
     scrolled = column.scrollTop;
     if (waiting !== undefined) { again = true; return; }
     see();

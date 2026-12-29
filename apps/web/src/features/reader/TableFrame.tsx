@@ -19,5 +19,5 @@ export const CELL_FLOOR = "before:invisible before:block before:h-0 before:w-max
  */
 export function TableFrame({ className, children }: { className?: string; children: ReactNode }) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  return <div ref={setFrame} data-table-frame="" data-more={useScrollMore(frame)} className={cn("max-w-full overflow-x-auto pb-px scroll-more-x", className)}>{children}</div>;
+  return <div ref={setFrame} data-table-frame="" data-more={useScrollMore(frame)} className={cn("max-w-full overflow-x-auto overflow-y-hidden pb-px scroll-more-x", className)}>{children}</div>;
 }

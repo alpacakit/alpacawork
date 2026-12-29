@@ -74,6 +74,7 @@ import { AutomationChanges } from "./AutomationChanges";
 import { FilesPane } from "./FilesPane";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { ringAsked } from "@/lib/asked-ring";
+import { useKeptReading } from "@/lib/kept-reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 /** `tab`: what the tab it stands in shows of it. `headed`: with the window's own head, for a tab without a bar over it. */
@@ -106,6 +107,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     return watchScrollEdge(area, headerEl);
   }, [id, view.pane, view.runs, view.run, view.runChanges]);
   useStickyHeads(content);
+  useKeptReading(content);
   const group = automation ? groupOf(automation) : null;
   const beside = inTab && !tab.headed, browsing = !beside;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
